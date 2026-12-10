@@ -1,9 +1,9 @@
 /**
  * The Seen feed (plan/13 V13, docs/product/05 "Friends"): Takes and shared visits from your people.
  *
- * Your people are exactly: those you follow, and those who share a live crew with you. Never you,
- * never anyone across a block, never a web guest, a suspended or a deleted account. Nobody else ever
- * shows, so a new user with no follows and no crew gets an empty feed marked `coldStart` (the screen
+ * Your people are exactly: those you follow, and those who share a live crew with you. A crew does
+ * not count when either of you joined it by its invite link. Never you, never anyone across a block,
+ * never a web guest, a suspended or a deleted account. Nobody else ever shows, so a new user with no follows and no crew gets an empty feed marked `coldStart` (the screen
  * then offers crews and an invite link), never strangers.
  *
  * On top of that, each author's own privacy choice holds: rows are listed as the viewer, under
@@ -34,7 +34,8 @@ export async function circleOf(tx: Tx, viewer: string): Promise<CircleMember[]> 
         from public.crew_members a
         join public.crew_members b on b.crew_id = a.crew_id and b.user_id <> a.user_id
         join public.crews cr on cr.id = a.crew_id and cr.deleted_at is null
-       where a.user_id = ${viewer})
+       where a.user_id = ${viewer}
+         and a.joined_via is distinct from 'link' and b.joined_via is distinct from 'link')
     select c.id, bool_or(c.followed) as followed, min(c.crew) as crew
       from c join public.users u on u.id = c.id
      where c.id <> ${viewer}

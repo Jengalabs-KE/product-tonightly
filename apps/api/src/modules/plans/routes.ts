@@ -8,7 +8,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
-import { canInvite } from "../crews/routes";
+import { canInvite, crewPlanInvitees } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
@@ -71,12 +71,17 @@ async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   await scheduleTimers(tx, await loadPlanState(tx, planId, { forUpdate: true }));
 }
 
-async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, inviter: string, ids: string[]) {
+/**
+ * Invites `ids` to the Plan. Ids in `crewChecked` come from a whole-Crew Plan and were already checked
+ * by `crewPlanInvitees` (active, no block); every other id must pass `canInvite`.
+ */
+async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, inviter: string, ids: string[],
+                             crewChecked: ReadonlySet<string> = new Set()) {
   const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
   const fresh = ids.filter((id) => id !== inviter);
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
-    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
+    if (!crewChecked.has(id) && !(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
     await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
@@ -141,13 +146,18 @@ export const planHandlers: Handlers = {
       checkWindow(proposedWindow, now);
       if (body.deadline && Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
       if (body.deadline && Date.parse(body.deadline) > Date.parse(proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+      // Picked people keep the full invite check; the Crew's own members get the Crew check
+      // (crewPlanInvitees), and one who fails it is left out rather than failing the Plan.
       let invitees = [...new Set(body.memberIds ?? [])];
+      const crewChecked = new Set<string>();
       if (body.crewId) {
-        const crew = await tx<{ userId: string }[]>`
-          select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
-           where m.crew_id = ${body.crewId} and c.deleted_at is null`;
-        if (!crew.some((m) => m.userId === user.userId)) throw notFound("No such Crew.");
-        invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+        const crew = await crewPlanInvitees(tx, body.crewId, user.userId);
+        if (crew === null) throw notFound("No such Crew.");
+        if (crew === "link_joiner") throw forbidden("Ask the Crew's owner to start a Plan for everyone, or pick people yourself.");
+        for (const id of crew.invite) crewChecked.add(id);
+        // A Crew member who failed the Crew check is not invited, also when picked by hand.
+        const inCrew = new Set(crew.members);
+        invitees = [...new Set([...invitees.filter((id) => !inCrew.has(id)), ...crew.invite])];
       }
       if (body.settings?.openVoting && invitees.filter((i) => i !== user.userId).length + 1 > 12)
         throw new ApiError(409, "conflict", "Groups of more than 12 vote privately.");
@@ -164,7 +174,7 @@ export const planHandlers: Handlers = {
                 ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
         returning id`;
       const row = await lockPlanRow(tx, p!.id, true);
-      await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId));
+      await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId), crewChecked);
       await settleDeadline(tx, p!.id);
       // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
       const words = windowWords(new Date(proposedWindow.start), new Date(proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
@@ -620,13 +630,18 @@ export async function createLoopPlan(
     // Options can be added after the start; too few is checked when the vote needs them.
     .filter((p) => !(p === "too_few_options" || (p === "rsvp_needs_one_place" && options.length === 0 && shape !== "rsvp")));
   if (problems.length > 0) throw bad(SETUP_WORDS[problems[0]!]);
+  // The same Crew rule as the older flow (createPlan): picked people keep the full invite check, the
+  // Crew's members get the Crew check, and a person who joined the Crew by link may not start a Plan
+  // for the whole Crew (plg3c review 1, major 1; plg3c check, major 1 on this path).
   let invitees = [...new Set(body.memberIds ?? [])];
+  const crewChecked = new Set<string>();
   if (body.crewId) {
-    const crew = await tx<{ userId: string }[]>`
-      select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
-       where m.crew_id = ${body.crewId} and c.deleted_at is null`;
-    if (!crew.some((m) => m.userId === userId)) throw notFound("No such Crew.");
-    invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+    const crew = await crewPlanInvitees(tx, body.crewId, userId);
+    if (crew === null) throw notFound("No such Crew.");
+    if (crew === "link_joiner") throw forbidden("Ask the Crew's owner to start a Plan for everyone, or pick people yourself.");
+    for (const id of crew.invite) crewChecked.add(id);
+    const inCrew = new Set(crew.members);
+    invitees = [...new Set([...invitees.filter((id) => !inCrew.has(id)), ...crew.invite])];
   }
   const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
@@ -643,7 +658,7 @@ export async function createLoopPlan(
     returning id`;
   const planId = p!.id;
   const row = await lockPlanRow(tx, planId, true);
-  await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId));
+  await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId), crewChecked);
   const kept: PlanRequest["cards"] = [];
   for (const [i, target] of options.entries()) {
     if (concierge) {

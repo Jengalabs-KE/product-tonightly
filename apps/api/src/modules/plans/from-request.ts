@@ -24,7 +24,7 @@ type Trust = "verified" | "found" | "unconfirmed";
 type Source = { label: string; url: string; seenAt: string };
 
 /** An event with no end time runs this long (the Ask's catalog uses the same 3 hours). */
-const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
+export const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
 /** A place checked within this long ago is labelled Verified (the catalog's rule). */
 const VERIFIED_FOR_MS = 180 * 86_400_000;
 
@@ -162,7 +162,8 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
   return cards.map((c, i) => {
     const facts = byId.get(targetOf(c));
     if (!facts) throw new ApiError(404, "not_found", "One of those places or events isn't here.", undefined, [{ path: `request.cards.${i}`, message: "not found" }]);
-    const why = whyNotPitchable(facts, nowMs);
+    // A listing that is hidden, taken down or never published is not named: its words must not be shown.
+    const why = facts.listed ? whyNotPitchable(facts, nowMs) : "That place or event isn't listed.";
     // Adding one item to an existing plan: no card list to leave it out of, so the reason stands alone.
     if (why) throw new ApiError(409, "conflict", single ? why : `${why} Leave it out and try again.`, undefined, [{ path: single ? (c.placeId ? "placeId" : "eventId") : `request.cards.${i}`, message: why }]);
     return facts;

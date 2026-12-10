@@ -26,7 +26,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 
 ## Screens
 
-85 screens, each in light and dark (170 shots). Row, id, what it shows, and the F and T points it answers.
+113 screens, each in light and dark (226 shots). Row, id, what it shows, and the F and T points it answers.
 
 | Row | Screen id | What it shows | F and T |
 | --- | --- | --- | --- |
@@ -262,7 +262,7 @@ Patterns were taken from products I know; no pages were fetched in this session.
 - **Not designed (next sprint, by the brief):** collections progress, follows (only the alert of T28 is drawn), menu tab, group chat, occasion columns. T39 vote hiding, T40 bill split and T33 WhatsApp card are not drawn ("Square up later" is a row only).
 - **Fix round 1 (review pv3-r1, findings 1 to 7) is done; findings 8 to 27 are not fixed**, except where a changed line sat on them: 9 (vote counts now add up: 5 of 6 voted, 5 votes in each place; the match card shows Moto Choma Garden) and 13 (the live-slot line names its source). Still open: 8 (no group of 3), 10 (guest mode leaks through the tab bar), 11, 12, 14 to 27.
 - **Plan states drawn after the review (finding 7):** time up with no votes (`vote-none`), second best rejected too (`second-best-no`), nobody has joined yet (`plan-nobody`), call off and undo (`plan-calloff-ask`, `plan-called-off`). Still not drawn: half voted as its own screen (`vote-list` is that state), organiser alone (`plan-solo`). Safe default for anything else: the plan stays open and asks the organiser; nothing is decided or sent without a tap.
-- **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason.
+- **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason. The shared plan page (`plan-join`, `plan-join-2`, `plan-join-friend`) names only who is going; Maybe, Can’t go and not joined are counts, and only the organiser has Nudge.
 - **Fix round 2 (review pv3-r2, majors 1 to 3) is done.** Minors 4 to 9 and low 11 stay open; 10 is tightened only for these three: the new journeys must end on their end screen, `has()` reads the top layer only, and a link sweep covers distances and health facts. The older required journeys still accept their end screen anywhere in the list (tightening them turns three unrelated journeys red).
 - **Distances show only after location is allowed** (`today-late`). Everywhere else cards show the area.
 - **Food-need states are drawn, not live.** Chips do not toggle; one ticked state (Halal) and one declined state are linked. In the join screens the spend and travel rows open the same three taps.

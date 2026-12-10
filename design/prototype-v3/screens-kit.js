@@ -43,7 +43,7 @@ screen('me', { t: 'Me', row: '3.7', f: 'F5, F4', d: 'Me, with Appearance (follow
   ])}</div>
   <div class="sec">${grp([
     li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }),
-    li({ t: 'Low data', s: 'No photos until you tap; art stays', sw: false, lead: tile('text-muted', 'data'), go: 'me-theme' }),
+    li({ t: 'Low data', s: 'No photos until you tap; art stays', sw: true, lead: tile('text-muted', 'data'), go: 'me-theme' }),
     li({ t: 'Taste and food needs', chev: true, lead: tile('text-muted', 'leaf'), go: 'taste' }),
     li({ t: 'Privacy and consents', chev: true, lead: tile('text-muted', 'lock'), go: 'contacts-consent' }),
   ], 'Settings')}</div>

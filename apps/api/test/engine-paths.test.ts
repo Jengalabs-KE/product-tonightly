@@ -8,7 +8,7 @@
 import { describe, expect, it } from "vitest";
 import { choosePicks } from "../src/modules/ask/agents";
 import { orderThings, thingEventItem, thingPlaceItem } from "../src/modules/ask/engine";
-import { pitchIdeasFrom, rankFeed, tillyCandidates, type GroupCheck, type RankedRowLike } from "../src/modules/places/picks";
+import { feedOrigin, pitchIdeasFrom, rankFeed, tillyCandidates, type GroupCheck, type RankedRowLike } from "../src/modules/places/picks";
 
 // Friday 11 Dec 2026, 19:00 in Nairobi.
 const AT = new Date("2026-12-11T16:00:00Z");
@@ -171,5 +171,25 @@ describe("Tilly's chat finder orders through the engine (ps39 fix1)", () => {
     const r = orderThings({ surface: "explore", at: AT, window: { start: AT, end: new Date(AT.getTime() + 2 * 3_600_000) } }, [place("a", "CBD"), place("b", "Westlands")], { advisories: adv });
     expect(r.picks.map((p) => p.id)).toEqual(["b"]);
     expect(r.leftOut).toEqual({ advisory: 1 });
+  });
+});
+
+describe("the match on a feed card (T23)", () => {
+  it("is the same for a place on Today (for_you) and on Explore (nearby) for the same ask", () => {
+    const of = (feed: string) => new Map(rankFeed(feed, ROWS, { at: AT }).items.map((x) => [x.id, x.match]));
+    const today = of("for_you");
+    const explore = of("nearby");
+    expect(today.size).toBeGreaterThan(0);
+    for (const [id, match] of today) expect(explore.get(id)).toEqual(match);
+  });
+
+  it("calls a card near you only from the person's own position, never from a picked area or pin", () => {
+    const here = { lat: Number(ROWS[0]!.display.lat), lng: Number(ROWS[0]!.display.lng) };
+    const reason = (pointFrom?: string) => rankFeed("nearby", [ROWS[0]!], { at: AT, origin: feedOrigin(here, pointFrom) }).items[0]!.match!.reason;
+    expect(reason("device")).toContain("near you");
+    expect(reason(undefined)).toContain("near you");
+    expect(reason("area")).not.toContain("near you");
+    expect(reason("map_pick")).not.toContain("near you");
+    expect(feedOrigin({}, "device")).toBeUndefined();
   });
 });

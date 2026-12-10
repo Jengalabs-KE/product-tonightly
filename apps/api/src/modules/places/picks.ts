@@ -133,6 +133,15 @@ export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: bool
 }
 
 /**
+ * Where a feed's distances are measured from. A picked area or map pin is not the person's position,
+ * so the engine must not call a card there "near you".
+ */
+export function feedOrigin(pos: { lat?: number; lng?: number }, pointFrom?: string): EngineAsk["origin"] {
+  if (typeof pos.lat !== "number" || typeof pos.lng !== "number") return undefined;
+  return { lat: pos.lat, lng: pos.lng, kind: pointFrom === "area" || pointFrom === "map_pick" ? "area" : "device" };
+}
+
+/**
  * Order a feed page with the engine. Place and event cards are ordered by the engine and gain
  * `match`; cards the engine drops leave; other cards keep their slots. The page keeps its size or
  * shrinks; nothing is added.

@@ -1,3 +1,4 @@
+import { cardMatch, matchText } from "../hub/cards";
 import { describe, expect, it } from "vitest";
 import { parseHours, openState, weekLines } from "../hub/hours";
 import { agoText, cityTime, dayWord, nightOf, whenText } from "../hub/time";
@@ -132,5 +133,20 @@ describe("opening hours", () => {
   it("lists the week, Monday first", () => {
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[6]?.text).toBe("Closed");
+  });
+});
+
+describe("cardMatch (T23)", () => {
+  const signals = { taste: 0.7 };
+  it("draws the engine's score and reason", () => {
+    expect(matchText(cardMatch({ score: 0.624, reason: "0.8 km away · open now", signals }, "food"))).toBe("62% match · 0.8 km away · open now");
+  });
+  it("draws no percentage without a personal taste signal", () => {
+    expect(matchText(cardMatch({ score: 0.55, reason: "Westlands", signals: { taste: null } }, "food"))).toBe("Westlands");
+    expect(matchText(cardMatch({ score: 0.55, reason: "Westlands" }, "food"))).toBe("Westlands");
+  });
+  it("draws nothing for a missing or unreadable match, or a reason that is only the category", () => {
+    for (const m of [undefined, null, "x", {}, { score: 7, reason: "", signals }, { score: 0.5, reason: "food", signals: {} }]) expect(cardMatch(m, "food")).toBeNull();
+    expect(cardMatch({ reason: "other" }, null)).toBeNull();
   });
 });

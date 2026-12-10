@@ -42,6 +42,8 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   const friends = { follows: false, trusted: false, followsError: false };
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
+  /** The engine feeds' `match` (T23), off unless a test turns it on. */
+  const matches = { on: false };
   // Fields added to the ratings answer (`outside`, `reviewsLink`); empty: an older API without them.
   const ratingsExtra: Record<string, unknown> = {};
   let n = 0;
@@ -142,7 +144,10 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
         : feed === "friends" ? (friends.trusted ? [takeRow(1)] : [])
           : feed === "right_now" ? places.slice(0, 5).map((p) => placeRow(p, ["no_live_info"]))
           : places.slice(0, 8).map((p, i) => placeRow(p, i === 0 ? ["unconfirmed:allergy:peanut"] : i === 1 ? ["adults_only", "hours_unknown"] : []));
-      return json(200, { feed, items, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" && friends.trusted ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
+      const signals = { fit: 0.5, distance: null, distanceKm: null, open: null, taste: 0.8, trending: null, friends: null, budget: null, quality: null };
+      const engine = ["for_you", "nearby", "right_now", "events_tonight", "this_weekend"].includes(feed);
+      const sent = matches.on && engine ? items.map((x, i) => ({ ...x, match: { score: 0.62, reason: `Made-up reason ${i}`, signals } })) : items;
+      return json(200, { feed, items: sent, page: 0, hasMore: false, tookMs: 3, ...(feed === "friends" && friends.trusted ? { coldStart: "no_follows", prompt: "start_plan" } : {}) });
     }
     if (path === "/me/following" && method === "GET") {
       if (friends.followsError) return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
@@ -191,5 +196,5 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     return base.fetch(url, init);
   }) as typeof fetch;
 
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, vibes, ratingsExtra };
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, matches, vibes, ratingsExtra };
 }

@@ -42,6 +42,7 @@ export type PlaceItem = Base & {
   lng: number | null;
   noLiveInfo: boolean;
   why: string | null;
+  match: CardMatch | null;
   priceShort: string | null;
 };
 
@@ -57,6 +58,7 @@ export type EventItem = Base & {
   lat: number | null;
   lng: number | null;
   startsAt: string;
+  match: CardMatch | null;
 };
 
 export type DealItem = Base & { kind: "deal"; placeId: string | null; title: string; place: string; meta: string; until: string | null; terms: string | null };
@@ -86,6 +88,30 @@ export type HubItem = PlaceItem | EventItem | DealItem | ListItem | TakeItem;
 const str = (v: unknown): string | null => (typeof v === "string" && v ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** The suggestion engine's score and reason on a place or event card (T23). Null parts are not drawn. */
+export type CardMatch = { percent: number | null; reason: string | null };
+
+/**
+ * The feed row's `match`, as far as its own data supports it. The percentage needs a personal taste
+ * signal: without one it is mostly the engine's middling stand-ins, not a match with this person.
+ * A reason that is only the category word says nothing the card does not, so it is left out.
+ */
+export function cardMatch(match: unknown, category: string | null): CardMatch | null {
+  if (!match || typeof match !== "object") return null;
+  const m = match as { score?: unknown; reason?: unknown; signals?: { taste?: unknown } | null };
+  const score = num(m.score);
+  const percent = score !== null && score >= 0 && score <= 1 && num(m.signals?.taste) !== null ? Math.round(score * 100) : null;
+  const words = str(m.reason)?.trim() || null;
+  const reason = words && words.toLowerCase() !== (category ?? "other").toLowerCase() ? words : null;
+  return percent === null && reason === null ? null : { percent, reason };
+}
+
+/** "62% match · 0.8 km away · open now", or only the part there is. */
+export function matchText(match: CardMatch | null): string | null {
+  if (!match) return null;
+  return [match.percent === null ? null : `${match.percent}% match`, match.reason].filter(Boolean).join(" · ") || null;
+}
+
 /** Words for why a card is here, from the feed's `reason`. */
 function whyText(reason: Record<string, unknown> | undefined): string | null {
   if (!reason) return null;
@@ -98,7 +124,7 @@ function whyText(reason: Record<string, unknown> | undefined): string | null {
   return null;
 }
 
-function place(row: { id: string; flags: string[]; display: Record<string, unknown>; reason?: Record<string, unknown> }, now: Date): PlaceItem {
+function place(row: { id: string; flags: string[]; display: Record<string, unknown>; reason?: Record<string, unknown>; match?: unknown }, now: Date): PlaceItem {
   const d = row.display;
   const name = str(d.name) ?? "A place";
   const category = str(d.category);
@@ -127,6 +153,7 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
     lng: num(d.lng),
     noLiveInfo: row.flags.includes("no_live_info"),
     why,
+    match: cardMatch(row.match, category),
     priceShort: money(num(d.price_per_head_minor), str(d.currency)),
     art: artFor(category, sub),
     artVariant: artVariant(row.id),
@@ -139,7 +166,7 @@ function place(row: { id: string; flags: string[]; display: Record<string, unkno
 
 const LABEL_SOURCE = { verified: "Organiser not named", found: "A public page", unconfirmed: "Not confirmed yet" } as const;
 
-function event(row: { id: string; flags: string[]; display: Record<string, unknown> }, now: Date): EventItem {
+function event(row: { id: string; flags: string[]; display: Record<string, unknown>; match?: unknown }, now: Date): EventItem {
   const d = row.display;
   const label = d.label === "verified" || d.label === "found" ? d.label : "unconfirmed";
   const startsAt = str(d.starts_at) ?? now.toISOString();
@@ -161,6 +188,7 @@ function event(row: { id: string; flags: string[]; display: Record<string, unkno
     lat: num(d.lat),
     lng: num(d.lng),
     startsAt,
+    match: cardMatch(row.match, str(d.category)),
     // From the category only, so the card and the event page draw the same picture.
     art: artFor(str(d.category), null),
     artVariant: artVariant(row.id),
@@ -250,7 +278,7 @@ function take(row: { id: string; kind: string; flags: string[]; display: Record<
 
 /** A B25 feed or search row as a card. Unknown kinds are dropped (a newer API, an older app). */
 export function fromRanking(row: FeedItem | SearchResult, now: Date = new Date()): HubItem | null {
-  const r = { id: row.id, kind: row.kind, flags: Array.isArray(row.flags) ? row.flags : [], display: (row.display ?? {}) as Record<string, unknown>, reason: (row as FeedItem).reason };
+  const r = { id: row.id, kind: row.kind, flags: Array.isArray(row.flags) ? row.flags : [], display: (row.display ?? {}) as Record<string, unknown>, reason: (row as FeedItem).reason, match: (row as { match?: unknown }).match };
   switch (r.kind) {
     case "place": return place(r, now);
     case "event": return event(r, now);

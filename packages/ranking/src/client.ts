@@ -245,6 +245,7 @@ export function createRanking(opts: RankingOptions) {
       include_weekend: req.includeWeekend,
       collection_id: req.collectionId,
       occasion: req.occasion,
+      area_id: req.areaId,
     });
     // Everyday places never show in a feed. The database leaves them out where a feed picks its places;
     // this also covers a feed that reads places another way (Opening soon).

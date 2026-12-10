@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
-import { EventTile, FreshLine } from "@/src/consumer/components/cards";
+import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { Tabs } from "@/src/consumer/components/Tabs";
@@ -164,7 +164,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           <div className="c-wrap-row">
             {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <TrustLabel kind="not-claimed" />}
             <TrustLabel kind={placeTrust(place)} />
-            <FreshLine at={place.lastVerified ?? place.lastSeen} kind="place" now={now} />
+            <PlaceCheckedLine place={place} now={now} />
             {open ? <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
           </div>
 

@@ -44,7 +44,7 @@ async function freshKeycode(tx: Tx): Promise<string> {
  *  - a "when?" plan (shape B or C) keeps its time slots that are still in the future (up to 3); if none
  *    are left it becomes a "pick a place" plan, because a "when?" plan needs at least one slot.
  * The crew is kept only when the maker is in it (a person who came by the link must not put a Plan
- * under a Crew they are not in). The fork's link is on and approval is off; the rest of the settings
+ * under a Crew they are not in). Someone who joined the Crew by its link keeps it only as its owner. The fork's link is on and approval is off; the rest of the settings
  * (who pitched, open voting, "Suggest another", pitch limit, concierge picks) are the first Plan's.
  */
 export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promise<string> {
@@ -64,7 +64,8 @@ export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promis
   if (src.crewId) {
     const [inCrew] = await tx`
       select 1 from public.crew_members m join public.crews c on c.id = m.crew_id
-       where m.crew_id = ${src.crewId} and m.user_id = ${userId} and c.deleted_at is null`;
+       where m.crew_id = ${src.crewId} and m.user_id = ${userId} and c.deleted_at is null
+         and (m.joined_via is distinct from 'link' or m.role = 'owner')`;
     if (inCrew) crewId = src.crewId;
   }
 

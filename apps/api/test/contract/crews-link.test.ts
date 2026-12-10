@@ -207,6 +207,17 @@ describe("crew link: who may change it", () => {
 });
 
 describe("crew link: size cap and joining twice", () => {
+  it("a member now blocked with someone in the Crew gets the expired answer, not 'already a member'", async () => {
+    const owner = await signIn(env);
+    const guest = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    const body = { linkCode: link!.code };
+    await guest.client.call("joinCrewByLink", { body });
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${owner.userId}, ${guest.userId})`;
+    await expectApiError(guest.client.call("joinCrewByLink", { body }), 404);
+  });
+
   it("joining twice does not add twice, even at the same moment", async () => {
     const owner = await signIn(env);
     const guest = await signIn(env);
@@ -429,6 +440,13 @@ describe("crew link: a Plan for the whole Crew (review 2, finding 1)", () => {
     // The owner may.
     const { plan } = await owner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, preset: "simple", crewId: crew.id } });
     expect(await planMembers(plan.id)).toContain(joiner.userId);
+  });
+
+  it("a fork by a link joiner is not put under the Crew", async () => {
+    const { owner, handAdded, crew, linked } = await mixedCrew(1);
+    const { plan } = await owner.client.call("createPlan", { body: { occasion: "dinner", ...planWindow, preset: "simple", crewId: crew.id } });
+    expect((await linked[0]!.client.call("forkPlan", { params: { planId: plan.id } })).plan.crewId).toBeNull();
+    expect((await handAdded.client.call("forkPlan", { params: { planId: plan.id } })).plan.crewId).toBe(crew.id);
   });
 
   it("memberIds keep the full invite check", async () => {

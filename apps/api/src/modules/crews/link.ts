@@ -103,15 +103,15 @@ export const crewLinkHandlers: Handlers = {
       if (!still) throw gone();
       const crewId = still.crewId;
 
-      const [already] = await tx`select 1 from public.crew_members where crew_id = ${crewId} and user_id = ${user.userId}`;
-      if (already) return { crewId, alreadyMember: true };
-
       // Never across a block with any member, and never for a person the owner removed.
       const [b] = await tx<{ refused: boolean }[]>`
         select (exists (select 1 from public.crew_members o
                          where o.crew_id = ${crewId} and private.is_blocked_between(o.user_id, ${user.userId}::uuid))
                 or exists (select 1 from public.crew_removals r where r.crew_id = ${crewId} and r.user_id = ${user.userId})) as refused`;
       if (b?.refused) throw gone();
+
+      const [already] = await tx`select 1 from public.crew_members where crew_id = ${crewId} and user_id = ${user.userId}`;
+      if (already) return { crewId, alreadyMember: true };
 
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.crew_members where crew_id = ${crewId}`;
       if (n!.n >= MAX_CREW) throw conflict("conflict", `This Crew is full (${MAX_CREW} people).`);

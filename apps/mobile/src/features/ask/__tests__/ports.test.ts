@@ -14,6 +14,7 @@ import { C_POS } from "../poster/PosterSheet";
 import { tillyMode } from "../model/useTilly";
 import { mimeForUri, speechOptions } from "../voice/audioFormat";
 import { C_MIC, answerMic, micAnswer } from "../voice/micConsent";
+import { C_AI, aiAnswer, answerAi } from "../aiConsent";
 
 const W = world as unknown as World;
 const LEGAL = readFileSync(resolve(process.cwd(), "../..", "docs/legal/07-consent-wording.md"), "utf8");
@@ -27,6 +28,41 @@ describe("consent words are the legal pack's (docs/legal/07)", () => {
     expect(s).toContain(`**Title:** ${C_MIC.title}`);
     expect(s).toContain(`**Body:** ${C_MIC.body}`);
     expect(s).toContain(`[${C_MIC.yes}] [${C_MIC.no}]`);
+  });
+
+  it("C-AI v1, word for word", () => {
+    const s = section("C-AI");
+    expect(s).toContain(`**Title:** ${C_AI.title}`);
+    expect(s).toContain(`**Body:** ${C_AI.body}`);
+    expect(s).toContain(`[${C_AI.yes}] [${C_AI.no}]`);
+    expect(s).toContain(`**If no:** ${C_AI.ifNo}`);
+  });
+
+  it("the AI answer: the account's latest when signed in, the phone's when signed out, and new words ask again", async () => {
+    const kv = memoryKv();
+    const analytics = createAnalytics({ platform: "ios", transport: memoryTransport(), strict: true });
+    // Signed out: kept on the phone only, with its version.
+    expect(await aiAnswer({ kv, who: "device", api: null })).toBeNull();
+    expect(await answerAi({ kv, who: "device", api: null, analytics, surface: "ios.ask" }, true)).toBe(true);
+    expect(await aiAnswer({ kv, who: "device", api: null })).toBe("yes");
+    await kv.set("tonightly.ask.ai.device", "yes:c-ai-0");
+    expect(await aiAnswer({ kv, who: "device", api: null })).toBeNull();
+
+    // Signed in: the newest row wins, a yes to old words counts as no answer, a failed save is not kept.
+    const rows = [
+      { type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "ios.ask", at: "2026-12-08T10:00:00.000Z" },
+      { type: "ai_assistant", granted: false, wordingVersion: "c-ai-1", surface: "ios.settings", at: "2026-12-08T11:00:00.000Z" },
+    ];
+    const call = vi.fn(async (name: string) => (name === "listConsents" ? { consents: rows } : {}));
+    const api = { call } as unknown as Client;
+    expect(await aiAnswer({ kv, who: "u1", api })).toBe("no");
+    rows.push({ type: "ai_assistant", granted: true, wordingVersion: "c-ai-0", surface: "ios.ask", at: "2026-12-08T12:00:00.000Z" });
+    expect(await aiAnswer({ kv, who: "u1", api })).toBeNull();
+    expect(await answerAi({ kv, who: "u1", api, analytics, surface: "ios.ask" }, true)).toBe(true);
+    expect(call).toHaveBeenCalledWith("recordConsent", { body: { type: "ai_assistant", granted: true, wordingVersion: "c-ai-1", surface: "ios.ask" } });
+    const failing = { call: vi.fn(async () => { throw new Error("offline"); }) } as unknown as Client;
+    expect(await answerAi({ kv, who: "u2", api: failing, analytics, surface: "ios.ask" }, true)).toBe(false);
+    expect(await kv.get("tonightly.ask.ai.u2")).toBeNull();
   });
 
   it("C-POS v1, both bodies and both buttons", () => {

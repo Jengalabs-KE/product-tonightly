@@ -28,6 +28,10 @@ x-api-env: &api-env
   TRUST_PROXY: "1"
   # Decision 44: "on" lets any phone number sign in with no code. Staging only.
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
+  # The store reviewer's sign-in: all three or none; empty = off.
+  STORE_REVIEW_PHONE: ${STORE_REVIEW_PHONE:-}
+  STORE_REVIEW_CODE: ${STORE_REVIEW_CODE:-}
+  STORE_REVIEW_UNTIL: ${STORE_REVIEW_UNTIL:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
   # The admin console's actions. Both empty = POST /admin/actions/{name} is closed.

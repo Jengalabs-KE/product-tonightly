@@ -1,21 +1,22 @@
 import { View } from "react-native";
 import { useTheme } from "../theme";
-import { CrewArt } from "./Art";
 import { Button } from "./Button";
-import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
 import { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "../lib/copy";
 
 export type EmptyStateProps = { kind: EmptyKind; onAction?: () => void; title?: string; body?: string; action?: string };
 
+const emptyIcon: Record<EmptyKind, IconName> = { "no-plans": "moon-stars", "quiet-feed": "users-three", "no-results": "magnifying-glass", "blank-huddle": "map-pin" };
+
+/** Empty state: one neutral glyph on a 64 px quiet disc, the brand copy, one button. No illustration (design fix spec rule 8). */
 export function EmptyState({ kind, onAction, title, body, action }: EmptyStateProps) {
+  const c = useTheme().colors;
   const e = EMPTY_COPY[kind];
   return (
     <View style={{ alignItems: "center", gap: 8, paddingVertical: 24, paddingHorizontal: 20 }}>
-      <View style={{ width: 176, aspectRatio: 353 / 300, borderRadius: 20, overflow: "hidden", marginBottom: 8, alignItems: "center", justifyContent: "flex-end" }}>
-        <GradientFill name="night" />
-        <CrewArt width={160} />
+      <View aria-hidden style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c["surface-2"], alignItems: "center", justifyContent: "center", marginBottom: 4 }}>
+        <Icon name={emptyIcon[kind]} size={28} color={c["text-muted"]} />
       </View>
       <Text variant="title-3" style={{ textAlign: "center" }}>{title ?? e.title}</Text>
       <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{body ?? e.body}</Text>

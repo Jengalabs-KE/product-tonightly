@@ -1,16 +1,17 @@
-import { Button, Text } from "@tonightly/ui-native";
+import { EmptyState, tokens } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
 import { View } from "react-native";
 import { Screen } from "./Screen";
+
+/** The not-found screen's words (FIX-SPEC pdes03). */
+export const NOT_FOUND = { title: "We can't find that page.", body: "It may have moved or been removed.", action: "Go to Today" } as const;
 
 export function NotFoundScreen() {
   const router = useRouter();
   return (
     <Screen testID="not-found">
-      <View style={{ marginTop: 80, gap: 12, alignItems: "center" }}>
-        <Text variant="title-2" heading style={{ textAlign: "center" }}>We couldn't find that page</Text>
-        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>The link may be old, or the plan may have ended.</Text>
-        <Button size="sm" onPress={() => router.replace("/tonight")} style={{ alignSelf: "center", marginTop: 8 }}>Go to Today</Button>
+      <View style={{ marginTop: tokens.space[16] }}>
+        <EmptyState icon="map-trifold" title={NOT_FOUND.title} body={NOT_FOUND.body} action={NOT_FOUND.action} onAction={() => router.replace("/tonight")} />
       </View>
     </Screen>
   );

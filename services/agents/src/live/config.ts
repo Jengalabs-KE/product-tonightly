@@ -16,6 +16,7 @@
  */
 import { providerFromEnv } from '../model/config.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
+import { withRedaction } from '../model/redact.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
 import { PoliteReader } from './page-reader.js';
 import { CompatSpeechToText, FixtureSpeechToText, type SpeechToText } from './stt.js';
@@ -49,7 +50,8 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
   const pagesMode = mode(env.TILLY_READER, ['own'], 'TILLY_READER');
   const sttMode = mode(env.TILLY_STT_PROVIDER, ['compat'], 'TILLY_STT_PROVIDER');
 
-  const model = providerFromEnv(env);
+  // Wrapped here too, so a caller that uses `LiveSetup.model` directly (not through createTilly) is covered.
+  const model = withRedaction(providerFromEnv(env));
 
   let web: WebSearch | undefined;
   if (searchMode === 'live') {

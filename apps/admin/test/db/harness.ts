@@ -23,6 +23,39 @@ export function b21Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** ps2011 (Data quality by area, the hand check): its views, tables and two actions. Applied after B21. */
+export function ps2011Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_ps2011_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
+/** ps30 (area advisories): its table and two actions. Applied after ps2011. */
+export function ps30Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_ps30_advisory\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
+/**
+ * The things-to-do migration (pex20) redefines three of B21's and B08's functions so they take an
+ * activities target. Re-applying B21 above puts the old definitions back, so the same three are
+ * applied again afterwards (only where the activities table exists, as on a full local stack).
+ */
+export function pexRedefinitions(): string[] {
+  const file = readdirSync(MIGRATIONS).find((f) => /_pex_01_activities\.sql$/.test(f));
+  if (!file) return [];
+  const sql = readFileSync(join(MIGRATIONS, file), "utf8");
+  const out: string[] = [];
+  for (const name of ["admin_takedown_targets", "admin_takedown_act", "optout_violations"]) {
+    const m = new RegExp(`create or replace function private\\.${name}\\([\\s\\S]*?\\$\\$;`).exec(sql);
+    if (m) out.push(m[0]);
+  }
+  return out;
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -49,6 +82,11 @@ export class Db {
     await this.client.connect();
     await this.client.query("begin");
     for (const sql of b21Migrations()) await this.client.query(sql);
+    if ((await this.client.query(`select to_regclass('public.activities') as t`)).rows[0].t) {
+      for (const sql of pexRedefinitions()) await this.client.query(sql);
+    }
+    for (const sql of ps2011Migrations()) await this.client.query(sql);
+    for (const sql of ps30Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

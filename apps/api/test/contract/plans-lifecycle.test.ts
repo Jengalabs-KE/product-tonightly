@@ -60,7 +60,10 @@ describe("create: Simple mode by preset", () => {
     expect(plan.deadline).toBe(plan.loop!.cutoff);
     const timers = await env.admin.sql<{ kind: string; due: Date }[]>`
       select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null order by kind`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    // ps34 T34: one or two reminders, as the time of day leaves room for them before the cutoff.
+    expect(timers.map((t) => t.kind).filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(timers.filter((t) => t.kind === "plan_nudge").length).toBeGreaterThanOrEqual(1);
+    expect(timers.filter((t) => t.kind === "plan_nudge").length).toBeLessThanOrEqual(2);
     expect(timers.find((t) => t.kind === "plan_deadline")!.due.getTime()).toBe(cutoff);
     expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.loop?.mode).toBe("simple");
 
@@ -94,8 +97,8 @@ describe("create: Simple mode by preset", () => {
     expect(plan.loop).toMatchObject({ shape: "rsvp", lockReason: "organiser_pick", cutoff: null, lockAt: null });
     expect(plan.loop!.rsvpBy).not.toBeNull();
     const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    // K4, and K13 and K22 for a plan that is decided at share.
-    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    // K4, and K13, K22 and "Still coming?" (ps34 T35, kind reminder) for a plan that is decided at share.
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "reminder", "walkin_offer"]);
     const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
     await expectApiError(vote(org, plan.id, pitches[0]!.id, "in"), 409, "plan_closed");
     const r = await org.client.call("getResult", { params: { planId: plan.id } });
@@ -128,7 +131,12 @@ describe("options and slots", () => {
     expect(s.allowance).toEqual({ limit: 1, used: 1, left: 0 });
     await expectApiError(b!.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[1]! } }), 409, "pitch_limit");
     for (const id of extra.slice(1, 4)) await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: id } });
-    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } }), 409, "pool_full");
+    // A 7th place no longer bounces: it takes the room of the organiser's own oldest place (the list
+    // rules, plans-list.test.ts). The list stays at 6.
+    const seventh = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: extra[4]! } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    expect(pitches).toHaveLength(6);
+    expect(pitches.map((p) => p.id)).toContain(seventh.pitch.id);
   });
 
   it("slots: up to 3 on a \"when?\" plan, replaced by the organiser; refused on shape A", async () => {
@@ -490,9 +498,10 @@ describe("Let Tilly pick (plg3d)", () => {
     expect(stored!.lockReason).toBe("concierge_pick");
     const chat = await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${plan.id} and kind = 'locked'`;
     expect(chat.map((c) => c.body)).toEqual(["Plansy's pick, confirmed by Wanjiru."]);
-    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption).
+    // Plan rule: K4, K13 and K22 are armed on a shape D plan locked at share (Tilly's pick has no exemption),
+    // and "Still coming?" (ps34 T35, kind reminder).
     const timers = await env.admin.sql<{ kind: string; due: Date }[]>`select kind, due_at as due from public.job_timers where target_id = ${plan.id} and fired_at is null`;
-    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
+    expect(timers.map((t) => t.kind).sort()).toEqual(["plan_expire", "plan_rsvp_by", "reminder", "walkin_offer"]);
     const table = Date.parse(p.time.start);
     const due = (k: string) => timers.find((t) => t.kind === k)!.due.getTime();
     expect(due("walkin_offer")).toBe(table - 2 * 3600_000); // K13: 2 hours before the table (the table is a day away)

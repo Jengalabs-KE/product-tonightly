@@ -1,0 +1,191 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`each shell part renders in light and dark > Consent (answered): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=consent-location bg=rgb(32,34,39)
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-users-fill
+  role=heading ink=rgb(243,244,246) "Use your location?"
+  ink=rgb(211,214,220) "Plansy shows what's near you."
+  role=status
+    id=phosphor-react-native-check-circle-fill
+    ink=rgb(211,214,220) "Saved. Change it any time in Settings.""
+`;
+
+exports[`each shell part renders in light and dark > Consent (answered): a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=consent-location bg=rgb(255,255,255)
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-users-fill
+  role=heading ink=rgb(23,24,28) "Use your location?"
+  ink=rgb(71,74,81) "Plansy shows what's near you."
+  role=status
+    id=phosphor-react-native-check-circle-fill
+    ink=rgb(71,74,81) "Saved. Change it any time in Settings.""
+`;
+
+exports[`each shell part renders in light and dark > Consent (asking): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=consent-location bg=rgb(32,34,39)
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-map-pin-fill
+  role=heading ink=rgb(243,244,246) "Use your location?"
+  ink=rgb(211,214,220) "Plansy shows what's near you."
+  role=button id=consent-location-yes name="Allow" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Allow"
+  role=button id=consent-location-no name="Not now" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Not now""
+`;
+
+exports[`each shell part renders in light and dark > Consent (asking): a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=consent-location bg=rgb(255,255,255)
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-map-pin-fill
+  role=heading ink=rgb(23,24,28) "Use your location?"
+  ink=rgb(71,74,81) "Plansy shows what's near you."
+  role=button id=consent-location-yes name="Allow" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Allow"
+  role=button id=consent-location-no name="Not now" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Not now""
+`;
+
+exports[`each shell part renders in light and dark > Error: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=error-boundary bg=rgb(23,24,28)
+  bg=rgb(63,55,43)
+    id=phosphor-react-native-warning-circle-regular
+  role=alert
+    role=heading ink=rgb(243,244,246) "Something went wrong on this screen."
+    ink=rgb(211,214,220) "Your plans and votes are safe."
+  role=button name="Try again"
+    bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Try again"
+  role=button name="Go to Today"
+    bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Go to Today""
+`;
+
+exports[`each shell part renders in light and dark > Error: a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=error-boundary bg=rgb(245,246,248)
+  bg=rgb(243,231,219)
+    id=phosphor-react-native-warning-circle-regular
+  role=alert
+    role=heading ink=rgb(23,24,28) "Something went wrong on this screen."
+    ink=rgb(71,74,81) "Your plans and votes are safe."
+  role=button name="Try again"
+    bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Try again"
+  role=button name="Go to Today"
+    bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Go to Today""
+`;
+
+exports[`each shell part renders in light and dark > Not found: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=not-found bg=rgb(23,24,28)
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-map-trifold-regular
+  role=heading ink=rgb(243,244,246) "We can't find that page."
+  ink=rgb(211,214,220) "It may have moved or been removed."
+  role=button name="Go to Today"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Go to Today""
+`;
+
+exports[`each shell part renders in light and dark > Not found: a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=not-found bg=rgb(245,246,248)
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-map-trifold-regular
+  role=heading ink=rgb(23,24,28) "We can't find that page."
+  ink=rgb(71,74,81) "It may have moved or been removed."
+  role=button name="Go to Today"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Go to Today""
+`;
+
+exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=offline-banner
+  role=status bg=rgba(243,244,246,0.06)
+    id=phosphor-react-native-wifi-slash-regular
+    ink=rgb(211,214,220) "You're offline. Showing what was saved."
+    role=button name="Retry"
+      ink=rgb(243,244,246) "Retry""
+`;
+
+exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=offline-banner
+  role=status bg=rgba(23,24,28,0.06)
+    id=phosphor-react-native-wifi-slash-regular
+    ink=rgb(71,74,81) "You're offline. Showing what was saved."
+    role=button name="Retry"
+      ink=rgb(23,24,28) "Retry""
+`;
+
+exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=offline-banner
+  role=status bg=rgba(243,244,246,0.06)
+    id=phosphor-react-native-wifi-slash-regular
+    ink=rgb(211,214,220) "You're offline. Showing what was saved at 6:12pm."
+    role=button name="Retry"
+      ink=rgb(243,244,246) "Retry""
+`;
+
+exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=offline-banner
+  role=status bg=rgba(23,24,28,0.06)
+    id=phosphor-react-native-wifi-slash-regular
+    ink=rgb(71,74,81) "You're offline. Showing what was saved at 6:12pm."
+    role=button name="Retry"
+      ink=rgb(23,24,28) "Retry""
+`;
+
+exports[`each shell part renders in light and dark > Screen with header: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Plans"
+  "Body"
+  id=screen-header
+    bg=rgba(32,34,39,0.7)
+    ink=rgb(243,244,246) "Plans"
+    role=button name="New plan" bg=rgba(32,34,39,0.7)
+      id=phosphor-react-native-plus-regular
+    role=button name="Search" bg=rgba(32,34,39,0.7)
+      id=phosphor-react-native-magnifying-glass-regular"
+`;
+
+exports[`each shell part renders in light and dark > Screen with header: a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Plans"
+  "Body"
+  id=screen-header
+    bg=rgba(255,255,255,0.72)
+    ink=rgb(23,24,28) "Plans"
+    role=button name="New plan" bg=rgba(255,255,255,0.72)
+      id=phosphor-react-native-plus-regular
+    role=button name="Search" bg=rgba(255,255,255,0.72)
+      id=phosphor-react-native-magnifying-glass-regular"
+`;
+
+exports[`each shell part renders in light and dark > Stub: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
+"id=stub-made-up owner bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Plans"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-hourglass-medium-regular
+  role=heading ink=rgb(243,244,246) "Coming soon"
+  ink=rgb(211,214,220) "Coming soon"
+  bg=rgba(243,244,246,0.06)
+    id=phosphor-react-native-info-regular
+    ink=rgb(211,214,220) "Built in made-up owner."
+  role=button name="Go back"
+    bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Go back""
+`;
+
+exports[`each shell part renders in light and dark > Stub: a snapshot in each theme, and the two differ only in colour > light 1`] = `
+"id=stub-made-up owner bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Plans"
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-hourglass-medium-regular
+  role=heading ink=rgb(23,24,28) "Coming soon"
+  ink=rgb(71,74,81) "Coming soon"
+  bg=rgba(23,24,28,0.06)
+    id=phosphor-react-native-info-regular
+    ink=rgb(71,74,81) "Built in made-up owner."
+  role=button name="Go back"
+    bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Go back""
+`;

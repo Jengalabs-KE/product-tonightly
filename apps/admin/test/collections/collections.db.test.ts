@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { fakePhone } from "@tonightly/fixtures";
 import { codeOf, type Who } from "../db/harness.ts";
 import { venueProblems, type VenueFacts } from "../../src/collections/rules.ts";
 import { CollectionsDb, defOf, definitions } from "./harness.ts";
@@ -52,9 +53,116 @@ describe("starting a collection", () => {
     expect(codeOf(await db.run("curator", "collection.start", { slug: "friday-westlands" }))).toBe("conflict");
   });
 
-  it("an events collection is not filled by hand; a collection with no loaded rules is not found", async () => {
-    expect(msg(await db.run("curator", "collection.start", { slug: "live-music-week" }))).toMatch(/events feed/);
+  it("an events collection starts the same way; a collection with no loaded rules is not found", async () => {
+    const id = await db.start("live-music-week");
+    expect(await db.row(id)).toMatchObject({ published: false, slug: "live-music-week", items: [] });
     expect(codeOf(await db.run("curator", "collection.start", { slug: "no-such-collection" }))).toBe("not_found");
+  });
+});
+
+describe("events collections", () => {
+  const SLUG = "live-music-week";
+  const ok = () => db.confirmAll(SLUG);
+  const add = (c: string, eventId: string, confirmed: string[] = ok()) => db.run("curator", "collection.addEvent", { collectionId: c, eventId, confirmed });
+  async function fillEvents(c: string, n: number): Promise<string[]> {
+    const ids: string[] = [];
+    for (let i = 0; i < n; i++) {
+      const e = await db.event();
+      await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: ok() });
+      ids.push(e);
+    }
+    return ids;
+  }
+
+  it("takes an upcoming live event once, with every by-hand rule confirmed, and the audit keeps it", async () => {
+    const c = await db.start(SLUG);
+    const e = await db.event();
+    expect(msg(await add(c, e, []))).toMatch(/confirm each rule/);
+    await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: ok() });
+    expect((await db.row(c)).items).toMatchObject([{ event_id: e }]);
+    expect((await db.audit("admin.collection.add", c))[0]!.detail).toMatchObject({ event_id: e, confirmed: ok() });
+    expect(codeOf(await add(c, e))).toBe("conflict");
+  });
+
+  it("refuses a past, cancelled or hidden event and one in another city, with the reason", async () => {
+    const c = await db.start(SLUG);
+    expect(msg(await add(c, await db.event({ inDays: -3 })))).toMatch(/it is over/);
+    expect(msg(await add(c, await db.event({ status: "cancelled" })))).toMatch(/it is cancelled/);
+    expect(msg(await add(c, await db.event({ listing: "hidden" })))).toMatch(/its listing is hidden/);
+    expect(msg(await add(c, await db.event({ cityId: null })))).toMatch(/another city/);
+    expect((await db.row(c)).items).toEqual([]);
+  });
+
+  it("venues and events do not mix", async () => {
+    const events = await db.start(SLUG);
+    expect(msg(await db.run("curator", "collection.add", { collectionId: events, placeId: await db.venue(), confirmed: [] }))).toMatch(/holds events/);
+    const places = await db.start("new-this-month");
+    expect(msg(await add(places, await db.event(), []))).toMatch(/holds venues/);
+    expect(codeOf(await db.run("member", "collection.addEvent", { collectionId: events, eventId: await db.event(), confirmed: ok() }))).toBe("forbidden");
+  });
+
+  it("publishes at the minimum, and a removal below it takes the collection down", async () => {
+    const c = await db.start(SLUG);
+    const min = defOf(SLUG).min_items;
+    const ids = await fillEvents(c, min - 1);
+    expect(msg(await db.run("curator", "collection.publish", { collectionId: c }))).toMatch(/too few events/);
+    ids.push(...(await fillEvents(c, 1)));
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect((await db.row(c)).published).toBe(true);
+    const out = await db.okc("curator", "collection.removeEvent", { collectionId: c, eventId: ids[0]!, reason: "Moved to another week" });
+    expect(out).toMatchObject({ items: min - 1, unpublished: true });
+    expect((await db.row(c)).published).toBe(false);
+  });
+
+  it("an event cancelled after it was added stops the publish, by name", async () => {
+    const c = await db.start(SLUG);
+    const ids = await fillEvents(c, defOf(SLUG).min_items);
+    await db.q(`update public.events set status = 'cancelled', title = 'Fixture Cancelled Night' where id = $1`, [ids[2]!]);
+    expect(msg(await db.run("curator", "collection.publish", { collectionId: c }))).toMatch(/Fixture Cancelled Night \(it is cancelled\)/);
+  });
+});
+
+describe("what the curator publishes reaches the app's feed", () => {
+  const list = async (): Promise<string[]> =>
+    (await db.q<{ id: string }>(`select id from ranking.feed(null, 'collections', jsonb_build_object('city', 'nairobi'))`)).map((r) => r.id);
+  const open = async (id: string): Promise<string[]> =>
+    (
+      await db.q<{ id: string }>(`select id from ranking.feed(null, 'collections', jsonb_build_object('city', 'nairobi', 'collection_id', $1::text))`, [id])
+    ).map((r) => r.id);
+
+  it("a published collection of events is listed and opens with its events", async () => {
+    const c = await db.start("big-events-2027");
+    const ids: string[] = [];
+    for (let i = 0; i < defOf("big-events-2027").min_items; i++) {
+      const e = await db.event({ inDays: 40 + i });
+      await db.okc("curator", "collection.addEvent", { collectionId: c, eventId: e, confirmed: db.confirmAll("big-events-2027") });
+      ids.push(e);
+    }
+    expect(await list()).not.toContain(c);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect(await list()).toContain(c);
+    expect((await open(c)).sort()).toEqual([...ids].sort());
+  });
+
+  it("a published collection of venues is listed and opens with its venues; a draft is not", async () => {
+    const c = await db.start("new-this-month");
+    const ids = await db.fill(c, "new-this-month", 5);
+    expect(await list()).not.toContain(c);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect(await list()).toContain(c);
+    expect((await open(c)).sort()).toEqual([...ids].sort());
+  });
+
+  it("publishing the real collection takes its demo stand-in down", async () => {
+    const demo = randomUUID();
+    await db.q(
+      `insert into public.curated_collections (id, city_id, title, slug, items, published) values ($1, $2, 'New (demo)', 'demo-new-this-month', '[]', true)`,
+      [demo, db.world.nairobi],
+    );
+    const c = await db.start("new-this-month");
+    await db.fill(c, "new-this-month", 5);
+    await db.okc("curator", "collection.publish", { collectionId: c });
+    expect((await db.row(demo)).published).toBe(false);
   });
 });
 
@@ -121,8 +229,8 @@ describe("adding a venue: opt-outs", () => {
     for (const col of ["opted_out_at = now(), paused = false", "opted_out_at = null, paused = true"]) {
       const v = await db.venue();
       await db.q(
-        `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref) values ($1, '+254700000000', now(), 'claim_flow', 'fixture')`,
-        [v],
+        `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, how, evidence_ref) values ($1, $2, now(), 'claim_flow', 'fixture')`,
+        [v, fakePhone("venue", 1)],
       );
       await db.q(`update public.venue_messaging_optins set ${col} where place_id = $1`, [v]);
       expect(msg(await add(c, v))).toBe("venue refused: the venue opted out");
@@ -413,14 +521,26 @@ describe("the screen's checks and the database give the same answers", () => {
       { ageLimit: 21, category: "nightlife", subcategory: "clubs" },
       { category: "drinks", checkedDaysAgo: 20 },
       { ageLimit: 18, booking: "walk_in", status: "closed_permanently", checkedDaysAgo: null },
+      { optout: "list" },
+      { optout: "stop", status: "closed_temporarily", checkedDaysAgo: 20 },
     ];
     for (const slug of ["big-table", "family-saturday", "after-work", "friday-westlands"]) {
       const def = defOf(slug);
       const defJson = { recheck_days: def.recheck_days, never: def.never };
       for (const k of kinds) {
-        const id = await db.venue(k);
+        const { optout, ...venueOpts } = k as typeof k & { optout?: string };
+        const id = await db.venue(venueOpts);
+        if (optout === "list") await db.q(`insert into public.discovery_optouts (kind, value) values ('place_ids', $1)`, [id]);
+        if (optout === "stop") {
+          await db.q(
+            `insert into public.venue_messaging_optins (place_id, whatsapp_number, opted_in_at, opted_out_at, how, evidence_ref) values ($1, $2, now(), now(), 'claim_flow', 'fixture')`,
+            [id, fakePhone("venue", 2)],
+          );
+        }
         const row = await db.one<VenueFacts>(
-          `select id, name, locality, listing_status, status, last_verified, city_id, category, subcategory, booking_method, age_limit
+          `select id, name, locality, listing_status, status, last_verified, city_id, category, subcategory, booking_method, age_limit,
+                  (exists (select 1 from public.venue_messaging_optins o where o.place_id = places.id and (o.opted_out_at is not null or o.paused))
+                   or private.admin_venue_opted_out(places.id)) as opted_out
              from public.places where id = $1`,
           [id],
         );

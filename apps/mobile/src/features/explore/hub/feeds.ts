@@ -4,7 +4,7 @@
  * state ("coming soon"), never a list built some other way. Search still has a basic version built from
  * the contracts routes (GET /places, GET /events) for when `GET /search` is not mounted.
  */
-import type { Client } from "@tonightly/contracts";
+import { type Client } from "@tonightly/contracts";
 import { isMissingRoute, type HubCaller } from "./call";
 import { fromContractEvent, fromContractPlace, fromRanking, withDistance, type HubItem } from "./cards";
 import type { FeedName } from "./routes";
@@ -50,6 +50,10 @@ export interface HubSource {
 
 export type FeedOptions = { page?: number; pageSize?: number; includeWeekend?: boolean; occasion?: string; collectionId?: string; planId?: string };
 
+/** The shapes the route takes (contracts FeedQuery). */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const OCCASION = /^[a-z0-9][a-z0-9_-]{0,39}$/;
+
 /** The query for GET /feeds/:feed (B25's FeedRequest, flattened). The typed client leaves out what is undefined. */
 export function feedQuery(where: Where, o: FeedOptions = {}) {
   return {
@@ -72,6 +76,11 @@ const missingSet = (s: HubSource) => (s.missing ??= new Set());
 export async function loadFeed(s: HubSource, feed: FeedName, where: Where, o: FeedOptions = {}): Promise<FeedPage> {
   const now = s.now?.() ?? new Date();
   if (missingSet(s).has("getFeed")) return { items: [], hasMore: false, mode: "none" };
+  // A mistyped or cut-off link names no collection. The route would refuse it as a bad request, which
+  // the screen would show as an error; it is simply not there.
+  if (feed === "collections" && ((o.collectionId !== undefined && !UUID.test(o.collectionId)) || (o.occasion !== undefined && !OCCASION.test(o.occasion)))) {
+    return { items: [], hasMore: false, mode: "ranked" };
+  }
   try {
     const r = await s.api.call("getFeed", { params: { feed }, query: feedQuery(where, o) });
     const rows = feed === "collections" ? r.items.filter((i) => !(i.kind === "list" && (i.display.published === false || (i.display.places === 0 && !i.display.events)))) : r.items;
@@ -136,24 +145,36 @@ export type Filters = {
   minRating?: number;
   /** Area names, read by the search words parser (no area IDs on the app yet: B09 listAreas). */
   areas?: string[];
+  /** pt26 distance chip: within this many km of the point in use. */
+  radiusKm?: number;
+  /** pt26 vibe chips: places whose live Takes carry every one of these (VIBE_TAGS slugs). */
+  vibes?: string[];
 };
 
 /** Filters the basic search can apply (GET /places and /events have no others). */
 export function basicCanApply(f: Filters): boolean {
-  return !f.openNow && !f.maxPriceMinor && !f.diets?.length && !f.allergenFree?.length && !f.bookable && !f.minRating && !f.areas?.length && (f.categories?.length ?? 0) <= 1;
+  return !f.openNow && !f.maxPriceMinor && !f.diets?.length && !f.allergenFree?.length && !f.bookable && !f.minRating && !f.areas?.length
+    && !f.radiusKm && !f.vibes?.length && (f.categories?.length ?? 0) <= 1;
 }
 
 export type SearchPage = FeedPage & {
   /** Basic mode only: some filters can't be applied yet, so nothing is shown rather than an unfiltered list. */
   filtersNotApplied?: boolean; understood?: { areas: string[]; tags: string[]; diets: string[]; maxPriceMinor?: number; openNow?: boolean; corrections: { from: string; to: string }[] } };
 
-/** The proposed query for GET /search (B25's SearchRequest, flattened). */
+/**
+ * The query for GET /search (B25's SearchRequest, flattened). Going-out places only (plan/17 F2): with
+ * no kind of night picked it asks for every category but everyday, so no chip mix shows a shop or an
+ * office. All filters go in one request, so together they mean all of them.
+ */
 export function searchQuery(q: string, f: Filters, where: Where, offset = 0, limit = 20) {
   const words = [q.trim(), ...(f.areas ?? [])].filter(Boolean).join(" ");
   return {
-    q: words || undefined, lat: where.lat, lng: where.lng, pointFrom: markerOf(where), kinds: f.kinds, categories: f.categories, openNow: f.openNow || undefined,
+    q: words || undefined, lat: where.lat, lng: where.lng, pointFrom: markerOf(where), kinds: f.kinds,
+    // A kind the person picked narrows to it; otherwise the server leaves everyday places out.
+    categories: f.categories?.length ? f.categories.join(",") : undefined, goingOut: f.categories?.length ? undefined : "true",
+    openNow: f.openNow || undefined,
     maxPriceMinor: f.maxPriceMinor, diets: f.diets, allergenFree: f.allergenFree, bookable: f.bookable || undefined,
-    minRating: f.minRating, offset, limit,
+    minRating: f.minRating, radiusKm: f.radiusKm, vibes: f.vibes?.length ? f.vibes.join(",") : undefined, offset, limit,
   };
 }
 

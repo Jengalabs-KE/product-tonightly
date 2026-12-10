@@ -2,64 +2,129 @@
 export const tokens = {
   "color": {
     "brand": {
-      "dusk": "#5B2EDB",
-      "dusk-300": "#A68FFF",
-      "dusk-100": "#E9E3FF",
-      "dusk-700": "#4A2A90",
-      "glow": "#FF8A4C",
-      "glow-300": "#FFB54F",
-      "glow-200": "#FFC95C",
-      "glow-700": "#B2490F",
-      "flare": "#FF4F8B",
-      "flare-300": "#FF7AA8",
-      "flare-600": "#C8245F",
-      "night": "#2A2140",
-      "night-2": "#4A2A90"
+      "cobalt-50": "#EEF3FF",
+      "cobalt-100": "#DFE8FF",
+      "cobalt-200": "#BFD1FF",
+      "cobalt-300": "#93B2FF",
+      "cobalt-400": "#6690FF",
+      "cobalt-500": "#3D6BFF",
+      "cobalt": "#2457F5",
+      "cobalt-700": "#1B46D1",
+      "cobalt-800": "#1A3AA3",
+      "cobalt-900": "#182F78",
+      "cobalt-a12": "#2457F51F",
+      "cobalt-a24": "#93B2FF3D",
+      "ember": "#2457F5",
+      "ember-500": "#3D6BFF",
+      "ember-700": "#1B46D1",
+      "ember-100": "#DFE8FF",
+      "ember-300": "#93B2FF",
+      "jacaranda": "#9B3CD9",
+      "jacaranda-700": "#8230BD",
+      "jacaranda-100": "#F5EAFC",
+      "jacaranda-300": "#D585F5",
+      "dusk": "#2457F5",
+      "dusk-300": "#93B2FF",
+      "dusk-100": "#DFE8FF",
+      "dusk-700": "#1B46D1",
+      "glow": "#3D6BFF",
+      "glow-300": "#93B2FF",
+      "glow-200": "#6690FF",
+      "glow-700": "#1B46D1",
+      "flare": "#9B3CD9",
+      "flare-300": "#D585F5",
+      "flare-600": "#8230BD",
+      "night": "#17181C",
+      "night-2": "#2A2C32"
     },
     "neutral": {
-      "ink": "#221C2B",
-      "ink-2": "#4A4454",
-      "muted": "#6E6778",
-      "line": "#E4DFE8",
-      "cloud": "#F1EDF4",
-      "paper": "#FAF7F2",
+      "ink": "#17181C",
+      "ink-2": "#474A51",
+      "muted": "#676A72",
+      "line": "#E1E3E8",
+      "cloud": "#ECEDF1",
+      "paper": "#F5F6F8",
       "white": "#FFFFFF",
-      "grey-950": "#1C1A21",
-      "grey-900": "#26232D",
-      "grey-800": "#312D3A",
-      "grey-700": "#3A3644",
-      "grey-300": "#A9A3B2",
-      "grey-50": "#F4F1F7"
+      "grey-950": "#17181C",
+      "grey-900": "#202227",
+      "grey-800": "#2A2C32",
+      "grey-700": "#383B42",
+      "grey-300": "#9EA2AA",
+      "grey-200": "#D3D6DC",
+      "grey-50": "#F3F4F6",
+      "edge": "#8A8D94",
+      "edge-dark": "#7A7D85",
+      "thumb-dark": "#4A4D55"
     },
     "status": {
-      "success": "#0E7A50",
-      "success-300": "#3DD68C",
-      "success-100": "#DDF5E9",
-      "warning": "#A35400",
-      "warning-300": "#F5A524",
-      "warning-100": "#FFF1D6",
-      "error": "#D12F3E",
-      "error-300": "#FF6B76",
-      "error-100": "#FFE3E5"
+      "success": "#1A7F46",
+      "success-300": "#4CD483",
+      "success-100": "#DFF3E7",
+      "warning": "#A85700",
+      "warning-300": "#FFB547",
+      "warning-100": "#FFF0D9",
+      "error": "#D42A36",
+      "error-300": "#FF6B70",
+      "error-100": "#FFE3E4",
+      "success-700": "#136B3A",
+      "warning-700": "#8A4600",
+      "error-700": "#B01E2A",
+      "switch-on": "#1F9D55",
+      "switch-on-300": "#2FBF68"
+    },
+    "vote": {
+      "in": "#1A7F46",
+      "maybe": "#9B3CD9",
+      "pass": "#676A72"
     },
     "gradient": {
-      "moon": [
+      "ember": [
         {
-          "color": "#FFC95C",
+          "color": "#4F7DFF",
           "position": 0
         },
         {
-          "color": "#FF7A45",
+          "color": "#1E4FE6",
+          "position": 1
+        }
+      ],
+      "cobalt": [
+        {
+          "color": "#4F7DFF",
+          "position": 0
+        },
+        {
+          "color": "#1E4FE6",
+          "position": 1
+        }
+      ],
+      "moon": [
+        {
+          "color": "#4F7DFF",
+          "position": 0
+        },
+        {
+          "color": "#1E4FE6",
           "position": 1
         }
       ],
       "night": [
         {
-          "color": "#2A2140",
+          "color": "#2A2C32",
           "position": 0
         },
         {
-          "color": "#4A2A90",
+          "color": "#17181C",
+          "position": 1
+        }
+      ],
+      "scrim": [
+        {
+          "color": "#17181C00",
+          "position": 0
+        },
+        {
+          "color": "#17181CB3",
           "position": 1
         }
       ]
@@ -67,44 +132,78 @@ export const tokens = {
   },
   "theme": {
     "light": {
-      "bg": "#FAF7F2",
+      "bg": "#F5F6F8",
       "surface": "#FFFFFF",
-      "surface-2": "#F1EDF4",
-      "line": "#E4DFE8",
-      "text": "#221C2B",
-      "text-2": "#4A4454",
-      "text-muted": "#6E6778",
-      "primary": "#5B2EDB",
+      "surface-2": "#ECEDF1",
+      "line": "#E1E3E8",
+      "text": "#17181C",
+      "text-2": "#474A51",
+      "text-muted": "#676A72",
+      "primary": "#2457F5",
       "on-primary": "#FFFFFF",
-      "primary-soft": "#E9E3FF",
-      "secondary": "#FF8A4C",
-      "on-secondary": "#221C2B",
-      "accent": "#FF4F8B",
-      "on-accent": "#221C2B",
-      "accent-text": "#C8245F",
-      "success": "#0E7A50",
-      "warning": "#A35400",
-      "error": "#D12F3E"
+      "primary-soft": "#DFE8FF",
+      "primary-text": "#1B46D1",
+      "secondary": "#ECEDF1",
+      "on-secondary": "#17181C",
+      "accent": "#9B3CD9",
+      "on-accent": "#FFFFFF",
+      "accent-soft": "#F5EAFC",
+      "accent-text": "#8230BD",
+      "success": "#1A7F46",
+      "warning": "#A85700",
+      "error": "#D42A36",
+      "primary-fill": "#2457F5",
+      "on-primary-fill": "#FFFFFF",
+      "success-text": "#136B3A",
+      "warning-text": "#8A4600",
+      "error-text": "#B01E2A",
+      "control-edge": "#8A8D94",
+      "switch-on": "#1F9D55",
+      "focus": "#2457F5",
+      "seg-thumb": "#FFFFFF",
+      "on-status": "#FFFFFF",
+      "knob": "#FFFFFF",
+      "toast": "#202227",
+      "on-toast": "#F3F4F6",
+      "toast-icon": "#4CD483",
+      "toast-action": "#93B2FF"
     },
     "dark": {
-      "bg": "#1C1A21",
-      "surface": "#26232D",
-      "surface-2": "#312D3A",
-      "line": "#3A3644",
-      "text": "#F4F1F7",
-      "text-2": "#D4CFDB",
-      "text-muted": "#A9A3B2",
-      "primary": "#A68FFF",
-      "on-primary": "#1C1A21",
-      "primary-soft": "#3A2F5C",
-      "secondary": "#FFB54F",
-      "on-secondary": "#1C1A21",
-      "accent": "#FF7AA8",
-      "on-accent": "#1C1A21",
-      "accent-text": "#FF7AA8",
-      "success": "#3DD68C",
-      "warning": "#F5A524",
-      "error": "#FF6B76"
+      "bg": "#17181C",
+      "surface": "#202227",
+      "surface-2": "#2A2C32",
+      "line": "#383B42",
+      "text": "#F3F4F6",
+      "text-2": "#D3D6DC",
+      "text-muted": "#9EA2AA",
+      "primary": "#93B2FF",
+      "on-primary": "#17181C",
+      "primary-soft": "#1D2747",
+      "primary-text": "#93B2FF",
+      "secondary": "#2A2C32",
+      "on-secondary": "#F3F4F6",
+      "accent": "#D585F5",
+      "on-accent": "#17181C",
+      "accent-soft": "#2E2240",
+      "accent-text": "#D585F5",
+      "success": "#4CD483",
+      "warning": "#FFB547",
+      "error": "#FF6B70",
+      "primary-fill": "#2457F5",
+      "on-primary-fill": "#FFFFFF",
+      "success-text": "#4CD483",
+      "warning-text": "#FFB547",
+      "error-text": "#FF6B70",
+      "control-edge": "#7A7D85",
+      "switch-on": "#2FBF68",
+      "focus": "#93B2FF",
+      "seg-thumb": "#4A4D55",
+      "on-status": "#17181C",
+      "knob": "#FFFFFF",
+      "toast": "#383B42",
+      "on-toast": "#F3F4F6",
+      "toast-icon": "#4CD483",
+      "toast-action": "#93B2FF"
     }
   },
   "font": {
@@ -272,48 +371,58 @@ export const tokens = {
   },
   "motion": {
     "duration": {
-      "instant": "80ms",
-      "fast": "160ms",
+      "press": "120ms",
+      "state": "180ms",
+      "move": "240ms",
+      "reduced": "150ms",
+      "instant": "120ms",
+      "fast": "180ms",
       "base": "240ms",
-      "slow": "400ms",
-      "celebrate": "900ms"
+      "slow": "240ms",
+      "celebrate": "240ms"
     },
     "easing": {
       "standard": [
-        0.2,
-        0,
+        0.32,
+        0.72,
         0,
         1
       ],
       "enter": [
-        0,
-        0,
+        0.32,
+        0.72,
         0,
         1
       ],
       "exit": [
-        0.3,
+        0.32,
+        0.72,
         0,
-        1,
+        1
+      ],
+      "pop": [
+        0.34,
+        1.2,
+        0.64,
         1
       ],
       "bounce": [
         0.34,
-        1.56,
+        1.2,
         0.64,
         1
       ]
     },
     "spring": {
       "gentle": {
-        "damping": 18,
-        "stiffness": 180,
+        "damping": 42,
+        "stiffness": 440,
         "mass": 1
       },
       "pop": {
-        "damping": 12,
-        "stiffness": 260,
-        "mass": 0.8
+        "damping": 31,
+        "stiffness": 440,
+        "mass": 1
       }
     }
   }

@@ -7,7 +7,11 @@ import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel
 export type PlaceCardData = ResponseOf<"searchPlaces">["places"][number];
 export type EventCardData = ResponseOf<"listEvents">["events"][number];
 
-export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceCardData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
+/** Just what a tile draws, so a row from a feed can be shown too. */
+export type PlaceTileData = Pick<PlaceCardData, "id" | "name" | "category" | "subcategory" | "status" | "isClaimed" | "pricePerHeadMinor" | "currency" | "priceBand" | "distanceM">;
+export type EventTileData = Pick<EventCardData, "id" | "title" | "startsAt" | "category" | "priceFromMinor" | "currency" | "status" | "label" | "lastChecked" | "venueText">;
+
+export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { place: PlaceTileData; area?: string | null; why?: string; width?: number | string; footerExtra?: React.ReactNode }) {
   const closed = place.status === "closed_permanently" ? "Closed" : place.status === "closed_temporarily" ? "Closed for now" : null;
   const price = priceLine(place);
   return (
@@ -36,7 +40,7 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
   );
 }
 
-export function EventTile({ event, now, where, width = "auto" }: { event: EventCardData; now: Date; where?: string; width?: number | string }) {
+export function EventTile({ event, now, where, width = "auto" }: { event: EventTileData; now: Date; where?: string; width?: number | string }) {
   const f = freshness(event.lastChecked, "event", now);
   const price = event.priceFromMinor === 0 ? "Free entry" : money(event.priceFromMinor, event.currency) ? `From ${money(event.priceFromMinor, event.currency)}` : "Price not listed";
   const status =
@@ -64,5 +68,30 @@ export function EventTile({ event, now, where, width = "auto" }: { event: EventC
 
 export function FreshLine({ at, kind, now }: { at: string | null; kind: "place" | "event"; now: Date }) {
   const f = freshness(at, kind, now);
+  return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
+}
+
+/** "5 Dec 2026": the calendar date of an instant in the city's time zone. */
+function dateIn(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(at));
+}
+
+/**
+ * The place page's check line (ps25, docs/product/23). "Checked <date>" only for a check by a person
+ * or the venue (`lastVerified`); a date a source last listed the place (`lastSeen`) is not a check.
+ * Stale after 30 days, or when never checked.
+ */
+export function placeChecked(
+  p: { lastVerified: string | null; lastSeen: string | null },
+  now: Date,
+  timeZone = "Africa/Nairobi",
+): { text: string; stale: boolean } {
+  if (p.lastVerified) return { text: `Checked ${dateIn(p.lastVerified, timeZone)}`, stale: now.getTime() - Date.parse(p.lastVerified) > 30 * 86_400_000 };
+  if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
+  return { text: "Not checked yet", stale: true };
+}
+
+export function PlaceCheckedLine({ place, now, timeZone }: { place: { lastVerified: string | null; lastSeen: string | null }; now: Date; timeZone?: string }) {
+  const f = placeChecked(place, now, timeZone);
   return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
 }

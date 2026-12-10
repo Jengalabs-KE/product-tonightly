@@ -11,8 +11,19 @@ const outTs = resolve(pkg, "src/tokens/generated.ts");
 const outCss = resolve(pkg, "src/styles/tokens.css");
 const extraSource = resolve(pkg, "src/tokens/extra.json");
 
+const v2Source = resolve(pkg, "../../brand/v2/tokens.json");
+
+/**
+ * The v1 -> v2 bridge (design fix spec 4 Dec, decision 3): the old kit keeps its names, type,
+ * spacing and radii from brand/tokens.json but takes its colours and motion from brand/v2/tokens.json,
+ * so every screen not yet ported turns Cobalt. brand/v2 keeps the v1 colour names (dusk, glow, flare)
+ * as aliases. The contrast tests gate this.
+ */
 export function loadTokens(path = source) {
-  return JSON.parse(readFileSync(path, "utf8"));
+  const raw = JSON.parse(readFileSync(path, "utf8"));
+  if (path !== source) return raw;
+  const v2 = JSON.parse(readFileSync(v2Source, "utf8"));
+  return { ...raw, color: v2.color, theme: v2.theme, motion: v2.motion };
 }
 
 /** Drop $type/$description, keep $value, resolve {a.b.c} aliases. */

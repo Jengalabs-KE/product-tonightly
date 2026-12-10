@@ -212,6 +212,8 @@ export type ExploreCardProps = {
 const ICON = 22;
 /** A touch held this long opens the menu, as a long press does on the phone. */
 const LONG_PRESS_MS = 500;
+/** After a long press ends, the "fired" mark waits this long for the click that follows, then clears. */
+const FIRED_CLEAR_MS = 400;
 
 /** True once this photo address has failed to load, so the card can fall back to the "No photo yet" tile. */
 function usePhotoFailed(uri: string | null | undefined) {
@@ -245,17 +247,33 @@ export function ExploreCard(props: ExploreCardProps) {
   const undoRef = useRef<HTMLButtonElement>(null);
   /** Where keyboard focus goes after the next draw: back to More when the menu closes, to Undo when the card hides. */
   const focusNext = useRef<"more" | "undo" | null>(null);
-  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, fired: false });
+  const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; clear: ReturnType<typeof setTimeout> | null; fired: boolean }>({ timer: null, clear: null, fired: false });
   useEffect(() => {
     const want = focusNext.current;
     if (!want) return;
     focusNext.current = null;
     (want === "more" ? moreRef.current : undoRef.current)?.focus();
   });
+  const goneRef = useRef<HTMLDivElement>(null);
+  /** True while Undo has keyboard focus; a blur from the button being removed does not count. */
+  const undoHadFocus = useRef(false);
+  const toldState = notForMe.state === "told";
+  useEffect(() => {
+    // The Undo button leaves when its time ends. Only if Undo itself had focus does it move to the "Hidden." row;
+    // it never scrolls the page. Focus anywhere else stays where it is.
+    const el = goneRef.current;
+    const hadFocus = undoHadFocus.current;
+    undoHadFocus.current = false;
+    if (toldState && el && hadFocus && (!document.activeElement || document.activeElement === document.body)) {
+      el.tabIndex = -1;
+      el.focus({ preventScroll: true });
+    }
+  }, [toldState]);
   useEffect(() => {
     const p = press.current;
     return () => {
       if (p.timer !== null) clearTimeout(p.timer);
+      if (p.clear !== null) clearTimeout(p.clear);
     };
   }, []);
 
@@ -277,10 +295,10 @@ export function ExploreCard(props: ExploreCardProps) {
       notForMe.undo();
     };
     return (
-      <div className="xc-card xc-gone" data-kind={kind} role="status">
+      <div ref={goneRef} className="xc-card xc-gone" data-kind={kind} role="status">
         <Text variant="body" color="2">Hidden.</Text>
         {notForMe.state !== "told" ? (
-          <button ref={undoRef} type="button" className="xc-undo t-label" aria-label={`Undo, show ${title} again`} onClick={undo}>Undo</button>
+          <button ref={undoRef} type="button" className="xc-undo t-label" aria-label={`Undo, show ${title} again`} onClick={undo} onFocus={() => { undoHadFocus.current = true; }} onBlur={(e) => { if (e.currentTarget.isConnected) undoHadFocus.current = false; }}>Undo</button>
         ) : null}
       </div>
     );
@@ -314,12 +332,23 @@ export function ExploreCard(props: ExploreCardProps) {
   const count = line && "rating" in line ? countText(line.count) : "";
 
   const endPress = () => {
-    if (press.current.timer !== null) clearTimeout(press.current.timer);
-    press.current.timer = null;
+    const p = press.current;
+    if (p.timer !== null) clearTimeout(p.timer);
+    p.timer = null;
+    // The click that ends a long press follows at once. If none comes (the finger slid off the card), the mark
+    // must not swallow the next real click, so it clears itself shortly after.
+    if (p.fired && p.clear === null) {
+      p.clear = setTimeout(() => {
+        p.clear = null;
+        p.fired = false;
+      }, FIRED_CLEAR_MS);
+    }
   };
   const startPress = (e: PointerEvent) => {
     if (!hasMenu || e.pointerType === "mouse") return;
     endPress();
+    if (press.current.clear !== null) clearTimeout(press.current.clear);
+    press.current.clear = null;
     press.current.fired = false;
     press.current.timer = setTimeout(() => {
       press.current.timer = null;
@@ -331,6 +360,8 @@ export function ExploreCard(props: ExploreCardProps) {
     // The click that ends a long press opened the menu; it does not also open the card.
     if (press.current.fired) {
       press.current.fired = false;
+      if (press.current.clear !== null) clearTimeout(press.current.clear);
+      press.current.clear = null;
       return;
     }
     onClick?.();
@@ -379,7 +410,8 @@ export function ExploreCard(props: ExploreCardProps) {
           {body}
         </button>
       ) : (
-        <div className="xc-main" role="group" aria-label={label}>{body}</div>
+        <div className="xc-main" role="group" aria-label={label} onContextMenu={onContextMenu}
+          onPointerDown={startPress} onPointerUp={endPress} onPointerLeave={endPress} onPointerCancel={endPress}>{body}</div>
       )}
       {actions.length || hasMenu ? (
         <div className="xc-acts">

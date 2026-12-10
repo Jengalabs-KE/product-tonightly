@@ -31,6 +31,7 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_keep_or_cancel",
   "plan_cancelled",
   "plan_reopened",
+  "plan_restored",
   "plan_table_lost",
   "plan_limit_check",
   "plan_helper_request",
@@ -38,6 +39,12 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_repick_answer",
   "plan_quick_repick",
   "crew_weekly_prompt",
+  "plan_changed",
+  "plan_note_updated",
+  "plan_still_coming",
+  "plan_resize_offer",
+  "plan_running_late",
+  "plan_option_turned_down",
 ] as const;
 
 export type PlanNotificationType = (typeof PLAN_NOTIFICATION_TYPES)[number];

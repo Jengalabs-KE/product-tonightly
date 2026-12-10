@@ -54,7 +54,7 @@ export function Stamp({ kind, icon, label, size = 84, locked }: { kind: StampKin
   const k = locked ? "locked" : kind;
   const look = {
     glow: { bg: b.brand["glow-300"], fg: b.neutral.ink },
-    flare: { bg: b.brand.flare, fg: b.neutral.ink },
+    flare: { bg: b.brand.flare, fg: "#FFFFFF" },
     dusk: { bg: b.brand.dusk, fg: "#FFFFFF" },
     success: { bg: b.status.success, fg: "#FFFFFF" },
     locked: { bg: c["surface-2"], fg: c["text-muted"] },

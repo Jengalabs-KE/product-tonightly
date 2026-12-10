@@ -85,7 +85,7 @@ select is(pg_temp.try('service', format($$insert into public.votes (pitch_id, us
   pg_temp.g('B'), pg_temp.uid('alice'))), '23514', 'a vote kind other than pick, vote or repick is refused');
 -- The B09 upsert still works on the (pitch, member) key.
 select is(pg_temp.try('service', format($$insert into public.votes (pitch_id, user_id, plan_id, value, via) values (%L, %L, %L, 'in', 'list')
-  on conflict (pitch_id, user_id) do update set value = excluded.value$$, pg_temp.g('A'), pg_temp.uid('bob'), pg_temp.g('plan'))),
+  on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value$$, pg_temp.g('A'), pg_temp.uid('bob'), pg_temp.g('plan'))),
   'ok', 'the API''s vote upsert on (pitch, member) still works');
 select is((select value from public.votes where pitch_id = pg_temp.g('A') and user_id = pg_temp.uid('bob')), 'in', '...and changed the vote');
 -- Simple mode: one pick per person per plan.

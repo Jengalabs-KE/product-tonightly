@@ -17,7 +17,8 @@ await build({
   define: { "process.env.NODE_ENV": '"production"' },
   logLevel: "warning",
 });
-const css = readFileSync(resolve(pkg, "src/styles/tokens.css"), "utf8") + "\n" + readFileSync(resolve(pkg, "src/styles/kit.css"), "utf8");
+// v1 kit CSS, then the v2 kit (its rules are all scoped under .p2, so the two live side by side).
+const css = ["src/styles/tokens.css", "src/styles/kit.css", "src/v2/tokens.css", "src/v2/v2.css"].map((f) => readFileSync(resolve(pkg, f), "utf8")).join("\n");
 writeFileSync(resolve(out, "styles.css"), css);
 copyFileSync(resolve(pkg, "gallery/index.html"), resolve(out, "index.html"));
 console.log("Gallery built in gallery/dist");

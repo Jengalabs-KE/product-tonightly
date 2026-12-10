@@ -4,6 +4,7 @@ import type { CollectionDef } from "./defs.ts";
  * What the screen shows before the database decides. The database enforces every one of these
  * again (private.admin_collection_problems) and uses the same sentences; test/collections keeps
  * the two equal. The one rule only the database can see is a takedown request on the venue.
+ * The opt-out rule is shared too, but the reader must pass `opted_out` for the preview to show it.
  */
 export interface VenueFacts {
   id: string;
@@ -17,6 +18,11 @@ export interface VenueFacts {
   subcategory: string | null;
   booking_method: string | null;
   age_limit: number | null;
+  /**
+   * The venue said STOP, paused messages or is on an opt-out list. Only the database can see this, so
+   * the reader must ask it. When absent the preview cannot warn, and publish is still refused by the database.
+   */
+  opted_out?: boolean;
 }
 
 const DAY_MS = 86_400_000;
@@ -41,6 +47,7 @@ export function neverProblem(check: string | null, v: VenueFacts): string | null
 export function venueProblems(def: Pick<CollectionDef, "recheck_days" | "never">, v: VenueFacts, cityId: string | null, now: Date = new Date()): string[] {
   const out: string[] = [];
   if (v.listing_status !== "live") out.push(`its listing is ${v.listing_status}`);
+  if (v.opted_out === true) out.push("the venue opted out");
   if (v.status === "closed_temporarily" || v.status === "closed_permanently") out.push(`it is ${v.status.replaceAll("_", " ")}`);
   if (cityId !== null && v.city_id !== cityId) out.push("it is in another city than this collection");
   const checked = v.last_verified ? new Date(v.last_verified).getTime() : NaN;
@@ -55,6 +62,47 @@ export function venueProblems(def: Pick<CollectionDef, "recheck_days" | "never">
     if (msg) out.push(`it breaks a "never" rule (${rule.text}): ${msg}`);
   }
   return out;
+}
+
+export interface EventFacts {
+  id: string;
+  title: string;
+  venue_text?: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  status: string;
+  listing_status: string;
+  city_id: string | null;
+}
+
+/**
+ * Why an event may not be in a collection. Empty means it may. The database checks the same things
+ * (private.admin_collection_event_problems) and also the takedowns and opt-outs only it can see.
+ */
+export function eventProblems(e: EventFacts, cityId: string | null, now: Date = new Date()): string[] {
+  const out: string[] = [];
+  if (e.listing_status !== "live") out.push(`its listing is ${e.listing_status}`);
+  if (e.status === "cancelled") out.push("it is cancelled");
+  const ends = e.ends_at ? new Date(e.ends_at).getTime() : new Date(e.starts_at).getTime() + 3 * 3_600_000;
+  if (ends <= now.getTime()) out.push("it is over");
+  if (cityId !== null && e.city_id !== cityId) out.push("it is in another city than this collection");
+  return out;
+}
+
+export function eventReadiness(
+  def: Pick<CollectionDef, "min_items" | "max_items">,
+  members: EventFacts[],
+  cityId: string | null,
+  now: Date = new Date(),
+): { failing: { id: string; name: string; problems: string[] }[]; blockers: string[]; canPublish: boolean } {
+  const failing = members
+    .map((m) => ({ id: m.id, name: m.title, problems: eventProblems(m, cityId, now) }))
+    .filter((m) => m.problems.length > 0);
+  const blockers: string[] = [];
+  if (members.length < def.min_items) blockers.push(`${members.length} of at least ${def.min_items} events`);
+  if (members.length > def.max_items) blockers.push(`${members.length} events is over the maximum of ${def.max_items}`);
+  for (const f of failing) blockers.push(`${f.name}: ${f.problems.join(", ")}`);
+  return { failing, blockers, canPublish: blockers.length === 0 };
 }
 
 export interface ManualRule {

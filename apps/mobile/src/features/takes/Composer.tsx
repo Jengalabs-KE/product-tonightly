@@ -5,7 +5,7 @@
  * rest is optional. Tilly tidies words but never picks the stars for you.
  */
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Chip, Icon, IconButton, Illustration, Notice, Sheet, Text, TextField, TillyAvatar, Toggle, useTheme } from "@tonightly/ui-native";
+import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, Thumb, TillyAvatar, Toggle, useTheme } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Image, Pressable, View } from "react-native";
@@ -16,14 +16,14 @@ import { isNotServed, useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import type { CriterionKey, TakeDraft } from "../me/data/types";
 import { nav, type TakeTarget } from "../me/nav";
-import { artFor, LoadError, Loading, OpensSoon, variantFor } from "../me/ui";
+import { artFor, LoadError, Loading, OpensSoon } from "../me/ui";
 import { ASKS, C_MIC, latestConsents } from "../settings/consents";
 import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
   blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
-  cleanCustomTag, type Photo, type TakeDraftState,
+  cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
@@ -71,17 +71,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const name = head.data?.name ?? target.name ?? (target.kind === "place" ? "this place" : "this event");
   const tagLabel = useMemo(() => {
     const m = new Map<string, string>();
-    for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, t.label);
+    for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, tagLabelOf(t.slug, t.label));
     return m;
   }, [tags.data]);
-  // A short first row from the groups people use most for a night out (prototype: "Delicious, Great
-  // music, Big groups, Slow service, Pricey"), then whatever is already picked.
-  const quickTags = useMemo(() => {
-    const order = ["taste", "vibe", "music", "company", "service", "price", "portion"];
-    const groups = [...(tags.data?.groups ?? [])].filter((g) => order.includes(g.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-    const picks = groups.flatMap((g) => g.tags.slice(0, g.group === "taste" || g.group === "vibe" ? 2 : 1)).slice(0, 8).map((t) => t.slug);
-    return [...new Set([...d.tags, ...picks])];
-  }, [tags.data, d.tags]);
+  // A short first row: the four vibe tags first (pt26), what is already picked, then a few more.
+  const quickTags = useMemo(() => quickTagSlugs(tags.data?.groups ?? [], d.tags), [tags.data, d.tags]);
 
   const change = (f: (x: TakeDraftState) => TakeDraftState) => {
     if (!started.current && !editId) {
@@ -117,7 +111,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
     for (const uri of uris) {
       made.current.add(uri);
-      change((x) => ({ ...x, photos: [...x.photos, { localUri: uri, path: null, state: "uploading" }] }));
+      change((x) => withAddedPhotos(x, [{ localUri: uri, path: null, state: "uploading" }]));
       void (async () => {
         let next: Photo = { localUri: uri, path: null, state: "failed" };
         try {
@@ -351,9 +345,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   if (!userId) {
     return (
       <Screen testID="take-composer">
-        <Text variant="title-2" heading style={{ marginTop: 10 }}>Sign in to write a Take</Text>
-        <Text variant="body" color="text-2" style={{ marginTop: 8 }}>Takes come from real people with a phone number, so friends can trust them.</Text>
-        <Button style={{ marginTop: 16 }} onPress={() => router.push("/welcome")}>Sign in</Button>
+        <Text variant="title-2" heading style={{ marginTop: space[3] }}>Sign in to write a Take</Text>
+        <Text variant="body" color="text-2" style={{ marginTop: space[2] }}>Takes come from real people with a phone number, so friends can trust them.</Text>
+        <Button style={{ marginTop: space[4] }} onPress={() => router.push("/welcome")}>Sign in</Button>
       </Screen>
     );
   }
@@ -363,8 +357,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   if (editId && editing.data && !editing.data.take.mine) {
     return (
       <Screen testID="take-composer">
-        <Text variant="title-2" heading style={{ marginTop: 10 }}>You can only edit your own Takes</Text>
-        <Button variant="secondary" style={{ marginTop: 16 }} onPress={leave}>Go back</Button>
+        <Text variant="title-2" heading style={{ marginTop: space[3] }}>You can only edit your own Takes</Text>
+        <Button variant="secondary" style={{ marginTop: space[4] }} onPress={leave}>Go back</Button>
       </Screen>
     );
   }
@@ -376,7 +370,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     <Screen
       testID="take-composer"
       bottom={
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space[2] }}>
           {why && d.overall !== null ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
           <Button full loading={posting} disabled={!!why || posting} onPress={() => void post()} testID="post-take">
             {editId ? "Save changes" : "Post Take"}
@@ -384,7 +378,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         </View>
       }
     >
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginTop: 4 }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], marginTop: space[1] }}>
         <Text variant="title-3" heading style={{ flex: 1 }}>{editId ? "Edit your Take" : "Your Take"}</Text>
         <IconButton icon="x" label="Close" onPress={() => {
           // Never throw away written words, photos or a voice draft without asking.
@@ -394,25 +388,25 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         }} />
       </View>
 
-      <View style={{ flexDirection: "row", gap: 12, alignItems: "center", marginTop: 12 }}>
-        <Illustration kind={head.data?.art ?? "dinner"} variant={variantFor(target.id)} style={{ width: 52, height: 52, borderRadius: 14 }} />
+      <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginTop: space[3] }}>
+        <Thumb />
         <View style={{ flex: 1 }}>
           <Text variant="title-3" heading>{`How was ${name}?`}</Text>
           <Text variant="caption" color="muted">{planId ? "From your plan" : target.kind === "event" ? "Event" : "Place"}</Text>
         </View>
       </View>
 
-      <View style={{ marginTop: 18 }}>
+      <View style={{ marginTop: space[5] }}>
         <StarInput value={d.overall} onChange={(v) => change((x) => ({ ...x, overall: v }))} />
         {sugg.overall !== null ? (
-          <View style={{ alignItems: "center", marginTop: 8 }}>
+          <View style={{ alignItems: "center", marginTop: space[2] }}>
             <Chip variant="tilly" size="sm" onPress={() => change((x) => ({ ...x, overall: sugg.overall }))}>{`Tilly heard ${sugg.overall} stars. Use it?`}</Chip>
           </View>
         ) : null}
       </View>
 
       {/* Tags */}
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 }} role="group" aria-label="Tags">
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[5] }} role="group" aria-label="Tags">
         {quickTags.map((slug) => (
           <Chip key={slug} size="sm" selectedLook="soft" selected={d.tags.includes(slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) }))}>
             {tagLabel.get(slug) ?? slug}
@@ -426,17 +420,17 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         ))}
         <Chip size="sm" icon="plus" onPress={() => setTagSheet(true)}>More tags</Chip>
       </View>
-      {tags.notServed ? <View style={{ marginTop: 8 }}><OpensSoon what="The tag list" /></View> : null}
+      {tags.notServed ? <View style={{ marginTop: space[2] }}><OpensSoon what="The tag list" /></View> : null}
 
       {/* The four details, collapsed (G2) */}
       <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle"
-        style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44, marginTop: 12 }}>
+        style={{ flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP, marginTop: space[3] }}>
         <Icon name="sliders-horizontal" size={18} color={c["primary-text"]} />
         <Text variant="label" color="primary" style={{ flex: 1 }}>{showDetails ? "Hide the details" : "Rate the details (optional)"}</Text>
         <Icon name={showDetails ? "caret-left" : "caret-right"} size={16} color={c["text-muted"]} />
       </Pressable>
       {showDetails ? (
-        <View style={{ backgroundColor: c.surface, borderRadius: 16, borderWidth: 1, borderColor: c.line, paddingHorizontal: 14, paddingVertical: 4 }}>
+        <View style={{ backgroundColor: c.card, borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, paddingHorizontal: space[4], paddingVertical: space[1] }}>
           {crit ? (
             [...crit.criteria, ...crit.optional].map((k) => (
               <DotsInput key={k.key} label={k.label} value={d.criteria[k.key]}
@@ -447,14 +441,14 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
                   return { ...x, criteria: next };
                 })} />
             ))
-          ) : criteria.notServed ? <View style={{ paddingVertical: 10 }}><OpensSoon plural what="Details" /></View> : <Loading />}
+          ) : criteria.notServed ? <View style={{ paddingVertical: space[3] }}><OpensSoon plural what="Details" /></View> : <Loading />}
         </View>
       ) : null}
 
       {/* Voice: transcript beside the draft (G4) */}
-      <View style={{ marginTop: 16, gap: 10 }}>
+      <View style={{ marginTop: space[4], gap: space[3] }}>
         {consents.error ? (
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: space[2] }}>
             <Notice tone="error">{`We couldn't check your permissions, so voice notes and the Visited check are paused. ${consents.error}`}</Notice>
             <Button size="sm" variant="secondary" onPress={() => void consents.reload()} style={{ alignSelf: "flex-start" }}>Try again</Button>
           </View>
@@ -463,12 +457,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {voiceOff ? <Notice tone="plain" icon="clock">{voiceOff}</Notice> : null}
         {/* Voice drafts make a new Take; an edit is typed (UpdateTakeBody has no draftId). */}
         {!editId && !micAsk && !voiceOff && micAnswer !== false ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }}>
             <Pressable role="button" aria-label={voice.state.recording ? "Stop recording" : "Record a voice note"}
               onPress={onVoiceTap} onLongPress={onVoiceHold} delayLongPress={300} onPressOut={onVoiceRelease} testID="voice"
               disabled={consents.loading} aria-disabled={consents.loading}
-              style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.accent : c.primary }}>
-              <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-accent"] : c["on-primary"]} />
+              style={{ width: space[12], height: space[12], borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: voice.state.recording ? c.error : c["primary-soft"] }}>
+              <Icon name="microphone" size={26} weight="fill" color={voice.state.recording ? c["on-primary"] : c["primary-text"]} />
             </Pressable>
             <View style={{ flex: 1 }}>
               <Text variant="label">{voice.state.recording ? `Recording… 0:${String(voice.state.seconds).padStart(2, "0")}` : drafting ? "Tilly is tidying your words…" : "Hold to talk, or tap"}</Text>
@@ -477,7 +471,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           </View>
         ) : null}
         {d.voice ? (
-          <View style={{ gap: 6, padding: 12, borderRadius: 16, backgroundColor: c["surface-2"] }} testID="transcript">
+          <View style={{ gap: space[2], padding: space[3], borderRadius: radius.lg, backgroundColor: c.fill }} testID="transcript">
             <Text variant="overline" color="muted" heading>What you said</Text>
             <Text variant="body" color="text-2">{`“${d.voice.transcript}”`}</Text>
           </View>
@@ -485,45 +479,45 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </View>
 
       {/* Words */}
-      <View style={{ marginTop: 12, gap: 8 }}>
+      <View style={{ marginTop: space[3], gap: space[2] }}>
         <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
         {tillyOffer ? (
-          <View style={{ gap: 8, padding: 12, borderRadius: 16, borderWidth: 1, borderColor: c.line, backgroundColor: c.surface }} testID="tilly-offer">
-            <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+          <View style={{ gap: space[2], padding: space[3], borderRadius: radius.lg, borderWidth: 0.5, borderColor: c.hair, backgroundColor: c.card }} testID="tilly-offer">
+            <View style={{ flexDirection: "row", gap: space[2], alignItems: "center" }}>
               <TillyAvatar size={18} label={null} />
               <Text variant="label">Tilly's version of your voice note</Text>
             </View>
             <Text variant="body" color="text-2">{tillyOffer}</Text>
-            <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flexDirection: "row", gap: space[2] }}>
               <Button size="xs" variant="secondary" onPress={() => { change((x) => ({ ...x, text: tillyOffer })); setTillyText(tillyOffer); setTillyOffer(null); }} testID="use-tilly">Use Tilly's version</Button>
               <Button size="xs" variant="ghost" onPress={() => setTillyOffer(null)}>Keep mine</Button>
             </View>
           </View>
         ) : null}
         {fromTilly && d.voice ? (
-          <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
+          <View style={{ flexDirection: "row", gap: space[2], alignItems: "center" }}>
             <TillyAvatar size={18} label={null} />
             <Text variant="caption" color="primary">Tilly tidied your voice note. The stars and the opinion are yours.</Text>
           </View>
         ) : !d.text && !d.voice ? (
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             {PROMPTS.map((p) => <Chip key={p} size="sm" onPress={() => change((x) => ({ ...x, text: `${p} ` }))}>{p}</Chip>)}
           </View>
         ) : null}
       </View>
 
       {/* Photos (G5) */}
-      <View style={{ marginTop: 16, gap: 8 }}>
-        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+      <View style={{ marginTop: space[4], gap: space[2] }}>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
           {d.photos.map((p) => (
-            <View key={p.localUri} style={{ width: 72, height: 72, borderRadius: 12, overflow: "hidden", backgroundColor: c["surface-2"] }}>
+            <View key={p.localUri} style={{ width: space[16], height: space[16], borderRadius: radius.md, overflow: "hidden", backgroundColor: c.fill }}>
               {/^(file|blob|data|https?|content|ph):|^\//.test(p.localUri) ? (
-                <Image source={{ uri: p.localUri }} style={{ width: 72, height: 72, opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
+                <Image source={{ uri: p.localUri }} style={{ width: space[16], height: space[16], opacity: p.state === "ready" ? 1 : 0.5 }} accessibilityLabel={p.state === "failed" ? "Photo, failed to upload" : "Photo"} />
               ) : (
                 // A stored photo with no address to show it from (no signed link and no public base).
-                <View accessible aria-label="Photo" style={{ width: 72, height: 72, alignItems: "center", justifyContent: "center" }}>
+                <View accessible aria-label="Photo" style={{ width: space[16], height: space[16], alignItems: "center", justifyContent: "center" }}>
                   <Icon name="seal-check" size={22} color={c["text-muted"]} />
                 </View>
               )}
@@ -540,13 +534,19 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         ) : null}
         {d.photos.some((p) => p.state === "failed") ? <Notice tone="warning">Some photos didn't upload. Remove them or post without them.</Notice> : null}
         <Text variant="caption" color="muted">We remove location and camera details from photos before they leave your phone.</Text>
+        {/* ps204: one tick for all photos, off by default. Unticking later takes them off the place page. */}
+        {d.photos.length || d.photoConsent ? (
+          <Toggle checked={d.photoConsent} onChange={(v) => change((x) => ({ ...x, photoConsent: v }))}
+            label="Show my photos on the place page"
+            description="I may share these photos, and anyone who can be recognised in them agreed. Shown as “From a Take”, never with your name. Untick any time to take them down." />
+        ) : null}
       </View>
 
       {/* Visited and safety */}
-      <View style={{ marginTop: 16, gap: 10 }}>
+      <View style={{ marginTop: space[4], gap: space[3] }}>
         {target.kind === "place" && !editId ? (
           locAsk ? <ConsentAsk words={ASKS.location!} icon="navigation-arrow" busy={answering} onAnswer={(y) => void answerLoc(y)} /> : (
-            <View style={{ gap: 6 }}>
+            <View style={{ gap: space[2] }}>
               <Button variant="ghost" size="sm" icon="seal-check" loading={checking} disabled={consents.loading} onPress={() => void checkHere()} style={{ alignSelf: "flex-start" }} testID="check-here">
                 I'm here now: add a Visited badge
               </Button>
@@ -558,11 +558,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           label="This is a safety report" description="Food safety or harassment. Our team checks these first." />
       </View>
 
-      {note ? <View style={{ marginTop: 12 }}><Notice tone="plain">{note}</Notice></View> : null}
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      {note ? <View style={{ marginTop: space[3] }}><Notice tone="plain">{note}</Notice></View> : null}
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
 
       <Sheet open={discardAsk} title={editId ? "Drop your changes?" : "Drop this Take?"} onClose={() => setDiscardAsk(false)}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">{editId ? "Your Take stays as it was." : "Your stars, words, photos and voice note go. Nothing is posted."}</Text>
           <Button variant="danger" full onPress={() => { setDiscardAsk(false); leave(); }} testID="discard-confirm">{editId ? "Drop changes" : "Drop it"}</Button>
           <Button variant="ghost" full onPress={() => setDiscardAsk(false)}>Keep writing</Button>
@@ -570,18 +570,18 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </Sheet>
 
       <Sheet open={tagSheet} title="Tags" onClose={() => setTagSheet(false)}>
-        <View style={{ gap: 14 }}>
+        <View style={{ gap: space[4] }}>
           {(tags.data?.groups ?? []).map((g) => (
-            <View key={g.group} style={{ gap: 8 }}>
+            <View key={g.group} style={{ gap: space[2] }}>
               <Text variant="overline" color="muted" heading>{g.group}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
                 {g.tags.map((t) => (
-                  <Chip key={t.slug} size="sm" selectedLook="soft" selected={d.tags.includes(t.slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, t.slug, MAX_TAGS) }))}>{t.label}</Chip>
+                  <Chip key={t.slug} size="sm" selectedLook="soft" selected={d.tags.includes(t.slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, t.slug, MAX_TAGS) }))}>{tagLabelOf(t.slug, t.label)}</Chip>
                 ))}
               </View>
             </View>
           ))}
-          <View style={{ gap: 8 }}>
+          <View style={{ gap: space[2] }}>
             <TextField label="Your own tag" value={customTag} onChangeText={setCustomTag} maxLength={40} placeholder="Like “Best chapati in town”" testID="custom-tag" />
             <Button size="sm" variant="secondary" disabled={!cleanCustomTag(customTag) || d.customTags.length >= MAX_CUSTOM_TAGS}
               onPress={() => {

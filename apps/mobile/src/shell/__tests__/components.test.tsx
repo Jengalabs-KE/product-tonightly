@@ -43,7 +43,8 @@ describe("shell parts", () => {
       );
     }
     render(wrap(<Host />));
-    expect(screen.getByText("Something went wrong")).toBeTruthy();
+    // pdes03 copy (FIX-SPEC): was "Something went wrong".
+    expect(screen.getByText("Something went wrong on this screen.")).toBeTruthy();
     expect(screen.getByRole("alert")).toBeTruthy();
     expect(screen.getByRole("button", { name: "Go to Today" })).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Go to Tonight" })).toBeNull();
@@ -73,7 +74,8 @@ describe("shell parts", () => {
   it("the not-found screen's button reads Go to Today and opens the Today tab's route", () => {
     router.replace.mockClear();
     render(wrap(<NotFoundScreen />));
-    expect(screen.getByText("We couldn't find that page")).toBeTruthy();
+    // pdes03 copy (FIX-SPEC): was "We couldn't find that page".
+    expect(screen.getByText("We can't find that page.")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Go to Tonight" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Go to Today" }));
     expect(router.replace).toHaveBeenCalledTimes(1);

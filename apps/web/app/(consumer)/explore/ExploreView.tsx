@@ -9,6 +9,7 @@ import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { cityDay } from "@/src/consumer/lib/windows";
 import { ExploreCard } from "./ExploreCard";
 import { ExploreControls } from "./ExploreControls";
+import { ExploreTheme } from "./ExploreTheme";
 import type { Loaded } from "./load";
 import { MAX_DAYS_AHEAD, dateLabel, href, pinsFor, type CardView, type ExploreState } from "./model";
 
@@ -17,6 +18,7 @@ const LIST_STYLE = { listStyle: "none", padding: 0, margin: 0 } as const;
 export function ExploreView({ s, data, now }: { s: ExploreState; data: Loaded; now: Date }) {
   const ready = data.status === "ready" ? data : null;
   return (
+    <ExploreTheme>
     <div className="c-wrap" data-testid="explore-page">
       <div className="c-toolbar">
         <Text variant="title-1" as="h1">Explore {DEFAULT_CITY.name}</Text>
@@ -46,6 +48,7 @@ export function ExploreView({ s, data, now }: { s: ExploreState; data: Loaded; n
         <Results s={s} data={data} now={now} />
       </div>
     </div>
+    </ExploreTheme>
   );
 }
 

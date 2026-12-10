@@ -159,6 +159,41 @@ OFFERS = Spec(
     unique="id",
 )
 
+# Things to do (docs/product/20, part 1). Facts and links only; every row starts hidden.
+ACTIVITY_KINDS = {"Outdoors", "Wildlife", "Sights and culture", "Active and sport", "Games and fun",
+                  "Classes and making", "Wellness", "Family and kids", "Shows and screens", "Views and sundowners",
+                  "Bars and clubs"}
+ACTIVITY_DAY_PARTS = {"morning", "afternoon", "sundowner", "evening", "late"}
+ACTIVITY_PAIRS = (("minutes_min", "minutes_max"), ("price_min_kes", "price_max_kes"), ("group_min", "group_max"))
+# day part windows in hours of the day; the late part runs from 23:00 to 05:00 the next day
+ACTIVITY_WINDOWS = {"morning": (6, 12), "afternoon": (12, 17), "sundowner": (17, 19), "evening": (19, 23),
+                    "late": (23, 29)}
+OWN_HOURS_ITEM = re.compile(r"^(mon|tue|wed|thu|fri|sat|sun)(?:-(mon|tue|wed|thu|fri|sat|sun))? "
+                            r"([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$")
+WEEK = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+ACTIVITY_BOX = (-1.60, -0.90, 36.50, 37.20)   # lat south, lat north, lon west, lon east: Nairobi and its edge
+
+ACTIVITIES = Spec(
+    columns=["title", "kind", "place_name", "area", "lat", "lon", "day_parts", "minutes_min", "minutes_max",
+             "best_at", "price_min_kes", "price_max_kes", "booking", "booking_link", "indoor_outdoor",
+             "weather_matters", "group_min", "group_max", "age_limit", "good_with_kids", "open_rule", "own_hours",
+             "source_url", "checked_on", "confidence", "state"],
+    required={"title", "kind", "place_name", "area", "lat", "lon", "day_parts", "booking", "indoor_outdoor", "weather_matters",
+              "good_with_kids", "open_rule", "source_url", "checked_on", "confidence", "state"},
+    enums={"kind": ACTIVITY_KINDS,
+           "best_at": {"", "sunrise", "sunset"},
+           "booking": {"walk_in", "link", "call", "partner"},
+           "indoor_outdoor": {"indoor", "outdoor", "both"},
+           "weather_matters": {"yes", "no"},
+           "good_with_kids": {"yes", "no", "unknown"},
+           "open_rule": {"place_hours", "own_hours", "daylight", "by_booking"},
+           "state": {"hidden"}},
+    multi={"day_parts": ACTIVITY_DAY_PARTS},
+    dates={"checked_on"},
+    urls={"booking_link", "source_url"},
+    unique="title",
+)
+
 EVENT_FEEDS = Spec(
     columns=["source_name", "kind", "site_url", "feed_url", "feed_type", "found_on_url", "robots_status",
              "checked_on", "switch", "notes"],
@@ -173,6 +208,7 @@ EVENT_FEEDS = Spec(
 )
 
 SPECS: dict[str, Spec] = {
+    "activities/nairobi.csv": ACTIVITIES,
     "venues/top500-checklist.csv": CHECKLIST,
     "events/recurring-2027.csv": RECURRING,
     "sources/sources.csv": SOURCES,
@@ -183,6 +219,17 @@ SPECS: dict[str, Spec] = {
     "partners/hotels.csv": HOTELS,
     "partners/hotel-offers.csv": OFFERS,
 }
+
+# CSVs that carry their own check (the row that adds the file adds its check). They are not in SPECS,
+# so `validate` does not check their columns here. Each may be missing. When one is there, it is still
+# read for personal data. Any CSV on neither list fails as unknown.
+SELF_CHECKED: tuple[str, ...] = (
+    "sources/source-register.csv",
+    "events/weekly-programmes.csv",
+    "goodfor/lexicon.csv",
+    "goodfor/nairobi-seed.csv",
+    "tools/copylint-words.csv",
+)
 
 # Personal data guard (repo rule 2). Business facts go in the admin console, not in git.
 PHONE = re.compile(r"(?<![\w/=.-])(?:\+?254|0)[\s-]?[17]\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)")
@@ -264,9 +311,95 @@ def check_rows(name: str, spec: Spec, header: list[str], rows: list[dict[str, st
         errs += _check_accounts(name, rows)
     if spec is SOURCES:
         errs += _check_sources(name, rows)
+    if spec is ACTIVITIES:
+        errs += _check_activities(name, rows)
     if spec is EVENT_FEEDS:
         errs += _check_event_feeds(name, rows)
     return errs
+
+
+def _check_activities(name: str, rows: list[dict[str, str]]) -> list[str]:
+    errs = []
+    for i, r in enumerate(rows, start=2):
+        where = f"{name}:{i}"
+        for c in ("place_name", "area"):
+            if r[c].lower() in {"various", "nairobi", "n/a", "unknown"}:
+                errs.append(f"{where}: {c}={r[c]!r} names no real place or area")
+        for c in ("minutes_min", "minutes_max", "price_min_kes", "price_max_kes", "group_min", "group_max",
+                  "age_limit"):
+            if r[c] and not r[c].isdecimal():
+                errs.append(f"{where}: {c}={r[c]!r} must be a whole number or empty")
+        for lo, hi in ACTIVITY_PAIRS:
+            if lo != "group_min" and bool(r[lo]) != bool(r[hi]):   # an operator may state only one group limit
+                errs.append(f"{where}: {lo} and {hi} must both be set or both be empty")
+            elif r[lo].isdecimal() and r[hi].isdecimal() and int(r[lo]) > int(r[hi]):
+                errs.append(f"{where}: {lo} is above {hi}")
+        if bool(r["lat"]) != bool(r["lon"]):
+            errs.append(f"{where}: lat and lon must both be set or both be empty")
+        elif r["lat"]:
+            try:
+                lat, lon = float(r["lat"]), float(r["lon"])
+            except ValueError:
+                errs.append(f"{where}: lat and lon must be numbers")
+            else:
+                s, n, w, e = ACTIVITY_BOX
+                if not (s <= lat <= n and w <= lon <= e):
+                    errs.append(f"{where}: the point {lat},{lon} is outside the Nairobi list's box")
+        if r["booking"] == "link" and not r["booking_link"]:
+            errs.append(f"{where}: booking=link needs a booking_link")
+        if re.search(r"\d{7,}", r["booking_link"]):
+            errs.append(f"{where}: booking_link holds a long number (a phone number?); no phone numbers in git")
+        if r["checked_on"] and _is_date(r["checked_on"]) and dt.date.fromisoformat(r["checked_on"]) > dt.date.today():
+            errs.append(f"{where}: checked_on {r['checked_on']} is in the future")
+        parts = [x.strip() for x in r["day_parts"].split(";") if x.strip()]
+        if r["open_rule"] == "daylight" and {"evening", "late"} & set(parts):
+            errs.append(f"{where}: a daylight place cannot have evening or late day parts")
+        if (r["open_rule"] == "own_hours") != bool(r["own_hours"]):
+            errs.append(f"{where}: own_hours is filled when, and only when, open_rule=own_hours")
+        elif r["own_hours"]:
+            spans, bad = parse_own_hours(r["own_hours"])
+            if bad:
+                errs.append(f"{where}: own_hours {bad!r} must look like 'mon-fri 09:00-17:00;sat 10:00-16:00' "
+                            "(day or day-day, then HH:MM-HH:MM; an end past midnight is the clock time of the next day)")
+            else:
+                for part in parts:
+                    if part in ACTIVITY_WINDOWS and not _part_is_open(part, spans):
+                        errs.append(f"{where}: day part {part!r} is outside the stated own_hours")
+        try:
+            ok = 0 <= float(r["confidence"]) <= 1
+        except ValueError:
+            ok = False
+        if r["confidence"] and not ok:
+            errs.append(f"{where}: confidence={r['confidence']!r} must be a number from 0 to 1")
+    return errs
+
+
+def parse_own_hours(text: str) -> tuple[list[tuple[int, int, int]], str]:
+    """'mon-fri 09:00-17:00;sat 10:00-02:00' to ([(day 0-6, start minute, end minute)], first bad item or '').
+    An end before the start is the clock time of the next day, allowed only up to 06:00."""
+    spans: list[tuple[int, int, int]] = []
+    for item in (x.strip() for x in text.split(";")):
+        m = OWN_HOURS_ITEM.match(item)
+        if not m:
+            return [], item
+        d1, d2 = WEEK.index(m.group(1)), WEEK.index(m.group(2) or m.group(1))
+        start, end = int(m.group(3)) * 60 + int(m.group(4)), int(m.group(5)) * 60 + int(m.group(6))
+        if d2 < d1 or end == start or (end < start and end > 6 * 60):
+            return [], item
+        if end < start:
+            end += 24 * 60
+        spans += [(d, start, end) for d in range(d1, d2 + 1)]
+    return spans, ""
+
+
+def _part_is_open(part: str, spans: list[tuple[int, int, int]]) -> bool:
+    """True when the place is open for any time inside the day part on any stated day."""
+    lo, hi = (h * 60 for h in ACTIVITY_WINDOWS[part])
+    for _, start, end in spans:
+        for shift in (-1440, 0, 1440):
+            if start < hi + shift and end > lo + shift:
+                return True
+    return False
 
 
 def _check_event_feeds(name: str, rows: list[dict[str, str]]) -> list[str]:
@@ -391,8 +524,12 @@ def cmd_validate(root: Path) -> int:
         errs += check_rows(rel, spec, header, rows)
     for p in sorted(root.rglob("*.csv")):
         rel = p.relative_to(root).as_posix()
-        if rel not in SPECS and "/tests/" not in f"/{rel}":
-            errs.append(f"{rel}: unknown CSV (add it to SPECS in ops/tools/opscheck.py)")
+        if rel in SELF_CHECKED:
+            for n, line in enumerate(p.read_text(encoding="utf-8").splitlines(), start=1):
+                for prob in personal_data_problems(line):
+                    errs.append(f"{rel}:{n}: {prob}")
+        elif rel not in SPECS and "/tests/" not in f"/{rel}":
+            errs.append(f"{rel}: unknown CSV (add it to SPECS or SELF_CHECKED in ops/tools/opscheck.py)")
     for p in sorted(list(root.rglob("*.toml")) + list(root.rglob("*.md"))):
         if "/tests/" in p.as_posix():
             continue

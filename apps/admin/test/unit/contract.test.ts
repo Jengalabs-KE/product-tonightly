@@ -23,6 +23,36 @@ describe("the admin contract", () => {
     expect(adminActions["source.update"].input.safeParse({ sourceId: uuid, changes: { paused: true }, reason: "Vendor terms" }).success).toBe(true);
   });
 
+  it("a takedown can name a thing to do, and the console reads and keeps it (pex20)", () => {
+    const targets = adminActions["takedown.targets"].input;
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "activities", id: uuid }] }).success).toBe(true);
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "places", id: uuid }, { table: "events", id: uuid }] }).success).toBe(true);
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "users", id: uuid }] }).success).toBe(false);
+    const root = join(import.meta.dirname, "../..");
+    const data = readFileSync(join(root, "src/server/data.ts"), "utf8");
+    const detail = data.slice(data.indexOf("export async function takedownDetail"), data.indexOf("// X7 Agents"));
+    expect(detail).toContain('from("activities").select(COLUMNS.activities_brief)');
+    expect(detail).toMatch(/return \{ t, targets, places, events, activities,/);
+    expect(detail).toMatch(/return \{ places, events, activities \}/);
+    expect(COLUMNS.activities_brief).not.toContain("*");
+    const picker = readFileSync(join(root, "app/(console)/takedowns/[id]/TargetPicker.tsx"), "utf8");
+    expect(picker).toContain('"places" | "events" | "activities"');
+    const page = readFileSync(join(root, "app/(console)/takedowns/[id]/page.tsx"), "utf8");
+    expect(page).toContain("d.activities.map");
+    expect(page).toContain("found.activities.map");
+  });
+
+  it("a takedown can name an album photo, and the console keeps it when the listings are saved (pt41)", () => {
+    const targets = adminActions["takedown.targets"].input;
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "plan_album_photos", id: uuid }] }).success).toBe(true);
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "plan_album_messages", id: uuid }] }).success).toBe(false);
+    const root = join(import.meta.dirname, "../..");
+    const picker = readFileSync(join(root, "app/(console)/takedowns/[id]/TargetPicker.tsx"), "utf8");
+    expect(picker).toContain('"plan_album_photos"');
+    const page = readFileSync(join(root, "app/(console)/takedowns/[id]/page.tsx"), "utf8");
+    expect(page).toContain('"plan_album_photos"');
+  });
+
   it("only founders can run the founder's switches", () => {
     for (const name of ["budget.cap", "source.purge", "switch.set", "staff.set"] as AdminActionName[]) {
       expect(canRun(name, ["ops", "curator", "moderator"])).toBe(false);

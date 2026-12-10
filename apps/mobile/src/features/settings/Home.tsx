@@ -3,7 +3,7 @@
  * interests, notifications, language, low-data mode, privacy and permissions, your data, signed-in
  * phones, and Sign out. Every privacy right is two taps from here (docs/legal/07 rule 7).
  */
-import { Button, Text, Toggle } from "@tonightly/ui-native";
+import { Button, Notice, space, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -32,6 +32,12 @@ export function SettingsHome() {
   return (
     <Screen testID="settings">
       <PageHeader title="Settings" />
+      {me?.deleteAt ? (
+        <View style={{ marginBottom: space[4], gap: space[2] }} testID="deletion-pending-notice">
+          <Notice tone="warning">{`Your account is set to be deleted on ${new Date(me.deleteAt).toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Nairobi" })}. Want to keep it?`}</Notice>
+          <Button size="sm" onPress={go("delete")} testID="deletion-pending-open">Keep my account</Button>
+        </View>
+      ) : null}
       {me ? (
         <>
           <Section title="You">
@@ -41,7 +47,7 @@ export function SettingsHome() {
           <Section title="App">
             <Row icon="bell" label="Notifications" detail="What we send, and when" onPress={go("notifications")} testID="settings-notifications" />
             <Row icon="compass" label="Language" detail="English" onPress={go("language")} />
-            <View style={{ paddingVertical: 6 }}>
+            <View style={{ paddingVertical: space[2] }}>
               <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
             </View>
           </Section>
@@ -52,26 +58,26 @@ export function SettingsHome() {
             <Row icon="x" label="Blocked people" onPress={go("blocked")} />
             <Row icon="arrow-clockwise" label="Download my data" onPress={go("data")} testID="settings-data" />
             <Row icon="pencil-simple-line" label="Correct my details" detail="Your name and profile" onPress={go("account")} />
-            <Row icon="device-mobile" label="Signed-in phones" onPress={go("sessions")} />
+            <Row icon="device-mobile" label="Signed-in phones" detail="Sign out one, or everywhere" onPress={go("sessions")} testID="settings-sessions" />
             <Row icon="warning-circle" label="Delete my account" danger onPress={go("delete")} last testID="settings-delete" />
           </Section>
 
-          <Text variant="caption" color="muted" style={{ marginTop: 12 }}>
+          <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>
             We follow Kenya's Data Protection Act 2019. You can say no to any permission, change your mind here, get a copy of your data or delete it at any time.
           </Text>
-          <Button variant="secondary" full loading={leaving} onPress={() => void signOut()} style={{ marginTop: 18 }} testID="sign-out">Sign out</Button>
+          <Button variant="secondary" full loading={leaving} onPress={() => void signOut()} style={{ marginTop: space[5] }} testID="sign-out">Sign out</Button>
         </>
       ) : (
         <>
           <Section title="App">
-            <View style={{ paddingVertical: 6 }}>
+            <View style={{ paddingVertical: space[2] }}>
               <Toggle checked={lowData} onChange={(v) => void setLowData(v)} label="Low-data mode" description="No photos in feeds; pictures load only when you open them." />
             </View>
           </Section>
-          <Button full onPress={() => router.push("/welcome")} style={{ marginTop: 18 }} testID="sign-in">Sign in</Button>
+          <Button full onPress={() => router.push("/welcome")} style={{ marginTop: space[5] }} testID="sign-in">Sign in</Button>
         </>
       )}
-      <Text variant="caption" color="muted" style={{ marginTop: 16, textAlign: "center" }}>{`Plansy ${APP_VERSION}`}</Text>
+      <Text variant="caption" color="muted" style={{ marginTop: space[4], textAlign: "center" }}>{`Plansy ${APP_VERSION}`}</Text>
     </Screen>
   );
 }

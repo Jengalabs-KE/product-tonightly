@@ -276,3 +276,117 @@ def test_unsure_twin_of_removed_place_is_not_pinned():
     # A live target keeps the plain reason.
     r = match([om(1, "Java House", 0.0038, category="food")], [ov("o1", "Java House", category="food")])
     assert r.unsure[0].reason == "weak_match" and not r.unsure[0].other.blocked
+
+
+def test_website_is_keyed_on_its_host_only():
+    """One chain site written two ways is one site, so it is not unique and proves nothing."""
+    r = match(
+        [om(1, "Probe Chikn", category="food", website="probechicken.co.ke")],
+        [ov("a", "Probe Chicken", 0.0018, category="food", website="https://probechicken.co.ke/westlands"),
+         ov("b", "Probe Chicken", -0.0018, category="food", website="http://www.probechicken.co.ke/")],
+    )
+    assert r.counts()["matched"] == 0
+
+
+def test_pages_on_one_platform_host_share_no_contact():
+    from tonightly_ingest.match import shared_contact
+
+    pairs = [
+        ("https://x.com/venue_one", "https://x.com/venue_two"),
+        ("https://www.tiktok.com/@one", "https://vm.tiktok.com/two"),
+        ("https://www.booking.com/hotel/ke/one.html", "https://booking.com/hotel/ke/two.html"),
+        ("https://www.tripadvisor.com/Restaurant-one", "https://m.tripadvisor.com/Restaurant-two"),
+        ("https://bit.ly/one", "https://bit.ly/two"),
+        ("https://maps.app.goo.gl/one", "https://maps.app.goo.gl/two"),
+        ("https://t.me/one", "https://t.me/two"),
+    ]
+    for wa, wb in pairs:
+        assert not shared_contact(om(1, "A", website=wa), ov("o", "B", website=wb)), wa
+
+
+def test_own_domain_still_counts_as_shared_contact():
+    from tonightly_ingest.match import shared_contact
+
+    assert shared_contact(om(1, "A", website="https://www.fixturegrill.co.ke/a"),
+                          ov("o", "A", website="http://fixturegrill.co.ke/"))
+
+
+def test_wa_me_counts_only_when_the_numbers_are_the_same():
+    from tonightly_ingest.match import shared_contact
+
+    a = om(1, "A", website="https://wa.me/254711000001")
+    assert shared_contact(a, ov("o", "A", website="wa.me/254711000001"))
+    assert shared_contact(a, ov("o", "A", phone="+254 711 000 001"))
+    assert not shared_contact(a, ov("o", "A", website="https://wa.me/254722000002"))
+
+
+def test_email_in_website_field_gives_no_site_key():
+    from tonightly_ingest.match import _site_key, shared_contact
+
+    for value in ("info@gmail.com", "mailto:info@fixturegrill.co.ke", "hello@fixturegrill.co.ke"):
+        assert _site_key(value) is None, value
+    assert not shared_contact(om(1, "A", website="info@gmail.com"), ov("o", "B", website="other@gmail.com"))
+
+
+def test_platform_host_is_not_proof_for_a_lone_probe_venue():
+    """OSM Pizza Inn on wa.me and two Pizza Inns near it: review, not a merge."""
+    r = match(
+        [om(1, "Pizza Inn", category="food", website="https://wa.me/254711000001")],
+        [ov("o1", "Pizza Inn", 0.0007, category="food", website="https://wa.me/254722000002"),
+         ov("o2", "Pizza Inn", 0.0009, category="food")],
+    )
+    assert r.counts()["matched"] == 0
+    assert r.unsure and r.unsure[0].reason == "two_candidates"
+
+
+def test_numbered_branch_is_not_a_spelling_variant():
+    """"Java House" and "Java House 2" are two branches: a shared unique phone does not merge them."""
+    r = match(
+        [om(1, "Java House", category="food", phone="+254 700 111 222")],
+        [ov("a", "Java House 2", 0.0022, category="food", phone="0700111222")],
+    )
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    assert name_similarity("Java House", "Java House 2") < 0.85
+    assert name_similarity("Java House 2", "Java House 3") < 0.85
+    assert name_similarity("K1 Klubhouse 2", "K1 Club House 2") >= 0.85  # same number: still a spelling variant
+
+
+def test_blocked_unsure_target_does_not_hide_a_live_one():
+    """A removed twin outranks a live one: the entry points at the live place and names both."""
+    r = match(
+        [om(1, "Probe Nyama", category="food")],
+        [ov("removed", "Probe Nyama", 0.0027, category="food", blocked=True),
+         ov("live", "Probe Nyama", 0.0036, category="food")],
+    )
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}
+    entry = r.unsure[0]
+    assert entry.other.key == "live" and not entry.other.blocked
+    assert entry.reason == "weak_match"
+    assert entry.evidence()["also_removed_or_held"] == "removed"
+
+
+def test_grid_finds_every_venue_within_the_radius_at_any_latitude():
+    import random
+
+    from tonightly_ingest.match import SEARCH_RADIUS_M, _Grid, distance_m
+
+    rng = random.Random(7)  # noqa: S311
+    for lat0 in (-1.28, 35.0, 60.0, 78.0, -64.0):
+        venues = [Venue(f"v{i}", "x", 10.0 + rng.uniform(-0.05, 0.05), lat0 + rng.uniform(-0.03, 0.03), "food")
+                  for i in range(1500)]
+        grid = _Grid(venues)
+        for v in venues[:120]:
+            found = {w.key for w in grid.near(v)}
+            want = {w.key for w in venues if distance_m(v, w) <= SEARCH_RADIUS_M}
+            assert want <= found, (lat0, want - found)
+
+
+def test_search_covers_the_radius_at_high_latitude():
+    """East-west, the search box shrinks with latitude: a same-name venue 420 m east at 60 N is found."""
+    lng = 10.0049  # near the far edge of a grid cell
+    east = 420 / (111_320 * 0.5)  # degrees of longitude for 420 m at 60 N
+    r = match(
+        [Venue("node/1", "Same Venue", lng, 60.0, "food")],
+        [Venue("o1", "Same Venue", lng + east, 60.0, "food")],
+    )
+    assert r.counts() == {"matched": 0, "new": 0, "unsure": 1}

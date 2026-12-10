@@ -1,14 +1,17 @@
-// pex40: the Explore parts. Every state in light and dark, behaviour, tap sizes, and the same exports as the web kit.
+// pex40: the Explore parts, on the v2 kit since pui30. Every state in light and dark, behaviour, tap sizes, the
+// `windows` prop, a scan that the parts draw from v2 tokens only, and the same exports as the web kit.
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { readFileSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 import {
-  EXPLORE_KINDS, EXPLORE_WINDOWS, ExploreSourceLine, KindChips, MAX_CARD_REASONS, ThemeProvider, TimeSwitch, WhyLine, WhySheet,
+  EXPLORE_KINDS, EXPLORE_WINDOWS, ExploreSourceLine, KindChips, MAX_CARD_REASONS, TimeSwitch, WhyLine, WhySheet,
   PUBLIC_REASON_CODES, exploreStories, isPersonalReason, safeHref, shownReasons, sourceText,
 } from "../src";
-import { StoryFrame } from "../src/gallery/Gallery";
+import { ThemeProvider, themeColors, tokens } from "../src/v2";
+import { StoryFrame } from "../src/v2/stories";
 import { SAMPLE_REASONS, SAMPLE_SOURCES } from "../src/explore/exploreStories";
+import { shownWindows } from "../src/explore/model";
 import { TAP_MIN, slopFor } from "../src/explore/tap";
 
 const themed = (ui: React.ReactNode, theme: "light" | "dark" = "light") => render(<ThemeProvider theme={theme}>{ui}</ThemeProvider>);
@@ -19,7 +22,7 @@ describe("every state has a story, in light and dark", () => {
     for (const w of EXPLORE_WINDOWS) expect(ids).toContain(`explore-time-${w.value}`);
     expect(ids).toEqual(expect.arrayContaining([
       "explore-kinds-all", "explore-kinds-two", "explore-why-0", "explore-why-1", "explore-why-2", "explore-sheet",
-      "explore-source-checked", "explore-source-unchecked",
+      "explore-source-checked", "explore-source-unchecked", "explore-time-three",
     ]));
     expect(ids.filter((i) => i.startsWith("explore-kinds-") && !["all", "two"].some((x) => i.endsWith(x))).length).toBeGreaterThanOrEqual(1);
     expect(new Set(ids).size).toBe(ids.length);
@@ -71,12 +74,48 @@ describe("time switch", () => {
   });
 });
 
+describe("time switch: the windows prop (pui30)", () => {
+  const names = () => screen.getAllByRole("radio").map((r) => r.getAttribute("aria-label")!.split(".")[0]);
+  it("with Now, Tonight and This weekend, only those three pills show", () => {
+    themed(<TimeSwitch value="tonight" onChange={() => undefined} windows={["now", "tonight", "weekend"]} />);
+    expect(names()).toEqual(["Now", "Tonight", "This weekend"]);
+    expect(screen.queryByRole("radio", { name: /^Today\./ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Tomorrow\./ })).toBeNull();
+    expect(screen.queryByRole("radio", { name: /^Pick a day\./ })).toBeNull();
+    expect(screen.getByRole("radio", { name: /^Tonight\./ }).getAttribute("aria-checked")).toBe("true");
+  });
+  it("the pills keep the spec's order and show each window once, whatever order the screen names them", () => {
+    themed(<TimeSwitch value="now" onChange={() => undefined} windows={["weekend", "now", "now", "tonight"]} />);
+    expect(names()).toEqual(["Now", "Tonight", "This weekend"]);
+  });
+  it("a tap on a shown pill picks that window", () => {
+    const onChange = vi.fn();
+    themed(<TimeSwitch value="now" onChange={onChange} windows={["now", "tonight", "weekend"]} />);
+    fireEvent.click(screen.getByRole("radio", { name: /^This weekend\./ }));
+    expect(onChange).toHaveBeenCalledWith("weekend");
+  });
+  it("left out, empty or with names it does not know, all six show", () => {
+    expect(shownWindows(undefined)).toHaveLength(6);
+    expect(shownWindows([])).toHaveLength(6);
+    expect(shownWindows(["nowhere"] as never)).toHaveLength(6);
+    expect(shownWindows("now" as never)).toHaveLength(6);
+    expect(shownWindows(["day"]).map((w) => w.value)).toEqual(["day"]);
+  });
+  it("Pick a day still opens the day picker when it is one of the pills", () => {
+    const onPickDay = vi.fn();
+    themed(<TimeSwitch value="now" onChange={() => undefined} onPickDay={onPickDay} windows={["now", "day"]} />);
+    fireEvent.click(screen.getByRole("radio", { name: /^Pick a day\./ }));
+    expect(onPickDay).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("kind chips", () => {
   it("shows All kinds and the ten kinds; All is on when nothing is chosen", () => {
     themed(<KindChips value={[]} onChange={() => undefined} />);
     expect(screen.getAllByRole("button")).toHaveLength(1 + EXPLORE_KINDS.length);
-    expect(screen.getByRole("button", { name: "All kinds" }).getAttribute("aria-selected")).toBe("true");
-    expect(screen.getByRole("button", { name: "Wellness" }).getAttribute("aria-selected")).toBe("false");
+    // The v2 chip says "chosen" with aria-pressed.
+    expect(screen.getByRole("button", { name: "All kinds" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Wellness" }).getAttribute("aria-pressed")).toBe("false");
   });
   it("taps add a kind, take it off again, and All clears", () => {
     const onChange = vi.fn();
@@ -297,10 +336,53 @@ describe("tap sizes (README: controls 40 or more; small controls get hitSlop to 
       expect(/hitSlop=\{[^}]*slopFor\(|minHeight: TAP_MIN/.test(body), tag.slice(0, 120)).toBe(true);
     }
   });
-  it("the parts built from kit controls (chips, sheet close, toggle, secondary button) keep the kit's own 44px rule", () => {
-    const chip = readFileSync(resolve(__dirname, "../src/components/Chip.tsx"), "utf8");
-    expect(chip).toMatch(/hitSlop=\{\{ top: \(44 - h\) \/ 2, bottom: \(44 - h\) \/ 2 \}\}/);
-    expect(readFileSync(resolve(__dirname, "../src/components/Misc.tsx"), "utf8")).toMatch(/minHeight: 44/);
+  it("the parts built from v2 kit controls (chips, switch) keep the kit's own 44px rule", () => {
+    const controls = readFileSync(resolve(__dirname, "../src/v2/controls.tsx"), "utf8");
+    expect(controls).toMatch(/export const TAP = space\["cell-min"\]/);
+    expect(controls).toMatch(/minHeight: TAP, minWidth: TAP, justifyContent: "center", alignSelf: "flex-start"/);
+    expect(controls).toMatch(/role="switch"[^]*?minHeight: TAP/);
+  });
+});
+
+describe("the parts draw from v2 tokens only (pui30)", () => {
+  const src = readFileSync(resolve(__dirname, "../src/explore/ExploreParts.tsx"), "utf8");
+  const stories = readFileSync(resolve(__dirname, "../src/explore/exploreStories.tsx"), "utf8");
+  it("imports only v2 kit parts, never the old kit's theme or components", () => {
+    const imports = [...src.matchAll(/from "([^"]+)"/g)].map((m) => m[1]!);
+    for (const from of imports) expect(["react-native", "./model", "./tap"].includes(from) || from.startsWith("../v2/"), from).toBe(true);
+    expect(src).not.toMatch(/from "\.\.\/(theme|components|gallery)/);
+    expect(stories).not.toMatch(/gallery/);
+  });
+  it("writes no colour of its own: no hex, rgb(), hsl() or named colour", () => {
+    for (const text of [src, stories]) {
+      expect(text).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
+      expect(text).not.toMatch(/\b(?:rgba?|hsla?)\(/);
+      expect(text).not.toMatch(/(?:color|Color|background)\s*:\s*"(?!transparent)[a-z]+"/);
+    }
+  });
+  it("every colour in the drawn HTML is a v2 theme role, in light and dark", () => {
+    for (const theme of ["light", "dark"] as const) {
+      const c = themeColors[theme];
+      const roles = new Set<string>();
+      const add = (hex: string) => {
+        const m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})?$/i.exec(hex)!;
+        const a = m[4] ? Math.round((parseInt(m[4], 16) / 255) * 100) / 100 : 1;
+        roles.add(`${parseInt(m[1]!, 16)},${parseInt(m[2]!, 16)},${parseInt(m[3]!, 16)},${a}`);
+      };
+      for (const v of Object.values(c)) if (/^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(v)) add(v);
+      // The sheet's shadow and the chip's knob shadow are token colours too (tokens.shadow).
+      for (const s of Object.values(tokens.shadow)) add(s.color);
+      for (const story of exploreStories) {
+        const { container, unmount } = render(<StoryFrame story={story} theme={theme} />);
+        const html = container.innerHTML;
+        for (const m of html.matchAll(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*(?:,\s*([\d.]+)\s*)?\)/g)) {
+          const key = `${m[1]},${m[2]},${m[3]},${Math.round(Number(m[4] ?? 1) * 100) / 100}`;
+          if (key === "0,0,0,0") continue; // transparent
+          expect(roles.has(key), `${story.id} (${theme}) draws ${m[0]}`).toBe(true);
+        }
+        unmount();
+      }
+    }
   });
 });
 

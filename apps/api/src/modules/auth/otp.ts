@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
-import { seedSignInActive } from "../../config";
+import { isStoreReviewPhone, seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
@@ -9,11 +9,13 @@ import { isFakePhone, toE164 } from "../../lib/phone";
 import { createAccount } from "./accounts";
 import { startSession } from "./sessions";
 
-function normalise(deps: Deps, phone: string): string {
-  const e164 = toE164(phone);
-  // The fixture range is for tests and local runs only; in production it is never a real person.
-  if (deps.config.env === "production" && isFakePhone(e164)) throw bad("That phone number doesn't look right.");
-  return e164;
+/**
+ * In production the reserved +254 000 range never reaches a person: no SMS is sent to it and only the
+ * configured store-review number can sign in. Every number in the range gets the same answers, so the
+ * reviewer's number can't be found by trying them.
+ */
+function reservedInProduction(deps: Deps, e164: string): boolean {
+  return deps.config.env === "production" && isFakePhone(e164);
 }
 
 function codeHash(deps: Deps, codeId: string, code: string): string {
@@ -21,19 +23,26 @@ function codeHash(deps: Deps, codeId: string, code: string): string {
 }
 
 export function smsText(code: string, minutes: number): string {
-  return `Your Tonightly code is ${code}. It expires in ${minutes} minutes. Never share it.`;
+  return `Your Plansy code is ${code}. It expires in ${minutes} minutes. Never share it.`;
 }
 
 /**
  * Sends a sign-in code. The answer is the same whether or not the number has an account, so the
- * endpoint cannot be used to find out who uses Tonightly.
+ * endpoint cannot be used to find out who uses Plansy.
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
-  const e164 = normalise(deps, a.phone);
+  const e164 = toE164(a.phone);
   // Staging seeded sign-in: no SMS and no code. Still counted per IP, so the open door can't be hammered.
   if (seedSignInActive(deps.config)) {
     await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
     return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0 };
+  }
+  // Store review sign-in: the fixed reviewer number gets no SMS and no code row; its code is checked
+  // against the server's setting at verify time. In production the rest of the reserved range gets the
+  // very same answer (and then never signs in). Still counted per IP.
+  if (isStoreReviewPhone(deps.config, e164) || reservedInProduction(deps, e164)) {
+    await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: OTP.resendSeconds };
   }
   // Only countries we serve (SMS to premium international ranges is the classic way to run up a bill).
   if (!deps.config.sms.countries.some((cc) => e164.startsWith(`+${cc}`)))
@@ -99,7 +108,7 @@ export async function verifyOtp(
   deps: Deps,
   a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null; ip: string },
 ): Promise<Session> {
-  const e164 = normalise(deps, a.phone);
+  const e164 = toE164(a.phone);
   await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(a.ip)}`);
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
@@ -109,9 +118,22 @@ export async function verifyOtp(
 
   // Staging seeded sign-in: any 6 digits are accepted and no code is looked up.
   const seeded = seedSignInActive(deps.config);
+  // Store review sign-in: the fixed number and its fixed code. The code never expires, so the reserved
+  // range has tighter caps on tries, the same for every number in it.
+  const reviewer = !seeded && isStoreReviewPhone(deps.config, e164);
+  const reserved = !seeded && (reviewer || reservedInProduction(deps, e164));
+  if (reserved) {
+    await deps.limiter.hit(OTP.reservedPerIp, `ip:${ipKey(a.ip)}`);
+    await deps.limiter.hit(OTP.reservedPerPhone, `phone:${phoneHash}`);
+  }
+  const reviewerOk = reviewer && safeEqual(a.code, deps.config.storeReview!.code);
+  if (reserved && !reviewerOk) {
+    if (reviewer) deps.log.warn("wrong store review code", {});
+    throw new ApiError(400, "code_wrong", "That code isn't right.");
+  }
 
   // Step 1: check the code. A wrong try is counted and committed even though the call fails.
-  const check: CheckOutcome = seeded ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
+  const check: CheckOutcome = seeded || reviewerOk ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
     const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number; expired: boolean }[]>`
       select id, code_hash, attempts, max_attempts, expires_at <= now() as expired
         from public.auth_codes
@@ -139,9 +161,12 @@ export async function verifyOtp(
     let userId = found?.id ?? null;
     let isNew = false;
     if (userId) {
-      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null }[]>`
-        select kind, status, deleted_at from public.users where id = ${userId} for update`;
+      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
+        select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
+          from public.users where id = ${userId} for update`;
       if (u!.status === "suspended") throw forbidden("This account is suspended.");
+      // Inside the grace days the person may sign in and keep the account; after them it is gone.
+      if (u!.deletionDue) throw forbidden("This account has been deleted.");
       // A web guest who signs in from the app becomes a full account with the same number.
       if (u!.kind === "guest" && !a.guestFirstName) {
         await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;
@@ -156,6 +181,11 @@ export async function verifyOtp(
     if (seeded && isNew) {
       await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
       deps.log.info("staging test account seeded", { userId });
+    }
+    // Mark the store reviewers' account, so it can be found and removed after review.
+    if (reviewer && isNew) {
+      await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
+      deps.log.info("store review account made", { userId });
     }
     return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew });
   });

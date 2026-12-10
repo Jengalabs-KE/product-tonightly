@@ -322,24 +322,26 @@ export async function takedownDetail(staff: Staff, id: string) {
   if (!t) return null;
   const targets = Array.isArray(t.targets) ? (t.targets as unknown[]) : [];
   const objs = targets.filter((x): x is { table: string; id: string } => !!x && typeof x === "object");
-  const [places, events, rule, optouts] = await Promise.all([
+  const [places, events, activities, rule, optouts] = await Promise.all([
     objs.some((o) => o.table === "places") ? c.from("places").select(COLUMNS.places_brief).in("id", objs.filter((o) => o.table === "places").map((o) => o.id)).then((r) => rows(r, "places")) : Promise.resolve([]),
     objs.some((o) => o.table === "events") ? c.from("events").select(COLUMNS.events_brief).in("id", objs.filter((o) => o.table === "events").map((o) => o.id)).then((r) => rows(r, "events")) : Promise.resolve([]),
+    objs.some((o) => o.table === "activities") ? c.from("activities").select(COLUMNS.activities_brief).in("id", objs.filter((o) => o.table === "activities").map((o) => o.id)).then((r) => rows(r, "activities")) : Promise.resolve([]),
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  return { t, targets, places, events, rule, optouts };
+  return { t, targets, places, events, activities, rule, optouts };
 }
 
-export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[] }> {
+export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {
   const term = q.trim().replace(/[%_,()]/g, " ");
-  if (term.length < 2) return { places: [], events: [] };
+  if (term.length < 2) return { places: [], events: [], activities: [] };
   const c = db(staff);
-  const [places, events] = await Promise.all([
+  const [places, events, activities] = await Promise.all([
     c.from("places").select(COLUMNS.places_brief).ilike("name", `%${term}%`).limit(15).then((r) => rows(r, "places")),
     c.from("events").select(COLUMNS.events_brief).ilike("title", `%${term}%`).order("starts_at", { ascending: false }).limit(15).then((r) => rows(r, "events")),
+    c.from("activities").select(COLUMNS.activities_brief).ilike("title", `%${term}%`).limit(15).then((r) => rows(r, "activities")),
   ]);
-  return { places, events };
+  return { places, events, activities };
 }
 
 // X7 Agents ---------------------------------------------------------------------------------------
@@ -388,6 +390,73 @@ export async function bookingEvents(staff: Staff, ids: string[]): Promise<Row[]>
 
 export async function qualityByArea(staff: Staff): Promise<Row[]> {
   return rows(await db(staff).from("admin_quality_by_area").select("area_id, area_name, city_id, live_places, hidden_places, with_hours, with_contact, with_price, checked_90d, stale_60d, status_unverified, categories_covered, reports_30d, possible_duplicates, events_not_rechecked").order("live_places", { ascending: false }), "data quality");
+}
+
+const COVERAGE_COLS =
+  "city_id, area_key, area_name, area_order, area_id, live_places, going_out, everyday, with_hours, with_contact, with_price, with_photos, going_out_categories, checked_90d, stale_60d, status_unverified, drawable, events_next_14d, events_not_rechecked, events_past_start, takes_over_90d, photos_over_90d";
+const HAND_CHECK_RUN_COLS = "id, city_id, target, drawn, founder_picks, shares, drawn_by, drawn_at";
+const HAND_CHECK_ITEM_COLS =
+  "id, run_id, place_id, area_key, area_name, area_order, position, founder_pick, is_open, right_spot, right_category, hours_right, passed, note, checked_by, checked_at";
+
+/** ps2011: the ten area rows per city (nine launch areas and the rest of the box), with categories and sources. */
+export async function qualityOverview(staff: Staff) {
+  const c = db(staff);
+  const [coverage, categories, sources, cities] = await Promise.all([
+    c.from("admin_quality_coverage").select(COVERAGE_COLS).order("city_id").order("area_order").then((r) => rows(r, "coverage by area")),
+    c.from("admin_quality_area_categories").select("city_id, area_key, category, category_name, category_order, everyday, live_places")
+      .order("category_order").then((r) => rows(r, "categories by area")),
+    c.from("admin_quality_area_sources").select("city_id, area_key, source, live_places").order("source").then((r) => rows(r, "sources by area")),
+    c.from("cities").select("id, slug, name").order("name").then((r) => rows(r, "cities")),
+  ]);
+  return { coverage, categories, sources, cities };
+}
+
+/** The latest hand-check runs (newest first), the chosen run's places, and those places' names. */
+export async function handCheck(staff: Staff, runId?: string) {
+  const c = db(staff);
+  const runs = rows(await c.from("hand_check_runs").select(HAND_CHECK_RUN_COLS).order("drawn_at", { ascending: false }).limit(20), "hand-check runs");
+  const run = (runId ? runs.find((r) => r.id === runId) : undefined) ?? runs[0] ?? null;
+  if (!run) return { runs, run: null, items: [] as Row[], places: {} as Record<string, Row> };
+  const items = rows(await c.from("hand_check_items").select(HAND_CHECK_ITEM_COLS).eq("run_id", run.id as string).order("position"), "hand-check places");
+  const ids = items.map((i) => i.place_id as string);
+  const places: Record<string, Row> = {};
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100);
+    for (const p of rows(await c.from("places").select(COLUMNS.places_brief).in("id", chunk), "hand-check place names")) places[p.id as string] = p;
+  }
+  return { runs, run, items, places };
+}
+
+// Categories (ps203) ------------------------------------------------------------------------------
+
+export interface PlaceKindQueueRow {
+  place_id: string;
+  name: string;
+  category: string;
+  subcategory: string | null;
+  area_name: string | null;
+  suggested: string | null;
+  confidence: number | null;
+  method: string;
+  why: string | null;
+  source_words: string[] | null;
+  queued_at: string;
+}
+
+/** The places waiting for a person to pick their kind, oldest first, and how many wait in all. */
+export async function placeKindQueue(staff: Staff, limit = 200): Promise<{ items: PlaceKindQueueRow[]; total: number }> {
+  const r = await db(staff).from("admin_place_kind_queue")
+    .select("place_id, name, category, subcategory, area_name, suggested, confidence, method, why, source_words, queued_at", { count: "exact" })
+    .order("queued_at").limit(limit);
+  const items = rows<PlaceKindQueueRow>(r, "the categories queue");
+  return { items, total: r.count ?? items.length };
+}
+
+/** How far sorting has got: places per state (pending, sorted, outside, review), kind and method. */
+export async function placeKindCounts(staff: Staff): Promise<{ state: string; kind: string | null; method: string | null; places: number }[]> {
+  const list = rows<{ state: string; kind: string | null; method: string | null; places: number | string }>(
+    await db(staff).from("admin_place_kind_counts").select("state, kind, method, places").limit(200), "category counts");
+  return list.map((r) => ({ ...r, places: Number(r.places) }));
 }
 
 // X10 Cost ----------------------------------------------------------------------------------------

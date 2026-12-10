@@ -4,7 +4,7 @@
  * replies to a comment; others read and vote comments up or down. The author can edit, delete and
  * turn comments off; anyone can report.
  */
-import { Avatar, Button, Card, Chip, IconButton, Notice, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Avatar, Button, Card, Chip, IconButton, Notice, Sheet, space, Text, TextField, useTheme } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -159,14 +159,14 @@ export function TakeView({ takeId }: { takeId: string }) {
   const commentRow = (cm: Comment, depth: number) => {
     const mine = !!me && cm.author?.id === me.id;
     return (
-      <View key={cm.id} style={{ marginLeft: depth * 28, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: c.line, gap: 6 }} testID={`comment-${cm.id}`}>
-        <View style={{ flexDirection: "row", gap: 10, alignItems: "center" }}>
-          <Avatar name={nameOf(cm.author)} size={28} decorative />
+      <View key={cm.id} style={{ marginLeft: depth * space[8], paddingVertical: space[3], borderBottomWidth: 0.5, borderBottomColor: c.hair, gap: space[2] }} testID={`comment-${cm.id}`}>
+        <View style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
+          <Avatar name={nameOf(cm.author)} size={space[8]} decorative />
           <Text variant="label" style={{ flex: 1 }}>{nameOf(cm.author)}{cm.byTakeAuthor ? <Text variant="caption" color="primary"> · author</Text> : null}</Text>
           <Text variant="caption" color="muted">{ago(cm.createdAt)}</Text>
         </View>
         <Text variant="body">{cm.status === "live" ? cm.body : cm.status === "removed" ? "Removed by our team for breaking the community rules." : "This comment is hidden while we check it."}</Text>
-        <View style={{ flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+        <View style={{ flexDirection: "row", gap: space[2], alignItems: "center", flexWrap: "wrap" }}>
           <Chip size="sm" icon="thumbs-up" selectedLook="soft" selected={cm.myVote === 1} onPress={me && !mine ? () => void vote(cm, cm.myVote === 1 ? 0 : 1) : undefined}>{String(cm.up)}</Chip>
           <Chip size="sm" icon="hand-palm" selectedLook="soft" selected={cm.myVote === -1} onPress={me && !mine ? () => void vote(cm, cm.myVote === -1 ? 0 : -1) : undefined}>{String(cm.down)}</Chip>
           {t.mine && depth === 0 && !cm.byTakeAuthor && canComment ? <Button variant="ghost" size="xs" onPress={() => setReplyTo(cm)}>Reply</Button> : null}
@@ -181,14 +181,14 @@ export function TakeView({ takeId }: { takeId: string }) {
     <Screen
       testID="take-view"
       bottom={canComment ? (
-        <View style={{ gap: 6 }}>
+        <View style={{ gap: space[2] }}>
           {replyTo ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: space[2] }}>
               <Text variant="caption" color="muted" style={{ flex: 1 }}>{`Replying to ${nameOf(replyTo.author)}`}</Text>
               <Button variant="ghost" size="xs" onPress={() => setReplyTo(null)}>Cancel</Button>
             </View>
           ) : null}
-          <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-end" }}>
+          <View style={{ flexDirection: "row", gap: space[2], alignItems: "flex-end" }}>
             <View style={{ flex: 1 }}>
               <TextField label={replyTo ? "Your reply" : "Add a comment"} hideLabel placeholder={replyTo ? "Your reply" : t.mine ? "Add a note" : `Ask ${nameOf(t.author)} something`} value={text} onChangeText={setText} maxLength={1000} testID="comment-input" />
             </View>
@@ -203,10 +203,10 @@ export function TakeView({ takeId }: { takeId: string }) {
       <TakeBlock take={t} art={where.data?.art} onReact={(k, on) => void react(k, on)} mutual={follows.isMutual(t.author?.id)}
         onAuthor={t.author && !t.mine ? () => router.push(nav.user(t.author!.id) as never) : undefined} />
 
-      {where.data ? <Button variant="ghost" size="sm" icon="map-pin" style={{ alignSelf: "flex-start", marginTop: 8 }} onPress={() => router.push(where.data!.href as never)}>{`Open ${where.data.name}`}</Button> : null}
+      {where.data ? <Button variant="ghost" size="sm" icon="map-pin" style={{ alignSelf: "flex-start", marginTop: space[2] }} onPress={() => router.push(where.data!.href as never)}>{`Open ${where.data.name}`}</Button> : null}
 
       {t.reply ? (
-        <Card flat style={{ padding: 14, marginTop: 12, gap: 6 }}>
+        <Card flat style={{ padding: space[4], marginTop: space[3], gap: space[2] }}>
           <Text variant="overline" color="muted" heading>Reply from the venue</Text>
           <Text variant="body">{t.reply.body}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -216,25 +216,25 @@ export function TakeView({ takeId }: { takeId: string }) {
         </Card>
       ) : null}
 
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
 
-      <View style={{ marginTop: 18 }}>
+      <View style={{ marginTop: space[5] }}>
         <Text variant="title-3" heading>Comments</Text>
-        <Text variant="caption" color="muted" style={{ marginTop: 2 }}>Only the author replies to comments. Everyone can vote them up or down.</Text>
-        {t.commentsOff ? <Text variant="body" color="text-2" style={{ marginTop: 10 }}>{t.mine ? "You turned comments off." : "Comments are off for this Take."}</Text> :
+        <Text variant="caption" color="muted" style={{ marginTop: space[1] }}>Only the author replies to comments. Everyone can vote them up or down.</Text>
+        {t.commentsOff ? <Text variant="body" color="text-2" style={{ marginTop: space[3] }}>{t.mine ? "You turned comments off." : "Comments are off for this Take."}</Text> :
           comments.loading ? <Loading /> : comments.notServed ? <OpensSoon plural what="Comments" /> : comments.error ? <LoadError message={comments.error} onRetry={() => void comments.reload()} /> : (
-            <View style={{ marginTop: 6 }}>
-              {(byParent.get(null) ?? []).length === 0 ? <Text variant="body" color="text-2" style={{ marginTop: 6 }}>No comments yet.</Text> : null}
+            <View style={{ marginTop: space[2] }}>
+              {(byParent.get(null) ?? []).length === 0 ? <Text variant="body" color="text-2" style={{ marginTop: space[2] }}>No comments yet.</Text> : null}
               {(byParent.get(null) ?? []).map((cm) => (
                 <View key={cm.id}>
                   {commentRow(cm, 0)}
                   {(byParent.get(cm.id) ?? []).map((r) => commentRow(r, 1))}
                 </View>
               ))}
-              {comments.data?.nextAfter ? <Button variant="secondary" size="sm" loading={moreComments} onPress={() => void loadMoreComments()} style={{ marginTop: 10, alignSelf: "flex-start" }}>More comments</Button> : null}
+              {comments.data?.nextAfter ? <Button variant="secondary" size="sm" loading={moreComments} onPress={() => void loadMoreComments()} style={{ marginTop: space[3], alignSelf: "flex-start" }}>More comments</Button> : null}
             </View>
           )}
-        {!me ? <Button variant="secondary" size="sm" style={{ marginTop: 12, alignSelf: "flex-start" }} onPress={() => router.push("/welcome")}>Sign in to comment</Button> : null}
+        {!me ? <Button variant="secondary" size="sm" style={{ marginTop: space[3], alignSelf: "flex-start" }} onPress={() => router.push("/welcome")}>Sign in to comment</Button> : null}
       </View>
 
       <Sheet open={menu} title="This Take" onClose={() => setMenu(false)}>
@@ -253,7 +253,7 @@ export function TakeView({ takeId }: { takeId: string }) {
       </Sheet>
 
       <Sheet open={confirmDelete} title="Delete this Take?" onClose={() => setConfirmDelete(false)}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
           <Button variant="danger" full loading={busy} onPress={() => void remove()} testID="take-delete-confirm">Delete Take</Button>
           <Button variant="ghost" full onPress={() => setConfirmDelete(false)}>Keep it</Button>

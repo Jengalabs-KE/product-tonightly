@@ -1,0 +1,1631 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`each screen renders in light and dark > Activity: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=activity bg=rgb(23,24,28)
+  id=screen-header
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-sparkle-fill
+  role=heading ink=rgb(243,244,246) "Activity"
+  role=button id=mark-read name="Mark all read" bg=rgba(0,0,0,0)
+    ink=rgb(147,178,255) "Mark all read"
+  role=button name="Notification settings" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=notices
+    id=notice-<id> bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "We hid something you posted"
+      ink=rgb(211,214,220) "We hid your Take because it has a phone number in it."
+      ink=rgb(158,162,170) "<when>"
+      role=button id=appeal-<id> name="Appeal" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Appeal"
+  role=heading ink=rgb(158,162,170) "Today"
+  bg=rgb(42,44,50)
+    role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-users-three-fill
+      ink=rgb(243,244,246) "You in?"
+        ink=rgb(243,244,246) "Wanjiru pitched Kiko's Kitchen."
+      ink=rgb(158,162,170) "<when>"
+      bg=rgb(147,178,255)
+  role=heading ink=rgb(158,162,170) "This week"
+  bg=rgb(42,44,50)
+    role=link id=activity-<id> name="Wanjiru commented on your Take.. "
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-pencil-simple-line-fill
+      ink=rgb(243,244,246)
+        ink=rgb(243,244,246) "Wanjiru commented on your Take."
+      ink=rgb(158,162,170) "<when>""
+`;
+
+exports[`each screen renders in light and dark > Activity: a snapshot in each theme, and the two differ > light 1`] = `
+"id=activity bg=rgb(245,246,248)
+  id=screen-header
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-sparkle-fill
+  role=heading ink=rgb(23,24,28) "Activity"
+  role=button id=mark-read name="Mark all read" bg=rgba(0,0,0,0)
+    ink=rgb(27,70,209) "Mark all read"
+  role=button name="Notification settings" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=notices
+    id=notice-<id> bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "We hid something you posted"
+      ink=rgb(71,74,81) "We hid your Take because it has a phone number in it."
+      ink=rgb(103,106,114) "<when>"
+      role=button id=appeal-<id> name="Appeal" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Appeal"
+  role=heading ink=rgb(103,106,114) "Today"
+  bg=rgb(255,255,255)
+    role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-users-three-fill
+      ink=rgb(23,24,28) "You in?"
+        ink=rgb(23,24,28) "Wanjiru pitched Kiko's Kitchen."
+      ink=rgb(103,106,114) "<when>"
+      bg=rgb(36,87,245)
+  role=heading ink=rgb(103,106,114) "This week"
+  bg=rgb(255,255,255)
+    role=link id=activity-<id> name="Wanjiru commented on your Take.. "
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-pencil-simple-line-fill
+      ink=rgb(23,24,28)
+        ink=rgb(23,24,28) "Wanjiru commented on your Take."
+      ink=rgb(103,106,114) "<when>""
+`;
+
+exports[`each screen renders in light and dark > Crews: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=crews bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Crews"
+  ink=rgb(158,162,170) "The groups you go out with"
+  bg=rgb(42,44,50)
+    role=button id=crew-<id> name="Friday crew, 2 people · you started it"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(243,244,246) "Friday crew"
+      ink=rgb(158,162,170) "2 people · you started it"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=crew-<id> name="Book club, 2 people"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(243,244,246) "Book club"
+      ink=rgb(158,162,170) "2 people"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each screen renders in light and dark > Crews: a snapshot in each theme, and the two differ > light 1`] = `
+"id=crews bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Crews"
+  ink=rgb(103,106,114) "The groups you go out with"
+  bg=rgb(255,255,255)
+    role=button id=crew-<id> name="Friday crew, 2 people · you started it"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(23,24,28) "Friday crew"
+      ink=rgb(103,106,114) "2 people · you started it"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=crew-<id> name="Book club, 2 people"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(23,24,28) "Book club"
+      ink=rgb(103,106,114) "2 people"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each screen renders in light and dark > Me (signed out): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=me bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Me"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-moon-stars-regular
+  role=heading ink=rgb(243,244,246) "Your nights, in one place."
+  ink=rgb(211,214,220) "Sign in to keep your Takes, saved spots, crews and settings."
+  role=button name="Sign in"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Sign in"
+  role=button name="Settings" bg=rgba(0,0,0,0)
+    ink=rgb(147,178,255) "Settings""
+`;
+
+exports[`each screen renders in light and dark > Me (signed out): a snapshot in each theme, and the two differ > light 1`] = `
+"id=me bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Me"
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-moon-stars-regular
+  role=heading ink=rgb(23,24,28) "Your nights, in one place."
+  ink=rgb(71,74,81) "Sign in to keep your Takes, saved spots, crews and settings."
+  role=button name="Sign in"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Sign in"
+  role=button name="Settings" bg=rgba(0,0,0,0)
+    ink=rgb(27,70,209) "Settings""
+`;
+
+exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=me bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Me"
+  role=button name="Settings and privacy" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=me-card bg=rgb(42,44,50)
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "Y"
+    role=heading id=me-name ink=rgb(243,244,246) "You"
+    ink=rgb(158,162,170) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(147,178,255) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(243,244,246) "0"
+      ink=rgb(158,162,170) "Plans"
+  bg=rgb(42,44,50)
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(243,244,246) "Seen"
+      ink=rgb(158,162,170) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "Saved and crews"
+  bg=rgb(42,44,50)
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(243,244,246) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(243,244,246) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(243,244,246) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "About me"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "About me"
+    ink=rgb(158,162,170) "Nothing yet"
+    ink=rgb(243,244,246) "Favourite food"
+    ink=rgb(158,162,170) "Not set"
+    ink=rgb(243,244,246) "I'm mostly"
+    ink=rgb(158,162,170) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > light 1`] = `
+"id=me bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Me"
+  role=button name="Settings and privacy" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=me-card bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "Y"
+    role=heading id=me-name ink=rgb(23,24,28) "You"
+    ink=rgb(103,106,114) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(27,70,209) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(23,24,28) "0"
+      ink=rgb(103,106,114) "Plans"
+  bg=rgb(255,255,255)
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(23,24,28) "Seen"
+      ink=rgb(103,106,114) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "Saved and crews"
+  bg=rgb(255,255,255)
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(23,24,28) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(23,24,28) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(23,24,28) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "About me"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "About me"
+    ink=rgb(103,106,114) "Nothing yet"
+    ink=rgb(23,24,28) "Favourite food"
+    ink=rgb(103,106,114) "Not set"
+    ink=rgb(23,24,28) "I'm mostly"
+    ink=rgb(103,106,114) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each screen renders in light and dark > Place Takes: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=place-takes bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Takes"
+  role=tablist name="Whose Takes" bg=rgba(243,244,246,0.06)
+    role=tab name="People you follow" selected=true bg=rgb(32,34,39)
+      ink=rgb(243,244,246) "People you follow"
+    role=tab name="Everyone" selected=false bg=rgba(0,0,0,0)
+      ink=rgb(211,214,220) "Everyone"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-moon-stars-regular
+  role=heading ink=rgb(243,244,246) "None of your people yet."
+  ink=rgb(211,214,220) "Nobody you follow has a Take here. See everyone's, or be the first."
+  role=button name="See everyone's"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "See everyone's"
+  bg=rgb(23,24,28)
+    role=button id=write-take name="Write a Take" bg=rgb(147,178,255)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Write a Take""
+`;
+
+exports[`each screen renders in light and dark > Place Takes: a snapshot in each theme, and the two differ > light 1`] = `
+"id=place-takes bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Takes"
+  role=tablist name="Whose Takes" bg=rgba(23,24,28,0.06)
+    role=tab name="People you follow" selected=true bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "People you follow"
+    role=tab name="Everyone" selected=false bg=rgba(0,0,0,0)
+      ink=rgb(71,74,81) "Everyone"
+  bg=rgb(236,237,241)
+    id=phosphor-react-native-moon-stars-regular
+  role=heading ink=rgb(23,24,28) "None of your people yet."
+  ink=rgb(71,74,81) "Nobody you follow has a Take here. See everyone's, or be the first."
+  role=button name="See everyone's"
+    bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "See everyone's"
+  bg=rgb(245,246,248)
+    role=button id=write-take name="Write a Take" bg=rgb(36,87,245)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(255,255,255) "Write a Take""
+`;
+
+exports[`each screen renders in light and dark > Seen: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=seen bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="Find friends" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-plus-regular
+  role=button name="People you follow" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-users-regular
+  role=heading ink=rgb(243,244,246) "Seen"
+  ink=rgb(158,162,170) "Where your people have been"
+  id=seen-<id>
+    bg=rgb(42,44,50)
+      role=link name="Open Wanjiru's profile"
+        bg=rgb(42,44,50)
+          ink=rgb(211,214,220) "W"
+      role=heading ink=rgb(243,244,246) "Wanjiru"
+        ink=rgb(158,162,170) "wrote a Take"
+      ink=rgb(158,162,170) "Saffron Yard · <when>"
+      role=link id=take-open-<id>
+        role=img name="4 out of 5 stars"
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+        ink=rgb(243,244,246) "4"
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-seal-check-fill
+          ink=rgb(76,212,131) "Booked with Plansy"
+        ink=rgb(158,162,170) "Food 4"
+        ink=rgb(243,244,246) "The vegan menu is short but every dish is good."
+        ink=rgb(158,162,170) "vegan options"
+      role=group name="React to this Take"
+        role=button selected=false
+          bg=rgba(243,244,246,0.06)
+            id=phosphor-react-native-fork-knife-regular
+            ink=rgb(243,244,246) "Yummy · 2"
+        role=button selected=false
+          bg=rgba(243,244,246,0.06)
+            id=phosphor-react-native-thumbs-up-regular
+            ink=rgb(243,244,246) "Helpful"
+        role=button selected=false
+          bg=rgba(243,244,246,0.06)
+            id=phosphor-react-native-bookmark-simple-regular
+            ink=rgb(243,244,246) "I want to go"
+        role=link name="1 comments"
+          id=phosphor-react-native-list-bullets-regular
+          ink=rgb(158,162,170) "1 comment""
+`;
+
+exports[`each screen renders in light and dark > Seen: a snapshot in each theme, and the two differ > light 1`] = `
+"id=seen bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="Find friends" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-plus-regular
+  role=button name="People you follow" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-users-regular
+  role=heading ink=rgb(23,24,28) "Seen"
+  ink=rgb(103,106,114) "Where your people have been"
+  id=seen-<id>
+    bg=rgb(255,255,255)
+      role=link name="Open Wanjiru's profile"
+        bg=rgb(236,237,241)
+          ink=rgb(71,74,81) "W"
+      role=heading ink=rgb(23,24,28) "Wanjiru"
+        ink=rgb(103,106,114) "wrote a Take"
+      ink=rgb(103,106,114) "Saffron Yard · <when>"
+      role=link id=take-open-<id>
+        role=img name="4 out of 5 stars"
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+          id=phosphor-react-native-star-fill
+        ink=rgb(23,24,28) "4"
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-seal-check-fill
+          ink=rgb(26,127,70) "Booked with Plansy"
+        ink=rgb(103,106,114) "Food 4"
+        ink=rgb(23,24,28) "The vegan menu is short but every dish is good."
+        ink=rgb(103,106,114) "vegan options"
+      role=group name="React to this Take"
+        role=button selected=false
+          bg=rgba(23,24,28,0.06)
+            id=phosphor-react-native-fork-knife-regular
+            ink=rgb(23,24,28) "Yummy · 2"
+        role=button selected=false
+          bg=rgba(23,24,28,0.06)
+            id=phosphor-react-native-thumbs-up-regular
+            ink=rgb(23,24,28) "Helpful"
+        role=button selected=false
+          bg=rgba(23,24,28,0.06)
+            id=phosphor-react-native-bookmark-simple-regular
+            ink=rgb(23,24,28) "I want to go"
+        role=link name="1 comments"
+          id=phosphor-react-native-list-bullets-regular
+          ink=rgb(103,106,114) "1 comment""
+`;
+
+exports[`each screen renders in light and dark > Settings: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Settings"
+  role=heading ink=rgb(158,162,170) "You"
+  bg=rgb(42,44,50)
+    role=button id=settings-account name="Name and profile"
+      id=phosphor-react-native-user-circle-regular
+      ink=rgb(243,244,246) "Name and profile"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-interests name="Interests, What you like, where you go out"
+      id=phosphor-react-native-sparkle-regular
+      ink=rgb(243,244,246) "Interests"
+      ink=rgb(158,162,170) "What you like, where you go out"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "App"
+  bg=rgb(42,44,50)
+    role=button id=settings-notifications name="Notifications, What we send, and when"
+      id=phosphor-react-native-bell-regular
+      ink=rgb(243,244,246) "Notifications"
+      ink=rgb(158,162,170) "What we send, and when"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Language, English"
+      id=phosphor-react-native-compass-regular
+      ink=rgb(243,244,246) "Language"
+      ink=rgb(158,162,170) "English"
+      id=phosphor-react-native-caret-right-regular
+    role=switch name="Low-data mode" checked=false
+      ink=rgb(243,244,246) "Low-data mode"
+      ink=rgb(158,162,170) "No photos in feeds; pictures load only when you open them."
+      bg=rgb(158,162,170)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(158,162,170) "Privacy"
+  bg=rgb(42,44,50)
+    role=button id=settings-privacy name="Who sees what, Your visits, Takes and plans"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(243,244,246) "Who sees what"
+      ink=rgb(158,162,170) "Your visits, Takes and plans"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-permissions name="Permissions, Location, contacts, microphone and more"
+      id=phosphor-react-native-hand-palm-regular
+      ink=rgb(243,244,246) "Permissions"
+      ink=rgb(158,162,170) "Location, contacts, microphone and more"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-food name="Allergies, diet and faith, Only used to filter places"
+      id=phosphor-react-native-fork-knife-regular
+      ink=rgb(243,244,246) "Allergies, diet and faith"
+      ink=rgb(158,162,170) "Only used to filter places"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Blocked people"
+      id=phosphor-react-native-x-regular
+      ink=rgb(243,244,246) "Blocked people"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-data name="Download my data"
+      id=phosphor-react-native-arrow-clockwise-regular
+      ink=rgb(243,244,246) "Download my data"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Correct my details, Your name and profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Correct my details"
+      ink=rgb(158,162,170) "Your name and profile"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(243,244,246) "Signed-in phones"
+      ink=rgb(158,162,170) "Sign out one, or everywhere"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-delete name="Delete my account"
+      id=phosphor-react-native-warning-circle-regular
+      ink=rgb(255,107,112) "Delete my account"
+      id=phosphor-react-native-caret-right-regular
+  ink=rgb(158,162,170) "We follow Kenya's Data Protection Act 2019. You can say no to any permission, change your mind here, get a copy of your data or delete it at any time."
+  role=button id=sign-out name="Sign out" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Sign out"
+  ink=rgb(158,162,170) "Plansy 0.0.1""
+`;
+
+exports[`each screen renders in light and dark > Settings: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Settings"
+  role=heading ink=rgb(103,106,114) "You"
+  bg=rgb(255,255,255)
+    role=button id=settings-account name="Name and profile"
+      id=phosphor-react-native-user-circle-regular
+      ink=rgb(23,24,28) "Name and profile"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-interests name="Interests, What you like, where you go out"
+      id=phosphor-react-native-sparkle-regular
+      ink=rgb(23,24,28) "Interests"
+      ink=rgb(103,106,114) "What you like, where you go out"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "App"
+  bg=rgb(255,255,255)
+    role=button id=settings-notifications name="Notifications, What we send, and when"
+      id=phosphor-react-native-bell-regular
+      ink=rgb(23,24,28) "Notifications"
+      ink=rgb(103,106,114) "What we send, and when"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Language, English"
+      id=phosphor-react-native-compass-regular
+      ink=rgb(23,24,28) "Language"
+      ink=rgb(103,106,114) "English"
+      id=phosphor-react-native-caret-right-regular
+    role=switch name="Low-data mode" checked=false
+      ink=rgb(23,24,28) "Low-data mode"
+      ink=rgb(103,106,114) "No photos in feeds; pictures load only when you open them."
+      bg=rgb(103,106,114)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(103,106,114) "Privacy"
+  bg=rgb(255,255,255)
+    role=button id=settings-privacy name="Who sees what, Your visits, Takes and plans"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(23,24,28) "Who sees what"
+      ink=rgb(103,106,114) "Your visits, Takes and plans"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-permissions name="Permissions, Location, contacts, microphone and more"
+      id=phosphor-react-native-hand-palm-regular
+      ink=rgb(23,24,28) "Permissions"
+      ink=rgb(103,106,114) "Location, contacts, microphone and more"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-food name="Allergies, diet and faith, Only used to filter places"
+      id=phosphor-react-native-fork-knife-regular
+      ink=rgb(23,24,28) "Allergies, diet and faith"
+      ink=rgb(103,106,114) "Only used to filter places"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Blocked people"
+      id=phosphor-react-native-x-regular
+      ink=rgb(23,24,28) "Blocked people"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-data name="Download my data"
+      id=phosphor-react-native-arrow-clockwise-regular
+      ink=rgb(23,24,28) "Download my data"
+      id=phosphor-react-native-caret-right-regular
+    role=button name="Correct my details, Your name and profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Correct my details"
+      ink=rgb(103,106,114) "Your name and profile"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(23,24,28) "Signed-in phones"
+      ink=rgb(103,106,114) "Sign out one, or everywhere"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=settings-delete name="Delete my account"
+      id=phosphor-react-native-warning-circle-regular
+      ink=rgb(212,42,54) "Delete my account"
+      id=phosphor-react-native-caret-right-regular
+  ink=rgb(103,106,114) "We follow Kenya's Data Protection Act 2019. You can say no to any permission, change your mind here, get a copy of your data or delete it at any time."
+  role=button id=sign-out name="Sign out" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Sign out"
+  ink=rgb(103,106,114) "Plansy 0.0.1""
+`;
+
+exports[`each screen renders in light and dark > Settings: account: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-account-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Name and profile"
+  ink=rgb(158,162,170) "First name"
+  bg=rgba(243,244,246,0.06)
+    id=first-name name="First name" ink=rgb(243,244,246)
+  ink=rgb(158,162,170) "Username"
+  bg=rgba(243,244,246,0.06)
+    id=handle name="Username" ink=rgb(243,244,246)
+  ink=rgb(158,162,170) "Letters, numbers, dots and underscores."
+  ink=rgb(158,162,170) "About me"
+  bg=rgba(243,244,246,0.06)
+    id=bio name="About me" ink=rgb(243,244,246)
+  ink=rgb(158,162,170) "Favourite food"
+  bg=rgba(243,244,246,0.06)
+    name="Favourite food" ink=rgb(243,244,246)
+  ink=rgb(158,162,170) "Your name, username, about and favourite food are on your profile. Your phone number never is."
+  bg=rgb(23,24,28)
+    role=button id=account-save name="Save" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Save""
+`;
+
+exports[`each screen renders in light and dark > Settings: account: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-account-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Name and profile"
+  ink=rgb(103,106,114) "First name"
+  bg=rgba(23,24,28,0.06)
+    id=first-name name="First name" ink=rgb(23,24,28)
+  ink=rgb(103,106,114) "Username"
+  bg=rgba(23,24,28,0.06)
+    id=handle name="Username" ink=rgb(23,24,28)
+  ink=rgb(103,106,114) "Letters, numbers, dots and underscores."
+  ink=rgb(103,106,114) "About me"
+  bg=rgba(23,24,28,0.06)
+    id=bio name="About me" ink=rgb(23,24,28)
+  ink=rgb(103,106,114) "Favourite food"
+  bg=rgba(23,24,28,0.06)
+    name="Favourite food" ink=rgb(23,24,28)
+  ink=rgb(103,106,114) "Your name, username, about and favourite food are on your profile. Your phone number never is."
+  bg=rgb(245,246,248)
+    role=button id=account-save name="Save" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Save""
+`;
+
+exports[`each screen renders in light and dark > Settings: allergies, diet and faith: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-food-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Allergies, diet and faith"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Diet and faith"
+    ink=rgb(158,162,170) "None saved"
+    ink=rgb(243,244,246) "Allergies"
+    ink=rgb(158,162,170) "None saved"
+  role=button id=food-edit name="Edit" bg=rgb(42,44,50)
+    id=phosphor-react-native-pencil-simple-line-regular
+    ink=rgb(243,244,246) "Edit"
+  ink=rgb(158,162,170) "Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.""
+`;
+
+exports[`each screen renders in light and dark > Settings: allergies, diet and faith: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-food-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Allergies, diet and faith"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "Diet and faith"
+    ink=rgb(103,106,114) "None saved"
+    ink=rgb(23,24,28) "Allergies"
+    ink=rgb(103,106,114) "None saved"
+  role=button id=food-edit name="Edit" bg=rgb(236,237,241)
+    id=phosphor-react-native-pencil-simple-line-regular
+    ink=rgb(23,24,28) "Edit"
+  ink=rgb(103,106,114) "Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.""
+`;
+
+exports[`each screen renders in light and dark > Settings: download my data: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-data-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Download my data"
+  ink=rgb(211,214,220) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  role=button id=export-download name="Download my data" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Download my data""
+`;
+
+exports[`each screen renders in light and dark > Settings: download my data: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-data-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Download my data"
+  ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
+  role=button id=export-download name="Download my data" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Download my data""
+`;
+
+exports[`each screen renders in light and dark > Settings: notifications: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-notifications-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Notifications"
+  bg=rgb(42,44,50)
+    role=switch name="Notifications" checked=true
+      ink=rgb(243,244,246) "Notifications"
+      ink=rgb(158,162,170) "On. Choose below what you get."
+      bg=rgb(76,212,131)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(158,162,170) "Quiet hours"
+  bg=rgb(42,44,50)
+    role=radiogroup name="Quiet hours"
+      role=button selected=true
+        bg=rgb(29,39,71)
+          ink=rgb(147,178,255) "Only ours (11pm to 9am)"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "From 10pm"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "From 9pm"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "From 8pm"
+  ink=rgb(158,162,170) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
+  role=heading ink=rgb(158,162,170) "Plans"
+  bg=rgb(42,44,50)
+    role=switch name="Invites to a plan" checked=true
+      ink=rgb(243,244,246) "Invites to a plan"
+      bg=rgb(76,212,131)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(158,162,170) "Ideas and alerts"
+  bg=rgb(42,44,50)
+    role=switch name="Thursday weekend ideas" checked=true
+      ink=rgb(243,244,246) "Thursday weekend ideas"
+      bg=rgb(76,212,131)
+        bg=rgb(255,255,255)
+  ink=rgb(158,162,170) "At most one a day and five a week."
+  ink=rgb(158,162,170) "WhatsApp reminders go only to plans where you said yes to them.""
+`;
+
+exports[`each screen renders in light and dark > Settings: notifications: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-notifications-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Notifications"
+  bg=rgb(255,255,255)
+    role=switch name="Notifications" checked=true
+      ink=rgb(23,24,28) "Notifications"
+      ink=rgb(103,106,114) "On. Choose below what you get."
+      bg=rgb(26,127,70)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(103,106,114) "Quiet hours"
+  bg=rgb(255,255,255)
+    role=radiogroup name="Quiet hours"
+      role=button selected=true
+        bg=rgb(223,232,255)
+          ink=rgb(27,70,209) "Only ours (11pm to 9am)"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "From 10pm"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "From 9pm"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "From 8pm"
+  ink=rgb(103,106,114) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
+  role=heading ink=rgb(103,106,114) "Plans"
+  bg=rgb(255,255,255)
+    role=switch name="Invites to a plan" checked=true
+      ink=rgb(23,24,28) "Invites to a plan"
+      bg=rgb(26,127,70)
+        bg=rgb(255,255,255)
+  role=heading ink=rgb(103,106,114) "Ideas and alerts"
+  bg=rgb(255,255,255)
+    role=switch name="Thursday weekend ideas" checked=true
+      ink=rgb(23,24,28) "Thursday weekend ideas"
+      bg=rgb(26,127,70)
+        bg=rgb(255,255,255)
+  ink=rgb(103,106,114) "At most one a day and five a week."
+  ink=rgb(103,106,114) "WhatsApp reminders go only to plans where you said yes to them.""
+`;
+
+exports[`each screen renders in light and dark > Settings: permissions: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-permissions-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Permissions"
+  ink=rgb(211,214,220) "Turn any of these off in one tap. It takes effect at once. Saying no never stops the rest of the app working."
+  bg=rgb(42,44,50)
+    id=perm-location
+      ink=rgb(243,244,246) "Location"
+      ink=rgb(158,162,170) "Used for "near me" and fair travel."
+      role=button id=perm-location-on name="Turn on Location" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
+    id=perm-contacts
+      ink=rgb(243,244,246) "Contacts"
+      ink=rgb(158,162,170) "Used to find friends already on Plansy."
+      role=button id=perm-contacts-on name="Turn on Contacts" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
+    id=perm-microphone
+      ink=rgb(243,244,246) "Microphone"
+      ink=rgb(158,162,170) "Only for voice notes."
+      role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(243,244,246) "Tilly, the AI helper"
+      ink=rgb(158,162,170) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
+    id=perm-personalisation
+      ink=rgb(243,244,246) "Personalised picks"
+      ink=rgb(158,162,170) "Learns what you like from what you open, save, vote for and book."
+      role=button id=perm-personalisation-on name="Turn on Personalised picks" bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Turn on"
+    id=perm-notifications
+      ink=rgb(243,244,246) "Plan notifications"
+      ink=rgb(158,162,170) "When friends vote, when a plan is locked, and before you head out."
+      ink=rgb(158,162,170) "Off"
+    id=perm-whatsapp_reminders
+      ink=rgb(243,244,246) "WhatsApp reminders"
+      ink=rgb(158,162,170) "Only messages about your plans and bookings."
+      ink=rgb(158,162,170) "Off"
+    id=perm-marketing
+      ink=rgb(243,244,246) "News and offers"
+      ink=rgb(158,162,170) "Occasional messages about new features and deals."
+      ink=rgb(158,162,170) "Off"
+  ink=rgb(158,162,170) "Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.""
+`;
+
+exports[`each screen renders in light and dark > Settings: permissions: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-permissions-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Permissions"
+  ink=rgb(71,74,81) "Turn any of these off in one tap. It takes effect at once. Saying no never stops the rest of the app working."
+  bg=rgb(255,255,255)
+    id=perm-location
+      ink=rgb(23,24,28) "Location"
+      ink=rgb(103,106,114) "Used for "near me" and fair travel."
+      role=button id=perm-location-on name="Turn on Location" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-contacts
+      ink=rgb(23,24,28) "Contacts"
+      ink=rgb(103,106,114) "Used to find friends already on Plansy."
+      role=button id=perm-contacts-on name="Turn on Contacts" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-microphone
+      ink=rgb(23,24,28) "Microphone"
+      ink=rgb(103,106,114) "Only for voice notes."
+      role=button id=perm-microphone-on name="Turn on Microphone" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-ai_assistant
+      ink=rgb(23,24,28) "Tilly, the AI helper"
+      ink=rgb(103,106,114) "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results."
+      role=button id=perm-ai_assistant-on name="Turn on Tilly, the AI helper" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-personalisation
+      ink=rgb(23,24,28) "Personalised picks"
+      ink=rgb(103,106,114) "Learns what you like from what you open, save, vote for and book."
+      role=button id=perm-personalisation-on name="Turn on Personalised picks" bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Turn on"
+    id=perm-notifications
+      ink=rgb(23,24,28) "Plan notifications"
+      ink=rgb(103,106,114) "When friends vote, when a plan is locked, and before you head out."
+      ink=rgb(103,106,114) "Off"
+    id=perm-whatsapp_reminders
+      ink=rgb(23,24,28) "WhatsApp reminders"
+      ink=rgb(103,106,114) "Only messages about your plans and bookings."
+      ink=rgb(103,106,114) "Off"
+    id=perm-marketing
+      ink=rgb(23,24,28) "News and offers"
+      ink=rgb(103,106,114) "Occasional messages about new features and deals."
+      ink=rgb(103,106,114) "Off"
+  ink=rgb(103,106,114) "Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.""
+`;
+
+exports[`each screen renders in light and dark > Settings: who sees what: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-privacy-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Who sees what"
+  ink=rgb(211,214,220) ""Friends" means people you follow who follow you back."
+  role=heading ink=rgb(158,162,170) "My Takes"
+  bg=rgb(42,44,50)
+    role=radiogroup name="My Takes"
+      role=button selected=true
+        bg=rgb(29,39,71)
+          ink=rgb(147,178,255) "Everyone"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Friends"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Only me"
+  ink=rgb(158,162,170) "Takes always count towards a place's rating."
+  role=heading ink=rgb(158,162,170) "Places I've been"
+  bg=rgb(42,44,50)
+    role=radiogroup name="Places I've been"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Everyone"
+      role=button selected=true
+        bg=rgb(29,39,71)
+          ink=rgb(147,178,255) "Friends"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Only me"
+  ink=rgb(158,162,170) "The "went to" cards in friends' Seen."
+  role=heading ink=rgb(158,162,170) "My plans"
+  bg=rgb(42,44,50)
+    role=radiogroup name="My plans"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Everyone"
+      role=button selected=true
+        bg=rgb(29,39,71)
+          ink=rgb(147,178,255) "Friends"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Only me"
+  ink=rgb(158,162,170) "Never the private answers: those stay yours."
+  role=heading ink=rgb(158,162,170) "Finding me"
+  bg=rgb(42,44,50)
+    role=switch name="Show me in search and friend suggestions" checked=true
+      ink=rgb(243,244,246) "Show me in search and friend suggestions"
+      ink=rgb(158,162,170) "People can find you by name."
+      bg=rgb(76,212,131)
+        bg=rgb(255,255,255)"
+`;
+
+exports[`each screen renders in light and dark > Settings: who sees what: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-privacy-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Who sees what"
+  ink=rgb(71,74,81) ""Friends" means people you follow who follow you back."
+  role=heading ink=rgb(103,106,114) "My Takes"
+  bg=rgb(255,255,255)
+    role=radiogroup name="My Takes"
+      role=button selected=true
+        bg=rgb(223,232,255)
+          ink=rgb(27,70,209) "Everyone"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Friends"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Only me"
+  ink=rgb(103,106,114) "Takes always count towards a place's rating."
+  role=heading ink=rgb(103,106,114) "Places I've been"
+  bg=rgb(255,255,255)
+    role=radiogroup name="Places I've been"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Everyone"
+      role=button selected=true
+        bg=rgb(223,232,255)
+          ink=rgb(27,70,209) "Friends"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Only me"
+  ink=rgb(103,106,114) "The "went to" cards in friends' Seen."
+  role=heading ink=rgb(103,106,114) "My plans"
+  bg=rgb(255,255,255)
+    role=radiogroup name="My plans"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Everyone"
+      role=button selected=true
+        bg=rgb(223,232,255)
+          ink=rgb(27,70,209) "Friends"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Only me"
+  ink=rgb(103,106,114) "Never the private answers: those stay yours."
+  role=heading ink=rgb(103,106,114) "Finding me"
+  bg=rgb(255,255,255)
+    role=switch name="Show me in search and friend suggestions" checked=true
+      ink=rgb(23,24,28) "Show me in search and friend suggestions"
+      ink=rgb(103,106,114) "People can find you by name."
+      bg=rgb(26,127,70)
+        bg=rgb(255,255,255)"
+`;
+
+exports[`each screen renders in light and dark > Someone else's profile: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=user-profile bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-list-bullets-regular
+  bg=rgb(42,44,50)
+    ink=rgb(211,214,220) "W"
+  role=heading ink=rgb(243,244,246) "Wanjiru"
+  ink=rgb(158,162,170) "@wanjiru.ke · Follows you"
+  role=button id=follow name="Following" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Following"
+  role=heading ink=rgb(158,162,170) "About"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Out most Fridays."
+  role=heading ink=rgb(243,244,246) "Takes"
+  bg=rgb(42,44,50)
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "W"
+    role=heading ink=rgb(243,244,246) "Wanjiru"
+      ink=rgb(158,162,170) "wrote a Take"
+    ink=rgb(158,162,170) "Saffron Yard · <when>"
+    role=link id=take-open-<id>
+      role=img name="4 out of 5 stars"
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+      ink=rgb(243,244,246) "4"
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-seal-check-fill
+        ink=rgb(76,212,131) "Booked with Plansy"
+      ink=rgb(158,162,170) "Food 4"
+      ink=rgb(243,244,246) "The vegan menu is short but every dish is good."
+      ink=rgb(158,162,170) "vegan options""
+`;
+
+exports[`each screen renders in light and dark > Someone else's profile: a snapshot in each theme, and the two differ > light 1`] = `
+"id=user-profile bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-list-bullets-regular
+  bg=rgb(236,237,241)
+    ink=rgb(71,74,81) "W"
+  role=heading ink=rgb(23,24,28) "Wanjiru"
+  ink=rgb(103,106,114) "@wanjiru.ke · Follows you"
+  role=button id=follow name="Following" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Following"
+  role=heading ink=rgb(103,106,114) "About"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "Out most Fridays."
+  role=heading ink=rgb(23,24,28) "Takes"
+  bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "W"
+    role=heading ink=rgb(23,24,28) "Wanjiru"
+      ink=rgb(103,106,114) "wrote a Take"
+    ink=rgb(103,106,114) "Saffron Yard · <when>"
+    role=link id=take-open-<id>
+      role=img name="4 out of 5 stars"
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+        id=phosphor-react-native-star-fill
+      ink=rgb(23,24,28) "4"
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-seal-check-fill
+        ink=rgb(26,127,70) "Booked with Plansy"
+      ink=rgb(103,106,114) "Food 4"
+      ink=rgb(23,24,28) "The vegan menu is short but every dish is good."
+      ink=rgb(103,106,114) "vegan options""
+`;
+
+exports[`each screen renders in light and dark > Take (mine): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=take-view bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-list-bullets-regular
+  role=heading ink=rgb(243,244,246) "Saffron Yard"
+  bg=rgb(42,44,50)
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "A"
+    role=heading ink=rgb(243,244,246) "You"
+      ink=rgb(158,162,170) "wrote a Take"
+    ink=rgb(158,162,170) "<when>"
+    role=img name="4 out of 5 stars"
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+    ink=rgb(243,244,246) "4"
+    ink=rgb(158,162,170) "Food 4"
+    ink=rgb(243,244,246) "The vegan menu is short but every dish is good."
+    ink=rgb(158,162,170) "vegan options"
+    role=group name="React to this Take"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(243,244,246) "Yummy · 2"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(243,244,246) "Helpful"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-magnifying-glass-regular
+          ink=rgb(243,244,246) "Thanks to you, I found this"
+      role=link name="1 comments"
+        id=phosphor-react-native-list-bullets-regular
+        ink=rgb(158,162,170) "1 comment"
+  role=button name="Open Saffron Yard" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-map-pin-regular
+    ink=rgb(147,178,255) "Open Saffron Yard"
+  role=heading ink=rgb(243,244,246) "Comments"
+  ink=rgb(158,162,170) "Only the author replies to comments. Everyone can vote them up or down."
+  id=comment-<id>
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "W"
+    ink=rgb(243,244,246) "Wanjiru"
+    ink=rgb(158,162,170) "<when>"
+    ink=rgb(243,244,246) "Was the band on?"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-thumbs-up-regular
+        ink=rgb(243,244,246) "0"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-hand-palm-regular
+        ink=rgb(243,244,246) "0"
+    role=button name="Reply" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Reply"
+    role=button name="Report" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Report"
+  bg=rgb(23,24,28)
+    bg=rgba(243,244,246,0.06)
+      id=comment-input name="Add a comment" ink=rgb(243,244,246)
+    role=button id=comment-send name="Send" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Send""
+`;
+
+exports[`each screen renders in light and dark > Take (mine): a snapshot in each theme, and the two differ > light 1`] = `
+"id=take-view bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-list-bullets-regular
+  role=heading ink=rgb(23,24,28) "Saffron Yard"
+  bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "A"
+    role=heading ink=rgb(23,24,28) "You"
+      ink=rgb(103,106,114) "wrote a Take"
+    ink=rgb(103,106,114) "<when>"
+    role=img name="4 out of 5 stars"
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+    ink=rgb(23,24,28) "4"
+    ink=rgb(103,106,114) "Food 4"
+    ink=rgb(23,24,28) "The vegan menu is short but every dish is good."
+    ink=rgb(103,106,114) "vegan options"
+    role=group name="React to this Take"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(23,24,28) "Yummy · 2"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(23,24,28) "Helpful"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-magnifying-glass-regular
+          ink=rgb(23,24,28) "Thanks to you, I found this"
+      role=link name="1 comments"
+        id=phosphor-react-native-list-bullets-regular
+        ink=rgb(103,106,114) "1 comment"
+  role=button name="Open Saffron Yard" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-map-pin-regular
+    ink=rgb(27,70,209) "Open Saffron Yard"
+  role=heading ink=rgb(23,24,28) "Comments"
+  ink=rgb(103,106,114) "Only the author replies to comments. Everyone can vote them up or down."
+  id=comment-<id>
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "W"
+    ink=rgb(23,24,28) "Wanjiru"
+    ink=rgb(103,106,114) "<when>"
+    ink=rgb(23,24,28) "Was the band on?"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-thumbs-up-regular
+        ink=rgb(23,24,28) "0"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-hand-palm-regular
+        ink=rgb(23,24,28) "0"
+    role=button name="Reply" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Reply"
+    role=button name="Report" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Report"
+  bg=rgb(245,246,248)
+    bg=rgba(23,24,28,0.06)
+      id=comment-input name="Add a comment" ink=rgb(23,24,28)
+    role=button id=comment-send name="Send" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Send""
+`;
+
+exports[`each screen renders in light and dark > Take (someone's): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=take-view bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-list-bullets-regular
+  role=heading ink=rgb(243,244,246) "Saffron Yard"
+  bg=rgb(42,44,50)
+    role=link name="Open Wanjiru's profile"
+      bg=rgb(42,44,50)
+        ink=rgb(211,214,220) "W"
+    role=heading ink=rgb(243,244,246) "Wanjiru"
+      ink=rgb(158,162,170) "wrote a Take"
+    ink=rgb(158,162,170) "<when>"
+    role=img name="4 out of 5 stars"
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+    ink=rgb(243,244,246) "4"
+    bg=rgba(243,244,246,0.06)
+      id=phosphor-react-native-seal-check-fill
+      ink=rgb(76,212,131) "Booked with Plansy"
+    ink=rgb(158,162,170) "Food 4"
+    ink=rgb(243,244,246) "The vegan menu is short but every dish is good."
+    ink=rgb(158,162,170) "vegan options"
+    role=group name="React to this Take"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(243,244,246) "Yummy · 2"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(243,244,246) "Helpful"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-magnifying-glass-regular
+          ink=rgb(243,244,246) "Thanks to you, I found this"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-bookmark-simple-regular
+          ink=rgb(243,244,246) "I want to go"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-heart-regular
+          ink=rgb(243,244,246) "Happy you went"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          id=phosphor-react-native-pencil-simple-line-regular
+          ink=rgb(243,244,246) "Love your writing"
+      role=link name="1 comments"
+        id=phosphor-react-native-list-bullets-regular
+        ink=rgb(158,162,170) "1 comment"
+  role=button name="Open Saffron Yard" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-map-pin-regular
+    ink=rgb(147,178,255) "Open Saffron Yard"
+  role=heading ink=rgb(243,244,246) "Comments"
+  ink=rgb(158,162,170) "Only the author replies to comments. Everyone can vote them up or down."
+  id=comment-<id>
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "A"
+    ink=rgb(243,244,246) "Asha"
+    ink=rgb(158,162,170) "<when>"
+    ink=rgb(243,244,246) "Did you book?"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-thumbs-up-regular
+        ink=rgb(243,244,246) "1"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-hand-palm-regular
+        ink=rgb(243,244,246) "0"
+    role=button name="Delete" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Delete"
+  bg=rgb(23,24,28)
+    bg=rgba(243,244,246,0.06)
+      id=comment-input name="Add a comment" ink=rgb(243,244,246)
+    role=button id=comment-send name="Send" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Send""
+`;
+
+exports[`each screen renders in light and dark > Take (someone's): a snapshot in each theme, and the two differ > light 1`] = `
+"id=take-view bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=button name="More" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-list-bullets-regular
+  role=heading ink=rgb(23,24,28) "Saffron Yard"
+  bg=rgb(255,255,255)
+    role=link name="Open Wanjiru's profile"
+      bg=rgb(236,237,241)
+        ink=rgb(71,74,81) "W"
+    role=heading ink=rgb(23,24,28) "Wanjiru"
+      ink=rgb(103,106,114) "wrote a Take"
+    ink=rgb(103,106,114) "<when>"
+    role=img name="4 out of 5 stars"
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+      id=phosphor-react-native-star-fill
+    ink=rgb(23,24,28) "4"
+    bg=rgba(23,24,28,0.06)
+      id=phosphor-react-native-seal-check-fill
+      ink=rgb(26,127,70) "Booked with Plansy"
+    ink=rgb(103,106,114) "Food 4"
+    ink=rgb(23,24,28) "The vegan menu is short but every dish is good."
+    ink=rgb(103,106,114) "vegan options"
+    role=group name="React to this Take"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-fork-knife-regular
+          ink=rgb(23,24,28) "Yummy · 2"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(23,24,28) "Helpful"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-magnifying-glass-regular
+          ink=rgb(23,24,28) "Thanks to you, I found this"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-bookmark-simple-regular
+          ink=rgb(23,24,28) "I want to go"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-heart-regular
+          ink=rgb(23,24,28) "Happy you went"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          id=phosphor-react-native-pencil-simple-line-regular
+          ink=rgb(23,24,28) "Love your writing"
+      role=link name="1 comments"
+        id=phosphor-react-native-list-bullets-regular
+        ink=rgb(103,106,114) "1 comment"
+  role=button name="Open Saffron Yard" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-map-pin-regular
+    ink=rgb(27,70,209) "Open Saffron Yard"
+  role=heading ink=rgb(23,24,28) "Comments"
+  ink=rgb(103,106,114) "Only the author replies to comments. Everyone can vote them up or down."
+  id=comment-<id>
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "A"
+    ink=rgb(23,24,28) "Asha"
+    ink=rgb(103,106,114) "<when>"
+    ink=rgb(23,24,28) "Did you book?"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-thumbs-up-regular
+        ink=rgb(23,24,28) "1"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-hand-palm-regular
+        ink=rgb(23,24,28) "0"
+    role=button name="Delete" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Delete"
+  bg=rgb(245,246,248)
+    bg=rgba(23,24,28,0.06)
+      id=comment-input name="Add a comment" ink=rgb(23,24,28)
+    role=button id=comment-send name="Send" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Send""
+`;
+
+exports[`each screen renders in light and dark > Take after a plan: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=take-composer bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Your Take"
+  role=button name="Close" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-x-regular
+  bg=rgb(42,44,50)
+  role=heading ink=rgb(243,244,246) "How was Saffron Yard?"
+  ink=rgb(158,162,170) "From your plan"
+  role=slider id=stars name="Overall"
+    id=phosphor-react-native-star-fill
+    id=star-0.5
+    id=star-1
+    id=phosphor-react-native-star-fill
+    id=star-1.5
+    id=star-2
+    id=phosphor-react-native-star-fill
+    id=star-2.5
+    id=star-3
+    id=phosphor-react-native-star-fill
+    id=star-3.5
+    id=star-4
+    id=phosphor-react-native-star-fill
+    id=star-4.5
+    id=star-5
+  id=stars-label ink=rgb(243,244,246) "Tap the stars"
+  role=group name="Tags"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Chill"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Delicious"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Live music"
+    role=button
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-plus-regular
+        ink=rgb(243,244,246) "More tags"
+  role=button id=details-toggle
+    id=phosphor-react-native-sliders-horizontal-regular
+    ink=rgb(147,178,255) "Rate the details (optional)"
+    id=phosphor-react-native-caret-right-regular
+  bg=rgb(42,44,50)
+    role=button id=voice name="Record a voice note" bg=rgb(29,39,71)
+      id=phosphor-react-native-microphone-fill
+    ink=rgb(243,244,246) "Hold to talk, or tap"
+    ink=rgb(158,162,170) "Up to 60 seconds. English, Swahili or Sheng."
+  ink=rgb(158,162,170) "A few words (optional)"
+  bg=rgba(243,244,246,0.06)
+    id=take-text name="A few words (optional)" ink=rgb(243,244,246)
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "What did you have?"
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Would you go back with friends?"
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Best seat or time to go?"
+  role=button id=add-photos name="Add photos" bg=rgb(42,44,50)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Add photos"
+  ink=rgb(158,162,170) "We remove location and camera details from photos before they leave your phone."
+  role=button id=check-here name="I'm here now: add a Visited badge" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-seal-check-regular
+    ink=rgb(147,178,255) "I'm here now: add a Visited badge"
+  role=switch name="This is a safety report" checked=false
+    ink=rgb(243,244,246) "This is a safety report"
+    ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
+    bg=rgb(158,162,170)
+      bg=rgb(255,255,255)
+  bg=rgb(23,24,28)
+    role=button id=post-take name="Post Take" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Post Take""
+`;
+
+exports[`each screen renders in light and dark > Take after a plan: a snapshot in each theme, and the two differ > light 1`] = `
+"id=take-composer bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Your Take"
+  role=button name="Close" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-x-regular
+  bg=rgb(236,237,241)
+  role=heading ink=rgb(23,24,28) "How was Saffron Yard?"
+  ink=rgb(103,106,114) "From your plan"
+  role=slider id=stars name="Overall"
+    id=phosphor-react-native-star-fill
+    id=star-0.5
+    id=star-1
+    id=phosphor-react-native-star-fill
+    id=star-1.5
+    id=star-2
+    id=phosphor-react-native-star-fill
+    id=star-2.5
+    id=star-3
+    id=phosphor-react-native-star-fill
+    id=star-3.5
+    id=star-4
+    id=phosphor-react-native-star-fill
+    id=star-4.5
+    id=star-5
+  id=stars-label ink=rgb(23,24,28) "Tap the stars"
+  role=group name="Tags"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Chill"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Delicious"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Live music"
+    role=button
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-plus-regular
+        ink=rgb(23,24,28) "More tags"
+  role=button id=details-toggle
+    id=phosphor-react-native-sliders-horizontal-regular
+    ink=rgb(27,70,209) "Rate the details (optional)"
+    id=phosphor-react-native-caret-right-regular
+  bg=rgb(255,255,255)
+    role=button id=voice name="Record a voice note" bg=rgb(223,232,255)
+      id=phosphor-react-native-microphone-fill
+    ink=rgb(23,24,28) "Hold to talk, or tap"
+    ink=rgb(103,106,114) "Up to 60 seconds. English, Swahili or Sheng."
+  ink=rgb(103,106,114) "A few words (optional)"
+  bg=rgba(23,24,28,0.06)
+    id=take-text name="A few words (optional)" ink=rgb(23,24,28)
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "What did you have?"
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Would you go back with friends?"
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Best seat or time to go?"
+  role=button id=add-photos name="Add photos" bg=rgb(236,237,241)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Add photos"
+  ink=rgb(103,106,114) "We remove location and camera details from photos before they leave your phone."
+  role=button id=check-here name="I'm here now: add a Visited badge" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-seal-check-regular
+    ink=rgb(27,70,209) "I'm here now: add a Visited badge"
+  role=switch name="This is a safety report" checked=false
+    ink=rgb(23,24,28) "This is a safety report"
+    ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
+    bg=rgb(103,106,114)
+      bg=rgb(255,255,255)
+  bg=rgb(245,246,248)
+    role=button id=post-take name="Post Take" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Post Take""
+`;
+
+exports[`each screen renders in light and dark > Write a Take: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=take-composer bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Your Take"
+  role=button name="Close" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-x-regular
+  bg=rgb(42,44,50)
+  role=heading ink=rgb(243,244,246) "How was Saffron Yard?"
+  ink=rgb(158,162,170) "Place"
+  role=slider id=stars name="Overall"
+    id=phosphor-react-native-star-fill
+    id=star-0.5
+    id=star-1
+    id=phosphor-react-native-star-fill
+    id=star-1.5
+    id=star-2
+    id=phosphor-react-native-star-fill
+    id=star-2.5
+    id=star-3
+    id=phosphor-react-native-star-fill
+    id=star-3.5
+    id=star-4
+    id=phosphor-react-native-star-fill
+    id=star-4.5
+    id=star-5
+  id=stars-label ink=rgb(243,244,246) "Tap the stars"
+  role=group name="Tags"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Chill"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Delicious"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Live music"
+    role=button
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-plus-regular
+        ink=rgb(243,244,246) "More tags"
+  role=button id=details-toggle
+    id=phosphor-react-native-sliders-horizontal-regular
+    ink=rgb(147,178,255) "Rate the details (optional)"
+    id=phosphor-react-native-caret-right-regular
+  bg=rgb(42,44,50)
+    role=button id=voice name="Record a voice note" bg=rgb(29,39,71)
+      id=phosphor-react-native-microphone-fill
+    ink=rgb(243,244,246) "Hold to talk, or tap"
+    ink=rgb(158,162,170) "Up to 60 seconds. English, Swahili or Sheng."
+  ink=rgb(158,162,170) "A few words (optional)"
+  bg=rgba(243,244,246,0.06)
+    id=take-text name="A few words (optional)" ink=rgb(243,244,246)
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "What did you have?"
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Would you go back with friends?"
+  role=button
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Best seat or time to go?"
+  role=button id=add-photos name="Add photos" bg=rgb(42,44,50)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Add photos"
+  ink=rgb(158,162,170) "We remove location and camera details from photos before they leave your phone."
+  role=button id=check-here name="I'm here now: add a Visited badge" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-seal-check-regular
+    ink=rgb(147,178,255) "I'm here now: add a Visited badge"
+  role=switch name="This is a safety report" checked=false
+    ink=rgb(243,244,246) "This is a safety report"
+    ink=rgb(158,162,170) "Food safety or harassment. Our team checks these first."
+    bg=rgb(158,162,170)
+      bg=rgb(255,255,255)
+  bg=rgb(23,24,28)
+    role=button id=post-take name="Post Take" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Post Take""
+`;
+
+exports[`each screen renders in light and dark > Write a Take: a snapshot in each theme, and the two differ > light 1`] = `
+"id=take-composer bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Your Take"
+  role=button name="Close" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-x-regular
+  bg=rgb(236,237,241)
+  role=heading ink=rgb(23,24,28) "How was Saffron Yard?"
+  ink=rgb(103,106,114) "Place"
+  role=slider id=stars name="Overall"
+    id=phosphor-react-native-star-fill
+    id=star-0.5
+    id=star-1
+    id=phosphor-react-native-star-fill
+    id=star-1.5
+    id=star-2
+    id=phosphor-react-native-star-fill
+    id=star-2.5
+    id=star-3
+    id=phosphor-react-native-star-fill
+    id=star-3.5
+    id=star-4
+    id=phosphor-react-native-star-fill
+    id=star-4.5
+    id=star-5
+  id=stars-label ink=rgb(23,24,28) "Tap the stars"
+  role=group name="Tags"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Chill"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Delicious"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Live music"
+    role=button
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-plus-regular
+        ink=rgb(23,24,28) "More tags"
+  role=button id=details-toggle
+    id=phosphor-react-native-sliders-horizontal-regular
+    ink=rgb(27,70,209) "Rate the details (optional)"
+    id=phosphor-react-native-caret-right-regular
+  bg=rgb(255,255,255)
+    role=button id=voice name="Record a voice note" bg=rgb(223,232,255)
+      id=phosphor-react-native-microphone-fill
+    ink=rgb(23,24,28) "Hold to talk, or tap"
+    ink=rgb(103,106,114) "Up to 60 seconds. English, Swahili or Sheng."
+  ink=rgb(103,106,114) "A few words (optional)"
+  bg=rgba(23,24,28,0.06)
+    id=take-text name="A few words (optional)" ink=rgb(23,24,28)
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "What did you have?"
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Would you go back with friends?"
+  role=button
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Best seat or time to go?"
+  role=button id=add-photos name="Add photos" bg=rgb(236,237,241)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Add photos"
+  ink=rgb(103,106,114) "We remove location and camera details from photos before they leave your phone."
+  role=button id=check-here name="I'm here now: add a Visited badge" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-seal-check-regular
+    ink=rgb(27,70,209) "I'm here now: add a Visited badge"
+  role=switch name="This is a safety report" checked=false
+    ink=rgb(23,24,28) "This is a safety report"
+    ink=rgb(103,106,114) "Food safety or harassment. Our team checks these first."
+    bg=rgb(103,106,114)
+      bg=rgb(255,255,255)
+  bg=rgb(245,246,248)
+    role=button id=post-take name="Post Take" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Post Take""
+`;

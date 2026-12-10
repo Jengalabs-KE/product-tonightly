@@ -5,6 +5,7 @@ import { formatDay } from "@/src/lib/format.ts";
 import { CollectionForm } from "@/src/collections/CollectionForm.tsx";
 import { canUseCollections } from "@/src/collections/contract.ts";
 import { collectionById, loadedDefs, memberIds, searchVenues, venuesByIds } from "@/src/collections/data.ts";
+import { EventsCollection } from "@/src/collections/EventsCollection.tsx";
 import { manualRules, readiness, venueProblems, type VenueFacts } from "@/src/collections/rules.ts";
 
 export const metadata = { title: "Collection" };
@@ -49,6 +50,9 @@ export default async function CollectionPage({
       </>
     );
   }
+
+  // Called, not mounted: the page and its reads render as one server component.
+  if (def.kind === "events") return EventsCollection({ staff, row, def, q });
 
   const ids = memberIds(row.items);
   const members = await venuesByIds(staff, ids);

@@ -6,12 +6,13 @@ import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, No
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
 import { openingMessage } from "../logic/invite";
-import { BUDGET_CAPS, isDecided, isOpen, money, NOT_TONIGHT, planSteps, sliderFor } from "../logic/rules";
+import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
@@ -49,15 +50,48 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const inCount = plan.members.filter((m) => m.state === "in").length;
   const invited = plan.members.filter((m) => m.state === "invited").length;
 
+  // Undo for a few seconds right after calling it off; then "Bring it back" (F17). Both use the same route.
+  const [undo, setUndo] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [backOn, setBackOn] = useState<{ bookingStaysCancelled: boolean } | null>(null);
+  useEffect(() => {
+    if (!undo) return;
+    const t = setTimeout(() => setUndo(false), UNDO_CALL_OFF_MS);
+    return () => clearTimeout(t);
+  }, [undo]);
+
   const cancel = async () => {
     try {
       const r = await api.call("cancelPlan", { params: { planId: plan.id } });
       q.patch((b) => ({ ...b, plan: r.plan }));
       setCancelOpen(false);
+      setBackOn(null);
+      setUndo(true);
     } catch (e) {
       setErr(messageFor(e));
     }
   };
+
+  const bringBack = async () => {
+    if (restoring) return;
+    setRestoring(true);
+    setErr(null);
+    try {
+      const r = await api.call("restorePlan", { params: { planId: plan.id } });
+      q.patch((b) => ({ ...b, plan: r.plan }));
+      setUndo(false);
+      setBackOn({ bookingStaysCancelled: r.restored.bookingStaysCancelled });
+      void q.refresh();
+    } catch (e) {
+      setErr(messageFor(e));
+    } finally {
+      setRestoring(false);
+    }
+  };
+  const cancelled = plan.status === "cancelled";
+  const comeBack = canBringBack(plan);
+  const alone = iOrganise && open && pitchCount === 0 && organiserAlone(plan);
+  const unheard = iOrganise && open && pitchCount === 0 && !alone && nobodyAnswered(plan);
 
   const bottom = open ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
@@ -71,10 +105,38 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   ) : undefined;
 
   return (
-    <Screen testID="plan-home" bottom={bottom}>
+    <Screen testID="plan-home" bottom={bottom} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
       <PlanHeader title={planTitle(plan)} sub={sub} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       <StatusSteps steps={steps} />
-      {plan.status === "cancelled" ? <View style={{ marginTop: 14 }}><Notice tone="warning">The organiser called this plan off.</Notice></View> : null}
+      {cancelled && undo && comeBack ? (
+        <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", gap: 8 }} testID="undo-call-off">
+          <View style={{ flex: 1 }}><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></View>
+          <Button variant="ghost" size="sm" loading={restoring} onPress={() => void bringBack()} testID="undo">Undo</Button>
+        </View>
+      ) : cancelled ? (
+        <View style={{ marginTop: 14 }}><Notice tone="warning">{iOrganise ? "You called this plan off." : "The organiser called this plan off."}</Notice></View>
+      ) : null}
+      {cancelled && comeBack && !undo ? (
+        <View style={{ marginTop: 12 }} testID="bring-back-card">
+          <Card flat style={{ padding: 14, gap: 10 }}>
+            <Text variant="label">Called it off by mistake?</Text>
+            <Text variant="caption" color="muted">Bring it back before it starts. Places, votes and people stay as they were, and everyone is told it's back on. A cancelled booking stays cancelled.</Text>
+            <Button full loading={restoring} onPress={() => void bringBack()} testID="bring-back">Bring it back</Button>
+          </Card>
+        </View>
+      ) : null}
+      {backOn && !cancelled ? (
+        <View style={{ marginTop: 14 }} testID="back-on">
+          {backOn.bookingStaysCancelled
+            ? <Notice tone="warning">It's back on, decided but not booked. The venue booking stays cancelled: book again if you still want the table.</Notice>
+            : <Notice tone="success">It's back on. Everyone in the plan was told.</Notice>}
+        </View>
+      ) : null}
+      {alone || unheard ? (
+        <View style={{ marginTop: 14 }} testID="alone-hint">
+          <Notice tone="plain">{alone ? "It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote." : "Nobody has answered yet. Pitch a place, then lock it."}</Notice>
+        </View>
+      ) : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
@@ -112,7 +174,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       ) : null}
       <Sheet open={cancelOpen} title="Call the plan off?" onClose={() => setCancelOpen(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">Everyone in the plan is told. Pitches and votes stop. This can't be undone.</Text>
+          <Text variant="body" color="text-2">Everyone in the plan is told. Pitches and votes stop. You can undo it for a few seconds, or bring it back later, before it starts.</Text>
           <Button variant="danger" full onPress={() => void cancel()} testID="call-off-confirm">Call it off</Button>
           <Button variant="ghost" full onPress={() => setCancelOpen(false)}>Keep the plan</Button>
         </View>

@@ -352,6 +352,10 @@ export function ExploreCard(props: ExploreCardProps) {
         <Pressable role="button" aria-label={label} onPress={onPress} onLongPress={hasMenu ? () => setMenuOpen(true) : undefined} style={{ minHeight: HIT, minWidth: HIT }}>
           {body}
         </Pressable>
+      ) : hasMenu ? (
+        <Pressable role="group" aria-label={label} onLongPress={() => setMenuOpen(true)}>
+          {body}
+        </Pressable>
       ) : (
         <View accessible role="group" aria-label={label}>{body}</View>
       )}

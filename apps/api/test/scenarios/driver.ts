@@ -9,27 +9,24 @@
  *
  * The clock. The API reads time from Postgres (`now()`) and from `Date.now()`, and neither is faked.
  * Instead, moving the clock forward moves everything stored about this one Plan back by the same
- * amount: its times, its timers, its picks and its bookings. The cutoff the API worked out at share
+ * amount: its times, its time slots, its timers, its picks and its bookings. The cutoff the API worked out at share
  * is kept as it is (as if the organiser had set it), so it is not worked out again from moved times.
  * "Virtual time" below is stored time plus everything moved so far.
  *
- * Not moved by the clock: notifications, plan messages, plan results, time slots and their answers,
- * and booking times such as when a booking was confirmed. Moving the clock also marks the cutoff as
+ * Not moved by the clock: notifications, plan messages, plan results (their slot counts keep the
+ * times as they were at the lock), slot answers, and booking times such as when a booking was confirmed. Moving the clock also marks the cutoff as
  * the organiser's own (`custom_deadline`) for the rest of the walk. A rule that reads one of these
  * times (K14, "confirmed by their own tap in the last 3 hours") must not trust them after a move.
  *
  * Shapes. `crew({ shape })` makes shape B (`pick_time`: one place, three slots) or C (`pick_both`:
  * places and three slots); both are the open vote. The walk takes the same shape.
  *
- * Booking. The self-booking routes (T7, T8, T11) are not mounted by `buildApp` yet, so
- * `scenarioEnv` mounts them the way their own contract tests do. `shipped-app.test.ts` records
- * that gap.
+ * Booking. The self-booking routes (T7, T8, T11) are served by `buildApp`; nothing is mounted by hand.
  *
  * Every name and place here is made up.
  */
 import { expect } from "vitest";
 import { PlanWalk, type TName } from "../../../../tests/scenarios/harness/walk";
-import { mountSelfBookings } from "../../src/modules/bookings/self";
 import { seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 export const MIN = 60_000;
@@ -38,11 +35,9 @@ export const HOUR = 60 * MIN;
 export type Who = Awaited<ReturnType<typeof signIn>>;
 type PlanState = PlanWalk["state"];
 
-/** A test app with the self-booking routes mounted (see the file's header). */
+/** A test app for the scenario walks, as served. */
 export async function scenarioEnv(): Promise<TestEnv> {
-  const env = await testEnv();
-  mountSelfBookings(env.app, env.deps);
-  return env;
+  return testEnv();
 }
 
 export interface PlaceSpec {
@@ -148,7 +143,8 @@ export async function crew(
     async say(who, placeId, value = "in") {
       await who.client.call("castVote", { params: { planId: plan.id, pitchId: pitch(placeId) }, body: { value } });
     },
-    // The API has no route for a slot answer yet, so the answer is written as the member's own row.
+    // Written as the member's own row: it adds one slot, where the availability route (`slotIds`)
+    // replaces all of that person's taps.
     async works(who, slotIndex) {
       await env.admin.sql`
         insert into public.plan_slot_answers (slot_id, plan_id, user_id, works)
@@ -238,11 +234,15 @@ export class ApiWalk {
     return (await this.storedTableTime()).getTime() + this.shifted;
   }
 
-  /** The Plan's pending timers (its bookings' included), by K number, in virtual time. */
+  /**
+   * The Plan's pending timers (its bookings' included), by K number, in virtual time. The group flow's
+   * message timers (ps34: `plan_nudge` reminders, `reminder` for "Still coming?") are not states of the
+   * 1.3 walk, so they are left out here; `ps34-messages.test.ts` checks them.
+   */
   async timers(): Promise<Map<string, number>> {
     const rows = await this.env.admin.sql<{ kind: string; due: Date }[]>`
       select kind, due_at as due from public.job_timers
-       where fired_at is null and (target_id = ${this.c.planId}
+       where fired_at is null and kind not in ('plan_nudge', 'reminder') and (target_id = ${this.c.planId}
              or target_id in (select id from public.bookings where plan_id = ${this.c.planId}))
        order by due_at`;
     const out = new Map<string, number>();
@@ -296,6 +296,8 @@ export class ApiWalk {
                              else tstzrange(lower(agreed_window) - ${gap}, upper(agreed_window) - ${gap}, '[)') end,
         settings = case when deadline is null then settings else settings || '{"custom_deadline": true}'::jsonb end
        where id = ${id}`;
+    // The lock copies the winning slot into the agreed window, so the slots move with the Plan.
+    await sql`update public.plan_slots set starts_at = starts_at - ${gap} where plan_id = ${id}`;
     await sql`update public.job_timers set due_at = due_at - ${gap}
                where fired_at is null and (target_id = ${id} or target_id in (select id from public.bookings where plan_id = ${id}))`;
     await sql`update public.votes set cast_at = cast_at - ${gap} where plan_id = ${id}`;
@@ -379,6 +381,9 @@ export class ApiWalk {
     await this.advanceTo(await this.tableTime());
     const r = await raw<BookingReply>(by, "POST", `/plans/${this.c.planId}/bookings/${this.bookingId}/check-in`, 200);
     expect(r.booking.label).toBe("Checked in");
+    // The night ends here (plans/happened.ts), so K22 is stopped with it: the walk cancels it too (plan/12 1.6).
+    this.walk.cancel("K22");
+    this.armed.delete("K22");
     await this.step("T11");
   }
 
@@ -387,11 +392,7 @@ export class ApiWalk {
     await this.book();
     await this.saidYes();
     await this.weAreHere(this.c.brian);
-    // The check-in leaves K22 set. It is cleared when due: the sweep marks it fired and it does nothing.
-    const told = await this.notes();
-    await this.fire("K22");
-    expect(await this.jobResult("plan.expire")).toMatchObject({ action: "not_applicable", status: "happened" });
-    expect(await this.notes()).toBe(told);
+    // The check-in stops K22 with the night. Nothing is left to fire.
     await this.check();
     expect(this.walk.end().state).toBe("happened");
     expect([...(await this.timers()).keys()]).toEqual([]);

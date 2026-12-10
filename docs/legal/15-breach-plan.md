@@ -1,6 +1,6 @@
 # 15. Breach plan
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Act s.43: tell the ODPC within **72 hours** of becoming aware; processors tell us within **48 hours**; tell affected people in reasonable time where there is real risk of harm (`00` K8).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 8 Dec 2026 (contact email filled in). Act s.43: tell the ODPC within **72 hours** of becoming aware; processors tell us within **48 hours**; tell affected people in reasonable time where there is real risk of harm (`00` K8).
 
 ## 1. What counts as a breach
 
@@ -58,7 +58,7 @@ The clock starts when **anyone at Plansy becomes reasonably sure** a breach happ
 6. If late, why.
 
 **To users** (in-app message and SMS or email; plain words):
-> On [date] we found that [what happened]. It affected your [data]. [What it means for you.] We have [what we did]. You can [what to do: for example, watch for messages asking for M-Pesa payments]. If you have questions, contact privacy@[domain]. You can also complain to the Office of the Data Protection Commissioner.
+> On [date] we found that [what happened]. It affected your [data]. [What it means for you.] We have [what we did]. You can [what to do: for example, watch for messages asking for M-Pesa payments]. If you have questions, contact support@nucleus.business. You can also complain to the Office of the Data Protection Commissioner.
 
 **To venues** (if guest data held by them is involved, or their data is involved): same content, by WhatsApp and email.
 

@@ -13,7 +13,7 @@
               "Wanjiru",
               "Dinner",
               "Fri 4 Dec, 7:30–10pm",
-              "https://tonightly.example/p/K7Q2XD"
+              "https://plansy.example/p/K7Q2XD"
             ]
           ]
         }
@@ -107,7 +107,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.",
+        "text": "Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.",
         "example": {
           "body_text": [
             [
@@ -150,7 +150,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello again, this is Tilly, Tonightly's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} for {{4}}. Can you take it?",
+        "text": "Hello again, this is Tilly, Plansy's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} for {{4}}. Can you take it?",
         "example": {
           "body_text": [
             [
@@ -192,7 +192,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. Thank you, no reply is needed.",
+        "text": "Hello, this is Tilly, Plansy's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. Thank you, no reply is needed.",
         "example": {
           "body_text": [
             [
@@ -258,7 +258,7 @@
             [
               "Saffron Yard",
               "Fri 4 Dec",
-              "https://tonightly.example/p/K7Q2XD"
+              "https://plansy.example/p/K7Q2XD"
             ]
           ]
         }
@@ -313,7 +313,7 @@
               "Saffron Yard",
               "8pm",
               "Fri 4 Dec",
-              "https://tonightly.example/d/abc"
+              "https://plansy.example/d/abc"
             ]
           ]
         }
@@ -340,14 +340,14 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} Pay from your own M-Pesa when ready. Tonightly never asks for your PIN.",
+        "text": "Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} Pay from your own M-Pesa when ready. Plansy never asks for your PIN.",
         "example": {
           "body_text": [
             [
               "Friday dinner",
               "KSh 1,850",
               "Brian",
-              "https://tonightly.example/s/abc"
+              "https://plansy.example/s/abc"
             ]
           ]
         }
@@ -361,12 +361,12 @@
     "components": [
       {
         "type": "BODY",
-        "text": "How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Tonightly.",
+        "text": "How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Plansy.",
         "example": {
           "body_text": [
             [
               "Saffron Yard",
-              "https://tonightly.example/t/abc"
+              "https://plansy.example/t/abc"
             ]
           ]
         }
@@ -390,7 +390,7 @@
             [
               "Friday Crew",
               "Hornbill Taproom, Salsa night, Saffron Yard",
-              "https://tonightly.example/app/crew/abc/new-plan"
+              "https://plansy.example/app/crew/abc/new-plan"
             ]
           ]
         }

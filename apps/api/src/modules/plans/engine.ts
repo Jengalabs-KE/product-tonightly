@@ -112,6 +112,7 @@ export function enginePlan(row: PlanRow, members: MemberRow[], answers: Record<s
     suggestedWindow: { start: ms(row.wStart ?? row.createdAt), end: ms(row.wEnd ?? new Date(ms(row.createdAt) + 3 * 3600_000)) },
     answers,
     memberIds: members.map((m) => m.userId),
+    unanswered: members.filter((m) => m.state === "invited").map((m) => m.userId),
     conciergePicks: s.tilly_picks !== false,
     extended: row.extended,
   };

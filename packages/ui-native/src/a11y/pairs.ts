@@ -13,10 +13,9 @@ export type Pair = { use: string; fg: Key | `#${string}`; bg: Key | `#${string}`
 
 const ink = tokens.color.neutral.ink as `#${string}`;
 const white = "#FFFFFF" as const;
+const glow200 = tokens.color.gradient.moon[0]!.color as `#${string}`;
 const night = tokens.color.brand.night as `#${string}`;
 const glow300 = tokens.color.brand["glow-300"] as `#${string}`;
-const glow200 = tokens.color.gradient.moon[0]!.color as `#${string}`;
-const glowEnd = tokens.color.gradient.moon[1]!.color as `#${string}`;
 const flare = tokens.color.brand.flare as `#${string}`;
 const dusk = tokens.color.brand.dusk as `#${string}`;
 const success = tokens.color.status.success as `#${string}`;
@@ -44,8 +43,6 @@ export const pairs: Pair[] = [
   { use: "Primary button", fg: "on-primary", bg: "primary", level: "text" },
   { use: "Secondary button / soft chip", fg: "primary-text", bg: "primary-soft", level: "text" },
   { use: "Ghost / danger button on page", fg: "text", bg: "bg", level: "text" },
-  { use: "Glow button (moon gradient, top)", fg: ink, bg: glow200, level: "text" },
-  { use: "Glow button (moon gradient, bottom)", fg: ink, bg: glowEnd, level: "text" },
   { use: "Dark button", fg: white, bg: ink, level: "text" },
   { use: "White button", fg: ink, bg: white, level: "text" },
   { use: "WhatsApp / M-Pesa button", fg: "on-whatsapp", bg: "whatsapp", level: "text" },
@@ -54,14 +51,14 @@ export const pairs: Pair[] = [
   { use: "New / Live badge", fg: "on-accent", bg: "accent", level: "text" },
   { use: "Glow badge (Deal, Tilly's pick)", fg: "on-badge-glow", bg: "badge-glow", level: "text" },
   { use: "Dusk badge (Found)", fg: "primary-text", bg: "primary-soft", level: "text" },
-  { use: "Success badge (Verified)", fg: "success", bg: "success-soft", level: "text" },
+  { use: "Success badge (Verified)", fg: "success-text", bg: "success-soft", level: "text" },
   { use: "Warning badge (Unconfirmed)", fg: "warning", bg: "warning-soft", level: "text" },
   { use: "Error badge", fg: "error-strong", bg: "error-soft", level: "text" },
   { use: "Promo badge (Not claimed)", fg: "text-muted", bg: "surface-2", level: "text" },
   { use: "Glass badge over the darkest art", fg: "on-glass", bg: "glass", level: "text", base: night },
   { use: "Glass badge over the lightest art", fg: "on-glass", bg: "glass", level: "text", base: glow200 },
   { use: "White badge over art", fg: ink, bg: white, level: "text" },
-  { use: "Freshness pill", fg: "success", bg: "success-soft", level: "text" },
+  { use: "Freshness pill", fg: "success-text", bg: "success-soft", level: "text" },
   { use: "Stale freshness", fg: "warning", bg: "bg", level: "text" },
   { use: "Credential pill (Claimed)", fg: "primary-text", bg: "primary-soft", level: "text" },
   // Notices
@@ -85,7 +82,7 @@ export const pairs: Pair[] = [
   { use: "Deadline badge on plan card", fg: ink, bg: glow300, level: "text" },
   // Stamps
   { use: "Stamp: Glow", fg: ink, bg: glow300, level: "text" },
-  { use: "Stamp: Flare", fg: ink, bg: flare, level: "text" },
+  { use: "Stamp: Flare", fg: white, bg: flare, level: "text" },
   { use: "Stamp: Dusk", fg: white, bg: dusk, level: "text" },
   { use: "Stamp: Verified", fg: white, bg: success, level: "text" },
   // Avatars use 42% of their size in a black-weight face, so 3:1 large text applies at 32px and up; the palette passes 4.5 anyway.

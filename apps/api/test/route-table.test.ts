@@ -136,6 +136,13 @@ describe("route table", () => {
     expect(Object.values(extraRouteTables.linkouts).map(key).sort()).toEqual([...linkouts].sort());
   });
 
+  it("venue listing (ps2010): the three routes the venue page calls are in the table, once each", () => {
+    const mounted = mountedOf(buildApp(fakeDeps));
+    const venue = ["GET /venues/:placeId/listing", "PATCH /venues/:placeId/listing", "POST /venues/:placeId/listing/confirm"];
+    for (const r of venue) expect(mounted.filter((m) => m === r).length, r).toBe(1);
+    expect(Object.values(extraRouteTables.venue).map(key).sort()).toEqual([...venue].sort());
+  });
+
   it("every module is mounted except WhatsApp, which is named as mounted by its own server-main", () => {
     expect(Object.keys(PENDING_MODULES)).toEqual(["whatsapp"]);
     expect(PENDING_MODULES.whatsapp).toMatch(/^Mounted elsewhere on purpose/);

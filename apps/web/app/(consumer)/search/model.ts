@@ -3,6 +3,7 @@
 // call to the real search route (GET /search) and its rows into cards and map pins. Pure, for tests.
 import type { RequestOf, ResponseOf } from "@tonightly/contracts";
 import { areaByName } from "@/src/consumer/lib/areas";
+import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { ago, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
 
@@ -125,6 +126,7 @@ export function toQuery(s: SearchState): SearchQueryIn {
     lat: area?.centre.lat,
     lng: area?.centre.lng,
     radiusKm: area ? AREA_RADIUS_KM : undefined,
+    pointFrom: area ? "area" : undefined,
     kinds: kind ?? undefined,
     categories: s.categories.length ? s.categories.join(",") : undefined,
     tags: s.tags.length ? s.tags.join(",") : undefined,
@@ -215,7 +217,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
       id: row.id, kind: "place", title: name, href: placeHref({ id: row.id, name }),
       meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travelText(travel, d.from, area)]),
       status: d.open_now === true ? "Open now" : d.open_now === false ? "Closed now" : null,
-      proof: joinMeta([checked, str(d.source) ?? "Source not recorded"]),
+      proof: joinMeta([checked, brandWords(str(d.source) ?? "Source not recorded")]),
       flags, lat: num(d.lat), lng: num(d.lng),
     };
   }

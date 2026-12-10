@@ -155,7 +155,9 @@ function planCapHold(f: Facts, cfg: NotifyConfig): string | null {
     if (f.plan.start && f.now.getTime() >= f.plan.start.getTime()) return null;
     return had.counted >= cfg.planCap.organiser ? `already ${had.counted} messages about this plan for the organiser` : null;
   }
-  const limit = cap.change || had.changes > 0 ? cfg.planCap.friendWithChange : cfg.planCap.friend;
+  // One extra message for a change, not one per change: a second change counts against the plain cap.
+  const extra = had.changes > 0 ? !cap.change : true;
+  const limit = (cap.change || had.changes > 0) && extra ? cfg.planCap.friendWithChange : cfg.planCap.friend;
   return had.counted >= limit ? `already ${had.counted} messages about this plan` : null;
 }
 

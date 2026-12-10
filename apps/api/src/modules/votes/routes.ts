@@ -2,8 +2,10 @@ import { isoReq } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
+import { reopenLoop } from "../plans/close";
 import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
+import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
 import type { Tx } from "../../lib/db";
 
@@ -31,6 +33,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   requireLoopOpen(row);
   if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
   if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");
+  await requireVoteOpen(tx, row);
   const [pitch] = await tx<{ id: string }[]>`
     select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'`;
   if (!pitch) throw notFound("No such place in this Plan.");
@@ -50,7 +53,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
     insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)
     values (${pitchId}, ${userId}, ${row.id}, ${value}, ${via}, now(), ${kind})
-    on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
+    on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value, via = excluded.via, kind = excluded.kind,
       cast_at = now(), updated_at = now()
     returning pitch_id, value, via, cast_at, kind`;
   return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: null };
@@ -79,7 +82,7 @@ export const voteHandlers: Handlers = {
       const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date }[]>`
         insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at)
         values (${params.pitchId}, ${user.userId}, ${row.id}, ${body.value}, ${body.via}, now())
-        on conflict (pitch_id, user_id) do update set value = excluded.value, via = excluded.via, cast_at = now(), updated_at = now()
+        on conflict (pitch_id, user_id) where kind in ('pick', 'vote') do update set value = excluded.value, via = excluded.via, cast_at = now(), updated_at = now()
         returning pitch_id, value, via, cast_at`;
       await queueLockCheck(tx, row.id);
       return { vote: { ...v!, castAt: isoReq(v!.castAt) }, downgradedPitchId: downgraded };
@@ -211,9 +214,11 @@ export const voteHandlers: Handlers = {
   }),
 
   reopenPlan: handler("reopenPlan", async ({ deps, user, params, body }) => {
-    await deps.db.service(user.userId, async (tx) => {
+    const toSend = await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
+      // Group loop: its own re-open (plan/12 T10). The rest of this handler is the older flow.
+      if (isLoop(row)) return reopenLoop(tx, row, user.userId, body.deadline);
       if (row.status !== "locked") throw new ApiError(409, "plan_closed", "Only a decided Plan that isn't booked yet can be opened again.");
       const [t] = await tx<{ now: number }[]>`select (extract(epoch from now()) * 1000)::float8 as now`;
       const start = (row.aStart ?? row.wStart)?.getTime() ?? Infinity;
@@ -231,8 +236,10 @@ export const voteHandlers: Handlers = {
       await tx`insert into public.notifications (user_id, type, payload)
                select user_id, 'plan_reopened', ${tx.json({ planId: row.id })} from public.plan_members
                 where plan_id = ${row.id} and join_approved and state <> 'out' and user_id <> ${user.userId}`;
+      return undefined;
     });
-    return readPlanView(deps, params.planId, user.userId);
+    const view = await readPlanView(deps, params.planId, user.userId);
+    return toSend ? { ...view, toSend } : view;
   }),
 };
 

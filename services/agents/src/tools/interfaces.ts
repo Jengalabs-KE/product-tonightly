@@ -6,6 +6,7 @@
  * Firecrawl or Jina for page reading, an Apify-type vendor for social), so a
  * real adapter is a thin mapping.
  */
+import type { ExploreReply, ExploreRequest } from '../finder/explore.js';
 import type { Category, HardLimits, Place, TonightEvent } from '../types.js';
 
 /** Every tool call reports its own cost so the cost ledger can add it up. */
@@ -48,7 +49,34 @@ export interface EventQuery {
 
 export interface EventsSearch {
   search(q: EventQuery): Promise<Costed<TonightEvent[]>>;
+  /** The full record behind an event card, so the finder can check it against the hard limits. */
+  get(id: string): Promise<TonightEvent | undefined>;
   findByTitle(city: string, title: string, onDay: string): Promise<TonightEvent | undefined>;
+}
+
+// ---------- find_things: the one Explore request ----------
+
+export interface FindThingsOptions {
+  /**
+   * The hard limits for this Ask (diet, allergies, no alcohol, age, budget), so the search can drop
+   * clear fails before it counts to the limit. Not part of the request and never stored with it.
+   * The finder checks every record again.
+   */
+  limits?: HardLimits;
+}
+
+/**
+ * `find_things`: the one Explore request in, the Explore reply out (finder/explore.ts).
+ *
+ * - Input: the request with `source: tilly`, `limit` at most 8, `for` set to `me` or the Plan.
+ *   It has no free-text field; an implementation must refuse a request that carries one.
+ * - Output: places, events and things to do as cards, each with its sources. A card with no source
+ *   is never returned. With nothing found: `empty`, with the closest things and a sentence.
+ * - A Plan (`for: { plan }`) never gets a personal reason.
+ * - Cost: none. It counts as part of the one Ask.
+ */
+export interface ThingsSearch {
+  findThings(request: ExploreRequest, opts?: FindThingsOptions): Promise<ExploreReply>;
 }
 
 // ---------- Live web (level 2) ----------
@@ -213,6 +241,8 @@ export interface Notifier {
 export interface Tools {
   places: PlacesSearch;
   events: EventsSearch;
+  /** `find_things`: places, events and things to do through the one Explore request. */
+  things: ThingsSearch;
   web: WebSearch;
   pages: PageExtract;
   social: SocialSearch;

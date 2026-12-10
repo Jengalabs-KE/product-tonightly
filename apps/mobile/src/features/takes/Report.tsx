@@ -2,7 +2,7 @@
  * Report a Take, a comment or a person (docs/product/06 G13, 11 screen 47). One tap on a reason,
  * an optional note, Send. The team decides; we never remove a Take only because a venue disagrees.
  */
-import { Button, Chip, Notice, Sheet, Text, TextField } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Sheet, space, Text, TextField } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -80,14 +80,14 @@ export function ReportSheet({ open, onClose, targetType, targetId, onSent }: {
   return (
     <Sheet open={open} title={`Report this ${NOUN[targetType]}`} onClose={close}>
       {sent ? (
-        <View style={{ gap: 12 }} testID="report-sent">
+        <View style={{ gap: space[3] }} testID="report-sent">
           <Notice tone="success">Thanks. Our team will look at it.</Notice>
           <Button variant="secondary" onPress={close}>Done</Button>
         </View>
       ) : (
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">What's wrong? Pick one.</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} role="radiogroup" aria-label="Reason">
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="Reason">
             {options.map((o) => (
               <Chip key={o.reason} size="sm" selected={pick?.reason === o.reason} onPress={() => setPick(o)}>{o.label}</Chip>
             ))}

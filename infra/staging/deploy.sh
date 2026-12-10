@@ -71,6 +71,30 @@ for v in SUPABASE_JWT_SECRET API_HASH_KEY; do
   if [ -n "$val" ] && [ ${#val} -lt 32 ]; then die "$v must be 32+ characters"; fi
 done
 
+# ---- Fixed test link (docs/ops/STAGING.md step 8). Without the profile nothing here runs. ----
+# "*" turns on every profile, so it counts as fixed-link too.
+if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* || ",${COMPOSE_PROFILES:-}," == *,'*',* ]]; then
+  fixed_wrong=()
+  # Staff routes must need a header the public path never adds (apps/api/src/lib/http.ts).
+  staff_secret=${STAFF_GATEWAY_SECRET:-}
+  [ ${#staff_secret} -ge 32 ] \
+    || fixed_wrong+=("STAFF_GATEWAY_SECRET must be set, 32+ characters (openssl rand -hex 32, typed on the server), so staff tools are not reachable through the public link")
+  [[ "${STAGING_FIXED_HOST:-}" =~ ^[A-Za-z0-9.-]+\.[A-Za-z]{2,}$ ]] \
+    || fixed_wrong+=("STAGING_FIXED_HOST must be a bare host name, with no https:// and no slash")
+  [ "${STAGING_FIXED_BIND:-}" = 0.0.0.0 ] \
+    || fixed_wrong+=("STAGING_FIXED_BIND must be 0.0.0.0, typed only after Nilay's yes")
+  [ "${STAGING_PUBLIC_URL:-}" = "https://${STAGING_FIXED_HOST:-}" ] \
+    || fixed_wrong+=("STAGING_PUBLIC_URL must be https:// followed by STAGING_FIXED_HOST")
+  if [ ${#fixed_wrong[@]} -gt 0 ]; then
+    printf 'Fixed link not ready: %s\n' "${fixed_wrong[@]}"
+    # Every real command that starts containers is refused, not only deploy.
+    if [ "$APPLY" = 1 ] && { [ "$CMD" = deploy ] || [ "$CMD" = rollback ]; }; then die "fix the fixed-link lines in $ENV_FILE (step 8)."; fi
+  fi
+  if [ "${STAGING_SEED_SIGNIN:-}" = on ]; then
+    echo "WARNING: public link with STAGING_SEED_SIGNIN=on: anyone with the link can sign in as any number. Test data only."
+  fi
+fi
+
 # Placeholders let `compose config` validate the file in a dry run without real values.
 compose() {
   DATABASE_URL=${DATABASE_URL:-postgresql://unset@unset/unset} \
@@ -205,7 +229,7 @@ case "$CMD" in
     ;;
   down)
     step "Stop and remove the staging containers (database, images and backups stay)"
-    run compose --profile public down
+    run compose --profile public --profile fixed-link down
     ;;
 esac
 

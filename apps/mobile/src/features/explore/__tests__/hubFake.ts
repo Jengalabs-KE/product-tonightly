@@ -42,7 +42,13 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   const friends = { follows: false, trusted: false, followsError: false };
   // What the route would leak for a collection that should be hidden (the app drops these too).
   const leaks = { unpublished: false, empty: false };
+  // Fields added to the ratings answer (`outside`, `reviewsLink`); empty: an older API without them.
+  const ratingsExtra: Record<string, unknown> = {};
   let n = 0;
+  // pt26: vibe tags from live Takes, per place. None by default (other screens' saved snapshots stay as
+  // they are); a test sets them with `fake.vibes.set(placeId, [...])`.
+  const vibes = new Map<string, string[]>();
+  const vibesOf = (id: string) => vibes.get(id) ?? [];
 
   const card = (p: (typeof places)[number]) => ({
     id: p.id, name: p.name, category: p.category, subcategory: p.subcategory, location: p.location, areaId: null,
@@ -83,7 +89,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     if ((m = path.match(/^\/places\/([^/]+)$/))) {
       const p = places.find((x) => x.id === m![1]);
       if (!p) return json(404, { error: { code: "not_found", message: "That place isn't listed." } });
-      return json(200, { place: { ...card(p), distanceM: null, address: p.address, cityId: null, phone: p.phone, whatsapp: p.whatsapp_number, website: p.website, instagram: p.instagram_handle, hours: p.hours as unknown as Record<string, unknown>, bookingMethod: p.booking_method, groupCapacity: p.group_capacity, ageLimit: p.age_limit, description: p.description, opensOn: p.opens_on, lastVerified: new Date(now.getTime() - 3 * 86_400_000).toISOString(), lastSeen: null, credits: [{ source: "fixture", licence: "made-up", attribution: "Made-up data (fixture)" }] } });
+      return json(200, { place: { ...card(p), vibes: vibesOf(p.id), distanceM: null, address: p.address, cityId: null, phone: p.phone, whatsapp: p.whatsapp_number, website: p.website, instagram: p.instagram_handle, hours: p.hours as unknown as Record<string, unknown>, bookingMethod: p.booking_method, groupCapacity: p.group_capacity, ageLimit: p.age_limit, description: p.description, opensOn: p.opens_on, lastVerified: new Date(now.getTime() - 3 * 86_400_000).toISOString(), lastSeen: null, credits: [{ source: "fixture", licence: "made-up", attribution: "Made-up data (fixture)" }] } });
     }
     if (path === "/events" && method === "GET") {
       const placeId = u.searchParams.get("placeId");
@@ -145,12 +151,16 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     if (path === "/search") {
       if (!mount.feeds) return missing();
       const q = (u.searchParams.get("q") ?? "").toLowerCase();
-      const results = places.filter((p) => p.name.toLowerCase().includes(q.split(" ")[0] ?? "")).slice(0, 10).map((p) => ({ ...placeRow(p), relevance: 1 }));
+      // pt26: a vibe chip keeps only places whose (fake) live Takes carry every vibe asked for.
+      const want = (u.searchParams.get("vibes") ?? "").split(",").filter(Boolean);
+      const results = places.filter((p) => p.name.toLowerCase().includes(q.split(" ")[0] ?? ""))
+        .filter((p) => want.every((v) => vibesOf(p.id).includes(v)))
+        .slice(0, 10).map((p) => ({ ...placeRow(p), relevance: 1 }));
       return json(200, { results, understood: { text: q, areaIds: [], areas: q.includes("westlands") ? ["Westlands"] : [], categories: [], boostCategories: [], subcategories: [], tags: [], diets: [], corrections: [] }, hasMore: false, tookMs: 2 });
     }
     if ((m = path.match(/^\/places\/([^/]+)\/ratings$/))) {
       if (!mount.takes) return missing();
-      return json(200, { placeId: m[1], tonightly: { state: "rated", label: "Rated on Tonightly", rating: 4.4, count: 12, verifiedShare: 0.5, byLevel: { v0: 6, v1: 4, v2: 2, v3: 0 }, spread: { "1": 0, "2": 1, "3": 2, "4": 4, "5": 5 }, criteria: [] }, friends: { rating: 4.6, count: 2 }, removedForRules: null, howRatingsWork: "How ratings work on Tonightly." });
+      return json(200, { placeId: m[1], tonightly: { state: "rated", label: "Rated on Tonightly", rating: 4.4, count: 12, verifiedShare: 0.5, byLevel: { v0: 6, v1: 4, v2: 2, v3: 0 }, spread: { "1": 0, "2": 1, "3": 2, "4": 4, "5": 5 }, criteria: [] }, friends: { rating: 4.6, count: 2 }, removedForRules: null, howRatingsWork: "How ratings work on Tonightly.", ...ratingsExtra });
     }
     if ((m = path.match(/^\/(places|events)\/([^/]+)\/takes$/))) {
       if (!mount.takes) return missing();
@@ -181,5 +191,5 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     return base.fetch(url, init);
   }) as typeof fetch;
 
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks };
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, vibes, ratingsExtra };
 }

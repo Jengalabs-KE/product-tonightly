@@ -3,7 +3,7 @@
  *
  * 1. Optional: `startPosterUpload` gives a one-time link to upload a poster photo (events only).
  * 2. `createSubmission` with a link, pasted text, the poster, or nothing (fill it in by hand).
- *    Tonightly reads what it can and returns the fields it found, for you to check.
+ *    Plansy reads what it can and returns the fields it found, for you to check.
  * 3. `confirmSubmission` with the checked fields. A person on our team checks it before anyone
  *    sees it; you get a notification when they decide.
  * Routes live here; `routes.ts` spreads `submissionRoutes` into the route table.

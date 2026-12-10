@@ -1,10 +1,10 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
-import { ThemeProvider } from "@tonightly/ui-native";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { Linking } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { AppTheme } from "@/src/shell/AppTheme";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
 import { makePrefs } from "@/src/shell/prefs";
@@ -62,9 +62,9 @@ async function setup(o: { signedIn?: boolean; mount?: Mount; theme?: "light" | "
   globalThis.fetch = ((url: string, init?: RequestInit) => fetchOrDown(String(url).replace(/^\/api/, "http://api.test"), init)) as typeof fetch;
   const wrap = (ui: ReactNode) => (
     <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
-      <ThemeProvider theme={o.theme ?? "light"} fonts="system">
+      <AppTheme theme={o.theme ?? "light"} fonts="system">
         <ShellProvider deps={deps}>{ui}</ShellProvider>
-      </ThemeProvider>
+      </AppTheme>
     </SafeAreaProvider>
   );
   return { api, kv, deps, transport, wrap, restore: () => void (globalThis.fetch = realFetch) };
@@ -356,6 +356,54 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    const chip = (name: string) => chips().getByRole("button", { name });
+    fireEvent.click(chip("Chill"));
+    expect(chip("Chill").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("vibes=chill"))).toBe(true));
+    // Only the place whose (fake) live Takes say chill.
+    await waitFor(() => expect(screen.getAllByTestId(/^result-/).length).toBe(1));
+    fireEvent.click(chip("Open now"));
+    fireEvent.click(chip("Date night"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("openNow=true")
+      && h.includes("vibes=good-for-dates%2Cchill"))).toBe(true));
+    // A vibe no place carries: nothing matches, and one tap clears it all.
+    fireEvent.click(chip("With friends"));
+    await screen.findByText("Nothing matches all of that.");
+    fireEvent.click(screen.getByText("Clear search and filters"));
+    await waitFor(() => expect(chip("Chill").getAttribute("aria-pressed")).toBe("false"));
+    expect(chips().queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("the Clear filters chip takes every quick chip off", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    fireEvent.click(chips().getByRole("button", { name: "Within 2 km" }));
+    fireEvent.click(chips().getByRole("button", { name: "Rated 4+" }));
+    expect(screen.getByLabelText("Filters, 2 on")).toBeTruthy();
+    fireEvent.click(chips().getByRole("button", { name: "Clear filters" }));
+    expect(chips().getByRole("button", { name: "Within 2 km" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("Filters")).toBeTruthy();
+  });
+
+  it("Everyday is a filter of its own: asked for only when picked", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    expect(s.api.hits.some((h) => h.includes("categories=other") || h.includes("category=other"))).toBe(false);
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Everyday"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("categories=other"))).toBe(true));
+  });
+
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {
     const s = await setup();
     restore = s.restore;
@@ -413,7 +461,7 @@ describe("Place page", () => {
     params.value = { placeId: p.id, from: "feed" };
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
-    expect(screen.getByText(/^Details checked 3 days ago/)).toBeTruthy();
+    expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
     expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
     await screen.findByText("4.6 ★");
     expect(screen.getByText("4.4 ★")).toBeTruthy();
@@ -426,6 +474,79 @@ describe("Place page", () => {
     fireEvent.click(screen.getByText("See safe dishes"));
     await screen.findByText("Pilau");
     expect(screen.queryByText("Groundnut stew")).toBeNull();
+  });
+
+  // plan/19 row 2.7: the outside rating has its own tile and credit; never mixed with ours.
+  const OUTSIDE = {
+    source: "fixture-vendor", label: "Google", via: "third-party data", rating: 4.1, count: 1210, checkedOn: "2026-11-12",
+    moreUrl: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJabcdefghijklmnop",
+    excerpts: [{ author: "A Google Maps reviewer", text: "Lovely terrace, slow bar.", rating: 4, date: "2026-11-07" }],
+  };
+  const LINK = { text: "Read reviews on Google Maps", url: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJzyxwvutsrqponmlk", source: "Google Maps" };
+
+  it("an older ratings answer without the outside fields still renders: no outside tile, no link", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
+  });
+
+  it("shows the outside tile with its source, count, via and date, its link, and credited excerpts on Reviews", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: OUTSIDE, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const tile = await screen.findByTestId("rating-tile-Google");
+    expect(within(tile).getByText("4.1 ★")).toBeTruthy();
+    expect(within(tile).getByText("1,210 ratings · via third-party data, checked 12 Nov")).toBeTruthy();
+    // Each source keeps its own number: ours and Friends are unchanged.
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.getByText("4.6 ★")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByText("See on Google"));
+    });
+    expect(opened).toHaveBeenCalledWith(OUTSIDE.moreUrl);
+    expect(screen.queryByText("Read reviews on Google Maps")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Ratings by source/ }));
+    });
+    const box = await screen.findByTestId("outside-excerpts");
+    expect(within(box).getByText("From Google")).toBeTruthy();
+    expect(within(box).getByText("A Google Maps reviewer · 4 ★ · 7 Nov")).toBeTruthy();
+    expect(within(box).getByText("Lovely terrace, slow bar.")).toBeTruthy();
+    opened.mockRestore();
+  });
+
+  it("with the switches off it shows Read reviews on Google Maps and no outside number", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Read reviews on Google Maps"));
+    });
+    expect(opened).toHaveBeenCalledWith(LINK.url);
+    opened.mockRestore();
+  });
+
+  it("drops a link that is not https", async () => {
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: { ...LINK, url: "javascript:alert(1)" } });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
   });
 
   it("says so when the person's allergies can't be loaded, instead of dropping the check", async () => {
@@ -475,6 +596,22 @@ describe("Place page", () => {
     await screen.findAllByText(p.name);
     expect(screen.getByText("Closed for now")).toBeTruthy();
     expect(screen.queryByText(/^Open now/)).toBeNull();
+  });
+
+  it("shows the vibe tags its live Takes carry (pt26), and nothing when there are none", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const box = await screen.findByTestId("place-vibes");
+    expect(within(box).getByText("Chill")).toBeTruthy();
+    expect(within(box).getByText("Date night")).toBeTruthy();
+    cleanup();
+    params.value = { placeId: s.api.places[1]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[1]!.name);
+    expect(screen.queryByTestId("place-vibes")).toBeNull();
   });
 
   it("a place that is gone says so", async () => {

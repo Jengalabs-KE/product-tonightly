@@ -9,6 +9,7 @@ import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
+import { GuestAlbumSection, PlanYourOwn } from "./Album";
 
 const POLL_MS = 15_000;
 
@@ -146,7 +147,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     );
   }
 
-  if (rsvpOnly) return <ItsOn card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()} />;
+  if (rsvpOnly) return <ItsOn code={code} card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()} />;
 
   return (
     <Frame bar="wide">
@@ -195,8 +196,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 }
 
 /** A locked plan, or an RSVP plan: the winner, when, who is coming, and in or can't. */
-function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
-  card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
+export function ItsOn({ code, card, busy, error, name, setName, onAnswer, onSaveName }: {
+  code: string; card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
   onAnswer: (s: "in" | "out") => void; onSaveName: () => void;
 }) {
   const w = card.winner;
@@ -207,8 +208,8 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display">{rsvp ? "You're invited." : "It's on."}</h1>
-        <p className="pg-lead">{rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
+        <h1 className="pg-display">{card.status === "happened" ? "That was the night." : rsvp ? "You're invited." : "It's on."}</h1>
+        <p className="pg-lead">{card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
       </section>
       <div className="pg-section pg-pad">
         {w ? (
@@ -239,7 +240,9 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
             <NameField inPanel value={name} onChange={setName} onSave={onSaveName} saving={busy !== null} />
           </div>
         ) : null}
-        {card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
+        {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
+        {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
+        {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
       </div>
     </Frame>
   );

@@ -1,24 +1,24 @@
-import { Chip, IconButton, Icon, Notice, Text, TillyAvatar, TillyBubble, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ComponentRef } from "react";
 import { AccessibilityInfo, Platform, Pressable, ScrollView, View } from "react-native";
-import { hasRoute } from "@/src/shell/api";
 import { PLATFORM } from "@/src/shell/config";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
-import world from "./fixture/world.json";
+import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
 import { FeedbackSheet } from "./components/FeedbackSheet";
-import { CHAT_STARTERS, EXAMPLES, QuotaLine, TurnView } from "./components/TurnView";
+import { CHAT_STARTERS, EXAMPLES, INDENT, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
-import type { World } from "./model/fixtureTilly";
 import { FAIL_COPY, failureOf } from "./model/errors";
 import { uuid } from "./model/ids";
+import { BookingSheetHost } from "../plan/booking";
+import { openBookFromOption } from "./components/OptionCard";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
 import { useTilly, useWho } from "./model/useTilly";
-import { fixturePosters, livePosters } from "./poster/posterPort";
+import { useAiGate } from "./useAiGate";
+import { appPosterPort, closedPosters } from "./anywhere/shared/useLinksAndPosters";
 import { PosterSheet } from "./poster/PosterSheet";
 import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
 import { useRecorder } from "./voice/recorder";
@@ -45,7 +45,8 @@ export function AskScreen() {
   const tilly = useTilly();
   const recorder = useRecorder();
   // B31's routes are real: posters go there unless the fixture is chosen on purpose (tests, flow F-6).
-  const posters = useMemo(() => (process.env.EXPO_PUBLIC_TILLY === "fixture" || !hasRoute("createSubmission") ? fixturePosters({ posters: (world as unknown as World).posters, anchor: (world as unknown as World).anchor }) : livePosters(api)), [api]);
+  // The store build never uses the fixture: with the routes missing, the sheet says plainly it is not switched on.
+  const posters = useMemo(() => appPosterPort(api) ?? closedPosters, [api]);
 
   const [thread, dispatch] = useReducer(threadReducer, EMPTY_THREAD);
   const conversationId = useRef(uuid());
@@ -58,6 +59,8 @@ export function AskScreen() {
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
+  // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
+  const { run: aiRun, card: aiCard } = useAiGate("ask");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -88,7 +91,7 @@ export function AskScreen() {
 
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
-  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+  const runAsk = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
       inflight.current.ctrl.abort();
@@ -148,6 +151,12 @@ export function AskScreen() {
     }
   }, [tilly, analytics, recorder, thread.turns]);
 
+  /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
+  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+    setNotice(null);
+    aiRun(() => void runAsk(input, opts), { onDrop: () => input.voice && recorder.discard(input.voice) });
+  }, [runAsk, aiRun, recorder]);
+
   // Opened with a question (the microphone and poster sheets open from their own params above).
   const started = useRef(false);
   useEffect(() => {
@@ -167,6 +176,7 @@ export function AskScreen() {
     onOpenIn: (o: AskOption, turn: Turn) => openOption({ nav: router, analytics }, o, turn.options.findIndex((x) => x.refId === o.refId) + 1, turn.runId),
     onPlan: (o: AskOption) => router.push(planHref([o])),
     onPlanAll: (options: AskOption[]) => router.push(planHref(options)),
+    onBook: openBookFromOption,
     onSave: async (o: AskOption) => {
       if (!signedIn) return router.push("/welcome");
       const err = await saveOption(api, o);
@@ -203,21 +213,21 @@ export function AskScreen() {
   }
 
   const header = !chat && thread.turns.length === 1 ? (
-    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingBottom: 8 }}>
+    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingHorizontal: space.gutter, paddingBottom: space[2] }}>
       <IconButton icon="caret-left" label="Back" onPress={back} />
       <Pressable role="button" aria-label={`Your question: ${thread.turns[0]!.text}. Edit`} onPress={() => composer.current?.edit(thread.turns[0]!.text, { fresh: true })}
-        style={{ flex: 1, minHeight: 44, borderRadius: 14, borderWidth: 1.5, borderColor: c.line, backgroundColor: c.surface, flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12 }} testID="ask-question">
-        <Icon name="sparkle" weight="fill" size={18} color={c["primary-text"]} />
-        <Text variant="body" weight={500} truncate style={{ flex: 1, fontSize: 14 }}>{thread.turns[0]!.text || "Voice note"}</Text>
+        style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: space[4] }} testID="ask-question">
+        <Icon name="sparkle" fill size={18} color={c["accent-text"]} />
+        <Text variant="callout" lines={1} style={{ flex: 1 }}>{thread.turns[0]!.text || "Voice note"}</Text>
       </Pressable>
     </View>
   ) : (
-    <View style={{ flexDirection: "row", gap: 10, alignItems: "center", paddingHorizontal: 16, paddingBottom: 8 }}>
+    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingHorizontal: space.gutter, paddingBottom: space[2] }}>
       <IconButton icon="caret-left" label="Back" onPress={back} />
-      <TillyAvatar size={40} label={null} />
+      <TillyAvatar size={space[10]} />
       <View style={{ flex: 1 }}>
         <Text variant="title-3" heading>Tilly</Text>
-        <Text variant="caption" color="muted">Your going-out concierge</Text>
+        <Text variant="footnote" color="text-muted">Your going-out concierge</Text>
       </View>
     </View>
   );
@@ -250,26 +260,29 @@ export function AskScreen() {
         onScrollBeginDrag={() => {
           follow.current = false;
         }}
-        contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 6, paddingBottom: 24, gap: 18 }} keyboardShouldPersistTaps="handled">
+        contentContainerStyle={{ paddingHorizontal: space.gutter, paddingTop: space[2], paddingBottom: space[6], gap: space[5] }} keyboardShouldPersistTaps="handled">
         {thread.turns.length === 0 ? (
-          <View style={{ gap: 16 }} testID="ask-empty">
+          <View style={{ gap: space[4] }} testID="ask-empty">
             <TillyBubble>Ask me for anything: food, drinks, events, nights out or getaways. I look in our places first, then the web, and tell you how sure I am.</TillyBubble>
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 42 }} role="group" aria-label="Try one">
-              {(params.chat === "1" ? CHAT_STARTERS : EXAMPLES).map((t) => <Chip key={t} size="sm" variant="tilly" onPress={() => void ask({ text: t })}>{t}</Chip>)}
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginLeft: INDENT }} role="group" aria-label="Try one">
+              {(params.chat === "1" ? CHAT_STARTERS : EXAMPLES).map((t) => <Chip key={t} tilly onPress={() => void ask({ text: t })}>{t}</Chip>)}
             </View>
-            <Pressable role="button" onPress={() => setPosterOpen(true)} style={{ marginLeft: 42, flexDirection: "row", gap: 8, alignItems: "center", minHeight: 44 }} testID="poster-open">
+            <Pressable role="button" onPress={() => setPosterOpen(true)} style={{ marginLeft: INDENT, flexDirection: "row", gap: space[2], alignItems: "center", minHeight: TAP }} testID="poster-open">
               <Icon name="cards" size={18} color={c["primary-text"]} />
-              <Text variant="label" color="primary">Got a poster or an invite? Send it to Tilly</Text>
+              <Text variant="headline" color="primary-text">Got a poster or an invite? Send it to Tilly</Text>
             </Pressable>
             {thread.quota ? <QuotaLine q={thread.quota} /> : null}
           </View>
         ) : null}
+        {aiCard}
         {notice ? <Notice tone="warning" icon="warning-circle">{notice}</Notice> : null}
         {thread.turns.map((t, i) => (
           <TurnView key={t.id} turn={t} first={i === 0} chat={chat} now={now} quota={thread.quota} latest={i === thread.turns.length - 1} h={handlers} />
         ))}
       </ScrollView>
 
+      {/* The one host for the Ask screen: a card that arrives while the sheet is open does not move it. */}
+      <BookingSheetHost />
       <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
         onNote={(note) => {
           setVoiceOpen(false);

@@ -186,11 +186,15 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
     'The gate every Instagram request of the trends job passes; our own saved session, no fee; ships switched off',
   'services/ingest/tonightly_ingest/categorise.py':
     'Asks the model host set in TILLY_MODEL_* (a free host or a small open model on our own server) about unclear place kinds; no host set, no call; answers cached; at most CATEGORISE_DAILY_CALLS (default 500) calls per answer-cache file. The code does not check that the host is free: a paid host would need its own line here',
+  'services/ingest/tonightly_ingest/commons_fetch.py':
+    'Wikimedia Commons public API, anonymous, robots.txt first, at most 400 requests a run; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
   'services/ingest/tonightly_ingest/tiktok_trends_client.py':
     'TikTok Creative Center public trend pages, logged out, robots.txt first; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/youtube.py':
+    'YouTube Data API v3 inside its free quota (a daily budget below it); no fee; the terms verdict in the code is forbidden, so it makes no request, and the source ships paused',
 };
 
 // ---------- paid tools ----------

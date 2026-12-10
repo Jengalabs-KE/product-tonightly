@@ -9,7 +9,7 @@ const EVENING = { start: Date.parse("2027-01-04T16:30:00Z"), end: Date.parse("20
 const HOURS = { "0": ["12:00-23:00"] };
 const asked = (state: string, atMs = EVENING.start) => ({ state, requestedSlot: new Date(atMs) });
 const of = (over: Partial<Parameters<typeof tableStatus>[0]> = {}) =>
-  tableStatus({ bookings: [], hours: HOURS, zone: "Africa/Nairobi", window: EVENING, now: NOW, ...over });
+  tableStatus({ bookings: [], hours: HOURS, placeStatus: "open", zone: "Africa/Nairobi", window: EVENING, now: NOW, ...over });
 
 describe("tableStatus", () => {
   it("says typical hours only when the place is normally open for the whole time, else unknown", () => {
@@ -18,6 +18,10 @@ describe("tableStatus", () => {
     expect(of({ hours: { "0": ["08:00-12:00"] } })).toBe("unknown");
     expect(of({ hours: { "0": ["12:00-20:00"] } })).toBe("unknown");
     expect(of({ window: undefined })).toBe("unknown");
+  });
+
+  it("never says typical hours for a closed place", () => {
+    for (const placeStatus of ["closed_temporarily", "closed_permanently"]) expect(of({ placeStatus })).toBe("unknown");
   });
 
   it("says asked venue only while a request waits; a closed or stale one falls back to hours", () => {
@@ -55,6 +59,10 @@ describe("pitches carry the table status", () => {
 
     await env.admin.sql`update public.bookings set state = 'declined' where plan_id = ${c.planId}`;
     expect(await status()).toBe("typical_hours");
+
+    await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${c.placeId}`;
+    expect(await status()).toBe("unknown");
+    await env.admin.sql`update public.places set status = 'open' where id = ${c.placeId}`;
 
     await env.admin.sql`update public.places set hours = null where id = ${c.placeId}`;
     expect(await status()).toBe("unknown");

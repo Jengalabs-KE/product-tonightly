@@ -24,14 +24,17 @@ const STALE_AFTER_MS = 2 * 3600_000;
 export function tableStatus(input: {
   bookings: { state: string; requestedSlot: Date }[];
   hours: unknown;
+  /** `places.status`. */
+  placeStatus: string;
   zone: string;
   window: { start: number; end: number } | undefined;
   now: number;
 }): Status | undefined {
-  const { bookings, hours, zone, window, now } = input;
+  const { bookings, hours, placeStatus, zone, window, now } = input;
   const live = bookings.filter((b) => b.requestedSlot.getTime() > now - STALE_AFTER_MS);
   if (live.some((b) => HAS_TABLE.includes(b.state))) return undefined;
   if (live.some((b) => ASKED.includes(b.state))) return "asked_venue";
+  if (placeStatus === "closed_temporarily" || placeStatus === "closed_permanently") return "unknown";
   const opening = window ? openingAround(hours, zone, window) : undefined;
   return opening && openFor(opening, window!) ? "typical_hours" : "unknown";
 }
@@ -48,7 +51,7 @@ export async function withTableStatus<T extends { placeId: string | null; target
   const row = await lockPlanRow(tx, planId, false);
   const [start, end] = row.aStart && row.aEnd ? [row.aStart, row.aEnd] : [row.wStart, row.wEnd];
   const window = start && end ? { start: start.getTime(), end: end.getTime() } : undefined;
-  const places = await tx<{ id: string; hours: unknown }[]>`select id, hours from public.places where id = any(${ids}::uuid[])`;
+  const places = await tx<{ id: string; hours: unknown; status: string }[]>`select id, hours, status from public.places where id = any(${ids}::uuid[])`;
   const bookings = await tx<{ placeId: string; state: string; requestedSlot: Date }[]>`
     select place_id, state, coalesce(confirmed_slot, requested_slot) as requested_slot
       from public.bookings where plan_id = ${planId} and place_id = any(${ids}::uuid[])`;
@@ -59,6 +62,7 @@ export async function withTableStatus<T extends { placeId: string | null; target
     const status = tableStatus({
       bookings: bookings.filter((b) => b.placeId === place.id),
       hours: place.hours,
+      placeStatus: place.status,
       zone: row.timeZone ?? "Africa/Nairobi",
       window,
       now,

@@ -97,15 +97,18 @@ describe("a Take with abusive or sexual words", () => {
     const { author, take } = await takeBy();
     const r = await env.person();
     const spam = (await r.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "spam" } })).report;
+    // Both reports are filed while the Take is live: nobody but the author can report a hidden one.
+    // This one is of another kind, so dismissing the spam report leaves it open.
+    const r2 = await env.person();
+    const fake = (await r2.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "fake" } })).report;
     await author.api.call("updateTake", { params: { takeId: take.id }, body: { text: ABUSE } });
     const d = await mo.api.call("staffDecideReport", { params: { reportId: spam.id }, body: { action: "dismiss", reason: "Not spam" } });
     expect(d.closedReports).toBe(1);
-    expect((await openReports(take.id)).map((o) => o.reason)).toEqual(["auto_abusive_text"]);
+    expect((await openReports(take.id)).map((o) => o.reason)).toEqual(["auto_abusive_text", "fake"]);
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
     // A restore through some other report does not publish it either.
-    const r2 = await env.person();
-    const off = (await r2.api.call("createReport", { body: { targetType: "take", targetId: take.id, reason: "off_topic" } })).report;
-    await mo.api.call("staffDecideReport", { params: { reportId: off.id }, body: { action: "restore", reason: "On topic" } });
+    await mo.api.call("staffDecideReport", { params: { reportId: fake.id }, body: { action: "restore", reason: "A real visit" } });
+    expect((await openReports(take.id)).map((o) => o.reason)).toEqual(["auto_abusive_text"]);
     await expectError(env.anon.call("getTake", { params: { takeId: take.id } }), 404);
 
     const auto = (await queueItem(take.id)).find((i) => i.reason === "auto_abusive_text")!;

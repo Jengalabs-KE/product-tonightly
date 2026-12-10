@@ -7,7 +7,8 @@ And for opening hours: python -m tonightly_ingest.cli hours
 It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
 OSM source and credit kept. It reads the database only (no network) and prints the counts.
 
-And to run whatever open data is due (OSM weekly, Overture and Wikidata monthly):
+And to run whatever open data is due (OSM weekly, Overture
+checked weekly, Wikidata monthly):
 python -m tonightly_ingest.cli refresh --area nairobi
 It writes a run record, sends places that vanished from a new extract to a person as "may have
 closed" (nothing is deleted), and exits non-zero if the place count is more than 5% off the last run.
@@ -30,7 +31,7 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture, refresh, wikidata
+from . import geofabrik, hours, match, osm, overture, refresh, switch, wikidata
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -81,21 +82,41 @@ def write_review(path: Path, result: match.MatchResult) -> None:
     print(f"Review list: {len(result.unsure):,} unsure matches -> {path}")
 
 
+def _db_connect(args: argparse.Namespace):
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    return partial(psycopg.connect, db_url) if db_url else None
+
+
 def cmd_osm(args: argparse.Namespace) -> int:
     bbox = AREAS[args.area]
+    fetched_at = None
     if args.input:
         path = Path(args.input)
     else:
-        path = DATA_DIR / f"osm-{args.area}.json"
-        if path.exists() and not args.refresh:
-            print(f"Using cached extract {path}")
+        why = switch.make_gate(_db_connect(args))("osm")  # before any request
+        if why:
+            print(f"OpenStreetMap skipped: {why}. Nothing was requested or written.")
+            return 0
+        if args.fetch == "overpass":
+            path = DATA_DIR / f"osm-{args.area}.json"
+            if path.exists() and not args.refresh:
+                print(f"Using cached extract {path}")
+            else:
+                print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
+                t = time.time()
+                osm.fetch_overpass(bbox, path)
+                print(f"  done in {time.time() - t:.0f}s -> {path}")
         else:
-            print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
-            t = time.time()
-            osm.fetch_overpass(bbox, path)
-            print(f"  done in {time.time() - t:.0f}s -> {path}")
+            try:
+                path, fetched_at = refresh.osm_extract(args.area, bbox, DATA_DIR, "geofabrik")
+            except geofabrik.DownloadOff as exc:
+                print(f"OpenStreetMap skipped: {exc}. Nothing was requested or written.")
+                return 0
 
-    elements, version = osm.read_elements(path)
+    if path.suffix in (".pbf", ".osm"):
+        elements, version = refresh.read_osm_file(path, bbox)
+    else:
+        elements, version = osm.read_elements(path)
     places = list(osm.shape(elements, bbox, version))
     print_categories(
         f"Shaped {len(places):,} named venues from OpenStreetMap {version} ({args.area})",
@@ -120,7 +141,12 @@ def cmd_osm(args: argparse.Namespace) -> int:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
     with psycopg.connect(db_url) as conn:
-        report, result = osm.load_osm(conn, places, bbox, version)
+        try:
+            report, result = osm.load_osm(conn, places, bbox, version, fetched_at)
+        except switch.SourceStopped as exc:  # flipped after the download: nothing written
+            conn.rollback()
+            print(f"OpenStreetMap skipped: {exc}")
+            return 0
         conn.commit()
         in_db = Counter(dict(category_counts(conn, bbox)))
     print_counts(f"OpenStreetMap load ({args.area})", report.__dict__)
@@ -159,31 +185,36 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     if args.accept_drift and len(set(args.source or ())) != 1:
         print(refresh.ACCEPT_DRIFT_NEEDS_ONE_SOURCE, file=sys.stderr)
         return 2
+    db = _db_connect(args)
     connect = None
     if not args.dry_run:
-        db_url = args.db_url or os.environ.get("DATABASE_URL")
-        if not db_url:
+        if db is None:
             print("DATABASE_URL is not set.", file=sys.stderr)
             return 2
+        connect = db  # a live run needs a database; a dry run needs none
 
-        connect = partial(psycopg.connect, db_url)  # a live run needs a database; a dry run needs none
-
+    inputs = {"osm": args.osm_input, "overture": args.overture_input}
+    switch_gate = switch.make_gate(db, lambda source: bool(inputs.get(source)))
     outcomes = refresh.run_due(
         area=args.area,
         data_dir=DATA_DIR,
         pullers=refresh.make_pullers(
-            bbox, DATA_DIR, args.osm_input, args.overture_input, wikidata_input=args.wikidata_input,
+            bbox, DATA_DIR, args.osm_input, args.overture_input, args.osm_fetch, wikidata_input=args.wikidata_input,
             contact=os.environ.get("INGEST_CONTACT"), wikidata_check=wikidata_switch(args.db_url)),
         sources=args.source,
         force=args.force,
+        reload=args.reload,
         dry_run=args.dry_run,
         accept_drift=args.accept_drift,
         connect=connect,
+        # Read before any request. Wikidata's puller reads its own switch: a skip there leaves no run record.
+        gate=lambda source: None if source == "wikidata" else switch_gate(source),
+        probes=refresh.make_probes(args.overture_input),
     )
     print(f"Open data refresh ({args.area})" + (" (dry run)" if args.dry_run else ""))
     for outcome in outcomes:
         print(refresh.describe(outcome))
-    print(f"\nCredit: {osm.ATTRIBUTION}; Overture Maps Foundation; {wikidata.ATTRIBUTION} (CC0)")
+    print(f"\nCredit: {osm.ATTRIBUTION}; {overture.BASE_ATTRIBUTION}; {wikidata.ATTRIBUTION} (CC0)")
     return refresh.exit_code(outcomes)
 
 
@@ -255,8 +286,10 @@ def main(argv: list[str] | None = None) -> int:
 
     q = sub.add_parser("osm", help="Import OpenStreetMap venues for an area and join them to Overture places")
     q.add_argument("--area", choices=sorted(AREAS), default="nairobi")
-    q.add_argument("--input", help="Use a local Overpass JSON file instead of pulling the area")
-    q.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    q.add_argument("--input", help="Use a saved file instead of pulling: Overpass JSON, or a Geofabrik .osm.pbf/.osm")
+    q.add_argument("--fetch", choices=refresh.OSM_FETCHES, default="geofabrik",
+                   help="Where to pull from when no --input is given (default: geofabrik; overpass only on request)")
+    q.add_argument("--refresh", action="store_true", help="Overpass: pull again even if a cached extract exists")
     q.add_argument("--overture-input",
                    help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
     q.add_argument("--review-file", help="Also write the unsure matches to this JSON-lines file")
@@ -270,14 +303,20 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
     h.set_defaults(func=cmd_hours)
 
-    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM weekly, Overture monthly)")
+    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM and Overture weekly)")
     r.add_argument("--area", choices=sorted(AREAS), default="nairobi")
     r.add_argument("--source", action="append", choices=sorted(refresh.SCHEDULE),
                    help="Only this source (repeat for more). Default: every source that is due")
-    r.add_argument("--force", action="store_true", help="Run the chosen sources even if they are not due")
+    r.add_argument("--force", action="store_true",
+                   help="Run the chosen sources even if not due (an unchanged Overture release is not reloaded)")
+    r.add_argument("--reload", action="store_true",
+                   help="Load again even if not due and the release is unchanged (after a database rebuild or purge)")
     r.add_argument("--accept-drift", action="store_true",
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
-    r.add_argument("--osm-input", help="Use a saved Overpass JSON file instead of pulling OpenStreetMap")
+    r.add_argument("--osm-input",
+                   help="Use a saved file instead of pulling OpenStreetMap: Overpass JSON or a Geofabrik .osm.pbf/.osm")
+    r.add_argument("--osm-fetch", choices=refresh.OSM_FETCHES, default="geofabrik",
+                   help="Where OpenStreetMap is pulled from (default: geofabrik; overpass only on request)")
     r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
     r.add_argument("--wikidata-input", help="Use a saved Wikidata query reply (JSON) instead of asking the service")
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")

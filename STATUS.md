@@ -2,7 +2,7 @@
 
 ## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
 
-Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`).
+Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`). Lint, typecheck and the API, ranking, contracts, agents, advisory and freshness tests pass; one ask test (`tilly-unknown-hours`, a made-up area name with a hyphen) fails the same way with main's code.
 
 **Met only in the eval (T6, T22):** on live rows the engine still has no weekly hours on feeds (only the SQL's `open_now`), no friends' saves, no trending counts, and no asker budget or tastes; the Trending feed keeps its own SQL and does not use `trendRow`. Next: add `week_open`, friends' saves (respecting `pex31_for_you_consent`) and trending counts to the ranking display.
 

@@ -1,0 +1,44 @@
+// Server only: the demo plans the /view-as page lists, read from the API as the demo organiser.
+// Called only after the staging gate (viewAsAllowed). The organiser's session is kept in this server's
+// memory, so a page load does not sign in again (sign-in is rate limited per IP). No token reaches
+// the browser.
+import { createClient, type Client } from "@tonightly/contracts";
+import { API_URL_SERVER } from "../lib/config";
+import { DEMO_CODE, DEMO_PEOPLE, TITLE_PREFIX, type DemoPlan } from "./viewas";
+
+const STAGE_ORDER = ["draft", "gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"];
+
+let held: { token: string; until: number } | null = null;
+
+async function organiserToken(api: Client): Promise<string> {
+  if (held && held.until > Date.now()) return held.token;
+  const phone = DEMO_PEOPLE.organiser.phone;
+  await api.call("otpStart", { body: { phone, deviceId: "demo-view-as-page" } });
+  const s = await api.call("otpVerify", { body: { phone, code: DEMO_CODE, deviceId: "demo-view-as-page", platform: "web" } });
+  held = { token: s.accessToken, until: Date.parse(s.expiresAt) - 60_000 };
+  return s.accessToken;
+}
+
+/** Each demo plan still at the stage its title names, in stage order (newest first on a tie). */
+export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl: typeof fetch = fetch): Promise<DemoPlan[]> {
+  const bare = createClient({ baseUrl, fetch: fetchImpl });
+  const token = await organiserToken(bare);
+  const api = createClient({ baseUrl, fetch: fetchImpl, getToken: () => token });
+  const { plans } = await api.call("listPlans", { query: {} });
+  const seen = new Set<string>();
+  const out: DemoPlan[] = [];
+  for (const p of plans) {
+    if (p.myRole !== "organiser" || !p.title?.startsWith(TITLE_PREFIX)) continue;
+    const stage = p.title.slice(TITLE_PREFIX.length);
+    if (stage !== p.status || seen.has(stage)) continue;
+    seen.add(stage);
+    const { plan } = await api.call("getPlan", { params: { planId: p.id } });
+    out.push({ id: p.id, title: p.title, stage, linkCode: plan.linkCode });
+  }
+  return out.sort((a, b) => STAGE_ORDER.indexOf(a.stage) - STAGE_ORDER.indexOf(b.stage));
+}
+
+/** For tests: forget the held session. */
+export function forgetDemoSession(): void {
+  held = null;
+}

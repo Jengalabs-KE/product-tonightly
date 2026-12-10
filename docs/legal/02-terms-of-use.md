@@ -79,7 +79,7 @@ If you buy a paid plan, the price, what it includes and how to cancel are shown 
 ### 11. Changes and ending
 
 - We may change Plansy or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Plansy after that, the new terms apply. If you do not agree, you can delete your account.
-- You can delete your account at any time: on the web at the Plansy website's `/delete-account` page, or by email. The in-app screen (Settings → Privacy → Delete my account) is not connected yet (row T10). We complete it within 14 days (privacy notice, section 8).
+- You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at the Plansy website's `/delete-account` page. We complete it within 14 days (privacy notice, section 8).
 - We may suspend or close an account that seriously or repeatedly breaks these terms, with notice where we can.
 
 ### 12. Our responsibility

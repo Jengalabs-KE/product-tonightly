@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AdvisoryNote, AreaAdvisory } from "./advisory";
 import { BuzzField } from "./buzz";
 import { IsoTime, LatLng, Uuid } from "./common";
 
@@ -17,6 +18,21 @@ export const PlaceCard = z.object({
   /** Metres from the `near` point, when one was sent. */
   distanceM: z.number().nullable(),
 });
+
+/**
+ * A free photo of the place (ps204): from the claimed venue, from the venue's website with its
+ * written yes, or from a public Take whose author agreed. `url` is a short-lived signed link.
+ * `credit` names the venue or says "From a Take"; it never names a person.
+ */
+export const PlacePhoto = z.object({
+  id: Uuid,
+  kind: z.enum(["venue", "venue_site", "take"]),
+  url: z.string(),
+  credit: z.string(),
+  /** The venue page a website photo came from; null for the others. */
+  pageUrl: z.string().nullable(),
+});
+export type PlacePhoto = z.infer<typeof PlacePhoto>;
 
 export const Place = PlaceCard.extend({
   address: z.string().nullable(),
@@ -37,8 +53,47 @@ export const Place = PlaceCard.extend({
   credits: z.array(z.object({ source: z.string(), licence: z.string(), attribution: z.string().nullable() })),
   /** The social buzz label (pui41); `null` or missing when the place has none. */
   buzz: BuzzField.nullable().optional(),
+  /**
+   * Free photos, best first: venue, venue website, Takes. At most six. Empty (or missing, from an
+   * older API) means "No photo yet": the apps show the art, never a stock picture.
+   */
+  photos: z.array(PlacePhoto).optional(),
 });
 export const PlaceResponse = z.object({ place: Place });
+
+// Venue photos (ps204): staff of a verified claim add and remove their place's photos -------------
+
+export const VenuePhotoType = z.enum(["image/jpeg", "image/png", "image/webp"]);
+export const PlacePhotoParams = z.strictObject({ placeId: Uuid });
+export const PlacePhotoItemParams = z.strictObject({ placeId: Uuid, photoId: Uuid });
+
+export const VenuePhotoUploadBody = z.strictObject({
+  contentType: VenuePhotoType,
+  bytes: z.number().int().positive(),
+});
+export const VenuePhotoUpload = z.object({
+  bucket: z.literal("place-photos"),
+  /** "<place id>/<random id>.<ext>": send it to addVenuePhoto once the upload is done. */
+  path: z.string(),
+  /** One-time signed link: PUT the file to it. */
+  uploadUrl: z.string(),
+  method: z.literal("PUT"),
+  headers: z.record(z.string(), z.string()),
+  expiresAt: IsoTime,
+  maxBytes: z.number().int(),
+});
+export const AddVenuePhotoBody = z.strictObject({
+  path: z.string().min(3).max(300),
+  contentType: VenuePhotoType,
+  /**
+   * "This is our photo, we may share it, and anyone who can be recognised in it agreed."
+   * Required: the photo is not added without the tick.
+   */
+  consent: z.literal(true),
+});
+export const VenuePhotoResponse = z.object({
+  photo: z.object({ id: Uuid, placeId: Uuid, credit: z.string(), createdAt: IsoTime }),
+});
 
 const Near = z
   .string()
@@ -52,12 +107,27 @@ const Near = z
 export const PlaceSearchQuery = z.strictObject({
   q: z.string().trim().min(2).max(80).optional(),
   category: z.string().regex(/^[a-z_]+$/).optional(),
+  /**
+   * Left out, the search is for going-out places: everyday places (shops, offices, clinics) come back
+   * only with `category=other`. `all` searches every place (a venue owner finding their own).
+   */
+  scope: z.enum(["all"]).optional(),
   near: Near.optional(),
   radiusM: z.coerce.number().int().min(100).max(50_000).default(3000),
   cityId: Uuid.optional(),
+  /** One area of the city (ps25). Missing: every area. */
+  areaId: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 export const PlaceList = z.object({ places: z.array(PlaceCard) });
+
+/** The areas of a city (ps25), for the area switcher: by city slug (default Nairobi) or ID. */
+export const AreaListQuery = z.strictObject({
+  city: z.string().regex(/^[a-z0-9][a-z0-9_-]{0,39}$/, "a lower-case word").default("nairobi"),
+  cityId: Uuid.optional(),
+});
+export const Area = z.object({ id: Uuid, name: z.string(), slug: z.string() });
+export const AreaList = z.object({ areas: z.array(Area) });
 
 export const EventCard = z.object({
   id: Uuid,
@@ -72,6 +142,8 @@ export const EventCard = z.object({
   status: z.string(),
   label: z.enum(["verified", "found", "unconfirmed"]),
   lastChecked: IsoTime.nullable(),
+  /** Set when the event's area has a "warn" advisory on its day: the line to show with it. */
+  advisory: AdvisoryNote.optional(),
 });
 export const Event = EventCard.extend({
   description: z.string().nullable(),
@@ -87,10 +159,17 @@ export const Event = EventCard.extend({
 });
 export const EventResponse = z.object({ event: Event });
 export const EventListQuery = z.strictObject({
+  /** Missing: events that start from now on (an event leaves the list when it starts, ps25). */
   from: IsoTime.optional(),
   to: IsoTime.optional(),
   cityId: Uuid.optional(),
   placeId: Uuid.optional(),
+  /** One area of the city, through the event's place (ps25). Missing: every area. */
+  areaId: Uuid.optional(),
   limit: z.coerce.number().int().min(1).max(100).default(30),
 });
-export const EventList = z.object({ events: z.array(EventCard) });
+export const EventList = z.object({
+  events: z.array(EventCard),
+  /** Area advisories on during the listed range; events in a hidden area on their day are left out. */
+  advisories: z.array(AreaAdvisory).optional(),
+});

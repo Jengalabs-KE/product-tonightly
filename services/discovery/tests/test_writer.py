@@ -217,6 +217,56 @@ def test_same_ticket_link_adds_a_sighting_to_the_existing_listing(live):
     assert sync.attached >= 1
 
 
+def _party_listing(store, writer, ctx, status="live", ticket=None, shift_minutes=0, title="Amapiano Rooftop Party"):
+    """A listing at the party's start (or shifted), as another source wrote it, and a fresh sighting of the party."""
+    party_id, party_ticket, start = _party_ticket(ctx)
+    eid = one(store.db, """insert into events (title, category, starts_at, venue_text, ticket_url, listing_status, label, city_id)
+                           values (?, 'nightlife', ?, 'Mtaa Social Rooftop', ?, ?, 'verified', ?) returning id""",
+              (title, (start + timedelta(minutes=shift_minutes)).isoformat(), ticket, status, writer.city_uuid))[0]
+    return party_id, party_ticket, eid
+
+
+def test_a_listing_with_no_ticket_link_still_takes_the_same_event_seen_with_one(live):
+    # Postgres variant of the no-database test_writer_live_match.py: not run without a database.
+    store, writer, ctx = live
+    party_id, _, eid = _party_listing(store, writer, ctx, ticket=None)
+    _, sync = live_run(store, writer, ctx)
+    row = store.get(party_id)
+    assert str(row["listing_id"]) == str(eid) and row["listing_role"] == "attached"
+    assert sync.attached >= 1
+
+
+def test_a_removed_listing_is_not_brought_back_under_a_new_id(live):
+    # Not run without a database. Repo hard rule 1: a taken-down event stays down.
+    store, writer, ctx = live
+    party_id, _, eid = _party_listing(store, writer, ctx, status="removed", ticket=None)
+    _, sync = live_run(store, writer, ctx)
+    assert store.get(party_id)["listing_id"] is None
+    assert one(store.db, "select count(*) from events where title ilike '%Amapiano%' and listing_status = 'live'")[0] == 0
+    assert any(i == party_id for i, _ in sync.refused)
+
+
+def test_a_hidden_listing_takes_the_sighting_and_stays_hidden(live):
+    # Not run without a database.
+    store, writer, ctx = live
+    party_id, _, eid = _party_listing(store, writer, ctx, status="hidden", ticket=None)
+    live_run(store, writer, ctx)
+    assert str(store.get(party_id)["listing_id"]) == str(eid)
+    assert one(store.db, "select listing_status from events where id = ?", (eid,))[0] == "hidden"
+
+
+def test_a_disagreeing_listing_is_asked_about_not_published(live):
+    # Not run without a database. Same title and venue, the listing starts 2.5 hours later.
+    store, writer, ctx = live
+    party_id, _, eid = _party_listing(store, writer, ctx, ticket=None, shift_minutes=150, title="Amapiano Rooftop Party")
+    _, sync = live_run(store, writer, ctx)
+    assert store.get(party_id)["listing_id"] is None and sync.asked >= 1
+    cand = one(store.db, """select c.match_id, c.evidence from discovery_queue q join candidates c on c.id = q.candidate_id
+                             where q.item_id = ?""", (party_id,))
+    assert str(cand[0]) == str(eid)
+    assert any(h["action"] == "same_event_question" for h in store.history_for(party_id))
+
+
 def _party_ticket(ctx):
     """The Amapiano party's id and ticket link, from an offline run of the same fixtures."""
     s = Store()

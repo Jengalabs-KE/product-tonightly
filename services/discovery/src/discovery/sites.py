@@ -26,6 +26,7 @@ class Site:
     robots: str           # what robots.txt said
     terms: str            # what the terms said, or why they could not be read
     why_not: str = ""     # for a site with no parser: the reason, in one line
+    job: str = ""         # a no-parser site opened for ONE named job only (its source id); empty: never read
 
 
 SITES: dict[str, Site] = {s.name: s for s in (
@@ -93,12 +94,17 @@ def _matches(url: str, entry: str) -> bool:
     return not path or (urlsplit(url.strip()).path.lower() + "/").startswith(f"/{path}/")
 
 
-def no_parser_site(url: str) -> Site | None:
-    """The no-parser site this URL belongs to (its host or a subdomain of it), or None."""
+def no_parser_site(url: str, job: str | None = None) -> Site | None:
+    """The no-parser site this URL belongs to (its host or a subdomain of it), or None.
+
+    A no-parser site that names a `job` is open to that job alone: it is returned (refused) for every
+    caller whose `job` is empty or different. A discovery source's own id never opens anything."""
     if not _host(url):
         return None
     for s in SITES.values():
         if not s.parser and any(_matches(url, d) for d in s.hosts):
+            if job and s.job and job == s.job:
+                return None
             return s
     return None
 
@@ -121,7 +127,7 @@ class SiteNotAllowed(ValueError):
     """A source names a site that has no parser, or points at a site we never read."""
 
 
-def check_source(source_id: str, adapter: str, options: dict) -> None:
+def check_source(source_id: str, adapter: str, options: dict, job: str | None = None) -> None:
     """Refuse a source that would read a site with no parser (raised at config load, before any fetch)."""
     if adapter == "ticketing":
         site = str(options.get("site", "")).lower()
@@ -130,6 +136,6 @@ def check_source(source_id: str, adapter: str, options: dict) -> None:
             why = known.why_not if known else "no per-site parser exists for it"
             raise SiteNotAllowed(f"{source_id}: site {site or '(none)'!r} has no parser: {why}")
     for url in source_urls(options):
-        s = no_parser_site(url)
+        s = no_parser_site(url, job)
         if s is not None:
             raise SiteNotAllowed(f"{source_id}: {url} is on {s.name}, which we never read: {s.why_not}")

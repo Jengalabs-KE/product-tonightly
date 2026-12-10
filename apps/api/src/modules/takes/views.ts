@@ -112,8 +112,8 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
   const extra = await deps.db.service(null, async (tx: Tx) => {
     const authors = await tx<{ id: string; handle: string | null; firstName: string | null; photoPath: string | null }[]>`
       select id, handle, first_name, photo_path from public.users where id = any (${authorIds}::uuid[]) and deleted_at is null`;
-    const media = await tx<{ id: string; takeId: string; storagePath: string; dishTag: string | null }[]>`
-      select id, take_id, storage_path, dish_tag from public.take_media where take_id = any (${ids}::uuid[]) order by created_at, id`;
+    const media = await tx<{ id: string; takeId: string; storagePath: string; dishTag: string | null; shareConsent: boolean }[]>`
+      select id, take_id, storage_path, dish_tag, share_consent from public.take_media where take_id = any (${ids}::uuid[]) order by created_at, id`;
     const reactions = await tx<{ takeId: string; kind: string; n: number; mine: boolean }[]>`
       select take_id, kind, count(*)::int as n, bool_or(user_id = ${viewer}::uuid) as mine
         from public.take_reactions where take_id = any (${ids}::uuid[]) group by take_id, kind`;
@@ -137,19 +137,23 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
     const rs = extra.reactions.filter((x) => x.takeId === r.id);
     const reply = extra.replies.find((x) => x.takeId === r.id);
     const a = r.authorId ? author.get(r.authorId) : undefined;
+    const media = extra.media.filter((m) => m.takeId === r.id);
+    const mine = !!viewer && r.authorId === viewer;
     return {
       id: r.id,
       target: placeOrEvent(r),
       author: a ? { id: a.id, handle: a.handle, firstName: a.firstName, photoPath: a.photoPath, photoUrl: avatarUrls.get(a.id) ?? null } : null,
       formerUser: r.formerUser || !r.authorId,
-      mine: !!viewer && r.authorId === viewer,
+      mine,
       overall: Number(r.overall),
       criteria: r.criteria ?? {},
       text: r.body,
       language: r.language,
       tags: r.tags ?? [],
       customTags: r.customTags ?? [],
-      photos: extra.media.filter((m) => m.takeId === r.id).map((m) => ({ id: m.id, path: m.storagePath, url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
+      photos: media.map((m) => ({ id: m.id, path: m.storagePath, url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
+      // ps204: only the author sees whether they shared the photos with the place page.
+      ...(mine ? { photoConsent: media.length > 0 && media.every((m) => m.shareConsent) } : {}),
       verification: { level: r.verificationLevel, badge: VERIFICATION_BADGE[r.verificationLevel] },
       isSafetyReport: r.isSafetyReport,
       status: r.status,

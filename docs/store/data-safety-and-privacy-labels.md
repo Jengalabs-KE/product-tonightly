@@ -27,7 +27,7 @@ Draft of 4 December 2026, updated 8 December 2026 (seller, contact, AI providers
 
 | # | Problem | Why it matters | Size | Proof |
 |---|---|---|---|---|
-| 1 | **Account deletion and data download in the app do not work.** The app calls `POST /me/delete`, `GET /me/data-requests` and `POST /me/data-requests/export`, all marked "pending". The API serves different routes: `/me/account-deletion` and `/me/data-export`. | Apple and Google both require deletion from inside the app. | Blocker | `m:features/me/data/routes.ts`, `m:features/settings/Data.tsx`, `a:modules/privacy/`, `a:app.ts` |
+| 1 | **Check account deletion and data download on the build you submit.** The app calls `/me/account-deletion` and `/me/data-export`; the download needs a new native build. | Apple and Google both require deletion from inside the app. | Blocker until checked | `m:features/settings/Data.tsx`, `m:features/settings/rights.ts`, `a:modules/privacy/` |
 | 2 | **Deletion page needs its domain.** Built 8 Dec 2026: `<site>/delete-account/` gives the in-app steps and an email route (support@nucleus.business) that works without the app. It goes live when the domain is set. | Google's form asks for the link. | Blocker until published | `apps/site/src/pages/delete-account/index.astro` |
 | 3 | **Blocking a person does not work.** The app's block button calls a route marked "pending". | Apple 1.2 requires blocking. | Blocker | `m:features/me/People.tsx`, `m:features/me/data/routes.ts` |
 | 4 | **AI consent before the first Ask.** Providers are now named in the privacy notice. The consent screen (wording `c-ai-1`) is being added; check it is in the build you submit. | Apple 5.1.2(i). | Blocker until in the build | `m:features/ask/`, `docs/legal/01-privacy-notice.md` s.4 |
@@ -93,7 +93,7 @@ Privacy Policy URL (required by Apple): `<site>/privacy/app/` (domain open). Pri
 |---|---|---|
 | Does the app collect or share user data? | Yes, collects. | `m:shell/api.ts` and the table below. |
 | Is all collected data encrypted in transit? | **Yes, ask Nilay**, only after the release build is checked to use `https` addresses. The app does not refuse a missing or plain address; it only logs missing settings. | `m:shell/config.ts` |
-| Can people ask for their data to be deleted? | **Yes, once section 2 item 1 is fixed** (in-app deletion). By email it works today (support@nucleus.business, see `<site>/delete-account/`). | `m:features/me/data/routes.ts`, `apps/site/src/pages/delete-account/index.astro` |
+| Can people ask for their data to be deleted? | **Yes.** In the app, and by email (support@nucleus.business, see `<site>/delete-account/`). | `m:features/settings/Data.tsx`, `apps/site/src/pages/delete-account/index.astro` |
 | Account creation method | Phone number with SMS code. | `m:shell/session.ts` |
 | Delete-account web link | `<site>/delete-account/` (domain open). | Google's account deletion page (section 11). |
 | Independent security review | No, ask Nilay. | None known. The question is on Google's form page (section 11). |
@@ -214,7 +214,7 @@ Links the person taps leave the app with only what is in the link: Google or App
 ## 7. How deletion works on the server
 
 - Asking to delete starts a 7-day wait and signs the person out on other devices. It is done within 14 days.
-- The person can undo only for about 15 minutes, from the session that asked. Sign-in does not yet accept an account waiting to be deleted (`a:modules/privacy/routes.ts`). Check that the app's wording does not promise longer.
+- Until the deletion is done, the person can sign in again and keep the account.
 - It removes the account, sessions, profile, allergies and faith rules, votes, messages, memberships and Ask words.
 - Reviews are deleted, or kept with no name as "former user", as the person chose.
 - Some proof records are kept with an ID that links to nothing. Other periods: consent records 7 years, reports 3 years, payment records 7 years.
@@ -243,7 +243,7 @@ Links the person taps leave the app with only what is in the link: Google or App
 ## 9. Other mismatches seen on the way
 
 - The plan members screen asks to read the phone's contacts, while the friend finder says "Plansy never reads your phone's contacts" (`m:features/plan/screens/Members.tsx`, `m:features/seen/FindFriends.tsx`). Minor; make them agree.
-- The app IDs are placeholders (`app.tonightly.dev`) and `apps/mobile/eas.json` has no production profile.
+- Closed (8 Dec 2026): the app ID is `com.jengalabs.plansy` for both stores and `apps/mobile/eas.json` has a production profile.
 - Apple's privacy manifest for the app and its libraries was not checked. It needs an installed build.
 
 ## 10. Ask Nilay

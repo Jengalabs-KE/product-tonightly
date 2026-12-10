@@ -48,6 +48,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     result: Record<string, unknown> | null; version: number; createdAt: string;
   }
   const plans = new Map<string, PlanRow>();
+  /** The status each plan had when it was called off (the API keeps it in plans.settings). */
+  const calledOffFrom = new Map<string, string>();
 
   const memberOut = (m: Member, p: PlanRow) => ({
     userId: m.userId, firstName: m.firstName, photoPath: null, kind: "member" as const, role: m.role, state: m.state, joinedVia: m.joinedVia,
@@ -174,8 +176,20 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       return json(200, { member: memberOut(member, p) });
     }
     if (sub === "cancel") {
+      calledOffFrom.set(p.id, p.status);
       p.status = "cancelled";
       return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "restore") {
+      // The API's rules, in short: the organiser, a plan they called off, before its time.
+      if (p.members[0]!.userId !== me) return err(403, "forbidden", "Only the organiser can do that.");
+      if (p.status !== "cancelled") return err(409, "plan_closed", "This Plan is already on.");
+      if (Date.parse(p.proposedWindow.start) <= now() + 60_000) return err(409, "plan_closed", "Its time has passed, so it can't be brought back.");
+      const from = calledOffFrom.get(p.id) ?? "voting";
+      const wasBooked = from === "booking" || from === "booked";
+      p.status = wasBooked ? "locked" : from;
+      calledOffFrom.delete(p.id);
+      return json(200, { plan: planOut(p, me), restored: { from, to: p.status, bookingStaysCancelled: wasBooked } });
     }
     if (sub === "window") {
       p.agreedWindow = body as PlanRow["proposedWindow"];

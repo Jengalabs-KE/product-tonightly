@@ -36,14 +36,14 @@ Read from `apps/mobile/app/`, `apps/mobile/src/features/`, `apps/mobile/src/shel
 | F19 | Block a person | opens soon | no | `apps/mobile/src/features/me/People.tsx`, `apps/mobile/src/features/me/data/routes.ts` |
 | F20 | Report a person, Take or comment | works | no | `apps/mobile/src/features/takes/Report.tsx`, `apps/api/src/modules/takes/moderation.ts` |
 | F21 | Report a place or event | opens soon | no | `apps/mobile/src/features/place/sheets.tsx` |
-| F22 | Delete account from the app, download my data | opens soon | no | `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts` |
+| F22 | Delete account from the app, download my data | works | no | `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts` |
 | F23 | Sign in with Google or Apple | opens soon | no | `apps/mobile/src/features/onboarding/__tests__/screens.test.tsx` |
 | F24 | Kiswahili | opens soon | no | `apps/mobile/src/features/settings/Account.tsx` |
 
 Notes on the table:
 
 - F08: the Ask routes run, but with no model keys set the API answers from a fixture. Real answers need the production model keys (a Nilay decision).
-- F22: the app calls `POST /me/delete`, `GET /me/data-requests` and `POST /me/data-requests/export` (`apps/mobile/src/features/me/data/routes.ts`, marked `pending`). The API serves different paths: `/me/account-deletion` and `/me/data-export` (`apps/api/src/modules/privacy/contract.ts`). So the screen says "Deleting from the app opens soon". This is a blocker for both stores.
+- F22: the app calls `/me/account-deletion` and `/me/data-export`. "Download my data" needs a new native build.
 - F19: `PUT /users/:userId/block` and `GET /me/blocks` are not served by the API (no route in `packages/contracts` or `apps/api/src`). Apple 1.2 needs blocking.
 - F15: the release build has no booking routes (`apps/api/src/modules/bookings/self/` is not mounted in `apps/api/src/app.ts`). The copy does not promise booking.
 - F16: the Seen module is not mounted in the API (`apps/api/src/modules/seen/mount.ts` says so).
@@ -58,7 +58,7 @@ Notes on the table:
 | Support email | Google contact email, Apple support | Decided: **support@nucleus.business** (one address for support, privacy and child safety) |
 | Support URL | Apple | Decided: `<site>/support/` (built in `apps/site/src/pages/support/`) |
 | Name "Plansy" cleared | Both stores | TO CONFIRM: trademark search and domain (decision 25) |
-| Permanent app ID | Both stores | Decided: `com.jengalabs.plansy`. `apps/mobile/app.json` still has `app.tonightly.dev` (another part owns the change) |
+| Permanent app ID | Both stores | Done: `com.jengalabs.plansy`, set in `apps/mobile/app.json` |
 | AI providers | In-app consent, privacy notice, store privacy forms | Decided: Groq, Inc., Cerebras Systems Inc. and Google LLC (Gemini API), all USA, tried in that order (Plan 19 rows 1.10 to 1.11). Today none receives data: no model key is set. Paid tier or no-training contract: TO CONFIRM (Nilay and the advocate) |
 
 ## 3. Apple App Store copy
@@ -376,7 +376,7 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 
 | # | Rule (store, section) | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Account deletion inside the app (Apple 5.1.1(v); Google) | not ready | App calls `POST /me/delete`, API serves `/me/account-deletion`: `apps/mobile/src/features/settings/Data.tsx:104`, `apps/api/src/modules/privacy/contract.ts:55` |
+| 1 | Account deletion inside the app (Apple 5.1.1(v); Google) | check | Built: `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts`. Try it on the build you submit |
 | 2 | Account deletion web page that works without the app (Google; phone sign-up counts as an account) | check | Built 8 Dec 2026: `apps/site/src/pages/delete-account/index.astro` (email route; works without the app). Needs the domain |
 | 3 | User content: filter before posting, report, block, published contact (Apple 1.2) | not ready | Report a person, Take or comment works (`apps/mobile/src/features/takes/Report.tsx`). Block not served (`apps/mobile/src/features/me/data/routes.ts:90`). Report a place or event says "open soon" (`apps/mobile/src/features/place/sheets.tsx:208`). Contact not decided. Pre-post filter: check `apps/api/src/modules/takes/moderation.ts` |
 | 4 | Google: accept terms before posting, banned content defined, moderate | not ready | Community rules draft: `docs/legal/04-community-rules.md`. Nothing in `apps/mobile/src/features/onboarding` or `apps/mobile/src/features/takes/Composer.tsx` asks anyone to accept terms or community rules before posting a Take, comment or chat message |
@@ -393,10 +393,10 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 | 15 | No stubs, placeholders or "coming soon" in the app (Apple 2.1) | not ready | Screens still show "coming soon" or "opens soon": F13 to F24 in section 1, for example `apps/mobile/src/features/settings/Account.tsx:148` |
 | 16 | Payments: digital features need in-app purchase; real-world tables and tickets use outside payment | ok | No purchase or payment code in `apps/mobile/src`; the copy promises no booking or payment |
 | 17 | Copy describes only what works | check | Section 1: every "yes" row has status `works`. A test in `tests/unit/store-listing.test.ts` is a guard against known bad phrases: it matches each whole copy sentence to an exact, listed sentence tied to `works` rows, and bans phrases such as booking, payments and reserving. It is not proof. A person reads each sentence against the app before submission, and again after any copy change |
-| 18 | Permanent app ID before first upload | not ready | `apps/mobile/app.json` still has `app.tonightly.dev`; decided: `com.jengalabs.plansy` |
+| 18 | Permanent app ID before first upload | ok | `apps/mobile/app.json` has `com.jengalabs.plansy` for iOS and Android |
 | 19 | Privacy policy URL works and covers the app | check | `apps/site/src/pages/privacy/app.astro` is built, with the company, email and AI providers filled (8 Dec 2026). Still a draft: address, DPO, ODPC number, hosting, SMS and backups are open. Needs the domain |
 | 20 | Name not already taken or infringing | check | Plansy trademark search open (decision 25) |
-| 21 | Old names ("Tonightly", "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
+| 21 | Old names (our working name and "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
 | 22 | Date of birth: the privacy notice says we ask for it at sign-up | not ready | No screen asks (searched `apps/mobile/src`). Change the notice or add the screen |
 | 23 | EU markets: trader status needed | check | First release: Kenya and other non-EU countries only |
 
@@ -404,7 +404,7 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 
 Blockers (the stores would reject the app today):
 
-1. Make in-app account deletion and data download work: the app and API use different paths (checklist 1, F22).
+1. Try in-app account deletion and data download on the native build you submit (checklist 1, F22).
 2. Publish `<site>/delete-account/` once the domain is set (page built; checklist 2).
 3. Serve "block a person", and make reports about places and events work (checklist 3, F19, F21).
 4. Ask permission before the first Ask is sent (consent `c-ai-1`, being added) and say in the Ask screen that Tilly is an AI (checklist 5). Providers are named (Groq, Cerebras, Google Gemini API).

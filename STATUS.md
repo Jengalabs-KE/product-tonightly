@@ -1,8 +1,16 @@
 # Status
 
+## 9 Dec 2026: staging moved to today's main (`3d4154c7`, up to "Land ps15")
+
+Nilay asked for it. Same test link: https://pose-variety-representation-dale.trycloudflare.com. Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
+
+## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
+
+On shapes B and C the walk-in offer, plan expiry and re-pick close now count from the winning time slot, not the window start; the cancel tests were out of date. Same code and test changes as `oracle/plshape` and `oracle/plcancel`, applied to current main.
+
 ## 8 Dec 2026: app-side store readiness (branch `mac/tonightly-store-readiness`)
 
-**Done:** the app side of App Store and Google Play review that no Plan 19 row owned. Reviewer sign-in (one reserved +254 000 number, a fixed code and an end date, set only in server settings, no SMS); Tilly's AI consent (C-AI v1, naming Groq, Cerebras, Google Gemini and Brave Search) before the first question leaves the phone; block, unblock and the blocked list served by the API; Nucleus Cloud Limited filled into the legal texts and site; new site pages `/delete-account`, `/child-safety`, `/terms`, `/support`; listing and privacy-form drafts. Every rule with its status and owner: `docs/store/STORE-READINESS.md`. **For the orchestrator:** rows T10 (in-app deletion calls a route the API doesn't serve), P4.2 (dead Apple and Google buttons; terms acceptance), P4.6 (text filter before posting) and N13 must land before submission. **Nilay:** accounts, keys, reviewer number and code on the server, registered address, DPO, ODPC, hosting, SMS provider, advocate review, an AI tier with no training. Not merged; the Plansy merge seat lands it after review.
+**Done:** the app side of App Store and Google Play review that no Plan 19 row owned. Reviewer sign-in (one reserved +254 000 number, a fixed code and an end date, set only in server settings, no SMS); Tilly's AI consent (C-AI v1, naming Groq, Cerebras, Google Gemini and Brave Search) before the first question leaves the phone; Nucleus Cloud Limited filled into the legal texts and site; new site pages `/delete-account`, `/child-safety`, `/terms`, `/support`; listing and privacy-form drafts. Every rule with its status and owner: `docs/store/STORE-READINESS.md`. **For the orchestrator:** blocking comes with plsblock, which must be on `main` before submission. **Nilay:** accounts, keys, reviewer number and code on the server, registered address, DPO, ODPC, hosting, SMS provider, advocate review, an AI tier with no training. Not merged; the Plansy merge seat lands it after review.
 
 ## 8 Dec 2026: Nilay's review feedback recorded
 

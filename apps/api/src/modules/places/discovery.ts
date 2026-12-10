@@ -3,6 +3,7 @@ import { notFound, unauthorised } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
 import { gateWhere, viewerSwitches } from "../consents/switch";
+import { adviseRanked } from "../advisory/apply";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
@@ -105,14 +106,16 @@ export const discoveryHandlers: Handlers = {
         offset: q.offset,
       })
       .catch(fromRanking);
-    return r;
+    // ps30: hidden areas left out, warned ones noted, at the search's time (a short page keeps hasMore).
+    const a = await adviseRanked(deps, "search", r.results, q.at ? new Date(q.at) : new Date(), q.city);
+    return { ...r, results: a.rows, advisories: a.advisories };
   }),
 
   getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
     const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
-    return rankingFor(deps)
+    const f = await rankingFor(deps)
       .feed(viewer, params.feed, {
         city: q.city,
         lat: pos.lat,
@@ -126,7 +129,10 @@ export const discoveryHandlers: Handlers = {
         includeWeekend: q.includeWeekend,
         collectionId: q.collectionId,
         occasion: q.occasion,
+        areaId: q.areaId, // ps25
       })
       .catch(fromRanking);
+    const a = await adviseRanked(deps, `feed:${params.feed}`, f.items, q.at ? new Date(q.at) : new Date(), q.city); // ps30
+    return { ...f, items: a.rows, advisories: a.advisories };
   }),
 };

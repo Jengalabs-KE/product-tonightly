@@ -236,20 +236,32 @@ class PoliteFetcher:
     max_redirects: int = 5
     #: hosts that are never fetched, by any path (a ticket site that is switched off); subdomains included
     held_hosts: set[str] = field(default_factory=set)
+    #: the one job this fetcher works for (its source id). Only a no-parser site that names this same job
+    #: (sites.Site.job) opens; a discovery source's id alone never does.
+    job: str | None = None
 
     def is_held(self, host: str) -> bool:
         h = (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
         return any(h == x or h.endswith("." + x) for x in self.held_hosts)
 
-    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None,
+            hop_check: Callable[[str], str | None] | None = None) -> Response:
         """GET with every rule applied. `headers` may carry If-None-Match / If-Modified-Since; a 304
-        answer to those comes back as a Response whose `not_modified` is true."""
-        if is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
+        answer to those comes back as a Response whose `not_modified` is true. `hop_check(url)` (the venue
+        page clearance list) is asked before every hop, redirects included: a reason back means that hop is
+        never fetched (`Blocked`)."""
+        if hop_check is None and is_api_host(urlsplit(url).hostname or "") and _has_auth(headers):
             return self._api_call("GET", url, headers, None)
         start = url
         if self.cache and url in self._pages:
-            return self._pages[url]
+            cached = self._pages[url]
+            if hop_check is None or (hop_check(url) is None and hop_check(cached.final_url or url) is None):
+                return cached
         for _ in range(self.max_redirects + 1):
+            if hop_check is not None:
+                why = hop_check(url)
+                if why:
+                    raise Blocked(f"{url}: {why}; never fetched")
             resp = self._get_one(url, headers)
             if resp.status == 304 and headers:
                 return resp
@@ -319,7 +331,23 @@ class PoliteFetcher:
         resp.final_url = resp.final_url or url
         return resp
 
-    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+    def may_fetch(self, url: str) -> str | None:
+        """Why `url` would not be fetched by `get` (None: it may be). Every check `get` makes before the
+        request, robots.txt included; nothing but robots.txt is asked. The browser uses this for each of its
+        requests."""
+        try:
+            self._precheck(url)
+        except (Blocked, HostResting) as e:
+            return str(e)
+        return None
+
+    def stop_host(self, url: str, status: int, text: str = "", final_url: str = "", content_type: str = "text/html") -> None:
+        """Apply the block-stop to an answer seen some other way (the browser): 401, 403, 429, a bot check
+        or a login page stops the host exactly as a plain fetch would (raises SourceBlocked)."""
+        self._check_pushback(host_of(url), Response(url=url, status=status, text=text, final_url=final_url or url,
+                                                    content_type=content_type))
+
+    def _precheck(self, url: str):
         parts = urlsplit(url)
         if parts.scheme not in ("http", "https"):
             raise Blocked(f"{url}: only http and https are fetched")
@@ -327,7 +355,7 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
-        never = no_parser_site(url)
+        never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
         if self.is_held(parts.hostname or ""):
@@ -346,6 +374,10 @@ class PoliteFetcher:
         delay = robots.crawl_delay(ROBOTS_AGENT) if robots is not None else None
         if delay and delay > MAX_CRAWL_DELAY:
             raise Blocked(f"{url}: robots.txt asks for {delay:.0f} s between requests; skipped this run")
+        return parts, host, robots
+
+    def _get_one(self, url: str, extra: dict[str, str] | None = None) -> Response:
+        parts, host, robots = self._precheck(url)
         resp = self._timed(parts.netloc, robots, url, extra)
         self._check_pushback(host, resp)
         self._note_server_error(host, resp)

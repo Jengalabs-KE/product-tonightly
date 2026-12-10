@@ -1,0 +1,37 @@
+# Test-only chart config (made-up fixtures, no network). The Apple source is switched on here, with an
+# "allowed" verdict, only so the reader can be tested; the real config/cities/nairobi.toml keeps it off.
+
+[city]
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]
+
+[[music_charts]]
+id = "music:apple:ke"
+provider = "apple_music"
+reader = "apple_music_rss"
+country = "ke"
+chart_url = "https://rss.marketingtools.apple.com/api/v2/ke/music/most-played/100/songs.json"
+enabled = true
+verdict = "allowed"
+verdict_date = "2026-12-08"
+verdict_links = ["https://example.test/terms"]
+licence = "test fixture terms note"
+credit = "Chart data: test fixture"
+min_entries = 3
+min_share = 0.5
+
+[[music_charts]]
+id = "music:spotify:ke"
+provider = "spotify"
+reader = ""
+country = "ke"
+chart_url = "https://charts.spotify.com/charts/view/regional-ke-daily/latest"
+enabled = false
+verdict = "forbidden"
+verdict_date = "2026-12-08"
+licence = "test"
+credit = "test"

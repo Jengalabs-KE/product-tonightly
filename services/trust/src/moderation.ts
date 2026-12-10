@@ -23,8 +23,12 @@ export const REPORT_REASONS = [
 export type ReportReason = (typeof REPORT_REASONS)[number];
 
 /** Reports the system files itself (reporter is empty). */
-export const SYSTEM_REASONS = ["auto_phone_number", "pattern", "safety_report", "email_address"] as const;
+export const SYSTEM_REASONS = ["auto_phone_number", "auto_abusive_text", "pattern", "safety_report", "email_address"] as const;
 export type SystemReason = (typeof SYSTEM_REASONS)[number];
+
+/** System reasons that hide the item at once until a person checks it (or the author fixes it). */
+export const AUTO_HOLD_REASONS = ["auto_phone_number", "auto_abusive_text"] as const;
+export type AutoHoldReason = (typeof AUTO_HOLD_REASONS)[number];
 
 export type ModerationCategory = "harm" | "fraud" | "spam" | "dispute" | "safety" | "legal" | "other";
 
@@ -36,6 +40,7 @@ export const CATEGORY_OF: Record<ReportReason | SystemReason, ModerationCategory
   personal_data: "harm",
   doxxing: "harm",
   auto_phone_number: "harm",
+  auto_abusive_text: "harm",
   email_address: "harm",
   fake: "fraud",
   incentivised: "fraud",

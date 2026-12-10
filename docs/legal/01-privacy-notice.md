@@ -134,10 +134,10 @@ Our servers are in [region, country]. Some providers are in other countries, inc
 | Your right | How | How fast |
 | --- | --- | --- |
 | **Know** what we hold and why | This notice; Settings → Privacy | Now |
-| **Download** your data (access) | support@nucleus.business (the app screen Settings → Privacy → Download my data is not connected yet, row T10) | Within 7 days; usually minutes |
+| **Download** your data (access) | Settings → Privacy → Download my data | Within 7 days; usually minutes |
 | **Move** your data to another service (portability) | support@nucleus.business | Within 30 days; free |
 | **Correct** it | Edit your profile, or Settings → Privacy → Correct | Within 14 days for requests by email |
-| **Delete** your account | support@nucleus.business; or on the web at the Plansy website's `/delete-account` page (no app needed). The app screen Settings → Privacy → Delete my account is not connected yet (row T10) | Within 14 days (see below) |
+| **Delete** your account | Settings → Privacy → Delete my account; or on the web at the Plansy website's `/delete-account` page (no app needed); or support@nucleus.business | Within 14 days (see below) |
 | **Restrict** our use while a complaint or correction is checked | support@nucleus.business | We pause that use while we check |
 | **Withdraw consent** | Settings → Privacy → Permissions. Each switch turns one use off. On WhatsApp: send STOP, or leave a Plan group [DRAFT for the advocate] | At once |
 | **Object** to personalisation or marketing | Settings → Privacy → Personalisation; "STOP" in any marketing message | At once |

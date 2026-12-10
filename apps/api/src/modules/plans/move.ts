@@ -22,8 +22,9 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { changeBooking, FINAL_STATES, type BookingRow } from "../bookings/self/routes";
+import { dropDeskRequests } from "./close";
 import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
-import { settleLoop } from "./loop";
+import { repickCloseAtFor, settleLoop } from "./loop";
 import { readPlanView, requireOrganiser } from "./read";
 
 type Body = z.infer<typeof MovePlanBody>;
@@ -169,7 +170,8 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
     );
   }
 
-  // The new day. The organiser's own cutoff was for the old day, so it goes: K1 is worked out afresh.
+  // The new day. The organiser's own cutoff and "join and pitch until" were for the old day, so they go:
+  // K1 is worked out afresh.
   // `moved_at` makes K1 count from now, not from the day the Plan was made (see `loadLoop`).
   const movedAt = new Date(await dbNow(tx)).toISOString();
   const window = tx`tstzrange(${start}::timestamptz, ${end}::timestamptz, '[)')`;
@@ -177,7 +179,7 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
              plan_date = ${body.planDate},
              proposed_window = ${window},
              agreed_window = case when agreed_window is null then null else ${window} end,
-             settings = jsonb_set(settings - 'custom_deadline', '{moved_at}', to_jsonb(${movedAt}::text)),
+             settings = jsonb_set(settings - 'custom_deadline' - 'pitch_until', '{moved_at}', to_jsonb(${movedAt}::text)),
              rsvp_by = null,
              state_version = state_version + 1,
              updated_at = now()
@@ -192,6 +194,17 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
   await tx`update public.plan_guests set state = 'invited', answered_at = null, updated_at = now()
             where plan_id = ${planId} and token_hash is not null`;
   await tx`delete from public.plan_availability where plan_id = ${planId}`;
+  // Reminders and "Still coming?" answers were about the old day: both are asked afresh.
+  await tx`delete from public.plan_reminders_sent where plan_id = ${planId}`;
+  await tx`delete from public.plan_still_coming where plan_id = ${planId}`;
+  await dropDeskRequests(tx, planId);
+  // So were the asks for another place. They lapse, and K16 is set again for the new table time.
+  await tx`update public.plan_repick_asks set status = 'lapsed', closed_at = now(), updated_at = now()
+            where plan_id = ${planId} and status = 'open'`;
+  await tx`update public.job_timers set fired_at = now(), result = 'replaced', updated_at = now()
+            where target_id = ${planId} and kind = 'repick_ask_lapse' and fired_at is null`;
+  const closeAt = isOpen(row.status) ? null : await repickCloseAtFor(tx, await lockPlanRow(tx, planId, true), await dbNow(tx));
+  await tx`update public.plans set repick_close_at = ${closeAt === null ? null : new Date(closeAt)} where id = ${planId}`;
 
   const words = windowWords(start, end, zone);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)

@@ -152,13 +152,15 @@ describe("move: open plan", () => {
     expect(after.deadline!.getTime()).toBeGreaterThan(Date.now());
     expect(after.deadline!.getTime()).toBeGreaterThan(before.deadline!.getTime());
     const t = await pending(plan.id);
-    expect(t.map((x) => x.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(t.map((x) => x.kind)).toEqual(["plan_deadline", "plan_lock_confirm", "plan_nudge", "plan_nudge"]);
     expect(t.find((x) => x.kind === "plan_deadline")!.dueAt.getTime()).toBe(after.deadline!.getTime());
     for (const x of t) {
       expect(x.dueAt.getTime()).toBeGreaterThan(Date.now());
       expect(x.dueAt.getTime()).toBeLessThan(after.start.getTime());
     }
-    expect(t.every((x) => x.dueAt.getTime() > Math.max(...oldTimers.map((o) => o.dueAt.getTime())))).toBe(true);
+    // The reminders (plan_nudge) fall part of the way to the new cutoff, so only the other two must be later.
+    const oldLast = Math.max(...oldTimers.map((o) => o.dueAt.getTime()));
+    expect(t.filter((x) => x.kind !== "plan_nudge").every((x) => x.dueAt.getTime() > oldLast)).toBe(true);
     expect(await replacedCount(plan.id)).toBeGreaterThanOrEqual(oldTimers.length);
     expect(await dateChanges(plan.id)).toBe(1);
     const [msg] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_messages where plan_id = ${plan.id} and kind = 'moved'`;
@@ -617,5 +619,73 @@ describe("move: who and when", () => {
     const k1 = await pending(plan.id, ["plan_deadline"]);
     expect(k1).toHaveLength(1);
     expect(k1[0]!.dueAt.getTime()).toBe(after.deadline!.getTime());
+  });
+});
+
+describe("move: nothing of the old day is left", () => {
+  const count = async (table: "plan_reminders_sent" | "plan_still_coming", planId: string) => {
+    const [r] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from ${env.admin.sql(`public.${table}`)} where plan_id = ${planId}`;
+    return r!.n;
+  };
+
+  it("open asks for another place lapse and K16 follows the new table", async () => {
+    const { org, friends, plan, places } = await loopPlan({ friends: 2, places: 2 });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const [a, b] = places.map((id) => pitches.find((p) => p.placeId === id)!.id) as [string, string];
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: a }, body: { value: "in" } });
+    await friends[0]!.client.call("castVote", { params: { planId: plan.id, pitchId: b }, body: { value: "in" } });
+    await org.client.call("lockPlan", { params: { planId: plan.id } });
+    await friends[0]!.client.call("createRepickAsk", { params: { planId: plan.id }, body: { reason: "too_far" } });
+    const closeAt = async () => {
+      const [r] = await env.admin.sql<{ at: Date | null }[]>`select repick_close_at as at from public.plans where id = ${plan.id}`;
+      return r!.at!.getTime();
+    };
+    const before = await closeAt();
+    expect(await pending(plan.id, ["repick_ask_lapse"])).toHaveLength(1);
+
+    await move(org, plan.id, shifted(2));
+    const asks = await env.admin.sql<{ status: string; closed: boolean }[]>`
+      select status, closed_at is not null as closed from public.plan_repick_asks where plan_id = ${plan.id}`;
+    expect(asks).toEqual([{ status: "lapsed", closed: true }]);
+    expect(await pending(plan.id, ["repick_ask_lapse"])).toHaveLength(0);
+    expect(await closeAt()).toBe(before + 2 * DAY);
+  });
+
+  it("join and pitch until is cleared", async () => {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", mode: "open", ...tomorrowEvening() } });
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    // A time that has passed by the move: left in place it would keep suggestions closed.
+    await env.admin.sql`update public.plans set settings = settings || ${env.admin.sql.json({ pitch_until: new Date(Date.now() - 60_000).toISOString() })} where id = ${plan.id}`;
+    await move(org, plan.id, shifted(2));
+    const [s] = await env.admin.sql<{ until: string | null }[]>`select settings ->> 'pitch_until' as until from public.plans where id = ${plan.id}`;
+    expect(s!.until).toBeNull();
+    const [placeId] = await seedPlaces(env, 1);
+    expect((await friend.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } })).pitch.id).toBeTruthy();
+  });
+
+  it("reminders and Still coming answers start again", async () => {
+    const { org, friends, plan } = await loopPlan({ friends: 1 });
+    await lock(org, plan.id);
+    const friend = friends[0]!;
+    await friend.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    await friend.client.call("answerStillComing", { params: { planId: plan.id }, body: { answer: "yes" } });
+    await env.admin.sql`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${plan.id}, ${friend.userId}, 'still_coming')`;
+    expect(await count("plan_still_coming", plan.id)).toBe(1);
+
+    await move(org, plan.id, shifted(2));
+    expect(await count("plan_still_coming", plan.id)).toBe(0);
+    expect(await count("plan_reminders_sent", plan.id)).toBe(0);
+  });
+
+  it("open desk requests are dropped", async () => {
+    const { org, plan, places } = await loopPlan({ friends: 1 });
+    await lock(org, plan.id);
+    await ok(org, "POST", `/plans/${plan.id}/desk-requests`,
+      { kind: "hold", placeId: places[0]!, slot: (await planSql(plan.id)).start.toISOString(), partySize: 4 }, 201);
+    await move(org, plan.id, shifted(2));
+    const rows = await env.admin.sql<{ status: string }[]>`select status from public.booking_desk_requests where plan_id = ${plan.id}`;
+    expect(rows).toEqual([{ status: "dropped" }]);
   });
 });

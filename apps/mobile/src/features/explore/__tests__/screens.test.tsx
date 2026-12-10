@@ -424,7 +424,7 @@ describe("Place page", () => {
     params.value = { placeId: p.id, from: "feed" };
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
-    expect(screen.getByText(/^Details checked 3 days ago/)).toBeTruthy();
+    expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
     expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
     await screen.findByText("4.6 ★");
     expect(screen.getByText("4.4 ★")).toBeTruthy();

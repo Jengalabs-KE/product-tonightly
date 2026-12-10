@@ -55,7 +55,7 @@ refused the source mid-run.
 ## Switches and takedown
 
 - **Whole source:** the `venue_site` row in `public.sources` (migration
-  `20261209122000_pdven_venue_site_source.sql`) starts **paused**. Paused or opted out: the run makes no
+  `20261212370000_pdven_venue_site_source.sql`) starts **paused**. Paused or opted out: the run makes no
   request and writes nothing; the database also refuses new rows (55000) and the run stops.
 - **Per site:** `cleared` in the site list, and the opt-outs. Before every run that has a database
   (`DATABASE_URL` or `--database-url`), the job reads the domain, URL and venue opt-outs from
@@ -80,7 +80,7 @@ refused the source mid-run.
   ("Sat 10-4", "Sun 1-6") is left out: it is read only when the end is later than the start on the same day and
   the line is 24-hour style ("9-17"); an overnight stretch is read only for "18:00-02:00" or "6pm-2am".
 - **Hours review:** the item carries `place_id`. Publishing it in the admin console
-  (`20261209122100_pdven_hours_publish.sql`) writes the new hours as the `venue_site` value and recomputes
+  (`20261212380000_pdven_hours_publish.sql`) writes the new hours as the `venue_site` value and recomputes
   the place; a removed or taken-down place is refused. Rejecting it keeps the old hours, and the same hours
   from the same page are not queued again; different hours are.
 

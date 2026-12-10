@@ -14,8 +14,8 @@ from venue_crawl import load, sites
 from venue_crawl.facts import Facts, MenuItem
 
 pytestmark = pytest.mark.postgres
-MIGRATION = Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "20261209122000_pdven_venue_site_source.sql"
-PUBLISH_MIGRATION = MIGRATION.with_name("20261209122100_pdven_hours_publish.sql")
+MIGRATION = Path(__file__).resolve().parents[3] / "supabase" / "migrations" / "20261212370000_pdven_venue_site_source.sql"
+PUBLISH_MIGRATION = MIGRATION.with_name("20261212380000_pdven_hours_publish.sql")
 NOW = datetime(2026, 12, 9, 6, 0, tzinfo=UTC)
 SITE = sites.load(SITES).sites[0]
 PAGE = SITE.pages[0]

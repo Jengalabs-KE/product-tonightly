@@ -17,7 +17,8 @@ What it does, once an hour (deploy/reddit-counts.sh):
 4. Matches each title and body against the names of known places and live events, in memory. The text is
    dropped at once. Nothing new is ever created from a mention: an unknown name is simply not counted.
    A generic title, a name that looks like a person's name (any letter case), a one-word name (unless listed in
-   `one_word_names`, then an exact case-sensitive match) and a name shared by several items are skipped.
+   `one_word_names`, then an exact case-sensitive match) and a name shared by several items are skipped, as is
+   an event title with fewer than three telling words.
 5. Stores only: item kind and id, subreddit, day, mention count, source, endpoint, licence class, fetched_at.
    No username, author id, post or comment id, link, title or text is stored, logged or put in an error.
 
@@ -51,7 +52,7 @@ API_BASE = "https://oauth.reddit.com"
 ENV_ID = "PLANSY_REDDIT_CLIENT_ID"
 ENV_SECRET = "PLANSY_REDDIT_CLIENT_SECRET"
 ENV_USERNAME = "PLANSY_REDDIT_USERNAME"  # optional: the app owner's Reddit name, for Reddit's user-agent rule
-LICENCE_CLASS = "partner"  # an official API used under the provider's own terms (public.sources.licence_class)
+LICENCE_CLASS = "public_page"  # public.sources.licence_class; "partner" is only for a signed agreement
 ENDPOINTS = {"posts": "/r/{sub}/new", "comments": "/r/{sub}/comments"}
 SUBREDDIT_RE = re.compile(r"^[A-Za-z0-9_]{2,21}$")
 
@@ -139,23 +140,22 @@ GENERIC_EXTRA = frozenset({"shop", "shops", "store", "stores", "wine", "wines", 
 GENERIC_WORDS = COMMON_WORDS | VENUE_WORDS | GENERIC_EXTRA
 
 
-# An event title of at most two words that ends in one of these is a kind of evening, not a name ("Salsa Night").
-EVENT_END_WORDS = frozenset({"night", "nights", "party", "brunch", "dinner", "lunch", "session", "sessions", "social",
-                             "show", "festival", "tasting", "screening", "band", "club", "quiz", "gig"})
-# Phrases that read as generic on their own ("Open Mic Night", "Stand Up Comedy").
+# An event title counts only with at least this many words that tell it apart. A shorter one ("Gospel Concert",
+# "Christmas Market", "Jazz Jam") reads as a kind of outing, and no list of such endings is ever complete.
+MIN_EVENT_WORDS = 3
+# What does not count towards them, besides numbers: the phrases "open mic" and "stand up", linking words and days.
 GENERIC_PHRASES = (("open", "mic"), ("stand", "up"))
+NOT_TELLING_WORDS = frozenset("""
+in on by for to with every monday mondays tuesday tuesdays wednesday wednesdays thursday thursdays friday fridays
+saturday saturdays sunday sundays
+""".split())
 
 
-def _generic_event(content: list[str]) -> bool:
-    words, i, rest = content, 0, []
-    while i < len(words):
-        if any(tuple(words[i:i + len(p)]) == p for p in GENERIC_PHRASES):
-            i += 2
-            continue
-        rest.append(words[i])
-        i += 1
-    return len(rest) <= 2 and (not rest or rest[-1] in EVENT_END_WORDS or len(rest) < len(words)
-                               and all(w in GENERIC_WORDS for w in rest))
+def _short_event(content: list[str]) -> bool:
+    text = f" {' '.join(content)} "
+    for phrase in GENERIC_PHRASES:
+        text = text.replace(f" {' '.join(phrase)} ", " ")
+    return sum(w.isalpha() and w not in NOT_TELLING_WORDS for w in text.split()) < MIN_EVENT_WORDS
 
 
 def _content_words(name: str) -> list[str]:
@@ -182,10 +182,10 @@ def make_matcher(k: Known, allow_one_word: frozenset[str] = frozenset()) -> tupl
         return None, "name too short"
     if all(w in GENERIC_WORDS for w in content):
         return None, "a generic title"
-    if k.kind == "event" and _generic_event(content):
-        return None, "a generic title"
     if _person_like(content):
         return None, "looks like a person's name"
+    if k.kind == "event" and _short_event(content):
+        return None, "a generic title"
     if len(content) == 1:
         if norm not in allow_one_word or len(norm) < 6:
             return None, "a one-word name"

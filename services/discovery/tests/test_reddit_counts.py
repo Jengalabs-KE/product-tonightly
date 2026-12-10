@@ -200,7 +200,7 @@ def test_every_record_carries_provenance():
     assert rows
     for r in rows:
         assert r["source_key"] == SOURCE and r["source_id"] == SOURCE
-        assert r["endpoint"] == "/r/Nairobi/new" and r["licence_class"] == "partner"
+        assert r["endpoint"] == "/r/Nairobi/new" and r["licence_class"] == "public_page"
         assert r["day"] in ("2026-12-02", "2026-12-03") and r["fetched_at"].startswith("2026-12-03T06:00")
         assert r["mentions"] > 0
 
@@ -477,6 +477,49 @@ def test_generic_event_title_counts_nothing_end_to_end():
     assert not rep.failed and counts(store) == {}
 
 
+SHORT_EVENT_TITLES = [
+    "Gospel Concert", "Christmas Concert", "Reggae Concert", "Christmas Market", "Craft Market", "Farmers Market",
+    "Book Fair", "Christmas Fair", "Easter Picnic", "Family Picnic", "Salsa Workshop", "Kids Workshop",
+    "Afternoon Tea", "Techno Rave", "Christmas Carnival", "Singles Mixer", "Car Expo", "Jazz Fridays",
+    "Karaoke Thursday", "Comedy Wednesday", "Jazz Jam", "Comedy Special",
+    # numbers, days, linking words and "open mic" / "stand up" do not make a title longer
+    "Christmas Market 2026", "Sunday Salsa Night", "Every Friday Jazz Jam", "Salsa on Saturdays",
+    "Open Mic Poetry Night", "Stand Up Comedy Night",
+    # a real two-word event is skipped too: when unsure, it is not counted
+    "Zebra Festival",
+]
+
+
+@pytest.mark.parametrize("title", SHORT_EVENT_TITLES)
+def test_short_event_titles_count_nothing(title):
+    ms, skipped = build_matchers([Known("event", "evt_x", title)])
+    assert ms == [] and skipped[0][1] in ("a generic title", "looks like a person's name")
+    assert matches(ms, f"anyone going to {title} this weekend?") == set()
+
+
+def test_an_allow_listed_one_word_name_does_not_let_a_one_word_event_count():
+    ms, _ = build_matchers([Known("event", "evt_x", "Mawingu")], frozenset({"mawingu"}))
+    assert ms == []
+
+
+def test_a_short_name_still_counts_for_a_place():
+    ms, _ = build_matchers([Known("place", "plc_x", "Craft Market")])
+    assert matches(ms, "meet at the craft market") == {("place", "plc_x")}
+
+
+@pytest.mark.parametrize("title, text", [("Gospel Concert", "gospel concert tonight?"),
+                                         ("Christmas Market", "anyone going to a christmas market this weekend?"),
+                                         ("Afternoon Tea", "where to get afternoon tea?")])
+def test_short_event_title_counts_nothing_end_to_end(title, text):
+    store = Store()
+    add_item(store, "evt_x", "event", title, start="2026-12-06T13:00:00+00:00", venue="Somewhere Hall")
+    answers = {**ANSWERS, "Nairobi/new/1": {"kind": "Listing", "data": {"after": None, "children": [
+        {"kind": "t3", "data": {"id": "fakex2", "name": "t3_fakex2", "author": "made_up_user_9", "created_utc": 1796274000,
+                                "subreddit": "Nairobi", "title": text, "selftext": ""}}]}}}
+    rep = job(store, FakeReddit(answers))[0].run(NOW)
+    assert not rep.failed and counts(store) == {}
+
+
 @pytest.mark.parametrize("name", ["Wanjiru", "Mwangi", "Ochieng"])
 def test_one_word_names_are_skipped_unless_allow_listed(name):
     ms, skipped = build_matchers([Known("place", "plc_x", name)])
@@ -539,7 +582,7 @@ def test_postgres_rerun_and_purge():
         store.ensure_sources(c, NOW)
         ref = store.db.execute(
             """insert into sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class)
-               values (?, 'partner', 'test', 'discovery:reddit:nairobi', 2, 0.5, 'partner')
+               values (?, 'feed', 'test', 'discovery:reddit:nairobi', 2, 0.5, 'public_page')
                on conflict (key) do update set name = excluded.name returning id""", (SOURCE,)).fetchone()[0]
         for iid, kind, title, start in (("plc_zebra", "place", "Zebra Crossing Lounge", None),
                                         ("plc_kipepeo", "place", "Kipepeo Rooftop Bar", None),

@@ -4,7 +4,7 @@ import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
 import { gateWhere, viewerSwitches } from "../consents/switch";
 import { adviseRanked } from "../advisory/apply";
-import { ENGINE_FEEDS, rankFeed } from "./picks";
+import { ENGINE_FEEDS, feedOrigin, rankFeed } from "./picks";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
 
@@ -140,7 +140,7 @@ export const discoveryHandlers: Handlers = {
     // Today and Explore feeds: the one engine orders the place and event cards and gives each its
     // match and reason (plan/19 3b.2). Advisories are already applied above. Other feeds keep the SQL's order.
     if (!ENGINE_FEEDS.has(params.feed)) return { ...f, items: a.rows, advisories: a.advisories };
-    const origin = typeof pos.lat === "number" && typeof pos.lng === "number" ? { lat: pos.lat, lng: pos.lng, kind: "device" as const } : undefined;
+    const origin = feedOrigin(pos, q.pointFrom);
     const ranked = rankFeed(params.feed, a.rows, { at, ...(origin ? { origin } : {}) }, {}, { includeWeekend: q.includeWeekend });
     return { ...f, items: ranked.items, advisories: a.advisories };
   }),

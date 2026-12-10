@@ -12,6 +12,7 @@ import { askLimitChecks } from "../plans/list";
 import { makeRoomOnList } from "./room";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
+import { withTableStatus } from "./table-status";
 import { queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
@@ -181,7 +182,8 @@ export const pitchHandlers: Handlers = {
     if (loopRow[0] && isLoop(loopRow[0])) {
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
-      return { pitch: toPitch(p!, new Set([added.id])), warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
+      const [pitch] = await deps.db.service(user.userId, (tx) => withTableStatus(tx, params.planId, user.userId, [toPitch(p!, new Set([added.id]))]));
+      return { pitch: pitch!, warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
       const target = body.placeId ?? body.eventId!;
@@ -229,7 +231,8 @@ export const pitchHandlers: Handlers = {
       return { id: row!.id, warning: r.warning ?? null, replacedPitchId: r.replaced?.id ?? null, allowance: pitchesLeft(after.pool, after.plan, user.userId) };
     });
     const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [out.id]));
-    return { pitch: toPitch(p!, new Set([out.id])), warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
+    const [pitch] = await deps.db.service(user.userId, (tx) => withTableStatus(tx, params.planId, user.userId, [toPitch(p!, new Set([out.id]))]));
+    return { pitch: pitch!, warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
   }),
 
   listPitches: handler("listPitches", async ({ deps, user, params }) => {
@@ -240,8 +243,11 @@ export const pitchHandlers: Handlers = {
     });
     // Every active pitch is listed, also one whose pitcher later said "can't make it": hiding it the
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
-    const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
-    return { pitches: rows.map((r) => toPitch(r, mine)) };
+    const pitches = await deps.db.service(user.userId, async (tx) => {
+      const mine = await myPitchIds(tx, params.planId, user.userId);
+      return withTableStatus(tx, params.planId, user.userId, rows.map((r) => toPitch(r, mine)));
+    });
+    return { pitches };
   }),
 
   /**

@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
@@ -110,6 +110,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
                 reasons={[
                   ...(top.reason ? [{ icon: "check-circle" as const, text: top.reason }] : []),
                   ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
+                  ...(top.tableStatus ? [{ icon: "clock" as const, text: TABLE_STATUS_TEXT[top.tableStatus] }] : []),
                 ]}
                 onVote={(v: Vote) => void vote(top.id, v)}
               />
@@ -153,6 +154,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
         <Text variant="footnote" color="muted" as="p">{pitchMeta(pitch)}</Text>
         {pitch.note ? <Text variant="footnote" as="p">“{pitch.note}”</Text> : null}
         {pitch.flags.map((f) => <p key={f} className="t-footnote plw-warn">{f}</p>)}
+        {pitch.tableStatus ? <Text variant="footnote" color="muted" as="p">{TABLE_STATUS_TEXT[pitch.tableStatus]}</Text> : null}
         {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
         {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
       </div>

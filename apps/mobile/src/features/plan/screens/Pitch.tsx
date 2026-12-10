@@ -1,4 +1,5 @@
 /** Pitch (screen 26): the counter, search inside the plan, Tilly's picks, and what's pitched so far. */
+import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -163,6 +164,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
                     <View style={{ padding: 12 }}>
                       <Text variant="label">{p.target?.name ?? "No longer listed"}</Text>
                       <Text variant="caption" color="muted" lines={2}>{p.reason ?? pitchMeta(p)}</Text>
+                      {p.tableStatus ? <Text variant="caption" color="text-2">{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
                     </View>
                   </Card>
                 );
@@ -180,7 +182,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           <Row key={p.id} testID={`pitch-${p.id}`}
             left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />}
             title={p.target?.name ?? "No longer listed"}
-            detail={p.flags.length ? p.flags[0] : `Pitched by ${by(p)}`}
+            detail={[p.flags.length ? p.flags[0] : `Pitched by ${by(p)}`, p.tableStatus && TABLE_STATUS_TEXT[p.tableStatus]].filter(Boolean).join(" · ")}
             detailTone={p.flags.length ? "warning" : "muted"}
             right={p.mine && open ? <Button size="xs" variant="ghost" loading={busy === p.id} onPress={() => void undo(p)} label={`Take back ${p.target?.name ?? "this pitch"}`}>Undo</Button> : null} />
         );

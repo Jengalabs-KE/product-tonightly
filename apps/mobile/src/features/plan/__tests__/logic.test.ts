@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
-import { shownVote, swipeQueue, voteMap } from "../logic/huddle";
+import { pitchReasons, shownVote, swipeQueue, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
 import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
@@ -101,6 +101,10 @@ describe("huddle", () => {
     const votes = voteMap([{ pitchId: "b", value: "love", via: "list", castAt: new Date().toISOString() }]);
     expect(votes.get("b")).toBe("in");
     expect(swipeQueue([pitch("c", ["Closed then"], 1), pitch("a", [], 2), pitch("b", [], 3)], votes).map((p) => p.id)).toEqual(["a", "c"]);
+  });
+  it("a card says the table status it was given, and nothing when it has none", () => {
+    expect(pitchReasons({ ...pitch("a"), tableStatus: "typical_hours" }).map((r) => r.text)).toEqual(["Pitched by your crew", "Typical hours only · table not checked"]);
+    expect(pitchReasons(pitch("a")).map((r) => r.text)).toEqual(["Pitched by your crew"]);
   });
   it("histogram counts who is free per half hour", () => {
     const list = { answers: [{ userId: "1", answer: "works" as const, ranges: [] }, { userId: "2", answer: "other_time" as const, ranges: [{ start: isoAt(DAY, 21 * 60), end: isoAt(DAY, 22 * 60) }] }, { userId: "3", answer: "cant" as const, ranges: [] }], options: [] };

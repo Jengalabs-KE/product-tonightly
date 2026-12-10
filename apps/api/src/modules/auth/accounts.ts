@@ -24,14 +24,22 @@ interface MeRow {
   hasPhone: boolean;
   staffRoles: StaffRole[] | null;
   createdAt: Date;
+  deletedAt: Date | null;
 }
 
-export async function loadMeTx(tx: Tx, userId: string): Promise<Me> {
+/**
+ * The signed-in person. An account waiting for deletion (`deleted_at` in the future) is found only
+ * with `pendingDeletionOk`: sign-in and refresh use it, so the person can come back within the grace
+ * days and keep the account (privacy README). Every other caller still gets "No such account".
+ */
+export async function loadMeTx(tx: Tx, userId: string, opts: { pendingDeletionOk?: boolean } = {}): Promise<Me> {
   const [r] = await tx<MeRow[]>`
     select u.id, u.kind, u.first_name, u.handle, u.photo_path, u.city_id, u.language,
-           u.declared_18_plus, u.phone_hash is not null as has_phone, u.created_at,
+           u.declared_18_plus, u.phone_hash is not null as has_phone, u.created_at, u.deleted_at,
            (select array_agg(s.role order by s.role) from public.staff_roles s where s.user_id = u.id) as staff_roles
-      from public.users u where u.id = ${userId} and u.deleted_at is null`;
+      from public.users u
+     where u.id = ${userId}
+       and (u.deleted_at is null or (${opts.pendingDeletionOk === true} and u.deleted_at > now()))`;
   if (!r) throw notFound("No such account.");
   return {
     id: r.id,
@@ -45,6 +53,7 @@ export async function loadMeTx(tx: Tx, userId: string): Promise<Me> {
     hasPhone: r.hasPhone,
     staffRoles: r.staffRoles ?? [],
     createdAt: isoReq(r.createdAt),
+    ...(r.deletedAt ? { deleteAt: isoReq(r.deletedAt) } : {}),
   };
 }
 

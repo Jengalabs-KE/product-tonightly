@@ -325,8 +325,10 @@ describe("stale and closed", () => {
   it("past the type's own time: stale (a 30-minute extension notice an hour later)", () => {
     expect(reason(facts("plan_extended", { createdAt: at("13:00") }))).toBe("stale");
   });
-  it("the Plan moved on: an invite to a locked Plan", () => {
-    expect(reason(facts("plan_invite", { plan: { ...facts("plan_invite").plan!, status: "locked" } }))).toBe("stale");
+  it("the Plan moved on: an invite to a Plan that is over or called off", () => {
+    for (const status of ["happened", "expired", "cancelled"]) {
+      expect(reason(facts("plan_invite", { plan: { ...facts("plan_invite").plan!, status } })), status).toBe("stale");
+    }
   });
   it("the Plan's time changed since the reminder was made", () => {
     expect(reason(facts("plan_reminder", { plan: { ...tonightPlan("booked"), startMoved: true } }))).toBe("stale");

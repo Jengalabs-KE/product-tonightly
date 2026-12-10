@@ -7,10 +7,14 @@ And for opening hours: python -m tonightly_ingest.cli hours
 It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
 OSM source and credit kept. It reads the database only (no network) and prints the counts.
 
-And to run whatever open data is due (OSM weekly, Overture and Wikidata monthly):
+And to run whatever open data is due (OSM weekly, Overture
+checked weekly, Wikidata monthly):
 python -m tonightly_ingest.cli refresh --area nairobi
 It writes a run record, sends places that vanished from a new extract to a person as "may have
 closed" (nothing is deleted), and exits non-zero if the place count is more than 5% off the last run.
+
+And Wikidata venues (off until its robots.txt allows the query; see wikidata.py):
+python -m tonightly_ingest.cli wikidata --area nairobi --dry-run --input saved-reply.json
 """
 
 from __future__ import annotations
@@ -27,7 +31,7 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import geofabrik, hours, match, osm, overture, refresh, switch
+from . import geofabrik, hours, match, osm, overture, refresh, switch, wikidata
 from .areas import AREAS
 from .categories import PLACE_CATEGORIES
 from .load import category_counts
@@ -190,23 +194,89 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         connect = db  # a live run needs a database; a dry run needs none
 
     inputs = {"osm": args.osm_input, "overture": args.overture_input}
+    switch_gate = switch.make_gate(db, lambda source: bool(inputs.get(source)))
     outcomes = refresh.run_due(
         area=args.area,
         data_dir=DATA_DIR,
-        pullers=refresh.make_pullers(bbox, DATA_DIR, args.osm_input, args.overture_input, args.osm_fetch),
+        pullers=refresh.make_pullers(
+            bbox, DATA_DIR, args.osm_input, args.overture_input, args.osm_fetch, wikidata_input=args.wikidata_input,
+            contact=os.environ.get("INGEST_CONTACT"), wikidata_check=wikidata_switch(args.db_url)),
         sources=args.source,
         force=args.force,
         dry_run=args.dry_run,
         accept_drift=args.accept_drift,
         connect=connect,
-        gate=switch.make_gate(db, lambda source: bool(inputs.get(source))),  # read before any request
+        # Read before any request. Wikidata's puller reads its own switch: a skip there leaves no run record.
+        gate=lambda source: None if source == "wikidata" else switch_gate(source),
         probes=refresh.make_probes(args.overture_input),
     )
     print(f"Open data refresh ({args.area})" + (" (dry run)" if args.dry_run else ""))
     for outcome in outcomes:
         print(refresh.describe(outcome))
-    print(f"\nCredit: {osm.ATTRIBUTION}; {overture.BASE_ATTRIBUTION}")
+    print(f"\nCredit: {osm.ATTRIBUTION}; {overture.BASE_ATTRIBUTION}; {wikidata.ATTRIBUTION} (CC0)")
     return refresh.exit_code(outcomes)
+
+
+def wikidata_switch(db_url: str | None):
+    """A check that reads the `wikidata` kill switch, or None with no database to read it from."""
+    url = db_url or os.environ.get("DATABASE_URL")
+    if not url:
+        return None
+
+    def check() -> str | None:
+        with psycopg.connect(url) as conn:
+            return wikidata.source_state(conn)
+
+    return check
+
+
+def cmd_wikidata(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    check = wikidata_switch(args.db_url)
+    if not args.dry_run and check is None:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    try:
+        if check is not None:
+            stopped = check()
+            if stopped:
+                print(f"Wikidata skipped: {stopped}; nothing fetched or written.")
+                return 0
+        if args.input:
+            path = Path(args.input)
+        else:
+            path = DATA_DIR / f"wikidata-{args.area}.json"
+            if path.exists() and not args.refresh:
+                print(f"Using cached reply {path}")
+            elif check is None:
+                print("Wikidata skipped: no database to read the source switch from, so nothing is fetched. "
+                      "Pass --input or set DATABASE_URL.")
+                return 0
+            else:
+                print(f"Asking the Wikidata query service for {args.area} venues (one request) ...")
+                wikidata.fetch(bbox, path, contact=os.environ.get("INGEST_CONTACT"))
+        rows, fetched_at, version = wikidata.read_reply(path)
+    except wikidata.SourceSkipped as skip:
+        print(f"Wikidata skipped: {skip}")
+        return 0
+    places = list(wikidata.shape(rows, bbox, fetched_at, version))
+    print_categories(f"Shaped {len(places):,} venues from Wikidata ({version}, {args.area})",
+                     Counter(p.category for p in places))
+    print(f"  closed in Wikidata {sum(p.status == match.CLOSED for p in places):>7,}")
+    if args.dry_run:
+        print(f"\nDry run: nothing written to the database. Credit: {wikidata.ATTRIBUTION} (CC0)")
+        return 0
+    with psycopg.connect(args.db_url or os.environ["DATABASE_URL"]) as conn:
+        try:
+            report = wikidata.load_wikidata(conn, places, bbox)
+        except wikidata.SourceSkipped as skip:
+            conn.rollback()
+            print(f"Wikidata skipped: {skip}")
+            return 0
+        conn.commit()
+    print_counts(f"Wikidata load ({args.area})", report.__dict__)
+    print(f"\nCredit: {wikidata.ATTRIBUTION} (CC0)")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -244,9 +314,18 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--osm-fetch", choices=refresh.OSM_FETCHES, default="geofabrik",
                    help="Where OpenStreetMap is pulled from (default: geofabrik; overpass only on request)")
     r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
+    r.add_argument("--wikidata-input", help="Use a saved Wikidata query reply (JSON) instead of asking the service")
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     r.add_argument("--dry-run", action="store_true", help="Pull and count; write nothing (no database, no run record)")
     r.set_defaults(func=cmd_refresh)
+
+    w = sub.add_parser("wikidata", help="Import Wikidata venues for an area (fills gaps; joins existing places)")
+    w.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    w.add_argument("--input", help="Use a saved Wikidata query reply (JSON) instead of asking the service")
+    w.add_argument("--refresh", action="store_true", help="Ask the service again even if a cached reply exists")
+    w.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    w.add_argument("--dry-run", action="store_true", help="Shape and count; write nothing")
+    w.set_defaults(func=cmd_wikidata)
 
     args = parser.parse_args(argv)
     return args.func(args)

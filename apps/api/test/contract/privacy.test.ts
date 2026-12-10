@@ -10,7 +10,6 @@ import { inflateRawSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DELETION_GRACE_DAYS, mountPrivacy } from "../../src/modules/privacy";
 import { UNDO_MINUTES } from "../../src/modules/privacy/routes";
-import { signAccessToken } from "../../src/modules/auth/tokens";
 import { mountTakes } from "../../src/modules/takes";
 import { buildZip, crc32 } from "../../src/modules/privacy/zip";
 import { jobHandlers } from "../../src/worker/handlers";
@@ -24,15 +23,6 @@ beforeAll(async () => {
   // Takes (for "keep my Takes as former user") are mounted by the route table on oracle/p1wire.
   if (!env.app.routes.some((r) => r.path === "/takes")) mountTakes(env.app, env.deps);
 });
-
-/** A new session for an account, as the phone sign-in opens it (bypasses the code step). */
-async function sessionFor(userId: string): Promise<Caller> {
-  const [s] = await env.admin.sql<{ id: string }[]>`
-    insert into public.api_sessions (user_id, method, refresh_hash, expires_at)
-    values (${userId}, 'phone', ${randomBytes(16).toString("hex")}, now() + interval '1 day') returning id`;
-  const access = await signAccessToken(env.config, { sub: userId, sid: s!.id, kind: "member" });
-  return caller(env, { token: access.token });
-}
 
 /** Signing in again on the same number within 30 seconds is limited; tests may skip the wait. */
 async function signInAgain(phone: string) {
@@ -251,13 +241,17 @@ describe("delete my account", () => {
       select extract(epoch from expires_at - now()) / 60 as minutes from public.api_sessions where id = ${a.session!.sessionId}`;
     expect(Number(sess!.minutes)).toBeLessThanOrEqual(UNDO_MINUTES);
 
-    // Signing in again: the rest of the app treats the account as gone, but the privacy routes
-    // show the date and let the person keep the account. Today's sign-in answers "No such account"
-    // for an account whose deletion is pending (auth's loadMe filters deleted_at; hand-over item for
-    // the auth owner), so the test opens the session the fixed sign-in would open.
-    await expectApiError(signInAgain(a.phone!), 404);
-    const back = await sessionFor(a.userId);
+    // Signing in again with a real code, after the undo window: the rest of the app treats the account
+    // as gone, but the privacy routes show the date and let the person keep the account.
+    await env.admin.sql`update public.api_sessions set expires_at = now() - interval '1 second' where id = ${a.session!.sessionId}`;
+    expect((await a.raw("GET", "/me/account-deletion")).status).toBe(401);
+    const back = await signInAgain(a.phone!);
+    expect(back.userId).toBe(a.userId);
+    expect(back.session.isNewAccount).toBe(false);
+    expect(back.session.user.deleteAt).toBe(st.deleteAt);
+    expect(Date.parse(back.session.sessionEndsAt)).toBeLessThanOrEqual(Date.parse(st.deleteAt));
     await expectApiError(back.client.call("getMe"), 401);
+    await expectApiError(back.client.call("listSessions"), 401);
     const again = (await json(await back.raw("POST", "/me/account-deletion", { confirm: "DELETE", keepTakes: false }))) as typeof st;
     expect(again.deleteAt).toBe(st.deleteAt); // asking twice keeps the first date and choice
     expect(again.keepTakes).toBe(true);

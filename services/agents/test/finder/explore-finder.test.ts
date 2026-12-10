@@ -33,7 +33,8 @@ class CountingModel implements ModelProvider {
 }
 
 /** What a model would read from "what's on Saturday": the day, and none of the Explore fields. */
-const SATURDAY = "what's on Saturday";
+// Not a plain Ask: "anything quiet" is not something the rules understand, so the model reads it (rules first, ps114).
+const SATURDAY = "what's on Saturday, anything quiet?";
 const SATURDAY_READ_BY_MODEL = { [classifyKey(SATURDAY)]: { reply: { topic: 'going_out', intent: 'event', tags: [], when: { kind: 'weekday', weekday: 'saturday' } } } };
 
 /**

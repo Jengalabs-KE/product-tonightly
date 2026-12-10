@@ -3,7 +3,7 @@
  * interests, notifications, language, low-data mode, privacy and permissions, your data, signed-in
  * phones, and Sign out. Every privacy right is two taps from here (docs/legal/07 rule 7).
  */
-import { Button, space, Text, Toggle } from "../me/kit";
+import { Button, Notice, space, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
@@ -32,6 +32,12 @@ export function SettingsHome() {
   return (
     <Screen testID="settings">
       <PageHeader title="Settings" />
+      {me?.deleteAt ? (
+        <View style={{ marginBottom: space[4], gap: space[2] }} testID="deletion-pending-notice">
+          <Notice tone="warning">{`Your account is set to be deleted on ${new Date(me.deleteAt).toLocaleDateString("en-KE", { weekday: "short", day: "numeric", month: "short", timeZone: "Africa/Nairobi" })}. Want to keep it?`}</Notice>
+          <Button size="sm" onPress={go("delete")} testID="deletion-pending-open">Keep my account</Button>
+        </View>
+      ) : null}
       {me ? (
         <>
           <Section title="You">
@@ -52,7 +58,7 @@ export function SettingsHome() {
             <Row icon="x" label="Blocked people" onPress={go("blocked")} />
             <Row icon="arrow-clockwise" label="Download my data" onPress={go("data")} testID="settings-data" />
             <Row icon="pencil-simple-line" label="Correct my details" detail="Your name and profile" onPress={go("account")} />
-            <Row icon="device-mobile" label="Signed-in phones" onPress={go("sessions")} />
+            <Row icon="device-mobile" label="Signed-in phones" detail="Sign out one, or everywhere" onPress={go("sessions")} testID="settings-sessions" />
             <Row icon="warning-circle" label="Delete my account" danger onPress={go("delete")} last testID="settings-delete" />
           </Section>
 

@@ -57,6 +57,23 @@ The run checks the cap before every model call, stops just under it, and writes
 On fixtures the model's answers are the "good model" recordings, so these runs check the code. The
 live run scores the real model's own parse against the expected one.
 
+### Rules first, redaction and the call cap (ps114)
+
+With a hosted free model on, Tilly asks it only when rules and saved answers cannot do the job.
+
+- **Rules first.** A short, clear Ask is read by `confidentRead` in `src/finder/rules.ts` and never reaches the model. A vague, long, mixed or unexplained-word Ask still calls it. The check is conservative on purpose. Typed diet, allergy, budget and no-alcohol limits hold on a rules-first read. `rulesFirst: false` turns it off (the eval uses that for its baseline).
+- **Saved answers.** A repeated Ask is served from the parse cache and the answer cache, so it makes no second model call.
+- **One redaction wrapper.** `src/model/redact.ts` wraps every model provider (`createTilly` wraps one you pass in; `live/config.ts` wraps the one from the environment). It strips emails, Kenyan and international phone numbers and M-Pesa codes from the system text and the prompt. `scrubNames()` in `guardrails/pii.ts` removes names the code holds (booking guest, plan members) before a prompt is built. Tests: `test/pii.test.ts` and `test/no-personal-data.test.ts` (one case per model task, with a spy provider).
+- **Daily call cap per person.** `src/model/call-cap.ts` counts model calls per person per Nairobi day for each task (Ask, take draft, plan message, booking reply, review helper). Over the cap there is no model call and the answer is a plain one. Asks keep their 20 a day (10 for a visitor, enforced in the API's `AnonUsage`).
+
+Known limits:
+
+- Names typed into free text (for example in an Ask) still reach the model; only names the code holds are scrubbed.
+- Images are not redacted.
+- The cap is in memory: it is per instance and resets on restart. A database meter needs a migration.
+- The submissions reader has a company breaker but no per-person cap (it has no person).
+- The recording provider keys a recording by the raw text, so dev recordings on disk can hold it.
+
 ## Status (30 Nov 2026, B04)
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).

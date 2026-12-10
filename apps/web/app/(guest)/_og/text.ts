@@ -21,10 +21,20 @@ export function inviteLine(when: string, memberCount: number | null | undefined)
   return `${w} · ${memberCount} people`;
 }
 
-/** "Amina invited you to", or "A friend invited you to" when the first name is not known. */
-export function inviteOverline(firstName: string | null | undefined): string {
-  const name = firstName?.trim();
-  return `${name ? name : "A friend"} invited you to`;
+/**
+ * The public link preview never names the organiser or host: anyone holding the link sees it, so the
+ * first name stays out of the picture, the page title and the Open Graph and Twitter text.
+ */
+export const INVITE_WHO = "A friend";
+
+/** "A friend invited you to": the over-line on the invite picture. */
+export function inviteOverline(): string {
+  return `${INVITE_WHO} invited you to`;
+}
+
+/** "A friend invited you: Friday dinner": the page title and the Open Graph and Twitter title. */
+export function inviteTitle(planTitle: string): string {
+  return `${INVITE_WHO} invited you: ${planTitle}`;
 }
 
 /** Place card over-line: the area only, in sentence case ("Milimani"), never "Business · Milimani". */

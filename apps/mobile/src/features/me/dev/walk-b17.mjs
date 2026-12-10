@@ -58,6 +58,7 @@ async function run(scheme, idx) {
   await tid("continue-phone").click();
   const local = phoneFor(idx);
   await tid("phone-input").fill(local);
+  await tid("terms-agree").click();
   await tid("send-code").click();
   await tid("code-input").waitFor();
   const { code } = await (await fetch(`${BASE}/__dev/last-code?phone=${encodeURIComponent(`+254${local}`)}`)).json();

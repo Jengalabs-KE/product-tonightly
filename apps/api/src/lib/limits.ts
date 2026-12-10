@@ -46,12 +46,27 @@ export const OTP = {
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+  /**
+   * The fixed store-review code never expires, so in production every number in the reserved range
+   * (the reviewer's and the rest alike, so it can't be picked out) gets tighter caps on tries.
+   */
+  reservedPerIp: [{ name: "otp_verify.reserved.ip.hour", windowSeconds: 3600, max: 10 }],
+  reservedPerPhone: [{ name: "otp_verify.reserved.phone.day", windowSeconds: 86400, max: 40 }],
   /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
   /** An IPv6 site (/48) holds 65,536 /64s: it gets a bigger allowance of its own. */
   startPerSite: [{ name: "otp.ip48.hour", windowSeconds: 3600, max: 100 }],
   verifyPerIp: [{ name: "otp_verify.ip.only.hour", windowSeconds: 3600, max: 60 }],
 } as const;
+
+/**
+ * Guest links (plan/17 T9): link codes are 10 random characters (about 58 bits), so guessing one is
+ * hopeless, but every miss is still counted per address. Past the limit that address gets 429 on
+ * every guest-link route, hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
+ * set on both sides the address is the guest's own; without it, every guest on the guest site shares
+ * the site's address, which is why production refuses to start without the secret (config.ts).
+ */
+export const GUEST_LINK_MISSES: Limit = { name: "guest.link_miss.hour", windowSeconds: 3600, max: 60 };
 
 /**
  * The key an IP is counted under. IPv6 is counted per /64, the block one customer usually gets, so
@@ -90,5 +105,15 @@ export class RateLimiter {
     });
     const blocked = results.filter((r) => !r.allowed);
     if (blocked.length) throw rateLimited(Math.max(...blocked.map((b) => b.retryAfterSeconds)));
+  }
+
+  /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */
+  async check(l: Limit, subject: string): Promise<void> {
+    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+    const [row] = await this.db.service(null, (tx) => tx<{ over: boolean; retryAfterSeconds: number }[]>`
+      with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
+      select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
+             greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`);
+    if (row?.over) throw rateLimited(row.retryAfterSeconds);
   }
 }

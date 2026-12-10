@@ -2,6 +2,7 @@
 // ride links, "We're here", the home-safe tap, share my plan, and the way into Square up.
 // Pure: it draws what it is given. NightPage.tsx loads the data and passes it in.
 import type { NightView as Marks } from "@tonightly/contracts";
+import type { ReactNode } from "react";
 import { Button, Chip, ChipRow, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
@@ -28,6 +29,8 @@ export interface NightViewProps {
   tapError: string | null;
   /** When the card on screen was saved on this browser (no connection); null when it is live. */
   savedNote: string | null;
+  /** pt41: the shared album, shown under Afterwards once the plan has happened (Album.tsx). */
+  album?: ReactNode;
 }
 
 export function NightView(p: NightViewProps) {
@@ -166,6 +169,7 @@ export function NightView(p: NightViewProps) {
                   <Text variant="caption" color="muted" as="p">Split the bill. Everyone pays {card.organiserName ?? "the organiser"} from their own M-Pesa. Plansy never touches the money.</Text>
                   {v ? <ButtonLink href={whatsappShareUrl(shareText)} external variant="whatsapp" size="sm" icon="whatsapp-logo">Share my plan on WhatsApp</ButtonLink> : null}
                   {v ? <div data-testid="share-text"><Text variant="caption" color="muted" as="p">{shareText}</Text></div> : null}
+                  {card.status === "happened" && live && p.album ? p.album : null}
                 </div>
               </Section>
             ) : null}

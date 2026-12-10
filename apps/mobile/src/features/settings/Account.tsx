@@ -138,14 +138,16 @@ export function InterestsPage() {
   );
 }
 
-/** English now; Swahili comes in V1 (docs/legal/07 rule 5: each Swahili text gets its own version). */
+/**
+ * English only. Swahili comes in V1 (docs/legal/07 rule 5: each Swahili text gets its own version); it is
+ * not listed until then, because the stores refuse "coming soon" items in a build under review.
+ */
 export function LanguagePage() {
   return (
     <Screen testID="settings-language-page">
       <PageHeader title="Language" />
       <Section>
-        <Row label="English" right={<Chip size="sm" selected>Selected</Chip>} />
-        <Row label="Kiswahili" detail="Coming soon" last />
+        <Row label="English" right={<Chip size="sm" selected>Selected</Chip>} last />
       </Section>
     </Screen>
   );

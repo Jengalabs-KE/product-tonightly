@@ -4,15 +4,18 @@ import { ApiError, bad, conflict, forbidden, notFound } from "../../lib/errors";
 import { staffRolesOf } from "../../lib/http";
 import {
   ACTIONS_FOR,
+  AUTO_HOLD_REASONS,
   FOUNDER_ONLY,
   TAKE_RULES,
+  hasAbusiveText,
   hasPhoneNumber,
+  type AutoHoldReason,
   type ModerationAction,
   type ModerationCategory,
   type ModerationTarget,
 } from "../../../../../services/trust/src";
 import { takeHandler, type TakeHandlers } from "./binder";
-import { autoHide, categoryOf, configValue, dueTimes } from "./shared";
+import { autoHide, autoHoldsFor, categoryOf, configValue, dueTimes } from "./shared";
 import { refreshTrust } from "./trust-sweep";
 import { visibleTake } from "./views";
 
@@ -70,6 +73,11 @@ async function authorOf(tx: Tx, table: ModerationTarget, id: string): Promise<st
   return r?.who ?? null;
 }
 
+/** What the automatic checks found in a text, by kind (never the words themselves). */
+function textFlags(text: string | null): string[] {
+  return [...(hasPhoneNumber(text) ? ["phone_number"] : []), ...(hasAbusiveText(text) ? ["abusive_text"] : [])];
+}
+
 /** What a moderator sees of the reported item. */
 async function snapshot(tx: Tx, table: string, id: string) {
   const empty = { status: null, text: null, overall: null, authorId: null, placeId: null, eventId: null, takeId: null, isSafetyReport: false, verificationLevel: null, flags: [] as string[] };
@@ -79,14 +87,14 @@ async function snapshot(tx: Tx, table: string, id: string) {
              s.flags, k.deleted_at
         from public.takes k left join public.take_signals s on s.take_id = k.id where k.id = ${id}`;
     if (!k) return null;
-    const flags = [...(k.flags ?? []), ...(hasPhoneNumber(k.body) ? ["phone_number"] : [])];
+    const flags = [...(k.flags ?? []), ...textFlags(k.body)];
     return { ...empty, status: k.deletedAt ? "deleted" : k.status, text: k.body, overall: Number(k.overall), authorId: k.authorId, placeId: k.placeId, eventId: k.eventId, takeId: id, isSafetyReport: k.isSafetyReport, verificationLevel: k.verificationLevel, flags };
   }
   if (table === "take_comments") {
     const [c] = await tx<{ status: string; body: string; authorId: string; takeId: string }[]>`
       select status, body, author_id, take_id from public.take_comments where id = ${id}`;
     if (!c) return null;
-    return { ...empty, status: c.status, text: c.body, authorId: c.authorId, takeId: c.takeId, flags: hasPhoneNumber(c.body) ? ["phone_number"] : [] };
+    return { ...empty, status: c.status, text: c.body, authorId: c.authorId, takeId: c.takeId, flags: textFlags(c.body) };
   }
   if (table === "venue_replies") {
     const [v] = await tx<{ body: string; staffUserId: string | null; placeId: string; takeId: string }[]>`
@@ -99,20 +107,40 @@ async function snapshot(tx: Tx, table: string, id: string) {
 }
 
 /**
- * Puts a hidden or removed item back. Returns false when there is nothing to put back. A Take or
- * comment whose text still holds a phone number stays hidden (and keeps an open phone-number
- * report) unless a person has just ruled the number is not one (`phoneCleared`).
+ * Automatic holds a person has already ruled on for the text as it stands: the latest report of
+ * that reason was dismissed, restored or overturned on appeal by a person. (An edit that still
+ * holds the number or the words files a new report, so an old ruling never covers new text.)
  */
-async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { phoneCleared?: boolean } = {}): Promise<boolean> {
+async function ruledOn(tx: Tx, table: string, id: string): Promise<string[]> {
+  const rows = await tx<{ reason: string }[]>`
+    select reason from (
+      select distinct on (reason) reason, decided_by, decision from public.reports
+       where target_table = ${table} and target_id = ${id} and reason = any (${[...AUTO_HOLD_REASONS]}::text[])
+       order by reason, created_at desc) latest
+     where decided_by is not null and decision in ('dismiss', 'restore', 'appeal_overturned')`;
+  return rows.map((r) => r.reason);
+}
+
+/**
+ * Puts a hidden or removed item back. Returns false when there is nothing to put back. A Take or
+ * comment whose text still holds a phone number, or listed abusive or sexual words, stays hidden
+ * (and keeps an open automatic report for each) unless a person has just ruled on that very
+ * report (`cleared`: the automatic reason they ruled on).
+ */
+async function putBack(tx: Tx, table: ModerationTarget, id: string, opts: { cleared?: string } = {}): Promise<boolean> {
   if (table === "takes" || table === "take_comments") {
     const extra = table === "takes" ? "and deleted_at is null" : "";
     const [row] = (await tx.unsafe(`select body, status from public.${table} where id = $1 ${extra}`, [id])) as unknown as { body: string | null; status: string }[];
     if (!row || row.status === "live") return false;
-    if (!opts.phoneCleared && hasPhoneNumber(row.body)) {
-      // It would come back with a phone number in it: it stays hidden as the automatic hide, with
-      // its report and a notice to the author that says so.
+    const found = autoHoldsFor(row.body).filter((h) => h !== opts.cleared);
+    const ruled = found.length ? await ruledOn(tx, table, id) : [];
+    const holds = found.filter((h) => !ruled.includes(h));
+    if (holds.length) {
+      // It would come back with a phone number or listed words in it: it stays hidden as the
+      // automatic hide, with its report and a notice to the author that says so.
       await tx.unsafe(`update public.${table} set status = 'live' where id = $1`, [id]);
-      await autoHide(tx, { table, id, authorId: await authorOf(tx, table, id) });
+      const author = await authorOf(tx, table, id);
+      for (const reason of holds) await autoHide(tx, { table, id, authorId: author, reason });
       return false;
     }
     const rows = await tx.unsafe(`update public.${table} set status = 'live' where id = $1 and status <> 'live' returning id`, [id]);
@@ -173,9 +201,13 @@ export const takeModerationHandlers: TakeHandlers = {
           select id, status, created_at from public.reports where reporter_id = ${user.userId} and target_table = ${table}
              and target_id = ${body.targetId} and status in ('open', 'reviewing')`)[0]!;
       // Personal details: a phone number is the clear case, hidden at once until a person checks.
-      if ((body.reason === "personal_data" || body.reason === "doxxing") && (table === "takes" || table === "take_comments")) {
+      // Abuse: listed abusive or sexual words are the clear case (a post from before the check, say).
+      const personal = body.reason === "personal_data" || body.reason === "doxxing";
+      const abuse = body.reason === "hate" || body.reason === "sexual" || body.reason === "threat";
+      if ((personal || abuse) && (table === "takes" || table === "take_comments")) {
         const [t] = await tx.unsafe(`select body from public.${table} where id = $1`, [body.targetId]) as unknown as { body: string | null }[];
-        if (hasPhoneNumber(t?.body)) await autoHide(tx, { table, id: body.targetId, authorId: author });
+        if (personal && hasPhoneNumber(t?.body)) await autoHide(tx, { table, id: body.targetId, authorId: author });
+        if (abuse && hasAbusiveText(t?.body)) await autoHide(tx, { table, id: body.targetId, authorId: author, reason: "auto_abusive_text" });
       }
       return row;
     });
@@ -284,9 +316,9 @@ export const takeModerationHandlers: TakeHandlers = {
       if (action === "hide" && snap.status === "removed") throw conflict("conflict", "That is removed already.");
 
       // A restore changes the item first, so the notice trigger can tell whether it really came back
-      // (a phone number left in the text keeps it hidden).
+      // (a phone number or listed words left in the text keep it hidden).
       if (action === "restore") {
-        await putBack(tx, r.targetTable, r.targetId, { phoneCleared: r.reason === "auto_phone_number" });
+        await putBack(tx, r.targetTable, r.targetId, { cleared: r.reason });
       }
       // The decision next: the notice trigger reads the author from the item as it stands.
       const [ma] = await tx<{ id: string }[]>`
@@ -296,8 +328,8 @@ export const takeModerationHandlers: TakeHandlers = {
       // the others too; a dismissal or warning only reports of the same kind. A hide is not the end
       // of a case: its reports stay in the queue as "reviewing" until someone removes, restores or
       // dismisses ("hidden within 1 hour, reviewed within 24 hours"). Never settled by another
-      // decision: legal notices, safety follow-ups, and the automatic phone-number report (only a
-      // person ruling on the number itself closes it).
+      // decision: legal notices, safety follow-ups, and the automatic phone-number and listed-words
+      // reports (only a person ruling on that report itself closes it).
       const settlesAll = action === "remove" || action === "suspend";
       const nextStatus = action === "dismiss" ? "dismissed" : action === "hide" ? "reviewing" : "actioned";
       const touched = await tx<{ id: string }[]>`
@@ -307,7 +339,7 @@ export const takeModerationHandlers: TakeHandlers = {
                first_look_by = case when ${nextStatus} = 'reviewing' then null else first_look_by end
          where target_table = ${r.targetTable} and target_id = ${r.targetId} and status in ('open', 'reviewing')
            and (id = ${r.id}
-                or (coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number')
+                or (coalesce(category, 'other') <> 'legal' and reason not in ('safety_report', 'auto_phone_number', 'auto_abusive_text')
                     and (${settlesAll} or ${action === "hide"} or coalesce(category, 'other') = ${stored})))
         returning id`;
       const closed = action === "hide" ? [] : touched;
@@ -318,13 +350,13 @@ export const takeModerationHandlers: TakeHandlers = {
           await tx.unsafe(`update public.${r.targetTable} set status = $1 where id = $2`, [action === "hide" ? "hidden_pending" : "removed", r.targetId]);
         } else if (action === "dismiss" && snap.status === "hidden_pending") {
           // Unfounded: the item comes back once no case holds it any more (no hide still under
-          // review, no open harm or phone-number report). putBack keeps it hidden while a phone
-          // number is left, unless this dismissal was the ruling on the number.
+          // review, no open harm or automatic report). putBack keeps it hidden while a phone number
+          // or listed words are left, unless this dismissal was the ruling on that report.
           const [h] = await tx<{ held: boolean; open: boolean }[]>`
             select private.b30_held(${r.targetTable}, ${r.targetId}::uuid) as held,
                    exists (select 1 from public.reports where target_table = ${r.targetTable} and target_id = ${r.targetId}
-                            and status = 'open' and (category = 'harm' or reason = 'auto_phone_number')) as open`;
-          if (!h!.held && !h!.open && (await putBack(tx, r.targetTable, r.targetId, { phoneCleared: r.reason === "auto_phone_number" }))) {
+                            and status = 'open' and (category = 'harm' or reason in ('auto_phone_number', 'auto_abusive_text'))) as open`;
+          if (!h!.held && !h!.open && (await putBack(tx, r.targetTable, r.targetId, { cleared: r.reason }))) {
             await tx`update public.moderation_notices set appeal_state = 'closed'
                       where target_table = ${r.targetTable} and target_id = ${r.targetId} and appeal_state in ('none', 'requested')`;
           }
@@ -379,6 +411,10 @@ export const takeModerationHandlers: TakeHandlers = {
         const [s] = await tx`select 1 from public.staff_roles where user_id = ${n.targetId}`;
         if (s) throw forbidden("Only the founder can lift a staff account's suspension.");
       }
+      // An automatic notice is about one automatic report: a phone number, or listed words.
+      const autoReason: AutoHoldReason | null = n.auto
+        ? ((await tx<{ reason: AutoHoldReason }[]>`select reason from public.reports where id = ${n.reportId}::uuid`)[0]?.reason ?? "auto_phone_number")
+        : null;
       if (body.outcome === "overturned") {
         // Put the item back only if nothing was decided against it since: a later removal (for
         // fraud, say) stands even when an earlier hide is overturned.
@@ -388,21 +424,21 @@ export const takeModerationHandlers: TakeHandlers = {
              and (${n.moderationActionId}::uuid is null or id <> ${n.moderationActionId}::uuid)
              and created_at > coalesce(${decidedAt}::timestamptz, ${n.createdAt}::timestamptz)`;
         if (!later && (n.action === "hide" || n.action === "remove" || n.action === "suspend")) {
-          // Overturning the automatic hide is a person ruling on the number itself.
-          await putBack(tx, n.targetTable, n.targetId, { phoneCleared: n.auto });
+          // Overturning the automatic hide is a person ruling on the number (or the words) itself.
+          await putBack(tx, n.targetTable, n.targetId, { cleared: autoReason ?? undefined });
         }
         // The hide's case is over: its reports leave the queue.
         await tx`update public.reports set status = 'dismissed', decision = 'appeal_overturned'
                   where moderation_action_id = ${n.moderationActionId}::uuid and status = 'reviewing'`;
-        if (n.auto) {
+        if (autoReason) {
           await tx`update public.reports set status = 'dismissed', decision = 'appeal_overturned', decided_by = ${user.userId}
-                    where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = 'auto_phone_number'
+                    where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = ${autoReason}
                       and status in ('open', 'reviewing')`;
         }
-      } else if (n.auto) {
-        // The number stays out of sight: an upheld automatic hide becomes a moderator's hide.
+      } else if (autoReason) {
+        // The number (or the words) stays out of sight: an upheld automatic hide becomes a moderator's hide.
         await tx`update public.reports set status = 'actioned', decision = 'hide', decided_by = ${user.userId}
-                  where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = 'auto_phone_number'
+                  where target_table = ${n.targetTable} and target_id = ${n.targetId} and reason = ${autoReason}
                     and status in ('open', 'reviewing')`;
       }
       // The trigger settles exactly this notice (named here), and tells the author.

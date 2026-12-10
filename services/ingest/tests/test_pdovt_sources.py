@@ -225,7 +225,7 @@ class SwitchCursor:
         self.sql, self.params = sql, params
 
     def fetchone(self):
-        key = self.params[0]
+        key = self.params[0] if self.params else "wikidata"  # Wikidata's own switch read takes no parameter
         return ("src-" + key, "odbl" if key == "osm" else "permissive", key in self.db.paused, False)
 
     def fetchall(self):
@@ -305,14 +305,25 @@ def test_the_osm_command_stops_before_any_request(monkeypatch, capsys, tmp_path,
     assert not list(tmp_path.iterdir())
 
 
-def test_the_refresh_command_skips_both_stopped_sources_without_a_request(monkeypatch, capsys, tmp_path):
+def test_the_refresh_command_skips_every_stopped_source_without_a_request(monkeypatch, capsys, tmp_path):
     stop_network(monkeypatch)
     monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
-    db = SwitchDb(paused={"osm", "overture"})
+    db = SwitchDb(paused={"osm", "overture", "wikidata"})
     monkeypatch.setattr(cli.psycopg, "connect", lambda *a, **k: db)
     assert cli.main(["refresh", "--db-url", "postgresql://fake"]) == 0
     out = capsys.readouterr().out
     assert "osm       SKIPPED" in out and "overture  SKIPPED" in out
+    assert "wikidata  skipped: the 'wikidata' source is paused" in out
+
+
+def test_a_switch_that_cannot_be_read_fails_the_source_and_is_not_a_drift_stop(tmp_path):
+    def gate(source):
+        raise OSError("database is down")
+
+    out = refresh.run_due(area="nairobi", data_dir=tmp_path, pullers={"osm": never, "overture": never},
+                          sources=["osm", "overture"], gate=gate, connect=never, marker=never)
+    assert [o.state for o in out] == ["error", "error"]
+    assert refresh.exit_code(out) == 3
 
 
 def test_the_osm_download_is_off_by_config_and_says_why(monkeypatch, tmp_path):

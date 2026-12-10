@@ -41,7 +41,7 @@ describe('weekend ideas on WhatsApp', () => {
     expect(ideaNames(['A very long name for a place in Westlands', 'Another long place name here'])).toBe('A very long name for a place in Westlands');
     expect(crewLabel('🎉 The Squad')).toBe('The Squad');
     expect(crewLabel('📞')).toBe('your crew');
-    const text = renderTemplate('weekend_ideas', [crewLabel('The Squad'), ideaNames(['Hornbill Taproom', 'Salsa night']), 'https://tonightly.example/app/crew/c1/new-plan']);
+    const text = renderTemplate('weekend_ideas', [crewLabel('The Squad'), ideaNames(['Hornbill Taproom', 'Salsa night']), 'https://plansy.example/app/crew/c1/new-plan']);
     expect(text).toContain('Ideas for Saturday with The Squad: Hornbill Taproom, Salsa night.');
   });
 });

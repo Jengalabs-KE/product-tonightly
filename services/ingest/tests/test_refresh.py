@@ -256,15 +256,20 @@ def test_nothing_runs_when_nothing_is_due(world):
     world.run()
     world.applied.clear()
     world.clock.now = T0 + timedelta(days=1)
-    assert {o.state for o in world.run()} == {"not_due", "no_importer"}  # Wikidata has no importer
+    assert {o.state for o in world.run()} == {"not_due", "no_importer"}  # no Wikidata puller in this world
     assert world.applied == []
     assert len(RunLog(world.data_dir / "refresh").records()) == 2
 
 
-def test_wikidata_is_due_but_reported_as_no_importer_never_as_done(world):
+def test_wikidata_has_an_importer_now():
+    assert refresh.SCHEDULE["wikidata"].has_importer
+    assert "wikidata" in refresh.make_pullers(NAIROBI, Path("."))
+
+
+def test_a_source_with_no_puller_is_reported_as_no_importer_never_as_done(world):
     out = by_source(world.run(sources=["wikidata"]))
     assert out["wikidata"].state == "no_importer"
-    assert "no importer yet" in refresh.describe(out["wikidata"])
+    assert "no importer given" in refresh.describe(out["wikidata"])
     assert RunLog(world.data_dir / "refresh").records() == []  # no record: it stays due
     assert refresh.exit_code(out.values()) == 0
 

@@ -4,15 +4,15 @@
  * only the matches; unmatched hashes are dropped at once.
  */
 
-/** "0712 345 678" → "+254712345678". Null when it is not a phone number we can read. */
+import { normalisePhone } from "@tonightly/contracts";
+
+/**
+ * "0712 345 678" → "+254712345678". Null when it is not a phone number we can read. The same
+ * reader as sign-in and M-Pesa (`@tonightly/contracts`), so a contact hashes to the same number
+ * the server holds for that person.
+ */
 export function toE164(raw: string, countryCode = "254"): string | null {
-  const s = raw.replace(/[\s().-]/g, "");
-  if (!/^\+?\d{7,15}$/.test(s)) return null;
-  if (s.startsWith("+")) return s;
-  if (s.startsWith("00")) return `+${s.slice(2)}`;
-  if (s.startsWith(countryCode) && s.length >= countryCode.length + 8) return `+${s}`;
-  if (s.startsWith("0")) return `+${countryCode}${s.slice(1)}`;
-  return null;
+  return normalisePhone(raw, countryCode);
 }
 
 export interface Hasher {

@@ -20,6 +20,7 @@ The schedule (cron, every 15 minutes) calls:
     discovery report --nights 7          # the last 7 night reports and their totals
     discovery health                     # exit 1 when the schedule stopped or a critical alert is open
     discovery alerts                     # open alerts
+    discovery ig-hashtags --city nairobi # once a day: Instagram hashtag counts (off until Meta verifies the app)
 """
 
 from __future__ import annotations
@@ -498,6 +499,37 @@ def cmd_seed_probe(args) -> int:
     return 0
 
 
+def cmd_ig_hashtags(args) -> int:
+    """Instagram hashtag counts (source ig:hashtag): the one daily command a scheduler calls. Counts only.
+    Off until Meta verifies the app (enabled and app_verified in the city file); then it prints one skipped line."""
+    from .adapters.base import AdapterContext
+    from .adapters.ig_hashtag import IgHashtagAdapter, LocalBuzzSink, PgBuzzSink
+
+    city = load_city(args.city, Path(args.config_dir) if args.config_dir else CONFIG_DIR)
+    now = _now(args, city.tz)
+    src = city.source(args.source)
+    if src is None or src.adapter != "ig_hashtag":
+        print(f"no ig_hashtag source {args.source!r} in {city.id}", file=sys.stderr)
+        return 2
+    optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+    store = _store(args)
+    writer = _writer(store, city)
+    if writer is not None:
+        writer.ensure_sources(now) if not args.dry_run else writer.load_controls()
+        writer.load_optouts(optout)
+        sink = PgBuzzSink(writer)
+    else:
+        store.ensure_sources(city, now)
+        store.load_optouts_into(optout)
+        sink = LocalBuzzSink(store)
+    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
+                            held_hosts=city.held_hosts())
+    ctx = AdapterContext(city=city, fetcher=fetcher, optout=optout, now=now, data_dir=PACKAGE_ROOT)
+    rep = IgHashtagAdapter(src, ctx).count(sink, dry_run=args.dry_run)
+    print(json.dumps(rep.as_dict()) if args.json else "\n".join(rep.lines))
+    return 1 if rep.failed else 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="discovery", description="Plansy discovery pipeline")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -617,6 +649,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--now", help="pretend it is this time (ISO 8601)")
     sp.add_argument("--json", action="store_true", help="print the counts as JSON")
     sp.set_defaults(func=cmd_seed_probe)
+
+    ih = sub.add_parser("ig-hashtags", help="count posts per day for venue and event hashtags (official API; off by default)")
+    ih.add_argument("--source", default="ig:hashtag", help="the ig_hashtag source id")
+    ih.add_argument("--dry-run", action="store_true", help="say what would be searched; call nothing, write nothing")
+    ih.add_argument("--json", action="store_true")
+    ih.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    ih.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
+    ih.add_argument("--min-interval", type=float, default=5.0, help="seconds between requests to one host")
+    common(ih, fixtures=False)
+    ih.set_defaults(func=cmd_ig_hashtags)
 
     s = sub.add_parser("sources", help="list configured sources")
     s.add_argument("--city", default="nairobi")

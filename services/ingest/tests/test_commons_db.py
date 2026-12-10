@@ -204,7 +204,9 @@ def test_a_venue_takedown_acts_at_once_while_paused_and_leaves_other_sources_alo
     switch(db_conn, on=True)
     run(db_conn, [near_file()])
     with db_conn.cursor() as cur:
-        cur.execute("SELECT id::text, key FROM public.sources WHERE key <> %s AND NOT paused ORDER BY key LIMIT 1",
+        # Not a Google source: the database refuses a place photo from one (ps204).
+        cur.execute("SELECT id::text, key FROM public.sources WHERE key <> %s AND NOT paused AND NOT opted_out "
+                    "AND key NOT LIKE 'google%%' AND coalesce(url_or_handle, '') !~* 'google[.]' ORDER BY key LIMIT 1",
                     (SOURCE_KEY,))
         other = cur.fetchone()
         if other is None:

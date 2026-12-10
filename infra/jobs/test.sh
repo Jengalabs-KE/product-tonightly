@@ -81,7 +81,7 @@ check "places prunes services/ingest/data after 21 days" 'grep -q "services/inge
 echo "jobs"
 env -u INGEST_DATABASE_URL bash "$HERE/job-places.sh" >"$T/p1" 2>&1; rc=$?
 check "places refuses to run without INGEST_DATABASE_URL (never the shared database)" '[ $rc = 3 ] && grep -q "refusing" "$T/p1"' "$(cat "$T/p1")"
-check "places runs the refresh command (forced, never --accept-drift) and keeps a Foursquare slot" 'grep -q "bin/run.sh refresh --area nairobi --force --osm-fetch overpass" "$T/dp" && ! grep -q -e "--reload" "$T/dp" && ! grep -q -e "--accept-drift" "$T/dp" && grep -q "^foursquare_step()" "$HERE/job-places.sh"' "$(cat "$T/dp")"
+check "places runs the refresh command (forced, never --accept-drift), Foursquare included" 'grep -q "bin/run.sh refresh --area nairobi --force --osm-fetch overpass" "$T/dp" && ! grep -q -e "--reload" "$T/dp" && ! grep -q -e "--accept-drift" "$T/dp" && grep -q "Foursquare only with INGEST_FSQ_PATH" "$T/dp"' "$(cat "$T/dp")"
 
 echo "places job and runner with a fake docker (no Docker needed)"
 # A fake docker: records every argv and DATABASE_URL, can exit with FAKE_DOCKER_RC, or (FAKE_DOCKER_MODE=hang) start a

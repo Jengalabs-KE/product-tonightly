@@ -378,14 +378,15 @@ def as_venue(p: OsmPlace) -> Venue:
 # Every place in the box, read once. `blocked`: removed, or under a takedown. `target`: an OSM venue
 # may be matched to it. Removed and held places are targets too: a venue we took down must never come
 # back as a new place because its OSM twin was never linked (or has a new OSM ID). Live places are
-# targets only if they came from Overture and no OSM record has joined them yet. The rest (joined
-# places, places from OSM alone) are not targets, but their phones and websites still count when the
+# targets only if they came from Overture or Foursquare and no OSM record has joined them yet (a
+# Foursquare place left out would come back from OSM as a duplicate). The rest (joined places, places
+# from OSM alone) are not targets, but their phones and websites still count when the
 # matcher asks whether a contact is unique.
 PLACES_SQL = """
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
        b.blocked,
-       (b.blocked OR (p.source_ids ? 'overture' AND NOT EXISTS (
+       (b.blocked OR (p.source_ids ?| array['overture', 'fsq'] AND NOT EXISTS (
           SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))) AS target
 FROM public.places p
 CROSS JOIN LATERAL (
@@ -469,8 +470,8 @@ def _params(p: OsmPlace, **extra) -> dict:
 
 
 def place_venues(conn, bbox: BBox) -> tuple[list[Venue], list[Venue]]:
-    """(match targets, every place) in the box. Targets: Overture places that no OSM record has joined
-    yet, plus every removed or held place. Every place: the targets and all the rest, for counting."""
+    """(match targets, every place) in the box. Targets: Overture and Foursquare places that no OSM
+    record has joined yet, plus every removed or held place. Every place: the targets and all the rest, for counting."""
     with conn.cursor() as cur:
         cur.execute(PLACES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
         rows = cur.fetchall()

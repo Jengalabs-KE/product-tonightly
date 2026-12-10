@@ -9,6 +9,9 @@ The timetable (plan row pbp23, freshness table in the build plan):
                     a new monthly release is out, and an unchanged release is a good run, also
                     under --force; --reload loads it again (after a database rebuild, or a purge and
                     unpause)
+    Foursquare      run weekly (7 days),   late after 8 days; read from a local file only (this job
+                    never downloads it). Skipped (not an error) while no file is named; an unchanged
+                    file is a good run, like an unchanged Overture release
     Wikidata        run monthly (30 days), late after 35 days; skipped (not an error) while its source
                     is switched off or INGEST_CONTACT is unset (wikidata.py)
 
@@ -47,7 +50,7 @@ from typing import Any, Literal
 
 import duckdb
 
-from . import geofabrik, osm, overture, polite, wikidata
+from . import fsq, geofabrik, osm, overture, polite, wikidata
 from .areas import BBox
 from .load import load_overture
 from .switch import is_stopped_error
@@ -56,8 +59,9 @@ from .wikidata import SourceSkipped
 DRIFT_LIMIT_PERCENT = 5  # a count more than this far from the last accepted run stops the run
 REVIEW_DAYS = 7  # a "may have closed" item is due for a person within this many days
 
-# Order matters: Overture first, so the OpenStreetMap step can join places to it.
-ORDER = ("overture", "osm", "wikidata")
+# Order matters: Overture first, so the OpenStreetMap step can join places to it; Foursquare after
+# both, so it can join the places they hold.
+ORDER = ("overture", "osm", "fsq", "wikidata")
 
 
 @dataclass(frozen=True)
@@ -68,6 +72,7 @@ class Schedule:
 
 
 SCHEDULE: dict[str, Schedule] = {
+    "fsq": Schedule(timedelta(days=7), timedelta(days=8)),
     "osm": Schedule(timedelta(days=7), timedelta(days=8)),
     "overture": Schedule(timedelta(days=7), timedelta(days=8)),  # weekly check of a monthly release
     "wikidata": Schedule(timedelta(days=30), timedelta(days=35)),
@@ -327,6 +332,28 @@ def pull_overture(area: str, bbox: BBox, data_dir: Path, input_path: str | None 
     return Pulled(release, snapshot_overture(rows), apply, fetched_at)
 
 
+FSQ_NO_FILE = ("no Foursquare open places file (pass --fsq-input or set INGEST_FSQ_PATH); the download needs "
+               "a Foursquare or Hugging Face account, which is not set up")
+
+
+def snapshot_fsq(places: Iterable[fsq.FsqPlace]) -> dict[str, str]:
+    return {p.fsq_id: fingerprint({**p.fields(), "lng": p.lng, "lat": p.lat, "closed_on": p.closed_on})
+            for p in places}
+
+
+def pull_fsq(bbox: BBox, input_path: str | None = None) -> Pulled:
+    """A local file only. With none named it is skipped; a named file that is not there is a failure."""
+    if not input_path:
+        raise SourceSkipped(FSQ_NO_FILE)
+    places, version = fsq.read_file(Path(input_path), bbox)
+
+    def apply(conn: Any) -> str:
+        report, _ = fsq.load_fsq(conn, places, bbox, version)
+        return ", ".join(f"{k} {v}" for k, v in report.__dict__.items() if v)
+
+    return Pulled(version, snapshot_fsq(places), apply, _mtime(Path(input_path)))
+
+
 def snapshot_wikidata(places: Iterable[wikidata.WikidataPlace]) -> dict[str, str]:
     return {p.qid: fingerprint({**p.fields(), "lng": p.lng, "lat": p.lat}) for p in places}
 
@@ -362,9 +389,10 @@ def pull_wikidata(
 def make_pullers(
     bbox: BBox, data_dir: Path, osm_input: str | None = None, overture_input: str | None = None,
     osm_fetch: str = "geofabrik", *, wikidata_input: str | None = None, contact: str | None = None,
-    wikidata_check: Callable[[], str | None] | None = None,
+    wikidata_check: Callable[[], str | None] | None = None, fsq_input: str | None = None,
 ) -> dict[str, Puller]:
     return {
+        "fsq": lambda area: pull_fsq(bbox, fsq_input),
         "osm": lambda area: pull_osm(area, bbox, data_dir, osm_input, osm_fetch),
         "overture": lambda area, release=None: pull_overture(area, bbox, data_dir, overture_input, release),
         "wikidata": lambda area: pull_wikidata(area, bbox, data_dir, wikidata_input, contact=contact,
@@ -372,10 +400,14 @@ def make_pullers(
     }
 
 
-def make_probes(overture_input: str | None = None) -> dict[str, Probe]:
+def make_probes(overture_input: str | None = None, fsq_input: str | None = None) -> dict[str, Probe]:
     """Cheap version checks run before a pull. Overture: the newest release name in the public bucket
-    listing (one small request). A saved input file has no probe: it is always read."""
-    return {} if overture_input else {"overture": lambda area: overture.latest_release()}
+    listing (one small request). A saved Overture input file has no probe: it is always read.
+    Foursquare is always a local file: its probe is the file's own version, so no download is involved."""
+    probes: dict[str, Probe] = {} if overture_input else {"overture": lambda area: overture.latest_release()}
+    if fsq_input and Path(fsq_input).exists():
+        probes["fsq"] = lambda area: fsq.file_version(Path(fsq_input))
+    return probes
 
 
 # The "may have closed" mark -----------------------------------------------------------------------

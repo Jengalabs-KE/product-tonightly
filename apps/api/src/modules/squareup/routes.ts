@@ -135,7 +135,8 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
 async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squareUp: GuestSquareUpView | null }> {
   const full = (await view(tx, r)).squareUp;
   if (!full) return { squareUp: null };
-  const { collectorId: _collector, lines, ...rest } = full;
+  const { lines, ...rest } = full;
+  delete (rest as Partial<typeof rest>).collectorId;
   return {
     squareUp: {
       ...rest,

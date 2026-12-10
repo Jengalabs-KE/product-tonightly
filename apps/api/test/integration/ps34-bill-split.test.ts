@@ -155,10 +155,11 @@ describe("T40 who has paid", () => {
 describe("T40 a guest's part outlives the guest", () => {
   it("removing a guest and resetting the link after a split keeps the total and does not settle", async () => {
     const t = await table();
+    // Decided, not over yet: a second guest can still join by the link.
+    await env.admin.sql`update public.plans set status = 'locked' where id = ${t.planId}`;
     const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: t.linkCode }, body: { firstName: "Guest2" } });
     const second = caller(env, { headers: { "x-guest-token": j.token } }).client;
     const [g2] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${t.planId} and first_name = 'Guest2'`;
-    await env.admin.sql`update public.plans set status = 'locked' where id = ${t.planId}`;
     const members = [t.org.userId, t.b.userId, t.guestId, g2!.id];
     await t.org.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members, totalCents: 400_000 }) });
     const share = (userId: string, action: string) =>

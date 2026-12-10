@@ -419,7 +419,10 @@ SELECT s.source_id, p.id::text, p.name,
        (SELECT array_agg(o.source ORDER BY o.source) FROM public.place_sources o
          WHERE o.place_id = p.id AND o.source <> s.source)
 FROM public.place_sources s
-JOIN public.places p ON p.id = s.place_id
+JOIN public.places h ON h.id = s.place_id
+-- A record merged into another is hidden: the mark goes to the record people see.
+LEFT JOIN public.merges m ON m.kind = 'place' AND m.merged_id = h.id AND m.undone_at IS NULL
+JOIN public.places p ON p.id = COALESCE(m.kept_id, h.id)
 WHERE s.source = %(source)s AND s.source_id = ANY(%(ids)s)
   AND p.listing_status <> 'removed' AND p.status <> 'closed_permanently'
 """

@@ -2,10 +2,9 @@ import type { ReactNode } from "react";
 import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import { tokens } from "../tokens/generated";
 import { useTheme, typeStyle, fontFor } from "../theme";
-import { shadow } from "../lib/util";
-import { GradientFill } from "./Gradient";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
+import { useDelayed } from "../lib/delayed";
 
 export type ButtonVariant = "primary" | "glow" | "secondary" | "ghost" | "dark" | "white" | "whatsapp" | "danger";
 export type ButtonSize = "lg" | "sm" | "xs";
@@ -35,20 +34,29 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
   const theme = useTheme();
   const c = theme.colors;
   const ink = tokens.color.neutral.ink;
+  // Filled buttons use the fill roles: Cobalt with white text in light AND dark (design fix spec, rule 7).
   const look: Record<ButtonVariant, { bg: string; fg: string; border?: string }> = {
-    primary: { bg: c.primary, fg: c["on-primary"] },
-    glow: { bg: "transparent", fg: ink },
+    primary: { bg: c["primary-fill"], fg: c["on-primary-fill"] },
+    // "glow" (the v1 orange gradient) is retired: it draws exactly as primary.
+    glow: { bg: c["primary-fill"], fg: c["on-primary-fill"] },
     secondary: { bg: c["primary-soft"], fg: c["primary-text"] },
     ghost: { bg: "transparent", fg: c.text, border: c.line },
-    dark: { bg: ink, fg: "#FFFFFF" },
+    // Ink in light; a raised grey in dark so it keeps a visible fill.
+    dark: { bg: c["ink-fill"], fg: c["on-ink-fill"] },
     white: { bg: "#FFFFFF", fg: ink },
     whatsapp: { bg: c.whatsapp, fg: c["on-whatsapp"] },
     danger: { bg: "transparent", fg: c.error, border: c.line },
   };
-  const l = look[variant];
+  const base = look[variant];
+  // Disabled: a grey fill with a muted label, no fade and no press feedback. Loading keeps its colour.
+  const l = disabled
+    ? { bg: base.bg === "transparent" ? "transparent" : c["surface-2"], fg: c["text-muted"], border: base.border }
+    : base;
   const h = HEIGHT[size];
   const slop = Math.max(0, Math.ceil((44 - h) / 2));
   const off = disabled || loading;
+  // The spinner shows only once the work has run 300 ms.
+  const spin = useDelayed(!!loading);
   const iconSize = size === "xs" ? 16 : 20;
   return (
     <Pressable
@@ -67,14 +75,11 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
           backgroundColor: l.bg, alignSelf: full ? "stretch" : "flex-start", overflow: "hidden",
         },
         l.border ? { borderWidth: 1.5, borderColor: l.border } : null,
-        variant === "glow" ? shadow(theme, "glow") : null,
-        off ? { opacity: 0.45 } : null,
-        pressed && !off ? { transform: [{ scale: 0.97 }] } : null,
+        pressed && !off ? { transform: [{ scale: 0.97 }], opacity: 0.85 } : null,
         style,
       ]}
     >
-      {variant === "glow" ? <GradientFill name="moon" /> : null}
-      {loading ? <View aria-hidden><ActivityIndicator size="small" color={l.fg} /></View> : icon ? <Icon name={icon} weight={iconWeight} size={iconSize} color={l.fg} /> : null}
+      {spin ? <View aria-hidden><ActivityIndicator size="small" color={l.fg} /></View> : icon ? <Icon name={icon} weight={iconWeight} size={iconSize} color={l.fg} /> : null}
       <Text variant="label" color="inherit" style={[typeStyle(theme, "label"), fontFor(theme, "body", 700), { color: l.fg, fontSize: FONT[size], lineHeight: FONT[size] * 1.25 }]}>
         {children}
       </Text>
@@ -102,7 +107,7 @@ export function IconButton({ icon, label, onPress, variant = "soft", dot, size =
     soft: { bg: c["surface-2"], fg: c.text },
     glass: { bg: c.glass, fg: c["on-glass"] },
     plain: { bg: "transparent", fg: c.text },
-    primary: { bg: c.primary, fg: c["on-primary"] },
+    primary: { bg: c["primary-fill"], fg: c["on-primary-fill"] },
     accent: { bg: c.accent, fg: c["on-accent"] },
   }[variant];
   const slop = Math.max(0, Math.ceil((44 - size) / 2));

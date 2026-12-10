@@ -1,0 +1,10 @@
+# Mombasa: the second city (decision 14). One small file per city; read by `python -m tonightly_ingest.city`.
+
+id = "mombasa"
+name = "Mombasa"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+# Draft box. Nilay checks it on the map before any live load (decision 14).
+bbox = [-4.12, 39.58, -3.95, 39.75]   # south, west, north, east
+status = "draft"

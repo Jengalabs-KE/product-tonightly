@@ -1,6 +1,6 @@
 # 16. Risk acceptance template: place, review and public-source data
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 8 Dec 2026 (company filled in).
 
 **How to use it.** The founder fills this in, signs and dates it, and keeps the signed copy in the company files. **Do not commit the signed copy to git.** Sign before the first vendor purchase (target 18 Jan 2027, decision 4). Re-sign when the decision changes, before each new country, and after the advocate's review.
 
@@ -8,7 +8,7 @@
 
 ## Risk acceptance: third-party data vendor and logged-out public sources
 
-**Company:** [Company name], [registration number]
+**Company:** Nucleus Cloud Limited (trading as Jenga Labs), company number PVT-AJUX26XK
 **Product:** Plansy
 **Decision owner:** [name], [title]
 **Reference:** RA-[number]   **Version:** [1]

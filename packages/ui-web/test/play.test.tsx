@@ -3,7 +3,7 @@ import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
-  CrewBoard, DropCard, MOTIONS, NewFromFriendsPill, PLAY_COPY, Pop, ReactionBar, SAMPLE_BOARD, SAMPLE_DROP_WRAPPED, SAMPLE_REACTIONS, SAMPLE_STAMP,
+  CrewBoard, DropCard, MOTIONS, playsOnMount, popShape, NewFromFriendsPill, PLAY_COPY, Pop, ReactionBar, SAMPLE_BOARD, SAMPLE_DROP_WRAPPED, SAMPLE_REACTIONS, SAMPLE_STAMP,
   SAMPLE_STREAK, StampEarned, StreakCard, ThemeProvider, XP_RULES, countdownText, motionPlan, reactionLine,
 } from "../src/v2";
 import { StoryFrame, stories } from "../src/v2/stories";
@@ -69,12 +69,12 @@ describe("play: every part has its states (decision 43)", () => {
 });
 
 describe("play: reactions", () => {
-  it("a tap fills the reaction, ticks the count and bursts; a second tap takes it back", () => {
+  it("a tap fills the reaction, ticks the count and pops once (no particles); a second tap takes it back", () => {
     const onToggle = vi.fn();
     const { container } = render(<ReactionBar reactions={SAMPLE_REACTIONS} onToggle={onToggle} />);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 4" }));
     expect(screen.getByRole("button", { name: "Helpful, 5" }).getAttribute("aria-pressed")).toBe("true");
-    expect(container.querySelectorAll(".pts b")).toHaveLength(10);
+    expect(container.querySelectorAll(".pts")).toHaveLength(0);
     expect(container.querySelector(".pl-bounce")).toBeTruthy();
     expect(onToggle).toHaveBeenLastCalledWith("helpful", true);
     fireEvent.click(screen.getByRole("button", { name: "Helpful, 5" }));
@@ -108,11 +108,11 @@ describe("play: reactions", () => {
 
 describe("play: motion wrapper", () => {
   it("does not play on first render, plays the spec's motion when the trigger changes", () => {
-    const { container, rerender } = render(<Pop motionId="stamp-earned" trigger={1}>x</Pop>);
+    const { container, rerender } = render(<Pop motionId="reaction-burst" trigger={1}>x</Pop>);
     expect(container.querySelector(".pl-bounce")).toBeNull();
-    rerender(<Pop motionId="stamp-earned" trigger={2}>x</Pop>);
+    rerender(<Pop motionId="reaction-burst" trigger={2}>x</Pop>);
     const el = container.querySelector(".pl-bounce") as HTMLElement;
-    expect(el.style.getPropertyValue("--pl-dur")).toBe("700ms");
+    expect(el.style.getPropertyValue("--pl-dur")).toBe("240ms");
     rerender(<Pop motionId="booking-pass" trigger={3}>x</Pop>);
     rerender(<Pop motionId="booking-pass" trigger={4}>x</Pop>);
     expect(container.querySelector(".pl-rise")).toBeTruthy();
@@ -140,9 +140,9 @@ describe("play: live feed and drop", () => {
 });
 
 describe("play: Stamp, board and streak", () => {
-  it("the Stamp moment has confetti, which Reduce Motion removes", () => {
+  it("the Stamp moment has no confetti (retired 4 Dec), with or without Reduce Motion", () => {
     const a = render(<ThemeProvider theme="light"><StampEarned stamp={SAMPLE_STAMP} reduceMotion={false} /></ThemeProvider>);
-    expect(a.container.querySelector(".pl-confetti")).toBeTruthy();
+    expect(a.container.querySelector(".pl-confetti")).toBeNull();
     a.unmount();
     const b = render(<StampEarned stamp={SAMPLE_STAMP} reduceMotion />);
     expect(b.container.querySelector(".pl-confetti")).toBeNull();
@@ -169,5 +169,46 @@ describe("play: rules", () => {
     expect(motionPlan("booking-pass", false).easing).toBe("enter");
     for (const m of MOTIONS) expect(motionPlan(m.id, true).duration).toBeLessThanOrEqual(250);
     expect(XP_RULES.some((r) => /rating/i.test(r.title))).toBe(false);
+  });
+});
+
+describe("play: rule 10 motions, one test per moment", () => {
+  it("a reaction goes 1 to 1.2 to 1, a vote 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade", () => {
+    expect(popShape("reaction-burst")).toEqual({ kind: "pop", peak: 1.2 });
+    expect(popShape("vote-swipe")).toEqual({ kind: "pop", peak: 1.12 });
+    expect(popShape("stamp-earned")).toEqual({ kind: "land", from: 1.12 });
+  });
+  it("the streak number rolls and the flame grows 0.92 to 1; counts roll", () => {
+    expect(popShape("streak-grow")).toEqual({ kind: "grow", from: 0.92 });
+    expect(popShape("count-tick")).toEqual({ kind: "roll" });
+  });
+  it("only the Stamp plays on mount (it is shown on the next app open)", () => {
+    expect(MOTIONS.filter((m) => playsOnMount(m.id)).map((m) => m.id)).toEqual(["stamp-earned"]);
+  });
+  it("the vote swipe plays the selection haptic", () => {
+    expect(MOTIONS.find((m) => m.id === "vote-swipe")!.haptic).toBe("selection");
+  });
+});
+
+describe("play: rule 10 motions on screen (web)", () => {
+  it("a reaction grows 1 to 1.2 to 1 with no fade, a count rolls, the flame grows", () => {
+    const css = readFileSync(resolve(pkg, "src/v2/v2.css"), "utf8");
+    expect(css).toMatch(/@keyframes pl-pop \{[^\n]*scale\(1\)[^\n]*scale\(var\(--pl-peak, 1\.2\)\)[^\n]*scale\(1\)/);
+    expect(css.match(/@keyframes pl-pop \{[^\n]*/)![0]).not.toMatch(/opacity/);
+    expect(css).toMatch(/@keyframes pl-roll \{[^\n]*translateY\(6px\)/);
+    expect(css).toMatch(/@keyframes pl-grow \{[^\n]*scale\(0\.92\)/);
+    const { container } = render(<Pop motionId="reaction-burst" trigger={1}>x</Pop>);
+    expect(container.querySelector(".pl-pop")).toBeTruthy();
+  });
+  it("a count rolls on a reaction and the Stamp plays on mount", () => {
+    const { container, rerender } = render(<Pop motionId="count-tick" trigger={1}>1</Pop>);
+    expect(container.querySelector(".pl-roll")).toBeNull();
+    rerender(<Pop motionId="count-tick" trigger={2}>2</Pop>);
+    expect((container.querySelector(".pl-roll") as HTMLElement).style.getPropertyValue("--pl-dur")).toBe("180ms");
+    const stamp = render(<Pop motionId="stamp-earned" trigger="a">x</Pop>);
+    expect(stamp.container.querySelector(".pl-land")).toBeTruthy();
+    const peak = render(<Pop motionId="reaction-burst" trigger={1}>x</Pop>);
+    peak.rerender(<Pop motionId="reaction-burst" trigger={2}>x</Pop>);
+    expect((peak.container.querySelector(".pl-bounce") as HTMLElement).style.getPropertyValue("--pl-peak")).toBe("1.2");
   });
 });

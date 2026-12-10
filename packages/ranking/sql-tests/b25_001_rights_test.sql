@@ -31,6 +31,15 @@ select set_eq(
         'trending_inputs', 'store_trending', 'trending_feed', 'trending_queue',
         -- pex32: one person's affinity: learned from, replaced and read (service key only).
         'affinity_inputs', 'replace_affinity', 'affinity_of',
+        -- pbp41: good-for evidence door, public read, reports, sweep, hide and the fingerprint helpers (service key only).
+        'goodfor_evidence_write', 'goodfor_evidence_public', 'goodfor_fact_ok', 'goodfor_hide_levels', 'goodfor_report_add',
+        'goodfor_report_withdraw', 'goodfor_reports_sweep', 'goodfor_voice',
+        -- pex_01: the activity documents' refresh job (service key only).
+        'refresh_activities',
+        -- pdttc: TikTok trend counts, the takedown door and the venue opt-out check (service key only).
+        'tiktok_trend_takedown', 'tiktok_venue_opted_out',
+        -- pdmeta: hashtag buzz door, targets check, per-item delete and retention (service key and discovery writer).
+        'hashtag_buzz_targets', 'record_hashtag_buzz', 'delete_hashtag_buzz', 'prune_hashtag_buzz',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

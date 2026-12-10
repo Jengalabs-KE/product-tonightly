@@ -15,6 +15,9 @@
  * local runs, and a token of a suspended account (the database refuses those too).
  */
 import { z } from "zod";
+import { advisoryActions } from "../advisory/contract.ts";
+// ps29 editorial lane: its five actions are added to `adminActions` below.
+import { editorialActions } from "../editorial/contract.ts";
 
 export const STAFF_ROLES = ["curator", "moderator", "ops", "founder"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
@@ -32,6 +35,12 @@ export const OPTOUT_SCOPES = ["domain", "handle", "venue", "url"] as const;
 export const PAUSE_SCOPES = ["agent", "venue", "city", "all"] as const;
 export const AGENTS = ["finder", "suggest", "booking", "plan_manager", "take_helper", "extraction", "moderation"] as const;
 export const BOOKING_OUTCOMES = ["confirm", "decline", "needs_info"] as const;
+/** Plansy kinds (plan/17 T21). Keep in step with services/ingest categories.KINDS and public.place_kinds. */
+export const PLACE_KINDS = ["restaurant", "bar", "club", "lounge", "cafe", "rooftop", "live_music", "event_venue", "everyday"] as const;
+/** What a person may decide on the Categories page: a kind, or "outside" (going out, none of the nine). */
+export const PLACE_KIND_DECISIONS = [...PLACE_KINDS, "outside"] as const;
+export type PlaceKind = (typeof PLACE_KINDS)[number];
+export type PlaceKindDecision = (typeof PLACE_KIND_DECISIONS)[number];
 
 /** One entry per action: who may call it, its input, and the SQL function the API calls. */
 export const adminActions = {
@@ -72,6 +81,11 @@ export const adminActions = {
     roles: ["curator", "ops", "founder"],
     input: z.object({ placeId: uuid, changes: jsonObject, reason: optionalReason }),
     sql: { fn: "admin_place_edit", args: ["placeId", "changes:jsonb", "reason"] },
+  },
+  "placeKind.set": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ placeId: uuid, kind: z.enum(PLACE_KIND_DECISIONS), reason: optionalReason }).strict(),
+    sql: { fn: "admin_place_kind_set", args: ["placeId", "kind", "reason"] },
   },
   "listing.status": {
     roles: ["curator", "ops", "founder"],
@@ -119,7 +133,7 @@ export const adminActions = {
     roles: ["curator", "ops", "founder"],
     input: z.object({
       requestId: uuid,
-      targets: z.array(z.union([z.string().url().max(500), z.object({ table: z.enum(["places", "events", "activities"]), id: uuid })])).max(50),
+      targets: z.array(z.union([z.string().url().max(500), z.object({ table: z.enum(["places", "events", "activities", "plan_album_photos"]), id: uuid })])).max(50),
     }),
     sql: { fn: "admin_takedown_targets", args: ["requestId", "targets:jsonb"] },
   },
@@ -223,11 +237,34 @@ export const adminActions = {
     }),
     sql: { fn: "admin_switch_set", args: ["scope", "key", "on", "reason"] },
   },
+  // ps2011: the 100-place hand check on the Data quality page (X9). A draw adds a new run; it never
+  // changes an earlier one. A place passes only when all four answers are yes.
+  "handCheck.draw": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ cityId: uuid.optional(), size: z.number().int().min(1).max(500).optional() }),
+    sql: { fn: "admin_hand_check_draw", args: ["cityId", "size:integer"] },
+  },
+  "handCheck.record": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({
+      itemId: uuid,
+      isOpen: z.boolean({ required_error: "Answer: is it open?" }),
+      rightSpot: z.boolean({ required_error: "Answer: is it in the right spot?" }),
+      rightCategory: z.boolean({ required_error: "Answer: is the category right?" }),
+      hoursRight: z.boolean({ required_error: "Answer: are the hours right?" }),
+      note: z.string().trim().max(500).optional(),
+    }),
+    sql: { fn: "admin_hand_check_record", args: ["itemId", "isOpen", "rightSpot", "rightCategory", "hoursRight", "note"] },
+  },
   "staff.set": {
     roles: ["founder"],
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),
     sql: { fn: "admin_staff_set", args: ["userId", "role", "grant"] },
   },
+  ...advisoryActions, // ps30 area advisories (ops and founder)
+
+  // ps29 editorial lane: add, edit, remove, publish, unpublish (curator and founder).
+  ...editorialActions,
 } as const satisfies Record<string, { roles: readonly StaffRole[]; input: z.ZodTypeAny; sql: { fn: string; args: readonly string[] } }>;
 
 export type AdminActionName = keyof typeof adminActions;

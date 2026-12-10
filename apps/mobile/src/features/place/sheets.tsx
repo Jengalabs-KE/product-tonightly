@@ -1,11 +1,11 @@
 /** The place and event pages' sheets: how to book, pitch to a plan, and report a problem. */
 import type { Client, ResponseOf } from "@tonightly/contracts";
-import { Button, Chip, ChipRow, Notice, Sheet, Text, TextField } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { Button, Chip, ChipRow, Field, Notice, Sheet, Text, space } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
 import type { ListingReportReason } from "../explore/hub/routes";
 import { useHubSource } from "../explore/hub/useHub";
@@ -64,22 +64,21 @@ export function BookSheet({ open, onClose, place, onPlan }: { open: boolean; onC
   const hasAny = place.whatsapp || place.phone || place.website || instagram;
   return (
     <Sheet open={open} title={`Book ${place.name}`} onClose={onClose}>
-      <View style={{ gap: 12, paddingBottom: 8 }}>
+      <View style={{ gap: space[3], padding: space.gutter }}>
         {place.bookingMethod === "walk_in" ? (
           <Notice tone="plain" icon="info">This place doesn't take bookings. Walk in, or contact them below.</Notice>
         ) : how ? (
           <Text variant="body" color="text-2">{`${how}. You book with the venue directly; Plansy doesn't take a fee or a deposit here.`}</Text>
         ) : null}
-        {place.whatsapp ? <Button variant="whatsapp" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call" /* no "whatsapp" kind in the tracking plan yet: B32 request */)}>Message on WhatsApp</Button> : null}
-        {place.phone ? <Button variant="secondary" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${phoneWords(place.phone)}`}</Button> : null}
-        {place.website ? <Button variant="secondary" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
-        {instagram ? <Button variant="secondary" full onPress={() => void go(`https://www.instagram.com/${instagram}/`, "venue_site")}>Message them on Instagram</Button> : null}
+        {place.whatsapp ? <Button kind="tinted" icon="whatsapp-logo" full onPress={() => void go(waLink(place.whatsapp!, msg), "phone_call" /* no "whatsapp" kind in the tracking plan yet: B32 request */)}>Message on WhatsApp</Button> : null}
+        {place.phone ? <Button kind="tinted" full onPress={() => void go(`tel:${place.phone!.replace(/[^\d+]/g, "")}`, "phone_call")}>{`Call ${phoneWords(place.phone)}`}</Button> : null}
+        {place.website ? <Button kind="tinted" full onPress={() => void go(place.website!, "venue_site")}>Open their website</Button> : null}
+        {instagram ? <Button kind="tinted" full onPress={() => void go(`https://www.instagram.com/${instagram}/`, "venue_site")}>Message them on Instagram</Button> : null}
         {!hasAny ? <Notice tone="warning" icon="warning">We don't have a way to book this place yet. Try calling on the day, or plan with friends and pick another spot.</Notice> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
-        <View style={{ height: 1, marginVertical: 4 }} />
-        <Text variant="label" heading>Going with friends?</Text>
+        <Text variant="headline" heading style={{ marginTop: space[3] }}>Going with friends?</Text>
         <Text variant="body" color="text-2">Start a plan: your crew votes, and Tilly asks the venue for the table when it's decided.</Text>
-        <Button variant="glow" icon="users-three" full onPress={onPlan}>Plan this with friends</Button>
+        <Button icon="users-three" full onPress={onPlan}>Plan this with friends</Button>
       </View>
     </Sheet>
   );
@@ -125,7 +124,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
   };
   return (
     <Sheet open={open} title={`Pitch ${name}`} onClose={close}>
-      <View style={{ gap: 12, paddingBottom: 8 }}>
+      <View style={{ gap: space[3], padding: space.gutter }}>
         {done ? (
           <>
             <Notice tone="success" icon="check-circle">{`Pitched. Your crew can vote on it now.${done.left !== null ? ` ${done.left} pitch${done.left === 1 ? "" : "es"} left.` : ""}`}</Notice>
@@ -137,12 +136,12 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
           <>
             <Text variant="body" color="text-2">Pick the plan. Everyone in it sees the pitch; your private needs stay private.</Text>
             {plans.map((p) => (
-              <Button key={p.id} variant="secondary" full loading={busy === p.id} disabled={!!busy} onPress={() => void pitch(p.id)} testID={`pitch-to-${p.id}`}>
+              <Button key={p.id} kind="tinted" full loading={busy === p.id} disabled={!!busy} onPress={() => void pitch(p.id)} testID={`pitch-to-${p.id}`}>
                 {`${p.title ?? "Your plan"} · ${p.planDate ? planDay(p.planDate) : "day to agree"} · ${p.memberCount} in`}
               </Button>
             ))}
-            <Text variant="label" heading style={{ marginTop: 6 }}>Or a different night?</Text>
-            <Button variant="ghost" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
+            <Text variant="headline" heading style={{ marginTop: space[2] }}>Or a different night?</Text>
+            <Button kind="plain" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
               Start a new plan with this
             </Button>
             {error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}
@@ -197,7 +196,7 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
   };
   return (
     <Sheet open={open} title="Report a problem" onClose={close}>
-      <View style={{ gap: 12, paddingBottom: 8 }}>
+      <View style={{ gap: space[3], padding: space.gutter }}>
         {session.status !== "signedIn" ? (
           <>
             <Text variant="body" color="text-2">Sign in to report a problem, so our team can ask you about it if needed.</Text>
@@ -214,8 +213,8 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
             <ChipRow label="What's wrong">
               {REASONS.map((r) => <Chip key={r.key} selected={reason === r.key} onPress={() => setReason(r.key)}>{r.label}</Chip>)}
             </ChipRow>
-            <TextField label="Anything to add? (optional)" value={note} onChangeText={setNote} maxLength={400} multiline placeholder="For example: closes at 10pm on Sundays now" />
-            <Text variant="caption" color="muted">Don't include phone numbers or anyone's personal details.</Text>
+            <Field label="Anything to add? (optional)" value={note} onChangeText={setNote} maxLength={400} multiline placeholder="For example: closes at 10pm on Sundays now" />
+            <Text variant="footnote" color="text-muted">Don't include phone numbers or anyone's personal details.</Text>
             {state === "error" && error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}
             <Button full disabled={!reason} loading={state === "sending"} onPress={() => void send()} testID="report-send">Send report</Button>
           </>

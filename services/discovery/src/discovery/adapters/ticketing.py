@@ -28,6 +28,7 @@ from urllib.parse import urljoin, urlsplit
 from ..budget import BudgetSpent
 from ..fetch import Blocked, SourceBlocked, is_private_host
 from ..models import RawItem
+from ..sites import permission_problem
 from .jsonld import JsonLdAdapter, extract_jsonld, types_of
 from .. import taxonomy
 
@@ -126,6 +127,10 @@ class TicketingAdapter(JsonLdAdapter):
     def fetch(self) -> list[RawItem]:
         items: list[RawItem] = []
         pages: list[tuple[str, str | None]] = []
+        why = permission_problem("ticketing", self.source.enabled, self.opt)
+        if why:  # plan/18 2c: a ticket site is read only after Nilay's recorded yes (D5)
+            self.errors.append(f"{self.source.id}: refused, {why}; nothing fetched")
+            return items
         for listing in self.opt.get("listing_urls", []):
             try:
                 found, links = self.read_listing(listing)

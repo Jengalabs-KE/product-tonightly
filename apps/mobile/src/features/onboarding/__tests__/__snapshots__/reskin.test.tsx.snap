@@ -1,0 +1,641 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`each onboarding screen renders in light and dark > Asks: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=asks bg=rgb(23,24,28)
+  role=progressbar name="Step 4 of 4"
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+  role=button id=onboarding-skip
+    ink=rgb(147,178,255) "Skip"
+  role=heading ink=rgb(243,244,246) "One quick ask"
+  ink=rgb(211,214,220) "Optional. Say no and the app still works. We ask about your location and contacts only when you first use them."
+  id=consent-personalisation bg=rgb(32,34,39)
+    bg=rgb(42,44,50)
+      id=phosphor-react-native-sparkle-fill
+    role=heading ink=rgb(243,244,246) "Picks made for you?"
+    ink=rgb(211,214,220) "Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead."
+    role=button id=consent-personalisation-yes name="Personalise for me" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Personalise for me"
+    role=button id=consent-personalisation-no name="Show popular picks" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Show popular picks"
+  bg=rgb(29,39,71)
+    id=phosphor-react-native-seal-check-fill
+    ink=rgb(211,214,220) "Your rights under Kenya's Data Protection Act 2019: you can say no, change your mind in Settings, get a copy of your data, or delete it at any time."
+  bg=rgb(23,24,28)
+    role=button id=finish name="Show me tonight" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Show me tonight""
+`;
+
+exports[`each onboarding screen renders in light and dark > Asks: a snapshot in each theme, and the two differ > light 1`] = `
+"id=asks bg=rgb(245,246,248)
+  role=progressbar name="Step 4 of 4"
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+  role=button id=onboarding-skip
+    ink=rgb(27,70,209) "Skip"
+  role=heading ink=rgb(23,24,28) "One quick ask"
+  ink=rgb(71,74,81) "Optional. Say no and the app still works. We ask about your location and contacts only when you first use them."
+  id=consent-personalisation bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      id=phosphor-react-native-sparkle-fill
+    role=heading ink=rgb(23,24,28) "Picks made for you?"
+    ink=rgb(71,74,81) "Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead."
+    role=button id=consent-personalisation-yes name="Personalise for me" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Personalise for me"
+    role=button id=consent-personalisation-no name="Show popular picks" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Show popular picks"
+  bg=rgb(223,232,255)
+    id=phosphor-react-native-seal-check-fill
+    ink=rgb(71,74,81) "Your rights under Kenya's Data Protection Act 2019: you can say no, change your mind in Settings, get a copy of your data, or delete it at any time."
+  bg=rgb(245,246,248)
+    role=button id=finish name="Show me tonight" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Show me tonight""
+`;
+
+exports[`each onboarding screen renders in light and dark > Code: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=code bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Enter your code"
+  ink=rgb(211,214,220) "We sent it to +254 000 100 002."
+  ink=rgb(158,162,170) "6-digit code"
+  bg=rgba(243,244,246,0.06)
+    id=code-input name="6-digit code" ink=rgb(243,244,246)
+  role=button
+    ink=rgb(147,178,255) "Change number"
+  role=button id=resend-code
+    ink=rgb(147,178,255) "Send a new code"
+  bg=rgb(23,24,28)
+    role=button id=verify-code name="Continue" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Continue""
+`;
+
+exports[`each onboarding screen renders in light and dark > Code: a snapshot in each theme, and the two differ > light 1`] = `
+"id=code bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Enter your code"
+  ink=rgb(71,74,81) "We sent it to +254 000 100 002."
+  ink=rgb(103,106,114) "6-digit code"
+  bg=rgba(23,24,28,0.06)
+    id=code-input name="6-digit code" ink=rgb(23,24,28)
+  role=button
+    ink=rgb(27,70,209) "Change number"
+  role=button id=resend-code
+    ink=rgb(27,70,209) "Send a new code"
+  bg=rgb(245,246,248)
+    role=button id=verify-code name="Continue" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Continue""
+`;
+
+exports[`each onboarding screen renders in light and dark > Diet and allergies: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=diet bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=progressbar name="Step 2 of 4"
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+    bg=rgba(243,244,246,0.1)
+    bg=rgba(243,244,246,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(147,178,255) "Skip"
+  role=heading ink=rgb(243,244,246) "What do you never eat?"
+  ink=rgb(211,214,220) "Allergies and no-gos, so we never suggest the wrong place."
+  ink=rgb(158,162,170) "Diet and faith"
+  role=group name="Diet and faith"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Halal"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Vegetarian"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Vegan"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Jain"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Hindu vegetarian"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Pescatarian"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "No pork"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "No alcohol"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Kosher"
+  ink=rgb(158,162,170) "Allergies"
+  role=group name="Allergies"
+    role=checkbox id=allergen-Peanuts name="Peanuts" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Peanuts"
+    role=checkbox id=allergen-Tree nuts name="Tree nuts" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Tree nuts"
+    role=checkbox id=allergen-Gluten name="Gluten" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Gluten"
+    role=checkbox id=allergen-Dairy name="Dairy" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Dairy"
+    role=checkbox id=allergen-Shellfish name="Shellfish" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Shellfish"
+    role=checkbox id=allergen-Eggs name="Eggs" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Eggs"
+    role=checkbox id=allergen-Soy name="Soy" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Soy"
+    role=checkbox id=allergen-Sesame name="Sesame" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Sesame"
+    role=checkbox id=allergen-Fish name="Fish" checked=false bg=rgb(42,44,50)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(243,244,246) "Fish"
+  id=sen-words bg=rgba(243,244,246,0.06)
+    role=heading ink=rgb(243,244,246) "Allergies, diet and faith"
+    ink=rgb(211,214,220) "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order."
+    ink=rgb(158,162,170) "If you skip: You can still search and filter by diet each time, without saving it."
+    role=checkbox id=sen-consent name="I agree that Plansy can use this information to filter places for me." checked=false
+      bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "I agree that Plansy can use this information to filter places for me."
+  bg=rgb(23,24,28)
+    role=button id=sen-save name="Save" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Save"
+    role=button id=sen-skip name="Skip" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Skip""
+`;
+
+exports[`each onboarding screen renders in light and dark > Diet and allergies: a snapshot in each theme, and the two differ > light 1`] = `
+"id=diet bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=progressbar name="Step 2 of 4"
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+    bg=rgba(23,24,28,0.1)
+    bg=rgba(23,24,28,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(27,70,209) "Skip"
+  role=heading ink=rgb(23,24,28) "What do you never eat?"
+  ink=rgb(71,74,81) "Allergies and no-gos, so we never suggest the wrong place."
+  ink=rgb(103,106,114) "Diet and faith"
+  role=group name="Diet and faith"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Halal"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Vegetarian"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Vegan"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Jain"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Hindu vegetarian"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Pescatarian"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "No pork"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "No alcohol"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Kosher"
+  ink=rgb(103,106,114) "Allergies"
+  role=group name="Allergies"
+    role=checkbox id=allergen-Peanuts name="Peanuts" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Peanuts"
+    role=checkbox id=allergen-Tree nuts name="Tree nuts" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Tree nuts"
+    role=checkbox id=allergen-Gluten name="Gluten" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Gluten"
+    role=checkbox id=allergen-Dairy name="Dairy" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Dairy"
+    role=checkbox id=allergen-Shellfish name="Shellfish" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Shellfish"
+    role=checkbox id=allergen-Eggs name="Eggs" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Eggs"
+    role=checkbox id=allergen-Soy name="Soy" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Soy"
+    role=checkbox id=allergen-Sesame name="Sesame" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Sesame"
+    role=checkbox id=allergen-Fish name="Fish" checked=false bg=rgb(255,255,255)
+      id=phosphor-react-native-plus-regular
+      ink=rgb(23,24,28) "Fish"
+  id=sen-words bg=rgba(23,24,28,0.06)
+    role=heading ink=rgb(23,24,28) "Allergies, diet and faith"
+    ink=rgb(71,74,81) "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order."
+    ink=rgb(103,106,114) "If you skip: You can still search and filter by diet each time, without saving it."
+    role=checkbox id=sen-consent name="I agree that Plansy can use this information to filter places for me." checked=false
+      bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "I agree that Plansy can use this information to filter places for me."
+  bg=rgb(245,246,248)
+    role=button id=sen-save name="Save" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Save"
+    role=button id=sen-skip name="Skip" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Skip""
+`;
+
+exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > dark 1`] = `
+"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(23,24,28)
+  bg=rgba(0,0,0,0)
+    role=img id=plansy-wordmark name="Plansy"
+  ink=rgb(211,214,220) "Tonight, sorted."
+  ink=rgb(158,162,170) "Nairobi""
+`;
+
+exports[`each onboarding screen renders in light and dark > First open: a snapshot in each theme, and the two differ > light 1`] = `
+"role=button id=first-open name="Plansy. Tonight, sorted. Tap to start." bg=rgb(245,246,248)
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
+  ink=rgb(71,74,81) "Tonight, sorted."
+  ink=rgb(103,106,114) "Nairobi""
+`;
+
+exports[`each onboarding screen renders in light and dark > Night: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=night bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=progressbar name="Step 3 of 4"
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+    bg=rgb(147,178,255)
+    bg=rgba(243,244,246,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(147,178,255) "Skip"
+  role=heading ink=rgb(243,244,246) "Your usual night out"
+  ink=rgb(211,214,220) "Roughly what you spend a head, where you like to go, and what you're into."
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Spend a head"
+    bg=rgb(29,39,71)
+      id=phosphor-react-native-eyes-fill
+      ink=rgb(147,178,255) "Private"
+    role=heading id=budget-value ink=rgb(158,162,170) "Pick one"
+    role=group name="Spend a head"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "Under KSh 1,000"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "KSh 1,000 – 2,500"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "KSh 2,500 – 5,000"
+      role=button selected=false
+        bg=rgba(243,244,246,0.06)
+          ink=rgb(243,244,246) "KSh 5,000+"
+    ink=rgb(158,162,170) "Kept on this phone only. Crews only see "fits budget", never your number."
+  ink=rgb(158,162,170) "Areas you go out in"
+  role=group name="Areas you go out in"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Westlands"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Kilimani"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Lavington"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Karen"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "CBD"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Kileleshwa"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Parklands"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Gigiri"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "South B/C"
+  ink=rgb(158,162,170) "What you're into"
+  role=group name="What you're into"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Rooftops"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Live music"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Brunch"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Nyama choma"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Cocktails"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Coffee"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Clubs"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Comedy"
+    role=button selected=false
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(243,244,246) "Art and culture"
+  ink=rgb(158,162,170) "Pick a few, or none. Tilly learns as you go."
+  bg=rgb(23,24,28)
+    role=button id=next name="Next" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Next""
+`;
+
+exports[`each onboarding screen renders in light and dark > Night: a snapshot in each theme, and the two differ > light 1`] = `
+"id=night bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=progressbar name="Step 3 of 4"
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+    bg=rgb(36,87,245)
+    bg=rgba(23,24,28,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(27,70,209) "Skip"
+  role=heading ink=rgb(23,24,28) "Your usual night out"
+  ink=rgb(71,74,81) "Roughly what you spend a head, where you like to go, and what you're into."
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "Spend a head"
+    bg=rgb(223,232,255)
+      id=phosphor-react-native-eyes-fill
+      ink=rgb(27,70,209) "Private"
+    role=heading id=budget-value ink=rgb(103,106,114) "Pick one"
+    role=group name="Spend a head"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "Under KSh 1,000"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "KSh 1,000 – 2,500"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "KSh 2,500 – 5,000"
+      role=button selected=false
+        bg=rgba(23,24,28,0.06)
+          ink=rgb(23,24,28) "KSh 5,000+"
+    ink=rgb(103,106,114) "Kept on this phone only. Crews only see "fits budget", never your number."
+  ink=rgb(103,106,114) "Areas you go out in"
+  role=group name="Areas you go out in"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Westlands"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Kilimani"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Lavington"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Karen"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "CBD"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Kileleshwa"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Parklands"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Gigiri"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "South B/C"
+  ink=rgb(103,106,114) "What you're into"
+  role=group name="What you're into"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Rooftops"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Live music"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Brunch"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Nyama choma"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Cocktails"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Coffee"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Clubs"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Comedy"
+    role=button selected=false
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(23,24,28) "Art and culture"
+  ink=rgb(103,106,114) "Pick a few, or none. Tilly learns as you go."
+  bg=rgb(245,246,248)
+    role=button id=next name="Next" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Next""
+`;
+
+exports[`each onboarding screen renders in light and dark > Persona: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=persona bg=rgb(23,24,28)
+  role=progressbar name="Step 1 of 4"
+    bg=rgb(147,178,255)
+    bg=rgba(243,244,246,0.1)
+    bg=rgba(243,244,246,0.1)
+    bg=rgba(243,244,246,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(147,178,255) "Skip"
+  role=heading ink=rgb(243,244,246) "First, who's going out?"
+  ink=rgb(211,214,220) "Pick one. It sets your first picks, and you can change it any time."
+  role=radiogroup name="Who's going out"
+    role=radio id=persona-student name="Student. Cheap eats, late nights, campus crews" checked=false bg=rgb(42,44,50)
+      bg=rgba(243,244,246,0.06)
+        id=phosphor-react-native-music-notes-fill
+      ink=rgb(243,244,246) "Student"
+      ink=rgb(158,162,170) "Cheap eats, late nights, campus crews"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-young_professional name="Professional. After-work drinks, dinners, business events" checked=false bg=rgb(42,44,50)
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-buildings-fill
+      ink=rgb(243,244,246) "Professional"
+      ink=rgb(158,162,170) "After-work drinks, dinners, business events"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-family name="Family. Kid-friendly brunches, weekends, staycations" checked=false bg=rgb(42,44,50)
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-users-fill
+      ink=rgb(243,244,246) "Family"
+      ink=rgb(158,162,170) "Kid-friendly brunches, weekends, staycations"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-visitor name="Visiting Nairobi. The best of the city, safely sorted" checked=false bg=rgb(42,44,50)
+      bg=rgb(29,39,71)
+        id=phosphor-react-native-compass-fill
+      ink=rgb(243,244,246) "Visiting Nairobi"
+      ink=rgb(158,162,170) "The best of the city, safely sorted"
+      bg=rgba(0,0,0,0)
+  bg=rgb(23,24,28)
+    role=button id=next name="Next" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Next""
+`;
+
+exports[`each onboarding screen renders in light and dark > Persona: a snapshot in each theme, and the two differ > light 1`] = `
+"id=persona bg=rgb(245,246,248)
+  role=progressbar name="Step 1 of 4"
+    bg=rgb(36,87,245)
+    bg=rgba(23,24,28,0.1)
+    bg=rgba(23,24,28,0.1)
+    bg=rgba(23,24,28,0.1)
+  role=button id=onboarding-skip
+    ink=rgb(27,70,209) "Skip"
+  role=heading ink=rgb(23,24,28) "First, who's going out?"
+  ink=rgb(71,74,81) "Pick one. It sets your first picks, and you can change it any time."
+  role=radiogroup name="Who's going out"
+    role=radio id=persona-student name="Student. Cheap eats, late nights, campus crews" checked=false bg=rgb(255,255,255)
+      bg=rgba(23,24,28,0.06)
+        id=phosphor-react-native-music-notes-fill
+      ink=rgb(23,24,28) "Student"
+      ink=rgb(103,106,114) "Cheap eats, late nights, campus crews"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-young_professional name="Professional. After-work drinks, dinners, business events" checked=false bg=rgb(255,255,255)
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-buildings-fill
+      ink=rgb(23,24,28) "Professional"
+      ink=rgb(103,106,114) "After-work drinks, dinners, business events"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-family name="Family. Kid-friendly brunches, weekends, staycations" checked=false bg=rgb(255,255,255)
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-users-fill
+      ink=rgb(23,24,28) "Family"
+      ink=rgb(103,106,114) "Kid-friendly brunches, weekends, staycations"
+      bg=rgba(0,0,0,0)
+    role=radio id=persona-visitor name="Visiting Nairobi. The best of the city, safely sorted" checked=false bg=rgb(255,255,255)
+      bg=rgb(223,232,255)
+        id=phosphor-react-native-compass-fill
+      ink=rgb(23,24,28) "Visiting Nairobi"
+      ink=rgb(103,106,114) "The best of the city, safely sorted"
+      bg=rgba(0,0,0,0)
+  bg=rgb(245,246,248)
+    role=button id=next name="Next" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Next""
+`;
+
+exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=phone bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "What's your number?"
+  ink=rgb(211,214,220) "We'll text you a 6-digit code. No password to remember."
+  ink=rgb(158,162,170) "Mobile number"
+  bg=rgba(243,244,246,0.06)
+    id=phosphor-react-native-device-mobile-regular
+    id=phone-input name="Mobile number" ink=rgb(243,244,246)
+  ink=rgb(158,162,170) "Kenyan numbers for now."
+  bg=rgba(243,244,246,0.06)
+    id=phosphor-react-native-info-regular
+    ink=rgb(211,214,220) "We use your number to sign you in and so friends can add you. We never show it on your profile."
+  id=privacy-line
+    ink=rgb(211,214,220) "Plansy is for people 18 and over."
+    role=link
+      ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
+  id=terms-line
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+      bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules"
+    role=link id=terms-link
+      ink=rgb(147,178,255) "Read the Terms of use"
+  bg=rgb(23,24,28)
+    role=button id=send-code name="Send code" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Send code""
+`;
+
+exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > light 1`] = `
+"id=phone bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "What's your number?"
+  ink=rgb(71,74,81) "We'll text you a 6-digit code. No password to remember."
+  ink=rgb(103,106,114) "Mobile number"
+  bg=rgba(23,24,28,0.06)
+    id=phosphor-react-native-device-mobile-regular
+    id=phone-input name="Mobile number" ink=rgb(23,24,28)
+  ink=rgb(103,106,114) "Kenyan numbers for now."
+  bg=rgba(23,24,28,0.06)
+    id=phosphor-react-native-info-regular
+    ink=rgb(71,74,81) "We use your number to sign you in and so friends can add you. We never show it on your profile."
+  id=privacy-line
+    ink=rgb(71,74,81) "Plansy is for people 18 and over."
+    role=link
+      ink=rgb(27,70,209) "How we use your number and data (Privacy notice)"
+  id=terms-line
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+      bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules"
+    role=link id=terms-link
+      ink=rgb(27,70,209) "Read the Terms of use"
+  bg=rgb(245,246,248)
+    role=button id=send-code name="Send code" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Send code""
+`;
+
+exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=welcome bg=rgb(23,24,28)
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
+  bg=rgb(42,44,50)
+    role=heading ink=rgb(243,244,246) "Everyone's in."
+    ink=rgb(211,214,220) "Make plans with your people. Pitch a spot, vote together, and Tilly books it."
+    role=button id=continue-phone name="Continue with phone number" bg=rgb(147,178,255)
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(23,24,28) "Continue with phone number"
+    role=link id=look-around
+      ink=rgb(147,178,255) "Just look around first""
+`;
+
+exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > light 1`] = `
+"id=welcome bg=rgb(245,246,248)
+  bg=rgb(23,24,28)
+    role=img id=plansy-wordmark name="Plansy"
+  bg=rgb(255,255,255)
+    role=heading ink=rgb(23,24,28) "Everyone's in."
+    ink=rgb(71,74,81) "Make plans with your people. Pitch a spot, vote together, and Tilly books it."
+    role=button id=continue-phone name="Continue with phone number" bg=rgb(36,87,245)
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(255,255,255) "Continue with phone number"
+    role=link id=look-around
+      ink=rgb(27,70,209) "Just look around first""
+`;

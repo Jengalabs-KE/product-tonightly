@@ -156,8 +156,11 @@ export async function produceReviewNudges(tx: Tx, env: ProducerEnv): Promise<num
 export const rankingIdeas: IdeasSource = {
   async forUser(tx, userId, when) {
     const rows = await tx.savepoint((sp) => sp<{ kind: string; id: string; display: Record<string, unknown>; flags: string[] | null }[]>`
-      select kind, id, display, flags from ranking.feed(${userId}::uuid, 'this_weekend', ${sp.json({ at: when.toISOString(), limit: 20 } as never)}::jsonb)
-       order by score desc limit 20`);
+      select f.kind, f.id, f.display, f.flags from ranking.feed(${userId}::uuid, 'this_weekend', ${sp.json({ at: when.toISOString(), limit: 20 } as never)}::jsonb) f
+       -- ps30: an idea in an area staff hid for that Saturday is never pushed (the same area rule as the API's).
+       where not private.area_hidden_at(
+               case f.kind when 'place' then private.place_area(f.id) when 'event' then private.event_area(f.id) end, ${when.toISOString()}::timestamptz)
+       order by f.score desc limit 20`);
     const out: Idea[] = [];
     for (const r of rows) {
       if (r.kind !== "place" && r.kind !== "event") continue;
@@ -253,6 +256,8 @@ export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Pro
         -- 26 hours, so a late run misses nothing; the dedupe key stops repeats.
         and e.first_seen > $2::timestamptz - interval '26 hours' and e.first_seen <= $2::timestamptz
         and e.starts_at > $2::timestamptz
+        -- ps30: not for an event whose area staff hid on the event's day.
+        and not private.area_hidden_at(private.event_area(e.id), e.starts_at)
         and ${ageOk("greatest(coalesce(e.age_limit, 0), coalesce(pl.age_limit, 0))", "$1")}
         and ($3::uuid is null or s.user_id = $3::uuid)
         -- One already queued must not win the pick again (its key would drop the newer one).
@@ -330,6 +335,9 @@ export async function produceNewNearYou(tx: Tx, env: ProducerEnv): Promise<numbe
           from ranking.feed(${p.userId}::uuid, 'new_this_week', ${sp.json({ at: env.now.toISOString(), limit: 50 } as never)}::jsonb) f
           join public.places pl on pl.id = f.id
          where f.kind = 'place' and pl.area_id = any(${p.areaIds}::uuid[]) and pl.first_seen > ${since}
+           -- ps30: not for a place whose area staff hide today or tomorrow (the push is read within a day).
+           and not private.area_hidden_at(private.place_area(pl.id), ${env.now.toISOString()}::timestamptz)
+           and not private.area_hidden_at(private.place_area(pl.id), ${new Date(env.now.getTime() + 24 * H).toISOString()}::timestamptz)
            and not exists (select 1 from public.notifications n where n.user_id = ${p.userId}::uuid
                             and n.dedupe_key in ('new_near_you:' || f.id::text, 'dry:new_near_you:' || f.id::text))
          order by f.score desc limit 10`);

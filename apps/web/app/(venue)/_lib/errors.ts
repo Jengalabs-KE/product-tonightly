@@ -3,7 +3,7 @@ import { ApiCallError } from "@tonightly/contracts";
 
 export const OFFLINE = "We can't reach the internet. Check your connection and try again.";
 export const BROKE = "That didn't work on our side. Try again in a moment.";
-export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Tonightly app and sign in once to make it a full account, then come back.";
+export const GUEST_ACCOUNT = "This number has a guest account from a plan link. Get the Plansy app and sign in once to make it a full account, then come back.";
 export const NOT_OPEN = "This part of the venue page opens soon. Your claim and WhatsApp settings work now.";
 
 /** A route the API does not serve yet, called with the mock off. */

@@ -129,6 +129,42 @@ describe("crew link: turn off and remake", () => {
   });
 });
 
+describe("crew link: a Crew with no working owner", () => {
+  it("refuses when the owner's account is leaving, suspended or deleted, since nobody could turn the link off", async () => {
+    const owner = await signIn(env);
+    const member = await signIn(env);
+    const late = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    await member.client.call("joinCrewByLink", { body: { linkCode: link!.code } });
+    const body = { linkCode: link!.code };
+
+    await env.admin.sql`update public.users set status = 'suspended' where id = ${owner.userId}`;
+    await expectApiError(late.client.call("joinCrewByLink", { body }), 404);
+    await env.admin.sql`update public.users set status = 'active', deleted_at = now() + interval '13 days' where id = ${owner.userId}`;
+    await expectApiError(late.client.call("joinCrewByLink", { body }), 404);
+    // A deleted account takes its membership with it and no one is promoted.
+    await env.admin.sql`delete from public.crew_members where crew_id = ${crew.id} and user_id = ${owner.userId}`;
+    await expectApiError(late.client.call("joinCrewByLink", { body }), 404);
+    expect(await memberCount(crew.id)).toBe(1);
+  });
+});
+
+describe("crew link: guessing", () => {
+  it("each account gets 30 tries an hour, misses included", async () => {
+    const owner = await signIn(env);
+    const guesser = await signIn(env);
+    const crew = await crewOf(owner);
+    const { link } = await owner.client.call("makeCrewLink", { params: { crewId: crew.id } });
+    for (let i = 0; i < 30; i++) {
+      await expectApiError(guesser.client.call("joinCrewByLink", { body: { linkCode: "NoSuchCode1" } }), 404);
+    }
+    // The right code is refused too once the tries are used up.
+    await expectApiError(guesser.client.call("joinCrewByLink", { body: { linkCode: link!.code } }), 429);
+    expect(await memberCount(crew.id)).toBe(1);
+  });
+});
+
 describe("crew link: who may change it", () => {
   it("a non-owner cannot see, make, turn off or remake the link", async () => {
     const owner = await signIn(env);
@@ -522,8 +558,8 @@ describe("crew link: Same as last time for a link joiner (plg3cm review 1, major
 
   it("a link joiner repeats a Crew Plan and gets a Plan without the Crew, not a 403", async () => {
     const { handAdded, joiner, crew, plan, places } = await pastCrewPlan();
-    // They know one old guest from their own follow, so that person may come through `canInvite`.
-    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${joiner.userId}, ${handAdded.userId})`;
+    // One old guest follows them, so that person may come through `canInvite`.
+    await env.admin.sql`insert into public.follows (follower_id, followed_id) values (${handAdded.userId}, ${joiner.userId})`;
 
     const draft = await joiner.client.call("repeatDraft", { params: { planId: plan.id } });
     expect(draft.crewId).toBeNull();

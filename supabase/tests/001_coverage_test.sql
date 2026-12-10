@@ -15,7 +15,11 @@ insert into anon_readable values ('activities'), ('app_config'), ('areas'), ('ca
   ('collections'), ('curated_collections'), ('deals'), ('deposit_rules'), ('event_series'), ('event_sessions'),
   ('events'), ('menu_items'), ('menus'), ('place_external_ids'), ('place_photos'), ('place_ratings_external'),
   ('place_review_excerpts'), ('place_stats'), ('place_tags'), ('places'), ('public_profiles'), ('tags'),
-  ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies');
+  ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies'),
+  -- Good-for (pbp41): the ten tags, and the levels that are shown (the rule is in the policy).
+  ('good_for_tags'), ('good_for_levels');
+-- ps29 editorial lane: published picks of live places (the rule is in the policy; tested in ps29_editorial_test.sql).
+insert into anon_readable values ('editorial_picks');
 
 -- 1. Row-level security on everywhere ------------------------------------------------------------
 select is(
@@ -76,7 +80,16 @@ select set_eq(
         -- The Crew link: invite links and Crew removals are API only.
         'crew_invite_links', 'crew_removals',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
-        'linkout_daily', 'linkout_seen'],
+        'linkout_daily', 'linkout_seen',
+        -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
+        'good_for_evidence', 'good_for_samples',
+        -- pdig: the Instagram trends job's counts are service-only (the writer's role has its own policies).
+        'discovery_trend_tag_days', 'discovery_trend_venue_days', 'discovery_trend_area_days',
+        'discovery_trend_own_posts', 'discovery_trend_targets', 'discovery_trend_runs',
+        -- pt41: the shared album on a happened Plan is API-only (the API checks member or guest token).
+        'plan_album_photos',
+        -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
+        'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -95,7 +108,9 @@ select set_eq(
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
         'plan_topic_member',
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
-        'activity_has_source'],
+        'activity_has_source',
+        -- ps13: the places search, run as the caller, asks it whether a place is for going out.
+        'is_going_out'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')
@@ -178,6 +193,7 @@ insert into public.event_submissions (submitter_id, channel) values (pg_temp.uid
 insert into public.collections (owner_id, title) values (pg_temp.uid('bob'), 'Private list');
 insert into public.whatsapp_contacts (phone_hash, user_id) values ('test-hash', pg_temp.uid('bob'));
 insert into public.agent_runs (agent, user_id, trigger) values ('finder', pg_temp.uid('bob'), 'ask');
+insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values (pg_temp.uid('bob'), 'place', pg_temp.id('P1'), 'date_night');
 update public.places set phone = '+000 test' where id = pg_temp.id('P2');   -- writes places_history
 -- pex20: a thing to do with a link and a value from our own checks.
 insert into public.activities (id, city_id, area_id, title, kind, point, listing_status)
@@ -214,7 +230,7 @@ from unnest(array['plans', 'plan_members', 'votes', 'plan_private_needs', 'pitch
                   'user_approvals', 'visits', 'venue_claims', 'data_requests', 'reports', 'notifications',
                   'notification_prefs', 'devices', 'follows', 'blocks', 'contact_matches', 'take_drafts', 'take_reactions',
                   'usage_counters', 'saves', 'taste_profiles', 'consents', 'field_reports', 'event_submissions',
-                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users',
+                  'whatsapp_contacts', 'agent_runs', 'places_history', 'users', 'good_for_reports',
                   'activities', 'activity_sources', 'activity_field_values']) as name;
 
 -- pex20: the new tables are in the check above, and nothing around them is open to the app roles.

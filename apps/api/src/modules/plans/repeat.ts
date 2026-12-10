@@ -12,7 +12,7 @@
 import type { CreatePlanBody, RepeatDraft } from "@tonightly/contracts";
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
-import { ApiError, notFound } from "../../lib/errors";
+import { ApiError, bad, notFound } from "../../lib/errors";
 import { canInvite } from "../crews/routes";
 
 export type CreateBody = z.infer<typeof CreatePlanBody>;
@@ -135,13 +135,18 @@ async function loadSource(tx: Tx, planId: string, by: string, lock: boolean): Pr
   if (!(PAST_STATUSES as readonly string[]).includes(p.status))
     throw new ApiError(409, "conflict", "This Plan is still on. You can repeat it once it is over, or start your own from it.");
   // A separate statement, after the lock: it sees every repeat committed by a call that held the lock before us.
-  const [live] = await tx<{ id: string }[]>`
-    select id from public.plans
-     where repeat_of_plan_id = ${p.id} and status <> all(${PAST_STATUSES as unknown as string[]})
-     order by created_at limit 1`;
-  if (live)
+  const [live] = await tx<{ id: string; inLive: boolean }[]>`
+    select l.id,
+           exists (select 1 from public.plan_members lm where lm.plan_id = l.id and lm.user_id = ${by} and lm.join_approved) as "inLive"
+      from public.plans l
+     where l.repeat_of_plan_id = ${p.id} and l.status <> all(${PAST_STATUSES as unknown as string[]})
+     order by l.created_at limit 1`;
+  if (live) {
+    // Only someone in the live repeat is told which Plan it is; others learn nothing about who went again.
+    if (!live.inLive) throw new ApiError(409, "conflict", "This Plan has already been repeated and that one is still on.");
     throw new ApiError(409, "conflict", "This Plan has already been repeated and that one is still on. Open it instead.", undefined,
       [{ path: "livePlanId", message: live.id }]);
+  }
   return p;
 }
 
@@ -187,8 +192,11 @@ export async function buildRepeatDraft(tx: Tx, planId: string, by: string, opts:
   }
 
   const limit = source.mode === "simple" ? SIMPLE_MAX : OPEN_MAX;
+  // Shape D has one place, the host's. Suggest it so a repeat needs no `options` (one tap), if it still lists.
   const suggestedOptions = source.shape === "rsvp"
-    ? []
+    ? lastWinnerPlaceId && (await tx<{ id: string }[]>`select id from public.places where id = ${lastWinnerPlaceId} and listing_status = 'live'`).length > 0
+      ? [lastWinnerPlaceId]
+      : []
     : (await tx<{ placeId: string }[]>`
         select place_id from (
           select distinct on (p.place_id) p.place_id, p.created_at
@@ -244,9 +252,13 @@ export async function applyRepeat(
   if (!body.memberIds && !merged.crewId && draft.memberIds.length > 0) merged.memberIds = draft.memberIds;
   if (body.options && shape !== "rsvp" && draft.lastWinnerPlaceId) {
     const fresh = body.options.filter((id) => id !== draft.lastWinnerPlaceId);
-    if (fresh.length > 0) merged.options = fresh;
-    else delete merged.options;
+    // Only the last winner was sent: say so, rather than start a Plan with no places.
+    if (fresh.length === 0 && body.options.length > 0)
+      throw bad("Pick at least one place other than the one that won last time.", [{ path: "options", message: "only the last winner was sent" }]);
+    merged.options = fresh;
   }
+  // Shape D, no `options`: the host's one place from last time is the Plan.
+  if (shape === "rsvp" && body.options === undefined && draft.suggestedOptions.length > 0) merged.options = draft.suggestedOptions;
   // A fresh vote: the repeat never carries votes, picks or slots of its own across.
   return { body: merged, repeatOfPlanId: draft.repeatOfPlanId };
 }
@@ -285,9 +297,25 @@ export async function weeklyPrompt(tx: Tx, crewId: string, expectedUsualDay: num
     select id, name, usual_day from public.crews where id = ${crewId} and deleted_at is null for update`;
   if (!c || c.usualDay === null) return { sent: 0, next: false };
   if (expectedUsualDay !== null && expectedUsualDay !== c.usualDay) return { sent: 0, next: false };
+  // The timer that woke us (the sweep has closed it as queued) was due at 18:00 the evening before.
+  // Six hours later it is the usual day, and "your usual day is tomorrow" is no longer true: skip this
+  // week's send and still set next week's timer.
+  const [woke] = await tx<{ late: boolean }[]>`
+    select (now() >= due_at + interval '6 hours') as late from public.job_timers
+     where target_id = ${c.id} and kind = 'weekly_prompt' and result = 'queued'
+     order by fired_at desc limit 1`;
+  if (woke?.late) {
+    await scheduleWeeklyPrompt(tx, c.id, c.usualDay);
+    return { sent: 0, next: true };
+  }
+  // The Crew's last finished Plan, so the app can open "repeat it" without searching for it.
+  const [last] = await tx<{ id: string }[]>`
+    select id from public.plans
+     where crew_id = ${c.id} and kind = 'plan' and status = any(${PAST_STATUSES as unknown as string[]})
+     order by created_at desc limit 1`;
   const sent = await tx`
     insert into public.notifications (user_id, type, payload)
-    select m.user_id, 'crew_weekly_prompt', ${tx.json({ crewId: c.id, crewName: c.name, usualDay: c.usualDay })}
+    select m.user_id, 'crew_weekly_prompt', ${tx.json({ crewId: c.id, crewName: c.name, usualDay: c.usualDay, lastPlanId: last?.id ?? null })}
       from public.crew_members m join public.users u on u.id = m.user_id
      where m.crew_id = ${c.id} and u.kind = 'member' and u.status = 'active' and u.deleted_at is null
     returning user_id`;

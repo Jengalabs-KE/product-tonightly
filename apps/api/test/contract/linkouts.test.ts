@@ -188,6 +188,50 @@ describe("counting once per user per target per day", () => {
     expect(out.totals).toEqual({ ticket: 3, venue_site: 1, directions: 0, ride: 0 });
   });
 
+  it("a Bearer user tapping either side of UTC midnight, inside one Nairobi day, counts once", async () => {
+    const a = { authorization: `Bearer ${await tokenFor(randomUUID())}` };
+    clock = new Date("2026-12-02T22:00:00.000Z"); // 01:00 on the 3rd in Nairobi
+    await tap(`/out/event/${EVENT}/ticket`, a);
+    clock = new Date("2026-12-03T07:00:00.000Z"); // 10:00 on the 3rd in Nairobi
+    await tap(`/out/event/${EVENT}/ticket`, a);
+    expect((await counts("events", EVENT, "?days=2")).totals.ticket).toBe(1);
+  });
+
+  it("a `v` minted late on one UTC day and a Bearer tap early the next UTC day (one local day) count once", async () => {
+    const user = randomUUID();
+    const v = mintVisitorToken(deps, user, Date.parse("2026-12-02T20:00:00Z")); // 23:00 on the 2nd in Nairobi
+    clock = new Date("2026-12-02T20:00:00.000Z");
+    await tap(`/out/event/${EVENT}/ticket?v=${v}`);
+    clock = new Date("2026-12-03T05:00:00.000Z"); // 08:00 on the 3rd: a new local day
+    await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(user)}` });
+    expect((await counts("events", EVENT, "?days=2")).totals.ticket).toBe(2); // two local days
+    // Same local day, either side of UTC midnight: once.
+    clock = new Date("2026-12-03T22:00:00.000Z"); // 01:00 on the 4th
+    const v2 = mintVisitorToken(deps, user, clock.getTime());
+    await tap(`/out/event/${EVENT}/ticket?v=${v2}`);
+    clock = new Date("2026-12-04T05:00:00.000Z"); // 08:00 on the 4th
+    await tap(`/out/event/${EVENT}/ticket`, { authorization: `Bearer ${await tokenFor(user)}` });
+    expect((await counts("events", EVENT, "?days=3")).totals.ticket).toBe(3);
+  });
+
+  it("the `v` link shows no stable id: tokens for one user share no part, and an altered token is refused", async () => {
+    const user = randomUUID();
+    const t1 = mintVisitorToken(deps, user, Date.parse("2026-12-02T10:00:00Z"));
+    const t2 = mintVisitorToken(deps, user, Date.parse("2026-12-03T10:00:00Z"));
+    const t3 = mintVisitorToken(deps, user, Date.parse("2026-12-02T10:00:00Z"));
+    expect(t1.split(".")[0]).not.toBe(t2.split(".")[0]);
+    expect(t1.split(".")[0]).not.toBe(t3.split(".")[0]); // random IV: even the same minute differs
+    // Altered: flipped sealed part, swapped expiry, extra part. All count as a signed-out visitor, not as the user.
+    const [sealed, exp] = t1.split(".") as [string, string];
+    const flipped = `${sealed.slice(0, 5)}${sealed[5] === "A" ? "B" : "A"}${sealed.slice(6)}.${exp}`;
+    for (const bad of [flipped, `${sealed}.${Number(exp) + 60}`, `${t1}.x`]) {
+      clock = new Date("2026-12-02T10:30:00.000Z");
+      await tap(`/out/event/${EVENT}/ticket?v=${t1}`); // the good one
+      await tap(`/out/event/${EVENT}/ticket?v=${bad}`, { "user-agent": "Alter/1" }); // a different person if refused
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(2); // the user once, the altered ones as one signed-out visitor
+  });
+
   const UA = { "user-agent": "TestBrowser/1.0 (A)" };
 
   it("signed out, Bearer and `v` taps all answer 302 and never set a cookie", async () => {
@@ -230,6 +274,19 @@ describe("counting once per user per target per day", () => {
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
   });
 
+  it("4 different people on one IP, each with their own user agent, count 4 (not 1); two `v` people on top make 6", async () => {
+    for (let round = 0; round < 2; round++) {
+      for (let i = 0; i < 4; i++) await tap(`/out/event/${EVENT}/ticket`, { "user-agent": `TestBrowser/1.0 (P${i})` }); // second round is not counted
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(4);
+    const vA = mintVisitorToken(deps, randomUUID());
+    const vB = mintVisitorToken(deps, randomUUID());
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vB}`);
+    await tap(`/out/event/${EVENT}/ticket?v=${vA}`);
+    expect((await counts("events", EVENT)).totals.ticket).toBe(6);
+  });
+
   it("Bearer and `v` visitors count once each, are not capped, and mix with signed-out ones", async () => {
     const vA = mintVisitorToken(deps, randomUUID());
     const vB = mintVisitorToken(deps, randomUUID());
@@ -248,7 +305,14 @@ describe("counting once per user per target per day", () => {
     expect((await tap(`/out/place/${PLACE}/venue_site?v=${expired}`, UA)).status).toBe(302); // still reaches the link, counted as the signed-out person
     expect((await tap(`/out/place/${PLACE}/venue_site?v=junk`, UA)).status).toBe(302);
     expect((await tap(`/out/place/${PLACE}/venue_site`, { ...UA, authorization: "Bearer not-a-token" })).status).toBe(302);
+    // A token with a tampered signature is not a `v` person either: still the one signed-out person.
+    const good = mintVisitorToken(deps, randomUUID());
+    const [gid, gexp] = good.split(".");
+    expect((await tap(`/out/place/${PLACE}/venue_site?v=${gid}.${gexp}.${"0".repeat(32)}`, UA)).status).toBe(302);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(1);
+    // The same token with a valid signature is a new `v` person.
+    await tap(`/out/place/${PLACE}/venue_site?v=${good}`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(2);
   });
 
   it("one network can't make up visitors: made-up user agents from one IP stay at 20 plus 1", async () => {
@@ -283,6 +347,28 @@ describe("counting once per user per target per day", () => {
     expect((await counts("events", EVENT)).totals.ticket).toBe(25);
     for (const v of vs) await tap(`/out/place/${PLACE}/venue_site?v=${v}`);
     expect((await counts("places", PLACE)).totals.venue_site).toBe(25);
+  });
+
+  it("made-up values replayed as `?v=` are not a valid `v`: 50 of them with made-up user agents from one IP still count 21", async () => {
+    for (let i = 0; i < 50; i++) {
+      const junk = `${randomUUID().replace(/-/g, "")}.9999999999.${"0".repeat(32)}`;
+      await tap(`/out/event/${EVENT}/ticket?v=${junk}`, { "user-agent": `Made-Up/${i}` });
+    }
+    expect((await counts("events", EVENT)).totals.ticket).toBe(21);
+    for (let i = 0; i < 50; i++) await tap(`/out/place/${PLACE}/venue_site?v=${randomUUID().replace(/-/g, "")}`, { "user-agent": `Made-Up/${i}` });
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(21);
+  });
+
+  it("a `v` token sent as a cookie is not a `v`: it changes no count and nothing is set back", async () => {
+    const v = mintVisitorToken(deps, randomUUID());
+    const r = await tap(`/out/place/${PLACE}/venue_site`, { ...UA, cookie: `lo_v=${v}` });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("set-cookie")).toBeNull();
+    await tap(`/out/place/${PLACE}/venue_site`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(1); // the same signed-out person
+    // Control: the same token as `?v=` is its own person.
+    await tap(`/out/place/${PLACE}/venue_site?v=${v}`, UA);
+    expect((await counts("places", PLACE)).totals.venue_site).toBe(2);
   });
 
   it("IPv6 networks are capped per /48, not per /64", async () => {
@@ -440,5 +526,31 @@ describe("who may read the counts", () => {
   it("a signed-in person with no staff role is refused (real database: linkouts-db.test.ts)", async () => {
     const r = await app.request(`/places/${PLACE}/linkouts`); // no staff header on the test gate
     expect(r.status).toBe(401);
+  });
+});
+
+describe("/out wiring: who is counted", () => {
+  const BROWSER = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1";
+  const total = async () => (await store.daily({ kind: "place", id: PLACE }, "2000-01-01", "2100-01-01")).reduce((n, d) => n + d.clicks, 0);
+
+  it("HEAD and a preview agent are sent on with x-robots-tag and are not counted", async () => {
+    const head = await app.request(`/out/place/${PLACE}/venue_site`, { method: "HEAD", headers: { "x-forwarded-for": "203.0.113.7", "user-agent": BROWSER } });
+    expect(head.status).toBe(302);
+    expect(head.headers.get("location")).toBe("https://venue.example/home");
+    expect(head.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const preview = await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": "WhatsApp/2.23.20" });
+    expect(preview.status).toBe(302);
+    expect(preview.headers.get("location")).toBe("https://venue.example/home");
+    expect(preview.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await total()).toBe(0);
+  });
+
+  it("a person's tap (and one from an app's built-in browser) is counted and also carries x-robots-tag", async () => {
+    const r = await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": BROWSER });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await total()).toBe(1);
+    await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": `${BROWSER} [LinkedInApp]/9.30` });
+    expect(await total()).toBe(2);
   });
 });

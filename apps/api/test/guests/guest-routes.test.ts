@@ -1,5 +1,6 @@
 /** Guest-token routes. Needs the database (G2 schema applied): run with `pnpm --filter api test:db`. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { testCode } from "../contract/bookings-self-helpers";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -16,6 +17,103 @@ async function simplePlan() {
   for (const placeId of places) pitched.push((await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId } })).pitch.id);
   return { a, plan, code: plan.linkCode!, pitched };
 }
+
+/** A light guest who joined an open plan; `decide` then locks it on the first option. */
+async function joinedGuest() {
+  const plan = await simplePlan();
+  const joined = await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.code }, body: {} });
+  const g = caller(env, { headers: { "x-guest-token": joined.token } });
+  const decide = () => env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${plan.pitched[0]!} where id = ${plan.plan.id}`;
+  const row = async () => (await env.admin.sql<{ status: string; version: number; visits: number }[]>`
+    select status, state_version as version, (select count(*)::int from public.visits v where v.plan_id = p.id) as visits
+      from public.plans p where id = ${plan.plan.id}`)[0]!;
+  return { ...plan, g, decide, row, params: { linkCode: plan.code } };
+}
+
+/** Moves the plan's table time (its proposed window start) to `now + offset`; the night opens 2 hours before it. */
+const tableAt = (planId: string, offset: string) =>
+  env.admin.sql`update public.plans set agreed_window = null,
+    proposed_window = tstzrange(now() + ${offset}::interval, now() + ${offset}::interval + interval '3 hours', '[)') where id = ${planId}`;
+
+describe("a guest's We're here", () => {
+  it("is refused before the night opens, and changes neither plan, booking nor timer", async () => {
+    for (const offset of ["3 days", "2 hours 5 minutes"]) {
+      const { a, plan, g, decide, row, params } = await joinedGuest();
+      await decide();
+      await tableAt(plan.id, offset);
+      const [b] = await env.admin.sql<{ id: string }[]>`
+        insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+        select ${plan.id}, place_id, ${a.userId}, 1, 'call_self', 'handed_off', now() + ${offset}::interval, 4, ${testCode()}
+          from public.pitches where plan_id = ${plan.id} and place_id is not null limit 1 returning id`;
+      const snap = async () => ({
+        plan: await row(),
+        booking: (await env.admin.sql`select state, confirmed_by, updated_at::text as at from public.bookings where id = ${b!.id}`)[0],
+        timers: await env.admin.sql`select id, kind, fired_at, result from public.job_timers where target_id = ${plan.id} order by id`,
+      });
+      const before = await snap();
+      await expectApiError(g.client.call("hereGuestPlan", { params }), 409, "conflict");
+      expect(await snap()).toEqual(before);
+      expect(before.plan).toMatchObject({ status: "locked", visits: 0 });
+    }
+  });
+
+  it("is open from 2 hours before the table time", async () => {
+    const { plan, g, decide, row, params } = await joinedGuest();
+    await decide();
+    await tableAt(plan.id, "1 hour 55 minutes");
+    expect(await g.client.call("hereGuestPlan", { params })).toMatchObject({ status: "happened" });
+    expect(await row()).toMatchObject({ status: "happened", visits: 0 });
+  });
+
+  it("ends a decided plan with no visit row, and closes an unanswered self booking; a second tap changes nothing", async () => {
+    const { a, plan, g, decide, row, params } = await joinedGuest();
+    await decide();
+    await tableAt(plan.id, "1 hour");
+    const [b] = await env.admin.sql<{ id: string }[]>`
+      insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+      select ${plan.id}, place_id, ${a.userId}, 1, 'call_self', 'handed_off', now() + interval '1 hour', 4, ${testCode()}
+        from public.pitches where plan_id = ${plan.id} and place_id is not null limit 1 returning id`;
+    const card = await g.client.call("hereGuestPlan", { params });
+    expect(card).toMatchObject({ status: "happened", you: { state: "in" } });
+    expect(card.winner).not.toBeNull();
+    const after = await row();
+    expect(after).toMatchObject({ status: "happened", visits: 0 });
+    const [booking] = await env.admin.sql<{ state: string; confirmedBy: string }[]>`
+      select state, confirmed_by from public.bookings where id = ${b!.id}`;
+    expect(booking).toEqual({ state: "completed", confirmedBy: "user_reported" });
+    expect((await g.client.call("hereGuestPlan", { params })).status).toBe("happened");
+    expect(await row()).toEqual(after);
+    // A member who taps afterwards still gets their own visit.
+    await a.client.call("nightHere", { params: { planId: plan.id } });
+    expect((await row()).visits).toBe(1);
+  });
+
+  it("is refused on a plan that is not decided, for a guest who is not in, and without this plan's token", async () => {
+    const open = await joinedGuest();
+    await expectApiError(open.g.client.call("hereGuestPlan", { params: open.params }), 409, "conflict");
+    expect((await open.row()).status).toBe("voting");
+
+    const out = await joinedGuest();
+    await out.g.client.call("answerGuestPlan", { params: out.params, body: { state: "out" } });
+    await out.decide();
+    await tableAt(out.plan.id, "1 hour"); // inside the window: only the "not in" rule can refuse
+    await expectApiError(out.g.client.call("hereGuestPlan", { params: out.params }), 409, "conflict");
+
+    const held = await joinedGuest();
+    await env.admin.sql`update public.plan_guests set join_approved = false where plan_id = ${held.plan.id}`;
+    await held.decide();
+    await tableAt(held.plan.id, "1 hour"); // inside the window: only the "not approved" rule can refuse
+    await expectApiError(held.g.client.call("hereGuestPlan", { params: held.params }), 409, "conflict");
+
+    const d = await joinedGuest();
+    await d.decide();
+    await expectApiError(caller(env).client.call("hereGuestPlan", { params: d.params }), 401, "guest_token_invalid");
+    await expectApiError(out.g.client.call("hereGuestPlan", { params: d.params }), 401, "guest_token_invalid");
+    for (const p of [out, held, d]) expect(await p.row()).toMatchObject({ status: "locked", visits: 0 });
+    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${d.plan.id}`;
+    await expectApiError(d.g.client.call("hereGuestPlan", { params: d.params }), 404, "link_gone");
+  });
+});
 
 describe("guest routes", () => {
   it("join gives a token once; the card needs it for names; a wrong token is 401; an unknown link is 404", async () => {

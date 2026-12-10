@@ -1,5 +1,6 @@
 import { ApiCallError, createClient, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { API_URL } from "./config";
+import { markSaved } from "./savedAt";
 import type { SessionStore } from "./session";
 
 export interface ClientDeps {
@@ -30,14 +31,18 @@ export function sessionClient(session: SessionStore, d: ClientDeps): Client {
     async call(name, req) {
       const token = await session.getAccessToken();
       try {
-        return await makeClient(() => token, d).call(name, req);
+        const res = await makeClient(() => token, d).call(name, req);
+        markSaved();
+        return res;
       } catch (e) {
         if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
         // Only the call whose token failed forgets it, so parallel 401s cause one refresh, not many.
         session.invalidateAccess(token);
         const fresh = await session.getAccessToken();
         if (!fresh || fresh === token) throw e;
-        return makeClient(() => fresh, d).call(name, req);
+        const res = await makeClient(() => fresh, d).call(name, req);
+        markSaved();
+        return res;
       }
     },
   };

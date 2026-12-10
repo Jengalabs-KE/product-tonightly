@@ -1,4 +1,4 @@
-import type { IconName } from "@tonightly/ui-native";
+import type { IconName } from "../me/kit";
 
 /**
  * Onboarding answers and the choices offered, from the prototype (design/prototype, flow 1) and

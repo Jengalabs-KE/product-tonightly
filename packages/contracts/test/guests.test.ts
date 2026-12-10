@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestVoteBody, guestRoutes, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, guestRoutes, PutAvailabilityBody, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
 
 describe("pointFrom marker (pex31)", () => {
   it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
@@ -24,9 +24,9 @@ describe("pointFrom marker (pex31)", () => {
 });
 
 describe("guest routes", () => {
-  it("are six public routes in the contract, none with a user token", () => {
+  it("are eight public routes in the contract (plg3i adds We're here), none with a user token", () => {
     const names = Object.keys(guestRoutes);
-    expect(names).toHaveLength(6);
+    expect(names).toHaveLength(8);
     for (const n of names) {
       expect(routes[n as keyof typeof routes].path.startsWith("/guest/plans/:linkCode")).toBe(true);
       expect(routes[n as keyof typeof routes].access).toBe("public");
@@ -55,6 +55,24 @@ describe("guest routes", () => {
       organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
     expect(GuestCard.safeParse(card).success).toBe(true);
     expect(GuestCard.safeParse({ ...card, guestId: "x" }).success).toBe(false);
+  });
+  it("a card on a \"when?\" plan lists its slots, with a count only after the guest's own tap", () => {
+    const card = { planId: "p", status: "voting", mode: "open", shape: "pick_time", title: null, area: null, date: null, window: null, cutoff: null,
+      organiser: null, inCount: 0, options: [], winner: null, you: null, names: null, plusGuests: 0 };
+    const slot = { slotId: "s1", startsAt: "2026-12-05T16:30:00.000Z", works: null, mine: false };
+    expect(GuestCard.safeParse({ ...card, slots: [slot, { ...slot, slotId: "s2", works: 2, mine: true }] }).success).toBe(true);
+    expect(GuestCard.safeParse({ ...card, slots: [{ ...slot, who: ["x"] }] }).success).toBe(false);
+  });
+  it("slot taps: at most 3 ids, all UUIDs; a member's tap is not allowed with can't", () => {
+    const id = "00000000-0000-4000-8000-000000000001";
+    expect(GuestSlotsBody.safeParse({ slotIds: [] }).success).toBe(true);
+    expect(GuestSlotsBody.safeParse({ slotIds: [id, id, id] }).success).toBe(true);
+    expect(GuestSlotsBody.safeParse({ slotIds: [id, id, id, id] }).success).toBe(false);
+    expect(GuestSlotsBody.safeParse({ slotIds: ["x"] }).success).toBe(false);
+    expect(PutAvailabilityBody.safeParse({ answer: "works", slotIds: [id] }).success).toBe(true);
+    expect(PutAvailabilityBody.safeParse({ answer: "works" }).success).toBe(true);
+    expect(PutAvailabilityBody.safeParse({ answer: "cant", slotIds: [] }).success).toBe(false);
+    expect(PutAvailabilityBody.safeParse({ answer: "works", slotIds: [id, id, id, id] }).success).toBe(false);
   });
   it("the organiser's routes all need a signed-in user, and a chip is optional on the card", () => {
     const names = Object.keys(guestAdminRoutes);

@@ -24,6 +24,7 @@ from pathlib import Path
 
 from .areas import BBox
 from .match import MatchResult, Venue, match
+from .switch import SourceStopped, source_state
 
 OVERPASS_URL = "https://overpass-api.de/api/interpreter"
 USER_AGENT = "plansy-ingest/0.1 (open-data import; one request per area, cached)"
@@ -100,6 +101,24 @@ KEYS = tuple(TAGS)  # amenity, leisure, tourism; checked in this order
 # Lifecycle prefixes: "disused:amenity=bar" means the bar has closed but the building is there.
 CLOSED_PREFIXES = ("disused", "abandoned", "was", "closed", "demolished", "removed", "razed")
 
+# Tags that can name or point at a person, or carry a mapper's own words: never stored. We keep venue
+# facts only (DECISIONS #46). Element metadata (user, uid, changeset) is never read at all.
+PERSONAL_TAG_RE = re.compile(
+    r"^(note|fixme|FIXME|description:note|created_by|source:.*person.*|check_date:.*by)(:.*)?$"
+    r"|(^|:)(person|contact_person|owner|operator:person|contact:name|contact:person|email:person)(:|$)"
+    r"|(^|:)(user|uid|changeset)$"
+    # Free text and ways to reach whoever runs the place, who is often one person. Nothing reads them.
+    # The venue's own phone and website are kept; operator:type and the like are venue facts.
+    r"|^(email|contact:email|contact:mobile|operator|description(:.*)?)$",
+    re.IGNORECASE,
+)
+
+
+def venue_tags(tags: dict[str, str]) -> dict[str, str]:
+    """The tags we may keep: venue facts, without notes to mappers or anything naming a person."""
+    return {k: v for k, v in tags.items() if not PERSONAL_TAG_RE.search(k)}
+
+
 DAY_NAMES = ("Mo", "Tu", "We", "Th", "Fr", "Sa", "Su")
 _DAYS_RE = re.compile(r"^(Mo|Tu|We|Th|Fr|Sa|Su)(?:-(Mo|Tu|We|Th|Fr|Sa|Su))?$")
 _SPAN_RE = re.compile(r"^([01]\d|2[0-4]):([0-5]\d)-([01]\d|2[0-4]):([0-5]\d)$")
@@ -171,6 +190,21 @@ def read_elements(path: Path) -> tuple[list[dict], str]:
     osm3s = doc.get("osm3s") or {}
     version = osm3s.get("timestamp_osm_base") or (doc.get("plansy") or {}).get("fetched_at") or "local-file"
     return list(doc.get("elements") or []), version
+
+
+class PartialExtract(ValueError):
+    """The Overpass reply is not a full extract (a timeout or memory stop still answers HTTP 200)."""
+
+
+def read_complete_elements(path: Path) -> tuple[list[dict], str]:
+    """Like read_elements, but a reply with a `remark` or with no `osm3s.timestamp_osm_base` is refused:
+    Overpass sends those with only the elements it got so far."""
+    doc = json.loads(Path(path).read_text())
+    if doc.get("remark"):
+        raise PartialExtract(f"Overpass sent a partial reply (remark: {str(doc['remark'])[:200]})")
+    if not (doc.get("osm3s") or {}).get("timestamp_osm_base"):
+        raise PartialExtract("Overpass reply has no osm3s.timestamp_osm_base, so it may be partial")
+    return read_elements(path)
 
 
 def _point(el: dict) -> tuple[float, float] | None:
@@ -308,7 +342,7 @@ def shape(elements: Iterable[dict], bbox: BBox, version: str) -> Iterator[OsmPla
                 "version": version,
                 "osm_type": kind,
                 "matched_tag": matched_tag,
-                "tags": tags,
+                "tags": venue_tags(tags),
                 "url": f"https://www.openstreetmap.org/{osm_id}",
             },
         )
@@ -400,7 +434,8 @@ SELECT %(place_id)s::uuid, 'location', to_jsonb({POINT}), %(src)s::uuid, %(licen
 
 UPSERT_SOURCE = """
 INSERT INTO public.place_sources (place_id, source, source_id, licence, attribution, fetched_at, release, raw_facts)
-VALUES (%(place_id)s, 'osm', %(osm_id)s, %(licence)s, %(attribution)s, now(), %(version)s, %(raw)s::jsonb)
+VALUES (%(place_id)s, 'osm', %(osm_id)s, %(licence)s, %(attribution)s,
+        coalesce(%(fetched_at)s::timestamptz, now()), %(version)s, %(raw)s::jsonb)
 ON CONFLICT (source, source_id) DO UPDATE SET
   place_id = excluded.place_id, licence = excluded.licence, attribution = excluded.attribution,
   fetched_at = excluded.fetched_at, release = excluded.release, raw_facts = excluded.raw_facts
@@ -424,7 +459,8 @@ def _params(p: OsmPlace, **extra) -> dict:
         "lng": p.lng, "lat": p.lat, "address": p.address, "locality": p.locality, "country": p.country,
         "phone": p.phone, "website": p.website, "instagram": p.instagram,
         "hours": json.dumps(p.hours) if p.hours is not None else None, "status": p.status,
-        "licence": p.licence, "attribution": p.attribution, "raw": json.dumps(p.raw_facts), **extra,
+        "licence": p.licence, "attribution": p.attribution, "raw": json.dumps(p.raw_facts), "fetched_at": None,
+        **extra,
     }
 
 
@@ -459,18 +495,19 @@ def _merge_values(cur, place_id: str, p: OsmPlace, src: tuple[str, str]) -> None
     cur.execute("SELECT private.recompute_place_fields(%s, %s::text[], false)", (place_id, lost))
 
 
-def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[LoadReport, MatchResult]:
-    """Match and write OSM places. Returns the counts and this run's match result."""
+def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str,
+             fetched_at: str | None = None) -> tuple[LoadReport, MatchResult]:
+    """Match and write OSM places. Returns the counts and this run's match result. `fetched_at` is when
+    the extract was downloaded (default: now). A paused or opted-out source raises SourceStopped before
+    anything is written; the shared lock keeps a pause waiting until this transaction ends."""
     report = LoadReport(loaded=len(places))
     by_id = {p.osm_id: p for p in places}
     ids = list(by_id)
+    src_id, licence_class, why = source_state(conn, "osm", lock=True)
+    if why:
+        raise SourceStopped(f"the 'osm' source is paused or opted out in public.sources ({why}); nothing was loaded")
+    src = (src_id, licence_class)
     with conn.cursor() as cur:
-        cur.execute("SELECT id, licence_class, paused OR opted_out FROM public.sources WHERE key = 'osm'")
-        src = cur.fetchone()
-        if src is None:
-            raise RuntimeError("the 'osm' source is missing from public.sources; run the migrations")
-        if src[2]:
-            raise RuntimeError("the 'osm' source is paused or opted out in public.sources; nothing was loaded")
         cur.execute(
             "SELECT e.external_id, e.place_id::text, "
             "       CASE WHEN p.listing_status = 'removed' "
@@ -503,7 +540,7 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             else:
                 _touch(cur, place_id)
                 _merge_values(cur, place_id, p, src)
-            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version))
+            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version, fetched_at=fetched_at))
             report.refreshed += 1
         report.waiting = len(waiting - set(linked))
 
@@ -521,7 +558,8 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             cur.execute(LINK_EXTERNAL_ID, {"osm_id": p.osm_id, "place_id": place_id})
             _merge_values(cur, place_id, p, src)
             raw = {**p.raw_facts, "match": pair.evidence()}
-            cur.execute(UPSERT_SOURCE, {**_params(p, place_id=place_id, version=version), "raw": json.dumps(raw)})
+            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version, fetched_at=fetched_at,
+                                               raw=json.dumps(raw)))
         report.matched = len(result.matched)
 
         # The certain ("match" grade) twin of a removed or held place: add nothing, and write its
@@ -536,7 +574,7 @@ def load_osm(conn, places: list[OsmPlace], bbox: BBox, version: str) -> tuple[Lo
             p = by_id[v.key]
             cur.execute(INSERT_PLACE, _params(p))
             place_id = cur.fetchone()[0]
-            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version))
+            cur.execute(UPSERT_SOURCE, _params(p, place_id=place_id, version=version, fetched_at=fetched_at))
         report.new = len(result.new)
 
         for pair in result.unsure:

@@ -223,20 +223,20 @@ export type MotionSpec = {
 };
 
 export const MOTIONS: readonly MotionSpec[] = [
-  { id: "reaction-burst", title: "Reaction burst", fires: "Tap a reaction", duration: 450, easing: "bounce", pop: true, component: "ReactionBar", haptic: "light", reduced: { fadeMs: 150, text: "Icon fills, count fades. No particles." } },
-  { id: "everyone-in", title: "Everyone's in.", fires: "The last person says In", duration: 700, easing: "bounce", pop: true, component: "Celebration", haptic: "success", reduced: { fadeMs: 200, text: "Fade in. No confetti." } },
-  { id: "vote-swipe", title: "Vote swipe and stamp", fires: "In, Maybe or Pass in the full Huddle", duration: 300, easing: "bounce", pop: true, component: "Huddle (v1 kit)", haptic: "medium", reduced: { fadeMs: 200, text: "Stamp fades in; cards cross-fade." } },
-  { id: "stamp-earned", title: "Stamp earned", fires: "A Stamp unlocks (shown on next open)", duration: 700, easing: "bounce", pop: true, component: "StampEarned", haptic: "success", reduced: { fadeMs: 200, text: "Fade in at full size." } },
-  { id: "streak-grow", title: "Streak flame grows", fires: "The week counts", duration: 500, easing: "bounce", pop: true, component: "StreakCard", haptic: "rigid", reduced: { fadeMs: 150, text: "Number fades. Flame still." } },
-  { id: "count-tick", title: "Live count tick", fires: "A count changes while you look", duration: 300, easing: "bounce", pop: true, component: "FriendsOutCard", haptic: null, reduced: { fadeMs: 150, text: "Fade." } },
-  { id: "drop-reveal", title: "Tonight's drop reveal", fires: "You tap the wrapped card (5pm or later)", duration: 600, easing: "bounce", pop: true, component: "DropCard", haptic: "medium", reduced: { fadeMs: 250, text: "Cross-fade." } },
-  { id: "pull-refresh", title: "Pull to refresh", fires: "Pull down on Today, Activity, a plan", duration: 300, easing: "enter", pop: false, component: "app (ScrollView refresh)", haptic: "light", reduced: { fadeMs: 150, text: "List still; mark fades." } },
-  { id: "skeleton", title: "Skeleton to content", fires: "A load passes 300 ms", duration: 300, easing: "enter", pop: false, component: "Skeleton", haptic: null, reduced: { fadeMs: 200, text: "No shimmer; fade in." } },
-  { id: "tab-bounce", title: "Tab icon bounce", fires: "Tap a tab", duration: 300, easing: "bounce", pop: true, component: "TabBar", haptic: "selection", reduced: { fadeMs: 100, text: "Colour change only." } },
-  { id: "booking-pass", title: "Booking pass slides up", fires: "The venue confirms", duration: 450, easing: "enter", pop: false, component: "app (booked screen)", haptic: "success", reduced: { fadeMs: 200, text: "Fade." } },
-  { id: "xp-fill", title: "XP ring fill", fires: "A Take posts or a night counts", duration: 900, easing: "standard", pop: false, component: "ProgressRing", haptic: "soft", reduced: { fadeMs: 200, text: "Jumps to the new value with a fade." } },
-  { id: "new-pill", title: '"3 new from friends" pill', fires: "New friend activity while scrolled down", duration: 450, easing: "bounce", pop: true, component: "NewFromFriendsPill", haptic: null, reduced: { fadeMs: 200, text: "Fade in place." } },
-  { id: "rank-up", title: "Rank up on the crew board", fires: "You open the board after passing someone", duration: 450, easing: "enter", pop: false, component: "CrewBoard", haptic: "light", reduced: { fadeMs: 200, text: "Rows cross-fade." } },
+  { id: "reaction-burst", title: "Reaction burst", fires: "Tap a reaction", duration: 240, easing: "bounce", pop: true, component: "ReactionBar", haptic: "light", reduced: { fadeMs: 150, text: "Icon fills, count fades. No particles." } },
+  { id: "everyone-in", title: "Everyone's in.", fires: "The last person says In", duration: 240, easing: "bounce", pop: true, component: "Celebration", haptic: "success", reduced: { fadeMs: 150, text: "Tick and title fade in. No confetti." } },
+  { id: "vote-swipe", title: "Vote swipe and stamp", fires: "In, Maybe or Pass in the full Huddle", duration: 240, easing: "bounce", pop: true, component: "Huddle (v1 kit)", haptic: "selection", reduced: { fadeMs: 150, text: "Stamp fades in; cards cross-fade." } },
+  { id: "stamp-earned", title: "Stamp earned", fires: "A Stamp unlocks (shown on next open)", duration: 240, easing: "bounce", pop: true, component: "StampEarned", haptic: "success", reduced: { fadeMs: 150, text: "Fade in at full size." } },
+  { id: "streak-grow", title: "Streak flame grows", fires: "The week counts", duration: 240, easing: "bounce", pop: true, component: "StreakCard", haptic: "rigid", reduced: { fadeMs: 150, text: "Number fades. Flame still." } },
+  { id: "count-tick", title: "Live count tick", fires: "A count changes while you look", duration: 180, easing: "enter", pop: false, component: "FriendsOutCard", haptic: null, reduced: { fadeMs: 150, text: "Fade." } },
+  { id: "drop-reveal", title: "Tonight's drop reveal", fires: "You tap the wrapped card (5pm or later)", duration: 240, easing: "standard", pop: false, component: "DropCard", haptic: "medium", reduced: { fadeMs: 150, text: "Cross-fade." } },
+  { id: "pull-refresh", title: "Pull to refresh", fires: "Pull down on Today, Activity, a plan", duration: 240, easing: "enter", pop: false, component: "app (ScrollView refresh)", haptic: "light", reduced: { fadeMs: 150, text: "List still; mark fades." } },
+  { id: "skeleton", title: "Skeleton to content", fires: "A load passes 300 ms", duration: 180, easing: "enter", pop: false, component: "Skeleton", haptic: null, reduced: { fadeMs: 150, text: "No shimmer; fade in." } },
+  { id: "tab-bounce", title: "Tab change", fires: "Tap a tab", duration: 120, easing: "standard", pop: false, component: "TabBar", haptic: "selection", reduced: { fadeMs: 150, text: "Colour change only." } },
+  { id: "booking-pass", title: "Booking pass slides up", fires: "The venue confirms", duration: 240, easing: "enter", pop: false, component: "app (booked screen)", haptic: "success", reduced: { fadeMs: 150, text: "Fade." } },
+  { id: "xp-fill", title: "XP ring fill", fires: "A Take posts or a night counts", duration: 240, easing: "standard", pop: false, component: "ProgressRing", haptic: "soft", reduced: { fadeMs: 150, text: "Jumps to the new value with a fade." } },
+  { id: "new-pill", title: '"3 new from friends" pill', fires: "New friend activity while scrolled down", duration: 240, easing: "enter", pop: false, component: "NewFromFriendsPill", haptic: null, reduced: { fadeMs: 150, text: "Fade in place." } },
+  { id: "rank-up", title: "Rank up on the crew board", fires: "You open the board after passing someone", duration: 240, easing: "enter", pop: false, component: "CrewBoard", haptic: "light", reduced: { fadeMs: 150, text: "Rows cross-fade." } },
 ];
 
 export function motion(id: string): MotionSpec {
@@ -250,3 +250,30 @@ export function motionPlan(id: string, reduced: boolean): { duration: number; ea
   const m = motion(id);
   return reduced ? { duration: m.reduced.fadeMs, easing: "standard", fadeOnly: true } : { duration: m.duration, easing: m.easing, fadeOnly: false };
 }
+
+/**
+ * How a motion moves (rule 10), so both kits play the same shape:
+ * a reaction goes 1 to 1.2 to 1, a vote 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade (on mount),
+ * the streak flame grows 0.92 to 1, a number or count rolls (rises 6 px and fades, 180 ms), the rest rise 8 px.
+ */
+export type PopShape =
+  | { kind: "pop"; peak: number }
+  | { kind: "land"; from: number }
+  | { kind: "grow"; from: number }
+  | { kind: "roll" }
+  | { kind: "rise" };
+
+export function popShape(id: string): PopShape {
+  switch (id) {
+    case "reaction-burst": return { kind: "pop", peak: 1.2 };
+    case "everyone-in":
+    case "vote-swipe": return { kind: "pop", peak: 1.12 };
+    case "stamp-earned": return { kind: "land", from: 1.12 };
+    case "streak-grow": return { kind: "grow", from: 0.92 };
+    case "count-tick": return { kind: "roll" };
+    default: return { kind: "rise" };
+  }
+}
+
+/** A Stamp is shown on the next app open, so it plays when it mounts. Everything else plays when its trigger changes. */
+export const playsOnMount = (id: string): boolean => id === "stamp-earned";

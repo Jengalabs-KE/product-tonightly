@@ -1,0 +1,21 @@
+
+Shaped 7 named venues from OpenStreetMap 2026-12-01T00:00:00Z (nairobi)
+  food                   2
+  drinks                 1
+  nightlife              1
+  hospitality            1
+  culture                1
+  getaways               1
+  events                 0
+  business               0
+  family                 0
+  wellness               0
+  other                  0
+
+Match against overture_places_sample.ndjson (dry run)
+  loaded                 7
+  matched                3
+  new                    2
+  unsure                 2
+
+Dry run: nothing written to the database.

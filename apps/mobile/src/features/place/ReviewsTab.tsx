@@ -1,10 +1,10 @@
 /** Screen 18: Takes on a place or event, network or public view, with verification badges. */
-import { Button, Card, Notice, SegmentedControl, TakeCard, Text, useTheme } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useSession } from "@/src/shell/Shell";
+import { Button, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
 import type { PlaceRatings, Take, TakeList } from "../explore/hub/routes";
 import { agoText } from "../explore/hub/time";
@@ -19,6 +19,74 @@ export function takeContext(t: Take, now: Date): string {
   return [when, level, t.editedAt ? "edited" : null].filter(Boolean).join(" · ");
 }
 
+// The outside rating (plan/19 row 2.7). Both fields are optional: an older API leaves them out.
+type Outside = NonNullable<PlaceRatings["outside"]>;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** Links out are https only. */
+export function httpsOnly(href: string | null | undefined): string | null {
+  if (!href) return null;
+  try {
+    const u = new URL(href);
+    return u.protocol === "https:" ? href : null;
+  } catch {
+    return null;
+  }
+}
+
+/** "12 Nov" from "2026-11-12"; empty when it cannot be read. */
+export function dayMonth(iso: string | null | undefined): string {
+  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})/.exec(iso) : null;
+  const month = m ? MONTHS[Number(m[2]) - 1] : undefined;
+  const day = m ? Number(m[3]) : 0;
+  return month && day >= 1 && day <= 31 ? `${day} ${month}` : "";
+}
+
+/** The outside row, or null when the answer has none (switches off, or an older API). */
+export function outsideOf(r: PlaceRatings | null | undefined): Outside | null {
+  const o = r?.outside;
+  return o && o.label.trim() && Number.isFinite(o.rating) ? o : null;
+}
+
+/** The outside tile: its own source label and number, never mixed with ours. */
+export function outsideTile(o: Outside): { source: string; value: string; sub: string; detail: string } {
+  const sub = o.count === null ? "" : `${o.count.toLocaleString("en-GB")} rating${o.count === 1 ? "" : "s"}`;
+  const checked = dayMonth(o.checkedOn);
+  const detail = [o.via ? `via ${o.via}` : "", checked ? `checked ${checked}` : ""].filter(Boolean).join(", ");
+  return { source: o.label, value: ratingText(o.rating), sub, detail };
+}
+
+/** The link under the tiles: the outside row's own page, else "Read reviews on Google Maps". */
+export function ratingsLinkOf(r: PlaceRatings | null | undefined): { text: string; url: string } | null {
+  const o = outsideOf(r);
+  if (o) {
+    const url = httpsOnly(o.moreUrl);
+    return url ? { text: `See on ${o.label}`, url } : null;
+  }
+  const l = r?.reviewsLink;
+  const url = l ? httpsOnly(l.url) : null;
+  return l && url ? { text: l.text, url } : null;
+}
+
+/** Short outside excerpts, each credited with the fixed line; never a reviewer's name. */
+export function OutsideExcerpts({ outside }: { outside: Outside }) {
+  const t = outsideTile(outside);
+  const list = outside.excerpts.slice(0, 5);
+  if (!list.length) return null;
+  return (
+    <Surface flat style={{ padding: space[4], gap: space[3] }} testID="outside-excerpts">
+      <Text variant="headline" heading>{`From ${outside.label}`}</Text>
+      {t.detail ? <Text variant="footnote" color="text-muted">{`${t.detail}. Not part of the Plansy rating.`}</Text> : null}
+      {list.map((e, i) => (
+        <View key={i} style={{ gap: space[1] }}>
+          <Text variant="footnote" color="text-muted">{[e.author, e.rating !== null ? `${e.rating} ★` : "", dayMonth(e.date)].filter(Boolean).join(" · ")}</Text>
+          <Text variant="body">{e.text}</Text>
+        </View>
+      ))}
+    </Surface>
+  );
+}
+
 const authorName = (t: Take) => (t.formerUser || !t.author ? "Former member" : t.author.firstName ?? (t.author.handle ? `@${t.author.handle}` : "A member"));
 
 /** The spread behind the Plansy rating, shown under the tiles (count and spread on tap: B30). */
@@ -27,30 +95,30 @@ export function RatingSpread({ r }: { r: PlaceRatings }) {
   const t = r.tonightly;
   const total = Math.max(1, t.count);
   return (
-    <Card flat style={{ padding: 14, gap: 8 }}>
-      <Text variant="label" heading>{brandWords(t.label)}</Text>
+    <Surface flat style={{ padding: space[4], gap: space[2] }}>
+      <Text variant="headline" heading>{brandWords(t.label)}</Text>
       {[5, 4, 3, 2, 1].map((n) => {
         const k = String(n) as "1" | "2" | "3" | "4" | "5";
         const v = t.spread[k] ?? 0;
         return (
-          <View key={n} style={{ flexDirection: "row", alignItems: "center", gap: 8 }} accessible aria-label={`${n} stars: ${v}`}>
-            <Text variant="caption" style={{ width: 14 }}>{String(n)}</Text>
-            <View style={{ flex: 1, height: 8, borderRadius: 4, backgroundColor: c["surface-2"] }}>
-              <View style={{ width: `${Math.round((v / total) * 100)}%`, height: 8, borderRadius: 4, backgroundColor: c["glow-text"] }} />
+          <View key={n} style={{ flexDirection: "row", alignItems: "center", gap: space[2] }} accessible aria-label={`${n} stars: ${v}`}>
+            <Text variant="footnote" style={{ width: space[4] }}>{String(n)}</Text>
+            <View style={{ flex: 1, height: space[2], borderRadius: radius.pill, backgroundColor: c.fill }}>
+              <View style={{ width: `${Math.round((v / total) * 100)}%`, height: space[2], borderRadius: radius.pill, backgroundColor: c.text }} />
             </View>
-            <Text variant="caption" color="muted" style={{ width: 24, textAlign: "right" }}>{String(v)}</Text>
+            <Text variant="footnote" color="text-muted" style={{ width: space[6], textAlign: "right" }}>{String(v)}</Text>
           </View>
         );
       })}
-      {t.criteria.length ? <Text variant="caption" color="muted">{t.criteria.map((x) => `${x.label} ${ratingText(x.average)}`).join(" · ")}</Text> : null}
-      <Text variant="caption" color="muted">{`${Math.round(t.verifiedShare * 100)}% backed by a visit, booking or receipt.`}</Text>
-      {r.removedForRules ? <Text variant="caption" color="muted">{`We removed ${r.removedForRules} review${r.removedForRules === 1 ? "" : "s"} for breaking our rules in the last 90 days.`}</Text> : null}
-      <Text variant="caption" color="muted">{brandWords(r.howRatingsWork)}</Text>
-    </Card>
+      {t.criteria.length ? <Text variant="footnote" color="text-muted">{t.criteria.map((x) => `${x.label} ${ratingText(x.average)}`).join(" · ")}</Text> : null}
+      <Text variant="footnote" color="text-muted">{`${Math.round(t.verifiedShare * 100)}% backed by a visit, booking or receipt.`}</Text>
+      {r.removedForRules ? <Text variant="footnote" color="text-muted">{`We removed ${r.removedForRules} review${r.removedForRules === 1 ? "" : "s"} for breaking our rules in the last 90 days.`}</Text> : null}
+      <Text variant="footnote" color="text-muted">{brandWords(r.howRatingsWork)}</Text>
+    </Surface>
   );
 }
 
-export function ReviewsTab({ target, ratings }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null }) {
+export function ReviewsTab({ target, ratings, where = "this place" }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string }) {
   const src = useHubSource();
   const session = useSession();
   const router = useRouter();
@@ -95,21 +163,21 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
   const now = new Date();
   const takes = ready ? [...(list.data?.takes ?? []), ...more] : [];
   return (
-    <View style={{ gap: 12 }} testID="reviews-tab">
+    <View style={{ gap: space[3] }} testID="reviews-tab">
       {ratings && ratings.tonightly.count > 0 ? <RatingSpread r={ratings} /> : null}
-      <SegmentedControl label="Whose Takes" value={view} onChange={(v) => setView(v as "all" | "network")} options={[{ value: "all", label: "Everyone" }, { value: "network", label: "People I follow" }]} />
+      <Segmented label="Whose Takes" value={view} onChange={setView} options={[{ value: "all", label: "Everyone" }, { value: "network", label: "People I follow" }]} />
       {view === "network" && !signedIn ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space[2] }}>
           <Text variant="body" color="text-2">Sign in to see Takes from people you follow.</Text>
-          <Button variant="secondary" onPress={() => router.push("/welcome")}>Sign in</Button>
+          <Button kind="tinted" onPress={() => router.push("/welcome")}>Sign in</Button>
         </View>
       ) : list.status === "error" ? (
-        <View style={{ gap: 8 }}>
+        <View style={{ gap: space[2] }}>
           <Notice tone="error" icon="warning-circle">{brandWords(messageFor(list.error))}</Notice>
-          <Button variant="secondary" size="sm" onPress={list.reload}>Try again</Button>
+          <Button kind="tinted" size="sm" onPress={list.reload}>Try again</Button>
         </View>
       ) : list.status === "loading" ? (
-        <Text variant="body" color="muted">Loading Takes…</Text>
+        <Text variant="body" color="text-muted">Loading Takes…</Text>
       ) : list.data === null ? (
         <Notice tone="plain" icon="info">Takes aren't switched on in this version yet.</Notice>
       ) : takes.length === 0 ? (
@@ -117,29 +185,34 @@ export function ReviewsTab({ target, ratings }: { target: { placeId: string } | 
       ) : (
         <>
           {takes.map((t) => (
-            <View key={t.id} style={{ gap: 6 }}>
-              <TakeCard
-                author={authorName(t)}
-                context={takeContext(t, now)}
-                verifiedVisit={t.verification.level !== "v0"}
-                rating={t.overall}
-                criteria={Object.keys(t.criteria).length ? Object.entries(t.criteria).slice(0, 2).map(([k, v]) => `${k[0]!.toUpperCase()}${k.slice(1)} ${v}`).join(" · ") : undefined}
-                text={t.text ?? (t.tags.length ? t.tags.map((x) => x.replace(/-/g, " ")).join(", ") : "Rated without words.")}
-              />
+            <View key={t.id} style={{ gap: space[2] }}>
+              {/* The kit's Take card sits in the page gutter itself, so it steps out of this block's padding. */}
+              <View style={{ marginHorizontal: -space.gutter }}>
+                <TakeCard
+                  author={{ name: authorName(t) }}
+                  place={where}
+                  when={takeContext(t, now)}
+                  kind={t.verification.level !== "v0" ? "Verified visit" : undefined}
+                  rating={t.overall ?? undefined}
+                  criteria={Object.keys(t.criteria).length ? Object.entries(t.criteria).slice(0, 2).map(([k, v]) => `${k[0]!.toUpperCase()}${k.slice(1)} ${v}`).join(" · ") : undefined}
+                  text={t.text ?? (t.tags.length ? t.tags.map((x) => x.replace(/-/g, " ")).join(", ") : "Rated without words.")}
+                />
+              </View>
               {t.reply ? (
-                <View style={{ marginLeft: 18 }}>
-                  <Card flat style={{ padding: 12, gap: 4 }}>
-                    <Text variant="caption" weight={700}>The venue replied</Text>
+                <View style={{ marginLeft: space[4] }}>
+                  <Surface flat raised style={{ padding: space[3], gap: space[1] }}>
+                    <Text variant="footnote" weight={600}>The venue replied</Text>
                     <Text variant="body">{t.reply.body}</Text>
-                  </Card>
+                  </Surface>
                 </View>
               ) : null}
             </View>
           ))}
           {moreError ? <Notice tone="error" icon="warning-circle">{moreError}</Notice> : null}
-          {next ? <Button variant="secondary" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
+          {next ? <Button kind="tinted" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
         </>
       )}
+      {outsideOf(ratings) ? <OutsideExcerpts outside={outsideOf(ratings)!} /> : null}
     </View>
   );
 }

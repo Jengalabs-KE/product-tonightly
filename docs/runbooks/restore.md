@@ -13,7 +13,8 @@ Staging holds test data only. The goal is a working staging in minutes, not a pe
 ## First two minutes (read-only)
 
 ```bash
-ls -lt infra/staging/backups/ | head            # which backups exist, newest first
+ls -lt infra/staging/backups/ | head            # the deploy.sh backups, newest first
+ls -lt infra/staging/backups/nightly/           # the nightly backups, newest first
 bash infra/monitoring/healthcheck.sh            # what is red
 tail -3 infra/staging/backups/drill-log.tsv     # the last drill: time, PASS or FAIL, seconds
 ```
@@ -24,7 +25,8 @@ Decide:
 | --- | --- |
 | The new version is bad, the data is fine | `bash infra/staging/deploy.sh rollback --apply`, then you are done |
 | A migration broke the data, and the newest backup is from before it | Case 1 |
-| A backup newer than the damage exists (the nightly backup ran after it) | Case 2 |
+| The newest `deploy.sh` backup already holds the damage, and an older one is clean | Case 2 |
+| A nightly backup is the best one (it is newer than the last `deploy.sh` backup and from before the damage) | Case 4 |
 | The database is gone | Case 3 |
 | You only want to know the backups work | "Backups and the drill" below |
 
@@ -57,12 +59,21 @@ bash infra/staging/deploy.sh deploy --apply   # starts the containers again and 
 ```
 `init` refuses to run if the database exists, so it can never overwrite staging.
 
+**Case 4. Restore a chosen nightly dump.** `deploy.sh rollback --restore-db` reads only `infra/staging/backups/*.dump`. It never sees `infra/staging/backups/nightly/`. So a nightly dump is restored by hand. Pick the file with `ls -lt infra/staging/backups/nightly/`; take the newest one from **before** the damage.
+```bash
+docker stop plansy-staging-api-1 plansy-staging-worker-1
+# keep a copy of the broken state first (see "Before any restore" below)
+docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging < infra/staging/backups/nightly/<chosen>.dump
+bash infra/staging/deploy.sh deploy --apply   # starts the containers again and applies any newer migrations
+```
+The dumps hold only our own schemas (`schemas.sh`), not Supabase's `auth` schema, so accounts in `auth.users` stay as they are. **This case has not been walked on staging.** The `pg_restore` line was tried on a throwaway Postgres in `test.sh` (rows deleted, nightly dump restored, rows back, exit 0). It was not tried on the Supabase image. If it prints errors, read them before you start the containers.
+
 **Before any restore that overwrites a live database**, keep a copy of the broken state so nobody loses the evidence. Put it outside the folder that `--restore-db` reads:
 ```bash
 mkdir -p infra/staging/backups/broken
 docker exec supabase_db_tonightly pg_dump -U postgres -Fc -d tonightly_staging > infra/staging/backups/broken/broken-$(date -u +%Y%m%dT%H%M%SZ).dump
 ```
-(Do not use `nightly-backup.sh` for this: it would become "the newest backup".)
+(Do not use `nightly-backup.sh` for this: it keeps only 7 nightly dumps, so it would delete the oldest good one.)
 
 ## Check it worked
 
@@ -83,7 +94,9 @@ bash infra/monitoring/backup-drill.sh --apply               # fresh dump -> scra
 bash infra/monitoring/backup-drill.sh --apply --from-latest # the newest real backup instead of a fresh dump
 ```
 
-It writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS` or `FAIL`, seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
+A fresh drill fails on any row-count difference. `--from-latest` compares against live staging, which has moved on, so a table that has rows now but none in the backup (new since the backup) is printed as a `LOST` note and the drill still passes. It fails on a `pg_restore` error outside the allow-list (this is what catches a cut-off file) and on a restore with no tables.
+
+It writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, `FAIL` or `NOTRUN` (it could not start: not a failed restore), seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
 
 Accounts: the backup holds our own schemas, not Supabase's `auth` schema. So the drill restores tables and rows first, copies the account ids (the id only, no phone or email) from the restored `public.users` into the scratch `auth.users`, and then restores indexes and foreign keys. A line `filled auth.users (id) from public.users (id): N row(s)` shows it. `STOP: could not fill ...` means a new foreign key points at a table the scratch database does not have: the drill needs a fix, the backup itself may be fine.
 

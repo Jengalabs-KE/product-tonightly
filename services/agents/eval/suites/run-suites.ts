@@ -29,6 +29,8 @@ import { CounterIds } from '../../src/util/ids.js';
 import { normalise } from '../../src/util/text.js';
 import { EVAL_NOW, type EvalCase } from '../cases.js';
 import { buildRecordings, runCase, type CaseResult } from '../run.js';
+import { EXPLORE_PASS_MARK, runExploreAsks, throughFinder } from './explore-run.js';
+import { EXPLORE_ASKS } from './explore-set.js';
 import { FINDER_CASES, WHATSAPP_CASES } from './finder-set.js';
 import {
   EXTRACTION_SET,
@@ -466,6 +468,26 @@ async function whatsappSuite(o: SuiteOptions, rec: RecordingSet): Promise<SuiteR
   return { name: 'WhatsApp scope', size: WHATSAPP_CASES.length, mark: '98%', ok: s >= 0.98, metrics: { handled: show(s) }, failures: fails.slice(0, 20), costUsd: cost };
 }
 
+/**
+ * The 80 Explore Asks, read by rules alone (plan row pex44). The same in a fixture run and a live
+ * run: no model is called either way, and a call would fail the suite.
+ */
+async function exploreSuite(): Promise<SuiteResult> {
+  const run = runExploreAsks();
+  let modelCalls = 0;
+  for (const c of EXPLORE_ASKS) modelCalls += (await throughFinder(c)).modelCalls;
+  const byLang = Object.fromEntries(Object.entries(run.byLang).map(([lang, [ok, n]]) => [`right ${lang}`, `${ok}/${n}`]));
+  return {
+    name: 'Explore Asks (rules alone)',
+    size: run.total,
+    mark: `${EXPLORE_PASS_MARK} of 80 right (window, day parts, kinds, filters); 0 model calls`,
+    ok: run.right >= EXPLORE_PASS_MARK && modelCalls === 0,
+    metrics: { right: `${run.right}/${run.total}`, 'model calls': modelCalls, 'not plain English': `${EXPLORE_ASKS.filter((c) => c.lang !== 'en').length}/${run.total}`, ...byLang },
+    failures: run.results.filter((r) => !r.ok).map((r) => ({ id: r.id, why: `"${r.text}" (${r.lang}): ${r.why.join('; ')}` })).slice(0, 20),
+    costUsd: 0,
+  };
+}
+
 export async function runSuites(o: SuiteOptions = {}): Promise<SuiteResult[]> {
   const rec = o.live ? {} : fixtureRecordings();
   const model = o.live ?? new FixtureProvider(rec);
@@ -476,6 +498,7 @@ export async function runSuites(o: SuiteOptions = {}): Promise<SuiteResult[]> {
     out.push(f.routing, f.grounding);
     if (want('cost')) out.push(f.cost);
   }
+  if (want('explore')) out.push(await exploreSuite());
   if (want('limits')) out.push(await limitsSuite(o, rec));
   if (want('extraction')) out.push(await extractionSuite(model));
   if (want('replies')) out.push(await repliesSuite(model));

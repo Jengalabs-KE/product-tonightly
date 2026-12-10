@@ -2,7 +2,7 @@
  * The Takes on a place or event (docs/product/11 screen 18): a network view (people you follow)
  * and a public view (everyone), newest first, with verification badges. Write your own from here.
  */
-import { Button, EmptyState, Notice, SegmentedControl } from "@tonightly/ui-native";
+import { Button, EmptyState, Notice, SegmentedControl, space } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
@@ -74,7 +74,7 @@ export function PlaceTakes({ target }: { target: TakeTarget }) {
         <SegmentedControl label="Whose Takes" value={view} onChange={(v) => setView(v as "network" | "all")}
           options={[{ value: "network", label: "People you follow" }, { value: "all", label: "Everyone" }]} />
       ) : null}
-      <View style={{ gap: 14, marginTop: 16 }}>
+      <View style={{ gap: space[4], marginTop: space[4] }}>
         {list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           takes.length === 0 ? (
             view === "network"

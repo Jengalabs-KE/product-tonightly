@@ -12,8 +12,8 @@ import { AvatarStack, Avatar, Button, Icon, Photo, Skeleton, Tag, Text, type Ico
 import { EmptyState, GroupedList } from "./structure";
 import type { Person } from "./feed";
 import {
-  PLAY_COPY, REACTIONS, clamp01, confettiPieces, countdownText, levelProgress, motion, motionPlan, reactionLine, sortBoard,
-  type BoardRow, type Challenge, type CrewStreak, type Drop, type Easing, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
+  PLAY_COPY, REACTIONS, clamp01, countdownText, levelProgress, motionPlan, playsOnMount, popShape, reactionLine, sortBoard,
+  type BoardRow, type Challenge, type PopShape, type CrewStreak, type Drop, type Easing, type FriendsOut, type LevelData, type Reaction, type ReactionKey,
   type StampEarnedData, type StampKind, type StreakWeek, LEVELS,
 } from "./play";
 
@@ -63,30 +63,40 @@ const EASE: Record<Easing, (t: number) => number> = {
 };
 
 /**
- * Plays one of the 14 motions on its child when `trigger` changes (not on the first render, so lists and
- * shots show the settled state). Pop motions scale from 0.6 with the token "pop" spring; the rest rise gently.
+ * Plays one of the 14 motions on its child (rule 10). It plays when `trigger` changes, and a Stamp also on mount
+ * (it is shown on the next app open). The shape comes from `popShape`: a reaction goes 1 to 1.2 to 1, a vote
+ * 1 to 1.12 to 1, a Stamp lands 1.12 to 1 with a fade, the flame grows 0.92 to 1, a count rolls, the rest rise.
  * Reduce Motion: a fade of the spec's length, no movement.
  */
-export function Pop({ motionId, trigger, reduceMotion, style, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; style?: ViewStyle; children: ReactNode }) {
+export function Pop({ motionId, trigger, reduceMotion, style, shape: shapeProp, children }: { motionId: string; trigger: unknown; reduceMotion?: boolean; style?: ViewStyle; shape?: PopShape; children: ReactNode }) {
   const reduced = useReducedMotion(reduceMotion);
-  const v = useRef(new Animated.Value(1)).current;
+  const shape = shapeProp ?? popShape(motionId);
+  const onMount = playsOnMount(motionId);
+  const v = useRef(new Animated.Value(onMount ? 0 : 1)).current;
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (first.current) {
+      first.current = false;
+      if (!onMount) return undefined;
+    }
     const plan = motionPlan(motionId, reduced);
     v.setValue(0);
-    const spec = motion(motionId);
-    const anim = !plan.fadeOnly && spec.pop
+    const springy = !plan.fadeOnly && (shape.kind === "pop" || shape.kind === "land" || shape.kind === "grow");
+    const anim = springy
       ? Animated.spring(v, { toValue: 1, ...tokens.motion.spring.pop, useNativeDriver: true })
-      : Animated.timing(v, { toValue: 1, duration: plan.duration, easing: EASE[plan.easing], useNativeDriver: true });
+      : Animated.timing(v, { toValue: 1, duration: shape.kind === "roll" && !plan.fadeOnly ? 180 : plan.duration, easing: EASE[plan.easing], useNativeDriver: true });
     anim.start();
     return () => anim.stop();
-  }, [trigger, motionId, reduced, v]);
-  const fade = reduced || !motion(motionId).pop;
-  const transform = reduced ? [] : fade
-    ? [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }]
-    : [{ scale: v.interpolate({ inputRange: [0, 1], outputRange: [0.6, 1] }) }];
-  return <Animated.View style={[style, { opacity: fade ? v : 1, transform }]}>{children}</Animated.View>;
+  }, [trigger, motionId, reduced, v]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lerp = (out: number[], inp: number[] = [0, 1]) => v.interpolate({ inputRange: inp, outputRange: out });
+  let opacity: Animated.AnimatedInterpolation<number> | Animated.Value | number = 1;
+  let transform: ViewStyle["transform"] = [];
+  if (reduced) opacity = v;
+  else if (shape.kind === "pop") transform = [{ scale: lerp([1, shape.peak, 1], [0, 0.5, 1]) }];
+  else if (shape.kind === "grow") transform = [{ scale: lerp([shape.from, 1]) }];
+  else if (shape.kind === "land") { opacity = v; transform = [{ scale: lerp([shape.from, 1]) }]; }
+  else { opacity = v; transform = [{ translateY: lerp([shape.kind === "roll" ? 6 : 8, 0]) }]; }
+  return <Animated.View style={[style, { opacity, transform }]}>{children}</Animated.View>;
 }
 
 /* ---------------- small parts ---------------- */
@@ -125,7 +135,6 @@ export function XPChip({ children, glass }: { children: string; glass?: boolean 
   const fg = glass ? c["on-photo"] : c["primary-text"];
   return (
     <View aria-label={children.replace(/^\+/, "plus ")} style={{ flexDirection: "row", alignItems: "center", gap: 3, height: 24, paddingHorizontal: 9, borderRadius: R.pill, backgroundColor: glass ? c["photo-glass"] : c["primary-soft"], alignSelf: "flex-start" }}>
-      <Icon name="lightning" size={13} fill color={fg} />
       <Text variant="caption" color="inherit" weight={700} style={{ color: fg }}>{children}</Text>
     </View>
   );
@@ -181,19 +190,12 @@ export function WeekDots({ weeks }: { weeks: StreakWeek[] }) {
   );
 }
 
-/** Brand-colour confetti, frozen mid-fall (seeded, so shots and snapshots are stable). Twice only: "Everyone's in." and a new Stamp. Reduce Motion: none. */
-export function Confetti({ count = 34, seed = 7, height = 330, reduceMotion }: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
-  const reduced = useReducedMotion(reduceMotion);
-  const c = useTheme().colors;
-  if (reduced) return null;
-  const cols = [c.primary, c.accent, c.success, FLAME, tokens.color.brand["cobalt-300"]];
-  return (
-    <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: 0, height, overflow: "hidden" }}>
-      {confettiPieces(count, seed).map((p, i) => (
-        <View key={i} style={{ position: "absolute", left: `${p.left}%`, top: `${p.top}%`, width: p.shape === 2 ? 12 : p.shape === 1 ? 8 : 7, height: p.shape === 2 ? 5 : p.shape === 1 ? 8 : 12, borderRadius: p.shape === 1 ? 4 : 2, backgroundColor: cols[p.colour], opacity: 0.9, transform: [{ rotate: `${p.rotate}deg` }] }} />
-      ))}
-    </View>
-  );
+/**
+ * Confetti is retired (Nilay, 4 Dec: no confetti; design fix spec rule 10). Kept as a no-op so screens that
+ * still place it keep compiling; the celebration is the tick and the title, once.
+ */
+export function Confetti(_props: { count?: number; seed?: number; height?: number; reduceMotion?: boolean }) {
+  return null;
 }
 
 const Card = ({ children, style, soft }: { children: ReactNode; style?: ViewStyle; soft?: boolean }) => {
@@ -227,14 +229,14 @@ export function StreakCard({ streak, loading, reduceMotion, onPlan }: StreakCard
         <View>
           <Text variant="footnote" color="text-muted">{streak.crew} · {paused ? "paused" : "streak"}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 6 }}>
-            <Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}>
+            <Pop motionId="streak-grow" shape={{ kind: "roll" }} trigger={streak.count} reduceMotion={reduceMotion}>
               <Text variant="display" style={{ fontSize: 56, lineHeight: 56 }}>{streak.count}</Text>
             </Pop>
             <Text variant="title-3" heading={false}>{streak.unit}{"\n"}in a row</Text>
           </View>
         </View>
         <View style={{ width: 96, height: 96, borderRadius: 48, alignItems: "center", justifyContent: "center", backgroundColor: paused ? c.fill : `${FLAME}2E` }}>
-          <Flame size={64} muted={paused} />
+          <Pop motionId="streak-grow" trigger={streak.count} reduceMotion={reduceMotion}><Flame size={64} muted={paused} /></Pop>
         </View>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 12 }}>
@@ -281,7 +283,7 @@ export function StampEarned({ stamp, loading, reduceMotion, total, onShare, onSe
           </View>
         </Pop>
         <View style={{ flexDirection: "row", gap: 6, marginTop: 18 }}>
-          <Tag kind="live" icon="seal-check">New Stamp</Tag>
+          <Tag kind="new">New Stamp</Tag>
           <XPChip>{stamp.xp}</XPChip>
         </View>
         <Text variant="display" style={{ marginTop: 8, textAlign: "center" }}>{stamp.name}</Text>
@@ -352,7 +354,7 @@ export function ChallengeCard({ challenge, loading, onPress }: ChallengeCardProp
   return (
     <Pressable role="button" aria-label={`${ch.title}. ${ch.done} of ${ch.of} done. Reward: ${ch.reward.label}`} onPress={onPress} style={{ marginHorizontal: G }}>
       <Photo uri={ch.photo} height={236} radius={R.xl} scrim quiet>
-        <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass" icon="fire">This month's big one</Tag></View>
+        <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass">This month's big one</Tag></View>
         {ch.xp ? <View style={{ position: "absolute", top: 12, right: 12 }}><XPChip glass>{ch.xp}</XPChip></View> : null}
         <View style={{ position: "absolute", left: 16, right: 16, bottom: 16 }}>
           <View style={{ flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 12 }}>
@@ -561,7 +563,7 @@ export function DropCard({ drop, loading, variant = "inline", reduceMotion, onUn
     <Pop motionId="drop-reveal" trigger={drop.state} reduceMotion={reduceMotion} style={{ marginHorizontal: G }}>
       <View style={[{ borderRadius: R.xl, overflow: "hidden", backgroundColor: theme.name === "dark" ? tokens.color.neutral["grey-800"] : c.surface }, elevation(theme, "lg")]}>
         <Photo uri={p.photo} height={variant === "full" ? 220 : 176} radius={0} scrim quiet>
-          <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass" icon="sparkle">Picked for you</Tag></View>
+          <View style={{ position: "absolute", top: 12, left: 12 }}><Tag kind="glass">Picked for you</Tag></View>
           <View style={{ position: "absolute", left: 16, right: 16, bottom: 14 }}>
             <Text variant="title-2" color={p.photo ? "on-photo" : "text"}>{p.title}</Text>
             <Text variant="footnote" color={p.photo ? "on-photo-2" : "text-muted"}>{p.meta}</Text>
@@ -652,7 +654,7 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
               <Icon name={def.icon} size={size === "sm" ? 16 : 18} fill={on} color={fg} />
             </Pop>
             <Text variant={size === "sm" ? "footnote" : "body"} weight={600} color="inherit" style={{ color: fg }}>{def.label}</Text>
-            {r.count > 0 ? <Text variant={size === "sm" ? "footnote" : "body"} weight={700} color="inherit" style={{ color: on ? c["primary-text"] : c.text, fontVariant: ["tabular-nums"] }}>{r.count}</Text> : null}
+            {r.count > 0 ? <Pop motionId="count-tick" trigger={r.count} reduceMotion={reduceMotion}><Text variant={size === "sm" ? "footnote" : "body"} weight={700} color="inherit" style={{ color: on ? c["primary-text"] : c.text, fontVariant: ["tabular-nums"] }}>{r.count}</Text></Pop> : null}
           </Pressable>
         );
       })}

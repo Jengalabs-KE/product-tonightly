@@ -16,6 +16,12 @@ export const Me = z.object({
   hasPhone: z.boolean(),
   staffRoles: z.array(StaffRole),
   createdAt: IsoTime,
+  /**
+   * Set only on the session a person gets by signing in while their account waits to be deleted:
+   * when it will be deleted. Every route but the privacy ones treats them as signed out, so the app
+   * should open Me > Privacy, where they can keep the account.
+   */
+  deleteAt: IsoTime.nullable().optional(),
 });
 export type Me = z.infer<typeof Me>;
 

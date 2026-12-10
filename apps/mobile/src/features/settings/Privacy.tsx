@@ -3,7 +3,8 @@
  * your visits, Takes and plans; every consent with one-tap withdrawal; allergies, diet and faith
  * (edit or delete all at once); blocked people; signed-in phones.
  */
-import { Button, Chip, Notice, Sheet, Text, Toggle } from "@tonightly/ui-native";
+import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -11,7 +12,7 @@ import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
 import { isNotServed, useB17 } from "../me/data/client";
@@ -61,7 +62,7 @@ export function PrivacyPage() {
           <Text variant="body" color="text-2">"Friends" means people you follow who follow you back.</Text>
           {FIELDS.map((f) => (
             <Section key={f.key} title={f.label} footer={f.detail}>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8, paddingVertical: 10 }} role="radiogroup" aria-label={f.label}>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingVertical: space[3] }} role="radiogroup" aria-label={f.label}>
                 {AUDIENCE.map((a) => (
                   <Chip key={a.value} size="sm" selected={p[f.key] === a.value} onPress={busy ? undefined : () => void set({ [f.key]: a.value })}>{a.label}</Chip>
                 ))}
@@ -69,12 +70,12 @@ export function PrivacyPage() {
             </Section>
           ))}
           <Section title="Finding me">
-            <View style={{ paddingVertical: 6 }}>
+            <View style={{ paddingVertical: space[2] }}>
               <Toggle checked={!p.hideFromSearch} disabled={busy} onChange={(v) => void set({ hideFromSearch: !v })}
                 label="Show me in search and friend suggestions" description={p.hideFromSearch ? "Hidden: people find you only by a plan link." : "People can find you by name."} />
             </View>
           </Section>
-          {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+          {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
         </View>
       )}
     </Screen>
@@ -147,14 +148,14 @@ export function PermissionsPage() {
               );
             })}
           </Section>
-          <Text variant="caption" color="muted" style={{ marginTop: 10 }}>
+          <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>
             Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.
           </Text>
-          {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+          {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
         </View>
       )}
       <Sheet open={!!ask} title="Turn on" onClose={() => setAsk(null)}>
-        {askNote ? <View style={{ marginBottom: 12 }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
+        {askNote ? <View style={{ marginBottom: space[3] }}><Notice tone={askNote.tone}>{askNote.text}</Notice></View> : null}
         {ask && ASKS[ask] && !(askNote && askNote.tone === "plain") ? <ConsentAsk words={ASKS[ask]!} icon={ask === "location" ? "navigation-arrow" : ask === "contacts" ? "users" : ask === "microphone" ? "microphone" : "sparkle"} busy={busy !== null} onAnswer={(y) => void answer(y)} /> : null}
       </Sheet>
     </Screen>
@@ -222,14 +223,14 @@ export function FoodPage() {
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>
       <PageHeader title="Allergies, diet and faith" />
       {loading ? <Loading /> : sensitive.error || consents.error ? <LoadError message={(sensitive.error ?? consents.error)!} onRetry={() => void Promise.all([sensitive.reload(), consents.reload()])} /> : edit ? (
-        <View style={{ gap: 14 }}>
+        <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">{sen.body}</Text>
           <Text variant="label">Diet and faith</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             {DIETS.map((d) => <Chip key={d.key} selectedLook="soft" selected={edit.diet.includes(d.key)} onPress={() => setEdit({ ...edit, diet: toggle(edit.diet, d.key) })}>{d.label}</Chip>)}
           </View>
           <Text variant="label">Allergies</Text>
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
             {ALLERGENS.map((a) => <AllergenTile key={a.key} label={a.label} selected={edit.allergies.includes(a.key)} onPress={() => setEdit({ ...edit, allergies: toggle(edit.allergies, a.key) })} />)}
           </View>
           {!agreed ? <Checkbox checked={tick} onChange={setTick} label={sen.checkbox!} testID="food-consent" /> : null}
@@ -242,16 +243,16 @@ export function FoodPage() {
             <Row label="Diet and faith" detail={current.diet.length ? current.diet.map(label).join(", ") : "None saved"} />
             <Row label="Allergies" detail={current.allergies.length ? current.allergies.map(label).join(", ") : "None saved"} last />
           </Section>
-          <View style={{ flexDirection: "row", gap: 10, marginTop: 14 }}>
+          <View style={{ flexDirection: "row", gap: space[3], marginTop: space[4] }}>
             <Button variant="secondary" size="sm" icon="pencil-simple-line" onPress={() => setEdit({ diet: current.diet, allergies: current.allergies })} testID="food-edit">Edit</Button>
             {s ? <Button variant="ghost" size="sm" onPress={() => setConfirm(true)} testID="food-delete">Delete all</Button> : null}
           </View>
-          <Text variant="caption" color="muted" style={{ marginTop: 12 }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>
+          <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.</Text>
         </View>
       )}
-      {note ? <View style={{ marginTop: 12 }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
+      {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
       <Sheet open={confirm} title="Delete all food details?" onClose={() => setConfirm(false)}>
-        <View style={{ gap: 12 }}>
+        <View style={{ gap: space[3] }}>
           <Text variant="body" color="text-2">Your allergies, diet and faith rules are deleted at once and we stop filtering places for them. You can add them again any time.</Text>
           <Button variant="danger" full loading={busy} onPress={() => void deleteAll()} testID="food-delete-confirm">Delete all</Button>
           <Button variant="ghost" full onPress={() => setConfirm(false)}>Keep them</Button>
@@ -291,7 +292,7 @@ export function BlockedPage() {
             ))}
           </Section>
         )}
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
     </Screen>
   );
 }
@@ -300,9 +301,28 @@ const PLATFORM_NAME: Record<string, string> = { ios: "iPhone", android: "Android
 
 export function SessionsPage() {
   const api = useApi();
+  const router = useRouter();
+  const { session } = useShell();
   const list = useLoad(() => api.call("listSessions"), "sessions");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  /** Ends every session, this phone's too (POST /auth/sign-out/everywhere), then clears this phone. */
+  const everywhere = async () => {
+    if (working) return;
+    setWorking("all");
+    setError(null);
+    try {
+      await api.call("signOutEverywhere");
+      setSure(false);
+      await session.signOut();
+      router.replace("/tonight");
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setWorking(null);
+    }
+  };
   const end = async (id: string) => {
     if (working) return;
     setWorking(id);
@@ -329,7 +349,15 @@ export function SessionsPage() {
           ))}
         </Section>
       )}
-      {error ? <View style={{ marginTop: 12 }}><Notice tone="error">{error}</Notice></View> : null}
+      <Button variant="danger" full onPress={() => setSure(true)} style={{ marginTop: space[4] }} testID="sign-out-everywhere">Sign out everywhere</Button>
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+      <Sheet open={sure} title="Sign out everywhere?" onClose={() => setSure(false)}>
+        <View style={{ gap: space[3] }}>
+          <Text variant="body" color="text-2">Every phone and browser signed in to your account is signed out now, this one too. Sign in again with your number.</Text>
+          <Button variant="danger" full loading={working === "all"} onPress={() => void everywhere()} testID="sign-out-everywhere-confirm">Sign out everywhere</Button>
+          <Button variant="ghost" full onPress={() => setSure(false)}>Cancel</Button>
+        </View>
+      </Sheet>
     </Screen>
   );
 }

@@ -3,7 +3,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { ApiCallError } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
-import { seenRoutes } from "../../../../../api/src/modules/seen/seen-contract";
+import { seenRoutes } from "../../../../../api/src/modules/seen/contract";
 import { INVITE_TOKEN, makeSeenApi, mergePage, nameOf, SEEN_PATHS, sharedLine, targetHref, tokenFrom, visitLine, type InvitePreview, type SeenFeed, type SeenItem } from "./seen-api";
 import { feedState, inviteState, listState } from "./states";
 

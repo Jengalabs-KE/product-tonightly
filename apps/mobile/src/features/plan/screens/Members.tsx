@@ -8,9 +8,10 @@ import { ConsentCard } from "@/src/shell/ConsentCard";
 import { answerConsent } from "@/src/shell/consent";
 import { C_CON } from "@/src/shell/consents";
 import { PLATFORM } from "@/src/shell/config";
+import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
-import { inviteMessage, planLink, whatsappShareUrl } from "../logic/invite";
+import { inviteMessage, planLink, voteIsOpen, voteReminderMessage, whatsappShareUrl } from "../logic/invite";
 import { isOpen } from "../logic/rules";
 import { usePlan } from "../data/usePlan";
 import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
@@ -39,6 +40,10 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const iOrganise = plan.myRole === "organiser";
   const open = isOpen(plan.status);
   const msg = inviteMessage({ organiser: organiser?.firstName ?? null, occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode, keycode: plan.keycode });
+  // Only while votes can still come in. Nothing is sent by the app: it opens WhatsApp with the words ready.
+  const reminder = plan.linkCode && voteIsOpen(plan.status)
+    ? voteReminderMessage({ occasion: plan.occasion, planDate: plan.planDate, window: plan.agreedWindow ?? plan.proposedWindow, linkCode: plan.linkCode })
+    : null;
   const answers = useMemo(() => new Map((d.availability?.answers ?? []).map((a) => [a.userId, a])), [d.availability]);
   const [addOpen, setAddOpen] = useState(false);
   const [people, setPeople] = useState<Candidate[] | null>(null);
@@ -69,6 +74,10 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const shareWhatsApp = async () => {
     analytics.track("invite_sent", { channel: "whatsapp" }, { planId: plan.id });
     await Linking.openURL(whatsappShareUrl(msg)).catch(() => setErr("WhatsApp didn't open. Use Share instead."));
+  };
+  const remindWhatsApp = async () => {
+    if (!reminder) return;
+    await Linking.openURL(whatsappShareUrl(reminder)).catch(() => setErr("WhatsApp didn't open. Try again."));
   };
   const shareOther = async () => {
     analytics.track("invite_sent", { channel: "link" }, { planId: plan.id });
@@ -135,7 +144,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   });
 
   return (
-    <Screen testID="plan-members" bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
+    <Screen testID="plan-members" tilly={contextFor("crew", { id: plan.id })} bottom={<Button full onPress={() => router.replace(`/plan/${plan.id}` as never)} testID="open-plan">Open the plan</Button>}>
       <PlanHeader title={isNew ? "Invite your crew" : "Who's coming"} sub={planTitle(plan)} onBack={back} />
       {isNew ? <NotifyAsk surface="plan_create" /> : null}
       {open && plan.linkCode ? (
@@ -163,6 +172,11 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
             </View>
             <IconButton icon="share-fat" label="Share another way" size={52} onPress={() => void shareOther()} />
           </View>
+          {reminder ? (
+            <View style={{ marginTop: 8 }}>
+              <Button variant="secondary" full icon="whatsapp-logo" onPress={() => void remindWhatsApp()} testID="remind-whatsapp">Remind them to vote</Button>
+            </View>
+          ) : null}
           {plan.keycode ? (
             <View style={{ marginTop: 12 }} testID="keycode">
               <Notice tone="dusk" icon="hand-fist">{`Next to them? Say the code ${plan.keycode.split("").join(" ")}. They tap Plan, then Join with a code.`}</Notice>

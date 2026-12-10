@@ -4,12 +4,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signIn, testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, logCount, ok, planStatus, record, refused, sentCounts, mountG4, testCode } from "./bookings-self-helpers";
+import { lockedPlan, logCount, ok, planStatus, record, refused, sentCounts, testCode } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountG4(env);
 });
 afterAll(async () => env.close());
 
@@ -142,7 +141,13 @@ describe("cancel", () => {
     const x = await ok(c.org, "POST", `${base(c.planId)}/${r.booking.id}/cancel`);
     expect(x.booking).toMatchObject({ state: "cancelled_by_user", label: "Cancelled" });
     expect(x.messageToSend).toMatch(/^Hi, we no longer need the table for 6 on .+ at \d{1,2}:\d{2}(am|pm)\. Name: Test\. Ref TNL-[A-Z0-9]{6}\. Sorry, and thank you\.$/);
-    expect(await sentCounts(env)).toEqual(before);
+    // Nothing goes to the venue. The people Going and Maybe are told the table went (ps34 T37).
+    const [alerts] = await env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.notifications where type = 'plan_changed' and payload ->> 'planId' = ${c.planId}
+         and payload ->> 'bookingState' = 'cancelled_by_user'`;
+    expect(alerts!.n).toBeGreaterThan(0);
+    const after = await sentCounts(env);
+    expect({ ...after, notifications: after.notifications! - alerts!.n }).toEqual(before);
     expect(await logCount(env, r.booking.id)).toBe(2);
     expect(await planStatus(env, c.planId)).toBe("locked");
     await refused(c.org, "POST", `${base(c.planId)}/${r.booking.id}/cancel`, 409, "conflict");
@@ -158,6 +163,20 @@ describe("cancel", () => {
 });
 
 describe("check-in", () => {
+  it("ends the night with a visit row for the member who checked in, evidence booking", async () => {
+    const c = await lockedPlan(env);
+    const [p] = await env.admin.sql<{ id: string }[]>`
+      insert into public.pitches (plan_id, place_id, pitched_by) values (${c.planId}, ${c.placeId}, ${c.org.userId}) returning id`;
+    await env.admin.sql`update public.plans set decided_pitch_id = ${p!.id} where id = ${c.planId}`;
+    const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
+    await env.admin.sql`update public.bookings set requested_slot = now(), confirmed_slot = now() where id = ${r.booking.id}`;
+    await ok(c.member, "POST", `${base(c.planId)}/${r.booking.id}/check-in`);
+    expect(await planStatus(env, c.planId)).toBe("happened");
+    const rows = await env.admin.sql<{ userId: string; placeId: string; evidence: string; shared: boolean }[]>`
+      select user_id, place_id, evidence, shared from public.visits where plan_id = ${c.planId}`;
+    expect(rows).toEqual([{ userId: c.member.userId, placeId: c.placeId, evidence: "booking", shared: false }]);
+  });
+
   it("marks the booking arrived once; a second check-in is refused; the plan has happened", async () => {
     const c = await lockedPlan(env);
     const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);

@@ -79,6 +79,21 @@ describe("B09's queued rows are delivered", () => {
     expect(push.sent).toHaveLength(0);
   });
 
+  it("a budget limit check (plan_limit_check) is an in-app type: kept for Activity, never sent, never failed", async () => {
+    const amani = await person("Amani");
+    const otieno = await person("Otieno");
+    const p = await plan(amani, { start: at("20:00", "2027-02-06"), members: [{ person: otieno }], placeName: "Saffron Yard", status: "voting" });
+    const { n, push } = notifier(at("14:00"));
+    // The row as askLimitChecks writes it: the person's own numbers, nothing else.
+    await owner()`insert into public.notifications (user_id, type, payload, created_at)
+                  values (${otieno.id}, 'plan_limit_check', ${owner().json({ planId: p.id, hidden: 4, of: 6 })}, ${at("13:59")})`;
+    const r = await n.drain(100, { userId: otieno.id });
+    expect(r.outcomes.filter((o) => o.result === "failed")).toHaveLength(0);
+    const [row] = await rows(otieno.id);
+    expect(row).toMatchObject({ state: "suppressed", channel: "in_app", suppressionReason: "no_channel", lastError: "in-app only: shown in Activity, never pushed" });
+    expect(push.sent).toHaveLength(0);
+  });
+
   it("a type the catalogue does not know is marked failed, not retried for ever", async () => {
     const a = await person("Amani");
     await owner()`insert into public.notifications (user_id, type) values (${a.id}, 'test')`;

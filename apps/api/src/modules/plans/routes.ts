@@ -1,3 +1,4 @@
+import type { PlanRequest, PlanRequestInput } from "@tonightly/contracts";
 import { defaultDeadline, timeOptions, v2 } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { keycode, linkCode } from "../../lib/crypto";
@@ -9,17 +10,26 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite, crewPlanInvitees } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
-import { askKeepOrCancel, closePlan } from "./close";
+import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
+import { flowHandlers, setPitchUntil } from "./flow";
+import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
+import { nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
+import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
+import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
 const MAX_WINDOW_HOURS = 18;
+/** A decided Plan that is still going: invites are still taken. */
+const DECIDED_LIVE = ["locked", "booking", "booked"];
 const OCCASION_WORDS: Record<string, string> = {
   breakfast: "Breakfast", brunch: "Brunch", lunch: "Lunch", dinner: "Dinner", munchies: "Munchies", drinks: "Drinks",
   coffee: "Coffee", night_out: "A night out", event: "An event", party: "A party", date: "A date", birthday: "A birthday",
@@ -71,7 +81,7 @@ async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, in
   const fresh = ids.filter((id) => id !== inviter);
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
-    if (!crewChecked.has(id) && !(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Tonightly.");
+    if (!crewChecked.has(id) && !(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
     await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
@@ -105,9 +115,19 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
+  ...flowHandlers,
+  ...nightFlowHandlers,
+  ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
+  ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
   createPlan: handler("createPlan", async ({ deps, user, body }) => {
+    // pbp62: a plan made from an Ask keeps the request and offers the cards as pitches.
+    if (body.request) {
+      const request = body.request;
+      const id = await deps.db.service(user.userId, (tx) => createLoopPlan(tx, user.userId, flattenRequest(body), undefined, request));
+      return readPlanView(deps, id, user.userId);
+    }
     const loop = body.preset !== undefined || body.mode !== undefined || body.shape !== undefined || body.options !== undefined ||
       body.slots !== undefined || body.headCount !== undefined || body.repeatOfPlanId !== undefined;
     if (loop) {
@@ -117,11 +137,15 @@ export const planHandlers: Handlers = {
     // The older flow always has an occasion (the contract needs one unless a preset or a repeat fills it).
     const occasion = body.occasion;
     if (!occasion) throw bad("Say what the plan is for.");
+    // The contract needs both unless a request brings them (and a request took the branch above).
+    const planDate = body.planDate;
+    const proposedWindow = body.proposedWindow;
+    if (!planDate || !proposedWindow) throw bad("Say the day and the time window.");
     const planId = await deps.db.service(user.userId, async (tx) => {
       const now = await dbNow(tx);
-      checkWindow(body.proposedWindow, now);
+      checkWindow(proposedWindow, now);
       if (body.deadline && Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
-      if (body.deadline && Date.parse(body.deadline) > Date.parse(body.proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+      if (body.deadline && Date.parse(body.deadline) > Date.parse(proposedWindow.start)) throw bad("The deadline must be before the time starts.");
       // Picked people keep the full invite check; the Crew's own members get the Crew check
       // (crewPlanInvitees), and one who fails it is left out rather than failing the Plan.
       let invitees = [...new Set(body.memberIds ?? [])];
@@ -145,15 +169,15 @@ export const planHandlers: Handlers = {
         insert into public.plans (title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                                   deadline, settings, link_code, keycode, status)
         values (${body.title ?? null}, ${body.crewId ?? null}, ${user.userId}, ${occasion},
-                ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
-                tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
+                ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
+                tstzrange(${proposedWindow.start}::timestamptz, ${proposedWindow.end}::timestamptz, '[)'),
                 ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
         returning id`;
       const row = await lockPlanRow(tx, p!.id, true);
       await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId), crewChecked);
       await settleDeadline(tx, p!.id);
       // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
-      const words = windowWords(new Date(body.proposedWindow.start), new Date(body.proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
+      const words = windowWords(new Date(proposedWindow.start), new Date(proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
                values (${p!.id}, 'system', 'time_question', ${`Hey, does ${OCCASION_WORDS[occasion] ?? "this"} on ${words} work for you?`})`;
       return p!.id;
@@ -182,7 +206,8 @@ export const planHandlers: Handlers = {
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick;
+      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick ||
+        body.pitchUntil !== undefined;
       if (loopOnly && !isLoop(row)) {
         await requireMember(tx, row.id, user.userId);
         throw bad("Modes, slots, the head count, \"Just pick\" and re-pick are for group-loop Plans only.");
@@ -205,6 +230,12 @@ export const planHandlers: Handlers = {
         if (Object.keys(body).length === 1) return;
       }
       requireOpen(row);
+      // "More options" first, so "join and pitch until" sent with it applies to the open vote (ps34, F20).
+      if (body.mode === "open" && body.pitchUntil) {
+        await openVote(tx, row.id, user.userId);
+        row.mode = "open";
+      }
+      if (body.pitchUntil !== undefined) await setPitchUntil(tx, row, body.pitchUntil, user.userId);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
       if (body.headCount !== undefined) {
         await tx`update public.plans set head_count = ${body.headCount}, updated_at = now() where id = ${row.id}`;
@@ -249,7 +280,8 @@ export const planHandlers: Handlers = {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
-      if (body.mode === "open") await openVote(tx, row.id, user.userId);
+      if (body.mode === "open" && !body.pitchUntil) await openVote(tx, row.id, user.userId);
+      else if (body.pitchUntil !== undefined) await settleLoop(tx, row.id);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),
@@ -272,6 +304,11 @@ export const planHandlers: Handlers = {
     const toSend = await deps.db.service(user.userId, (tx) => closePlan(tx, params.planId, user.userId));
     const view = await readPlanView(deps, params.planId, user.userId);
     return toSend ? { ...view, toSend } : view;
+  }),
+
+  restorePlan: handler("restorePlan", async ({ deps, user, params }) => {
+    const restored = await deps.db.service(user.userId, (tx) => restorePlan(tx, params.planId, user.userId));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), restored: restored as never };
   }),
 
   // Share link ------------------------------------------------------------------------------------
@@ -349,7 +386,9 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      requireOpen(row);
+      // Invite later (F19): also once it is decided and until the night, like a late joiner by the link.
+      if (!isOpen(row.status) && !DECIDED_LIVE.includes(row.status))
+        throw new ApiError(409, "plan_closed", "This Plan is closed. Start a new one to invite people.");
       await insertInvites(tx, row, user.userId, [...new Set(body.userIds)]);
     });
     return readPlanView(deps, params.planId, user.userId);
@@ -394,8 +433,10 @@ export const planHandlers: Handlers = {
   setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      await requireMember(tx, row.id, user.userId);
+      const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
+      if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (body.state === "out") {
@@ -420,6 +461,9 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
+      // Shapes B and C: the slots that work. Any other shape has none to answer.
+      const slotPlan = isLoop(row) && hasSlots(row.shape);
+      if (body.slotIds !== undefined && !slotPlan) throw noSlots();
       const [a] = await tx<{ answer: "works" | "other_time" | "cant"; ranges: { s: string; e: string }[] }[]>`
         insert into public.plan_availability (plan_id, user_id, answer, ranges)
         values (${row.id}, ${user.userId}, ${body.answer},
@@ -431,15 +475,23 @@ export const planHandlers: Handlers = {
                  state = case when ${body.answer} = 'cant' then 'out' when state = 'out' or state = 'invited' then 'in' else state end,
                  updated_at = now()
                where plan_id = ${row.id} and user_id = ${user.userId}`;
+      let slotIds: string[] | undefined;
+      if (slotPlan) {
+        const who = { userId: user.userId };
+        if (body.answer === "cant") await clearSlotAnswers(tx, row.id, who);
+        else if (body.slotIds !== undefined) await answerSlots(tx, row.id, who, body.slotIds);
+        slotIds = await slotIdsOf(tx, row.id, who);
+      }
       await queueLockCheck(tx, row.id);
       if (body.answer === "cant") await askKeepOrCancel(tx, row);
-      return a!;
+      return { ...a!, slotIds };
     });
     return {
       availability: {
         userId: user.userId,
         answer: saved.answer,
         ranges: saved.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })),
+        ...(saved.slotIds ? { slotIds: saved.slotIds } : {}),
       },
     };
   }),
@@ -452,9 +504,11 @@ export const planHandlers: Handlers = {
         select user_id, answer, coalesce((select json_agg(json_build_object('s', lower(x), 'e', upper(x))) from unnest(ranges) x), '[]') as ranges
           from public.plan_availability where plan_id = ${params.planId} order by created_at`;
     });
-    const options = await deps.db.service(user.userId, async (tx) => {
+    const { options, mySlotIds } = await deps.db.service(user.userId, async (tx) => {
       const state = await loadPlanState(tx, params.planId);
-      return timeOptions(state.plan).slice(0, 5);
+      // The slots you tapped: yours only, never anyone else's.
+      const mine = isLoop(state.row) && hasSlots(state.row.shape) ? await slotIdsOf(tx, params.planId, { userId: user.userId }) : undefined;
+      return { options: timeOptions(state.plan).slice(0, 5), mySlotIds: mine };
     });
     return {
       answers: answers.map((a) => ({ userId: a.userId, answer: a.answer, ranges: a.ranges.map((r) => ({ start: isoReq(r.s), end: isoReq(r.e) })) })),
@@ -463,6 +517,7 @@ export const planHandlers: Handlers = {
         available: o.available,
         missing: o.missing,
       })),
+      ...(mySlotIds ? { mySlotIds } : {}),
     };
   }),
 
@@ -482,6 +537,8 @@ export const planHandlers: Handlers = {
       // Changes after the lock are ignored for this Plan (docs/product/04 edge cases).
     });
     const needs = await deps.db.service(user.userId, async (tx) => {
+      // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
+      await lockPlanRow(tx, params.planId, true);
       const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
         select budget_cap_minor, currency, not_tonight, start_area_id,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
@@ -498,6 +555,8 @@ export const planHandlers: Handlers = {
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
                  not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+      // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
+      await askLimitChecks(tx, params.planId);
       return true;
     });
     void needs;
@@ -530,23 +589,35 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  * with the line "Plansy's pick, confirmed by <first name>." The place is checked against everyone's
  * limits here, at the tap, exactly as a place the organiser picked is.
  */
-export async function createLoopPlan(tx: Tx, userId: string, input: CreateBody, concierge?: ConciergeClaim): Promise<string> {
+export async function createLoopPlan(
+  tx: Tx,
+  userId: string,
+  input: CreateBody,
+  concierge?: ConciergeClaim,
+  request?: PlanRequestInput,
+): Promise<string> {
   // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
   // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
   const { body, repeatOfPlanId } = await applyRepeat(tx, userId, applyPreset(input));
   const occasion = body.occasion;
   if (!occasion) throw bad("Say what the plan is for.");
+  // The contract needs both unless a request brings them; a request is flattened into them before this.
+  const planDate = body.planDate;
+  const proposedWindow = body.proposedWindow;
+  if (!planDate || !proposedWindow) throw bad("Say the day and the time window.");
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
   if (concierge && (shape !== "rsvp" || body.options?.length !== 1 || body.options[0] !== concierge.placeId))
     throw bad("A pick from Tilly is one place on an RSVP plan.");
   const now = await dbNow(tx);
-  checkWindow(body.proposedWindow, now);
+  checkWindow(proposedWindow, now);
   if (body.deadline) {
     if (shape === "rsvp") throw bad("An RSVP plan has no cutoff.");
     if (Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
-    if (Date.parse(body.deadline) > Date.parse(body.proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+    if (Date.parse(body.deadline) > Date.parse(proposedWindow.start)) throw bad("The deadline must be before the time starts.");
   }
+  // pbp62: every card is read from our own data first. One that has ended, closed or gone refuses the plan.
+  const facts = request ? await loadCards(tx, request.cards, now) : [];
   const options = [...new Set(body.options ?? [])];
   const slots = [...new Set(body.slots ?? [])];
   const fake = options.map((id) => ({ placeId: id, name: "", fit: 0 }));
@@ -574,18 +645,26 @@ export async function createLoopPlan(tx: Tx, userId: string, input: CreateBody, 
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                               deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
     values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
-            ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${body.planDate},
-            tstzrange(${body.proposedWindow.start}::timestamptz, ${body.proposedWindow.end}::timestamptz, '[)'),
+            ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
+            tstzrange(${proposedWindow.start}::timestamptz, ${proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
             ${mode}, ${shape}, ${body.headCount ?? null}, ${repeatOfPlanId})
     returning id`;
   const planId = p!.id;
   const row = await lockPlanRow(tx, planId, true);
   await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId), crewChecked);
-  for (const placeId of options) {
-    if (concierge) await addConciergePitch(tx, planId, placeId, concierge.reason);
-    else await addLoopPitch(tx, planId, userId, { placeId, source: "search" });
+  const kept: PlanRequest["cards"] = [];
+  for (const [i, target] of options.entries()) {
+    if (concierge) {
+      await addConciergePitch(tx, planId, target, concierge.reason);
+      continue;
+    }
+    // A card is a place or an event. The request lists them in the order of `options` (no duplicates).
+    const card = request?.cards[i];
+    const pitch = await addLoopPitch(tx, planId, userId, card?.eventId ? { eventId: target, source: "search" } : { placeId: target, source: "search" });
+    if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
+  if (request) await saveRequest(tx, planId, keptRequest(request, kept));
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;
@@ -619,17 +698,16 @@ const SETUP_WORDS: Record<v2.SetupProblem, string> = {
   rsvp_needs_one_place: "This kind of plan has exactly one place.",
 };
 
-/** Shapes B and C: replace the slots (up to 3, in the future, before the window ends). */
+/**
+ * Shapes B and C: replace the slots (up to 3, in the future, before the window ends). A slot whose
+ * time stays keeps its row and every answer on it; only a slot that left is deleted (G2 minor 13).
+ */
 async function setSlots(tx: Tx, row: PlanRow, slots: string[], nowMs: number): Promise<void> {
-  if (row.shape !== "pick_time" && row.shape !== "pick_both") throw bad(SETUP_WORDS.slots_not_on_this_shape);
+  if (!hasSlots(row.shape)) throw bad(SETUP_WORDS.slots_not_on_this_shape);
   const times = [...new Set(slots.map((s) => Date.parse(s)))].sort((a, b) => a - b);
   if (times.length > 3) throw bad(SETUP_WORDS.too_many_slots);
   if (times.some((t) => t <= nowMs)) throw bad("A time slot is already over.");
-  await tx`delete from public.plan_slots where plan_id = ${row.id}`;
-  let position = 1;
-  for (const t of times) {
-    await tx`insert into public.plan_slots (plan_id, position, starts_at) values (${row.id}, ${position++}, ${new Date(t)})`;
-  }
+  await syncSlots(tx, row.id, times);
 }
 
 /** Only ever the caller's own row: read as the caller, under the owner-only policy. */

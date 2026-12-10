@@ -13,6 +13,16 @@ export const EXPLORE_WINDOWS: ReadonlyArray<{ value: ExploreWindow; label: strin
   { value: "day", label: "Pick a day", means: "One day you choose, day and night" },
 ];
 
+/**
+ * The pills a time switch draws (pui30). Left out, or with none the switch knows, it is all six: a switch always
+ * offers a choice. Otherwise it is the windows asked for, in the spec's order, each once.
+ */
+export function shownWindows(windows?: ReadonlyArray<ExploreWindow>): ReadonlyArray<(typeof EXPLORE_WINDOWS)[number]> {
+  if (!Array.isArray(windows)) return EXPLORE_WINDOWS;
+  const picked = EXPLORE_WINDOWS.filter((w) => windows.includes(w.value));
+  return picked.length > 0 ? picked : EXPLORE_WINDOWS;
+}
+
 /** The ten kinds of thing to do (spec part 1). */
 export const EXPLORE_KINDS: ReadonlyArray<{ id: string; label: string }> = [
   { id: "outdoors", label: "Outdoors" },

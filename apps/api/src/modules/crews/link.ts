@@ -6,7 +6,7 @@ import { handler, type Handlers } from "../../lib/http";
 /** The most people a Crew can hold. Adding by hand and joining by link share this one number. */
 export const MAX_CREW = 40;
 
-/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew, or is used by a blocked or removed person. */
+/** The same answer for a code that never existed, was turned off, belongs to a deleted Crew or one with no active owner, or is used by a blocked or removed person. */
 const gone = () => notFound("This link has expired.");
 
 interface LiveLink {
@@ -88,9 +88,13 @@ export const crewLinkHandlers: Handlers = {
     // A code has about 58 bits, so guessing is out of reach; this limit stops hammering all the same.
     await deps.limiter.hit([{ name: "join.crewlink.hour", windowSeconds: 3600, max: 30 }], `user:${user.userId}`);
     return deps.db.service(user.userId, async (tx) => {
+      // A link works only while the Crew has an active owner: nobody else can turn it off, and deleting
+      // an account removes its membership without passing the Crew on.
       const live = (code: string) => tx<{ crewId: string }[]>`
         select l.crew_id from public.crew_invite_links l join public.crews c on c.id = l.crew_id and c.deleted_at is null
-         where l.code = ${code} and l.revoked_at is null`;
+         where l.code = ${code} and l.revoked_at is null
+           and exists (select 1 from public.crew_members m join public.users u on u.id = m.user_id
+                        where m.crew_id = c.id and m.role = 'owner' and u.status = 'active' and u.deleted_at is null)`;
       const [found] = await live(body.linkCode);
       if (!found) throw gone();
       // Take turns with the owner: if they turn the link off while this waits, look again afterwards.

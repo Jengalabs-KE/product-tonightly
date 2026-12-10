@@ -1,38 +1,24 @@
-import { Button, EmptyState, ErrorState, Icon, Notice, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { useCallback, type ReactElement, type ReactNode } from "react";
-import { ActivityIndicator, FlatList, Platform, Pressable, View, type ListRenderItemInfo } from "react-native";
-import { brandWords } from "../hub/words";
+import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
+import { Button, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
 import type { HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
-import { ItemTile, type CardProps } from "./ItemCard";
+import { brandWords } from "../hub/words";
+import { ItemTile, TILE_WIDTH, type CardProps } from "./ItemCard";
 
-/** Section title with an icon and an optional "See all". */
-export function SectionHead({ title, icon, action, onAction, sub, testID }: { title: string; icon?: IconName; action?: string; onAction?: () => void; sub?: string; testID?: string }) {
-  const c = useTheme().colors;
-  return (
-    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 26, marginBottom: 12 }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1 }}>
-        {icon ? <Icon name={icon} size={20} weight="fill" color={c["accent-text"] ?? c.accent} /> : null}
-        <Text variant="title-3" heading>{title}</Text>
-      </View>
-      {action && onAction ? (
-        <Pressable role="link" onPress={onAction} hitSlop={12} testID={testID} aria-label={`${action}: ${title}`}>
-          <Text variant="label" color="primary">{action}</Text>
-        </Pressable>
-      ) : sub ? <Text variant="caption" color="muted">{sub}</Text> : null}
-    </View>
-  );
+/** Section title with an optional "See all" (the kit's section header; spacing comes from the tokens). */
+export function SectionHead({ title, action, onAction, sub }: { title: string; action?: string; onAction?: () => void; sub?: string; /** Accepted from older callers; the kit's header draws no icon. */ icon?: string }) {
+  return <SectionHeader title={title} subtitle={sub} seeAllLabel={action} onSeeAll={action ? onAction : undefined} />;
 }
 
-const TILE = 250;
-const GAP = 12;
+const GAP = space[3];
 
 /**
  * A horizontal row of cards. FlatList with a fixed item width, a small render window and clipped
  * views on Android, so it stays smooth on a low-end phone.
  */
-export function Carousel({ items, render, width = TILE, label, testID }: {
+export function Carousel({ items, render, width = TILE_WIDTH, label, testID }: {
   items: HubItem[];
   render: (item: HubItem, index: number) => ReactElement;
   width?: number;
@@ -49,13 +35,12 @@ export function Carousel({ items, render, width = TILE, label, testID }: {
       keyExtractor={(i) => i.key}
       renderItem={renderItem}
       showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: 20, gap: GAP }}
-      style={{ marginHorizontal: -20 }}
+      contentContainerStyle={{ paddingHorizontal: space.gutter, gap: GAP }}
       initialNumToRender={3}
       maxToRenderPerBatch={3}
       windowSize={3}
       removeClippedSubviews={Platform.OS === "android"}
-      getItemLayout={(_, index) => ({ length: width + GAP, offset: 20 + (width + GAP) * index, index })}
+      getItemLayout={(_, index) => ({ length: width + GAP, offset: space.gutter + (width + GAP) * index, index })}
       snapToInterval={width + GAP}
       decelerationRate="fast"
     />
@@ -72,10 +57,9 @@ export function tileRenderer(p: Pick<CardProps, "lowData"> & { onOpen: (item: Hu
 
 /** A loading row that keeps its height, so the page doesn't jump. */
 export function Loading({ label = "Loading", height = 120 }: { label?: string; height?: number }) {
-  const c = useTheme().colors;
   return (
-    <View accessible role="progressbar" aria-label={label} style={{ height, alignItems: "center", justifyContent: "center" }}>
-      <ActivityIndicator color={c.primary} />
+    <View style={{ minHeight: height, justifyContent: "center" }}>
+      <LoadingState label={label} />
     </View>
   );
 }
@@ -84,9 +68,9 @@ export function Loading({ label = "Loading", height = 120 }: { label?: string; h
 export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
   if (isNetworkError(error)) return <ErrorState kind="network" actions={["Try again"]} onAction={onRetry} />;
   return (
-    <View style={{ gap: 10 }}>
+    <View style={{ gap: space[3], paddingHorizontal: space.gutter }}>
       <Notice tone="error" icon="warning-circle">{brandWords(messageFor(error))}</Notice>
-      <Button variant="secondary" size="sm" onPress={onRetry}>Try again</Button>
+      <Button kind="tinted" size="sm" onPress={onRetry}>Try again</Button>
     </View>
   );
 }
@@ -94,11 +78,11 @@ export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => v
 /** Said under a list that came from the basic routes rather than B25's ranking. */
 export function ModeNote({ mode }: { mode: Mode }) {
   if (mode !== "basic") return null;
-  return <Text variant="caption" color="muted" style={{ marginTop: 8 }}>Sorted by distance and time for now. Picks that learn from you are coming.</Text>;
+  return <Text variant="footnote" color="text-muted" style={{ marginTop: space[2] }}>Sorted by distance and time for now. Picks that learn from you are coming.</Text>;
 }
 
-export function Empty({ title, body, action, onAction, kind = "no-results" }: { title: string; body: string; action?: string; onAction?: () => void; kind?: "no-results" | "quiet-feed" | "no-plans" }) {
-  return <EmptyState kind={kind} title={title} body={body} action={action} onAction={onAction} />;
+export function Empty({ title, body, action, onAction, kind = "no-results" }: { title: string; body: string; action?: string; onAction?: () => void; kind?: EmptyKind }) {
+  return <EmptyCopy kind={kind} title={title} body={body} action={action} onAction={onAction} />;
 }
 
 /** Friends' picks when you follow nobody yet: a way forward, never an error. */
@@ -119,9 +103,13 @@ export function FollowCrew({ onAction }: { onAction?: () => void }) {
  * the section title, so the section never just vanishes.
  */
 export function RowEmpty({ text, testID }: { text: string; testID?: string }) {
-  return <Text variant="body" color="text-2" testID={testID} style={{ marginBottom: 4 }}>{text}</Text>;
+  return (
+    <View testID={testID} style={{ marginBottom: space[1], paddingHorizontal: space.gutter }}>
+      <Text variant="body" color="text-2">{text}</Text>
+    </View>
+  );
 }
 
-export function Gap({ h = 12 }: { h?: number }): ReactNode {
+export function Gap({ h = space[3] }: { h?: number }): ReactNode {
   return <View style={{ height: h }} />;
 }

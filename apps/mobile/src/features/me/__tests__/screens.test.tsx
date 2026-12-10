@@ -2,11 +2,13 @@
  * B17's screens on a fake API (react-native-web in jsdom): what each one sends, what it never
  * sends, and what a person sees when a route is not switched on yet.
  */
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
 import { SettingsPageView as SettingsScreen } from "../../settings";
+import { DataPage } from "../../settings/Data";
+import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
 import { Composer } from "../../takes/Composer";
 import { TakeBlock } from "../../takes/TakeBlock";
@@ -341,16 +343,70 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText(/Seen opens soon/)).toBeTruthy();
   });
 
-  it("Me shows your Takes and, under Spots, saved places by name", async () => {
+  it("Me shows your Takes and, under the Saved places row, saved places by name", async () => {
     const h = await b17Harness();
     render(h.wrap(<MeProfile />));
+    press(await screen.findByTestId("open-takes"));
     expect(await screen.findByTestId(`my-take-${MY_TAKE}`)).toBeTruthy();
     // The place's name arrives even though the profile's other loads finish after it.
     await waitFor(() => expect(tid(`my-take-${MY_TAKE}`).textContent).toContain("Saffron Yard"));
-    press(screen.getByRole("tab", { name: "Spots" }));
+    press(screen.getByLabelText("Back to Me"));
+    press(await screen.findByTestId("open-spots"));
     expect(await screen.findByText("Saffron Yard")).toBeTruthy();
-    press(tid("open-seen"));
+    press(screen.getByLabelText("Back to Me"));
+    press(await screen.findByTestId("open-seen"));
     expect(router.push).toHaveBeenCalledWith(nav.seen());
+  });
+
+  it("Me is a large title, a profile card and grouped rows, with no tabs, and every place is still reachable", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    await screen.findByTestId("me-name");
+    expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.queryByRole("tablist")).toBeNull();
+    // The card holds the counts; the rows come after it, grouped.
+    expect(within(tid("me-card")).getByText("Followers")).toBeTruthy();
+    expect(within(tid("me-card")).getByText("Following")).toBeTruthy();
+    expect(within(tid("me-card")).getByText("Plans")).toBeTruthy();
+    expect(screen.getByText("Saved and crews")).toBeTruthy();
+    for (const id of ["open-seen", "open-takes", "open-spots", "open-lists", "open-crews"]) expect(tid(id)).toBeTruthy();
+    press(tid("open-crews"));
+    expect(router.push).toHaveBeenCalledWith(nav.crews());
+    press(screen.getByLabelText("Settings and privacy"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings());
+    press(tid("edit-profile"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings("account"));
+    press(screen.getByLabelText(/Plans$/));
+    expect(router.push).toHaveBeenCalledWith("/plans");
+    press(screen.getByLabelText(/Followers$/));
+    expect(router.push).toHaveBeenCalledWith(nav.people("followers"));
+    press(screen.getByLabelText(/Following$/));
+    expect(router.push).toHaveBeenCalledWith(nav.people("following"));
+  });
+
+  it("Me: Lists opens the saves grouped in lists, and Remove from saved still works", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<MeProfile />));
+    press(await screen.findByTestId("open-lists"));
+    expect(screen.getByRole("heading", { name: "Lists" })).toBeTruthy();
+    expect(await screen.findByText("Saffron Yard")).toBeTruthy();
+    expect(screen.getByText("Date night")).toBeTruthy();
+    expect(screen.getAllByLabelText("Move to a list").length).toBeGreaterThan(0);
+    expect(screen.getAllByLabelText("Remove from saved").length).toBeGreaterThan(0);
+    press(screen.getByLabelText("Back to Me"));
+    expect(await screen.findByTestId("me-name")).toBeTruthy();
+  });
+
+  it("signed-out Me keeps its title, the sign-in and Settings", async () => {
+    const h = await b17Harness({ signedIn: false });
+    render(h.wrap(<MeProfile />));
+    expect(await screen.findByText("Your nights, in one place.")).toBeTruthy();
+    expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
+    press(screen.getByText("Sign in"));
+    expect(router.push).toHaveBeenCalledWith("/welcome");
+    press(screen.getByText("Settings"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings());
   });
 
   it("opening a second Crew never shows the first one's members, and you are You", async () => {
@@ -462,7 +518,7 @@ describe("Settings and privacy", () => {
     await waitFor(() => expect(h.world.settings.all).toMatchObject({ push: true, whatsapp: true }));
   });
 
-  it("deleting the account needs the word DELETE, then signs the phone out", async () => {
+  it("deleting the account needs the word DELETE, gives the date and 7 days to come back, then signs the phone out", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="delete" />));
     press(await screen.findByLabelText("Keep my Takes public"));
@@ -470,11 +526,26 @@ describe("Settings and privacy", () => {
     expect(disabled(await screen.findByTestId("delete-confirm"))).toBe(true);
     fireEvent.change(tid("delete-word"), { target: { value: "delete" } });
     press(tid("delete-confirm"));
-    expect(await screen.findByTestId("account-deleted")).toBeTruthy();
+    expect(await screen.findByTestId("account-deletion-pending")).toBeTruthy();
     expect(h.world.deleted).toEqual({ confirm: "DELETE", keepTakes: true });
-    expect(h.deps.session.getState().status).toBe("signedOut");
+    expect(byText(/sign in again with your number and keep it/)).toBeTruthy();
+    expect(byText(/stay public as “Former user”/)).toBeTruthy();
+    expect(screen.queryByText(/few minutes|write to support/i)).toBeNull();
+    press(tid("deletion-leave"));
+    await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
     expect(await h.kv.get("tonightly.session")).toBeNull();
-    expect(byText(/except your Takes/)).toBeTruthy();
+  });
+
+  it("Keep my account cancels a pending deletion", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="delete" />));
+    press(await screen.findByTestId("delete-start"));
+    fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
+    press(tid("delete-confirm"));
+    press(await screen.findByTestId("deletion-keep"));
+    expect(await screen.findByTestId("delete-start")).toBeTruthy();
+    expect(h.world.deletion.scheduled).toBe(false);
+    expect(h.deps.session.getState().status).toBe("signedIn");
   });
 
   it("the typed DELETE is cleared when the sheet is closed", async () => {
@@ -508,23 +579,111 @@ describe("Settings and privacy", () => {
     expect(await screen.findByLabelText("Keep my Takes public")).toBeTruthy();
   });
 
-  it("deleting says what to do when the route is not there yet, and keeps you signed in", async () => {
+  it("someone back while deletion is pending sees the date and can keep the account", async () => {
     const h = await b17Harness();
-    h.world.notServed.add("POST /me/delete");
     render(h.wrap(<SettingsScreen page="delete" />));
     press(await screen.findByTestId("delete-start"));
     fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
     press(tid("delete-confirm"));
-    expect(await screen.findByText(/Deleting from the app opens soon/)).toBeTruthy();
-    expect(h.deps.session.getState().status).toBe("signedIn");
+    await screen.findByTestId("account-deletion-pending");
+    cleanup();
+    render(h.wrap(<SettingsScreen page="delete" />));
+    expect(await screen.findByTestId("account-deletion-pending")).toBeTruthy();
+    expect(screen.getByTestId("deletion-keep")).toBeTruthy();
   });
 
-  it("asks for a copy of your data", async () => {
+  /** A phone cache that remembers which files are in it. */
+  function fakeFs(status = 200) {
+    const files = new Set<string>();
+    const downloadAsync = vi.fn(async (_url: string, uri: string, _o?: { headers?: Record<string, string> }) => {
+      files.add(uri);
+      return { status, uri };
+    });
+    const fs = {
+      cacheDirectory: "file:///cache/",
+      downloadAsync,
+      deleteAsync: vi.fn(async (uri: string) => void files.delete(uri)),
+      readDirectoryAsync: vi.fn(async () => [...files].map((f) => f.replace("file:///cache/", ""))),
+    };
+    return { fs, files, downloadAsync };
+  }
+
+  it("downloads your data as a zip with your own token, opens the share sheet, then deletes the cached zip", async () => {
     const h = await b17Harness();
-    render(h.wrap(<SettingsScreen page="data" />));
-    press(await screen.findByTestId("export-ask"));
-    expect(await screen.findByText(/Received · asked/)).toBeTruthy();
-    expect(disabled(tid("export-ask"))).toBe(true);
+    const { fs, files, downloadAsync } = fakeFs();
+    const shareAsync = vi.fn(async () => {
+      expect(files.size).toBe(1);
+    });
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync } }} />));
+    press(await screen.findByTestId("export-download"));
+    expect(await screen.findByText(/Your file is ready: plansy-data-.*\.zip/)).toBeTruthy();
+    const [url, , opts] = downloadAsync.mock.calls[0] as unknown as [string, string, { headers: Record<string, string> }];
+    expect(url).toMatch(/\/me\/data-export$/);
+    expect(opts.headers.authorization).toMatch(/^Bearer /);
+    expect(shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/plansy-data-/), expect.objectContaining({ mimeType: "application/zip" }));
+    expect(files.size).toBe(0);
+  });
+
+  it("when sharing is missing or unavailable it points to the web, never says saved, and fetches nothing", async () => {
+    for (const sharing of [null, { isAvailableAsync: async () => false, shareAsync: async () => undefined }]) {
+      cleanup();
+      const h = await b17Harness();
+      const { fs, files, downloadAsync } = fakeFs();
+      render(h.wrap(<DataPage device={{ fs, sharing }} />));
+      press(await screen.findByTestId("export-download"));
+      expect(await screen.findByText(/website/)).toBeTruthy();
+      expect(screen.queryByText(/Saved on this phone/)).toBeNull();
+      expect(downloadAsync).not.toHaveBeenCalled();
+      expect(files.size).toBe(0);
+    }
+  });
+
+  it("deletes the cached zip when the share sheet fails, and says to use the web", async () => {
+    const h = await b17Harness();
+    const { fs, files } = fakeFs();
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync: async () => { throw new Error("no"); } } }} />));
+    press(await screen.findByTestId("export-download"));
+    expect(await screen.findByText(/website/)).toBeTruthy();
+    expect(files.size).toBe(0);
+  });
+
+  it("removeExportFiles clears every downloaded export and nothing else", async () => {
+    const { fs, files } = fakeFs();
+    files.add("file:///cache/plansy-data-2026-12-01.zip");
+    files.add("file:///cache/plansy-data-2026-12-02.zip");
+    files.add("file:///cache/other.png");
+    await removeExportFiles({ fs, sharing: null });
+    expect([...files]).toEqual(["file:///cache/other.png"]);
+  });
+
+  it("says plainly when the download is refused, and leaves no file", async () => {
+    const h = await b17Harness();
+    const { fs, files } = fakeFs(429);
+    render(h.wrap(<DataPage device={{ fs, sharing: { isAvailableAsync: async () => true, shareAsync: async () => undefined } }} />));
+    press(await screen.findByTestId("export-download"));
+    expect(await screen.findByText(/Try again in an hour/)).toBeTruthy();
+    expect(files.size).toBe(0);
+  });
+
+  it("Sign out everywhere ends every session and signs this phone out", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="sessions" />));
+    expect(await screen.findByText(/Web browser/)).toBeTruthy();
+    press(tid("sign-out-everywhere"));
+    press(await screen.findByTestId("sign-out-everywhere-confirm"));
+    await waitFor(() => expect(h.world.signedOutEverywhere).toBe(1));
+    await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
+  });
+
+  it("Settings lists sign out everywhere, download, delete and the contacts and location permissions", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen />));
+    expect(await screen.findByTestId("settings-sessions")).toBeTruthy();
+    expect(screen.getByText("Sign out one, or everywhere")).toBeTruthy();
+    expect(tid("settings-data")).toBeTruthy();
+    expect(tid("settings-delete")).toBeTruthy();
+    expect(screen.getByText("Location, contacts, microphone and more")).toBeTruthy();
+    void h;
   });
 
   it("an unknown page falls back to the list; Sign out works from there", async () => {

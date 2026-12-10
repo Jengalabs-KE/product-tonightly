@@ -1,6 +1,8 @@
-import { Children, useCallback, useEffect, useState, type ReactNode } from "react";
-import { ActivityIndicator, Image, Modal, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { Animated, Image, Modal, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useHaptics } from "./haptics";
+import { MOTION, timing, usePress } from "./motion";
+import { useReducedMotion } from "./playParts";
 import { tokens } from "./tokens";
 import { elevation, useTheme } from "./theme";
 import { Button, GlassButton, Icon, Skeleton, Text, type IconName } from "./base";
@@ -39,25 +41,47 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
       {TABS.map((t) => {
         const on = t.key === active;
         const dot = dots.includes(t.key) && !on;
-        const col = on ? c["primary-text"] : c.text;
         return (
-          <Pressable key={t.key} role="tab" aria-selected={on} aria-label={dot ? `${t.label}, new` : t.label}
+          <Tab key={t.key} tab={t} on={on} dot={dot} mePhoto={mePhoto}
             onPress={() => {
               if (!on) play("selection");
               onChange?.(t.key);
-            }}
-            style={{ flex: 1, height: 54, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 2, backgroundColor: on ? c.fill : "transparent" }}>
-            {t.key === "me" && mePhoto ? (
-              <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 2 : 0, borderColor: c.primary }} />
-            ) : (
-              <Icon name={t.icon} size={24} color={col} fill={on} />
-            )}
-            {dot ? <View aria-hidden style={{ position: "absolute", top: 7, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
-            <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
-          </Pressable>
+            }} />
         );
       })}
     </View>
+  );
+}
+
+/**
+ * One tab. The selected pill fades in and out in 120 ms on the kit curve (opacity only, no bounce, no slide)
+ * and the icon and label take the selected colour with it; press feedback is the kit press
+ * (scale 0.97, opacity 0.85; Reduce Motion keeps only the opacity).
+ */
+function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean; dot: boolean; mePhoto?: string | null; onPress: () => void }) {
+  const c = useTheme().colors;
+  const press = usePress();
+  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
+  useEffect(() => {
+    const anim = timing(v, on ? 1 : 0, MOTION.press);
+    anim.start();
+    return () => anim.stop();
+  }, [on, v]);
+  const col = on ? c["primary-text"] : c.text;
+  return (
+    <Pressable role="tab" aria-selected={on} aria-label={dot ? `${t.label}, new` : t.label}
+      onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={{ flex: 1, height: 54 }}>
+      <Animated.View style={[{ flex: 1, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 2 }, press.style]}>
+        <Animated.View aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 27, backgroundColor: c.fill, opacity: v }} />
+        {t.key === "me" && mePhoto ? (
+          <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 2 : 0, borderColor: c.primary }} />
+        ) : (
+          <Icon name={t.icon} size={24} color={col} fill={on} />
+        )}
+        {dot ? <View aria-hidden style={{ position: "absolute", top: 7, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
+        <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
+      </Animated.View>
+    </Pressable>
   );
 }
 
@@ -168,17 +192,26 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
   const theme = useTheme();
   const c = theme.colors;
   const play = useHaptics();
+  const reduced = useReducedMotion();
+  const enter = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    if (open) play("light");
-  }, [open, play]);
+    if (!open) { enter.setValue(0); return; }
+    play("light");
+    // Rises from the bottom edge on the gentle spring (no overshoot); Reduce Motion: a 150 ms fade.
+    const anim = reduced
+      ? Animated.timing(enter, { toValue: 1, duration: MOTION.reduced, easing: MOTION.curve, useNativeDriver: true })
+      : Animated.spring(enter, { toValue: 1, ...MOTION.spring.gentle, useNativeDriver: true });
+    anim.start();
+    return () => anim.stop();
+  }, [open, play, reduced, enter]);
   if (!open) return null;
   const hasContent = Children.count(children) > 0;
   const bg = grouped && theme.name === "light" ? c.bg : c.sheet;
   const body = (
     <View style={{ flex: inline ? undefined : 1, justifyContent: "flex-end", backgroundColor: c.dim, minHeight: inline ? 360 : undefined, borderRadius: inline ? tokens.radius.xl : 0, overflow: "hidden" }}>
       <Pressable style={{ flex: 1, minHeight: inline ? 40 : undefined }} onPress={onClose} aria-label="Close" role="button" />
-      <View role="dialog" aria-modal aria-label={title}
-        style={[{ backgroundColor: bg, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, maxHeight: detent === "large" ? "94%" : "55%", minHeight: inline ? 280 : detent === "large" ? "94%" : "50%", paddingBottom: 24 }, elevation(theme, "lg")]}>
+      <Animated.View role="dialog" aria-modal aria-label={title}
+        style={[inline ? null : { opacity: reduced ? enter : 1, transform: reduced ? [] : [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [480, 0] }) }] }, { backgroundColor: bg, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, maxHeight: detent === "large" ? "94%" : "55%", minHeight: inline ? 280 : detent === "large" ? "94%" : "50%", paddingBottom: 24 }, elevation(theme, "lg")]}>
         <View aria-hidden style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c["fill-2"], alignSelf: "center", marginTop: 6 }} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: tokens.space.gutter, paddingTop: 8, paddingBottom: 4 }}>
           <View style={{ width: 36 }} />
@@ -192,12 +225,12 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
         ) : (
           <EmptyState title={emptyText} compact />
         )}
-      </View>
+      </Animated.View>
     </View>
   );
   if (inline) return body;
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       {body}
     </Modal>
   );
@@ -223,24 +256,41 @@ export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtit
 
 /* ---------------- empty and loading ---------------- */
 
+/** A 64 px quiet disc with one neutral glyph (a moon when none is given), a title, one line, one button. No art. */
 export function EmptyState({ title, body, action, onAction, icon, compact }: { title: string; body?: string; action?: string; onAction?: () => void; icon?: IconName; compact?: boolean }) {
   const theme = useTheme();
+  const c = theme.colors;
   return (
     <View style={{ alignItems: "center", paddingHorizontal: 32, paddingVertical: compact ? 20 : 40, gap: 8 }}>
-      {icon ? <Icon name={icon} size={36} color={theme.colors["text-muted"]} /> : null}
+      {!compact ? (
+        // One neutral glyph on a quiet disc; no illustration (design fix spec, system rule 8).
+        <View aria-hidden style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: c["surface-2"], alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+          <Icon name={icon ?? "moon-stars"} size={28} color={c["text-muted"]} />
+        </View>
+      ) : icon ? <Icon name={icon} size={28} color={c["text-muted"]} /> : null}
       <Text variant={compact ? "headline" : "title-3"} heading style={{ textAlign: "center" }}>{title}</Text>
-      {body ? <Text variant="body" color="text-muted" style={{ textAlign: "center" }}>{body}</Text> : null}
+      {body ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{body}</Text> : null}
       {action && onAction ? <View style={{ marginTop: 8 }}><Button onPress={onAction}>{action}</Button></View> : null}
     </View>
   );
 }
 
-/** A quiet spinner with a spoken label; screens use skeletons in place where they can. */
-export function LoadingState({ label = "Loading" }: { label?: string }) {
-  const theme = useTheme();
+/**
+ * Loading in place: static skeleton rows sized like list content, with a spoken label. Never a spinner
+ * (design fix spec, system rule 5). Screens that know their layout draw their own skeleton instead.
+ */
+export function LoadingState({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
   return (
-    <View role="progressbar" aria-label={label} aria-busy style={{ alignItems: "center", justifyContent: "center", paddingVertical: 32 }}>
-      <ActivityIndicator color={theme.colors["text-muted"]} />
+    <View role="progressbar" aria-label={label} aria-busy style={{ paddingHorizontal: tokens.space.gutter, paddingVertical: 16, gap: 16 }}>
+      {Array.from({ length: rows }, (_, i) => (
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Skeleton width={44} height={44} radius={tokens.radius.md} />
+          <View style={{ flex: 1, gap: 8 }}>
+            <Skeleton width="70%" height={16} radius={4} />
+            <Skeleton width="45%" height={12} radius={4} />
+          </View>
+        </View>
+      ))}
     </View>
   );
 }

@@ -1,0 +1,49 @@
+# The Instagram trends job for Nairobi (P2, plan/19 rows 2.8 and 2.12, decision 46).
+#
+# It reads, slowly and with Nilay's own saved session, the posts of the hashtags below, the location pages
+# of the venues below and those venues' own business accounts. It stores counts per day and the dates of
+# the venues' own posts, nothing else. See README "Instagram trends job".
+#
+# Ships OFF. Nilay switches it on (enabled = true) after his login step on the server.
+enabled = false
+
+timezone = "Africa/Nairobi"
+# The environment variable that holds the Instagram user name (set on the server, never in git).
+user_env = "PLANSY_TRENDS_IG_USER"
+
+# Going-out hashtags. Plain tags, no '#'. A tag on the opt-out list is never read.
+hashtags = [
+  "nairobinightlife",
+  "nairobievents",
+  "nairobiparties",
+  "nairobibars",
+  "nairobirestaurants",
+  "nairobifood",
+  "nairobifoodie",
+  "nairobibrunch",
+  "nairobiweekend",
+  "thingstodoinnairobi",
+  "whatsupnairobi",
+  "nairobilife",
+]
+
+# Venues: empty until ops fills it from real, checked data. Never invent ids.
+# Each venue is a [[venues]] table, for example (made up, not a real venue):
+#
+# [[venues]]
+# id = "example-lounge"                                  # our own short name for its rows
+# name = "Example Lounge"
+# place_id = "00000000-0000-4000-8000-000000000000"      # the Plansy place uuid (places.id); only then do counts reach Trending
+# location_id = "100000000000000"                        # the venue's Instagram location page id
+# handle = "examplelounge"                               # the venue's own business account
+# area = "Westlands"
+venues = []
+
+[pace]
+max_requests_per_day = 300     # every HTTP request the library makes counts; the code never allows more than 500
+max_requests_per_run = 40      # a run stops here; the next carries on with the least recently read target
+max_run_minutes = 50
+min_wait_seconds = 30          # the code never waits less than 30 seconds between requests
+max_wait_seconds = 180
+max_posts_per_target = 50
+count_days = 2                 # today and yesterday, Nairobi time

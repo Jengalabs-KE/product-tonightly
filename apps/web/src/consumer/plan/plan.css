@@ -146,6 +146,11 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-card > *, .p2 .plw-card-body > *, .p2 .plw-itson > *, .p2 .plw-sheet-body > * { --gutter: 0px; }
 .p2 .plw-card-note { margin-top: 2px; }
 .p2 .plw-card-body { margin-top: var(--space-3); }
+/* In dark the kit's --secondary, --card and --sheet-row are one grey: give a tinted button and a grouped list their own fill and edge. */
+.p2 .plw-card .btn.tinted, .p2 .plw-itson .btn.tinted, .p2 .grp .btn.tinted { background: var(--fill-2); }
+.p2 .plw-card .grp { background: var(--fill); box-shadow: inset 0 0 0 1px var(--plw-edge); }
+/* The sheet's Close button is a stand-in control: 44 by 44. */
+.p2 .plw-sheet .gb.sm { min-width: 44px; min-height: 44px; }
 .p2 .plw-page > .plw-notice { margin: 0 var(--gutter); }
 
 /* ---------- list rows that are links (the kit's .li look) ---------- */

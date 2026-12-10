@@ -1,4 +1,3 @@
-import { CrewArt } from "./Art";
 import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -6,12 +5,14 @@ import { EMPTY_COPY, ERROR_COPY, type EmptyKind, type ErrorKind } from "../lib/c
 
 export type EmptyStateProps = { kind: EmptyKind; onAction?: () => void; title?: string; body?: string; action?: string };
 
-/** Empty state with the brand copy and the crew illustration. */
+const emptyIcon: Record<EmptyKind, IconName> = { "no-plans": "moon-stars", "quiet-feed": "users-three", "no-results": "magnifying-glass", "blank-huddle": "map-pin" };
+
+/** Empty state: one neutral glyph on a 64 px quiet disc, the brand copy, one button. No illustration (design fix spec rule 8). */
 export function EmptyState({ kind, onAction, title, body, action }: EmptyStateProps) {
   const c = EMPTY_COPY[kind];
   return (
     <section className="tn-state" aria-label={title ?? c.title}>
-      <div className="tn-state-art"><span style={{ position: "absolute", inset: "8% 4% 0" }}><CrewArt width={160} /></span></div>
+      <span className="tn-state-icon tn-state-disc" aria-hidden><Icon name={emptyIcon[kind]} size={28} /></span>
       <Text variant="title-3" as="h2">{title ?? c.title}</Text>
       <Text variant="body" color="text-2">{body ?? c.body}</Text>
       {onAction ? <div className="tn-state-actions"><Button size="sm" onClick={onAction}>{action ?? c.action}</Button></div> : null}

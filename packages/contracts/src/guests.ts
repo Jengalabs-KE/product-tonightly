@@ -22,7 +22,11 @@ import type { RouteDef } from "./routes";
  *    that is still active; an out guest can vote In only (it brings them back);
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
- *    "in" again keeps no old pick;
+ *    "in" again keeps no old pick; it clears their time-slot taps too;
+ *  - time slots (shapes B and C only): PUT /slots replaces the guest's taps with the slots sent (an
+ *    empty list clears them) and a tap also marks the guest in; a slot of another plan is 400; any
+ *    other shape is 409 conflict; a decided plan is 409 plan_closed. The card lists the slots; the
+ *    count per slot shows only after the guest's own tap, and counts people who are in;
  *  - a plan that is locked, booking or booked (every plan the link opens is on the group loop, an
  *    RSVP plan is locked from the moment it is shared) still takes a late join, a name chip claim,
  *    in, out and a name, as for members. Votes are closed (409 plan_closed) once it is decided, and
@@ -40,6 +44,10 @@ import type { RouteDef } from "./routes";
  *    that is over the light guests stay as the record of who came;
  *  - totals per option are returned only after the guest's own vote; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
+ *  - "We're here" (plan/12 T11): a guest who is in (and approved) on a decided plan; the plan has
+ *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that
+ *    is not decided, a guest who is not in, or a tap before the night opens (2 hours before the table
+ *    time; see apps/api plans/night-window.ts) is 409 conflict and changes nothing;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
  *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
@@ -62,6 +70,17 @@ const GuestOption = z.strictObject({
   picked: z.boolean(),
 });
 
+/**
+ * A time slot on a "when?" plan (shapes B and C). `works` is the count of people who are in and said
+ * it works, shown only after the guest's own answer (null before), like the option totals.
+ */
+export const GuestSlot = z.strictObject({
+  slotId: z.string(),
+  startsAt: z.string(),
+  works: Count.nullable(),
+  mine: z.boolean(),
+});
+
 export const GuestCard = z.strictObject({
   planId: z.string(),
   status: GuestStatus,
@@ -81,6 +100,8 @@ export const GuestCard = z.strictObject({
   you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
   names: z.array(z.string()).nullable(),
   plusGuests: Count,
+  /** Shapes B and C only: the time slots in order. Left out on the other shapes. */
+  slots: z.array(GuestSlot).optional(),
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
 });
@@ -94,6 +115,8 @@ export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card:
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
 export const GuestNameBody = z.strictObject({ firstName: GuestFirstName });
+/** The slots that work for this guest. Replaces their earlier taps; an empty list clears them. */
+export const GuestSlotsBody = z.strictObject({ slotIds: z.array(z.uuid()).max(3) });
 
 export const GuestClaimBody = z.strictObject({ chipId: z.uuid() });
 
@@ -132,10 +155,15 @@ export const guestRoutes = {
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAnswerBody, response: GuestCard, status: 200, summary: "A guest says in or out (header x-guest-token). Out clears their pick." }),
+  answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
+    body: GuestSlotsBody, response: GuestCard, status: 200,
+    summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
   claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestClaimBody, response: GuestJoinResult, status: 201, summary: "Claim a name chip: returns the guest token (shown once) and the card." }),
+  hereGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/here", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest's \"We're here\" (header x-guest-token). The plan has happened; no visit is kept." }),
 } as const;
 
 /** The organiser's guest routes (group loop). Every one is the organiser's alone. */

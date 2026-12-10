@@ -37,12 +37,16 @@ export { linkoutRoutes } from "./contract";
  * What is stored (database tables in linkouts.sql; the migration
  * supabase/migrations/20261206121100_lo_01_linkout_counts.sql holds the same SQL, and a test keeps the
  * two equal): place or event, target type, day, a count. To count a person once per target
- * per day the store also keeps, for two days only, an HMAC (salted with API_HASH_KEY) of the day and
- * a visitor id, and of the day and the network. The visitor id is the account (signed in), else a
- * signed `v` token the API minted for the app, else a signed first-party cookie /out sets on the first
- * tap (see visitor.ts). The IP never counts as a person; one network may have at most 20 distinct
- * visitors per listing, target and day, and its taps beyond that count once between them. The raw
- * id, device id and IP are never stored. A bad or expired token never blocks the link.
+ * per day the store also keeps, for up to three local days, an HMAC (salted with API_HASH_KEY) of the day and
+ * a visitor id, and of the day and the network. The visitor id is the account (Bearer, signed in), else a
+ * signed `v` token the API minted for the app, else an id worked out on the server from the network and
+ * user agent (see visitor.ts). /out sets no cookie and ignores any cookie it is sent. The raw IP, user
+ * agent, id and device id are never stored. The network HMAC and the cap apply to signed-out taps only
+ * (Bearer and `v` visitors carry no network key): the IP never counts as a person, and one network may
+ * have at most 20 distinct signed-out visitors per listing, target and day; its taps beyond that count
+ * once between them. A bad or expired token never blocks the link. HEAD requests, prefetch and known
+ * link-preview and crawler agents are redirected but not counted. Old rows are removed when a later tap
+ * arrives; a daily clean-up is not set up yet.
  *
  * Mounted: buildApp in app.ts calls `mountLinkouts(app, deps)` before mountRoutes, and the route
  * table is `linkoutRoutes` in contract.ts (`extraRouteTables.linkouts`). Mounting touches no database.
@@ -90,6 +94,18 @@ export function dbLinkoutRecords(deps: Deps): LinkoutRecords {
   };
 }
 
+/** Link previews in chat apps, search and social crawlers, and other bots. */
+const NOT_A_PERSON =
+  /bot|crawl|spider|slurp|preview|linkedinbot|pinterestbot|twitterbot|telegrambot|slackbot|discordbot|skypeuripreview|facebookexternalhit|whatsapp\/|embedly|curl|wget|python-requests|headless/i;
+
+/** HEAD and prefetch are not a person's tap; nor are known preview and crawler agents. */
+export function countsAsPerson(c: Context): boolean {
+  if (c.req.method === "HEAD") return false;
+  const purpose = `${c.req.header("sec-purpose") ?? ""} ${c.req.header("purpose") ?? ""} ${c.req.header("x-moz") ?? ""}`;
+  if (/prefetch|prerender/i.test(purpose)) return false;
+  return !NOT_A_PERSON.test(c.req.header("user-agent") ?? "");
+}
+
 const loc = (lat: number | null, lng: number | null) => (lat === null || lng === null ? null : { lat, lng });
 
 function validZone(tz: string): string {
@@ -110,8 +126,9 @@ export async function requireStaff(deps: Deps, c: Context): Promise<void> {
   const secret = deps.config.staffGatewaySecret;
   if (secret && !safeEqual(c.req.header("x-staff-gateway") ?? "", secret)) throw forbidden("Staff tools open only through the staff gateway.");
   const [live] = await deps.db.service(null, (tx) => tx<{ ok: boolean }[]>`
-    select true as ok from public.api_sessions s
-     where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null and s.expires_at > now()`);
+    select true as ok from public.api_sessions s join public.users u on u.id = s.user_id
+     where s.id = ${claims.sid} and s.user_id = ${claims.sub} and s.revoked_at is null and s.expires_at > now()
+       and u.deleted_at is null and u.status <> 'suspended'`);
   if (!live) throw unauthorised("You were signed out. Sign in again.");
   if ((await staffRolesOf(deps, claims.sub)).length === 0) throw forbidden("Only staff can read link-out numbers.");
 }
@@ -141,6 +158,10 @@ export function mountLinkouts(app: Hono, deps: Deps, opts: LinkoutOptions = {}):
     if (!r.ok) {
       throw notFound("This listing has no such link.");
     }
+
+    // Told not to index; previews, crawlers and prefetch are sent on but never counted as a person.
+    c.header("x-robots-tag", "noindex, nofollow");
+    if (!countsAsPerson(c)) return c.redirect(r.url, 302);
 
     const at = now();
     const day = linkoutDay(at, validZone(rec.timeZone));

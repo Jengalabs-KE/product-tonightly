@@ -1,5 +1,33 @@
 # Status
 
+## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
+
+Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`). Lint, typecheck and the API, ranking, contracts, agents, advisory and freshness tests pass; one ask test (`tilly-unknown-hours`, a made-up area name with a hyphen) fails the same way with main's code.
+
+**Met only in the eval (T6, T22):** on live rows the engine still has no weekly hours on feeds (only the SQL's `open_now`), no friends' saves, no trending counts, and no asker budget or tastes; the Trending feed keeps its own SQL and does not use `trendRow`. Next: add `week_open`, friends' saves (respecting `pex31_for_you_consent`) and trending counts to the ranking display.
+
+## 9 Dec 2026: staging moved to today's main (`3d4154c7`, up to "Land ps15")
+
+Nilay asked for it. Same test link: https://pose-variety-representation-dale.trycloudflare.com. Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
+
+## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
+
+On shapes B and C the walk-in offer, plan expiry and re-pick close now count from the winning time slot, not the window start; the cancel tests were out of date. Same code and test changes as `oracle/plshape` and `oracle/plcancel`, applied to current main.
+
+## 8 Dec 2026: app-side store readiness (branch `mac/tonightly-store-readiness`)
+
+**Done:** the app side of App Store and Google Play review that no Plan 19 row owned. Reviewer sign-in (one reserved +254 000 number, a fixed code and an end date, set only in server settings, no SMS); Tilly's AI consent (C-AI v1, naming Groq, Cerebras, Google Gemini and Brave Search) before the first question leaves the phone; Nucleus Cloud Limited filled into the legal texts and site; new site pages `/delete-account`, `/child-safety`, `/terms`, `/support`; listing and privacy-form drafts. Every rule with its status and owner: `docs/store/STORE-READINESS.md`. **For the orchestrator:** blocking comes with plsblock, which must be on `main` before submission. **Nilay:** accounts, keys, reviewer number and code on the server, registered address, DPO, ODPC, hosting, SMS provider, advocate review, an AI tier with no training. Not merged; the Plansy merge seat lands it after review.
+
+## 8 Dec 2026: Nilay's review feedback recorded
+
+Nilay reviewed staging and gave 22 points (F1 to F22); each is answered with a build plan in `plan/17-review-feedback-build-plan.md` (Claude Doc: https://claude.ai/artifact/7ysNJShn5bNUXTNAHTjyhe), waiting for his approval, now in the review checklist's "Feedback tracker" and in `plan/16` (top section). Biggest: Today must become an immersive, Netflix-style feed; Tilly must recommend and book; accurate place, review, event and social trending data comes first. **Waiting:** usage 96%, nothing built until the reset (Tue 8 Dec 18:00 EAT). **F8 (Nilay, 8 Dec):** app stays free, so data must be nearly free; Nilay accepts the risk of bot-block-bypassing scrapers but build agents only build free sources and a public-page scraper (see plan/16 F8). Next: a free-source plan; no builds until he approves. **Nothing runs yet (Nilay, 8 Dec):** the full sprint plan is `plan/19-sprint-plan-2026-12-08.md` (F1–F24, T1–T21, N1–N16, all placed in P0–P5); work starts when Nilay says when. The research, source plan, scraper evaluation and own review go into that plan. **Next at the reset:** F1 rename, F2 going-out filter, F3 collections, then F4 to F7; F9 after F8.
+
+## 7 Dec 2026: Plansy on staging for Nilay's review
+
+**Waiting for the reset (Tue 8 Dec 18:00 EAT, usage 95%):** Review checklist for Nilay: https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ. the full Plansy rename (plan/16 R3), Kenyan illustrations (R7), then a staging redeploy with today's four merges.
+
+Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link https://pose-variety-representation-dale.trycloudflare.com (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
+
 ## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint
 
 Nilay lifted the launch hold on 2 Dec for this week's sprint lanes, and N-1 to N-23 are taken as recommended (DECISIONS #39, sprint D5). **Nothing paid this sprint** (DECISIONS #40): staging on free tiers, locally or on jenga-cloud only; no paid keys, vendors or store accounts; the Android test build by a free route. Merges that add a paid dependency are held. **Done:** P4 prototype v2, approved by Nilay on 2 Dec (DECISIONS #41) and merged; P5 (UI-1 kit) is unblocked. Tabs: Today · Explore · Plans · Activity · Me. The feed lives on Today (#42): trending with buzz labels, this weekend, friends' Takes, new this week, collections; P5 includes those cards. **Running:** server lanes P7 (G0 spec) and P1 (B42 API wiring) via the orchestrator. **Next:** P2 staging setup (Thu), then the Mac deploys to staging with Nilay's accounts; merges as branches are handed over.

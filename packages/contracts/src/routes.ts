@@ -1,6 +1,8 @@
 import { z } from "zod";
 import * as A from "./auth";
+import * as Ad from "./advisory";
 import * as Ap from "./approvals";
+import * as Bz from "./buzz";
 import { Ok, PageQuery, StaffRole, Uuid } from "./common";
 import * as C from "./crews";
 import * as D from "./discovery";
@@ -12,8 +14,11 @@ import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
+// ps29 editorial lane
+import { editorialRoutes } from "./editorial";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -85,6 +90,9 @@ export const routes = {
     summary: "Swap a refresh token for a new session. Each refresh token works once." }),
   signOut: r({ method: "POST", path: "/auth/sign-out", access: "user", limit: "token", response: Ok, status: 200,
     summary: "End this session." }),
+  signOutEverywhere: r({ method: "POST", path: "/auth/sign-out/everywhere", access: "user", limit: "token",
+    response: A.EndedSessions, status: 200,
+    summary: "End every one of your sessions, this one too. Old access and refresh tokens stop working at once." }),
   googleSignIn: r({ method: "POST", path: "/auth/google", access: "public", limit: "otp_verify",
     body: A.GoogleSignInBody, response: A.Session, status: 200, summary: "Sign in with a Google ID token." }),
   appleSignIn: r({ method: "POST", path: "/auth/apple", access: "public", limit: "otp_verify",
@@ -184,6 +192,12 @@ export const routes = {
     body: Pn.ConfirmWindowBody, response: Pn.PlanResponse, status: 200, summary: "Confirm the agreed time (organiser)." }),
   cancelPlan: r({ method: "POST", path: "/plans/:planId/cancel", access: "user", limit: "write", params: PlanParams,
     response: Pn.CancelPlanResponse, status: 200, summary: "Call the Plan off (organiser)." }),
+  movePlan: r({ method: "POST", path: "/plans/:planId/move", access: "user", limit: "write", params: PlanParams,
+    body: Pn.MovePlanBody, response: Pn.MovePlanResponse, status: 200,
+    summary: "Move a group-loop Plan to another day (organiser). Everyone is asked again. A live self booking gets a change text first and moves only when the venue said yes." }),
+  restorePlan: r({ method: "POST", path: "/plans/:planId/restore", access: "user", limit: "write", params: PlanParams,
+    response: Pn.RestorePlanResponse, status: 200,
+    summary: "Bring a Plan you called off back (organiser; Undo and \"Bring it back\"), before its time. A cancelled booking stays cancelled." }),
   planPreview: r({ method: "GET", path: "/plans/link/:linkCode", access: "public", limit: "preview",
     params: z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) }), response: Pn.PlanPreview,
     status: 200, summary: "What a share link shows before you join." }),
@@ -205,6 +219,17 @@ export const routes = {
     body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
     summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
 
+  // Re-pick asks after the lock (G3, plg3s2b; plan/12 1.8)
+  createRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks", access: "member", limit: "write", params: Pn.RepickAsksParams,
+    body: Pn.CreateRepickAskBody, response: Pn.RepickAskResponse, status: 201,
+    summary: "Ask for another place on a locked Plan (a friend who is in; never the organiser; not on an RSVP plan)." }),
+  listRepickAsks: r({ method: "GET", path: "/plans/:planId/repick-asks", access: "member", limit: "read", params: Pn.RepickAsksParams,
+    response: Pn.RepickAskList, status: 200,
+    summary: "The asks on a Plan: all of them, in groups, for the organiser and co-organiser; any other member reads only their own." }),
+  keepRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks/:askId/keep", access: "member", limit: "write", params: Pn.RepickAskParams,
+    response: Pn.RepickAskResponse, status: 200,
+    summary: "Keep the place: closes the ask (and the asks shown with it) and tells the asker (organiser or co-organiser)." }),
+
   putAvailability: r({ method: "PUT", path: "/plans/:planId/availability", access: "user", limit: "write",
     params: PlanParams, body: Pn.PutAvailabilityBody, response: Pn.AvailabilityResponse, status: 200,
     summary: "Answer the time question." }),
@@ -224,6 +249,8 @@ export const routes = {
     summary: "Pitch a place or event, inside your limit. A private warning if it breaks someone's limit." }),
   listPitches: r({ method: "GET", path: "/plans/:planId/pitches", access: "user", limit: "read", params: PlanParams,
     response: Pn.PitchList, status: 200, summary: "The Plan's pitches." }),
+  pitchIdeas: r({ method: "GET", path: "/plans/:planId/pitch-ideas", access: "user", limit: "read", params: PlanParams,
+    response: D.PitchIdeas, status: 200, summary: "Pitch a spot: ideas for this Plan from the one suggestion engine, best first." }),
   withdrawPitch: r({ method: "DELETE", path: "/plans/:planId/pitches/:pitchId", access: "user", limit: "write",
     params: PitchParams, response: Ok, status: 200, summary: "Take your own pitch back." }),
 
@@ -239,6 +266,17 @@ export const routes = {
   planTotals: r({ method: "GET", path: "/plans/:planId/totals", access: "user", limit: "read", params: PlanParams,
     response: Pn.TotalsResponse, status: 200, summary: "Vote totals per pitch, and the Realtime topic for live updates." }),
 
+  nudgeFriends: r({ method: "POST", path: "/plans/:planId/nudge", access: "user", limit: "write", params: PlanParams,
+    response: Pn.NudgeResponse, status: 200, summary: "\"Nudge N people\": remind the people who have not answered (organiser, ps34 T34)." }),
+  answerStillComing: r({ method: "PUT", path: "/plans/:planId/still-coming", access: "user", limit: "write", params: PlanParams,
+    body: Pn.StillComingBody, response: Pn.StillComingResponse, status: 200,
+    summary: "\"Still coming?\" Yes, No or Late. No drops the head count and offers the organiser a resize (ps34 T35)." }),
+  pinPlanNote: r({ method: "PUT", path: "/plans/:planId/note", access: "user", limit: "write", params: PlanParams,
+    body: Pn.PinNoteBody, response: Pn.PinNoteResponse, status: 200,
+    summary: "The organiser's pinned note; the people Going and Maybe are told (ps34 T37)." }),
+  rejectOption: r({ method: "POST", path: "/plans/:planId/pitches/:pitchId/reject", access: "user", limit: "vote",
+    params: PitchParams, response: Pn.PlanResponse, status: 200,
+    summary: "Simply decide: \"Not this one\". The next best option comes up for the organiser (ps34)." }),
   lockPlan: r({ method: "POST", path: "/plans/:planId/lock", access: "user", limit: "write", params: PlanParams,
     response: Pn.ResultResponse, status: 200, summary: "Lock early (organiser, needs quorum)." }),
   getResult: r({ method: "GET", path: "/plans/:planId/result", access: "user", limit: "read", params: PlanParams,
@@ -286,10 +324,34 @@ export const routes = {
     response: Pl.PlaceList, status: 200, summary: "Live places by name, category and distance." }),
   getPlace: r({ method: "GET", path: "/places/:placeId", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: Pl.PlaceResponse, status: 200, summary: "A live place." }),
+  // ps204: venue photos. Only an owner or manager of a place with a verified claim.
+  startPlacePhotoUpload: r({ method: "POST", path: "/places/:placeId/photos/uploads", access: "member", limit: "write",
+    params: Pl.PlacePhotoParams, body: Pl.VenuePhotoUploadBody, response: Pl.VenuePhotoUpload, status: 201,
+    summary: "Venue staff: a one-time link to upload a photo of your place (JPEG, PNG or WebP, 6 MB at most). The bucket is private." }),
+  addPlacePhoto: r({ method: "POST", path: "/places/:placeId/photos", access: "member", limit: "write",
+    params: Pl.PlacePhotoParams, body: Pl.AddVenuePhotoBody, response: Pl.VenuePhotoResponse, status: 201,
+    summary: "Venue staff: show an uploaded photo on your place page. Needs the consent tick; credited to the venue." }),
+  removePlacePhoto: r({ method: "DELETE", path: "/places/:placeId/photos/:photoId", access: "member", limit: "write",
+    params: Pl.PlacePhotoItemParams, response: Ok, status: 200,
+    summary: "Venue staff: take a photo off your place page. The file is deleted." }),
   listEvents: r({ method: "GET", path: "/events", access: "public", limit: "read", query: Pl.EventListQuery,
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+  listAreas: r({ method: "GET", path: "/areas", access: "public", limit: "read", query: Pl.AreaListQuery,
+    response: Pl.AreaList, status: 200, summary: "The areas of a city (ps25), to narrow places, events and feeds to one." }),
+
+  getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why a place is buzzing: the label and the sheet of sources. Both null when it has no label." }),
+  getEventBuzz: r({ method: "GET", path: "/events/:eventId/buzz", access: "public", limit: "read",
+    params: z.strictObject({ eventId: Uuid }), response: Bz.BuzzResponse, status: 200,
+    summary: "Why an event is buzzing: the label and the sheet of sources. Both null when it has no label." }),
+
+  // Area advisories (ps30) -------------------------------------------------------------------------
+  listAdvisories: r({ method: "GET", path: "/advisories", access: "public", limit: "read", query: Ad.AdvisoryListQuery,
+    response: Ad.AdvisoryList, status: 200,
+    summary: "Area advisories on at a moment (now when `at` is left out): warn or hide, with the staff message." }),
 
   // Trending now -----------------------------------------------------------------------------------
   getTrending: r({ method: "GET", path: "/trending", access: "public", limit: "read", query: T.TrendingQuery,
@@ -322,6 +384,12 @@ export const routes = {
   ...squareUpRoutes,
   ...uploadRoutes,
   ...plannedWithRoutes,
+
+  // ps29: the editorial lane (packages/contracts/src/editorial.ts)
+  ...editorialRoutes,
+  // pt41: the shared album on a happened Plan (members, and joined guests by their own token)
+  ...albumRoutes,
+  ...guestAlbumRoutes,
 } as const;
 
 export type Routes = typeof routes;

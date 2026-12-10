@@ -9,7 +9,8 @@ import { Animated, Easing, Pressable, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ScrollView } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { useApi } from "@/src/shell/Shell";
+import { useApi, useSession } from "@/src/shell/Shell";
+import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
 import { artFor, pitchMeta } from "../logic/huddle";
 import { isDecided, isOpen, tallyText } from "../logic/rules";
 import { dayText, deadlineText, windowText } from "../logic/time";
@@ -34,17 +35,18 @@ export const DECIDING_MS = 1600;
 
 function Deciding() {
   const theme = useTheme();
-  const [spin] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (theme.reduceMotion) return;
-    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
     a.start();
     return () => a.stop();
-  }, [spin, theme.reduceMotion]);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  }, [pulse, theme.reduceMotion]);
+  // The mark fades, it never turns: the tail of the p always points down and to the left (LOGO.md).
+  const opacity = pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.4, 1] });
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
-      <Animated.View style={{ transform: [{ rotate }] }}><Mark size={96} label={null} /></Animated.View>
+      <Animated.View style={{ opacity }}><Mark size={96} dark label={null} /></Animated.View>
       <Text variant="title-2" heading color="inherit" style={{ color: "#FFFFFF" }}>Deciding…</Text>
       <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
     </View>
@@ -133,6 +135,22 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
   const people = going.length || 1;
   const timeText = day && window ? windowText(window, day) : "";
+  const session = useSession();
+  // "Book it, Tilly" and "I'll book myself" open the booking sheet filled in with the winner and its two reasons.
+  const openBooking = (self: boolean) => {
+    if (!winner) return;
+    const me = session.status === "signedIn" ? session.user : null;
+    const item: BookingItem = {
+      from: "its_on", venue: winner.target?.name ?? "the venue", placeId: winner.placeId, category: winner.target?.category,
+      reasons: (result?.reasons ?? []).slice(0, 2).map((r) => r.charAt(0).toUpperCase() + r.slice(1)),
+      plan: {
+        id: plan.id, pitchId: winner.id, decision: result?.lockedAt ?? null, organiser: iOrganise, day: plan.planDate ?? "", window,
+        size: Math.max(1, going.length), name: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "",
+      },
+      self,
+    };
+    openBookingSheet(item);
+  };
 
   const white = { color: "#FFFFFF" };
   return (
@@ -144,7 +162,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             <IconButton icon="x" label="Close" variant="glass" onPress={back} />
           </View>
           <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
-            <Mark size={150} disc="#C7B4FF" discOpacity={0.24} label={null} />
+            <Mark size={150} dark label={null} />
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>
@@ -221,13 +239,13 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   {tillyBooks ? (
                     <>
                       <TillyBubble showName={false}>{`Want me to ask ${winner.target?.name ?? "them"} for a table for ${people}${timeText ? ` in your ${timeText} window` : ""}? I'll show you every detail before anything is sent.`}</TillyBubble>
-                      <Button variant="glow" full icon="sparkle" onPress={() => router.push(`/plan/${plan.id}/booking` as never)} testID="book-tilly">Book it, Tilly</Button>
-                      <Button variant="white" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">I'll book myself</Button>
+                      <Button variant="glow" full icon="sparkle" onPress={() => openBooking(false)} testID="book-tilly">Book it, Tilly</Button>
+                      <Button variant="white" full onPress={() => openBooking(true)} testID="book-self">I'll book myself</Button>
                     </>
                   ) : (
                     <>
                       <TillyBubble showName={false}>{`Book a table for ${people} at ${winner.target?.name ?? "the venue"}. I've written the message and the call script for you.`}</TillyBubble>
-                      <Button variant="glow" full onPress={() => router.push(`/plan/${plan.id}/booking?self=1` as never)} testID="book-self">Book it myself</Button>
+                      <Button variant="glow" full onPress={() => openBooking(true)} testID="book-self">Book it myself</Button>
                     </>
                   )}
                 </>
@@ -243,6 +261,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
           <CantMakeIt plan={plan} light onChanged={() => void q.refresh()} />
         </ScrollView>
       )}
+      <BookingSheetHost />
     </View>
   );
 }

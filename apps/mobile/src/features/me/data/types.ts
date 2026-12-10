@@ -140,6 +140,8 @@ export type DeleteAccountBody = {
   keepTakes: boolean;
 };
 export type DeleteAccountResponse = { request: DataRequest; deletesBy: string };
+/** The API's privacy routes (B37r, built): GET/POST/DELETE /me/account-deletion. */
+export type DeletionStatus = { scheduled: boolean; deleteAt: IsoTime | null; keepTakes: boolean; dueBy: string | null };
 
 // PROPOSED: blocks (B09; table public.blocks exists) ------------------------------------------------
 

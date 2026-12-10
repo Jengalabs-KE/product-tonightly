@@ -54,6 +54,15 @@ export const OTP = {
 } as const;
 
 /**
+ * Guest links (plan/17 T9): link codes are 10 random characters (about 58 bits), so guessing one is
+ * hopeless, but every miss is still counted per address. Past the limit that address gets 429 on
+ * every guest-link route, hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
+ * set on both sides the address is the guest's own; without it, every guest on the guest site shares
+ * the site's address, which is why production refuses to start without the secret (config.ts).
+ */
+export const GUEST_LINK_MISSES: Limit = { name: "guest.link_miss.hour", windowSeconds: 3600, max: 60 };
+
+/**
  * The key an IP is counted under. IPv6 is counted per /64, the block one customer usually gets, so
  * a caller cannot dodge the limit by walking through their own addresses.
  */
@@ -90,5 +99,15 @@ export class RateLimiter {
     });
     const blocked = results.filter((r) => !r.allowed);
     if (blocked.length) throw rateLimited(Math.max(...blocked.map((b) => b.retryAfterSeconds)));
+  }
+
+  /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */
+  async check(l: Limit, subject: string): Promise<void> {
+    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+    const [row] = await this.db.service(null, (tx) => tx<{ over: boolean; retryAfterSeconds: number }[]>`
+      with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
+      select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
+             greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`);
+    if (row?.over) throw rateLimited(row.retryAfterSeconds);
   }
 }

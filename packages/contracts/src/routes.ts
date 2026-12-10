@@ -16,6 +16,8 @@ import { guestAdminRoutes, guestRoutes } from "./guests";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
+// ps29 editorial lane
+import { editorialRoutes } from "./editorial";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -344,6 +346,9 @@ export const routes = {
   ...squareUpRoutes,
   ...uploadRoutes,
   ...plannedWithRoutes,
+
+  // ps29: the editorial lane (packages/contracts/src/editorial.ts)
+  ...editorialRoutes,
   // pt41: the shared album on a happened Plan (members, and joined guests by their own token)
   ...albumRoutes,
   ...guestAlbumRoutes,

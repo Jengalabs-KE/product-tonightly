@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
-from .sites import no_parser_site
+from .sites import is_luma_url, no_parser_site
 
 from .optout import OptOutList, host_of
 
@@ -262,6 +262,32 @@ class PoliteFetcher:
         finally:
             self._only = was
 
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
     def _off_host(self, url: str) -> bool:
         return bool(self._only) and _bare(urlsplit(url).hostname or "") != self._only
 
@@ -392,6 +418,8 @@ class PoliteFetcher:
         never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
+        if is_luma_url(url) and parts.path != self._luma_path:
+            raise Blocked(f"{url}: Luma pages are never read; only the permitted luma feed (D6)")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):

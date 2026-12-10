@@ -302,6 +302,14 @@ describe("move: cutoff of an older plan", () => {
 });
 
 describe("move: decided plan", () => {
+  it("a 'Home safe?' ask from the old night is dropped", async () => {
+    const { org, plan } = await loopPlan();
+    await lock(org, plan.id);
+    await env.admin.sql`insert into public.plan_night_asks (plan_id, asked_by) values (${plan.id}, ${org.userId})`;
+    expect((await move(org, plan.id, shifted(2))).moved).toBe(true);
+    expect(await env.admin.sql`select 1 from public.plan_night_asks where plan_id = ${plan.id}`).toHaveLength(0);
+  });
+
   it("locked and rsvp plans move", async () => {
     // Shape A, locked: stays locked on the same place.
     const a = await loopPlan({ friends: 1 });

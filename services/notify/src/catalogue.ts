@@ -166,6 +166,12 @@ export const CATALOGUE: readonly TypeDef[] = [
   // first "I'm home safe" tap). Not `home_safe` above, which reminds the person who went home.
   // Short-lived: it is no use the next morning.
   T({ type: "night_home_safe", label: "A friend got home safe", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 120 }),
+  // T42: a friend in the Plan asks "Home safe?" (queued by apps/api's night route, at most one ask per
+  // Plan per 30 minutes; only to members still in who haven't said they're home). Outside the per-plan
+  // cap: a friend asked for it and it is about the person's safety. Quiet hours are kept: around tonight's
+  // Plan they do not hold it anyway (policy step 5), and outside that it goes stale before morning rather
+  // than arrive as a 9am "home safe?". Push only. Switchable, like the news that a friend got home.
+  T({ type: "night_home_safe_ask", label: "A friend asks if you got home", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 30, planCap: "outside" }),
 
   // Alerts and ideas (made here, docs/product/18) ------------------------------------------------
   // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review

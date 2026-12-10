@@ -28,7 +28,7 @@ describe("nothing in the night folder starts a payment", () => {
     const used = new Set<string>();
     for (const f of files) for (const m of text(f).matchAll(/\.call\(\s*"([A-Za-z]+)"/g)) used.add(m[1]!);
     expect([...used].sort()).toEqual(
-      ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare",
+      ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightAskHomeSafe", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare",
         // pt41: the shared album on a happened plan.
         "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto", "reportAlbumPhoto"].sort(),
     );

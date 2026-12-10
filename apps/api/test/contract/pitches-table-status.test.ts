@@ -21,10 +21,10 @@ describe("tableStatus", () => {
   });
 
   it("says asked venue only while a request waits; a closed or stale one falls back to hours", () => {
-    for (const s of ["handed_off", "sent", "waiting", "counter_offered"]) expect(of({ bookings: [asked(s)] })).toBe("asked_venue");
-    for (const s of ["draft", "approved", "declined", "no_reply", "expired", "withdrawn", "cancelled_by_user", "send_failed"])
+    for (const s of ["sent", "waiting", "counter_offered"]) expect(of({ bookings: [asked(s)] })).toBe("asked_venue");
+    for (const s of ["handed_off", "draft", "approved", "declined", "no_reply", "expired", "withdrawn", "cancelled_by_user", "send_failed"])
       expect(of({ bookings: [asked(s)] })).toBe("typical_hours");
-    expect(of({ bookings: [asked("handed_off", NOW - 3 * 3600_000)] })).toBe("typical_hours");
+    expect(of({ bookings: [asked("waiting", NOW - 3 * 3600_000)] })).toBe("typical_hours");
   });
 
   it("says nothing once there is a table", () => {
@@ -48,6 +48,9 @@ describe("pitches carry the table status", () => {
 
     await env.admin.sql`insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
       values (${c.planId}, ${c.placeId}, ${c.org.userId}, 1, 'call_self', 'handed_off', ${c.slot}, 4, ${testCode()})`;
+    expect(await status()).toBe("typical_hours");
+
+    await env.admin.sql`update public.bookings set state = 'waiting' where plan_id = ${c.planId}`;
     expect(await status()).toBe("asked_venue");
 
     await env.admin.sql`update public.bookings set state = 'declined' where plan_id = ${c.planId}`;

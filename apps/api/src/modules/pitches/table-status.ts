@@ -12,9 +12,10 @@ import { membership } from "../plans/read";
 
 export type Status = z.infer<typeof TableStatus>;
 
-/** A request that went to the venue (by us or the organiser) and has no table yet. */
+/** A request that went to the venue and has no table yet. Not handed_off: the organiser was given the
+ * means to ask, and nothing records that they did. */
 const ASKED = ["sent", "delivered", "read", "waiting", "followed_up", "clarifying", "needs_info", "counter_offered",
-  "deposit_info", "human_review", "handed_off"];
+  "deposit_info", "human_review"];
 /** The venue said yes or is holding: the booking screen says so, the suggestion says nothing. */
 const HAS_TABLE = ["confirmed", "held", "completed"];
 /** A request nobody closed stops counting this long after the time asked for. */

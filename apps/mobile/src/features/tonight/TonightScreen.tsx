@@ -40,9 +40,6 @@ export function greeting(now: Date, name: string | null): string {
   return name ? `${part}, ${name}` : part;
 }
 
-/** Matches `PAGE` in picks/TillyPicksView.tsx: the side padding the Tilly's picks shelf expects around it. */
-export const TILLY_PICKS_PAGE = 20;
-
 /** The plan card on a screen with no photo for it: tall enough for its words and the one button. */
 const PLAN_CARD_HEIGHT = 280;
 
@@ -77,10 +74,7 @@ function Tonight() {
           </ChipRow>
         </View>
         <LivePlan />
-        {/* The shelf pulls itself out by TILLY_PICKS_PAGE on both sides (it was built for a page with 20 of padding); this ScrollView has none. An empty shelf draws nothing, so the wrapper adds no height or gap. */}
-        <View style={{ paddingHorizontal: TILLY_PICKS_PAGE }}>
-          <TillyPicks />
-        </View>
+        <TillyPicks />
         <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
         <RightNow />
         <TrendingNow compact testID="tonight-trending" />

@@ -1,5 +1,5 @@
 "use client";
-/** V6: bookings Tonightly sent you, read-only. At MVP staff answer on WhatsApp as they do today. */
+/** V6: bookings Plansy sent you, read-only. At MVP staff answer on WhatsApp as they do today. */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Notice, SegmentedControl, Text } from "@tonightly/ui-web";
 import { errorText, isNotOpen } from "../../_lib/errors";
@@ -69,14 +69,14 @@ export function BookingsPage() {
   const waiting = load.kind === "ok" ? load.list.filter(bookingNeedsYou).length : 0;
   return (
     <div className="v-stack">
-      <Section title="Bookings from Tonightly" aside={<div className="v-seg"><SegmentedControl label="Which bookings" value={when} onChange={(v) => setWhen(v as BookingWhen)} options={[{ value: "upcoming", label: "Upcoming" }, { value: "past", label: "Past" }]} /></div>}
-        intro="What Tonightly's booking assistant sent you, so the team can see it in one place. Reply to requests on WhatsApp, as you do now.">
+      <Section title="Bookings from Plansy" aside={<div className="v-seg"><SegmentedControl label="Which bookings" value={when} onChange={(v) => setWhen(v as BookingWhen)} options={[{ value: "upcoming", label: "Upcoming" }, { value: "past", label: "Past" }]} /></div>}
+        intro="What Plansy's booking assistant sent you, so the team can see it in one place. Reply to requests on WhatsApp, as you do now.">
         {load.kind === "loading" ? <Loading label="Loading bookings" /> : null}
         {load.kind === "closed" ? <OpensSoon what="The bookings list" /> : null}
         {load.kind === "error" ? <Notice tone="error">{load.text}</Notice> : null}
         {load.kind === "ok" ? (
           load.list.length === 0 ? (
-            <Text variant="body" color="text-2" as="p">{when === "upcoming" ? "No upcoming bookings from Tonightly. When groups book you, they show here." : "No bookings in the last 90 days."}</Text>
+            <Text variant="body" color="text-2" as="p">{when === "upcoming" ? "No upcoming bookings from Plansy. When groups book you, they show here." : "No bookings in the last 90 days."}</Text>
           ) : (
             <>
               {when === "upcoming" && waiting ? <Notice tone="warning">{waiting === 1 ? "1 request is" : `${waiting} requests are`} waiting for your reply on WhatsApp.</Notice> : null}

@@ -109,7 +109,7 @@ export function VoteCard({
           <div className="g-swipe">
             <SwipeCard
               name={top.target?.name ?? "No longer listed"}
-              meta={top.target ? pitchMeta(top.target) : "This place left Tonightly"}
+              meta={top.target ? pitchMeta(top.target) : "This place left Plansy"}
               art={art(top).kind}
               artVariant={art(top).variant}
               badge={top.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : undefined}
@@ -146,7 +146,7 @@ export function VoteCard({
                       {p.mine ? <Badge tone="dusk">Your pitch</Badge> : nameOf(p.pitchedBy) ? <Badge tone="dusk">Pitched by {nameOf(p.pitchedBy)}</Badge> : null}
                     </div>
                   </div>
-                  <Text variant="caption" color="muted" as="p">{p.target ? pitchMeta(p.target) : "This place left Tonightly"}</Text>
+                  <Text variant="caption" color="muted" as="p">{p.target ? pitchMeta(p.target) : "This place left Plansy"}</Text>
                   {p.reason ? <Text variant="caption" color="text-2" as="p" className="g-gap-xs">{p.reason}</Text> : null}
                   {p.flags.length ? (
                     <ul className="g-flags">{p.flags.map((f) => <li key={f}>{f}</li>)}</ul>

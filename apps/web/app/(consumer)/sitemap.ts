@@ -3,6 +3,7 @@
 // most 50 per search), de-duplicated.
 import type { MetadataRoute } from "next";
 import { launchAreas } from "@/src/consumer/lib/areas";
+import { collectionHref, publishedCollections } from "@/src/consumer/lib/collections";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { eventHref, placeHref } from "@/src/consumer/lib/format";
 import { serverApi } from "@/src/consumer/lib/server-api";
@@ -33,6 +34,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       out.push({ url: SITE_URL + placeHref(p), changeFrequency: "weekly", priority: 0.6 });
     }
   }
+  for (const c of (await publishedCollections(api)).list) out.push({ url: SITE_URL + collectionHref(c.id), changeFrequency: "weekly", priority: 0.6 });
   const events = await api.call("listEvents", { query: { ...weekRange(new Date()), limit: 100 } }).then((r) => r.events, () => []);
   for (const e of events) if (e.status !== "cancelled") out.push({ url: SITE_URL + eventHref(e), changeFrequency: "daily", priority: 0.5 });
   return out;

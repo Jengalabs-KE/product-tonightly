@@ -42,6 +42,17 @@ describe("the admin contract", () => {
     expect(page).toContain("found.activities.map");
   });
 
+  it("a takedown can name an album photo, and the console keeps it when the listings are saved (pt41)", () => {
+    const targets = adminActions["takedown.targets"].input;
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "plan_album_photos", id: uuid }] }).success).toBe(true);
+    expect(targets.safeParse({ requestId: uuid, targets: [{ table: "plan_album_messages", id: uuid }] }).success).toBe(false);
+    const root = join(import.meta.dirname, "../..");
+    const picker = readFileSync(join(root, "app/(console)/takedowns/[id]/TargetPicker.tsx"), "utf8");
+    expect(picker).toContain('"plan_album_photos"');
+    const page = readFileSync(join(root, "app/(console)/takedowns/[id]/page.tsx"), "utf8");
+    expect(page).toContain('"plan_album_photos"');
+  });
+
   it("only founders can run the founder's switches", () => {
     for (const name of ["budget.cap", "source.purge", "switch.set", "staff.set"] as AdminActionName[]) {
       expect(canRun(name, ["ops", "curator", "moderator"])).toBe(false);

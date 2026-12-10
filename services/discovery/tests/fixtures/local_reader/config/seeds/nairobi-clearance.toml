@@ -1,0 +1,12 @@
+# Clearance list for the local-reader fixtures: a made-up host, cleared for tests.
+
+[[site]]
+name = "Mwangaza Rooftop (fixture)"
+host = "mwangaza-rooftop.example"
+allowed_paths = ["/"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests"

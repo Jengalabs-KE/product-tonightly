@@ -1,10 +1,10 @@
 # 08. Record of processing
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (P16 widened and P31, P32 added for decision 36; marked **DRAFT for the advocate**). Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 8 Dec 2026 (controller, contact email and AI model providers filled in); version 0.3, 30 Nov 2026 (P16 widened and P31, P32 added for decision 36; marked **DRAFT for the advocate**). Retention comes from `plan/02-data-model.md`; [A] marks periods the advocate should confirm. Providers are by type with candidates (README A5).
 
 This is our record of every processing activity: what data, about whom, why, on what legal basis, who receives it, where it goes and how long we keep it. The ODPC registration form asks for most of this (`17`). The DPO keeps it current; any new feature that touches personal data adds or changes a row before it ships.
 
-**Controller:** [Company name], [address], [registration number]. **DPO:** [name or firm], privacy@[domain]. **ODPC certificate:** [number, expiry].
+**Controller:** Nucleus Cloud Limited (trading as Jenga Labs), [address], company number PVT-AJUX26XK. Contact: support@nucleus.business. **DPO:** [name or firm], support@nucleus.business. **ODPC certificate:** [number, expiry].
 
 ## 1. Processing activities
 
@@ -49,8 +49,8 @@ This is our record of every processing activity: what data, about whom, why, on 
 | --- | --- | --- | --- | --- |
 | Database and hosting | Managed Postgres provider (region not chosen) | All app data | Data processing agreement (DPA) with 48-hour breach notice | ODPC standard contractual clauses (controller to processor) or adequacy; record the region |
 | Edge web host | Free edge host | Web requests, logs | DPA | Same |
-| AI model provider | One provider after the bake-off (decision 7) | Asks, plan context, review drafts, extraction | DPA with **no training on our data**, retention limits, 48-hour breach notice (also required by the draft AI guidance note, `00` G1) | Same |
-| Speech-to-text | Model provider or separate | Voice audio | Same; audio deleted after transcription | Same |
+| AI model provider | Groq, Inc. (USA), then Cerebras Systems Inc. (USA), then Google LLC (Gemini API, USA), tried in that order (Plan 19 rows 1.10 to 1.11, free tiers, staging first). On 8 Dec 2026 none receives data: no model key is set. | The question and plan details (area, time, budget, group size); never phone number, contacts or precise location (Plan 19 row 1.14); asked first with consent `c-ai-1`. Free tiers: each provider's own terms apply (may keep prompts; Google's free tier may use them to improve its services) | DPA with **no training on our data**, retention limits, 48-hour breach notice (also required by the draft AI guidance note, `00` G1) | Same |
+| Speech-to-text | [Not chosen]. Voice Ask is switched off in this version; no provider receives audio | Voice audio | Same; audio deleted after transcription | Same |
 | Web search API | Brave (default), Serper (switch) | Query words only, no identity | Terms of service; check retention of queries | Same, if any personal data is sent (aim: none) |
 | Page reader | Firecrawl or Jina | Public URLs | Terms of service | No personal data sent |
 | Place and review data vendor | Apify (first), DataForSEO, Outscraper free tier for tests | Vendor sends us data; we send area and search terms | Vendor terms; purchase record kept in company files | Inbound; record source |
@@ -75,7 +75,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 | Access | `export` | All rows about the user across P1–P32 that are not about other people, in JSON and a readable summary | 7 days (aim: minutes) |
 | Portability to another recipient | request route | Same export, sent to the recipient the user names | 30 days (reg. 11) |
 | Correction | `correct` | Self-serve edits; request route for anything not editable | 14 days |
-| Deletion | `delete`, plus the web page `[domain]/delete-account` (Google Play) and email | Soft delete and sign-out at once; hard delete by the nightly job within 14 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key); revoke Apple and Google sign-in tokens | 14 days (reg. 12; `00` K5a) |
+| Deletion | `delete`, plus the web page `/delete-account` on the Plansy website (Google Play) and email | Soft delete and sign-out at once; hard delete by the nightly job within 14 days; keep only rows listed as exceptions (P13 audit, P14, P15, P24, P25, P26, P30); remove from warehouse (`dim_user`, pseudonym key); revoke Apple and Google sign-in tokens | 14 days (reg. 12; `00` K5a) |
 | Restriction | request route | Flag the rows; pause that processing while a correction or objection is checked | At once |
 | Withdraw consent | `withdraw` | Writes a withdrawal row; stops the processing at once; clears dependent data (C-SEN clears the field; C-PER deletes the taste profile within 24 h; C-CON deletes matches) | At once |
 | Object | via `withdraw` (personalisation, marketing) and a request route | — | At once |

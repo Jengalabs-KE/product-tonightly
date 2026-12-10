@@ -19,6 +19,7 @@ from .dedupe import Cluster, KnownVenue, merge_items
 from .models import Decision, Event, EventStatus, Item, Place, item_from_json, to_jsonable
 from .optout import OptOutList, host_of, norm_name, norm_url
 from .scoring import SourceHistory, Verdict
+from .trends.schema import TRENDS_SCHEMA, TRENDS_TABLES
 
 SCHEMA = """
 create table if not exists discovery_sources (
@@ -118,6 +119,12 @@ class TakedownResult:
     completed_at: datetime
 
 
+def _under_url(link: str, target: str) -> bool:
+    """A normalised link equals the takedown target or sits under it, on a path-segment boundary
+    (the same rule as OptOutList.url_blocked): /group-a hides /group-a/events/1 but not /group-ab/."""
+    return bool(target) and (link == target or link.startswith(target + "/"))
+
+
 class Store:
     def __init__(self, path: Path | str = ":memory:", conn: Connection | None = None):
         """SQLite at `path` (offline runs and tests), or an open Postgres connection (`conn`).
@@ -129,6 +136,7 @@ class Store:
         if self.db.is_pg:
             return
         self.db.executescript(SCHEMA)
+        self.db.executescript(TRENDS_SCHEMA)  # the Instagram trends job's counts (trends/schema.py)
         cols = {r[1] for r in self.db.execute("pragma table_info(discovery_items)").fetchall()}
         for col in ("checked_status", "checked_at"):
             if col not in cols:
@@ -599,7 +607,7 @@ class Store:
                     ids.add(r["id"])
             elif kind == "url":
                 nu = norm_url(target)
-                if any(norm_url(u) == nu for u in links if u):
+                if any(_under_url(norm_url(u), nu) for u in links if u):
                     ids.add(r["id"])
             elif kind == "venue":
                 if norm_name(target) in (norm_name(p.get("venue_name")), norm_name(p.get("name"))):
@@ -659,7 +667,7 @@ class Store:
             d = host_of(target) or target.lower()
             for r in self.db.execute("select url from discovery_page_state").fetchall():
                 h = host_of(r[0])
-                if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and norm_url(r[0]) == norm_url(target)):
+                if (kind == "domain" and (h == d or h.endswith("." + d))) or (kind == "url" and _under_url(norm_url(r[0]), norm_url(target))):
                     urls.add(r[0])
         from .pages import links_key, recheck_key
 
@@ -707,6 +715,10 @@ class Store:
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
             self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
+            # The trends job's counts (Postgres: trigger pdig_01_forget_trends).
+            for t in TRENDS_TABLES:
+                if t != "discovery_trend_runs":
+                    self.db.execute(f"delete from {t} where source_id=?", (source_id,))
             from .search_trends import forget as forget_trends  # pdgtr; Postgres: trigger in pdgtr_01
 
             forget_trends(self.db, source_key=source_id)

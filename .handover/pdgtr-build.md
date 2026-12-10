@@ -84,3 +84,12 @@ What is left or risky:
 
 ## Founder said
 nothing
+
+## Server update, 10 Dec 2026 (branch oracle/sob-pdgtr)
+- Merged main at ffdb86a3. Migration is now 20261212220000_pdgtr_01_search_trends.sql (the old stamp clashed with
+  pdig_01).
+- Checks: discovery pytest 1051 passed, 99 skipped (SQLite) and 1149 passed, 1 skipped (Postgres); pgTAP 46 files,
+  4653 checks, only the known pbp_good_for failure; ranking SQL 255 checks, only the known b25_001 3 and 14; the two
+  migration-name tests pass. No TypeScript changed, so lint and typecheck were not run.
+- For review: a takedown made in the admin console does not delete stored trend rows at once; they go on a source
+  purge or opt-out, the takedown command, or the next hourly run's opt-out list.

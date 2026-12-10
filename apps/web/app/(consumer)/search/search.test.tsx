@@ -113,6 +113,11 @@ describe("search address and query", () => {
     expect(c.flags).toEqual(["Hours not checked yet", "Mystery flag"]);
     expect(flagWords("unconfirmed:diet:vegetarian")).toBe("Not confirmed vegetarian");
   });
+
+  it("a stored source name with the working name is shown with the brand", () => {
+    const c = toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", source: "Sent in by Tonightly users" } });
+    expect(c.proof).toBe("Not checked yet · Sent in by Plansy users");
+  });
 });
 
 describe("travel wording", () => {

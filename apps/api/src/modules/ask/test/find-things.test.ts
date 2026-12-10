@@ -171,4 +171,32 @@ describe("find_things on our own places and events", () => {
   it("refuses a request that carries free text", async () => {
     await expect(env.rt.catalog.findThings({ ...request(), q: "rooftop bar" } as never)).rejects.toThrow();
   });
+
+  // ps39: ordering through the engine must not bring back what an area advisory (ps30) hides.
+  it("hides an area on an advisory date, and a place in it does not come back (ps39)", async () => {
+    const [y, m, d] = seedDay(new Date(), 1);
+    const day = `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+    const hidden = await seedTagged(env, { area: "Westlands", tag: "pex44-adv", category: "drinks", n: 2 });
+    const [advisory] = await env.admin.sql<{ id: string }[]>`
+      insert into public.area_advisories (area_id, first_day, last_day, level, message)
+      select p.area_id, ${day}::date, ${day}::date, 'hide', 'Made-up test advisory for this area.' from public.places p where p.id = ${hidden[0]!}
+      returning id`;
+    try {
+      const reply = await env.rt.catalog.findThings(request({ categories: ["pex44_adv"] }));
+      expect(reply.cards).toEqual([]);
+    } finally {
+      await env.admin.sql`delete from public.area_advisories where id = ${advisory!.id}`;
+    }
+  });
+
+  it("drops an event that has already started (ps39 fix1)", async () => {
+    const [venue] = await seedTagged(env, { area: "Westlands", tag: "pex44-live", category: "events", n: 1 });
+    const [ev] = await env.admin.sql<{ id: string }[]>`
+      insert into public.events (title, category, subcategories, starts_at, ends_at, city_id, place_id, listing_status, label, status, confidence, last_checked)
+      select 'Made-up started night', 'events', ${["pex44_live"]}, now() - interval '1 hour', now() + interval '2 hours', p.city_id, p.id, 'live', 'verified', 'scheduled', 0.9, now()
+        from public.places p where p.id = ${venue!}
+      returning id`;
+    const reply = await env.rt.catalog.findThings(request({ window: "tonight", kinds: ["event"], categories: ["pex44_live"] }));
+    expect(reply.cards.map((c) => c.id)).not.toContain(ev!.id);
+  });
 });

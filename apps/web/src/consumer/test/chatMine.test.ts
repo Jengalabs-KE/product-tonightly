@@ -18,7 +18,7 @@ describe("plan chat: whose line is it", () => {
   it("my own 'is home safe' system line is not styled as a message I wrote", () => {
     const line = { authorId: ME, authorKind: "system" };
     expect(isMine(line, ME)).toBe(false);
-    expect(authorLabel(line, ME, names)).toBe("Tonightly");
+    expect(authorLabel(line, ME, names)).toBe("Plansy");
   });
   it("a Tilly line that carries my id is not mine either", () => {
     const line = { authorId: ME, authorKind: "tilly" };
@@ -28,7 +28,7 @@ describe("plan chat: whose line is it", () => {
   it("a line with no author is never mine, even with an empty id for me", () => {
     expect(isMine({ authorId: null, authorKind: "user" }, "")).toBe(false);
     expect(isMine({ authorId: null, authorKind: "system" }, ME)).toBe(false);
-    expect(authorLabel({ authorId: null, authorKind: "system" }, ME, names)).toBe("Tonightly");
+    expect(authorLabel({ authorId: null, authorKind: "system" }, ME, names)).toBe("Plansy");
   });
   it("someone who left the plan shows as Someone", () => {
     expect(authorLabel({ authorId: "00000000-0000-4000-8000-0000000000c3", authorKind: "user" }, ME, names)).toBe("Someone");

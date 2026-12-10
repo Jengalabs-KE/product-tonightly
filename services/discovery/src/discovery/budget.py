@@ -95,10 +95,15 @@ class BudgetedFetcher:
         self.inner = inner
         self.budget = budget
 
-    def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
+    def get(self, url: str, headers: dict[str, str] | None = None, hop_check=None) -> Response:
         self.budget.check()
         self.budget.fetches += 1
-        return self.inner.get(url, headers=headers) if headers else self.inner.get(url)
+        kwargs: dict = {}
+        if headers:
+            kwargs["headers"] = headers
+        if hop_check is not None:  # the venue-page clearance list rides through to every redirect hop
+            kwargs["hop_check"] = hop_check
+        return self.inner.get(url, **kwargs)
 
     def __getattr__(self, name):  # robots cache, pushback state and so on
         return getattr(self.inner, name)

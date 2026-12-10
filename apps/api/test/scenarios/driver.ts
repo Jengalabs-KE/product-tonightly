@@ -21,15 +21,12 @@
  * Shapes. `crew({ shape })` makes shape B (`pick_time`: one place, three slots) or C (`pick_both`:
  * places and three slots); both are the open vote. The walk takes the same shape.
  *
- * Booking. The self-booking routes (T7, T8, T11) are not mounted by `buildApp` yet, so
- * `scenarioEnv` mounts them the way their own contract tests do. `shipped-app.test.ts` records
- * that gap.
+ * Booking. The self-booking routes (T7, T8, T11) are served by `buildApp`; nothing is mounted by hand.
  *
  * Every name and place here is made up.
  */
 import { expect } from "vitest";
 import { PlanWalk, type TName } from "../../../../tests/scenarios/harness/walk";
-import { mountSelfBookings } from "../../src/modules/bookings/self";
 import { seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 export const MIN = 60_000;
@@ -38,11 +35,9 @@ export const HOUR = 60 * MIN;
 export type Who = Awaited<ReturnType<typeof signIn>>;
 type PlanState = PlanWalk["state"];
 
-/** A test app with the self-booking routes mounted (see the file's header). */
+/** A test app for the scenario walks, as served. */
 export async function scenarioEnv(): Promise<TestEnv> {
-  const env = await testEnv();
-  mountSelfBookings(env.app, env.deps);
-  return env;
+  return testEnv();
 }
 
 export interface PlaceSpec {

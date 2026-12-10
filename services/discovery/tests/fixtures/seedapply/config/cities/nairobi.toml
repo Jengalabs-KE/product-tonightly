@@ -73,6 +73,8 @@ onboarded = false
 cadence = "nightly"
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
+# Test fixture only: a made-up record, not a real permission.
+permission = { by = "test fixture", date = "1 Dec 2026", kept_at = "tests/fixtures" }
 horizon_days = 60
 
 [[sources]]

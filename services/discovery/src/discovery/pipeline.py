@@ -22,6 +22,7 @@ from .models import Decision, Event, EventStatus, Item, to_jsonable
 from .normalise import normalise
 from .optout import OptOutList, norm_name
 from .scoring import ScoringContext, Verdict, decide
+from .sites import is_luma_url
 from .store import Store
 
 
@@ -102,6 +103,8 @@ class PageLinkChecker:
             return None  # only venue pages vouch for this link and it is not cleared: we may not look
         if url in self.cache:
             return self.cache[url]
+        if is_luma_url(url):
+            return None  # Luma pages are never read; we only link out
         try:
             resp = self.fetcher.get(url)
         except Blocked:

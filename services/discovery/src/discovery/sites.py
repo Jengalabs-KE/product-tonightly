@@ -37,7 +37,7 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots="public pages allowed; /api/, /ticket/, /checkout/, /embed/ and others disallowed (never fetched)",
          terms="read 2 Dec 2026 (v1.0, 20 Feb 2026): no clause on robots or scraping; section 13 limits use to "
                "personal, non-commercial purposes and bars copying without consent. For Nilay's terms check"),
-    Site("quicket", ("quicket.co.ke",), True,
+    Site("quicket", ("quicket.co.ke", "quicket.com"), True,
          robots="blocks named bad bots only; no rule for other crawlers",
          terms="not readable logged out on 2 Dec 2026 (/terms 404 on .co.ke, 403 on .co.za); Nilay's terms check"),
     Site("hustlesasa", ("hustlesasa.com", "hustle.events"), False,
@@ -70,7 +70,88 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots="allows /maps/place/ for general crawlers",
          terms="Google Maps terms forbid scraping",
          why_not="never our own scraper of Google (sprint plan P3); free Places key only (decision 2)"),
+    # Event and listing sites added by T51 (plan/17, plan/18 section 2c). None is read for now: no parser,
+    # so a source, a seed or a fetch pointing at them is refused. Organisers' own pages may still link out
+    # to an event page on them (an official ticket page is a link, not a read).
+    Site("madfun", ("madfun.com",), False,
+         robots='says "ai-train=no, use=reference"',
+         terms="bar reproduction",
+         why_not="plan/18 2c: use only after Madfun's written permission; link out meanwhile"),
+    Site("myjiji", ("myjiji.co.ke", "myjiji.com"), False,
+         robots="not checked", terms="no reuse clause found",
+         why_not="plan/18 2c: use only after written permission; link out meanwhile"),
+    Site("allevents", ("allevents.in",), False,
+         robots="not relied on", terms="bar crawling",
+         why_not="plan/18 2c: never read its pages; its API only if Nilay buys a licence"),
+    Site("kenyabuzz", ("kenyabuzz.com",), False,
+         robots="not relied on", terms="events terms not found or not readable",
+         why_not="plan/18 2c: use only after D5 (written permission or a feed)"),
+    Site("eatout", ("eatout.co.ke", "nairobirestaurantweek.co.ke"), False,
+         robots="not relied on", terms="no reuse clause found",
+         why_not="plan/18 2c: EatOut and Nairobi Restaurant Week only after written permission; link out meanwhile"),
+    Site("eatapp", ("eatapp.co",), False,
+         robots="not relied on", terms="partner programme only",
+         why_not="plan/18 2c: later, for bookings only, after Nilay joins its partner programme"),
 )}
+
+# Sources that read a ticket or listing site, or the Luma city feed. Each stays off until Nilay's yes is
+# written in its source block (plan/18 section 2c: D5 for ticket sites, Mookh's written consent, D6 for Luma).
+PERMISSION_ADAPTERS = frozenset({"ticketing", "luma"})
+PERMISSION_KEYS = ("by", "date", "kept_at")
+
+# Luma (plan/18 2c, D6): only the `luma` adapter's own iCal feed may ever be read, and only with a full
+# permission. Luma event pages are never read (we link out), and no other source may point at Luma.
+LUMA_HOSTS = ("lu.ma", "luma.com", "api.lu.ma")
+
+
+def is_luma_url(url: str | None) -> bool:
+    """True for a lu.ma or luma.com URL (any subdomain)."""
+    try:
+        h = _host(url or "")
+    except ValueError:
+        return False
+    return bool(h) and any(h == x or h.endswith("." + x) for x in LUMA_HOSTS)
+
+
+def permission_problem(adapter: str, enabled: bool, options: dict) -> str | None:
+    """Why an enabled ticket or Luma source may not run, or None.
+
+    Switching one on needs `enabled = true` and a recorded permission in the same block:
+        permission = { by = "who agreed", date = "2026-12-20", kept_at = "where the yes is kept" }
+    """
+    if adapter not in PERMISSION_ADAPTERS or not enabled:
+        return None
+    p = options.get("permission")
+    if not isinstance(p, dict):
+        return "it is switched on with no recorded permission"
+    missing = [k for k in PERMISSION_KEYS if not str(p.get(k) or "").strip()]
+    if missing:
+        return f"its permission is missing {', '.join(missing)}"
+    return None
+
+
+def check_permission(source_id: str, adapter: str, enabled: bool, options: dict) -> None:
+    why = permission_problem(adapter, enabled, options)
+    if why:
+        raise SiteNotAllowed(
+            f"{source_id}: refused, {why}. A ticket site or the Luma feed is read only after Nilay's yes "
+            f"(plan/18 section 2c): add permission = {{ by = ..., date = ..., kept_at = ... }} to its block")
+
+
+def check_permissions(city) -> None:
+    """Refuse a city whose enabled ticket or Luma source has no recorded permission (run before any fetch)."""
+    for s in city.sources:
+        check_permission(s.id, s.adapter, s.enabled, s.options)
+
+
+def cleared_feeds(options: dict) -> dict[str, str]:
+    """Feed URL -> its cleared note, for venue and organiser feeds (`cleared = [{ url, note }]`).
+    Only a feed listed here with a note is read; the other URLs of the source wait for clearance."""
+    out: dict[str, str] = {}
+    for c in options.get("cleared") or []:
+        if isinstance(c, dict) and isinstance(c.get("url"), str) and str(c.get("note") or "").strip():
+            out[c["url"].strip()] = str(c["note"]).strip()
+    return out
 
 PARSER_SITES = frozenset(n for n, s in SITES.items() if s.parser)
 
@@ -120,6 +201,9 @@ def source_urls(options: dict) -> list[str]:
             out.append(v)
         elif isinstance(v, list):
             out.extend(x for x in v if isinstance(x, str))
+    for c in options.get("cleared") or []:
+        if isinstance(c, dict) and isinstance(c.get("url"), str):
+            out.append(c["url"])
     return out
 
 
@@ -136,6 +220,11 @@ def check_source(source_id: str, adapter: str, options: dict, job: str | None = 
             why = known.why_not if known else "no per-site parser exists for it"
             raise SiteNotAllowed(f"{source_id}: site {site or '(none)'!r} has no parser: {why}")
     for url in source_urls(options):
+        if adapter != "luma" and is_luma_url(url):
+            raise SiteNotAllowed(f"{source_id}: {url} is on Luma; only the luma source's own feed may be read (plan/18 2c, D6)")
         s = no_parser_site(url, job)
         if s is not None:
             raise SiteNotAllowed(f"{source_id}: {url} is on {s.name}, which we never read: {s.why_not}")
+    for c in options.get("cleared") or []:
+        if not (isinstance(c, dict) and isinstance(c.get("url"), str) and str(c.get("note") or "").strip()):
+            raise SiteNotAllowed(f"{source_id}: every cleared feed needs a url and a note (who cleared it, when, why)")

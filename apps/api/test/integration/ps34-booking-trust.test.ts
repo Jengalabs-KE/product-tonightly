@@ -2,15 +2,19 @@
  * ps34 T43 and T45 on the server: the cap on tables held at once, the no-show count, a venue's reply record and
  * its bookable line, and "Wrong booking, undo". All made-up people and places.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { call, lockedPlan, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
 });
 afterAll(async () => env.close());
+// Each test signs in many made-up people; the sign-in limit is not what is tested here.
+beforeEach(async () => {
+  await env.admin.sql`delete from public.rate_limits`;
+});
 
 const base = (planId: string) => `/plans/${planId}/bookings`;
 const hours = (h: number) => new Date(Date.now() + h * 3600_000);
@@ -18,6 +22,7 @@ const hours = (h: number) => new Date(Date.now() + h * 3600_000);
 /** A booking row for `userId` on another plan, written straight to the table. */
 async function otherBooking(userId: string, state: string, slot: Date, extra: { confirmed?: boolean } = {}) {
   const d = await lockedPlan(env);
+  await env.admin.sql`update public.plans set organiser_id = ${userId} where id = ${d.planId}`;
   await env.admin.sql`
     insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code,
                                  confirmed_by, confirmed_slot)
@@ -44,6 +49,38 @@ describe("T45 who may book (B1, B2)", () => {
     expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 1, refusal: null });
     await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
     expect(await planStatus(env, c.planId)).toBe("booked");
+  });
+
+  it("stops counting a table once the person is no longer its organiser (pt45)", async () => {
+    const c = await lockedPlan(env);
+    await otherBooking(c.org.userId, "handed_off", hours(30));
+    await otherBooking(c.org.userId, "confirmed", hours(50), { confirmed: true });
+    // One of those plans is handed to someone else, the other has nobody left.
+    const [one, two] = await env.admin.sql<{ planId: string }[]>`
+      select plan_id from public.bookings where requested_by = ${c.org.userId} order by requested_slot`;
+    await env.admin.sql`update public.plans set organiser_id = ${c.member.userId} where id = ${one!.planId}`;
+    expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 1 });
+    await env.admin.sql`update public.plans set organiser_id = null, status = 'cancelled' where id = ${two!.planId}`;
+    expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 0 });
+  });
+
+  it("two plans recorded at the same moment cannot both take the last table (pt45)", async () => {
+    const a = await lockedPlan(env);
+    const { plan } = await a.org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await env.admin.sql`update public.plans set status = 'locked' where id = ${plan.id}`;
+    await otherBooking(a.org.userId, "handed_off", hours(30));
+    // Slow the insert, so both requests are inside their transaction at once.
+    await env.admin.sql`create function public.pt45_slow() returns trigger language plpgsql as
+                        'begin perform pg_sleep(0.5); return new; end'`;
+    await env.admin.sql`create trigger pt45_slow before insert on public.bookings for each row execute function public.pt45_slow()`;
+    try {
+      const body = record(a, { saidYes: true });
+      const both = await Promise.all([a.planId, plan.id].map((id) => call(a.org, "POST", `${base(id)}/self`, body)));
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    } finally {
+      await env.admin.sql`drop trigger pt45_slow on public.bookings`;
+      await env.admin.sql`drop function public.pt45_slow()`;
+    }
   });
 
   it("two no-shows: walk-in only; three: paused. Only the organiser reads their record", async () => {

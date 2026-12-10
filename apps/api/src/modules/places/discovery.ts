@@ -129,6 +129,7 @@ export const discoveryHandlers: Handlers = {
         includeWeekend: q.includeWeekend,
         collectionId: q.collectionId,
         occasion: q.occasion,
+        areaId: q.areaId, // ps25
       })
       .catch(fromRanking);
     const a = await adviseRanked(deps, `feed:${params.feed}`, f.items, q.at ? new Date(q.at) : new Date(), q.city); // ps30

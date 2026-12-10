@@ -16,12 +16,12 @@ type Audience = "everyone" | "friends" | "only_me";
 
 const WORDING = "web-2026-11-30";
 const CONSENTS: Array<{ type: ConsentType; label: string; description: string }> = [
-  { type: "location", label: "Location", description: "Show what's near you and travel times. Only while you use Tonightly." },
+  { type: "location", label: "Location", description: "Show what's near you and travel times. Only while you use Plansy." },
   { type: "notifications", label: "Notifications", description: "Votes closing, “It's on”, reminders on the day." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", description: "Plan reminders on WhatsApp on the day of a plan." },
   { type: "personalisation", label: "Suggestions for you", description: "Use your saves and plans to pick what to show first." },
   { type: "sensitive_profile", label: "Allergies, diet and faith rules", description: "Keep them so plans never suggest the wrong place. Switching this off deletes them at once." },
-  { type: "marketing", label: "News from Tonightly", description: "Now and then: new features and city guides." },
+  { type: "marketing", label: "News from Plansy", description: "Now and then: new features and city guides." },
 ];
 
 export function PrivacyScreen() {
@@ -90,7 +90,7 @@ export function PrivacyScreen() {
           </div>
         </Card>
       ) : null}
-      <Card id="consents" title="What you allow" note="Each one is separate. Saying no never stops you using Tonightly.">
+      <Card id="consents" title="What you allow" note="Each one is separate. Saying no never stops you using Plansy.">
         <div className="c-stack">
           {CONSENTS.map((c) => <Toggle key={c.type} checked={!!granted[c.type]} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />)}
         </div>

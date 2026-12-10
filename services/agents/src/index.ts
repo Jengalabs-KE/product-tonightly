@@ -14,7 +14,9 @@ import { FixtureSpeechToText, type SpeechToText } from './live/stt.js';
 import { TakeHelper } from './review/take-helper.js';
 import { TapRegistry } from './guardrails/approval.js';
 import { providerFromEnv } from './model/config.js';
+import { DEFAULT_CALL_CAPS, ModelCallCap, type CappedTask } from './model/call-cap.js';
 import type { ModelProvider } from './model/provider.js';
+import { withRedaction } from './model/redact.js';
 import { PlanManager, type ReplanPort } from './plan/manager.js';
 import { ReviewHelper, type TakeSink } from './review/helper.js';
 import type { Tools } from './tools/interfaces.js';
@@ -45,12 +47,20 @@ export interface TillyOptions {
   liveWeb?: boolean;
   estimates?: StepEstimates;
   sourceAllowed?: (url: string) => Promise<boolean>;
+  /**
+   * A daily limit on model calls per person for the callers the Ask cap does not cover (Take drafts,
+   * plan messages, venue replies). Defaults to an in-process count with `DEFAULT_CALL_CAPS`.
+   */
+  callCap?: ModelCallCap;
 }
 
 export function createTilly(o: TillyOptions = {}) {
   const clock = o.clock ?? systemClock;
   const ids = o.ids ?? new RandomIds();
-  const model = o.model ?? providerFromEnv();
+  // Every model call passes through the redaction wrapper, also for a provider the caller passes in:
+  // no phone number, email or M-Pesa code reaches a prompt, whichever agent made it.
+  const model = withRedaction(o.model ?? providerFromEnv());
+  const callCap = o.callCap ?? new ModelCallCap(clock);
   const tools = o.tools ?? createMockTools(clock, ids);
   const tz = o.tz ?? NAIROBI;
   const audit = new AuditLog(clock, o.auditMax);
@@ -74,7 +84,7 @@ export function createTilly(o: TillyOptions = {}) {
     estimates: o.estimates,
     sourceAllowed: o.sourceAllowed,
   });
-  const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz });
+  const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz, cap: callCap });
   const plans = new PlanManager({
     tools,
     taps: verifier,
@@ -84,6 +94,7 @@ export function createTilly(o: TillyOptions = {}) {
     model,
     tz,
     venue: venuePortFor(booking),
+    cap: callCap,
     replan: o.replan ?? { startReplan: async () => undefined },
   });
   const reviews = new ReviewHelper({
@@ -94,6 +105,7 @@ export function createTilly(o: TillyOptions = {}) {
     ids,
     sink: o.takes ?? { publish: async () => undefined },
     deleteVoiceNote: o.deleteVoiceNote ?? (async () => undefined),
+    cap: callCap,
   });
   const stt = o.stt ?? new FixtureSpeechToText();
   const takeHelper = new TakeHelper({ stt, reviews });
@@ -132,7 +144,7 @@ export {
 export { ruleParse, withTypedLimits, DEFAULT_TAGS, DEFAULT_VOCABULARY, type RuleVocabulary, type TagWord } from './finder/rules.js';
 export type { StructuredQuery } from './finder/query.js';
 export { COPY } from './guardrails/topic.js';
-export { redactPII } from './guardrails/pii.js';
+export { redactPII, scrubNames } from './guardrails/pii.js';
 export { sanitiseUntrusted } from './guardrails/untrusted.js';
 export { extractFromText, type ExtractResult, type ExtractedItem } from './finder/extract.js';
 export { liveFromEnv, describeLive, type LiveSetup } from './live/config.js';
@@ -153,6 +165,8 @@ export { TapRegistry, type TapVerifier, type Approval, type TapAction } from './
 export { AuditLog, type AuditEntry } from './audit/log.js';
 export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet } from './model/fixture-provider.js';
 export { HttpChatProvider } from './model/http-provider.js';
+export { RedactingModel, withRedaction } from './model/redact.js';
+export { DEFAULT_CALL_CAPS, ModelCallCap, type CappedTask };
 export { providerFromEnv, compatFromEnv, parsePrices } from './model/config.js';
 export { OpenAICompatProvider } from './model/openai-compat.js';
 export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.js';

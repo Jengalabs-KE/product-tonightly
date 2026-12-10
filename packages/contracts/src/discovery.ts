@@ -106,6 +106,8 @@ export const FeedQuery = z
     includeWeekend: QBool.optional(),
     collectionId: Uuid.optional(),
     occasion: Slug.optional(),
+    /** One area of the city (ps25). An area of another city gives an empty feed. Missing: every area. */
+    areaId: Uuid.optional(),
   })
   .refine(bothOrNeither, LAT_LNG);
 

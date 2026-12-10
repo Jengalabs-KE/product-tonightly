@@ -106,7 +106,7 @@ export function SignIn({ title, intro }: { title: string; intro: string }) {
           onChange={(e) => setPhone(e.target.value)} error={error ?? undefined} hint="Your own number, for a one-time code. It can differ from the venue's." />
         <Button type="submit" full loading={busy}>Send code</Button>
         <Text variant="caption" color="muted" as="p">
-          This signs you in to your Tonightly account, the same one as in the app; the privacy notice says how we use your number. Under the Kenya Data Protection Act you can see, fix or delete what we hold.{" "}
+          This signs you in to your Plansy account, the same one as in the app; the privacy notice says how we use your number. Under the Kenya Data Protection Act you can see, fix or delete what we hold.{" "}
           <a href={landingUrl("/privacy")} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>

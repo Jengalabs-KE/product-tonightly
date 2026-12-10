@@ -388,6 +388,52 @@ Source `eventbrite:nairobi`, adapter `eventbrite` (`src/discovery/adapters/event
 
 Tests: `uv run pytest tests/test_eventbrite.py tests/test_eventbrite_rechecks.py` (made-up recorded replies in `tests/fixtures/eventbrite/`, no network, no key).
 
+### Instagram hashtag counts (`ig:hashtag`)
+
+**What it does.** Once a day it asks Meta's official Hashtag Search how many posts in the last 24 hours carry a venue's or an event's **own** hashtag, and writes one buzz observation per place or event and local day (`family` instagram, `channel` hashtag, `voice_key` `*`). It keeps counts only: it asks Meta for `id,timestamp` and nothing else, and reads nothing else from an answer. No caption, username, owner, post link or picture is stored anywhere. Post ids stay in the state file (`var/social/ig-hashtag-state.json`) for three days, only so a post read twice is counted once. It gives leads for the buzz label, not a feed, and it adds no events or places.
+
+**It is off twice.** `enabled = false` and `app_verified = false` in `config/cities/nairobi.toml`. Both must be `true`. With either off, with `PLANSY_IG_DISCOVERY_TOKEN` or `PLANSY_IG_DISCOVERY_USER_ID` unset, or with the source paused, opted out or purged, nothing is called and the command prints one "skipped" line and exits 0.
+
+**The hashtag list.** `config/seeds/nairobi-ig-hashtags.txt`, one line per hashtag: `hashtag | place or event | item id | public name`. It ships empty: no tag is yet proven to be a venue's or event's own. Area and theme tags are out of scope. A line whose item is unknown, not live, taken down, on the opt-out list (by name) or on `ranking.buzz_optouts` is never searched and writes nothing.
+
+**The one daily command** (for the scheduler in `infra/jobs/`; the tick never runs this source):
+
+    uv run discovery ig-hashtags --city nairobi        # add --dry-run to list what would be searched, calling nothing
+
+Exit 0 when it ran, skipped or stopped for a rate limit; exit 1 when a person must act (token refused or expired, the API failing three times in a row, or an unreadable state file).
+
+**Limits we obey.**
+- 30 different hashtags per account in a rolling 7 days (Meta). Fetching media counts as a query, even with a cached hashtag id. The time each hashtag's slot began is written to the state file **before** the call, so a 31st different hashtag is never called inside 7 days, also after a restart. An unreadable state file means no call at all. The setting `unique_hashtags_per_7_days` can lower the limit, never raise it above 30.
+- Hashtag ids are cached for good (Meta: ids are static and global).
+- Paging follows Meta's `after` cursor, up to `max_pages_per_tag` (5 pages of 50). Meta's `next` URL is never used, so a token can never reach a URL.
+- The same stops as the other Instagram sources: usage headers at 90%, HTTP 429, Meta rate-limit codes, an expired token (code 190), three failed calls in a row, and `max_calls_per_run` (120). A tag Meta refuses (for example a "sensitive" tag) is skipped and the run goes on.
+
+**What Meta's pages say** (read 8 Dec 2026; not re-checked since):
+- Hashtag Search guide (developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/hashtag-search) and the `ig_hashtag_search` and `recent_media` reference pages: App Review is required for the feature "Instagram Public Content Access" and the permission `instagram_basic` (plus `pages_read_engagement`, `business_management` or `ads_management` if the Page role came through Business Manager). "You can query a maximum of 30 unique hashtags on behalf of an Instagram Business or Creator Account within a rolling, 7 day period." Repeat queries "will not reset its initial query 7 day timer". "Fetching media for a hashtag counts as querying it." `recent_media` "only returns media objects published within 24 hours", public posts only, no ads, at most 50 per page, and "You cannot request the `username` field". No emoji hashtags; "sensitive or offensive" hashtags get a generic error. The guide shows no "last updated" date.
+- Meta Platform Terms (developers.facebook.com/terms, "Last updated February 3, 2026"). Section 3.a.iii bars "Processing Platform Data to perform, facilitate, or provide tools for surveillance. Surveillance includes the Processing of Platform Data about people, places, groups, or events for law enforcement or national security purposes." Plansy's use (counting posts on a venue's or event's own tag, for a buzz label) is not for law enforcement or national security, so the clause as written does not forbid it. Section 3.d.i.1: "Update or delete Platform Data promptly after receiving a request from us or the User to do so". Section 3.d.i.2 also asks us to delete Platform Data when it is no longer needed for a legitimate business purpose. Aggregated data is exempt only from the user-deletion duty (3.d.i.2.d), so a Meta request still means delete everything. Not checked word for word: the definitions in sections 10 to 12 (whether "Platform Data" includes aggregated counts). **Legal should read 3.a.iii and 3.d before switch-on**, as plan/18 says.
+
+**Before Nilay switches it on** (all free; Nilay's own Meta app and account; agents never create them):
+1. Finish Meta business verification for the app.
+2. Link the Plansy Instagram professional account to its Facebook Page.
+3. Pass App Review for "Instagram Public Content Access" and `instagram_basic`, with the privacy policy and data-deletion URL in the app.
+4. Put `PLANSY_IG_DISCOVERY_TOKEN` and `PLANSY_IG_DISCOVERY_USER_ID` in the server's environment (never in git).
+5. Add each tag to the hashtag list with the place or event it belongs to, only when the tag is the venue's or event's own (shown on its page, posters or account). At most 30.
+6. Have legal read the Platform Terms clauses above.
+7. Set `enabled = true` and `app_verified = true`, run `discovery ig-hashtags --city nairobi --dry-run`, then add the daily command to the scheduler.
+
+**Off switch.** Set `enabled = false` (or `app_verified = false`), or pause the source in the console. The next run calls nothing and needs no token. The daily command still has to run: even when it is skipped, it deletes the rows of opted-out or taken-down items and the rows older than the buzz reads, and drops their state entries (a dry run deletes nothing).
+
+**Takedown and Meta deletion requests.** Within 24 hours:
+1. `discovery purge-source --source ig:hashtag --reason "<who asked>"` deletes every hashtag row of the source: in the local store directly, and in the database through a trigger on `discovery_sources.opted_out` (migration `20261212290000_pdmeta_hashtag_buzz.sql`). A staff purge in the console (`private.purge_source`) deletes them too (b46_01). After a discovery purge the source stays stopped: the next `ig-hashtags` run reads `discovery_sources.opted_out` as well as the console's switches, calls nothing, and empties the day totals and post ids in the state file. The database also refuses the write (`ranking.record_hashtag_buzz` accepts no opted-out source).
+2. Delete `var/social/ig-hashtag-state.json` on the server only if you want the whole file gone; step 1 already clears its day totals and post ids. It keeps the hashtag ids and slot times, because Meta's 30-hashtags-in-7-days limit still counts slots already used.
+3. For one venue or event only: remove its line from the hashtag list, or add it to `ranking.buzz_optouts` or the opt-out list by name, or take the item down (`discovery takedown`). Its hashtag rows are deleted, not left to fade: the `discovery takedown` command deletes them from the local store at once; on the database, and for the other routes, the next daily `ig-hashtags` run deletes them, also while the source is switched off, paused or has no token, as long as the command runs (`ranking.delete_hashtag_buzz`, which touches only the hashtag rows of the ig_hashtag source) and drops the item's day totals and post ids from the state file. To delete at once on the database, run the daily command by hand. The slot history stays, so a delete frees no hashtag slot.
+4. Old rows: each daily run also deletes hashtag rows older than the buzz job reads (36 days: 4 baseline weeks + the 7-day window + 1 day; `ranking.prune_hashtag_buzz` reads the numbers from the `ranking.buzz` config), so they do not pile up or reach the warehouse for good.
+5. Answer Meta, or the person who asked, with the time it was done.
+
+The discovery database role has no execute on `ranking.record_buzz`. It can call only `ranking.record_hashtag_buzz`, which stores family instagram, channel hashtag, no link, no voices and no flags whatever the batch says.
+
+Tests: `uv run pytest tests/test_ig_hashtag.py`. Database test (server, Docker): `packages/ranking/sql-tests/pdmeta_001_hashtag_buzz_test.sql`.
+
 ## Confidence score
 
 From `docs/product/16`:

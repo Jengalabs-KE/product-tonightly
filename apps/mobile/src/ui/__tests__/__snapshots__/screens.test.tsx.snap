@@ -258,50 +258,51 @@ exports[`each screen renders in light and dark > Ask (empty): a snapshot in each
 
 exports[`each screen renders in light and dark > Event: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=event bg=rgb(23,24,28)
-  bg=rgb(42,44,50)
-    id=phosphor-react-native-image-regular
-    ink=rgb(158,162,170) "No photo yet"
-  role=button name="Back" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-caret-left-regular
-  id=tilly-header-button
-    role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-sparkle-fill
-  role=button name="Share" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-share-fat-regular
-  role=button name="Save Stand-up night" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-heart-regular
-  name="Fri 27 Nov" bg=rgb(42,44,50)
-    bg=rgb(46,34,64)
-      ink=rgb(213,133,245) "Fri"
-    role=heading ink=rgb(243,244,246) "27"
-    ink=rgb(158,162,170) "Nov"
-  bg=rgba(243,244,246,0.06)
-    ink=rgb(211,214,220) "Ended"
-  role=heading ink=rgb(243,244,246) "Stand-up night"
-  ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
-  bg=rgb(42,44,50)
-    ink=rgb(243,244,246) "Tickets"
-    ink=rgb(243,244,246) "From KSh 800"
-    ink=rgb(158,162,170) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
-  id=phosphor-react-native-seal-check-fill
-  ink=rgb(76,212,131) "Verified"
-  ink=rgb(211,214,220) "Confirmed by the organiser or our team."
-  ink=rgb(158,162,170) "Checked just now"
-  ink=rgb(158,162,170) "Source: Made-up Events (fixture)"
-  role=tablist name="Event sections" bg=rgba(243,244,246,0.06)
-    role=tab name="About" bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "About"
-    role=tab name="Takes" bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Takes"
-  id=event-about
-    ink=rgb(243,244,246) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
-    ink=rgb(211,214,220) "Organiser: Made-up Events (fixture)"
-    ink=rgb(158,162,170) "Category: Nightlife"
-    role=button name="About the venue: Night Heron Lounge" bg=rgb(42,44,50)
-      id=phosphor-react-native-storefront-regular
-      ink=rgb(243,244,246) "About the venue: Night Heron Lounge"
-  role=button id=report-problem
-    ink=rgb(147,178,255) "Report a problem"
+  id=event-scroll
+    bg=rgb(42,44,50)
+      id=phosphor-react-native-image-regular
+      ink=rgb(158,162,170) "No photo yet"
+    role=button name="Back" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-caret-left-regular
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-sparkle-fill
+    role=button name="Share" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-share-fat-regular
+    role=button name="Save Stand-up night" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-heart-regular
+    name="Fri 27 Nov" bg=rgb(42,44,50)
+      bg=rgb(46,34,64)
+        ink=rgb(213,133,245) "Fri"
+      role=heading ink=rgb(243,244,246) "27"
+      ink=rgb(158,162,170) "Nov"
+    bg=rgba(243,244,246,0.06)
+      ink=rgb(211,214,220) "Ended"
+    role=heading ink=rgb(243,244,246) "Stand-up night"
+    ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Tickets"
+      ink=rgb(243,244,246) "From KSh 800"
+      ink=rgb(158,162,170) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
+    id=phosphor-react-native-seal-check-fill
+    ink=rgb(76,212,131) "Verified"
+    ink=rgb(211,214,220) "Confirmed by the organiser or our team."
+    ink=rgb(158,162,170) "Checked just now"
+    ink=rgb(158,162,170) "Source: Made-up Events (fixture)"
+    role=tablist name="Event sections" bg=rgba(243,244,246,0.06)
+      role=tab name="About" bg=rgb(32,34,39)
+        ink=rgb(243,244,246) "About"
+      role=tab name="Takes" bg=rgba(0,0,0,0)
+        ink=rgb(211,214,220) "Takes"
+    id=event-about
+      ink=rgb(243,244,246) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
+      ink=rgb(211,214,220) "Organiser: Made-up Events (fixture)"
+      ink=rgb(158,162,170) "Category: Nightlife"
+      role=button name="About the venue: Night Heron Lounge" bg=rgb(42,44,50)
+        id=phosphor-react-native-storefront-regular
+        ink=rgb(243,244,246) "About the venue: Night Heron Lounge"
+    role=button id=report-problem
+      ink=rgb(147,178,255) "Report a problem"
   bg=rgb(23,24,28)
     role=button id=get-tickets name="Get tickets" bg=rgb(147,178,255)
       id=phosphor-react-native-ticket-regular
@@ -310,50 +311,51 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
 
 exports[`each screen renders in light and dark > Event: a snapshot in each theme, and the two differ > light 1`] = `
 "id=event bg=rgb(245,246,248)
-  bg=rgb(236,237,241)
-    id=phosphor-react-native-image-regular
-    ink=rgb(103,106,114) "No photo yet"
-  role=button name="Back" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-caret-left-regular
-  id=tilly-header-button
-    role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-sparkle-fill
-  role=button name="Share" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-share-fat-regular
-  role=button name="Save Stand-up night" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-heart-regular
-  name="Fri 27 Nov" bg=rgb(255,255,255)
-    bg=rgb(245,234,252)
-      ink=rgb(130,48,189) "Fri"
-    role=heading ink=rgb(23,24,28) "27"
-    ink=rgb(103,106,114) "Nov"
-  bg=rgba(23,24,28,0.06)
-    ink=rgb(71,74,81) "Ended"
-  role=heading ink=rgb(23,24,28) "Stand-up night"
-  ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
-  bg=rgb(255,255,255)
-    ink=rgb(23,24,28) "Tickets"
-    ink=rgb(23,24,28) "From KSh 800"
-    ink=rgb(103,106,114) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
-  id=phosphor-react-native-seal-check-fill
-  ink=rgb(26,127,70) "Verified"
-  ink=rgb(71,74,81) "Confirmed by the organiser or our team."
-  ink=rgb(103,106,114) "Checked just now"
-  ink=rgb(103,106,114) "Source: Made-up Events (fixture)"
-  role=tablist name="Event sections" bg=rgba(23,24,28,0.06)
-    role=tab name="About" bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "About"
-    role=tab name="Takes" bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Takes"
-  id=event-about
-    ink=rgb(23,24,28) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
-    ink=rgb(71,74,81) "Organiser: Made-up Events (fixture)"
-    ink=rgb(103,106,114) "Category: Nightlife"
-    role=button name="About the venue: Night Heron Lounge" bg=rgb(236,237,241)
-      id=phosphor-react-native-storefront-regular
-      ink=rgb(23,24,28) "About the venue: Night Heron Lounge"
-  role=button id=report-problem
-    ink=rgb(27,70,209) "Report a problem"
+  id=event-scroll
+    bg=rgb(236,237,241)
+      id=phosphor-react-native-image-regular
+      ink=rgb(103,106,114) "No photo yet"
+    role=button name="Back" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-caret-left-regular
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-sparkle-fill
+    role=button name="Share" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-share-fat-regular
+    role=button name="Save Stand-up night" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-heart-regular
+    name="Fri 27 Nov" bg=rgb(255,255,255)
+      bg=rgb(245,234,252)
+        ink=rgb(130,48,189) "Fri"
+      role=heading ink=rgb(23,24,28) "27"
+      ink=rgb(103,106,114) "Nov"
+    bg=rgba(23,24,28,0.06)
+      ink=rgb(71,74,81) "Ended"
+    role=heading ink=rgb(23,24,28) "Stand-up night"
+    ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "Tickets"
+      ink=rgb(23,24,28) "From KSh 800"
+      ink=rgb(103,106,114) "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee."
+    id=phosphor-react-native-seal-check-fill
+    ink=rgb(26,127,70) "Verified"
+    ink=rgb(71,74,81) "Confirmed by the organiser or our team."
+    ink=rgb(103,106,114) "Checked just now"
+    ink=rgb(103,106,114) "Source: Made-up Events (fixture)"
+    role=tablist name="Event sections" bg=rgba(23,24,28,0.06)
+      role=tab name="About" bg=rgb(255,255,255)
+        ink=rgb(23,24,28) "About"
+      role=tab name="Takes" bg=rgba(0,0,0,0)
+        ink=rgb(71,74,81) "Takes"
+    id=event-about
+      ink=rgb(23,24,28) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
+      ink=rgb(71,74,81) "Organiser: Made-up Events (fixture)"
+      ink=rgb(103,106,114) "Category: Nightlife"
+      role=button name="About the venue: Night Heron Lounge" bg=rgb(236,237,241)
+        id=phosphor-react-native-storefront-regular
+        ink=rgb(23,24,28) "About the venue: Night Heron Lounge"
+    role=button id=report-problem
+      ink=rgb(27,70,209) "Report a problem"
   bg=rgb(245,246,248)
     role=button id=get-tickets name="Get tickets" bg=rgb(36,87,245)
       id=phosphor-react-native-ticket-regular
@@ -846,80 +848,81 @@ exports[`each screen renders in light and dark > Not found: a snapshot in each t
 
 exports[`each screen renders in light and dark > Place: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=place bg=rgb(23,24,28)
-  bg=rgb(42,44,50)
-    id=phosphor-react-native-image-regular
-    ink=rgb(158,162,170) "No photo yet"
-  role=button name="Back" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-caret-left-regular
-  id=tilly-header-button
-    role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
-      id=phosphor-react-native-sparkle-fill
-  role=button name="Share" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-share-fat-regular
-  role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-heart-regular
-  role=heading ink=rgb(243,244,246) "Static Laugh Room"
-  ink=rgb(211,214,220) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
-  ink=rgb(211,214,220) "Closed now · opens 9pm"
-  ink=rgb(158,162,170) "Not claimed by the venue"
-  ink=rgb(158,162,170) "Checked 1 Dec 2026"
-  ink=rgb(158,162,170) "Sources: Made-up data (fixture)"
-  role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
-    id=rating-tile-Friends bg=rgb(42,44,50)
-      ink=rgb(158,162,170) "Friends"
-      role=heading ink=rgb(243,244,246) "4.6 ★"
-      ink=rgb(158,162,170) "2 friends"
-    id=rating-tile-Plansy bg=rgb(42,44,50)
-      ink=rgb(158,162,170) "Plansy"
-      role=heading ink=rgb(243,244,246) "4.4 ★"
-      ink=rgb(158,162,170) "12 Takes"
-  role=group name="Actions"
-    role=button name="Directions" bg=rgb(42,44,50)
-      id=phosphor-react-native-map-pin-regular
-      ink=rgb(243,244,246) "Directions"
-    role=button name="Save" bg=rgb(42,44,50)
-      id=phosphor-react-native-heart-regular
-      ink=rgb(243,244,246) "Save"
-    role=button name="Write a Take" bg=rgb(42,44,50)
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(243,244,246) "Write a Take"
-  role=tablist name="Place sections" bg=rgba(243,244,246,0.06)
-    role=tab name="Overview" bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "Overview"
-    role=tab name="Menu" bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Menu"
-    role=tab name="Takes" bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Takes"
-    role=tab name="Events" bg=rgba(0,0,0,0)
-      ink=rgb(211,214,220) "Events"
-  id=overview-tab
-    ink=rgb(243,244,246) "Late club with a proper sound system. Busiest after midnight."
-    ink=rgb(211,214,220) "• Books by WhatsApp"
-    ink=rgb(211,214,220) "• Groups up to 77"
-    ink=rgb(211,214,220) "• 18+ only"
-    role=heading ink=rgb(243,244,246) "Opening hours"
-    ink=rgb(243,244,246) "Monday"
-    ink=rgb(211,214,220) "Closed"
-    ink=rgb(243,244,246) "Tuesday"
-    ink=rgb(211,214,220) "Closed"
-    ink=rgb(243,244,246) "Wednesday"
-    ink=rgb(211,214,220) "Closed"
-    ink=rgb(243,244,246) "Thursday"
-    ink=rgb(211,214,220) "9pm – 3am"
-    ink=rgb(243,244,246) "Friday"
-    ink=rgb(211,214,220) "9pm – 5am"
-    ink=rgb(243,244,246) "Saturday"
-    ink=rgb(211,214,220) "9pm – 5am"
-    ink=rgb(243,244,246) "Sunday"
-    ink=rgb(211,214,220) "6pm – 1am"
-    ink=rgb(211,214,220) "52 Weaver Lane, Westlands, Nairobi"
+  id=place-scroll
     bg=rgb(42,44,50)
+      id=phosphor-react-native-image-regular
+      ink=rgb(158,162,170) "No photo yet"
+    role=button name="Back" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-caret-left-regular
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(32,34,39,0.7)
+        id=phosphor-react-native-sparkle-fill
+    role=button name="Share" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-share-fat-regular
+    role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-heart-regular
+    role=heading ink=rgb(243,244,246) "Static Laugh Room"
+    ink=rgb(211,214,220) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
+    ink=rgb(211,214,220) "Closed now · opens 9pm"
+    ink=rgb(158,162,170) "Not claimed by the venue"
+    ink=rgb(158,162,170) "Checked 1 Dec 2026"
+    ink=rgb(158,162,170) "Sources: Made-up data (fixture)"
+    role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
+      id=rating-tile-Friends bg=rgb(42,44,50)
+        ink=rgb(158,162,170) "Friends"
+        role=heading ink=rgb(243,244,246) "4.6 ★"
+        ink=rgb(158,162,170) "2 friends"
+      id=rating-tile-Plansy bg=rgb(42,44,50)
+        ink=rgb(158,162,170) "Plansy"
+        role=heading ink=rgb(243,244,246) "4.4 ★"
+        ink=rgb(158,162,170) "12 Takes"
+    role=group name="Actions"
+      role=button name="Directions" bg=rgb(42,44,50)
+        id=phosphor-react-native-map-pin-regular
+        ink=rgb(243,244,246) "Directions"
+      role=button name="Save" bg=rgb(42,44,50)
+        id=phosphor-react-native-heart-regular
+        ink=rgb(243,244,246) "Save"
+      role=button name="Write a Take" bg=rgb(42,44,50)
+        id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(243,244,246) "Write a Take"
+    role=tablist name="Place sections" bg=rgba(243,244,246,0.06)
+      role=tab name="Overview" bg=rgb(32,34,39)
+        ink=rgb(243,244,246) "Overview"
+      role=tab name="Menu" bg=rgba(0,0,0,0)
+        ink=rgb(211,214,220) "Menu"
+      role=tab name="Takes" bg=rgba(0,0,0,0)
+        ink=rgb(211,214,220) "Takes"
+      role=tab name="Events" bg=rgba(0,0,0,0)
+        ink=rgb(211,214,220) "Events"
+    id=overview-tab
+      ink=rgb(243,244,246) "Late club with a proper sound system. Busiest after midnight."
+      ink=rgb(211,214,220) "• Books by WhatsApp"
+      ink=rgb(211,214,220) "• Groups up to 77"
+      ink=rgb(211,214,220) "• 18+ only"
+      role=heading ink=rgb(243,244,246) "Opening hours"
+      ink=rgb(243,244,246) "Monday"
+      ink=rgb(211,214,220) "Closed"
+      ink=rgb(243,244,246) "Tuesday"
+      ink=rgb(211,214,220) "Closed"
+      ink=rgb(243,244,246) "Wednesday"
+      ink=rgb(211,214,220) "Closed"
+      ink=rgb(243,244,246) "Thursday"
+      ink=rgb(211,214,220) "9pm – 3am"
+      ink=rgb(243,244,246) "Friday"
+      ink=rgb(211,214,220) "9pm – 5am"
+      ink=rgb(243,244,246) "Saturday"
+      ink=rgb(211,214,220) "9pm – 5am"
+      ink=rgb(243,244,246) "Sunday"
+      ink=rgb(211,214,220) "6pm – 1am"
+      ink=rgb(211,214,220) "52 Weaver Lane, Westlands, Nairobi"
       bg=rgb(42,44,50)
-        name="Static Laugh Room on the map" bg=rgb(147,178,255)
-        ink=rgb(158,162,170) "Ward boundaries: Omare & Omare via geoBoundaries (CC BY 4.0)"
-    ink=rgb(158,162,170) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
-  role=button id=report-problem
-    ink=rgb(147,178,255) "Report a problem"
+        bg=rgb(42,44,50)
+          name="Static Laugh Room on the map" bg=rgb(147,178,255)
+          ink=rgb(158,162,170) "Ward boundaries: Omare & Omare via geoBoundaries (CC BY 4.0)"
+      ink=rgb(158,162,170) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
+    role=button id=report-problem
+      ink=rgb(147,178,255) "Report a problem"
   bg=rgb(23,24,28)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(42,44,50)
       id=phosphor-react-native-paper-plane-tilt-regular
@@ -931,80 +934,81 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
 
 exports[`each screen renders in light and dark > Place: a snapshot in each theme, and the two differ > light 1`] = `
 "id=place bg=rgb(245,246,248)
-  bg=rgb(236,237,241)
-    id=phosphor-react-native-image-regular
-    ink=rgb(103,106,114) "No photo yet"
-  role=button name="Back" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-caret-left-regular
-  id=tilly-header-button
-    role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
-      id=phosphor-react-native-sparkle-fill
-  role=button name="Share" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-share-fat-regular
-  role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
-    id=phosphor-react-native-heart-regular
-  role=heading ink=rgb(23,24,28) "Static Laugh Room"
-  ink=rgb(71,74,81) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
-  ink=rgb(71,74,81) "Closed now · opens 9pm"
-  ink=rgb(103,106,114) "Not claimed by the venue"
-  ink=rgb(103,106,114) "Checked 1 Dec 2026"
-  ink=rgb(103,106,114) "Sources: Made-up data (fixture)"
-  role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
-    id=rating-tile-Friends bg=rgb(255,255,255)
-      ink=rgb(103,106,114) "Friends"
-      role=heading ink=rgb(23,24,28) "4.6 ★"
-      ink=rgb(103,106,114) "2 friends"
-    id=rating-tile-Plansy bg=rgb(255,255,255)
-      ink=rgb(103,106,114) "Plansy"
-      role=heading ink=rgb(23,24,28) "4.4 ★"
-      ink=rgb(103,106,114) "12 Takes"
-  role=group name="Actions"
-    role=button name="Directions" bg=rgb(236,237,241)
-      id=phosphor-react-native-map-pin-regular
-      ink=rgb(23,24,28) "Directions"
-    role=button name="Save" bg=rgb(236,237,241)
+  id=place-scroll
+    bg=rgb(236,237,241)
+      id=phosphor-react-native-image-regular
+      ink=rgb(103,106,114) "No photo yet"
+    role=button name="Back" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-caret-left-regular
+    id=tilly-header-button
+      role=button id=tilly-button name="Ask Tilly" bg=rgba(255,255,255,0.72)
+        id=phosphor-react-native-sparkle-fill
+    role=button name="Share" bg=rgba(23,24,28,0.45)
+      id=phosphor-react-native-share-fat-regular
+    role=button name="Save Static Laugh Room" bg=rgba(23,24,28,0.45)
       id=phosphor-react-native-heart-regular
-      ink=rgb(23,24,28) "Save"
-    role=button name="Write a Take" bg=rgb(236,237,241)
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(23,24,28) "Write a Take"
-  role=tablist name="Place sections" bg=rgba(23,24,28,0.06)
-    role=tab name="Overview" bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "Overview"
-    role=tab name="Menu" bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Menu"
-    role=tab name="Takes" bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Takes"
-    role=tab name="Events" bg=rgba(0,0,0,0)
-      ink=rgb(71,74,81) "Events"
-  id=overview-tab
-    ink=rgb(23,24,28) "Late club with a proper sound system. Busiest after midnight."
-    ink=rgb(71,74,81) "• Books by WhatsApp"
-    ink=rgb(71,74,81) "• Groups up to 77"
-    ink=rgb(71,74,81) "• 18+ only"
-    role=heading ink=rgb(23,24,28) "Opening hours"
-    ink=rgb(23,24,28) "Monday"
-    ink=rgb(71,74,81) "Closed"
-    ink=rgb(23,24,28) "Tuesday"
-    ink=rgb(71,74,81) "Closed"
-    ink=rgb(23,24,28) "Wednesday"
-    ink=rgb(71,74,81) "Closed"
-    ink=rgb(23,24,28) "Thursday"
-    ink=rgb(71,74,81) "9pm – 3am"
-    ink=rgb(23,24,28) "Friday"
-    ink=rgb(71,74,81) "9pm – 5am"
-    ink=rgb(23,24,28) "Saturday"
-    ink=rgb(71,74,81) "9pm – 5am"
-    ink=rgb(23,24,28) "Sunday"
-    ink=rgb(71,74,81) "6pm – 1am"
-    ink=rgb(71,74,81) "52 Weaver Lane, Westlands, Nairobi"
-    bg=rgb(255,255,255)
-      bg=rgb(236,237,241)
-        name="Static Laugh Room on the map" bg=rgb(36,87,245)
-        ink=rgb(103,106,114) "Ward boundaries: Omare & Omare via geoBoundaries (CC BY 4.0)"
-    ink=rgb(103,106,114) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
-  role=button id=report-problem
-    ink=rgb(27,70,209) "Report a problem"
+    role=heading ink=rgb(23,24,28) "Static Laugh Room"
+    ink=rgb(71,74,81) "Comedy · 52 Weaver Lane, Westlands, Nairobi · KSh 3,500 a head · 18+"
+    ink=rgb(71,74,81) "Closed now · opens 9pm"
+    ink=rgb(103,106,114) "Not claimed by the venue"
+    ink=rgb(103,106,114) "Checked 1 Dec 2026"
+    ink=rgb(103,106,114) "Sources: Made-up data (fixture)"
+    role=button name="Ratings by source. Friends: 4.6 out of 5, 2 friends. Plansy: 4.4 out of 5, 12 Takes. Open Takes"
+      id=rating-tile-Friends bg=rgb(255,255,255)
+        ink=rgb(103,106,114) "Friends"
+        role=heading ink=rgb(23,24,28) "4.6 ★"
+        ink=rgb(103,106,114) "2 friends"
+      id=rating-tile-Plansy bg=rgb(255,255,255)
+        ink=rgb(103,106,114) "Plansy"
+        role=heading ink=rgb(23,24,28) "4.4 ★"
+        ink=rgb(103,106,114) "12 Takes"
+    role=group name="Actions"
+      role=button name="Directions" bg=rgb(236,237,241)
+        id=phosphor-react-native-map-pin-regular
+        ink=rgb(23,24,28) "Directions"
+      role=button name="Save" bg=rgb(236,237,241)
+        id=phosphor-react-native-heart-regular
+        ink=rgb(23,24,28) "Save"
+      role=button name="Write a Take" bg=rgb(236,237,241)
+        id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(23,24,28) "Write a Take"
+    role=tablist name="Place sections" bg=rgba(23,24,28,0.06)
+      role=tab name="Overview" bg=rgb(255,255,255)
+        ink=rgb(23,24,28) "Overview"
+      role=tab name="Menu" bg=rgba(0,0,0,0)
+        ink=rgb(71,74,81) "Menu"
+      role=tab name="Takes" bg=rgba(0,0,0,0)
+        ink=rgb(71,74,81) "Takes"
+      role=tab name="Events" bg=rgba(0,0,0,0)
+        ink=rgb(71,74,81) "Events"
+    id=overview-tab
+      ink=rgb(23,24,28) "Late club with a proper sound system. Busiest after midnight."
+      ink=rgb(71,74,81) "• Books by WhatsApp"
+      ink=rgb(71,74,81) "• Groups up to 77"
+      ink=rgb(71,74,81) "• 18+ only"
+      role=heading ink=rgb(23,24,28) "Opening hours"
+      ink=rgb(23,24,28) "Monday"
+      ink=rgb(71,74,81) "Closed"
+      ink=rgb(23,24,28) "Tuesday"
+      ink=rgb(71,74,81) "Closed"
+      ink=rgb(23,24,28) "Wednesday"
+      ink=rgb(71,74,81) "Closed"
+      ink=rgb(23,24,28) "Thursday"
+      ink=rgb(71,74,81) "9pm – 3am"
+      ink=rgb(23,24,28) "Friday"
+      ink=rgb(71,74,81) "9pm – 5am"
+      ink=rgb(23,24,28) "Saturday"
+      ink=rgb(71,74,81) "9pm – 5am"
+      ink=rgb(23,24,28) "Sunday"
+      ink=rgb(71,74,81) "6pm – 1am"
+      ink=rgb(71,74,81) "52 Weaver Lane, Westlands, Nairobi"
+      bg=rgb(255,255,255)
+        bg=rgb(236,237,241)
+          name="Static Laugh Room on the map" bg=rgb(36,87,245)
+          ink=rgb(103,106,114) "Ward boundaries: Omare & Omare via geoBoundaries (CC BY 4.0)"
+      ink=rgb(103,106,114) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
+    role=button id=report-problem
+      ink=rgb(27,70,209) "Report a problem"
   bg=rgb(245,246,248)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(236,237,241)
       id=phosphor-react-native-paper-plane-tilt-regular

@@ -22,8 +22,16 @@ if sys.argv[1] == "ps":
     print("supabase_db_tonightly")
 elif sys.argv[1] == "run":
     with open(os.environ["DOCKER_LOG"], "a") as log:
-        log.write(json.dumps(sys.argv[1:]) + "\\n")
+        log.write(json.dumps([sys.argv[1:], os.environ.get("DATABASE_URL")]) + "\\n")
 """
+
+
+class Call(list):
+    """The arguments of one `docker run`, and the DATABASE_URL in its environment."""
+
+    def __init__(self, argv: list[str], database_url: str | None):
+        super().__init__(argv)
+        self.database_url = database_url
 
 
 @pytest.fixture()
@@ -44,7 +52,7 @@ def script(tmp_path):
         if db_url:
             env["INGEST_DATABASE_URL"] = db_url
         subprocess.run(["bash", str(home / name), *args], env=env, check=True, timeout=60)  # noqa: S603, S607
-        return [json.loads(line) for line in log.read_text().splitlines()]
+        return [Call(*json.loads(line)) for line in log.read_text().splitlines()]
 
     return run
 
@@ -53,9 +61,12 @@ def values_of(call: list[str], flag: str) -> list[str]:
     return [call[i + 1] for i, arg in enumerate(call[:-1]) if arg == flag]
 
 
-def assert_container(call: list[str], db_url: str = STAGING_URL) -> None:
+def assert_container(call: Call, db_url: str = STAGING_URL) -> None:
     """The same container, network, data folder and database for every command."""
-    assert f"DATABASE_URL={db_url}" in values_of(call, "-e")
+    # Docker takes the URL from the environment, so the password is never on the command line.
+    assert "DATABASE_URL" in values_of(call, "-e")
+    assert call.database_url == db_url
+    assert not any(db_url in arg for arg in call)
     assert "INGEST_DATA_DIR=/app/data" in values_of(call, "-e")
     assert values_of(call, "--network") == ["supabase_network_tonightly"]
     assert values_of(call, "-v")[0].endswith("/ingest:/app")

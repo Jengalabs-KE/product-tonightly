@@ -31,9 +31,16 @@ if docker ps --format '{{.Names}}' | grep -qx "$DB_CONTAINER"; then
 fi
 
 mkdir -p "$here/data"
-run=(docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp
+# The URL goes in the environment, never on the command line, so the password is not in `ps`.
+# (`docker inspect` still shows a container's environment to anyone who can use Docker on the host.)
+export DATABASE_URL="$db_url"
+# A scheduled job (infra/jobs/run-job.sh) names the container so it can stop it after a timeout.
+# --init makes the import the child of a small init process, which passes SIGTERM on.
+job_args=()
+if [ -n "${PLANSY_JOB_CONTAINER:-}" ]; then job_args=(--name "$PLANSY_JOB_CONTAINER" --init); fi
+run=(docker run --rm "${job_args[@]}" -u "$(id -u):$(id -g)" -e HOME=/tmp
   -v "$here:/app" -w /app -e INGEST_DATA_DIR=/app/data
-  -e DATABASE_URL="$db_url" "${net_args[@]}")
+  -e DATABASE_URL "${net_args[@]}")
 
 case "${1:-}" in
   --pytest) shift; exec "${run[@]}" -v "$here/../../supabase/migrations:/supabase/migrations:ro" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider "$@" ;;

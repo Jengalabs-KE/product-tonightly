@@ -259,7 +259,8 @@ describe("search and getFeed handlers: what reaches ranking", () => {
   beforeEach(async () => {
     calls.length = 0;
     vi.resetModules();
-    vi.doMock("../../../../../../packages/ranking/src/index", () => ({
+    vi.doMock("../../../../../../packages/ranking/src/index", async (importOriginal) => ({
+      ...(await importOriginal<object>()),
       HashingEmbedder: class {},
       createRanking: () => ({
         search: async (viewer: unknown, req: Record<string, unknown>) => {

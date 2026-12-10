@@ -53,6 +53,8 @@ export const Place = PlaceCard.extend({
   credits: z.array(z.object({ source: z.string(), licence: z.string(), attribution: z.string().nullable() })),
   /** The social buzz label (pui41); `null` or missing when the place has none. */
   buzz: BuzzField.nullable().optional(),
+  /** Vibe tag slugs (VIBE_TAGS) the place's live Takes carry, most used first (pt26). */
+  vibes: z.array(z.string()).optional(),
   /**
    * Free photos, best first: venue, venue website, Takes. At most six. Empty (or missing, from an
    * older API) means "No photo yet": the apps show the art, never a stock picture.

@@ -1340,10 +1340,10 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
   role=group name="Tags"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Delicious"
+        ink=rgb(243,244,246) "Chill"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Chill"
+        ink=rgb(243,244,246) "Delicious"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
         ink=rgb(243,244,246) "Live music"
@@ -1417,10 +1417,10 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
   role=group name="Tags"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Delicious"
+        ink=rgb(23,24,28) "Chill"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Chill"
+        ink=rgb(23,24,28) "Delicious"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
         ink=rgb(23,24,28) "Live music"
@@ -1494,10 +1494,10 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
   role=group name="Tags"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Delicious"
+        ink=rgb(243,244,246) "Chill"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
-        ink=rgb(243,244,246) "Chill"
+        ink=rgb(243,244,246) "Delicious"
     role=button selected=false
       bg=rgba(243,244,246,0.06)
         ink=rgb(243,244,246) "Live music"
@@ -1571,10 +1571,10 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
   role=group name="Tags"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Delicious"
+        ink=rgb(23,24,28) "Chill"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
-        ink=rgb(23,24,28) "Chill"
+        ink=rgb(23,24,28) "Delicious"
     role=button selected=false
       bg=rgba(23,24,28,0.06)
         ink=rgb(23,24,28) "Live music"

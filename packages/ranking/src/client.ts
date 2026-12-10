@@ -147,10 +147,12 @@ export function createRanking(opts: RankingOptions) {
       subcategories: f.subcategories,
       tags_all: f.tagsAll,
       tags_any: [...new Set([...(f.tagsAny ?? []), ...understood.tags])],
+      vibes: f.vibes,
       area_ids: f.areaIds ?? understood.areaIds,
       radius_km: f.radiusKm,
       max_travel_min: f.maxTravelMin,
       open_now: f.openNow ?? understood.openNow,
+      going_out: f.goingOut || undefined,
       open_at: iso(f.openAt),
       open_for_min: f.openForMin,
       min_rating: f.minRating,
@@ -187,7 +189,7 @@ export function createRanking(opts: RankingOptions) {
     // Every decision is taken on the first page, so later pages continue the same list.
     // At least 3 rows, so the "almost nothing in this area" test means the same for a one-pick caller.
     const first = await run(filters, text, 0, Math.max(limit + 1, 3));
-    const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "open_now", "diets", "allergen_free"].some((k) => k in filters);
+    const hasFilters = ["area_ids", "max_price_minor", "categories", "tags_all", "vibes", "open_now", "diets", "allergen_free"].some((k) => k in filters);
     let results: SearchResult[];
     let more: boolean;
     const fallback = async () => {

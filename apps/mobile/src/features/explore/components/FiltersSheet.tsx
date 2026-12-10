@@ -44,7 +44,8 @@ const toggleAll = (list: string[] | undefined, keys: string[]) => {
 /** How many filters are on (for the button's count). */
 export function filterCount(f: Filters): number {
   return (f.kinds?.length ? 1 : 0) + (f.categories?.length ?? 0) + (f.openNow ? 1 : 0) + (f.maxPriceMinor ? 1 : 0) + (f.diets?.length ?? 0)
-    + (f.allergenFree?.length ? 1 : 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0);
+    + (f.allergenFree?.length ? 1 : 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0)
+    + (f.radiusKm ? 1 : 0) + (f.vibes?.length ?? 0);
 }
 
 const toggle = (list: string[] | undefined, key: string) => (list?.includes(key) ? list.filter((x) => x !== key) : [...(list ?? []), key]);

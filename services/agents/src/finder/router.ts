@@ -26,13 +26,14 @@ import { formatKes, normalise } from '../util/text.js';
 import { freshnessLabel, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
+import { isEveryday } from './everyday.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
 import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
 import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, openIn, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
-import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
+import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
 
 export interface FinderDeps {
   model: ModelProvider;
@@ -56,6 +57,12 @@ export interface FinderDeps {
   estimates?: StepEstimates;
   /** False for a source that has opted out or been taken down; checked before any cached page is used. */
   sourceAllowed?: (url: string) => Promise<boolean>;
+  /**
+   * Read an Ask with the rules first and skip the model when they are confident (default true).
+   * False sends every Ask that is not answered from a cache to the model, as before; used by the
+   * evaluation to compare the two.
+   */
+  rulesFirst?: boolean;
 }
 
 export interface AskOptions {
@@ -204,6 +211,18 @@ export class Finder {
       if (cachedParse) {
         query = cachedParse;
         parsedBy = 'cache';
+      }
+    }
+    // Rules first: an Ask the rules read with confidence (confidentRead: something to search on, every
+    // word understood, short, about no single venue) is answered from that, and the model is not asked.
+    // The typed limits are read by the rules whoever parses, so they hold here as well.
+    let confidentRules = false;
+    if (!query && this.d.rulesFirst !== false) {
+      const r = ruleParse(text, this.vocab);
+      if (ruleTopic(text, r) !== 'off_topic' && confidentRead(text, r, this.vocab)) {
+        query = r;
+        parsedBy = 'rules';
+        confidentRules = true;
       }
     }
     if (!query) {
@@ -414,7 +433,7 @@ export class Finder {
     };
     const ttl = picked.some((o) => o.kind === 'event') ? TTL.answerEvents : TTL.answerPlaces;
     // Answers built while a breaker or the model was down are not cached: they are worse than usual.
-    if (parsedBy !== 'rules' || opts.previous) this.answerCache.set(cacheKey, answer, ttl);
+    if (parsedBy !== 'rules' || opts.previous || confidentRules) this.answerCache.set(cacheKey, answer, ttl);
     return done(answer);
   }
 
@@ -510,7 +529,12 @@ export class Finder {
     }
     if (wantsEvents && q.venueName) {
       // "What's on at X this weekend": events at that venue only.
-      const venue = (await tools.places.search({ city: user.city, nameContains: q.venueName })).data[0];
+      const named = (await tools.places.search({ city: user.city, nameContains: q.venueName })).data;
+      // The venue may be a mall or an office block, which the search leaves out: the exact name wins.
+      const venue =
+        named.find((p) => normalise(p.name) === normalise(q.venueName!)) ??
+        (await tools.places.findByName(user.city, q.venueName)) ??
+        named[0];
       if (venue) {
         const res = await tools.events.search({ city: user.city, from: w.from.toISOString(), to: w.to.toISOString(), venueId: venue.id });
         for (const e of res.data) {
@@ -845,6 +869,8 @@ export class Finder {
   // ---------- candidates ----------
 
   private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3, stats?: ReqStats): Candidate | undefined {
+    // Not counted as "left out for your needs": it was never an option.
+    if (isEveryday(p)) return undefined;
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;

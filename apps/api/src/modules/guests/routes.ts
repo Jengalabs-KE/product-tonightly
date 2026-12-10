@@ -35,7 +35,7 @@ const LATE_JOIN = true;
  */
 const JOIN_PER_PLAN_HOUR = 20;
 
-interface PlanRow {
+export interface PlanRow {
   id: string;
   status: GuestCard["status"];
   mode: GuestCard["mode"];
@@ -51,7 +51,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -72,7 +72,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  */
-async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
@@ -89,7 +89,7 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
  * A header that is not a token, a token of another plan, a removed guest, or a token from before
  * the link was reset: 401, on reads too.
  */
-async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
+export async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
   const [g] = await tx<GuestRow[]>`

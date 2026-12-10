@@ -18,6 +18,7 @@ from datetime import datetime, timedelta
 from typing import Iterable
 
 from .budget import BudgetSpent
+from .clearance import NotCleared
 from .fetch import FetchError, SourceBlocked
 from .freshness import RecheckResult, detect_place_status, next_check_at, recheck_url
 from .models import Decision, Place
@@ -89,8 +90,10 @@ def select_top(store, ranking: Iterable[tuple[str, int]], limit: int = TOP_LIMIT
 
 
 def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: datetime,
-                    places: list[Place]) -> TopRecheckReport:
-    """Re-check each place's own website through the change checks. Unchanged pages stop at the check."""
+                    places: list[Place], gate=None) -> TopRecheckReport:
+    """Re-check each place's own website through the change checks. Unchanged pages stop at the check.
+    `gate` (clearance.VenueGate): a website only venue-page sources vouch for is read only when cleared,
+    redirect hops included; otherwise it is skipped, named, and looked at again in a week."""
     rep = TopRecheckReport(selected=len(places))
     for item in places[:TOP_LIMIT]:
         url = recheck_url(item)
@@ -98,11 +101,20 @@ def run_top_recheck(store, fetcher, pages: PageStates, optout: OptOutList, now: 
         if url is None or optout.url_blocked(url):
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
             continue
+        why = gate.why_not(item, url) if gate is not None else None
+        if why:
+            rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"skipped: not cleared ({why})"))
+            store.update_item(item, now, next_check_at=now + timedelta(days=7))
+            continue
         src = next((s.source for s in item.sources), None) or "top_recheck"
         try:
-            state, resp = pages.check(fetcher, src, url, now)
+            state, resp = pages.check(gate.fetcher_for(item, fetcher) if gate is not None else fetcher, src, url, now)
         except BudgetSpent:
             break  # tonight's page budget for the job is used: the rest wait for the next run
+        except NotCleared as e:  # a redirect hop left the cleared pages
+            rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"skipped: not cleared ({e.why})"))
+            store.update_item(item, now, next_check_at=now + timedelta(days=7))
+            continue
         except (SourceBlocked, FetchError) as e:
             rep.add(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
             continue

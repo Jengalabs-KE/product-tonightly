@@ -2,10 +2,13 @@
 // share cards and page titles. Reads the files as they are committed; draws the share cards for real.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { inflateSync } from "node:zlib";
 import React from "react";
 import { describe, expect, it } from "vitest";
+import * as nativeArt from "../../../../../packages/ui-native/src/art/svg";
+import * as webArt from "../../../../../packages/ui-web/src/art/svg";
 import { OG_SIZE, renderCard, siteCard } from "@/app/(guest)/_og/card";
-import { CARD_FOOTER, SITE_CARD, clampTitle, inviteLine, inviteOverline, placeOverline, readableWhen } from "@/app/(guest)/_og/text";
+import { CARD_FOOTER, SITE_CARD, clampTitle, inviteLine, inviteOverline, inviteTitle, placeOverline, readableWhen } from "@/app/(guest)/_og/text";
 
 // Vitest compiles JSX the classic way (React.createElement); Next compiles it the automatic way.
 (globalThis as { React?: typeof React }).React = React;
@@ -74,6 +77,126 @@ describe("rendered PNGs", () => {
     const s = readFileSync(join(REPO, "scripts", "render-icons.mjs"), "utf8");
     expect(s).toContain("brand/v2/logo");
     expect(s).not.toMatch(/tonightly-(icon|mark)/);
+  });
+});
+
+/** Reads an 8-bit RGB or RGBA PNG into a pixel getter. */
+function pixels(file: string) {
+  const b = readFileSync(file);
+  const { width, height, colorType } = png(file);
+  const bpp = colorType === 6 ? 4 : 3;
+  const idat: Buffer[] = [];
+  for (let o = 8; o < b.length; o += 12 + b.readUInt32BE(o)) {
+    if (b.toString("latin1", o + 4, o + 8) === "IDAT") idat.push(b.subarray(o + 8, o + 8 + b.readUInt32BE(o)));
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = width * bpp;
+  const out = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)]!;
+    for (let x = 0; x < stride; x++) {
+      const a = x >= bpp ? out[y * stride + x - bpp]! : 0;
+      const up = y ? out[(y - 1) * stride + x]! : 0;
+      const c = y && x >= bpp ? out[(y - 1) * stride + x - bpp]! : 0;
+      const p = a + up - c, pa = Math.abs(p - a), pb = Math.abs(p - up), pc = Math.abs(p - c);
+      const add = filter === 1 ? a : filter === 2 ? up : filter === 3 ? (a + up) >> 1 : filter === 4 ? (pa <= pb && pa <= pc ? a : pb <= pc ? up : c) : 0;
+      out[y * stride + x] = (raw[y * (stride + 1) + 1 + x]! + add) & 255;
+    }
+  }
+  return {
+    width,
+    height,
+    at(x: number, y: number): [number, number, number, number] {
+      const i = y * stride + x * bpp;
+      return [out[i]!, out[i + 1]!, out[i + 2]!, bpp === 4 ? out[i + 3]! : 255];
+    },
+  };
+}
+
+/**
+ * Finds the pixels of the mark's colour and checks they draw the bubble p: a ring with an open
+ * counter and a tail at the bottom left, 64 wide for every 89 high.
+ */
+function expectBubbleP(name: string, colour: [number, number, number], tolerance = 20) {
+  const img = pixels(join(MOBILE, "assets", name));
+  const on = (x: number, y: number) => {
+    const [r, g, b, a] = img.at(x, y);
+    return a > 127 && Math.abs(r - colour[0]) <= tolerance && Math.abs(g - colour[1]) <= tolerance && Math.abs(b - colour[2]) <= tolerance;
+  };
+  let x0 = img.width, y0 = img.height, x1 = -1, y1 = -1;
+  for (let y = 0; y < img.height; y++) {
+    for (let x = 0; x < img.width; x++) {
+      if (!on(x, y)) continue;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+    }
+  }
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  expect(w / h, `${name} shape`).toBeGreaterThan(0.67);
+  expect(w / h, `${name} shape`).toBeLessThan(0.77);
+  const at = (fx: number, fy: number) => on(x0 + Math.round(fx * (w - 1)), y0 + Math.round(fy * (h - 1)));
+  expect({ ringTop: at(0.5, 0.11), ringLeft: at(0.1, 0.36), tail: at(0.08, 0.87), counter: at(0.5, 0.36), underBowl: at(0.84, 0.9) }, name)
+    .toEqual({ ringTop: true, ringLeft: true, tail: true, counter: false, underBowl: false });
+}
+
+const WHITE: [number, number, number] = [255, 255, 255];
+const COBALT_400: [number, number, number] = [0x66, 0x90, 0xff];
+
+describe("icon, splash and favicon are the Plansy art", () => {
+  it("app icon, light and dark", () => {
+    expectBubbleP("icon.png", WHITE);
+    expectBubbleP("icon-dark.png", COBALT_400);
+  });
+  it("Android adaptive icon: the white mark on the Cobalt gradient", () => {
+    expectBubbleP("adaptive-icon.png", WHITE);
+    expectBubbleP("adaptive-icon-foreground.png", WHITE);
+    const bg = pixels(join(MOBILE, "assets", "adaptive-icon-background.png"));
+    for (const [x, y] of [[0, 0], [512, 512], [1023, 1023]] as const) {
+      const [r, g, b] = bg.at(x, y);
+      expect(b, `${x},${y}`).toBeGreaterThan(200);
+      expect(b - r, `${x},${y}`).toBeGreaterThan(120);
+      expect(g, `${x},${y}`).toBeLessThan(140);
+    }
+  });
+  it("splash: white on the Cobalt screen, Cobalt 400 on the dark one", () => {
+    expectBubbleP("splash-icon.png", WHITE);
+    expectBubbleP("splash-icon-dark.png", COBALT_400);
+  });
+  it("favicon", () => {
+    expectBubbleP("favicon.png", WHITE, 45);
+  });
+});
+
+describe("the kits draw the brand files, light and dark", () => {
+  const brand = (f: string) => readFileSync(join(REPO, "brand", "v2", "logo", f), "utf8").trim();
+  /** What is inside the <svg> element, without its title. */
+  const inner = (svg: string) => svg.slice(svg.indexOf(">") + 1, svg.lastIndexOf("</svg>")).replace(/<title>.*?<\/title>/, "");
+  const viewBox = (svg: string) => /viewBox="([^"]+)"/.exec(svg)![1];
+  const same = (drawn: string, file: string) => {
+    expect(viewBox(drawn), file).toBe(viewBox(brand(file)));
+    expect(inner(drawn), file).toBe(inner(brand(file)));
+  };
+
+  for (const [kit, art] of [["ui-web", webArt], ["ui-native", nativeArt]] as const) {
+    it(`${kit}: wordmark, mark and app icon`, () => {
+      same(art.wordmarkSvg(false), "plansy-wordmark.svg");
+      same(art.wordmarkSvg(true), "plansy-wordmark-dark.svg");
+      same(art.markSvg(false), "plansy-mark.svg");
+      same(art.markSvg(true), "plansy-mark-dark.svg");
+      same(art.appIconSvg("t").replaceAll("aitb", "bg").replaceAll("aits", "sheen"), "plansy-icon-rounded.svg");
+    });
+  }
+
+  it("the web copy of the dark wordmark and the admin tab icon are the brand files", () => {
+    expect(read("public", "plansy-wordmark-dark.svg").trim()).toBe(brand("plansy-wordmark-dark.svg"));
+    expect(readFileSync(join(REPO, "apps", "admin", "app", "icon.svg"), "utf8").trim()).toBe(brand("plansy-icon.svg"));
+  });
+});
+
+describe("the phone app's name", () => {
+  it("is Plansy, while the slug, scheme and bundle ids are unchanged", () => {
+    const { expo } = JSON.parse(readFileSync(join(MOBILE, "app.json"), "utf8")) as { expo: { name: string; slug: string; scheme: string; ios: { bundleIdentifier: string }; android: { package: string } } };
+    expect({ name: expo.name, slug: expo.slug, scheme: expo.scheme, ios: expo.ios.bundleIdentifier, android: expo.android.package })
+      .toEqual({ name: "Plansy", slug: "tonightly", scheme: "tonightly", ios: "com.jengalabs.plansy", android: "com.jengalabs.plansy" });
   });
 });
 
@@ -154,10 +277,11 @@ describe("card words", () => {
     expect(inviteLine("Fri 4 Dec · 7:30 – 10pm", 12)).toBe("Fri 4 Dec · 7:30 to 10pm · 12 people");
     expect(inviteLine("Date to be agreed", null)).toBe("Date to be agreed");
   });
-  it("the over-line keeps the organiser's first name, or says a friend", () => {
-    expect(inviteOverline("Amina")).toBe("Amina invited you to");
-    expect(inviteOverline(null)).toBe("A friend invited you to");
-    expect(inviteOverline("  ")).toBe("A friend invited you to");
+  it("the over-line always says a friend: the public link preview never names the organiser", () => {
+    expect(inviteOverline()).toBe("A friend invited you to");
+    // A caller that still passes a first name gets no name in the picture.
+    expect((inviteOverline as (name?: string) => string)("Amina")).toBe("A friend invited you to");
+    expect(inviteTitle("Friday dinner")).toBe("A friend invited you: Friday dinner");
   });
   it("the place over-line is the area only, in sentence case", () => {
     expect(placeOverline("Milimani")).toBe("Milimani");
@@ -173,6 +297,14 @@ describe("card words", () => {
     const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");
     expect(plan).toContain("inviteLine(formatWhen(p.planDate, p.proposedWindow), p.memberCount)");
     expect(plan).toContain('r.reason === "expired" ? "This link has expired" : "Open the plan"');
+  });
+  it("neither invite picture route reads the organiser's or host's first name", () => {
+    const plan = read("app", "(guest)", "p", "[code]", "opengraph-image.tsx");
+    const party = read("app", "(guest)", "party", "[code]", "opengraph-image.tsx");
+    expect(plan).toContain("inviteOverline()");
+    expect(party).toContain("inviteOverline()");
+    expect(plan).not.toMatch(/organiserFirstName/);
+    expect(party).not.toMatch(/hostFirstName/);
   });
 });
 
@@ -197,14 +329,14 @@ describe("the share card is drawn at 1200 × 630", () => {
     const title = "The Very Long Name of a Restaurant That Never Seems to End.."; // 60 characters
     expect(title).toHaveLength(60);
     expect(await draw("place-long", await renderCard({ overline: "Milimani", title, line: "Restaurant · KSh 1,500 to 2,500" }))).toEqual(OG_SIZE);
-    expect(await draw("invite-long", await renderCard({ overline: "Amina invited you to", title, line: "Fri 4 Dec · 7:30 to 10pm · 5 people", pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("invite-long", await renderCard({ overline: "A friend invited you to", title, line: "Fri 4 Dec · 7:30 to 10pm · 5 people", pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
   });
   it("a card with a photo", async () => {
     const photo = `data:image/png;base64,${readFileSync(join(MOBILE, "assets", "icon.png")).toString("base64")}`;
     expect(await draw("event-photo", await renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge", photo }))).toEqual(OG_SIZE);
   });
   it("the plan invite and party invite", async () => {
-    expect(await draw("invite", await renderCard({ overline: inviteOverline("Amina"), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 2), pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
-    expect(await draw("party", await renderCard({ overline: inviteOverline(null), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("invite", await renderCard({ overline: inviteOverline(), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 2), pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
+    expect(await draw("party", await renderCard({ overline: inviteOverline(), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." }))).toEqual(OG_SIZE);
   });
 });

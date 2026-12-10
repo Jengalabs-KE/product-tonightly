@@ -25,6 +25,13 @@ export const VENUE_PHOTO_MAX_BYTES = 6 * 1024 * 1024;
 /** Venue photo links one person may ask for in a day. */
 export const VENUE_PHOTO_UPLOADS_PER_DAY = 30;
 
+/**
+ * pt41: the private bucket of the shared album on a happened Plan (migration pt41_01). Paths are
+ * "<plan id>/<random id>.<ext>", because guests have no account. Its links come from
+ * modules/night/album.ts, not from this route: members and guests of the Plan add to it.
+ */
+export const ALBUM_BUCKET = "plan-albums";
+
 /** How long a signed read link lasts (seconds). */
 export const READ_LINK_SECONDS = 3600;
 

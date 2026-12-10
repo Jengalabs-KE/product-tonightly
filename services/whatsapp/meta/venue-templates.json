@@ -6,7 +6,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). A reminder of the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. Is it still fine?",
+        "text": "Hello, this is Tilly, Plansy's booking assistant (AI). A reminder of the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. Is it still fine?",
         "example": {
           "body_text": [
             [
@@ -49,7 +49,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). {{1}} would like to change booking {{2}} to a table for {{3}} on {{4}} at {{5}}. The booking now stands for {{6}} on {{7}} at {{8}}. Can you take the new one? Please tap a reply below.",
+        "text": "Hello, this is Tilly, Plansy's booking assistant (AI). {{1}} would like to change booking {{2}} to a table for {{3}} on {{4}} at {{5}}. The booking now stands for {{6}} on {{7}} at {{8}}. Can you take the new one? Please tap a reply below.",
         "example": {
           "body_text": [
             [
@@ -95,7 +95,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest has cancelled the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. You can release it. Thank you.",
+        "text": "Hello, this is Tilly, Plansy's booking assistant (AI). The guest has cancelled the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. You can release it. Thank you.",
         "example": {
           "body_text": [
             [

@@ -8,6 +8,7 @@ What to do when something breaks, in plain steps. Written for staging on jenga-c
 | Data is lost, wrong or a migration broke it | [restore.md](restore.md) |
 | A key or password leaked, or it is time to change one | [rotate-a-key.md](rotate-a-key.md) |
 | The server is almost out of disk, or builds fail with "no space left" | [full-disk.md](full-disk.md) |
+| A takedown drill is due, or you changed how data is loaded, cached or removed | [takedown-drill.md](takedown-drill.md) |
 
 ## How every runbook is laid out
 

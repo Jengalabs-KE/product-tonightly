@@ -25,6 +25,10 @@ export default async function TakedownPage({ params, searchParams }: { params: P
     ...d.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)} (${String(a.listing_status)})` })),
     ...d.places.map((p) => ({ table: "places" as const, id: String(p.id), label: `${String(p.name)} (${String(p.listing_status)})` })),
     ...d.events.map((e) => ({ table: "events" as const, id: String(e.id), label: `${String(e.title)}, ${formatTime(e.starts_at as string)} (${String(e.listing_status)})` })),
+    // A reported album photo is named by its id only: staff never read the photo row or file here.
+    ...d.targets
+      .filter((x): x is { table: string; id: string } => !!x && typeof x === "object" && (x as { table?: string }).table === "plan_album_photos")
+      .map((x) => ({ table: "plan_album_photos" as const, id: String(x.id), label: `Album photo ${String(x.id).slice(0, 8)}` })),
   ];
   const foundPicks: Pick[] = [
     ...found.activities.map((a) => ({ table: "activities" as const, id: String(a.id), label: `${String(a.title)}, ${String(a.kind)}` })),

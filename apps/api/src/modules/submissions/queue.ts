@@ -122,10 +122,14 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
   let matchId: string | null = null;
   if (q.kind === "place") {
     const name = (q.fields as PlaceFields).name ?? "";
+    // `for share` holds the match until the candidate is saved: a takedown in progress is waited for
+    // (and its place is then not matched), a later one waits for us and clears the candidate. The
+    // database does not store a candidate matched to a removed place, so the insert would return nothing.
     const [m] = await tx<{ id: string }[]>`
       select id from public.places where listing_status = 'live' and lower(name) = lower(${name})
          and city_id is not distinct from ${q.cityId}::uuid
-       order by last_verified desc nulls last limit 1`;
+       order by last_verified desc nulls last limit 1
+         for share`;
     matchId = m?.id ?? null;
   }
   const evidence = dropEmpty({
@@ -138,7 +142,7 @@ export async function queueSubmission(tx: Tx, q: QueueInput): Promise<string> {
     fields: Object.keys(q.fieldEvidence).length
       ? Object.fromEntries(Object.entries(q.fieldEvidence).map(([k, v]) => [k, { quote: evidenceText(v) }]))
       : undefined,
-    sent_by: "a Tonightly user",
+    sent_by: "a Plansy user",
   });
   const [c] = await tx<{ id: string }[]>`
     insert into public.candidates (kind, fields, evidence, source_id, confidence, decision, match_id, match_score)

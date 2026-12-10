@@ -146,6 +146,12 @@ const RENDER: Record<string, Renderer> = {
     const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
     return fit("Plan called off", `${cap(occasion(c.plan))}${day} is called off.`, planUrl(c.plan));
   },
+  plan_restored: (c) => {
+    const who = clean(c.plan?.organiserFirstName) || "The organiser";
+    const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
+    const booking = c.payload.bookingStaysCancelled === true ? " The venue booking stays cancelled." : "";
+    return fit("Back on", `${who} brought the plan back. ${cap(occasion(c.plan))}${day} is on again.${booking}`, planUrl(c.plan));
+  },
   // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
   plan_lock_prompt: (c) =>
     fit(
@@ -253,7 +259,7 @@ const RENDER: Record<string, Renderer> = {
   deal_alert: (c) => fit("A deal at a place you saved", `${clean(c.place?.name) || "A place you saved"} has an offer this week.`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://explore"),
   group_memory: (c) => fit("Back again?", `Back to ${clean(c.place?.name) || "that great night"}${c.crew ? ` with ${clean(c.crew.name, 30)}` : ""}?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight"),
   win_back: (c) => fit("Tonight, sorted", `${clean(c.place?.name) || "Something good"} is on tonight. Take a look?`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://tonight"),
-  sign_in_code: () => fit("Tonightly", "Your sign-in code is on its way.", "tonightly://sign-in"),
+  sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
 
 function reminder(c: RenderCtx, kind: "plan" | "party"): Content {

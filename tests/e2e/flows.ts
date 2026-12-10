@@ -207,7 +207,7 @@ export const FLOWS: readonly Flow[] = [
     waitsFor: ["B21", "B02", "B26"],
   },
   {
-    id: "F-12", slug: "whatsapp", title: "Plan on WhatsApp (Tonightly number)",
+    id: "F-12", slug: "whatsapp", title: "Plan on WhatsApp (Plansy number)",
     screens: ["W1", "W3"],
     steps: [
       "\"Plan on WhatsApp\" opens the chat with a greeting and three buttons",

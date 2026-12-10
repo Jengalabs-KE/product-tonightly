@@ -33,7 +33,7 @@ describe("phone sign-in", () => {
     expect(start).toEqual({ sent: true, expiresInSeconds: 300, resendAfterSeconds: 30 });
     const sms = env.sms.sent.at(-1)!;
     expect(sms.to).toBe(phone);
-    expect(sms.body).toMatch(/^Your Tonightly code is \d{6}\. It expires in 5 minutes\. Never share it\.$/);
+    expect(sms.body).toMatch(/^Your Plansy code is \d{6}\. It expires in 5 minutes\. Never share it\.$/);
     const s = await c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } });
     expect(s.isNewAccount).toBe(true);
     expect(s.user).toMatchObject({ kind: "member", hasPhone: true, staffRoles: [] });

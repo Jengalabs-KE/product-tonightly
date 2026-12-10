@@ -34,6 +34,10 @@ select set_eq(
         -- pbp41: good-for evidence door, public read, reports, sweep, hide and the fingerprint helpers (service key only).
         'goodfor_evidence_write', 'goodfor_evidence_public', 'goodfor_fact_ok', 'goodfor_hide_levels', 'goodfor_report_add',
         'goodfor_report_withdraw', 'goodfor_reports_sweep', 'goodfor_voice',
+        -- pex_01: the activity documents' refresh job (service key only).
+        'refresh_activities',
+        -- pdttc: TikTok trend counts, the takedown door and the venue opt-out check (service key only).
+        'tiktok_trend_takedown', 'tiktok_venue_opted_out',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');

@@ -167,10 +167,38 @@ export const TagGroups = z.object({
   groups: z.array(z.object({ group: z.string(), tags: z.array(z.object({ slug: z.string(), label: z.string() })) })),
 });
 
+/** A short outside review excerpt. The author is always the fixed line ("A Google Maps reviewer"), never a name. */
+export const OutsideExcerpt = z.object({
+  author: z.string(),
+  text: z.string(),
+  rating: z.number().min(1).max(5).nullable(),
+  /** YYYY-MM-DD */
+  date: z.string().nullable(),
+});
+
+export const OutsideRating = z.object({
+  /** The source's key. */
+  source: z.string(),
+  /** The name shown on the row: "Google". */
+  label: z.string(),
+  /** "third-party data" for the vendor; null for a direct licence. */
+  via: z.string().nullable(),
+  rating: z.number().min(0).max(5),
+  count: z.number().int().nonnegative().nullable(),
+  /** YYYY-MM-DD the rating was read. */
+  checkedOn: z.string().nullable(),
+  /** https only. */
+  moreUrl: z.string().nullable(),
+  /** At most 5; empty while the review-text switch is off. */
+  excerpts: z.array(OutsideExcerpt).max(5),
+});
+
+export const ReviewsLink = z.object({ text: z.string(), url: z.string(), source: z.string() });
+
 export const PlaceRatings = z.object({
   placeId: Uuid,
   tonightly: z.object({
-    /** `new`: fewer than 5 Takes, show "New on Tonightly" and the Takes, no number. */
+    /** `new`: fewer than 5 Takes, show "New on Plansy" and the Takes, no number. */
     state: z.enum(["new", "rated"]),
     label: z.string(),
     rating: z.number().nullable(),
@@ -187,6 +215,17 @@ export const PlaceRatings = z.object({
   /** "We removed X reviews for breaking our rules" (90 days, no names). Null when none. */
   removedForRules: z.number().int().positive().nullable(),
   howRatingsWork: z.string(),
+  /**
+   * The one outside rating (plan/19 row 2.7), with every switch applied by the database. Null while vendor
+   * sources are off (the default), the source is paused or opted out, or there is none. Optional: an older
+   * API leaves it out. Never mixed into the Takes or Friends numbers.
+   */
+  outside: OutsideRating.nullable().optional(),
+  /**
+   * "Read reviews on Google Maps", from the place's stored Google place ID while the Google source is not
+   * paused or opted out. Null otherwise. Clients show it when there is no outside row. Optional.
+   */
+  reviewsLink: ReviewsLink.nullable().optional(),
 });
 
 export const LocationCheckBody = z.strictObject({
@@ -405,7 +444,7 @@ export const takeRoutes = {
     response: TakeList, status: 200, summary: "Your Takes, hidden and removed ones included." }),
   getPlaceRatings: r({ method: "GET", path: "/places/:placeId/ratings", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: PlaceRatings, status: 200,
-    summary: "The Friends and Tonightly rating rows, with counts by verification level and the spread." }),
+    summary: "The Friends and Plansy rating rows, with counts by verification level and the spread." }),
   getCriteria: r({ method: "GET", path: "/criteria", access: "public", limit: "read", query: TargetQuery,
     response: CriteriaResponse, status: 200, summary: "The four criteria for a place or event, plus the optional ones." }),
   listTags: r({ method: "GET", path: "/tags", access: "public", limit: "read", response: TagGroups, status: 200,

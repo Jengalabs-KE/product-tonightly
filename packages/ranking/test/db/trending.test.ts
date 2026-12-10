@@ -57,6 +57,31 @@ async function publishAll(city: string) {
 }
 
 describe("Trending now on the database", () => {
+  it("never lists an everyday place, however busy, also one that stops being a going-out place", async () => {
+    await inTx(db, async () => {
+      const { city, place, people } = await world();
+      const bar = await place("Test Busy Bar");
+      const mart = await place("Test Busy Mart");
+      const desks = await place("Test Busy Desks");
+      await db.query("update public.places set category = 'other', subcategory = 'supermarket' where id = $1", [mart]);
+      await db.query("update public.places set category = 'business', subcategory = 'coworking_space' where id = $1", [desks]);
+      // Two kinds of activity from several people: what it takes to trend.
+      for (const [i, p] of people.slice(0, 6).entries()) {
+        for (const id of [bar, mart, desks]) await save(p, id, 1 + i);
+      }
+      for (const p of people.slice(0, 3)) {
+        for (const id of [bar, mart, desks]) await tap(p, id, 2);
+      }
+      await runTrendingHourly(db, H);
+      const queued = (await db.query<{ itemId: string }>('select item_id as "itemId" from ranking.trending_entries where city_id = $1', [city])).rows;
+      expect(queued.map((q) => q.itemId)).toEqual([bar]);
+      expect(await publishAll(city)).toBe(1);
+      expect((await readTrendingFeed(db, city, "place")).map((x) => x.id)).toEqual([bar]);
+      await db.query("update public.places set category = 'other' where id = $1", [bar]);
+      expect(await readTrendingFeed(db, city, "place")).toEqual([]);
+    });
+  });
+
   it("cold start: no activity gives an empty feed and an empty queue", async () => {
     await inTx(db, async () => {
       const { city, place } = await world();

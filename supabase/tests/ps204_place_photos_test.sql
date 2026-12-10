@@ -110,6 +110,21 @@ select is(pg_temp.try('anon', format($$ insert into public.place_photos (place_i
   '42501', 'the apps cannot write place photos');
 reset role;
 
+-- The data-quality counts (ps2011) count only photos the place page may show. P1 has two (1 and 3); the
+-- others have no consent, a paused or opted-out source, or are removed.
+update public.places set city_id = (select id from public.cities where slug = 'nairobi') where id = pg_temp.id('P1');
+update public.place_photos set created_at = now() - interval '100 days' where place_id = pg_temp.id('P1');
+create or replace function pg_temp.counted(w bigint, o bigint) returns bigint language sql as $$
+  select pg_temp.rows('sam', format($q$select 1 from public.admin_quality_coverage
+    where city_id = (select id from public.cities where slug = 'nairobi') group by city_id
+   having sum(with_photos) = %s and sum(photos_over_90d) = %s$q$, w, o)) $$;
+select is(pg_temp.counted(1, 2), 1::bigint, 'the counts take the two photos the page may show');
+reset role;
+update public.place_photos set removed_at = now(), removed_reason = 'venue', storage_path = null
+ where id in (pg_temp.g('1'), pg_temp.g('3'));
+select is(pg_temp.counted(0, 0), 1::bigint, 'once removed, neither they nor the hidden rows are counted');
+reset role;
+
 -- 6. Upload links for the place photos bucket -----------------------------------------------------------
 select lives_ok(format($$ insert into public.upload_links (bucket, path, user_id) values ('place-photos', %L, %L) $$,
   pg_temp.id('P1') || '/' || pg_temp.g('99') || '.jpg', pg_temp.uid('vince')), 'an upload link may name the place photos bucket');

@@ -22,7 +22,8 @@ import { useLowData } from "./hub/lowData";
 import { feedHref, openItem, type FeedLink } from "./hub/nav";
 import { FEED_NAMES, type FeedName } from "./hub/routes";
 import { RefreshProvider, usePullRefresh } from "./hub/refresh";
-import { useSaves } from "./hub/saves";
+import { saveNameOf, useSaves } from "./hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
 import { TrendingNow } from "./components/TrendingNow";
 
@@ -156,7 +157,7 @@ function Browse() {
   const router = useRouter();
   const pull = usePullRefresh();
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull}>
+    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
       <TrendingNow />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
@@ -195,7 +196,7 @@ export function FeedRow({ link, testID }: { link: FeedLink; testID?: string }) {
     saved: (item) => (item.kind === "place" ? saves.isSaved({ placeId: item.id }) : item.kind === "event" ? saves.isSaved({ eventId: item.id }) : undefined),
     onSave: (item) => {
       if (!saves.canSave) return router.push("/welcome");
-      void saves.toggle(item.kind === "event" ? { eventId: item.id } : { placeId: item.id });
+      void saves.toggle(item.kind === "event" ? { eventId: item.id } : { placeId: item.id }, saveNameOf(item));
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }), [analytics, link.feed, lowData, router, saves.version, saves.canSave]);
@@ -283,7 +284,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       <View style={{ marginBottom: space[3] }}>
         <ItemRow item={item} lowData={lowData} testID={`result-${index}`} onPress={() => openItem(router, analytics, item, "search", index)}
           saved={target ? saves.isSaved(target) : undefined}
-          onSave={target ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined} />
+          onSave={target ? () => (saves.canSave ? void saves.toggle(target, saveNameOf(item)) : router.push("/welcome")) : undefined} />
       </View>
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -307,6 +308,8 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       keyExtractor={(i) => i.key}
       renderItem={renderItem}
       extraData={saves.version}
+      onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+      scrollEventThrottle={16}
       contentContainerStyle={{ paddingBottom: space[8] }}
       ListHeaderComponent={
         <View style={{ gap: space[1], marginBottom: space[3], paddingHorizontal: space.gutter }} accessible role="status">

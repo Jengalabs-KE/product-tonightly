@@ -10,6 +10,7 @@ import { useAnalytics } from "@/src/shell/Shell";
 import { Chip, ChipRow, Field, Icon, IconButton, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName } from "@/src/ui";
 import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
+import { QuickChips } from "./components/QuickChips";
 import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/ItemCard";
 import { WhereChip } from "./components/LocationParts";
 import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
@@ -122,6 +123,10 @@ function ExploreHome() {
           <Chip icon="compass" selected={nothing} onPress={() => setFilters((f) => ({ ...f, categories: undefined, kinds: undefined }))}>All</Chip>
           {CATEGORIES.map((k) => <Chip key={k.key} icon={CHIP_ICONS[k.key]} selected={category === k.key} onPress={() => setCategory(category === k.key ? null : k.key)}>{k.label}</Chip>)}
         </ChipRow>
+        <QuickChips value={filters} onChange={(f, on) => {
+          setFilters(f);
+          if (on) analytics.track("filter_used", { filter: on });
+        }} />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3], paddingHorizontal: space.gutter }}>
           <WhereChip />
           <View style={{ width: space[16] * 3 }}>

@@ -23,7 +23,7 @@ import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
   blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
-  cleanCustomTag, withAddedPhotos, type Photo, type TakeDraftState,
+  cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
@@ -71,17 +71,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const name = head.data?.name ?? target.name ?? (target.kind === "place" ? "this place" : "this event");
   const tagLabel = useMemo(() => {
     const m = new Map<string, string>();
-    for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, t.label);
+    for (const g of tags.data?.groups ?? []) for (const t of g.tags) m.set(t.slug, tagLabelOf(t.slug, t.label));
     return m;
   }, [tags.data]);
-  // A short first row from the groups people use most for a night out (prototype: "Delicious, Great
-  // music, Big groups, Slow service, Pricey"), then whatever is already picked.
-  const quickTags = useMemo(() => {
-    const order = ["taste", "vibe", "music", "company", "service", "price", "portion"];
-    const groups = [...(tags.data?.groups ?? [])].filter((g) => order.includes(g.group)).sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
-    const picks = groups.flatMap((g) => g.tags.slice(0, g.group === "taste" || g.group === "vibe" ? 2 : 1)).slice(0, 8).map((t) => t.slug);
-    return [...new Set([...d.tags, ...picks])];
-  }, [tags.data, d.tags]);
+  // A short first row: the four vibe tags first (pt26), what is already picked, then a few more.
+  const quickTags = useMemo(() => quickTagSlugs(tags.data?.groups ?? [], d.tags), [tags.data, d.tags]);
 
   const change = (f: (x: TakeDraftState) => TakeDraftState) => {
     if (!started.current && !editId) {
@@ -582,7 +576,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
               <Text variant="overline" color="muted" heading>{g.group}</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }}>
                 {g.tags.map((t) => (
-                  <Chip key={t.slug} size="sm" selectedLook="soft" selected={d.tags.includes(t.slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, t.slug, MAX_TAGS) }))}>{t.label}</Chip>
+                  <Chip key={t.slug} size="sm" selectedLook="soft" selected={d.tags.includes(t.slug)} onPress={() => change((x) => ({ ...x, tags: toggle(x.tags, t.slug, MAX_TAGS) }))}>{tagLabelOf(t.slug, t.label)}</Chip>
                 ))}
               </View>
             </View>

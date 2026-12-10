@@ -5,9 +5,9 @@
  * - B30 Takes: the real module, mounted with its own `mountTakes` (B09 request 1 in STATUS.md).
  * - B24 notification settings and Activity: the real `services/notify` functions behind B24's
  *   contract shapes.
- * - Proposed routes (Seen feed, uploads, voice drafts, data export, account deletion, blocks):
+ * - Proposed routes (Seen feed, uploads, voice drafts, blocks):
  *   DEV STAND-INS written here so the screens can be seen and checked. They are not the real
- *   thing; the owners in STATUS.md build those.
+ *   thing; the owners in STATUS.md build those. Data export and account deletion are the real API.
  *
  *   TEST_DB_NAME=tonightly_b17 bash apps/api/scripts/test-db.sh
  *   WEB_TEST_DB=tonightly_b17 npx tsx apps/web/src/consumer/e2e/setup/build-db.ts   (places and events)
@@ -15,8 +15,8 @@
  *   node --import ../api/node_modules/tsx/dist/esm/index.mjs src/features/me/dev/preview-b17.mjs
  *
  * Dev-only routes: GET /__dev/last-code?phone=…, POST /__dev/seed-user?id=<user id> (fills the
- * database for that account), PUT /__dev/upload/<token>, GET /__dev/files/<path>,
- * GET /__dev/exports/<token>.json. Never point it at the shared `postgres` database.
+ * database for that account), PUT /__dev/upload/<token>, GET /__dev/files/<path>.
+ * Never point it at the shared `postgres` database.
  */
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
@@ -29,11 +29,9 @@ import { connect } from "../../../../../api/src/lib/db.ts";
 import { JoseIdTokenVerifier, MemoryStorage, MockSmsProvider, jsonLogger } from "../../../../../api/src/lib/providers.ts";
 import { makeDeps } from "../../../../../api/src/deps.ts";
 import { verifyAccessToken } from "../../../../../api/src/modules/auth/tokens.ts";
-import { endSessions } from "../../../../../api/src/modules/auth/sessions.ts";
 import { mountTakes } from "../../../../../api/src/modules/takes/index.ts";
 import { connect as notifyConnect, getSettings, listActivity, markOpened, updateSetting } from "../../../../../../services/notify/src/index.ts";
 import { seedDemo } from "./seed.ts";
-import { requestDeletion } from "./standins.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const PORT = Number(process.env.PREVIEW_PORT ?? 5186);
@@ -54,7 +52,6 @@ mountTakes(api, deps);
 
 const files = new Map(); // path -> { type, bytes }
 const uploads = new Map(); // token -> { path, type, userId }
-const exportsByToken = new Map(); // token -> { userId, requestId }
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".png": "image/png", ".ico": "image/x-icon", ".ttf": "font/ttf", ".svg": "image/svg+xml" };
 
@@ -77,11 +74,6 @@ async function who(req) {
   return s ? claims : null;
 }
 const dateOnly = (d) => new Date(d).toISOString().slice(0, 10);
-const request = (r, extra = {}) => ({
-  id: r.id, type: r.type, status: r.status, createdAt: new Date(r.createdAt).toISOString(), dueDate: dateOnly(r.dueDate),
-  downloadUrl: null, downloadExpiresAt: null, ...extra,
-});
-
 /** Calls the in-process API as the same person (to reuse B30's Take view and privacy rules). */
 async function inner(path, auth) {
   const r = await api.fetch(new Request(`http://api.local${path}`, { headers: { authorization: auth, "x-forwarded-for": "127.0.0.1", "x-device-id": "preview-b17" } }));
@@ -173,30 +165,6 @@ async function extra(req, res, path, search) {
     return json(res, 201, { draft: { id: d.id, transcript, text, language: "en", suggested: { overall: 4.5, criteria: { food: 5, service: 3 }, tags: ["live-band"] }, expiresAt: new Date(Date.now() + 7 * 86400_000).toISOString() } });
   }
 
-  // Stand-in: data rights (B37's module) ---------------------------------------------------------
-  if (path === "/me/data-requests" && m === "GET") {
-    if (!need()) return true;
-    const rows = await db.sql`select id, type, status, created_at, due_date from public.data_requests where user_id = ${user.sub} order by created_at desc`;
-    return json(res, 200, { requests: rows.map((r) => {
-      const tok = [...exportsByToken.entries()].find(([, v]) => v.requestId === r.id)?.[0];
-      return request(r, r.status === "done" && tok ? { downloadUrl: `/__dev/exports/${tok}.json`, downloadExpiresAt: new Date(Date.now() + 86400_000).toISOString() } : {});
-    }) });
-  }
-  if (path === "/me/data-requests/export" && m === "POST") {
-    if (!need()) return true;
-    const [r] = await db.sql`insert into public.data_requests (user_id, type, status, done_date) values (${user.sub}, 'export', 'done', current_date) returning id, type, status, created_at, due_date`;
-    const tok = randomUUID();
-    exportsByToken.set(tok, { userId: user.sub, requestId: r.id });
-    return json(res, 201, { request: request(r, { downloadUrl: `/__dev/exports/${tok}.json`, downloadExpiresAt: new Date(Date.now() + 86400_000).toISOString() }) });
-  }
-  if (path === "/me/delete" && m === "POST") {
-    if (!need()) return true;
-    const b = JSON.parse((await body(req)).toString() || "{}");
-    if (b.confirm !== "DELETE") return err(res, 400, "bad_request", "Type DELETE to confirm.");
-    const out = await requestDeletion(db, endSessions, user.sub, !!b.keepTakes);
-    return json(res, 200, { request: request(out), deletesBy: dateOnly(out.dueDate) });
-  }
-
   // Stand-in: blocks -------------------------------------------------------------------------------
   if (path === "/me/blocks" && m === "GET") {
     if (!need()) return true;
@@ -240,14 +208,6 @@ const server = createServer(async (req, res) => {
       if (!f) return err(res, 404, "not_found", "No such file.");
       res.writeHead(200, { "content-type": f.type });
       return res.end(f.bytes);
-    }
-    mm = /^\/__dev\/exports\/([0-9a-f-]{36})\.json$/.exec(u.pathname);
-    if (mm) {
-      const e = exportsByToken.get(mm[1]);
-      if (!e) return err(res, 404, "not_found", "This link has expired.");
-      const [row] = await db.sql`select private.export_user_data(${e.userId}) as data`;
-      res.writeHead(200, { "content-type": "application/json", "content-disposition": "attachment; filename=plansy-data.json" });
-      return res.end(JSON.stringify(row.exportUserData ?? row.data, null, 2));
     }
     if (u.pathname === "/api" || u.pathname.startsWith("/api/")) {
       const path = u.pathname.slice(4) || "/";

@@ -54,7 +54,6 @@ export function b17World() {
     types: [{ type: "plan_invite", label: "Invites to a plan", group: "plans", push: true, whatsapp: true }, { type: "thursday_plan", label: "Thursday weekend ideas", group: "ideas", push: true, whatsapp: false }],
     mutedCrews: [],
   };
-  const dataRequests: Array<Record<string, unknown>> = [];
   const blocks = new Set<string>();
   let deleted: Record<string, unknown> | null = null;
   /** The API's privacy routes (GET/POST/DELETE /me/account-deletion). */
@@ -168,12 +167,6 @@ export function b17World() {
     }
     if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", plans: "friends", hideFromSearch: false, ...profilePrivacy } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
-    if (method === "GET" && path === "/me/data-requests") return json(200, { requests: dataRequests });
-    if (method === "POST" && path === "/me/data-requests/export") {
-      const r = { id: uuid(), type: "export", status: "received", createdAt: new Date().toISOString(), dueDate: "2026-12-07", downloadUrl: null, downloadExpiresAt: null };
-      dataRequests.unshift(r);
-      return json(201, { request: r });
-    }
     if (method === "GET" && path === "/me/account-deletion") return json(200, deletion);
     if (method === "POST" && path === "/me/account-deletion") {
       if (body!.confirm !== "DELETE") return err(400, "bad_request", "Check the body.");
@@ -195,11 +188,6 @@ export function b17World() {
       signedOutEverywhere += 1;
       return json(200, { ended: 2 });
     }
-    if (method === "POST" && path === "/me/delete") {
-      if (body!.confirm !== "DELETE") return err(400, "bad_request", "Type DELETE to confirm.");
-      deleted = body!;
-      return json(200, { request: { id: uuid(), type: "delete", status: "received", createdAt: new Date().toISOString(), dueDate: "2026-12-13", downloadUrl: null, downloadExpiresAt: null }, deletesBy: "2026-12-13" });
-    }
     if ((m = /^\/users\/([^/]+)\/block$/.exec(path))) {
       if (method === "PUT") blocks.add(m[1]!);
       else blocks.delete(m[1]!);
@@ -210,7 +198,7 @@ export function b17World() {
   }
 
   return {
-    takes, comments, notices, activity, blocks, calls, notServed, dataRequests, profilePrivacy,
+    takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy,
     get settings() { return settings; },
     get deleted() { return deleted; },
     get deletion() { return deletion; },

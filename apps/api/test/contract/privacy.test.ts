@@ -9,7 +9,7 @@ import { randomBytes } from "node:crypto";
 import { inflateRawSync } from "node:zlib";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { DELETION_GRACE_DAYS, mountPrivacy } from "../../src/modules/privacy";
-import { UNDO_MINUTES } from "../../src/modules/privacy/routes";
+import { ACTION_ONLY_SECTIONS, STAFF_DECISION_SECTIONS, UNDO_MINUTES, withoutStaffDecisions } from "../../src/modules/privacy/routes";
 import { mountTakes } from "../../src/modules/takes";
 import { buildZip, crc32 } from "../../src/modules/privacy/zip";
 import { jobHandlers } from "../../src/worker/handlers";
@@ -194,6 +194,30 @@ describe("download my data", () => {
       insert into public.takes_history (row_id, changed_by, op, row_data)
       values (gen_random_uuid(), ${author.userId}, 'update', ${env.admin.sql.json({ author_id: author.userId, body: own })})`;
     expect((await download(author)).files["plansy-data/data.json"]!).toContain(own);
+  });
+
+  it("shows only what the caller did on records that are someone else's", async () => {
+    const theirs = marker("theirs");
+    const doc = withoutStaffDecisions(
+      {
+        tables: {
+          "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", user_id: "u2", reason: theirs, override: "keep", overridden_at: "t" }],
+          "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", notes: theirs, code: theirs, arrived_at: "t" }],
+          "booking_desk_requests.handled_by": [{ id: "d1", note: theirs }],
+          "place_photos.removed_by": [{ id: "f1", storage_path: theirs }],
+        },
+      },
+      "u1",
+    );
+    expect(JSON.stringify(doc)).not.toContain(theirs);
+    expect(doc.tables).toEqual({
+      "plan_cants.overridden_by": [{ id: "c1", plan_id: "p1", override: "keep", overridden_at: "t" }],
+      "bookings.checked_in_by": [{ id: "b1", plan_id: "p1", arrived_at: "t" }],
+    });
+    // A mistyped or renamed section would silently stop filtering.
+    const real = await env.admin.sql<{ s: string }[]>`select table_name || '.' || column_name as s from private.user_columns()`;
+    const names = new Set(real.map((r) => r.s));
+    for (const s of [...STAFF_DECISION_SECTIONS, ...ACTION_ONLY_SECTIONS.keys()]) expect(names).toContain(s);
   });
 
   it("works for a web guest, and is rate-limited", async () => {

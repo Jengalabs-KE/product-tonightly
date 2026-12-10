@@ -4,12 +4,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, mountG4, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
+import { lockedPlan, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountG4(env);
 });
 afterAll(async () => env.close());
 

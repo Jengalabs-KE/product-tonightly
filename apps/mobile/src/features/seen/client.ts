@@ -1,5 +1,5 @@
 /**
- * The caller for the Seen module's own routes (apps/api/src/modules/seen/seen-contract.ts): invite
+ * The caller for the Seen module's own routes (apps/api/src/modules/seen/contract.ts): invite
  * links. The feed itself goes through B17's caller (`getSeenFeed`), and following through the shell's
  * contract client. Types come from the API's contract as TYPES ONLY, so no API code enters the app.
  *
@@ -7,7 +7,7 @@
  */
 import { ApiCallError, ErrorBody, fillPath } from "@tonightly/contracts";
 import { useMemo } from "react";
-import type * as C from "../../../../api/src/modules/seen/seen-contract";
+import type * as C from "../../../../api/src/modules/seen/contract";
 import { API_URL } from "@/src/shell/config";
 import type { SessionStore } from "@/src/shell/session";
 import { useShell } from "@/src/shell/Shell";

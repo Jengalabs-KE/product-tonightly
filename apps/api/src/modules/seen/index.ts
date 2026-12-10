@@ -1,8 +1,5 @@
 /**
  * The Seen module's handlers and its one-line mount (README, "Hand-over").
- *
- * Files are named so the route-table test (`test/route-table.test.ts`, which reads `routes.ts`,
- * `index.ts` and `contract.ts`) does not count this module until the integrator wires it; see README.
  */
 import type { Hono } from "hono";
 import type { Deps } from "../../deps";
@@ -65,4 +62,4 @@ export function mountSeen(app: Hono, deps: Deps): void {
   mountSeenRoutes(app, deps, seenHandlers);
 }
 
-export { seenRoutes } from "./seen-contract";
+export { seenRoutes } from "./contract";

@@ -415,8 +415,10 @@ $$;
 
 -- Rights -----------------------------------------------------------------------------------------------
 -- The read policies run as the reader: these helpers are on the app roles' list (001_coverage_test).
-grant execute on function private.own_market_on(uuid, uuid, text), private.own_row_market_on(uuid, uuid),
+grant execute on function private.own_row_market_on(uuid, uuid),
   private.source_review_text_on(uuid, uuid, char) to anon, authenticated;
+-- own_market_on has only security definer callers: no app role may call it.
+revoke execute on function private.own_market_on(uuid, uuid, text) from public, anon, authenticated;
 grant execute on function private.own_item_market_on(uuid, text, uuid), private.place_own_ratings(uuid, char)
   to service_role;
 revoke execute on function private.place_own_ratings(uuid, char), private.own_item_market_on(uuid, text, uuid)

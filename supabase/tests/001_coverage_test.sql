@@ -114,7 +114,7 @@ select set_eq(
         -- ps13: the places search, run as the caller, asks it whether a place is for going out.
         'is_going_out',
         -- ps209: the read policies on ratings and excerpts ask for an own source's market and review-text switch.
-        'own_market_on', 'own_row_market_on', 'source_review_text_on'],
+        'own_row_market_on', 'source_review_text_on'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -163,30 +165,87 @@ class CityConfig:
         s, w, n, e = self.bbox
         return s <= lat <= n and w <= lng <= e
 
-    def held_hosts(self) -> set[str]:
+    def held_hosts(self, data_dir: Path | None = None, today: date | None = None) -> set[str]:
         """Hosts of ticket sites that are switched off (listing and sitemap hosts of every disabled
-        `ticketing` source). Nothing may fetch them, whatever link leads there, until the source is on."""
+        `ticketing` source), and hosts of venue seed lines that are not cleared (refused, ask-founder,
+        stale, undated: `venue_events`, read from `data_dir`). Nothing may fetch them, whatever link leads
+        there: not a link check of a ticket link, not a re-check of a stored event, not a redirect."""
         from urllib.parse import urlsplit
+
+        from .adapters.venue_events import denied_seed_hosts
 
         def hosts(src) -> set[str]:
             urls = list(src.options.get("listing_urls") or []) + [src.options.get("sitemap_url") or ""]
             return {(urlsplit(u).hostname or "").lower().removeprefix("www.") for u in urls if u} - {""}
 
+        from .sites import LUMA_HOSTS, permission_problem
+
         off, on = set(), set()
         for s in self.sources:
             if s.adapter == "ticketing":
                 (on if s.enabled else off).update(hosts(s))
-        return off - on
+        denied: set[str] = set()
+        for s in self.sources:
+            if s.adapter == "venue_events":  # enabled or not: stored events of the source are re-checked
+                denied |= denied_seed_hosts(s.options, data_dir or PACKAGE_ROOT, today or date.today())
+        # The Eventbrite API (adapters/eventbrite.py API_HOST): held while no Eventbrite source is enabled,
+        # so `enabled = false` stops its re-checks too, from `discovery recheck` and the scheduled tick.
+        if not any(s.adapter == "eventbrite" and s.enabled for s in self.sources):
+            off.add("eventbriteapi.com")
+        # Luma: held unless the luma source is on with a full permission (D6). Then its own feed is read;
+        # pages on Luma are still never fetched by the link check or the re-check (they skip Luma links).
+        luma_ok = any(s.adapter == "luma" and s.enabled and permission_problem(s.adapter, s.enabled, s.options) is None
+                      for s in self.sources)
+        if not luma_ok:
+            off.update(LUMA_HOSTS)
+        return (off - on) | denied
 
     def source(self, source_id: str) -> SourceConfig | None:
         return next((s for s in self.sources if s.id == source_id), None)
 
     def select(self, name: str) -> list[SourceConfig]:
         """Sources matching an adapter name, a source id, or 'all'."""
-        enabled = [s for s in self.sources if s.enabled]
+        # Search-trend counts (search_trends.py) have their own hourly job and give no events: never selected here.
+        enabled = [s for s in self.sources if s.enabled and s.adapter != "search_trends"]
         if name == "all":
             return enabled
         return [s for s in enabled if s.adapter == name or s.id == name]
+
+
+class PartnerSourceRefused(ValueError):
+    """A partner feed that may not be read: no written agreement on record, or details that could name a person."""
+
+
+PARTNER_ADAPTERS = {"ical", "rss"}
+_PARTNER_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{1,39}$")
+_LONG_NUMBER = re.compile(r"\d[\d\s().-]{7,}\d")
+
+
+def check_partner_source(s: dict[str, Any], today: date | None = None) -> None:
+    """A partner's own feed (`source_type = "partner_feed"`) is read only after a written agreement
+    (plan/18: "Use after a written agreement"). An enabled one needs `name` (the partner business,
+    shown as the credit) and `agreement = { ref = "...", signed = YYYY-MM-DD }`: a short reference to
+    the written yes and its date. Never a person's name, address or phone: the reference may hold
+    letters, digits and . _ / - only. Raised at config load, before any fetch."""
+    sid = s.get("id", "?")
+    if s.get("adapter") not in PARTNER_ADAPTERS:
+        raise PartnerSourceRefused(f"{sid}: a partner feed is read as iCal or RSS (adapter ical or rss)")
+    name, agreement = s.get("name"), s.get("agreement")
+    if name is not None and (not isinstance(name, str) or not (2 <= len(name.strip()) <= 80) or "@" in name
+                             or _LONG_NUMBER.search(name)):
+        raise PartnerSourceRefused(f"{sid}: name is the partner business's name, 2 to 80 characters, no email or phone")
+    if agreement is not None:
+        if not isinstance(agreement, dict) or set(agreement) != {"ref", "signed"}:
+            raise PartnerSourceRefused(f'{sid}: agreement is {{ ref = "...", signed = YYYY-MM-DD }} and nothing else')
+        ref, signed = agreement["ref"], agreement["signed"]
+        if not isinstance(ref, str) or not _PARTNER_REF.match(ref) or _LONG_NUMBER.search(ref):
+            raise PartnerSourceRefused(f"{sid}: agreement ref is a short reference (letters, digits, . _ / -), not a name or number")
+        if isinstance(signed, datetime) or not isinstance(signed, date):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is the date of the written yes, like 2027-01-15")
+        if signed > (today or datetime.now(UTC).date()):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is in the future")
+    if bool(s.get("enabled", True)) and (not name or not agreement):
+        raise PartnerSourceRefused(f"{sid}: a partner feed stays off until its name and written agreement are recorded")
 
 
 def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
@@ -200,6 +259,8 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
         options = {k: v for k, v in s.items() if k not in known}
         check_source(s["id"], s["adapter"], options)  # a site with no parser is refused before any fetch
+        if s.get("source_type") == SourceType.PARTNER_FEED:
+            check_partner_source(s)
         sources.append(
             SourceConfig(
                 id=s["id"],

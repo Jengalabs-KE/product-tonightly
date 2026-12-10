@@ -5,7 +5,8 @@
 #   /_api/*  -> the API (prefix removed)
 #   /*       -> the web app
 # The database is a dedicated database (tonightly_staging) inside the server's one Supabase stack,
-# reached over that stack's own Docker network. Nothing here binds to 0.0.0.0.
+# reached over that stack's own Docker network. Nothing here binds to 0.0.0.0, with one exception:
+# the optional fixed-link service at the bottom, off by default and only after Nilay's yes.
 name: plansy-staging
 
 x-api-env: &api-env
@@ -23,11 +24,20 @@ x-api-env: &api-env
   GOOGLE_CLIENT_IDS: ${GOOGLE_CLIENT_IDS:-}
   APPLE_CLIENT_IDS: ${APPLE_CLIENT_IDS:-}
   STAFF_GATEWAY_SECRET: ${STAFF_GATEWAY_SECRET:-}
+  # Shared with the web service below from this one variable, so the pair can never differ.
+  GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}
   TRUST_PROXY: "1"
   # Decision 44: "on" lets any phone number sign in with no code. Staging only.
   STAGING_SEED_SIGNIN: ${STAGING_SEED_SIGNIN:-}
+  # The store reviewer's sign-in: all three or none; empty = off.
+  STORE_REVIEW_PHONE: ${STORE_REVIEW_PHONE:-}
+  STORE_REVIEW_CODE: ${STORE_REVIEW_CODE:-}
+  STORE_REVIEW_UNTIL: ${STORE_REVIEW_UNTIL:-}
   SUPABASE_URL: ${SUPABASE_URL:-}
   SUPABASE_SERVICE_ROLE_KEY: ${SUPABASE_SERVICE_ROLE_KEY:-}
+  # The admin console's actions. Both empty = POST /admin/actions/{name} is closed.
+  ADMIN_AUTH_URL: ${ADMIN_AUTH_URL:-}
+  ADMIN_AUTH_ANON_KEY: ${ADMIN_AUTH_ANON_KEY:-}
 
 services:
   api:
@@ -77,6 +87,8 @@ services:
       # Server-side calls go straight to the API on the private network.
       API_URL: http://api:5185
       TONIGHTLY_API_URL: http://api:5185
+      # The guest pages tell the API each guest's own address with this (same value as the API's).
+      GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}
     restart: unless-stopped
     networks: [staging]
     mem_limit: 768m
@@ -109,6 +121,44 @@ services:
     mem_limit: 128m
     cpus: 0.25
     depends_on: [front]
+
+  # ---- Fixed test link. OFF by default (profile fixed-link). NEEDS NILAY'S YES. ----
+  # docs/ops/STAGING.md step 8. It publishes ports 80 and 443, gets a free certificate for the name in
+  # STAGING_FIXED_HOST and forwards everything to the front door. Until STAGING_FIXED_BIND=0.0.0.0 is
+  # typed into .env.staging it stays on 127.0.0.1 and refuses to run. The name comes from the server's
+  # public address; the volumes keep its certificate across restarts and redeploys.
+  fixed-link:
+    profiles: [fixed-link]
+    image: caddy:2.10.2-alpine
+    environment:
+      STAGING_FIXED_HOST: ${STAGING_FIXED_HOST:-}
+      STAGING_FIXED_BIND: ${STAGING_FIXED_BIND:-}
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$STAGING_FIXED_HOST" ]; then
+          echo "fixed-link: set STAGING_FIXED_HOST in .env.staging (docs/ops/STAGING.md step 8)"; exit 1
+        fi
+        if [ "$$STAGING_FIXED_BIND" != "0.0.0.0" ]; then
+          echo "fixed-link: STAGING_FIXED_BIND must be exactly 0.0.0.0, typed only after Nilay's yes (step 8)"; exit 1
+        fi
+        exec caddy reverse-proxy --from "$$STAGING_FIXED_HOST" --to front:8080
+    ports:
+      - "${STAGING_FIXED_BIND:-127.0.0.1}:80:80"
+      - "${STAGING_FIXED_BIND:-127.0.0.1}:443:443"
+    volumes:
+      - fixed_link_data:/data
+      - fixed_link_config:/config
+    restart: unless-stopped
+    networks: [staging]
+    mem_limit: 128m
+    cpus: 0.25
+    depends_on: [front]
+
+volumes:
+  fixed_link_data: {}
+  fixed_link_config: {}
 
 networks:
   staging: {}

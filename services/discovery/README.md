@@ -84,7 +84,7 @@ Other commands:
 | `discovery queue` | List items waiting for a person |
 | `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
 | `discovery undo-merge --item ID --reviewer ops-1` | Split a wrong merge back into its records; they are never merged again automatically |
-| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
+| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
 | `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
@@ -116,10 +116,11 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |
 | `poster` | Posters forwarded with consent, read by a vision model | Interface plus a stub reader (no AI key yet). The model's output is checked against an allowed list of fields. A second pass runs when the first is unsure. Images are never stored, only a hash. |
 | `submissions` | The Submit form: users, venues, promoters | The submitter's own contact details are never read. Phone numbers are kept only on a place sent by the venue itself. In production B31 writes form submissions to the queue itself; this adapter is not crawled by the schedule. |
-| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`) until Nilay says yes for it after its terms are read.** Mookh: public pages only, never `/api/`. |
+| `ticketing` | Ticketsasa, Mookh, Quicket public pages | Per-site rules (B26). Event links from a public listing page or the sitemap; every event page through change detection. Ticketsasa's markup price is a placeholder, so its price comes from the event page's visible text. **Each site is off (`enabled = false`), and switching one on also needs a recorded permission (see "Event sources" below).** Mookh: public pages only, never `/api/`. |
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
 | `ig_business_discovery` | Newest posts of a list of public Instagram business and creator accounts, through Meta's official Business Discovery API | **Off.** See "Social sources" below. Needs the Meta app and App Review. |
 | `ig_connected` | A claimed venue's own Instagram posts, with that venue's own token | **Off.** See "Social sources" below. |
+| `eventbrite` | Events of listed Eventbrite organisations, venues or single events, through the official Eventbrite API | **Off.** See "Eventbrite" below. Never an eventbrite web page. |
 
 ### Rules every adapter follows
 
@@ -162,6 +163,75 @@ Nairobi today (from `knowledge/research/2026-12-explore-source-facts.md`, table 
 
 **What the reader never does:** log in, keep cookies, solve or get round a captcha or bot check, use a proxy, rotate addresses or user agents, fake a browser fingerprint, retry round a block, read a social platform's pages, or read a site that is not cleared. No stealth, fingerprint or impersonation package is ever a dependency (`patchright`, `playwright-stealth`, `browserforge`, `impit`, `curl-cffi`, `camoufox`; `tests/test_clearance.py` checks `uv.lock`). No Crawlee or Crawl4AI.
 
+<!-- pdvev: venues' own event pages -->
+## Venues' own event pages (`venue_events:nairobi`)
+
+Reads events from a venue's own public event page and the event pages it links to on the same site. **Off** (`enabled = false`). Plan/19 P2 items 2.5 and 2.6; DECISIONS 46.
+
+- **Seed list:** `config/seeds/nairobi-venue-events.txt`, one venue per line: `page URL | venue name | checked YYYY-MM-DD | verdict`. Only the verdict `allowed` is ever fetched. `refused`, `ask-founder`, a missing date, a future date or a check older than `verdict_max_age_days` (365) means the line is skipped. The host of every line that is not cleared is also **held**: no fetcher asks it anything, by any path (a link check of a ticket link that an allowed venue points at, a re-check of a stored event, a redirect), in the nightly run, `discovery recheck` and the scheduled tick (`CityConfig.held_hosts()` reads the seed list). A host with both an `allowed` line and one that is not cleared is not fetched: the stricter line wins.
+- **Redirects:** this source's requests stay on the seed's host (`www.` and the bare host are one host). A seed or event page, or its robots.txt, that redirects to another host is not followed, and the other host is not asked anything; a robots.txt that cannot be read that way means nothing is fetched from the venue. Other sources follow redirects as before.
+- **How it reads:** Crawlee for Python (Apache-2.0, no extras) runs the queue, one page at a time, no retries, no sessions, no proxy, in memory. Crawlee is not in this service's lock file (it pulls in `impit`): the source runs from `services/scrapers/venue-events`, which has its own. Run it from this folder's environment and it fetches nothing and says so. Crawlee fetches nothing itself: every request goes through our polite fetcher (robots.txt by RFC 9309, at least 5 s per host, Crawl-delay, opt-outs, held and private hosts, stop on 401, 403, 429, a bot check or a login page). Crawlee's own robots.txt reader is off; its HTTP client is replaced by one that refuses every call.
+- **What it keeps:** rules only (schema.org JSON-LD, iCal, RSS); no model. Title, start, end, venue, address, price, the event page and the organiser's ticket page. Never a person organiser, performers, phone numbers, emails or images. A ticket link that is a phone number, M-Pesa or chat link is dropped (the event page is kept instead) and flagged.
+- **Limits:** `max_pages` (60 a run) and `max_pages_per_venue` (10, seed page included). Only same-host links that look like event pages or calendar feeds are followed; a seed line may add `| links=<regex>` to say which.
+
+**Clear a venue.** Read its `robots.txt` and its terms with our user agent. Add the line with today's date. Write `allowed` only when both clearly allow an honest, logged-out reader; write `refused` when either forbids it; otherwise `ask-founder`. Never guess.
+
+**Switch on.** Nilay's word first. Set `enabled = true` for `venue_events:nairobi` in `config/cities/nairobi.toml`, then try it from `services/scrapers/venue-events`: `uv run discovery run --source venue_events:nairobi --dry-run -v`. The nightly schedule runs in this service's own environment, which has no Crawlee, so scheduling the job from the other folder is part of switching it on. Set `onboarded = true` only after a person has checked its first 20 items.
+
+**Switch off.** Set `enabled = false` (or pause the source in the database: `sources.paused`). Nothing is fetched from the next tick.
+
+**Purge (kill switch).** `uv run discovery purge-source --source venue_events:nairobi --reason "..."` hides everything that came only from this source and stops it being read again. The source must be known to the store (it has run once); before that, switch it off instead.
+
+**Take down.** One event: `discovery takedown --url <event page> --reason "..."`. A whole venue: `discovery takedown --domain <venue site> --reason "..."` or `--venue "<name>"`. Then set that venue's seed line to `refused`. The page or site goes on the opt-out list and is never fetched again. The promise is 24 hours; the command takes seconds.
+
+Tests: `uv run pytest` in `services/scrapers/venue-events`.
+<!-- end pdvev -->
+
+## Event sources: what may be read today (plan/18 section 2c)
+
+No ticket or listing site we read clearly allows reusing its listings. So events come from venues,
+promoters and cleared venue pages first; the big ticket sites wait for a feed or written permission.
+
+| Source | Today | Switched on when |
+| --- | --- | --- |
+| Venue and promoter submissions, forwarded posters | **On** (the T51 fallback) | already on |
+| Venues' own event feeds (`ical:venues`, `rss:organisers`) | Off; none cleared | site by site, once each feed is cleared |
+| Luma city feed (`luma:nairobi`) | **Off** | Nilay says yes (D6); feed only, never page reads |
+| Ticketsasa, Quicket Kenya | Off | D5: written permission or a feed |
+| Mookh | Off | Mookh's written consent (its terms bar copying) |
+| KenyaBuzz, Madfun, Myjiji, Hustlesasa, EatOut, Nairobi Restaurant Week | Never read (no parser) | written permission; we may link out meanwhile |
+| allevents.in | Never read | its API only, if Nilay buys a licence |
+| Eat App | Never read | later, for bookings, after its partner programme |
+| Eventbrite | Official API only, off; its web pages are never read | Nilay reads the API terms (see "Eventbrite") |
+| Ticketmaster | Not used | not used |
+
+The never-read sites are in `sites.py`: a config, a seed or a fetch that points at them is refused.
+
+**Ticket links.** An event shows only an official ticket page: the ticket site's own event page, or the
+venue's or organiser's site (`privacy.ticket_link`). Phone, SMS, email, WhatsApp and Telegram links, link
+shorteners and link-in-bio pages, social profiles, and any link carrying a phone number or a till are
+dropped. An event whose only way to pay is a personal number or till ("M-Pesa 07..", "send money to",
+"tuma kwa", "lipa kwa simu", "Till: 07..") goes to a person and is shown with no payment route; the number
+is removed from every field. A Paybill or a business Till next to an official page is fine. The API's
+form (`apps/api/src/modules/submissions/queue.ts`) applies the same rule, because it queues directly.
+
+**Switch a ticket site or Luma on** (only after Nilay's yes):
+
+1. Keep the written yes somewhere safe (not in git if it names people).
+2. In `config/cities/nairobi.toml`, in that source's block, set `enabled = true` and add
+   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept" }`.
+   Without all three, the source is refused before any fetch.
+3. Run `uv run discovery run --source <source id> --city nairobi --dry-run` and check the events.
+4. Commit the config change; the next night reads it.
+
+**Switch one venue feed on:** set `enabled = true` on `ical:venues` (or `rss:organisers`) and add the feed
+to its `cleared` list, `cleared = [{ url = "...", note = "who cleared it, when, why" }]`. Only cleared URLs
+are read; the rest of the list waits. Then dry-run as above.
+
+**How many events do we have?** `uv run discovery events-coverage --city nairobi` counts live events that
+start between now and midnight at the end of day 14 (Nairobi time), by area (every area listed, zeros
+too, plus "no area") and by source. Cancelled, postponed and past events are left out. Counts only.
+
 ## Social sources (Instagram, Facebook Pages, TikTok)
 
 Instagram, Facebook and TikTok are discovery sources through the platforms' official APIs only. No Instagram, Facebook or TikTok page is ever fetched. All four sources are **off** (`enabled = false` in `config/cities/nairobi.toml`), there is no key in git, and no real Meta call is made anywhere in the tests (they use made-up, recorded answers in `tests/fixtures/social/`).
@@ -187,11 +257,47 @@ The config holds only the **names** of the variables. A name that is not a plain
 
 **Before it can run live** (Nilay, plan/10 section 13, all free): finish Meta business verification (step 1); create the Plansy Instagram professional account and Facebook Page and link them (step 2); create a separate discovery app with a privacy policy and data-deletion URL (step 3); pass App Review for `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list` (Business Discovery) and `instagram_business_basic` (venues connect) (step 4). Then put the token and user id in the server's environment (never in git), fill the account list, switch `enabled = true` and run `discovery run --source ig:business_discovery --dry-run` first.
 
-**How the fetcher carries these calls** (`fetch.py`). The official API hosts `graph.facebook.com`, `graph.instagram.com` and `open.tiktokapis.com` are allowed only for a call that carries an `Authorization` header (the social adapters send one; nothing else does). Such a call skips robots.txt (that file governs crawlers of public pages, not token-authenticated API calls), is never cached and never redirected, and keeps every other rule: private addresses, opt-outs, held hosts, spacing between calls and the rest after a 429. The three Meta usage headers (`X-App-Usage`, `X-Page-Usage`, `X-Business-Use-Case-Usage`) reach the adapter, and a 4xx answer from these hosts comes back with its body, so the adapter can tell an expired token (code 190) from other errors. `post(url, headers, json_body)` works under the same rules (TikTok `video.list`). Every other host, and every social page, is refused as before.
+**How the fetcher carries these calls** (`fetch.py`). The official API hosts `graph.facebook.com`, `graph.instagram.com` and `open.tiktokapis.com` are allowed only for a call that carries an `Authorization` header (the social adapters send one; nothing else does). Such a call skips robots.txt (that file governs crawlers of public pages, not token-authenticated API calls), is never cached and never redirected, and keeps every other rule: private addresses, opt-outs, held hosts, spacing between calls and the rest after a 429. The three Meta usage headers (`X-App-Usage`, `X-Page-Usage`, `X-Business-Use-Case-Usage`) reach the adapter, and a 4xx answer from these hosts comes back with its body, so the adapter can tell an expired token (code 190) from other errors. `post(url, headers, json_body)` works under the same rules (TikTok `video.list`). Every other host, and every social page, is refused as before. `www.eventbriteapi.com` is on the same list (see "Eventbrite"). An API host asked without a token is refused, not crawled as a web page.
 
 Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
 
 Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
+
+## Instagram trends job (P2, decision 46)
+
+A slow, separate job that counts how much Nairobi posts about going out. It is **the one logged-in exception**: under decision 46 (Nilay, 8 Dec 2026, "I take the terms-of-service risk") it reads Instagram with the Plansy business account's own saved session. Nothing else changes: `fetch.py` still refuses every social host and `sites.py` still marks Instagram "never read"; no other adapter can reach Instagram.
+
+**What it reads:** the hashtags in `config/trends/nairobi.toml`, each venue's location page, and each venue's own account (only if its profile says business or creator; otherwise it is skipped and only "skipped" is recorded).
+
+**What it keeps:** posts per hashtag per day, posts and different posters per venue per day, posts per area per day (Nairobi days), and the dates of the venues' own posts. Each row has its source tag and provenance (source `ig:trends`, what was read, when, run id, licence class, tool and version). It never keeps a poster's name, handle, id, photo, caption, comment, tag, place point, post id, shortcode or link, and Instaloader downloads nothing to disk. Poster ids are counted in memory and dropped. A venue with a Plansy place id also gets a row in `ranking.buzz_observations` (family `instagram`, voice `*`, no link). Trending reads only mentions and posters, so these rows cannot make a place trend.
+
+**How slow:** at most 300 requests a day (every request the library makes counts; the code never allows more than 500), a random wait of 30 to 180 seconds between requests (never under 30), 40 requests or 50 minutes per run, one run at a time. The next run starts with the target read longest ago.
+
+**At the first sign of trouble it stops for good:** a challenge, checkpoint, "please wait", feedback-required, 400, 401, 403, 429, a login redirect or any answer it cannot read. No retry, no back-off (Instaloader's own retries and waits are switched off). It writes `var/trends/nairobi/halt.json`, an alert file next to it, a critical alert (log, `DISCOVERY_ALERT_WEBHOOK`, the alerts table), and runs `PLANSY_TRENDS_ALERT_CMD` if set. Only a person clears it.
+
+### Nilay's login step (once, on the server)
+
+1. As the user that runs the job: `instaloader --login <the Plansy account>`. Type the password and the code yourself. This saves `~/.config/instaloader/session-<account>`. Agents never see or type the password; the job never logs in.
+2. Put `PLANSY_TRENDS_IG_USER=<the account>` in `~/.config/plansy/trends-nairobi.env` (never in git). Optional there: `DISCOVERY_DATABASE_URL`, `DISCOVERY_ALERT_WEBHOOK`, `PLANSY_TRENDS_ALERT_CMD` (a command that reaches the Mac orchestrator; it gets the alert text as its last argument, no shell).
+
+If the session file is missing, empty or logged out, the job says so in one line, names the file and exits 2. It makes no request.
+
+### Switch it on, kill it, clear a halt, take something down
+
+| What | How |
+| --- | --- |
+| Install | `uv sync --extra trends` (Instaloader is an optional group; the nightly pipeline runs without it) |
+| Look first | `discovery trends run --dry-run` (reads the config, says what it would read; no request) |
+| Switch on | set `enabled = true` in `config/trends/nairobi.toml`, then `bash deploy/trends-cron.sh nairobi --install` (hourly; not installed by any build) |
+| Kill now | `discovery trends kill` (a kill file; checked before every request). `--off` removes it. Or `enabled = false`, or pause the source `ig:trends` in the console |
+| See state | `discovery trends status` |
+| Clear a halt | log in to the account in a browser and clear what Instagram asks, then `discovery trends resume --reviewer <your id>` |
+| Take down | `discovery trends takedown --hashtag X` or `--handle X` or `--venue X --reason "..."`: deletes the stored counts, dates and buzz rows now, adds it to `config/optout.json`, logs it in `discovery_takedowns`. `discovery takedown --venue X`, `--url U` and `--domain instagram.com` also delete this job's rows (an Instagram hashtag, location or profile URL covers that one target; the domain covers all) and stop later reads. A takedown made while a run is going counts at once: the run reloads the opt-out file and `discovery_optouts` before each target and again before saving, so a target taken down mid-run is not requested, and the answer to one being read is dropped, not saved |
+| Remove everything | `discovery purge-source --source ig:trends --reason "..."` (the source's rows go in SQLite and in Postgres, trigger `pdig_01`) |
+
+**Licence:** Instaloader 4.16.1, MIT (read in the installed package, `instaloader-4.16.1.dist-info/licenses/LICENSE`). Not AGPL; it still runs as its own job.
+
+Tests: `uv run pytest tests/test_trends.py tests/test_trends_library.py` (a fake Instagram with made-up people; no network).
 
 ## Music charts (Apple Music and Spotify, Kenya)
 
@@ -233,6 +339,101 @@ Exit code 1 when a source was blocked, failed or rejected (the alert is raised t
 
 Tests: `uv run pytest tests/test_charts.py` (offline); database: `supabase/tests/pdmus_music_charts_test.sql`.
 
+## Eventbrite (official API, off)
+
+Source `eventbrite:nairobi`, adapter `eventbrite` (`src/discovery/adapters/eventbrite.py`). Every record carries the source tag `eventbrite`, the event ID, the event link, the licence class (`eventbrite-api-facts`), the credit "Eventbrite" and the fetch time. **It is off**, and it stays off until Nilay has read the API terms.
+
+### What we could read (8 Dec 2026, logged out)
+
+| Page | What it said |
+| --- | --- |
+| API Terms of Use: [help article 833731](https://www.eventbrite.com/help/en-us/articles/833731/eventbrite-api-terms-of-use/), which redirects to a sign-in, then [support.eventbrite.com/hc/en-us/articles/34860283116434-API-Terms-of-Use](https://support.eventbrite.com/hc/en-us/articles/34860283116434-API-Terms-of-Use) | **Not checked.** The first link redirects to a sign-in page and the support page answered 403. We read nothing on storing, showing, credit, commercial use or deletion. A second-hand snippet (plan/18) names a section "Scraping or Commercial Use of Site Content is Prohibited". Nobody has read it first-hand. |
+| [`https://www.eventbriteapi.com/robots.txt`](https://www.eventbriteapi.com/robots.txt) | HTTP 404: there is no robots.txt on the API host. Calls made with a token skip robots.txt anyway, as for the Meta hosts. |
+| [API reference](https://www.eventbrite.com/platform/api) and its [API Blueprint](https://www.eventbrite.com/platform/new/docs/eventbrite-api-v3-public.apib) | Base: "All URLs referenced in the API documentation have the following base: https://www.eventbriteapi.com/v3." Token: "Include the following in your Authorization header … Authorization: Bearer MYTOKEN". Search: "Access to this API was shut down at 11:59 pm PT on Thursday, December 12, 2019." Rate limit: "Hourly rate limit has been reached for this token. Default rate limits are 2,000 calls per hour." Event status "Can be `draft`, `live`, `started`, `ended`, `completed` and `canceled`." Pagination: "Verify that the 'has_more_items' attribute is 'true' before continuing" (next page by `continuation`). |
+| `/platform/docs/rate-limits`, `/authentication`, `/events` | **Not checked.** The pages are empty without JavaScript. We found no rate-limit response headers, so the adapter reads `Retry-After` and, if they are present, `X-RateLimit-Remaining` or `X-Rate-Limit-Remaining`. It stops when one of them is 0. |
+
+**Verdict.** The documentation allows reading events with a token for a known organisation (`/organizations/{id}/events/`), venue (`/venues/{id}/events/`, `only_public=true`) or event (`/events/{id}/`). There is no city search. We have not confirmed whether a personal token can read another organisation's public events. The reference says only that "publicly listed" events can be read by any Eventbrite user, and we read that in a summary, not the text itself. Test it with one ID before relying on it. The terms are unread, so the code is built but **ships off**.
+
+### What it does
+
+- It reads only the IDs listed in `connections` in `config/cities/nairobi.toml`. Each entry is `{ kind = "organization" | "venue" | "event", id = "<number>", approved_by = "<who>", approved_on = "YYYY-MM-DD" }`. An entry without who approved it and when is skipped.
+- It makes no request when the source is off, when no token is set, when the list is empty, or when the source is paused, opted out or purged. Each skip is logged in plain words, and the exit code does not change.
+- It calls official endpoints on `www.eventbriteapi.com` only. The token goes in the `Authorization` header only. It waits at least 5 s between calls, makes at most `max_calls_per_run` calls (60) and reads at most `max_pages_per_list` pages per list (5).
+- A 401, 403 or 429 stops the run. So does a `Retry-After` header, or a rate header at 0. A 429 also rests the host for at least 24 hours, longer if `Retry-After` asks.
+- When a list is read only in part (an error, a cap or a stop), events it did not see are **not** marked gone.
+- It asks only for the `venue`, `category`, `ticket_availability` and `organizer` expansions.
+- It keeps the ID, title, start, end, venue name, address, coordinates, city, price or free, currency, category, status (cancelled, sold out) and the event link. It also keeps the organiser's name, but only if it looks like a business. Names that may be a person are withheld by `normalise.py`.
+- It never keeps descriptions, images, attendees, orders, or anyone's name, email or phone.
+- It keeps Nairobi only: coordinates inside the city box, or a venue whose city is Nairobi. It drops online-only events.
+- `fetch.py` allows `www.eventbriteapi.com` only for an https call with an `Authorization` header. Such a call is never cached and never redirected. Without a token the host is refused. Every eventbrite web page stays refused (`sites.py`), with or without a token.
+- **Re-checks** (`discovery recheck`) ask `/events/{id}/` on the API and never fetch the event page.
+  - `canceled` means cancelled: the event leaves the feeds and its page stays 7 days.
+  - A start time that moved by an hour or more, a new venue, or a switch to online means moved, and a person checks it.
+  - Sold out is shown as a label. A 404 means removed, and a person checks it.
+  - With `enabled = false`, no token, or the source paused, opted out or purged, a re-check makes no API call. While no Eventbrite source is enabled, the city config holds `eventbriteapi.com` (`CityConfig.held_hosts()`), so both `discovery recheck` and the scheduled tick ask nothing.
+  - In one run, a 401, 403 or 429, or a good reply with a `Retry-After` or a rate header at 0, stops every later Eventbrite re-check (that reply is still read). The run also makes at most 60 Eventbrite re-check calls (`RECHECK_MAX_CALLS`); the rest wait for the next run.
+  - An event that came only from Eventbrite and was not asked is skipped and tried again tomorrow. An event merged with another source (a venue page or another ticket site) is then re-checked on that source's page instead, so a cancellation shown there is still noticed. That page is never an eventbrite site, and calendar or RSS feed files are not used for this.
+
+### Switch it on (Nilay, all free)
+
+1. Read the API Terms of Use while signed in. Check that storing and showing these event facts in Plansy, with the credit "Eventbrite", is allowed. If they forbid it, leave the source off.
+2. Make your own private token at `https://www.eventbrite.com/platform/api-keys`. Put it in the server's environment as `PLANSY_EVENTBRITE_TOKEN`, never in git or config.
+3. Add the organisation, venue or event IDs that organisers connected or approved to `connections`. Each needs who approved it and the date.
+4. Set `enabled = true`. Then unpause the `public.sources` row with key `eventbrite:nairobi`. It starts paused (migration `20261212260000_pdebr_eventbrite_source`). Both switches must be on.
+5. Try it without saving: `uv run discovery run --source eventbrite:nairobi --city nairobi --dry-run`. Then let the nightly schedule run it.
+
+**Off again:** set `enabled = false`, or pause the row (staff, B21), or unset the token. Any one of them stops all reads.
+
+**Takedown:** use `discovery takedown --url <event link>`, `--organiser "<name>"` or `--venue "<name>"`. It hides the event at once and adds it to the opt-out list, so a later run drops it before it is stored. `discovery purge-source --source eventbrite:nairobi --reason ...` removes every Eventbrite record and stops the source for good.
+
+Tests: `uv run pytest tests/test_eventbrite.py tests/test_eventbrite_rechecks.py` (made-up recorded replies in `tests/fixtures/eventbrite/`, no network, no key).
+
+### Instagram hashtag counts (`ig:hashtag`)
+
+**What it does.** Once a day it asks Meta's official Hashtag Search how many posts in the last 24 hours carry a venue's or an event's **own** hashtag, and writes one buzz observation per place or event and local day (`family` instagram, `channel` hashtag, `voice_key` `*`). It keeps counts only: it asks Meta for `id,timestamp` and nothing else, and reads nothing else from an answer. No caption, username, owner, post link or picture is stored anywhere. Post ids stay in the state file (`var/social/ig-hashtag-state.json`) for three days, only so a post read twice is counted once. It gives leads for the buzz label, not a feed, and it adds no events or places.
+
+**It is off twice.** `enabled = false` and `app_verified = false` in `config/cities/nairobi.toml`. Both must be `true`. With either off, with `PLANSY_IG_DISCOVERY_TOKEN` or `PLANSY_IG_DISCOVERY_USER_ID` unset, or with the source paused, opted out or purged, nothing is called and the command prints one "skipped" line and exits 0.
+
+**The hashtag list.** `config/seeds/nairobi-ig-hashtags.txt`, one line per hashtag: `hashtag | place or event | item id | public name`. It ships empty: no tag is yet proven to be a venue's or event's own. Area and theme tags are out of scope. A line whose item is unknown, not live, taken down, on the opt-out list (by name) or on `ranking.buzz_optouts` is never searched and writes nothing.
+
+**The one daily command** (for the scheduler in `infra/jobs/`; the tick never runs this source):
+
+    uv run discovery ig-hashtags --city nairobi        # add --dry-run to list what would be searched, calling nothing
+
+Exit 0 when it ran, skipped or stopped for a rate limit; exit 1 when a person must act (token refused or expired, the API failing three times in a row, or an unreadable state file).
+
+**Limits we obey.**
+- 30 different hashtags per account in a rolling 7 days (Meta). Fetching media counts as a query, even with a cached hashtag id. The time each hashtag's slot began is written to the state file **before** the call, so a 31st different hashtag is never called inside 7 days, also after a restart. An unreadable state file means no call at all. The setting `unique_hashtags_per_7_days` can lower the limit, never raise it above 30.
+- Hashtag ids are cached for good (Meta: ids are static and global).
+- Paging follows Meta's `after` cursor, up to `max_pages_per_tag` (5 pages of 50). Meta's `next` URL is never used, so a token can never reach a URL.
+- The same stops as the other Instagram sources: usage headers at 90%, HTTP 429, Meta rate-limit codes, an expired token (code 190), three failed calls in a row, and `max_calls_per_run` (120). A tag Meta refuses (for example a "sensitive" tag) is skipped and the run goes on.
+
+**What Meta's pages say** (read 8 Dec 2026; not re-checked since):
+- Hashtag Search guide (developers.facebook.com/docs/instagram-platform/instagram-api-with-facebook-login/hashtag-search) and the `ig_hashtag_search` and `recent_media` reference pages: App Review is required for the feature "Instagram Public Content Access" and the permission `instagram_basic` (plus `pages_read_engagement`, `business_management` or `ads_management` if the Page role came through Business Manager). "You can query a maximum of 30 unique hashtags on behalf of an Instagram Business or Creator Account within a rolling, 7 day period." Repeat queries "will not reset its initial query 7 day timer". "Fetching media for a hashtag counts as querying it." `recent_media` "only returns media objects published within 24 hours", public posts only, no ads, at most 50 per page, and "You cannot request the `username` field". No emoji hashtags; "sensitive or offensive" hashtags get a generic error. The guide shows no "last updated" date.
+- Meta Platform Terms (developers.facebook.com/terms, "Last updated February 3, 2026"). Section 3.a.iii bars "Processing Platform Data to perform, facilitate, or provide tools for surveillance. Surveillance includes the Processing of Platform Data about people, places, groups, or events for law enforcement or national security purposes." Plansy's use (counting posts on a venue's or event's own tag, for a buzz label) is not for law enforcement or national security, so the clause as written does not forbid it. Section 3.d.i.1: "Update or delete Platform Data promptly after receiving a request from us or the User to do so". Section 3.d.i.2 also asks us to delete Platform Data when it is no longer needed for a legitimate business purpose. Aggregated data is exempt only from the user-deletion duty (3.d.i.2.d), so a Meta request still means delete everything. Not checked word for word: the definitions in sections 10 to 12 (whether "Platform Data" includes aggregated counts). **Legal should read 3.a.iii and 3.d before switch-on**, as plan/18 says.
+
+**Before Nilay switches it on** (all free; Nilay's own Meta app and account; agents never create them):
+1. Finish Meta business verification for the app.
+2. Link the Plansy Instagram professional account to its Facebook Page.
+3. Pass App Review for "Instagram Public Content Access" and `instagram_basic`, with the privacy policy and data-deletion URL in the app.
+4. Put `PLANSY_IG_DISCOVERY_TOKEN` and `PLANSY_IG_DISCOVERY_USER_ID` in the server's environment (never in git).
+5. Add each tag to the hashtag list with the place or event it belongs to, only when the tag is the venue's or event's own (shown on its page, posters or account). At most 30.
+6. Have legal read the Platform Terms clauses above.
+7. Set `enabled = true` and `app_verified = true`, run `discovery ig-hashtags --city nairobi --dry-run`, then add the daily command to the scheduler.
+
+**Off switch.** Set `enabled = false` (or `app_verified = false`), or pause the source in the console. The next run calls nothing and needs no token. The daily command still has to run: even when it is skipped, it deletes the rows of opted-out or taken-down items and the rows older than the buzz reads, and drops their state entries (a dry run deletes nothing).
+
+**Takedown and Meta deletion requests.** Within 24 hours:
+1. `discovery purge-source --source ig:hashtag --reason "<who asked>"` deletes every hashtag row of the source: in the local store directly, and in the database through a trigger on `discovery_sources.opted_out` (migration `20261212290000_pdmeta_hashtag_buzz.sql`). A staff purge in the console (`private.purge_source`) deletes them too (b46_01). After a discovery purge the source stays stopped: the next `ig-hashtags` run reads `discovery_sources.opted_out` as well as the console's switches, calls nothing, and empties the day totals and post ids in the state file. The database also refuses the write (`ranking.record_hashtag_buzz` accepts no opted-out source).
+2. Delete `var/social/ig-hashtag-state.json` on the server only if you want the whole file gone; step 1 already clears its day totals and post ids. It keeps the hashtag ids and slot times, because Meta's 30-hashtags-in-7-days limit still counts slots already used.
+3. For one venue or event only: remove its line from the hashtag list, or add it to `ranking.buzz_optouts` or the opt-out list by name, or take the item down (`discovery takedown`). Its hashtag rows are deleted, not left to fade: the `discovery takedown` command deletes them from the local store at once; on the database, and for the other routes, the next daily `ig-hashtags` run deletes them, also while the source is switched off, paused or has no token, as long as the command runs (`ranking.delete_hashtag_buzz`, which touches only the hashtag rows of the ig_hashtag source) and drops the item's day totals and post ids from the state file. To delete at once on the database, run the daily command by hand. The slot history stays, so a delete frees no hashtag slot.
+4. Old rows: each daily run also deletes hashtag rows older than the buzz job reads (36 days: 4 baseline weeks + the 7-day window + 1 day; `ranking.prune_hashtag_buzz` reads the numbers from the `ranking.buzz` config), so they do not pile up or reach the warehouse for good.
+5. Answer Meta, or the person who asked, with the time it was done.
+
+The discovery database role has no execute on `ranking.record_buzz`. It can call only `ranking.record_hashtag_buzz`, which stores family instagram, channel hashtag, no link, no voices and no flags whatever the batch says.
+
+Tests: `uv run pytest tests/test_ig_hashtag.py`. Database test (server, Docker): `packages/ranking/sql-tests/pdmeta_001_hashtag_buzz_test.sql`.
+
 ## Confidence score
 
 From `docs/product/16`:
@@ -265,7 +466,7 @@ confidence = 0.30 x source_reliability
 
 Rejected whatever the score: no title, no date, already over, online only, outside the city, already cancelled.
 
-Always sent to a person whatever the score: the first 20 items from a new source; opening soon, pop-ups, chef moves, moves and closures (a closure also needs two independent signals); a new venue; private-looking parties; anything aimed at children; free events at unknown venues; payment to a personal M-Pesa number; business events with paid registration above KES 10,000 or no named organiser; claims of government or big-brand partnership; poster reader output that had unexpected fields; possible duplicates.
+Always sent to a person whatever the score: the first 20 items from a new source; opening soon, pop-ups, chef moves, moves and closures (a closure also needs two independent signals); a new venue; private-looking parties; anything aimed at children; free events at unknown venues; payment to a personal M-Pesa number or till (English, Swahili or Sheng); business events with paid registration above KES 10,000 or no named organiser; claims of government or big-brand partnership; poster reader output that had unexpected fields; possible duplicates.
 
 ## Freshness
 
@@ -294,7 +495,7 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## Add a source
 
-1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. A venue page is read only once its site is cleared in `config/seeds/<city>-clearance.toml` (see "Our public-page reader"). Done.
+1. **Same kind as an existing adapter** (another iCal feed, another seed page): add the URL to `config/cities/<city>.toml` or `config/seeds/<city>-jsonld.txt`. Check its robots.txt first. A feed URL is read only once it is also in that source's `cleared` list with a note. A venue page is read only once its site is cleared in `config/seeds/<city>-clearance.toml` (see "Our public-page reader"). Done.
 2. **New kind of source:**
    - Add `src/discovery/adapters/<name>.py` with a class that subclasses `BaseAdapter`, sets `name`, and implements `fetch() -> list[RawItem]`. Fetch only through `self.ctx.fetcher`. Put facts in `fields` using the field names in `normalise.py`, say where each came from in `evidence`, and put signals in `flags` (for example `personal_mpesa`). Free text you need for detection goes in `fields["_text"]` (scrubbed, never stored).
    - Register it in `adapters/__init__.py` (`REGISTRY`).
@@ -302,6 +503,37 @@ Always sent to a person whatever the score: the first 20 items from a new source
    - Add a fixture under `tests/fixtures/` (no personal data, fictional venues) and a test.
 3. **New vendor format:** add a mapper to `FORMATS` in `adapters/vendor.py` and set `format = "<name>"` in the config.
 4. Set `onboarded = true` only after a person has checked the source's first 20 items.
+
+## Adding a partner feed
+
+A partner is a business that sends us its own events or listing as an iCal or RSS feed. None is signed
+yet (plan/18). A partner's feed is read only after a **written agreement**: Nilay agrees it and sends the
+emails; agents never contact a partner.
+
+1. **Get the written yes.** Keep the signed agreement outside git. Give it a short reference, like
+   `PF-2027-001`, and note the date it was signed.
+2. **Check the feed.** Public iCal or RSS, https, and its robots.txt allows us. Ask the partner to leave
+   people's names, phone numbers and emails out of it: we drop descriptions and never store a person's
+   details from a feed, but less in is better.
+3. **Add a `[[sources]]` block** to `config/cities/<city>.toml` (there is a commented example at the end
+   of `nairobi.toml`):
+   - `id = "partner:<short-name>"`, a new id never used before;
+   - `adapter = "ical"` or `"rss"`, `source_type = "partner_feed"`, `onboarded = false`;
+   - `name`: the partner business, as it should be credited (2 to 80 characters, no email or phone);
+   - `agreement = { ref = "PF-2027-001", signed = 2027-01-15 }`: the reference and date only. Never a
+     person's name, address or phone; the reference may hold letters, digits and `. _ / -` only;
+   - `url` or `urls`: the feed.
+4. **Load the config** (`discovery run --dry-run --source partner:<short-name>`). Loading refuses an
+   enabled partner feed without `name` and `agreement`, and a reference or name that looks like a
+   person's details. A partner feed may stay `enabled = false` without them until the agreement is in.
+5. **What the writer does:** the source is stored as type `partner`, licence class `partner`, with
+   `name` as the credit. Its values rank below a claimed venue's own answers, our own checks and open
+   data (`private.licence_rank`). If a `sources` row with the same id was filed before as another kind,
+   the writer does not relabel it (only staff may) and does not read the feed until staff fix it.
+6. **Stopping it** works as for any source: staff pause or opt out the `sources` row (it is not read
+   from the next run), an opt-out of its domain stops every fetch, `discovery purge-source` removes its
+   values, and a takedown is honoured within 24 hours. When an agreement ends, set `enabled = false`
+   the same day and purge the source if the agreement says so.
 
 ## What is stubbed
 
@@ -311,6 +543,31 @@ Always sent to a person whatever the score: the first 20 items from a new source
 - **Poster reader:** `StubPosterReader` reads a saved reading next to each poster. Plug a real vision model in by implementing `PosterReader.read()`.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
+
+## Search-trend counts (pdgtr, off)
+
+An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It ships switched off (`gtrends:nairobi`, `enabled = false`). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
+
+**The route and its verdict (read 8 Dec 2026).** The public "Trending now" feed, `https://trends.google.com/trending/rss?geo=KE`.
+- robots.txt on `trends.google.com` disallows only `/explore?` and `/trends/explore?`, so `/trending/rss` is allowed.
+- Google's Terms of Service (effective 30 Jul 2026, Kenya version, policies.google.com/terms) forbid automated access only where it goes against machine-readable instructions such as robots.txt. The feed is allowed by robots.txt, so reading it politely is permitted. No Trends-specific additional terms were found in the terms' service list.
+- **Nairobi: no permitted route.** The feed takes a country code only; `geo=KE-30` and `geo=KE-110` answer 400. Rows carry area `KE`.
+- Never used: pytrends, Google's internal widget endpoints, cookies, a browser, a login. The official Google Trends API is alpha and needs an application: Nilay's decision; nothing was applied for.
+
+**What is kept.** Per term and hour: the term, area, hour, approximate traffic, source id, feed URL, licence class and `fetched_at`. No news headlines, links or pictures. A trending search can be a person's name, so a term is kept only when every word is part of a whole known name (a live place or venue, a live event in the next 30 days, an area of the city) or a going-out word from `keep_words` in the city file, or a filler word ("in", "tonight", a year), with at least one known name or going-out word. Every other term is dropped before it is stored or logged; only the number dropped is kept. One row per source, area, term and hour: re-reading an hour changes nothing.
+
+**Rules.** Every request goes through `PoliteFetcher`, and the job's transport refuses every address except the one feed and its robots.txt (no redirect is followed elsewhere). A robots.txt refusal, a 401, 403 or 429, a bot check, a login redirect or a web page instead of the feed stops the run with no retry; the host then rests 24 hours. A failed run is retried by the next hourly run; three failed runs in a row raise the `search_trends_failing:<source>` alert. A file lock (`var/search-trends-<city>.lock`) keeps it to one run at a time; run state is in `var/search-trends-<city>.json` (no terms in it).
+
+```bash
+discovery search-trends --city nairobi --dry-run        # reads and filters, stores nothing (asks nothing while off)
+discovery search-trends --city nairobi --print-status   # last good hour, failures in a row, rows kept
+bash deploy/search-trends.sh --print                    # the hourly cron line, for a person to add; installs nothing
+```
+
+- **Switch on** (Nilay's call): set `enabled = true` in the `gtrends:nairobi` block of `config/cities/nairobi.toml`, then add the printed cron line with `crontab -e`.
+- **Switch off:** set `enabled = false` (no request from the next run), or `refused = "<date>: why"` to refuse the route outright. Staff can pause or opt out the source in the console; a paused or opted-out source asks nothing.
+- **Purge (kill switch):** `discovery purge-source --source gtrends:nairobi --reason "..."` deletes every row and keeps the source opted out, so it asks nothing again. On Postgres, `private.purge_source` does the same through a trigger.
+- **Take down:** `discovery search-trends-takedown --term "..." --reason "..."` deletes every row whose term contains it and adds it to the opt-out list (`terms`). `discovery takedown --venue "..."` also deletes that venue's trend rows. A staff opt-out made elsewhere is applied at the start of the next hourly run.
 
 ## Small open model on our server (held)
 

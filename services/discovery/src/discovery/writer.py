@@ -49,6 +49,7 @@ from .models import (
     ItemKind,
     Place,
     PlaceStatus,
+    SourceType,
     item_from_json,
 )
 from .optout import OptOutList
@@ -99,8 +100,19 @@ SOURCE_KIND = {
     "poster": ("form", "public_page"),
     "whatsapp_posters": ("form", "public_page"),
     "submissions": ("form", "public_page"),
+    "search_trends": ("feed", "public_page"),  # pdgtr: hourly search-trend counts
 }
 RISK = {"low": 1, "low-medium": 2, "medium": 2, "medium-high": 3, "high": 3}
+
+
+def source_kind(s: SourceConfig) -> tuple[str, str, str]:
+    """(sources.type, licence class, name shown as the credit) for a discovery source. A partner's own
+    feed, read under a written agreement, is the `partner` type and licence, credited by the partner's
+    name (config.check_partner_source makes sure it has one); every other source goes by its adapter."""
+    if s.source_type == SourceType.PARTNER_FEED:
+        return "partner", "partner", str(s.options["name"]).strip()
+    stype, licence = SOURCE_KIND.get(s.adapter, ("site", "public_page"))
+    return stype, licence, s.options.get("name") or f"Discovery: {s.id}"
 
 # B02 reason text -> the reason codes plan/02 allows on a verification_queue row.
 REASON_RULES: list[tuple[str, str]] = [
@@ -261,6 +273,7 @@ class LiveWriter:
         row = self.db.execute("select id from cities where slug = ?", (city.id,)).fetchone()
         self.city_uuid: str | None = str(row[0]) if row else None
         self.controls: dict[str, SourceControl] = {}
+        self.misfiled: set[str] = set()  # partner feeds whose sources row is filed as another kind: not read
         self._registry: VenueRegistry | None = None
 
     # -------------------------------------------------------------- sources
@@ -277,20 +290,27 @@ class LiveWriter:
         return self.load_controls()
 
     def _ensure_source(self, s: SourceConfig) -> None:
-        stype, licence = SOURCE_KIND.get(s.adapter, ("site", "public_page"))
+        stype, licence, name = source_kind(s)
         risk = RISK.get(s.risk_tier.split(" ")[0].lower(), 2)
         reliability = BASE_RELIABILITY.get(s.source_type, 0.5)
         schedule = s.options.get("cadence")
-        row = self.db.execute("select id, schedule, reliability from sources where key = ?", (s.id,)).fetchone()
+        row = self.db.execute("select id, schedule, reliability, type, licence_class, name from sources where key = ?",
+                              (s.id,)).fetchone()
         if row is None:
             row = self.db.execute(
                 """insert into sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class, schedule)
                    values (?, ?, ?, ?, ?, ?, ?, ?) returning id, schedule, reliability""",
-                (s.id, stype, s.options.get("name") or f"Discovery: {s.id}", f"discovery:{s.id}", risk, reliability,
-                 licence, schedule),
+                (s.id, stype, name, f"discovery:{s.id}", risk, reliability, licence, schedule),
             ).fetchone()
-        elif row["schedule"] != schedule:
-            self.db.execute("update sources set schedule = ? where id = ?", (schedule, row["id"]))
+        else:
+            if row["schedule"] != schedule:
+                self.db.execute("update sources set schedule = ? where id = ?", (schedule, row["id"]))
+            if stype == "partner" and (row["type"], row["licence_class"]) != (stype, licence):
+                # Filed before as something else. The writer may not change a source's type or licence
+                # (only staff may), so this feed is not read until staff file it as the partner's.
+                self.misfiled.add(s.id)
+            elif stype == "partner" and row["name"] != name:
+                self.db.execute("update sources set name = ? where id = ?", (name, row["id"]))
         self.db.execute("update discovery_sources set source_ref = ? where id = ? and source_ref is distinct from ?",
                         (row["id"], s.id, row["id"]))
 
@@ -304,7 +324,7 @@ class LiveWriter:
         return self.controls
 
     def stopped(self) -> set[str]:
-        return {k for k, c in self.controls.items() if c.stopped}
+        return {k for k, c in self.controls.items() if c.stopped} | self.misfiled
 
     def human_only(self) -> set[str]:
         return {k for k, c in self.controls.items() if c.human_only}

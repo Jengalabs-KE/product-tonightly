@@ -97,6 +97,39 @@ export const PlanCard = z.object({
     line: z.string(),
   }),
 });
+/** One place in a result: counts only, never who. */
+export const PlanResultPlace = z.object({
+  pitchId: Uuid,
+  name: z.string(),
+  in: z.number().int(),
+  maybe: z.number().int(),
+  pass: z.number().int(),
+  picks: z.number().int(),
+});
+/**
+ * The vote's result as it stands (ps34, plan/19 3b.3). `ready` only once everyone who is in has
+ * voted or the time ended; then it carries the winner, the reason and the runner-up. `next` is what
+ * happens next, and who does it: never a dead end.
+ */
+export const PlanLoopResult = z.object({
+  ready: z.boolean(),
+  because: z.enum(["all_voted", "time_ended", "waiting", "join_pitch"]),
+  phase: z.enum(["join_pitch", "vote", "decided", "closed"]),
+  winner: PlanResultPlace.nullable(),
+  reason: z.string().nullable(),
+  runnerUp: PlanResultPlace.nullable(),
+  /** Simply decide: the places turned down so far, so the next best came up. A count of places, never who. */
+  turnedDown: z.array(Uuid),
+  next: z.object({
+    kind: z.enum(["wait_for_votes", "wait_for_pitches", "organiser_confirm", "organiser_pick", "offer_new_options", "book"]),
+    who: z.enum(["group", "organiser"]),
+    pitchId: Uuid.nullable(),
+    until: IsoTime.nullable(),
+    also: z.array(z.enum(["open_vote", "just_pick"])),
+  }),
+});
+export type PlanLoopResult = z.infer<typeof PlanLoopResult>;
+
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -121,6 +154,14 @@ export const PlanLoop = z.object({
   limitHiding: z.object({ places: z.number().int(), of: z.number().int(), line: z.string() }).nullable().optional(),
   /** The four card lines (plan/12 5.3), as the caller may see them. */
   card: PlanCard.optional(),
+  /** Open vote: the organiser's "join and pitch until" time (votes open then), or null. */
+  pitchUntil: IsoTime.nullable().optional(),
+  /** The vote's result as it stands: winner, reason, runner-up and the next action (ps34). */
+  result: PlanLoopResult.optional(),
+  /** The organiser's pinned note (T37), or null. */
+  pinnedNote: z.object({ text: z.string(), at: IsoTime }).nullable().optional(),
+  /** Organiser and co-organiser only: how many people "Nudge N people" would reach now (T34). Null for everyone else. */
+  nudgeable: z.number().int().nullable().optional(),
 });
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
@@ -255,6 +296,17 @@ export const CancelPlanResponse = PlanResponse.extend({
    */
   toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
 });
+/** POST /plans/:planId/restore: Undo right after calling it off, or "Bring it back" later. */
+export const RestorePlanResponse = PlanResponse.extend({
+  restored: z.object({
+    /** The status it had when it was called off. */
+    from: PlanStatus,
+    /** The status it has now: the same stage, but a Plan that was booking or booked comes back `locked`. */
+    to: PlanStatus,
+    /** The cancel ended a venue booking and it stays cancelled: book again for a table. */
+    bookingStaysCancelled: z.boolean(),
+  }),
+});
 /** POST /plans/:planId/reopen. */
 export const ReopenPlanResponse = PlanResponse.extend({
   /**
@@ -381,11 +433,38 @@ export const UpdatePlanBody = z
     repick: z.strictObject({ pitchId: Uuid }),
     /** Group loop (R9): the organiser's "then:" line, at most 200 characters. null (or empty) clears it. */
     thenNote: z.string().trim().max(200).nullable(),
+    /**
+     * Open vote (ps34, F20): "join and pitch until". Until then people join and add places and nobody
+     * votes; the vote opens at this time. Must be in the future and before the cutoff. null clears it.
+     */
+    pitchUntil: IsoTime.nullable(),
   })
   .partial()
   .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
     message: "lock and repick go alone",
   });
+
+// Move to another day (G3, plg3m1b; plan/12 T13) -------------------------------------------------
+//
+// The organiser gives the Plan a new date and window. Everyone is asked In or Out again; the places
+// and votes stay. A live self-route booking is never moved or cancelled silently: the first call
+// (no `venueSaid`) changes nothing and returns the text the organiser sends to the venue
+// themselves; the second call says what the venue answered.
+
+export const MovePlanBody = z.strictObject({
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  /** What the venue answered, once the organiser has sent the change text. Only with a live self booking. */
+  venueSaid: z.enum(["yes", "no"]).optional(),
+});
+
+export const MovePlanResponse = z.object({
+  plan: Plan,
+  /** True when the Plan now has the new day. False while the venue's answer is awaited, or when it said no. */
+  moved: z.boolean(),
+  /** The change text for the organiser to send to the venue (self route); null when nothing is to be sent. */
+  messageToSend: z.string().nullable(),
+});
 
 // "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
 //
@@ -421,6 +500,8 @@ export const TillyPickProposal = z.object({
   time: TimeRange,
   /** Why Tilly picked it, in words that name nobody's needs. */
   why: z.string(),
+  /** The one engine's score (0 to 1) for this place, for this ask. */
+  matchScore: z.number().optional(),
   /** Post this back to confirm. Signed by the API, good for about 15 minutes, works once. */
   token: z.string(),
   expiresAt: IsoTime,
@@ -776,3 +857,19 @@ export const RepickAskList = z.strictObject({
   asksOn: z.boolean(),
 });
 export const RepickAskResponse = z.strictObject({ ask: RepickAsk });
+
+// The group flow's messages (ps34: T34, T35, T37) ------------------------------------------------
+
+/** POST /plans/:planId/nudge: "Nudge N people". */
+export const NudgeResponse = z.object({ nudged: z.number().int() });
+/** PUT /plans/:planId/still-coming. */
+export const StillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
+export const StillComingResponse = z.object({
+  answer: z.enum(["yes", "no", "late"]),
+  headCount: z.number().int(),
+  /** Shown to the organiser as "Resize the booking?"; null when no table was asked for or nothing changed. */
+  offerResize: z.object({ from: z.number().int(), to: z.number().int(), send: z.enum(["tell_on_arrival", "after_one_tap"]) }).nullable(),
+});
+/** PUT /plans/:planId/note: the organiser's pinned note; null clears it. */
+export const PinNoteBody = z.strictObject({ text: z.string().trim().max(280).nullable() });
+export const PinNoteResponse = z.object({ note: z.string().nullable(), alerted: z.number().int() });

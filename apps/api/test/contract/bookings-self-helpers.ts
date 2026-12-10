@@ -4,7 +4,6 @@
  */
 import { randomUUID } from "node:crypto";
 import { expect } from "vitest";
-import { mountSelfBookings } from "../../src/modules/bookings/self";
 import { seedPlaces, signIn, tomorrowEvening, type Caller, type TestEnv } from "../helpers";
 
 export type Person = Caller & { userId: string };
@@ -20,17 +19,7 @@ export interface Crew {
   slot: string;
 }
 
-const mounted = new WeakSet<object>();
-
-/** Mounts the G4 table on the test app once (src/app.ts does not mount it yet: README). */
-export function mountG4(env: TestEnv): void {
-  if (mounted.has(env.app)) return;
-  mountSelfBookings(env.app, env.deps);
-  mounted.add(env.app);
-}
-
 export async function lockedPlan(env: TestEnv, opts: { priceMinor?: number } = {}): Promise<Crew> {
-  mountG4(env);
   const org = await signIn(env);
   const member = await signIn(env);
   const guest = await signIn(env, { guest: "Test Guest" });

@@ -1,10 +1,36 @@
 # Plansy legal and privacy pack (B37 drafts)
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 30 Nov 2026 (WG3 drafts for decision 36 added; review pass and first draft 29–30 Nov 2026).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 8 Dec 2026 (company, contact email and AI model providers filled in; see "Filled on 8 Dec 2026"). Version 0.3, 30 Nov 2026 (WG3 drafts for decision 36 added; review pass and first draft 29–30 Nov 2026).
 
 This folder holds the drafts the advocate and the Office of the Data Protection Commissioner (ODPC) need. The aim: send it to a Kenyan advocate by **18 Jan 2027**, get one fixed-fee review (decision 19), and register with the ODPC before public launch (file by 15 Mar 2027, decision 20).
 
 Kenya's Data Protection Act 2019 comes first. A short note covers the EU and UK GDPR for later markets.
+
+## Filled on 8 Dec 2026
+
+The founder gave the company details and the contact address on 8 Dec 2026, for the App Store and Google Play review.
+
+**Filled in:**
+
+- Operator, data controller and seller: **Nucleus Cloud Limited**, a private limited company registered in Kenya, company number **PVT-AJUX26XK**, trading as Jenga Labs (https://www.nucleus.business). In `01`, `02`, `03`, `08`, `16`.
+- One contact address for users, privacy, legal, takedowns and venues: **support@nucleus.business**. It replaces every `privacy@`, `legal@`, `support@`, `takedown@` and `venues@[domain]`.
+- AI model providers (`01` s.4, s.5, s.7; `08` s.2): **Groq, Inc.**, **Cerebras Systems Inc.** and **Google LLC (Gemini API)**, all in the USA, tried in that order. Today none receives any data: no model key is set and Tilly answers from prepared answers. They receive the question and plan details (area, time, budget, group size), never the phone number, contacts or precise location. The app asks first (consent wording `c-ai-1`). Each provider handles what it receives under its own terms (free tiers may keep it; Google's free tier may use it to improve its services), so Plansy sends no name, phone number or contacts and asks people not to type personal details.
+- Voice Ask is switched off in this version, so no speech-to-text provider receives audio.
+- The web deletion page is `/delete-account` on the Plansy website.
+
+**Still open (left in square brackets):**
+
+- Registered office address.
+- Data protection officer (name or firm) and phone.
+- ODPC registration certificate number and expiry.
+- Hosting provider and server region.
+- SMS provider.
+- Speech-to-text provider (for when voice Ask comes back).
+- How long backups last ([35] days is a working figure).
+- The Plansy web domain (the name is still being cleared). Docs say "the Plansy website"; the site uses relative links.
+- AI providers' terms: the free tiers may keep prompts, and Google's free Gemini API tier may use them to improve its services. The notice says so and does not promise "no training". A paid tier or a provider contract with no training is open for the founder and the advocate (Plan 19 row 1.14: no personal data goes into any prompt).
+- The `c-ai-1` consent wording is to be added to `07` (by the build session).
+- The WhatsApp number and postal address for notices.
 
 ## What is in the pack
 
@@ -37,8 +63,8 @@ Each is a gap the founder or the advocate should close. Square brackets in the d
 
 | # | Assumption | Why | Who closes it |
 | --- | --- | --- | --- |
-| A1 | The operator is **[Company name]**, a company registered in Kenya. Its name, number and address are placeholders. | Decision 6 (legal entity) is open. | Founder, by 4 Dec |
-| A2 | Contact addresses are placeholders: **privacy@[domain]**, **legal@[domain]**, **takedown@[domain]**, a WhatsApp number for notices. | Domain not bought (decision 16). | Founder |
+| A1 | The operator is **Nucleus Cloud Limited** (company number PVT-AJUX26XK), trading as Jenga Labs. Filled on 8 Dec 2026; the registered address is still a placeholder. | Decision 6 (legal entity). | Founder (address) |
+| A2 | One contact address for everything: **support@nucleus.business** (filled on 8 Dec 2026). The WhatsApp number for notices is still a placeholder. | Plansy domain not cleared yet (decision 16). | Founder |
 | A3 | **Accounts are for people aged 18 and over.** `docs/product/12` s.7 says under-18s can use the app with 18+ venues hidden. Letting children in brings parental consent duties (Act s.33) and the draft children's guidance note. The drafts assume 18+ only; if the founder wants under-18s, the privacy notice, terms and consents need a child section. | Simplest lawful path for a nightlife app. | Founder and advocate |
 | A4 | Servers and most providers are **outside Kenya**. Every provider is a cross-border transfer under the Sep 2026 ODPC guidance. | Decision 2 (hosting) leans to a managed database whose region is not chosen. | Founder with the advocate's note on transfers |
 | A5 | Providers are named by **type**, with the candidates from the build plan (for example Apify and DataForSEO for place data, Brave and Serper for search, Firecrawl or Jina for page reading, Meta for WhatsApp, a Kenyan SMS provider, one AI model provider). None is bought or signed. | Decisions 7, 8 and 9 are open. | Founder |
@@ -74,7 +100,7 @@ Review pass on 30 Nov 2026 against the Data Protection Act 2019 and its 2021 reg
 | # | Severity | Issue | Fix |
 | --- | --- | --- | --- |
 | F1 | Major | Account deletion promised "within 30 days"; reg. 12 of the General Regulations sets **14 days** for erasure. | `01` s.8, `02` s.11, `08` P1 and s.4, `18`, `00` K5a: 14 days; backups age out and are never restored into use. |
-| F2 | Major | No way to delete an account without the app. Google Play requires a web deletion page; Apple requires in-app deletion and Sign in with Apple token revocation. | Web route `[domain]/delete-account` and email added to `01`, `02`, `08` s.4; token revocation in the delete job; new `00` s.6a. |
+| F2 | Major | No way to delete an account without the app. Google Play requires a web deletion page; Apple requires in-app deletion and Sign in with Apple token revocation. | Web route `/delete-account` and email added to `01`, `02`, `08` s.4; token revocation in the delete job; new `00` s.6a. |
 | F3 | Major | Review text did not match the data decision: the privacy notice showed Google review excerpts with no time limit, and `08` P22, `16` and `dpia/03` said "end of life 12 months after launch". | Excerpts now **closed beta only, off and deleted at public launch** in Kenya everywhere; `16` checkboxes match the decision. |
 | F4 | Major | C-CON consent said "we never see your contacts". Hashed phone numbers can be guessed (`dpia/02`), so this was a promise we could not keep. | Body rewritten (still draft v1, never live); change logged in `07`. |
 | F5 | Major | The "60 days before processing" DPIA rule was treated as a filing deadline. Reg. 51 gives the ODPC 60 days to answer a prior consultation. | `00` K9 and `dpia/README` corrected; the 31 Jan 2027 target stays. |

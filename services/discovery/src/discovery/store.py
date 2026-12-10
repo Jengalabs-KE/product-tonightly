@@ -19,6 +19,7 @@ from .dedupe import Cluster, KnownVenue, merge_items
 from .models import Decision, Event, EventStatus, Item, Place, item_from_json, to_jsonable
 from .optout import OptOutList, host_of, norm_name, norm_url
 from .scoring import SourceHistory, Verdict
+from .trends.schema import TRENDS_SCHEMA, TRENDS_TABLES
 
 SCHEMA = """
 create table if not exists discovery_sources (
@@ -86,6 +87,12 @@ create table if not exists discovery_extractions (
 create table if not exists discovery_host_blocks (
   host text primary key, until text not null, reason text not null, created_at text not null, updated_at text not null
 );
+create table if not exists discovery_buzz_observations (
+  kind text not null, item_id text not null, source_id text not null, family text not null, channel text not null,
+  day text not null, voice_key text not null, voices integer not null default 0, mentions integer not null default 0,
+  observed_at text not null, fetched_at text not null,
+  primary key (kind, item_id, source_id, channel, day, voice_key)
+);
 create table if not exists discovery_rechecks (
   id integer primary key autoincrement, item_id text not null, checked_at text not null,
   url text, http_status integer, detected_status text, changed integer not null default 0
@@ -135,6 +142,7 @@ class Store:
         if self.db.is_pg:
             return
         self.db.executescript(SCHEMA)
+        self.db.executescript(TRENDS_SCHEMA)  # the Instagram trends job's counts (trends/schema.py)
         cols = {r[1] for r in self.db.execute("pragma table_info(discovery_items)").fetchall()}
         for col in ("checked_status", "checked_at"):
             if col not in cols:
@@ -627,6 +635,8 @@ class Store:
                 (_iso(now), iid),
             )
             self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
+            if not self.db.is_pg:  # Instagram hashtag counts of this item (pdmeta). On Postgres the next `ig-hashtags` run does it.
+                self.db.execute("delete from discovery_buzz_observations where item_id=?", (iid,))
         self._forget_pages(rows, ids, kind, target)
         # Future runs: never read or show it again.
         if kind == "item":
@@ -639,6 +649,10 @@ class Store:
                     self._optout(optout, "place_ids", item.google_place_id, reason, now)
         else:
             self._optout(optout, {"domain": "domains", "url": "urls", "venue": "venues", "organiser": "organisers"}[kind], target, reason, now)
+        if kind == "venue":  # pdgtr: search-trend rows naming the venue go too
+            from .search_trends import forget as forget_trends
+
+            forget_trends(self.db, blocked={norm_name(target)})
         optout.save()
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
@@ -709,6 +723,15 @@ class Store:
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
             self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
+            # The trends job's counts (Postgres: trigger pdig_01_forget_trends).
+            for t in TRENDS_TABLES:
+                if t != "discovery_trend_runs":
+                    self.db.execute(f"delete from {t} where source_id=?", (source_id,))
+            from .search_trends import forget as forget_trends  # pdgtr; Postgres: trigger in pdgtr_01
+
+            forget_trends(self.db, source_key=source_id)
+            # Buzz counts (ig:hashtag). On Postgres a trigger on discovery_sources.opted_out does it (pdmeta).
+            self.db.execute("delete from discovery_buzz_observations where source_id=?", (source_id,))
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

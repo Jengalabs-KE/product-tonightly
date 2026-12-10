@@ -62,6 +62,14 @@ browser_allow = []
 # onboarded (true once a person has checked its first 20 items), cadence (nightly, weekly, monthly).
 # Order matters: the night reads sources in this order. robots.txt is read on every run; anything it
 # disallows is never fetched (RFC 9309 longest match). Founder's-risk sources stay off (plan/10 s. 11).
+#
+# Event sources follow plan/18 section 2c. No ticket or listing site we read clearly allows reusing its
+# listings, so every ticket site and the Luma feed is off. Switching one on needs BOTH `enabled = true`
+# AND Nilay's recorded yes in the same block, or the source is refused before any fetch:
+#   permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the written yes is kept" }
+# Venue and organiser feeds (ical, rss) are read one by one: only a URL listed under `cleared` with a note
+# is read, even when the source is on. Madfun, Myjiji, allevents.in, KenyaBuzz, Hustlesasa, EatOut,
+# Nairobi Restaurant Week and Eat App are never read for now (sites.py): no block may point at them.
 
 [[sources]]
 id = "luma:nairobi"
@@ -72,6 +80,9 @@ risk_tier = "low"
 onboarded = false
 cadence = "nightly"
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
+# plan/18 2c: use after D6 (Nilay's yes), feed only, never page reads. Off until then; switching it on
+# also needs `permission = { by, date, kept_at }`.
+enabled = false
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
 horizon_days = 60
 
@@ -83,7 +94,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
+# Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "ticketsasa"
 # robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
@@ -99,7 +111,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after Mookh's written consent. Terms bar copying; robots bars /api/, /ticket/,
+# /checkout/, /embed/. Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
@@ -116,7 +129,8 @@ licence = "public-page-facts"
 risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
-# Off until Nilay says yes for this site after its terms are read (due Thu 3 Dec 2026).
+# plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
+# Off; switching it on also needs `permission = { by, date, kept_at }`.
 enabled = false
 site = "quicket"
 # robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
@@ -143,6 +157,27 @@ posts_per_call = 12
 max_age_days = 21
 max_calls_per_run = 400          # plan/10 section 4: about 2,600 calls a day for 1,000 accounts, under 4,800
 stop_at_percent = 90             # stop the run when X-App-Usage or X-Business-Use-Case-Usage reaches this
+
+[[sources]]
+id = "ig:hashtag"
+adapter = "ig_hashtag"
+source_type = "curated_social"
+licence = "instagram-hashtag-search-counts"
+risk_tier = "medium"
+onboarded = false
+cadence = "daily"
+# Counts only: posts per day carrying a venue's or event's own hashtag (README, "Instagram hashtag counts").
+# Runs by its own daily command, `discovery ig-hashtags --city nairobi`, never by the tick.
+# OFF twice: both switches must be true before anything is called.
+enabled = false
+app_verified = false             # Nilay sets this after Meta business verification and App Review approval
+token_env = "PLANSY_IG_DISCOVERY_TOKEN"
+user_id_env = "PLANSY_IG_DISCOVERY_USER_ID"
+hashtags_file = "config/seeds/nairobi-ig-hashtags.txt"
+unique_hashtags_per_7_days = 30  # Meta's limit; never above 30
+max_pages_per_tag = 5            # 50 posts a page
+max_calls_per_run = 120
+stop_at_percent = 90
 
 [[sources]]
 id = "ig:connected"
@@ -191,6 +226,25 @@ venues = []
 full_read_days = 7
 
 [[sources]]
+id = "eventbrite:nairobi"
+adapter = "eventbrite"
+source_type = "ticketing"
+licence = "eventbrite-api-facts"
+risk_tier = "medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay has read the Eventbrite API terms (not readable logged out on 8 Dec 2026; README,
+# "Eventbrite"). Official API only (www.eventbriteapi.com), never an eventbrite web page. There is no
+# city search: only the IDs below are read. Token by variable NAME only: PLANSY_EVENTBRITE_TOKEN.
+# The public.sources row starts paused too (migration 20261212260000_pdebr_eventbrite_source).
+enabled = false
+# Each: { kind = "organization" | "venue" | "event", id = "<number>", approved_by = "<who>", approved_on = "YYYY-MM-DD" }
+connections = []
+max_calls_per_run = 60          # well under the documented default of 2,000 calls an hour per token
+max_pages_per_list = 5
+min_interval_seconds = 5        # never less than 5
+
+[[sources]]
 id = "ical:venues"
 adapter = "ical"
 source_type = "calendar_feed"
@@ -200,10 +254,14 @@ onboarded = false
 cadence = "nightly"
 enabled = false
 # Venue and organiser .ics feeds. Add public feed URLs here as ops finds them (B38).
+# plan/18 2c: use now site by site once cleared; the rest after Nilay's word. Only a URL also listed
+# under `cleared` is read, one at a time, e.g.
+#   cleared = [{ url = "https://letsdrift.co.ke/calendar/?ical=1", note = "terms read 2026-12-10 by ..., plan/18 row" }]
 urls = [
   "https://letsdrift.co.ke/calendar/?ical=1",
   "https://sbs.strathmore.edu/en/events/?ical=1",
 ]
+cleared = []
 
 [[sources]]
 id = "rss:organisers"
@@ -271,6 +329,8 @@ urls = [
   "https://techmoran.com/feed/",
   "https://cioafrica.co/feed/",
 ]
+# plan/18 2c: only feeds cleared one by one are read (see ical:venues). None is cleared yet.
+cleared = []
 
 [[sources]]
 id = "jsonld:seeds"
@@ -283,6 +343,25 @@ cadence = "weekly"
 # Venue and organiser pages. schema.org markup is read by rules; a changed page without markup goes
 # to the model reader (once there is a key) if it passes the keyword filter.
 seeds_file = "config/seeds/nairobi-jsonld.txt"
+
+# --- pdvev: venues' own event pages (plan/19 P2 2.5, 2.6; DECISIONS 46) ---
+[[sources]]
+id = "venue_events:nairobi"
+adapter = "venue_events"
+source_type = "venue_website"
+licence = "venue-own-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+cadence = "nightly"
+# OFF until Nilay switches it on. Only seed lines whose robots.txt and terms verdict is "allowed" are read.
+# Crawlee runs the queue; every request goes through our polite fetcher. Rules only (JSON-LD, iCal, RSS).
+# Crawlee is installed by services/scrapers/venue-events only: run the source from there.
+enabled = false
+seeds_file = "config/seeds/nairobi-venue-events.txt"
+max_pages = 60                  # pages in one run, all venues together
+max_pages_per_venue = 10        # the seed page plus same-host event links
+verdict_max_age_days = 365      # a clearance older than this is not used
+# --- end pdvev ---
 
 [[sources]]
 id = "vendor:apify"
@@ -328,6 +407,52 @@ onboarded = false
 # B31 writes form submissions to the queue itself; not crawled here.
 enabled = false
 dir = "var/inbox/submissions"
+
+# ---- pdgtr: search-trend counts (its own hourly job: `discovery search-trends`, deploy/search-trends.sh) ----
+# Never read by the nightly run; gives counts, not events. OFF until Nilay switches it on.
+[[sources]]
+id = "gtrends:nairobi"
+adapter = "search_trends"
+source_type = "web_search"
+licence = "public-trend-counts"
+risk_tier = "low"
+onboarded = false
+cadence = "hourly"
+enabled = false
+# The public "Trending now" feed, country level. Read 8 Dec 2026: robots.txt on trends.google.com disallows
+# only /explore? and /trends/explore?; Google's terms (30 Jul 2026, Kenya) bar automated access only where
+# robots.txt or similar instructions disallow it. Nairobi: geo=KE-30 and geo=KE-110 answer 400, so no
+# permitted route gives the city; rows carry area "KE". Never pytrends, widget endpoints, cookies or a login.
+url = "https://trends.google.com/trending/rss?geo=KE"
+# Non-empty text here refuses the route: no request is ever made (write why, with the date).
+refused = ""
+max_terms = 50
+fail_alert_after = 3
+# A term is kept only when every word is a known venue, place, live event or area, one of these words, or a
+# filler word ("in", "tonight", a year). Anything else, a person's name included, is dropped unseen.
+keep_words = [
+  "restaurant", "restaurants", "bar", "bars", "rooftop", "lounge", "nightlife", "concert", "concerts",
+  "festival", "festivals", "party", "parties", "gig", "gigs", "comedy", "karaoke", "brunch", "happy hour",
+  "live music", "events", "tickets", "cinema", "movies", "theatre", "nyama choma", "dj", "amapiano",
+  "food festival", "art exhibition", "wine", "cocktails", "new year", "christmas", "valentines",
+]
+
+# Partner feeds (plan/18: none signed). A partner's own iCal or RSS feed, read only after a written
+# agreement. Filed as the `partner` source and credited by `name`. Loading refuses an enabled one
+# without `name` and `agreement` (a short reference and the date of the written yes; never a
+# person's name, address or phone). Steps: services/discovery/README.md, "Adding a partner feed".
+# Example only, not a real partner:
+# [[sources]]
+# id = "partner:example-venue"
+# adapter = "ical"                      # or "rss"
+# source_type = "partner_feed"
+# licence = "partner-agreement"
+# risk_tier = "low"
+# onboarded = false
+# cadence = "nightly"
+# name = "Example Venue Ltd"            # the business, shown as the credit
+# agreement = { ref = "PF-2027-001", signed = 2027-01-15 }
+# url = "https://example-venue.example/events.ics"
 
 # Music charts (pdmus, charts.py): dated genre counts for music-night suggestions. `discovery charts`, daily.
 # A source may be enabled only when its verdict is "allowed" (the loader refuses anything else). Verdicts,

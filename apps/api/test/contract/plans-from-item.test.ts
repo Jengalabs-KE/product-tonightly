@@ -3,6 +3,7 @@
  * made from an event takes the event's date and time, and they cannot be changed. Needs the test
  * database (not run where Docker is not there). Every name and place here is made up.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -67,9 +68,34 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     expect(pitches[0]).toMatchObject({ eventId: gig, placeId: null });
   });
 
-  // Not built: a pitch holds a place or an event only (pitches_one_target), so a thing to do has
-  // nowhere to go until the database and the contract take it. See the pbp63 hand-over.
-  it.todo("from a thing to do");
+  // A pitch holds a place or an event only (pitches_one_target). A thing to do is a later piece of work.
+  it("a thing to do is refused and no plan is made", async () => {
+    const org = await signIn(env);
+    const activity = randomUUID();
+    const body = { occasion: "dinner" as const, request: oneItem({ activityId: activity } as never) };
+    await expectApiError(org.client.call("createPlan", { body }), 400);
+    // Its id passed off as a place or an event finds nothing.
+    for (const card of [{ placeId: activity }, { eventId: activity }])
+      await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: oneItem(card) } }), 404, "not_found");
+    expect((await org.client.call("listPlans", {})).plans).toHaveLength(0);
+  });
+
+  it("a hidden, taken-down or unpublished item cannot be pitched, and is not named", async () => {
+    const org = await signIn(env);
+    for (const status of ["hidden", "removed", "candidate"]) {
+      const [place, venue, openVenue] = await seedPlaces(env, 3);
+      const atGoneVenue = await seedEvent(env, venue!);
+      const gone = await seedEvent(env, openVenue!);
+      await env.admin.sql`update public.places set listing_status = ${status} where id in ${env.admin.sql([place!, venue!])}`;
+      await env.admin.sql`update public.events set listing_status = ${status} where id = ${gone}`;
+      for (const card of [{ placeId: place! }, { eventId: gone }, { eventId: atGoneVenue }]) {
+        const err = await expectApiError(
+          org.client.call("createPlan", { body: { occasion: "event", request: oneItem(card) } }), 409, "conflict");
+        expect(err.message).toBe("That place or event isn't listed.");
+      }
+    }
+    expect((await org.client.call("listPlans", {})).plans).toHaveLength(0);
+  });
 
   it("a single item that is gone is refused in its own words", async () => {
     const org = await signIn(env);
@@ -128,7 +154,7 @@ describe("pbp63: an event's date and time are fixed in the plan", () => {
     expect(plan.proposedWindow).toEqual({ start: e.startsAt.toISOString(), end: new Date(e.startsAt.getTime() + 3 * 3600_000).toISOString() });
   });
 
-  it("cannot change its date: not by an edit, not by confirming another time, not with time slots", async () => {
+  it("cannot change its date: not by an edit, a confirmed time, time slots or a move", async () => {
     const org = await signIn(env);
     const [place, other] = await seedPlaces(env, 2);
     const gig = await seedEvent(env, place!);
@@ -147,6 +173,10 @@ describe("pbp63: an event's date and time are fixed in the plan", () => {
       org.client.call("confirmWindow", { params: { planId: plan.id }, body: later }), 409, "conflict");
     expect(confirm.message).toMatch(FIXED);
     await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { slots: [later.start] } }), 400);
+    const move = await expectApiError(
+      org.client.call("movePlan", { params: { planId: plan.id }, body: { planDate: later.start.slice(0, 10), proposedWindow: later } }),
+      409, "conflict");
+    expect(move.message).toMatch(FIXED);
 
     const after = (await org.client.call("getPlan", { params: { planId: plan.id } })).plan;
     expect(after.planDate).toBe(plan.planDate);

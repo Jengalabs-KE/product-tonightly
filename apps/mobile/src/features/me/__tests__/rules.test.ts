@@ -7,6 +7,8 @@ import { resolve } from "node:path";
 import { routes } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import * as takesContract from "../../../../../api/src/modules/takes/contract";
+import { privacyRoutes } from "../../../../../api/src/modules/privacy/contract";
+import { seenRoutes } from "../../../../../api/src/modules/seen/contract";
 import { notifyRoutes } from "../../../../../../packages/contracts/src/notify";
 import { bucket, hrefFor, iconFor } from "../../activity";
 import { latestConsents, SETTINGS_LINES, C_MIC, ASKS, plansy } from "../../settings/consents";
@@ -175,7 +177,7 @@ describe("consent words follow docs/legal/07 (with the app's new name)", () => {
 });
 
 describe("route table against the real contracts", () => {
-  const real: Record<string, { method: string; path: string; access: string }> = { ...takesContract.takeRoutes, ...notifyRoutes };
+  const real: Record<string, { method: string; path: string; access: string }> = { ...takesContract.takeRoutes, ...notifyRoutes, ...privacyRoutes, ...seenRoutes };
   for (const [name, def] of Object.entries(b17Routes)) {
     if (def.backend !== "built") continue;
     it(`${name} (${def.owner})`, () => {
@@ -185,7 +187,7 @@ describe("route table against the real contracts", () => {
     });
   }
   it("no proposed route clashes with a route that exists", () => {
-    const all = Object.values({ ...routes, ...takesContract.takeRoutes, ...notifyRoutes }).map((r) => `${r.method} ${r.path}`);
+    const all = Object.values({ ...routes, ...takesContract.takeRoutes, ...notifyRoutes, ...privacyRoutes }).map((r) => `${r.method} ${r.path}`);
     for (const [n, d] of Object.entries(b17Routes)) if (d.backend === "pending") expect(all.includes(`${d.method} ${d.path}`), n).toBe(false);
   });
   it("no B17 route is already in the shared table (use useApi() for those)", () => {

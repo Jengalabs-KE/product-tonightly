@@ -149,10 +149,10 @@ describe("It's on", () => {
   });
   it("heading The plan for the night", () => expect(heading(html, 2, "The plan for the night")).toHaveLength(1));
   it("the people's names", () => expect(text(html)).toMatch(/Amani|Wanjiru/));
-  it("one link Square up, to the plan's square-up page", () => {
+  it("one link Square up, to the square up that saves the split", () => {
     const l = links(html, "Square up");
     expect(l).toHaveLength(1);
-    expect(attr(l[0]!.open, "href")).toBe("/plans/44444444-4444-4444-8444-444444444444/square-up");
+    expect(attr(l[0]!.open, "href")).toBe("/night/44444444-4444-4444-8444-444444444444/square-up");
   });
   it("the friend sees #itson-h too", () => expect(view("plan-itson-member")).toMatch(/<h2 id="itson-h"/));
   it("directions keep their address and their name for screen readers", () => {

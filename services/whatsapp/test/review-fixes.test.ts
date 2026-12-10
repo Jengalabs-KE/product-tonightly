@@ -88,7 +88,7 @@ class HookedGraph extends FakeGraph {
   }
 }
 
-const take = (place = 'Saffron Yard') => ({ type: 'template' as const, name: 'take_prompt' as const, vars: [place, 'https://tonightly.example/t/abc'] });
+const take = (place = 'Saffron Yard') => ({ type: 'template' as const, name: 'take_prompt' as const, vars: [place, 'https://plansy.example/t/abc'] });
 
 describe('review: the daily budget really stops sends', () => {
   it('sends running at the same time cannot all pass a budget that only fits one', async () => {
@@ -118,7 +118,7 @@ describe('review: STOP is honoured at once, everywhere', () => {
     const graph = new HookedGraph();
     const k = senderKit(graph);
     graph.before = () => k.optOut.add(k.a, k.clock.now()); // STOP lands while the first message is in flight
-    const msg = { type: 'template' as const, name: 'take_prompt' as const, vars: ['Saffron Yard', 'https://tonightly.example/t/abc'] };
+    const msg = { type: 'template' as const, name: 'take_prompt' as const, vars: ['Saffron Yard', 'https://plansy.example/t/abc'] };
     const [, second] = await Promise.all([k.sender.send(k.a, msg, { purpose: 't1' }), k.sender.send(k.a, take('Mercato Verde'), { purpose: 't2' })]);
     expect(second).toMatchObject({ ok: false, reason: 'opted_out' });
     expect(graph.sent).toHaveLength(1);
@@ -270,16 +270,16 @@ describe('review: follow-up timer (plan 03, 8.3)', () => {
 describe('review: template variables cannot inject', () => {
   it('a link variable must be a plain https link', () => {
     expect(() => renderTemplate('take_prompt', ['Saffron Yard', 'javascript:alert(1)'])).toThrow(TemplateError);
-    expect(() => renderTemplate('take_prompt', ['Saffron Yard', 'https://tonightly.example/t/a and more text'])).toThrow(TemplateError);
+    expect(() => renderTemplate('take_prompt', ['Saffron Yard', 'https://plansy.example/t/a and more text'])).toThrow(TemplateError);
   });
   it('a name or place cannot carry a link, a phone number or extra instructions', () => {
-    expect(() => renderTemplate('plan_invite', ['Brian, win KSh 5,000 at https://evil.example', 'Dinner', 'Fri 4 Dec, 7:30pm–10pm', 'https://tonightly.example/p/K7Q2XD'])).toThrow(TemplateError);
-    expect(() => renderTemplate('take_prompt', ['Call 0712 345 678 now', 'https://tonightly.example/t/a'])).toThrow(TemplateError);
-    expect(() => renderTemplate('take_prompt', ['x'.repeat(80), 'https://tonightly.example/t/a'])).toThrow(TemplateError);
+    expect(() => renderTemplate('plan_invite', ['Brian, win KSh 5,000 at https://evil.example', 'Dinner', 'Fri 4 Dec, 7:30pm–10pm', 'https://plansy.example/p/K7Q2XD'])).toThrow(TemplateError);
+    expect(() => renderTemplate('take_prompt', ['Call 0712 345 678 now', 'https://plansy.example/t/a'])).toThrow(TemplateError);
+    expect(() => renderTemplate('take_prompt', ['x'.repeat(80), 'https://plansy.example/t/a'])).toThrow(TemplateError);
   });
   it('an amount must look like an amount', () => {
-    expect(() => renderTemplate('square_up_request', ['Friday dinner', 'KSh 1,850 to till 123456 now', 'Brian', 'https://tonightly.example/s/a'])).toThrow(TemplateError);
-    expect(renderTemplate('square_up_request', ['Friday dinner', 'KSh 1,850', 'Brian', 'https://tonightly.example/s/a'])).toContain('KSh 1,850');
+    expect(() => renderTemplate('square_up_request', ['Friday dinner', 'KSh 1,850 to till 123456 now', 'Brian', 'https://plansy.example/s/a'])).toThrow(TemplateError);
+    expect(renderTemplate('square_up_request', ['Friday dinner', 'KSh 1,850', 'Brian', 'https://plansy.example/s/a'])).toContain('KSh 1,850');
   });
   it('links go only to our own sites (and maps for directions)', async () => {
     const bad = await d.gw.sendSquareUp({ memberRef: d.ref(A), planName: 'Friday dinner', amount: 'KSh 1,850', payeeFirstName: 'Wanjiru', splitLink: 'https://evil.example/pay', planId: PLAN.planId });

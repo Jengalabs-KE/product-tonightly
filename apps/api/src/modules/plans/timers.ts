@@ -32,8 +32,8 @@ export const LOOP_TIMER_KINDS = [
 ] as const;
 export type LoopTimerKind = (typeof LOOP_TIMER_KINDS)[number];
 
-/** The two timers of the night: K13 and K22. */
-const NIGHT_KINDS = ["walkin_offer", "plan_expire"] as const;
+/** The timers of the night: K13, K22, and "Still coming?" (ps34 T35, kind `reminder`). */
+const NIGHT_KINDS = ["walkin_offer", "plan_expire", "reminder"] as const;
 
 /** Statuses of a decided plan that is still going (T17's `from`). */
 const LIVE = ["locked", "booking", "booked"];
@@ -42,6 +42,17 @@ const CLOSED = ["cancelled", "expired", "happened"];
 /** The table time: the agreed window's start, else the proposed one's (as `loop.ts` reads it). */
 export function tableTimeOf(row: PlanRow): number {
   return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
+}
+
+/** When the organiser last moved the plan to another day (`settings.moved_at`, set by move.ts), or 0. */
+export function movedAtOf(row: PlanRow): number {
+  const at = typeof row.settings.moved_at === "string" ? Date.parse(row.settings.moved_at) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
+/** When the loop started: the later of "made" and "moved to another day". K1, K3 and K4 count from here. */
+export function loopStartOf(row: PlanRow): number {
+  return Math.max(row.createdAt.getTime(), movedAtOf(row));
 }
 
 /** The parts of the v2 Plan that the clock rules (K1, K3, K4) read. */
@@ -54,7 +65,7 @@ function clockPlan(row: PlanRow): v2.Plan {
     shape: row.shape,
     state: "open",
     organiserId: row.organiserId ?? "",
-    createdAt: row.createdAt.getTime(),
+    createdAt: loopStartOf(row),
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),
@@ -66,7 +77,11 @@ function clockPlan(row: PlanRow): v2.Plan {
 /** K3: when friends stop suggesting. Undefined when the plan has no cutoff (shape D). */
 export function suggestionsCloseAt(row: PlanRow): number | undefined {
   const cutoff = v2.cutoffOf(clockPlan(row));
-  return cutoff === undefined ? undefined : v2.k3SuggestionsClose(row.createdAt.getTime(), cutoff);
+  if (cutoff === undefined) return undefined;
+  const k3 = v2.k3SuggestionsClose(loopStartOf(row), cutoff);
+  // ps34 (F20): the organiser's "join and pitch until" closes suggestions at their own time.
+  const own = row.mode === "open" && typeof row.settings.pitch_until === "string" ? Date.parse(row.settings.pitch_until) : NaN;
+  return Number.isFinite(own) ? Math.min(own, k3) : k3;
 }
 
 /**
@@ -74,10 +89,12 @@ export function suggestionsCloseAt(row: PlanRow): number | undefined {
  * closed. K13 is not offered once the table time has passed. K22 is never skipped: a plan locked
  * after its own expiry time expires at the next sweep.
  */
-export function nightTimes(status: string, table: number, now: number, lockedAt: number = now): { walkIn?: number; expire?: number } {
+export function nightTimes(status: string, table: number, now: number, lockedAt: number = now): { walkIn?: number; expire?: number; stillComing?: number } {
   if (!LIVE.includes(status)) return {};
-  const out: { walkIn?: number; expire?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
+  const out: { walkIn?: number; expire?: number; stillComing?: number } = { expire: Math.max(table + v2.K.K22.afterTableMs, now) };
   if (table > now) out.walkIn = Math.max(v2.k13WalkInAt(table, lockedAt), now);
+  const still = v2.stillComingAt(table, lockedAt);
+  if (still !== undefined && still > now) out.stillComing = still;
   return out;
 }
 
@@ -97,6 +114,7 @@ export async function scheduleNightTimers(tx: Tx, planId: string, status: string
   };
   await add("walkin_offer", t.walkIn);
   await add("plan_expire", t.expire);
+  await add("reminder", t.stillComing);
 }
 
 /** The Plan, locked for update; null when it is gone (a timer outlives a deleted plan). */

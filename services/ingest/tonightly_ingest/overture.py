@@ -22,10 +22,13 @@ BUCKET_HTTP = "https://overturemaps-us-west-2.s3.amazonaws.com"
 S3_PLACES = "s3://overturemaps-us-west-2/release/{release}/theme=places/type=place/*"
 RELEASE_RE = re.compile(r"<Prefix>release/(\d{4}-\d{2}-\d{2}\.\d+)/</Prefix>")
 
+# Credit lines (plan/18; docs.overturemaps.org/attribution, read 8 Dec 2026). Foursquare's rows also carry
+# its notice file.
 ATTRIBUTION_BY_DATASET = {
-    "Foursquare": "Foursquare (Apache-2.0)",
+    "Foursquare": "Foursquare Labs, Inc. (Apache-2.0; notice: https://opensource.foursquare.com/places-notice-txt/)",
+    "AllThePlaces": "AllThePlaces (CC0-1.0)",
 }
-BASE_ATTRIBUTION = "Overture Maps Foundation"
+BASE_ATTRIBUTION = "Overture Maps Foundation, overturemaps.org"
 
 STATUS_MAP = {
     "open": "open",

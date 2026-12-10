@@ -5,8 +5,9 @@ What it does, in plain words:
   - It reads the waiting rows of `discovery_extractions` (status `pending`) and sends each to the reader
     from pex16 (`extract.LocalModelProvider`) through `Extractor.flush`. It adds no reading, no answer
     check and no storage of its own: pex16's marks keep it from reading a page twice (a row is marked
-    `submitted`, with a `local-` batch id, and saved BEFORE it is sent; a page left `submitted` by a crash
-    is set `failed` and never sent again; a page the server did not answer goes back to `pending`).
+    `submitted`, with a `local-` batch id, and saved BEFORE it is sent; a page left `submitted` by a crash,
+    or one the server did not answer, goes back to `pending` with its text and mark: it is asked again after
+    the others and takes no second place under the night's cap).
   - Window: 22:00 to 06:00 across midnight, by the same rule as the tick (`schedule.ScheduleConfig`:
     the `[schedule] server_timezone` of the city file, or the machine's own zone when there is none). A page
     starts only if it can finish (the page time limit) before 06:00.

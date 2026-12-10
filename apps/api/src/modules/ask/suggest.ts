@@ -8,10 +8,13 @@
  */
 import { CONCIERGE, addPitch, checkPlace, inMemberIds, scoreAll, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
-import { notFound } from "../../lib/errors";
+import { conflict, forbidden, notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { suggestionsCloseAt } from "../plans/timers";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
+import { advisePlanPlaces } from "../advisory/apply";
+import { tillyCandidates } from "../places/picks";
 
 export class PlanNotOpen extends Error {}
 
@@ -23,12 +26,32 @@ type SearchRequest = Parameters<DbCatalog["rankingSearch"]>[1];
  * still checks the whole window with the engine: `openAt` looks only at its start.
  */
 export async function searchOpenFirst(catalog: DbCatalog, userId: string, req: SearchRequest, openAt: Date | undefined) {
-  const open = await catalog.rankingSearch(userId, { ...req, filters: { ...req.filters, openAt } });
-  const any = await catalog.rankingSearch(userId, req);
-  return [...new Map([...open.results, ...any.results].map((r) => [r.id, r])).values()];
+  try {
+    const open = await catalog.rankingSearch(userId, { ...req, filters: { ...req.filters, openAt } });
+    const any = await catalog.rankingSearch(userId, req);
+    return [...new Map([...open.results, ...any.results].map((r) => [r.id, r])).values()];
+  } catch (e) {
+    // The ranking SQL refuses a member who is out (or left meanwhile): a caller error, not a 500.
+    const code = (e as { code?: string } | null)?.code;
+    if (code === "P0002" || code === "42501") throw notFound("No such Plan.");
+    throw e;
+  }
+}
+
+/** The Huddle engine's check of these places for the Plan's whole group and window. */
+export function groupChecks(deps: Deps, byUserId: string, planId: string, ids: string[]) {
+  return deps.db.service(byUserId, async (tx) => {
+    if (!ids.length) return [];
+    const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
+    const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
+    const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
+    return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
+  });
 }
 
 export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): SuggestPorts {
+  /** ps30: warned places' staff messages, by place, from this run's ranking, for the saved pitch's flags. */
+  let warned = new Map<string, string>();
   return {
     async rankCandidates(planId: string): Promise<RankedCandidate[]> {
       const row = await deps.db.service(byUserId, (tx) => lockPlanRow(tx, planId, false));
@@ -45,39 +68,30 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         openAt,
       );
       /** The engine's score of these places for this group and the Plan's window. */
-      const score = (ids: string[]) =>
-        deps.db.service(byUserId, async (tx) => {
-          if (!ids.length) return [];
-          const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
-          const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
-          const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-          return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
-        });
+      const score = (ids: string[]) => groupChecks(deps, byUserId, planId, ids);
+      // ps30: area advisories at the plan's outing (agreed time, else suggested, else now).
+      const outing = row.aStart ?? row.wStart ?? new Date();
+      const advised = await advisePlanPlaces(deps, "suggest", rows, outing);
+      rows = advised.rows;
+      warned = advised.warn;
       let scores = await score(rows.map((r) => r.id));
       // Widen when fewer than 5 of the area's places could be open then (closed ones do not count).
       if (row.areaId && scores.filter((s) => !s.failures.some((f) => f.kind === "hours")).length < 5) {
         const wider = await searchOpenFirst(catalog, byUserId, { city, planId, kinds: ["place"], limit: 30 }, openAt);
         const inArea = new Set(rows.map((r) => r.id));
-        rows = [...rows, ...wider.filter((r) => !inArea.has(r.id))];
+        const more = await advisePlanPlaces(deps, "suggest", wider.filter((r) => !inArea.has(r.id)), outing);
+        rows = [...rows, ...more.rows];
+        warned = new Map([...warned, ...more.warn]);
         scores = await score(rows.map((r) => r.id));
       }
-      const display = new Map(rows.map((r) => [r.id, r.display as { area?: string; price_per_head_minor?: number; category?: string }]));
-      return scores.map((s) => {
-        const d = display.get(s.placeId) ?? {};
-        return {
-          id: s.placeId,
-          kind: "place" as const,
-          name: s.name,
-          area: d.area,
-          priceFromKes: typeof d.price_per_head_minor === "number" ? Math.round(d.price_per_head_minor / 100) : undefined,
-          category: d.category,
-          eligible: s.eligible,
-          score: s.score,
-          publicFlags: flagsOf(s.failures, s.unknowns),
-          fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
-          longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
-        };
-      });
+      // The one engine orders what the group check let through, and gives the reason (plan/19 3b.2).
+      const [area] = row.areaId ? await deps.db.service(byUserId, (tx) => tx<{ name: string }[]>`select name from public.areas where id = ${row.areaId}`) : [];
+      const start = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+      const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
+      const now = new Date();
+      const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
+      const candidates = tillyCandidates(rows, scores, { at: now, ...(window ? { window } : {}), ...(area ? { areas: [area.name] } : {}) }, flagsOf, area ? { neighbours: { [area.name]: await catalog.nearAreas(area.name, city) } } : {});
+      return candidates.map((c) => (warned.has(c.id) ? { ...c, publicFlags: [...c.publicFlags, warned.get(c.id)!] } : c));
     },
 
     async pitchedIds(planId: string): Promise<Set<string>> {
@@ -104,6 +118,19 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         const placeIds = picks.filter((p) => p.kind === "place").map((p) => p.id);
         const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: placeIds });
         if (!isOpen(state.row.status)) throw new PlanNotOpen();
+        // K3: friends stop suggesting before the cutoff; Tilly's picks are no way round it.
+        // The organiser and co-organiser can still ask for picks.
+        const host = byUserId === state.row.organiserId || byUserId === state.row.coOrganiserId;
+        // Same host-only rules as createPitch: a friend adds no place in an RSVP or pick-a-time Plan,
+        // nor in Simple mode unless the organiser allowed suggestions.
+        if (!host) {
+          if (state.row.shape === "rsvp" || state.row.shape === "pick_time") throw conflict("conflict", "This plan's place is set by the organiser.");
+          if (state.row.mode === "simple" && state.row.settings.suggest_another !== true)
+            throw forbidden("In Simple mode the organiser offers the places. Pick one of them.");
+        }
+        const closesAt = suggestionsCloseAt(state.row);
+        if (!host && closesAt !== undefined && state.now >= closesAt)
+          throw conflict("plan_closed", "Suggestions are closed. The organiser can still add a place.");
         const used = await countRuns(tx, planId);
         const bucket = trigger === "picks" ? "picks" : "more_ideas";
         if (used[bucket] >= SUGGEST_CAPS[bucket]) throw new CapReached();
@@ -130,7 +157,7 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
           if (!r.ok || r.replaced) continue;
           pool = r.pool;
           const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
-          const flags = flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []);
+          const flags = [...flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []), ...(warned.has(p.id) ? [warned.get(p.id)!] : [])];
           const [row] = await tx<{ id: string }[]>`
             insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)
             values (${planId}, ${p.id}, null, null, true, 'tilly', ${p.reason}, ${tx.json({ flags })})
@@ -167,7 +194,7 @@ async function countRuns(tx: Parameters<Parameters<Deps["db"]["service"]>[1]>[0]
 export async function planForPicks(deps: Deps, planId: string, userId: string): Promise<{ groupSize: number; tillyPicksOn: boolean; open: boolean }> {
   const [row] = await deps.db.service(userId, (tx) => tx<{ status: string; settings: Record<string, unknown>; member: boolean; inCount: number }[]>`
     select p.status, p.settings,
-           exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved) as member,
+           exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved and m.state <> 'out') as member,
            (select count(*) from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out')::int as in_count
       from public.plans p where p.id = ${planId} and p.kind = 'plan'`);
   // Not a member looks the same as no Plan at all (parties are not Plans for Tilly: B31 request).

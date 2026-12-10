@@ -7,6 +7,7 @@
  * Every item must name something that appears in the cleaned text.
  */
 import { z } from 'zod';
+import { redactPII } from '../guardrails/pii.js';
 import { sanitiseUntrusted, wrapAsData } from '../guardrails/untrusted.js';
 import { ModelError, parseJsonReply, type ModelProvider, type ModelResponse } from '../model/provider.js';
 
@@ -48,7 +49,8 @@ export async function extractFromText(
   rawText: string,
   ctx: { postedAt?: string; city: string },
 ): Promise<ExtractResult> {
-  const clean = sanitiseUntrusted(rawText);
+  // A page can carry a phone number or an email (a venue's, or a commenter's): neither goes to the model.
+  const clean = sanitiseUntrusted(redactPII(rawText));
   if (!clean.text) return { items: [], cleanedText: '', injectionFlagged: clean.flagged, dropped: [] };
   const response = await model.complete({
     task: 'finder.extract',

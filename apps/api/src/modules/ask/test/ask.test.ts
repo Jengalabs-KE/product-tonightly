@@ -7,8 +7,10 @@ import { waNumber } from "../catalog";
 import { ask, askEnv, call, m4a, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
-const ROOFTOP = "rooftop bar in Westlands";
-const SUSHI = "sushi in Westlands";
+// "cosy" is a word the rules do not understand, so with a model on the model reads these Asks (a plain
+// "rooftop bar in Westlands" is read by the rules first and never reaches the model: ps114).
+const ROOFTOP = "a cosy rooftop bar in Westlands";
+const SUSHI = "a cosy sushi place in Westlands";
 
 beforeAll(async () => {
   env = await askEnv();
@@ -250,9 +252,9 @@ describe("round 1 review: money and data rules", () => {
     await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${ids[0]!}`;
     await env.admin.sql`update public.places set status = 'opening_soon' where id = ${ids[1]!}`;
     await env.admin.sql`select ranking.refresh_places(${ids}::uuid[])`;
-    await env.rebuild({ recordings: { [classifyKey("salsa night in Karen")]: parse({ intent: "venue", categories: ["nightlife"], tags: ["salsa_night"], area: "Karen" }) } });
+    await env.rebuild({ recordings: { [classifyKey("a cosy salsa night in Karen")]: parse({ intent: "venue", categories: ["nightlife"], tags: ["salsa_night"], area: "Karen" }) } });
     const m = await member(env);
-    const r = await ask(env, { token: m.token }, { text: "salsa night in Karen" });
+    const r = await ask(env, { token: m.token }, { text: "a cosy salsa night in Karen" });
     const a = (r.lines.at(-1) as { answer: { options?: { refId: string; cautions: string[] }[]; closest?: unknown[] } }).answer;
     const opts = a.options ?? [];
     expect(opts.map((o) => o.refId)).not.toContain(ids[0]);
@@ -296,7 +298,8 @@ describe("round 1 review: money and data rules", () => {
     expect(waNumber("0712 345 678")).toBe("254712345678");
     expect(waNumber("+254 712-345-678")).toBe("254712345678");
     expect(waNumber("254712345678")).toBe("254712345678");
-    expect(waNumber("712345678")).toBeNull();
+    expect(waNumber("712345678")).toBe("254712345678"); // the 0 left off
+    expect(waNumber("612345678")).toBeNull(); // nine digits, but no Kenyan number starts 6
     expect(waNumber("call us")).toBeNull();
     expect(waNumber(null)).toBeNull();
   });

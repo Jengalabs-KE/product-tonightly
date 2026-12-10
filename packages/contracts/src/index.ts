@@ -7,6 +7,7 @@ export * from "./places";
 export * from "./buzz";
 export * from "./trending";
 export * from "./discovery";
+export * from "./advisory";
 export * from "./approvals";
 export * from "./system";
 export * from "./guests";
@@ -14,5 +15,9 @@ export * from "./parties";
 export * from "./submissions";
 export * from "./notify";
 export * from "./night";
+export * from "./editorial"; // ps29
+export * from "./album";
+export * from "./image-meta";
 export * from "./routes";
 export * from "./client";
+export * from "./phone";

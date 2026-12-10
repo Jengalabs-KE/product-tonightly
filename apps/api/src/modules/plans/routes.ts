@@ -10,14 +10,17 @@ import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
 import { canInvite } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
-import { askKeepOrCancel, closePlan } from "./close";
+import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
 import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
+import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
+import { nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -25,6 +28,8 @@ import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
+/** A decided Plan that is still going: invites are still taken. */
+const DECIDED_LIVE = ["locked", "booking", "booked"];
 const OCCASION_WORDS: Record<string, string> = {
   breakfast: "Breakfast", brunch: "Brunch", lunch: "Lunch", dinner: "Dinner", munchies: "Munchies", drinks: "Drinks",
   coffee: "Coffee", night_out: "A night out", event: "An event", party: "A party", date: "A date", birthday: "A birthday",
@@ -71,7 +76,7 @@ async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, in
   const fresh = ids.filter((id) => id !== inviter);
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
-    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Tonightly.");
+    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
     await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
@@ -105,6 +110,9 @@ export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
   ...forkHandlers,
   ...guestAdminHandlers,
+  ...flowHandlers,
+  ...nightFlowHandlers,
+  ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
@@ -188,7 +196,8 @@ export const planHandlers: Handlers = {
   updatePlan: handler("updatePlan", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick;
+      const loopOnly = body.mode !== undefined || body.slots !== undefined || body.headCount !== undefined || body.lock || body.repick ||
+        body.pitchUntil !== undefined;
       if (loopOnly && !isLoop(row)) {
         await requireMember(tx, row.id, user.userId);
         throw bad("Modes, slots, the head count, \"Just pick\" and re-pick are for group-loop Plans only.");
@@ -213,6 +222,12 @@ export const planHandlers: Handlers = {
       requireOpen(row);
       // pbp63: a plan made from an event keeps the event's date and time.
       if (body.proposedWindow) requireSameTime(row, body.proposedWindow);
+      // "More options" first, so "join and pitch until" sent with it applies to the open vote (ps34, F20).
+      if (body.mode === "open" && body.pitchUntil) {
+        await openVote(tx, row.id, user.userId);
+        row.mode = "open";
+      }
+      if (body.pitchUntil !== undefined) await setPitchUntil(tx, row, body.pitchUntil, user.userId);
       if (body.slots) await setSlots(tx, row, body.slots, await dbNow(tx));
       if (body.headCount !== undefined) {
         await tx`update public.plans set head_count = ${body.headCount}, updated_at = now() where id = ${row.id}`;
@@ -257,7 +272,8 @@ export const planHandlers: Handlers = {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
-      if (body.mode === "open") await openVote(tx, row.id, user.userId);
+      if (body.mode === "open" && !body.pitchUntil) await openVote(tx, row.id, user.userId);
+      else if (body.pitchUntil !== undefined) await settleLoop(tx, row.id);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),
@@ -281,6 +297,11 @@ export const planHandlers: Handlers = {
     const toSend = await deps.db.service(user.userId, (tx) => closePlan(tx, params.planId, user.userId));
     const view = await readPlanView(deps, params.planId, user.userId);
     return toSend ? { ...view, toSend } : view;
+  }),
+
+  restorePlan: handler("restorePlan", async ({ deps, user, params }) => {
+    const restored = await deps.db.service(user.userId, (tx) => restorePlan(tx, params.planId, user.userId));
+    return { ...(await readPlanView(deps, params.planId, user.userId)), restored: restored as never };
   }),
 
   // Share link ------------------------------------------------------------------------------------
@@ -358,7 +379,9 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      requireOpen(row);
+      // Invite later (F19): also once it is decided and until the night, like a late joiner by the link.
+      if (!isOpen(row.status) && !DECIDED_LIVE.includes(row.status))
+        throw new ApiError(409, "plan_closed", "This Plan is closed. Start a new one to invite people.");
       await insertInvites(tx, row, user.userId, [...new Set(body.userIds)]);
     });
     return readPlanView(deps, params.planId, user.userId);
@@ -403,8 +426,10 @@ export const planHandlers: Handlers = {
   setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
-      await requireMember(tx, row.id, user.userId);
+      const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
+      if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (body.state === "out") {

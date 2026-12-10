@@ -26,6 +26,7 @@ import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
+import { heroPhoto } from "./photo";
 import { MenuTab, useMyAllergies } from "./MenuTab";
 import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
@@ -177,6 +178,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const saved = saves.isSaved(target);
   const statusBadge = place.status === "closed_temporarily" ? "Closed for now" : place.status === "closed_permanently" ? "Closed for good" : place.status === "opening_soon" ? "Opening soon" : null;
   const credits = place.credits.map((x) => brandWords(x.attribution ?? x.source));
+  const hero = heroPhoto(place);
   const share = async () => {
     const web = process.env.EXPO_PUBLIC_WEB_URL;
     try {
@@ -209,10 +211,16 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
       <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
-        {/* No place photos in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
+        {/* ps204: the first free photo (venue, venue website, Take), credited. None: the kit's
+            "No photo yet" fallback stands in, never a stock picture. */}
         {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
-          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Photo of ${place.name}`} />
+          <Photo height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} topScrim={!!hero} alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
         )}
+        {hero && !lowData ? (
+          <View style={{ paddingHorizontal: space.gutter, marginTop: space[1] }} testID="place-photo-credit">
+            <Text variant="caption" color="text-muted">{hero.creditLine}</Text>
+          </View>
+        ) : null}
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>

@@ -23,6 +23,7 @@ import {
   type VerificationLevel,
 } from "../../../../../services/trust/src";
 import { latestConsent } from "../consents/routes";
+import { copyConsentedTakePhotos } from "../system/uploads";
 import { takeHandler, type TakeHandlers } from "./binder";
 import type { CriterionKey } from "./contract";
 import {
@@ -276,8 +277,11 @@ export const takeCoreHandlers: TakeHandlers = {
         returning id`;
       const id = row!.id;
       // clock_timestamp(): each photo gets its own time, so they show in the order the author chose.
+      // ps204: the photos show on the place page only with the author's tick (off by default).
+      const consent = body.photoConsent === true;
       for (const p of body.photos ?? []) {
-        await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${id}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
+        await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at, share_consent, share_consent_at)
+                 values (${id}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp(), ${consent}, ${consent ? new Date() : null})`;
       }
       const sig = signalHashes(deps, deviceId, ip);
       await tx`insert into public.take_signals (take_id, device_hash, network_hash) values (${id}, ${sig.device}, ${sig.network})`;
@@ -292,6 +296,8 @@ export const takeCoreHandlers: TakeHandlers = {
       await runPatterns(tx, id);
       return id;
     });
+    // ps204: the place-page copy of each consented photo (never fails the post).
+    if (body.photoConsent) await copyConsentedTakePhotos(deps, takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, takeId);
     return { take: take! };
   }),
@@ -323,14 +329,27 @@ export const takeCoreHandlers: TakeHandlers = {
       }
       if (body.photos !== undefined) {
         checkPhotoPaths(user.userId, body.photos);
+        // ps204: a photo added by an edit starts with consent off, unless this same request sends
+        // photoConsent: true. The earlier tick cannot cover a picture that did not exist then.
+        // Photos the Take already had keep their own consent (unless photoConsent is sent below).
+        const consent = body.photoConsent === true;
         const keep = body.photos.map((p) => p.path);
         await tx`delete from public.take_media where take_id = ${params.takeId} and not (storage_path = any (${keep}::text[]))`;
         for (const p of body.photos) {
           // The new order is the order sent (see createTake).
           const [has] = await tx`update public.take_media set dish_tag = ${p.dishTag ?? null}, created_at = clock_timestamp()
                                   where take_id = ${params.takeId} and storage_path = ${p.path} returning id`;
-          if (!has) await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${params.takeId}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
+          if (!has) {
+            await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at, share_consent, share_consent_at)
+                     values (${params.takeId}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp(), ${consent}, ${consent ? new Date() : null})`;
+          }
         }
+      }
+      if (body.photoConsent !== undefined) {
+        // Giving or withdrawing consent covers every photo of the Take; withdrawing takes them off
+        // the place page at once. Not an edit of the Take's words, so it is not dated.
+        await tx`update public.take_media set share_consent = ${body.photoConsent}, share_consent_at = ${body.photoConsent ? new Date() : null}
+                  where take_id = ${params.takeId} and share_consent is distinct from ${body.photoConsent}`;
       }
       // Content changes are dated; switching comments off is not an edit.
       const content = ["overall", "criteria", "body", "tags", "custom_tags", "language"].some((c) => c in set) || body.photos !== undefined;
@@ -351,6 +370,8 @@ export const takeCoreHandlers: TakeHandlers = {
       }
       if ("body" in set) await runPatterns(tx, params.takeId);
     });
+    // ps204: copies for newly consented photos; a copy that failed before is tried again here.
+    await copyConsentedTakePhotos(deps, params.takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, params.takeId);
     return { take: take! };
   }),

@@ -4,6 +4,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { eventFlags } from "../buzz/map";
 import { buzzForDetail } from "../buzz/read";
 import { eventWindow } from "../freshness/rules";
+import { placePhotoHandlers, placePhotos } from "./photos";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -68,6 +69,8 @@ const eventCard = (r: EventRow) => ({ ...r, startsAt: isoReq(r.startsAt), endsAt
 export const placeHandlers: Handlers = {
   // Trending now (pltrend): the feed and the staff queue.
   ...trendingHandlers,
+  // ps204: venue staff add and remove their place's photos.
+  ...placePhotoHandlers,
 
   searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
@@ -116,6 +119,8 @@ export const placeHandlers: Handlers = {
       select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
+    // ps204: free photos (venue, venue website, Takes), credited. Never fails the page.
+    const photos = await placePhotos(deps, { id: p.id, name: p.name });
     return {
       place: {
         ...card(p),
@@ -126,6 +131,7 @@ export const placeHandlers: Handlers = {
         lastVerified: iso(lastVerified),
         lastSeen: iso(lastSeen),
         credits,
+        photos,
       },
     };
   }),

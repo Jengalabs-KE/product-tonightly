@@ -7,6 +7,7 @@ import { buzzForDetail } from "../buzz/read";
 import { adviseEvents } from "../advisory/apply";
 import { eventWindow } from "../freshness/rules";
 import { placePhotoHandlers, placePhotos } from "./photos";
+import { NON_PUBLIC_SOURCE } from "./public-sources";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -118,7 +119,8 @@ export const placeHandlers: Handlers = {
     if (!p) throw notFound("That place isn't listed.");
     // Licence credits are facts about sources, not people (place_sources is service-only).
     const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
-      select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
+      select distinct source, licence, attribution from public.place_sources
+       where place_id = ${params.placeId} and source <> ${NON_PUBLIC_SOURCE} order by source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
     // pt26: the vibe tags this place's live Takes carry (b30's trigger keeps origin 'takes' rows in step

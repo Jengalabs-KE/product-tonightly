@@ -188,6 +188,8 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
     'Asks the model host set in TILLY_MODEL_* (a free host or a small open model on our own server) about unclear place kinds; no host set, no call; answers cached; at most CATEGORISE_DAILY_CALLS (default 500) calls per answer-cache file. The code does not check that the host is free: a paid host would need its own line here',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
+  'services/ingest/tonightly_ingest/tiktok_trends_client.py':
+    'TikTok Creative Center public trend pages, logged out, robots.txt first; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
 };
 

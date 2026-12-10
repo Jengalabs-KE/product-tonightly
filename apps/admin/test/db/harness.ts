@@ -56,6 +56,19 @@ export function pexRedefinitions(): string[] {
   return out;
 }
 
+/**
+ * ps209 redefines two of B21's console functions (source.update passes its reason to the own-source
+ * switch trigger; switch.set knows the own review-text switch), so they are applied again too.
+ */
+export function ps209Redefinitions(): string[] {
+  const files = readdirSync(MIGRATIONS).filter((f) => /_ps209_.*\.sql$/.test(f)).sort();
+  const sql = files.map((f) => readFileSync(join(MIGRATIONS, f), "utf8")).join("\n");
+  return ["admin_source_update", "admin_switch_set"].flatMap((name) => {
+    const m = new RegExp(`create or replace function private\\.${name}\\([\\s\\S]*?\\$\\$;`).exec(sql);
+    return m ? [m[0]] : [];
+  });
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -87,6 +100,7 @@ export class Db {
     }
     for (const sql of ps2011Migrations()) await this.client.query(sql);
     for (const sql of ps30Migrations()) await this.client.query(sql);
+    for (const sql of ps209Redefinitions()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

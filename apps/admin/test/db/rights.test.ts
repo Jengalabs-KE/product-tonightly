@@ -52,6 +52,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "editorial.unpublish": { areaId: id, month: "2099-01-01", why: R },
     "handCheck.draw": { cityId: id, size: 100 },
     "handCheck.record": { itemId: id, isOpen: true, rightSpot: true, rightCategory: true, hoursRight: true },
+    "own.takedown": { sourceId: id, kind: "place", itemId: id, reason: R },
   };
   return inputs[name];
 }

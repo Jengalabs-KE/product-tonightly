@@ -11,9 +11,6 @@
 --   X1  excerpt on K (vendor, with the same text from the partner too)     (request R2, review excerpt)
 --   TK  a Take on K                                                         (request R3, Take)
 --   vendor_td  the whole source is purged                                   (request R6, source)
---
--- Checks that fail only because ps209's schema change S11 is not merged (a purge does not clear buzz
--- labels and trending rows yet) are marked todo, naming ps209.
 begin;
 select * from no_plan();
 \ir _fixtures.psql
@@ -586,8 +583,7 @@ select is((select visibility from public.discovery_items where id = 'evt_td_e2')
 select is((select count(*)::int from public.discovery_item_sources where item_id = 'evt_td_e2'), 1, 'the partner''s discovery sighting stays');
 select is((select count(*)::int from ranking.buzz_observations where kind = 'place' and item_id = pg_temp.t('K')), 1, 'K''s other social count stays');
 select is((select status from public.takes where id = pg_temp.t('TK2')), 'live', 'Takes are ours, not the vendor''s: TK2 stays');
--- Leftovers that ps209's schema change S11 clears (a purge also deletes buzz labels and trending rows).
-select todo('ps209 S11: a purge does not yet clear buzz labels and trending rows of items it touched', 3);
+-- ps209 S11: a purge also deletes buzz labels and trending rows.
 select is((select count(*)::int from ranking.buzz where kind = 'place' and id = pg_temp.t('K')), 0, 'purge: K''s buzz label is recomputed away at once (S11)');
 select is((select count(*)::int from ranking.trending_lists where kind = 'place' and id = pg_temp.t('K')), 0, 'purge: K is off the trending list at once (S11)');
 select is((select count(*)::int from ranking.trending_entries where kind = 'place' and item_id = pg_temp.t('K') and status in ('waiting', 'published')), 0,

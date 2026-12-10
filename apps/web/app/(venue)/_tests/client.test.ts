@@ -27,7 +27,7 @@ describe("venue caller", () => {
     await on("listVenueBookings", { params: { placeId: "abc" }, query: { when: "past" } });
     expect(seen[0]!.url).toBe("/venues/mock-api/venues/abc/bookings?when=past");
     const off = createVenueCaller({ baseUrl: "http://api.test", mockBase: "/venues/mock-api", mockOn: false, fetch: fakeFetch(200, {}, seen) });
-    await expect(off("getVenueListing", { params: { placeId: "abc" } })).rejects.toBeInstanceOf(NotOpenYet);
+    await expect(off("getVenueMenu", { params: { placeId: "abc" } })).rejects.toBeInstanceOf(NotOpenYet);
     expect(seen).toHaveLength(1);
   });
   it("turns API errors into the shared error class, with the API's words", async () => {
@@ -45,7 +45,8 @@ describe("venue caller", () => {
     expect(matchRoute("POST", "/venue-claims")?.name).toBe("startVenueClaim");
     expect(matchRoute("GET", "/venues/p1/nothing")).toBeNull();
   });
-  it("marks exactly the B09 routes as pending", () => {
+  it("marks exactly the B09 routes as pending; the listing (ps2010) is live", () => {
+    for (const n of ["getVenueListing", "updateVenueListing", "confirmVenueListing"] as const) expect(venueRoutes[n].backend, n).toBe("live");
     for (const [name, def] of Object.entries(venueRoutes)) expect(def.backend === "pending", name).toBe(def.owner === "B09");
   });
 });

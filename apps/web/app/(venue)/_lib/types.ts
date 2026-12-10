@@ -106,7 +106,7 @@ export type MyVenue = {
 };
 export type MyVenueList = { venues: MyVenue[] };
 
-// PROPOSED: the listing editor (V4) ---------------------------------------------------------------------
+// LIVE (ps2010): the listing editor (V4). The API's schemas are apps/api/src/modules/venue/contract.ts --
 
 /** Opening hours as the API stores them: {"0": ["12:00-22:30"], ..., "6": []}, 0 = Monday. */
 export type WeekHours = Record<"0" | "1" | "2" | "3" | "4" | "5" | "6", string[]>;
@@ -150,7 +150,7 @@ export type Listing = {
   address: string | null;
   areaName: string | null;
   currency: string;
-  /** Your role here: hosts can see everything but change nothing. */
+  /** Your role here. The API serves the listing to owners and managers only; "host" is the mock's. */
   role: StaffRole;
   fields: ListingFields;
   sources: Partial<Record<ListingFieldName, FieldSource>>;

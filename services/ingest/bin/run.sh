@@ -7,6 +7,9 @@
 #   bin/run.sh osm --area nairobi           # OpenStreetMap venues, matched to the Overture places
 #   bin/run.sh hours --area nairobi         # opening hours from the OpenStreetMap records we hold
 #   bin/run.sh refresh --area nairobi       # whatever open data is due
+#   bin/run.sh fsq --area nairobi           # Foursquare open places, from a local file
+#   bin/run.sh google-ids --dry-run         # Google place IDs (ID only; needs GOOGLE_PLACES_API_KEY and INGEST_GOOGLE_IDS=on)
+# INGEST_FSQ_PATH must be a path inside the container, so put the file under data/ (/app/data/...).
 #   bin/run.sh --pytest                     # tests
 #   bin/run.sh --lint                       # ruff
 # The database is $INGEST_DATABASE_URL; without it, the LOCAL `postgres` database.
@@ -40,12 +43,12 @@ job_args=()
 if [ -n "${PLANSY_JOB_CONTAINER:-}" ]; then job_args=(--name "$PLANSY_JOB_CONTAINER" --init); fi
 run=(docker run --rm "${job_args[@]}" -u "$(id -u):$(id -g)" -e HOME=/tmp
   -v "$here:/app" -w /app -e INGEST_DATA_DIR=/app/data
-  -e DATABASE_URL "${net_args[@]}")
+  -e DATABASE_URL -e INGEST_FSQ_PATH -e GOOGLE_PLACES_API_KEY -e INGEST_GOOGLE_IDS "${net_args[@]}")
 
 case "${1:-}" in
   --pytest) shift; exec "${run[@]}" -v "$here/../../supabase/migrations:/supabase/migrations:ro" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider "$@" ;;
   --lint)   shift; exec "${run[@]}" --entrypoint ruff "$IMAGE" check --no-cache tonightly_ingest tests "$@" ;;
   # The image's entry point (python -m tonightly_ingest) knows only `overture`; these live in cli.py.
-  osm|hours|refresh) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;
+  osm|hours|refresh|fsq|google-ids) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;
   *)        exec "${run[@]}" "$IMAGE" "$@" ;;
 esac

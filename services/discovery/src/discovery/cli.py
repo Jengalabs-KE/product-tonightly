@@ -25,6 +25,7 @@ The schedule (cron, every 15 minutes) calls:
 from __future__ import annotations
 
 import argparse
+import itertools
 import json
 import os
 import sys
@@ -211,8 +212,26 @@ def cmd_takedown(args) -> int:
         url=args.url, venue=args.venue, organiser=args.organiser,
     )
     _after(store, city, now, optout)
+    trend_rows = 0
+    ig_note = ""
+    if args.url:
+        from .trends.job import record_instagram_takedown
+
+        if record_instagram_takedown(store, optout, args.url, now, args.reason) == "none":
+            ig_note = " That Instagram URL matched no trends target (a post, reel or other page): no trend rows touched."
+    if args.venue or args.url or args.domain:
+        # The trends job's counts for that venue, URL or domain go too (its opt-out list is this same list).
+        from .trends.config import TRENDS_CONFIG_DIR, load_trends
+        from .trends.job import forget_by_url, forget_venue_by_name
+
+        if (TRENDS_CONFIG_DIR / f"{args.city}.toml").exists():
+            tcfg = load_trends(args.city)
+            if args.venue:
+                trend_rows += forget_venue_by_name(tcfg, store, args.venue)
+            trend_rows += forget_by_url(tcfg, store, url=args.url, domain=args.domain)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
-          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list.")
+          f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list."
+          + (f" {trend_rows} trend rows deleted." if trend_rows else "") + ig_note)
     return 0
 
 
@@ -436,7 +455,8 @@ def cmd_seed_probe(args) -> int:
     from .seedprobe import Seed, load_sites, probe_sites, write_proposal
 
     out_path = Path(args.out).resolve()
-    if any(a == "ops" and b == "sources" for a, b in zip(out_path.parts, out_path.parts[1:])):
+    lowered = [p.lower() for p in out_path.parts]
+    if any(a == "ops" and b == "sources" for a, b in itertools.pairwise(lowered)):
         print("Seed finder: the proposal file is never written inside ops/sources. Pick another --out.", file=sys.stderr)
         return 2
     left_out: list[str] = []
@@ -602,6 +622,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--city", default="nairobi")
     s.add_argument("--fixtures")
     s.set_defaults(func=cmd_sources)
+
+    # The Instagram trends job (P2, decision 46): its own commands, its own client, off by default.
+    from .trends.cli import add_parser as add_trends
+
+    add_trends(sub)
     return p
 
 

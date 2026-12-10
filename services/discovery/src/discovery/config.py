@@ -86,6 +86,54 @@ def local_reader_from(reader: Any) -> LocalReaderConfig:
     )
 
 
+# The run script's way to name the reader on our own server without editing the city file. Read by name;
+# none of them is a secret. `own_hosts` is never taken from here: an endpoint given this way must be this
+# machine (the night batch and the category job refuse anything else anyway).
+LOCAL_ENDPOINT_ENV = "DISCOVERY_LOCAL_ENDPOINT"
+LOCAL_MODEL_ENV = "DISCOVERY_LOCAL_MODEL"
+LOCAL_PAGE_CAP_ENV = "DISCOVERY_LOCAL_PAGE_CAP"
+LOCAL_PAGE_TIMEOUT_ENV = "DISCOVERY_LOCAL_PAGE_TIMEOUT"
+
+
+def local_reader_override(base: LocalReaderConfig, env: Any = None, *, endpoint: str | None = None,
+                          model: str | None = None, page_cap: int | None = None,
+                          page_timeout: float | None = None) -> LocalReaderConfig:
+    """The `[reader.local]` setting with the run script's values laid over it. A flag wins over the
+    environment, and the environment over the city file. When an endpoint comes from a flag or the
+    environment, `own_hosts` is emptied, so only this machine can pass the address check. Nothing given:
+    the city file's setting, unchanged (off when it has no endpoint)."""
+    env = env if env is not None else {}
+
+    def pick(flag: Any, key: str) -> str:
+        if flag is not None:
+            return str(flag).strip()
+        return str(env.get(key) or "").strip()
+
+    ep = pick(endpoint, LOCAL_ENDPOINT_ENV)
+    md = pick(model, LOCAL_MODEL_ENV)
+    cap = pick(page_cap, LOCAL_PAGE_CAP_ENV)
+    secs = pick(page_timeout, LOCAL_PAGE_TIMEOUT_ENV)
+    if not (ep or md or cap or secs):
+        return base
+
+    def number(text: str, default: float) -> float:
+        if not text:
+            return default
+        try:
+            v = float(text)
+        except ValueError:
+            return 0  # not a number: 0, which leaves the reader off (as in the city file)
+        return v if v == v and v not in (float("inf"), float("-inf")) else 0
+
+    return LocalReaderConfig(
+        endpoint=ep or base.endpoint,
+        model=md or base.model,
+        nightly_page_cap=int(number(cap, base.nightly_page_cap)),
+        page_timeout_seconds=float(number(secs, base.page_timeout_seconds)),
+        own_hosts=[] if ep else list(base.own_hosts),
+    )
+
+
 @dataclass
 class CityConfig:
     id: str

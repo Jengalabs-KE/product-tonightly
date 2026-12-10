@@ -15,6 +15,13 @@ export const UPLOAD_BUCKETS = {
   profile_photo: { bucket: "avatars", maxBytes: 2 * 1024 * 1024 },
 } as const;
 
+/**
+ * pt41: the private bucket of the shared album on a happened Plan (migration pt41_01). Paths are
+ * "<plan id>/<random id>.<ext>", because guests have no account. Its links come from
+ * modules/night/album.ts, not from this route: members and guests of the Plan add to it.
+ */
+export const ALBUM_BUCKET = "plan-albums";
+
 /** How long a signed read link lasts (seconds). */
 export const READ_LINK_SECONDS = 3600;
 

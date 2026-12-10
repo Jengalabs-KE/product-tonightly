@@ -31,6 +31,7 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_keep_or_cancel",
   "plan_cancelled",
   "plan_reopened",
+  "plan_restored",
   "plan_table_lost",
   "plan_limit_check",
   "plan_helper_request",

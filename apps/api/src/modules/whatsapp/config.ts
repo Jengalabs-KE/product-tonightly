@@ -35,7 +35,7 @@ const env = (e: NodeJS.ProcessEnv, k: string) => (e[k] && e[k]!.trim() !== "" ? 
 export function loadWhatsappConfig(api: Config, e: NodeJS.ProcessEnv = process.env): WhatsappConfig {
   const real = api.env === "staging" || api.env === "production";
   const enabled = env(e, "WA_ENABLED") ? env(e, "WA_ENABLED") === "1" : !real;
-  const base = testConfig({ planLinkBase: env(e, "PLAN_LINK_BASE") ?? "https://tonightly.example/p", appLinkBase: env(e, "APP_LINK_BASE") ?? "https://tonightly.example/app" });
+  const base = testConfig({ planLinkBase: env(e, "PLAN_LINK_BASE") ?? "https://plansy.example/p", appLinkBase: env(e, "APP_LINK_BASE") ?? "https://plansy.example/app" });
   const pick = (k: string, fallback: string) => {
     const v = env(e, k);
     if (v) return v;

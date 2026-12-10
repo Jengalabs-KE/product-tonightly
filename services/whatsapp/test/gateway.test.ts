@@ -26,7 +26,7 @@ describe('webhook receiver end to end, on recorded fixtures', () => {
     const d = createDemo();
     const f = fixture('text-offtopic');
     await d.gw.handleWebhook(f.raw, f.signature);
-    expect((d.graph.last(GUEST)!.body as any).text.body).toContain('I can only help with your Tonightly plans');
+    expect((d.graph.last(GUEST)!.body as any).text.body).toContain('I can only help with your Plansy plans');
   });
   it('a recorded batch is handled event by event', async () => {
     const d = createDemo();

@@ -426,6 +426,25 @@ describe("special days reach open-now (ps2010 fix1, fix2)", () => {
     expect(await openAt(place, day(21))).toBe(true);
   });
 
+  it("a gap-filling source's newer week and special day lose to another open source's", async () => {
+    const place = await openDataPlace();
+    const date = day(20);
+    await setHours(place, { ...MON_FRI, special: [{ date, ranges: [] }] });
+    // Wikidata ships paused. Unpaused for this case only: same licence class, fetched later.
+    await env.admin.sql`update public.sources set paused = false where key = 'wikidata'`;
+    try {
+      await env.admin.sql`
+        insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
+        select p.id, 'hours', ${env.admin.sql.json({ ...WEEK("08:00-09:00"), special: [{ date, ranges: [["18:00", "22:00"]] }] })}, s.id, s.licence_class, p.confidence
+          from public.places p, public.sources s where p.id = ${place} and s.key = 'wikidata'`;
+      await env.admin.sql`select private.recompute_place_fields(${place})`;
+      expect(await openAt(place, day(21))).toBe(true);
+      expect(await openAt(place, date)).toBe(false);
+    } finally {
+      await env.admin.sql`update public.sources set paused = true where key = 'wikidata'`;
+    }
+  });
+
   it("confirming hours or special days changes nothing served", async () => {
     const place = await openDataPlace();
     const owner = await signIn(env);

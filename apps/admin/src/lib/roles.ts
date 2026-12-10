@@ -11,6 +11,8 @@ export const SCREENS = {
   queue: { path: "/queue", title: "Verification queue", code: "X1", roles: ["curator", "ops", "founder"] },
   // Trending now (pltrend): new and rising items wait here for a one-tap publish.
   trending: { path: "/trending", title: "Trending now", roles: ["curator", "ops", "founder"] },
+  // Plansy kinds (ps203): places the sorting job could not be sure about wait here for a person.
+  categories: { path: "/categories", title: "Categories", roles: ["curator", "ops", "founder"] },
   places: { path: "/places", title: "Places", code: "X2", roles: ["curator", "ops", "founder"] },
   events: { path: "/events", title: "Events", code: "X3", roles: ["curator", "ops", "founder"] },
   claims: { path: "/claims", title: "Claims", code: "X4", roles: ["curator", "ops", "founder"] },

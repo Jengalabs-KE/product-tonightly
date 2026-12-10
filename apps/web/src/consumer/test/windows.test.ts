@@ -104,6 +104,10 @@ describe("the edges of each window", () => {
     expect(windowLabel("day", tuesday1000, { date: "2026-12-05" })).toBe("Sat 5 Dec, 05:00 to 05:00");
     expect(windowLabel("today", wednesday1800)).toBe("Today's daytime is over");
   });
+
+  it("Now names the city day, which starts at 05:00 (spec: at 02:00 on Sunday it is still Saturday)", () => {
+    expect(windowLabel("now", at(6, 2))).toBe("Now, Sat 5 Dec, 02:00 to 04:00");
+  });
 });
 
 describe("every value comes from the one settings object", () => {

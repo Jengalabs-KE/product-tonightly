@@ -137,7 +137,7 @@ export async function grantLocation(env: TestEnv, userId: string): Promise<void>
                       values (${userId}, 'location', true, 'v1', 'test')`;
 }
 
-/** A booking at a place that the venue confirmed, for the "Booked with Tonightly" level. */
+/** A booking at a place that the venue confirmed, for the "Booked with Plansy" level. */
 export async function confirmedBooking(env: TestEnv, placeId: string, userId: string, opts: { confirmedBy?: string; state?: string; hoursAgo?: number } = {}) {
   const code = `TNL-${randomUUID().replace(/-/g, "").slice(0, 5).toUpperCase()}`;
   const state = opts.state ?? "confirmed";

@@ -38,6 +38,7 @@ import {
   venueConflict,
   type TargetInfo,
 } from "./shared";
+import { googleReviewsLink, outsideLink, parseOutside } from "./outside";
 import { listTakes, readTake } from "./views";
 
 const LEVEL_RANK: Record<VerificationLevel, number> = { v0: 0, v1: 1, v2: 2, v3: 3 };
@@ -56,7 +57,7 @@ async function takeLimits(tx: Tx): Promise<Limits> {
 
 /**
  * The best proof of a visit the person has for this target (docs/product/06, Verification):
- * v2 a Tonightly booking at the venue that the venue or our desk confirmed (never "confirmed by
+ * v2 a Plansy booking at the venue that the venue or our desk confirmed (never "confirmed by
  * you", plan/03 8.x), not cancelled, whose time has passed, in the last 30 days, made by the author
  * or by the Plan they said "in" to before the booked time, and not already used by as many Takes as
  * the party had seats; v1 a passed location check at the venue in the last 7 days, while the
@@ -220,9 +221,9 @@ async function textChecks(tx: Tx, takeId: string, authorId: string, text: string
 }
 
 const HOW_RATINGS_WORK =
-  "The Tonightly rating is the average of Takes posted on Tonightly. A Take backed by a visit counts twice, " +
-  "one backed by a Tonightly booking or a receipt three times, and new accounts count less for their first 30 days. " +
-  "Under 5 Takes we show \"New on Tonightly\" and the Takes instead of a number. Ratings from other sites have their own " +
+  "The Plansy rating is the average of Takes posted on Plansy. A Take backed by a visit counts twice, " +
+  "one backed by a Plansy booking or a receipt three times, and new accounts count less for their first 30 days. " +
+  "Under 5 Takes we show \"New on Plansy\" and the Takes instead of a number. Ratings from other sites have their own " +
   "rows and are never mixed in. Ads and payments never change a rating or a Take.";
 
 export const takeCoreHandlers: TakeHandlers = {
@@ -403,8 +404,21 @@ export const takeCoreHandlers: TakeHandlers = {
       const [s] = await tx<{ tonightlyRating: number | null; criteriaAverages: Record<string, { avg: number; n: number }>; takeCounts: Record<string, number>; takeCount: number; ratingSpread: Record<string, number>; takesRemoved90d: number }[]>`
         select tonightly_rating::float8 as tonightly_rating, criteria_averages, take_counts, take_count, rating_spread, takes_removed_90d
           from public.place_stats where place_id = ${params.placeId}`;
-      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber };
+      // The outside rating: the function applies every switch itself (never read the tables directly).
+      const [v] = await tx<{ items: unknown }[]>`select private.place_vendor_ratings(${params.placeId}::uuid, null) as items`;
+      // Only `system = 'google'` holds Google place IDs (b08_03, source "place ID only"); vendor and
+      // fixture IDs are never sent to Google. A paused or opted-out Google source gives no link.
+      const [g] = await tx<{ externalId: string; name: string }[]>`
+        select e.external_id, pl.name from public.place_external_ids e
+          join public.places pl on pl.id = e.place_id
+          join public.sources s on s.key = 'google' and not s.paused and not s.opted_out
+         where e.place_id = ${params.placeId} and e.system = 'google'
+         order by e.updated_at desc limit 1`;
+      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber, vendor: v?.items, google: g ?? null };
     });
+    const reviewsLink = stats.google ? googleReviewsLink(stats.google.externalId, stats.google.name) : null;
+    const parsed = parseOutside(stats.vendor);
+    const outside = parsed ? { ...parsed, moreUrl: outsideLink(parsed, reviewsLink) } : null;
     const s = stats.s;
     const counts = s?.takeCounts ?? {};
     const n = s?.takeCount ?? 0;
@@ -425,7 +439,7 @@ export const takeCoreHandlers: TakeHandlers = {
       placeId: params.placeId,
       tonightly: {
         state: rated ? ("rated" as const) : ("new" as const),
-        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Tonightly",
+        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Plansy",
         rating,
         count: n,
         verifiedShare: n ? Math.round(((lvl.v1 + lvl.v2 + lvl.v3) / n) * 100) / 100 : 0,
@@ -443,6 +457,8 @@ export const takeCoreHandlers: TakeHandlers = {
       friends,
       removedForRules: s && s.takesRemoved90d > 0 ? s.takesRemoved90d : null,
       howRatingsWork: HOW_RATINGS_WORK,
+      outside,
+      reviewsLink,
     };
   }),
 

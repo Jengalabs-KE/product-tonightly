@@ -371,6 +371,84 @@ describe("offline and back", () => {
   });
 });
 
+describe("called off: Undo, then Bring it back (F17)", () => {
+  it("the organiser gets Undo right after calling it off; Undo brings it back through the API", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("call-off"));
+    fireEvent.click(await find("call-off-confirm"));
+    expect((await find("undo-call-off")).textContent).toContain("You called the plan off.");
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+    fireEvent.click(id("undo"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/restore`)).toHaveLength(1));
+    expect((await find("back-on")).textContent).toContain("It's back on. Everyone in the plan was told.");
+    // Back to the stage it was in when called off (nobody had pitched yet).
+    expect(h.api.plans.get(planId)!.status).toBe("gathering");
+  });
+
+  it("later: Bring it back; a booked plan comes back decided, not booked, and says so", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.lock(planId);
+    h.api.plans.get(planId)!.status = "booked";
+    await h.client.call("cancelPlan", { params: { planId } });
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    expect((await find("bring-back-card")).textContent).toContain("A cancelled booking stays cancelled.");
+    expect(screen.queryByTestId("undo")).toBeNull();
+    fireEvent.click(id("bring-back"));
+    expect((await find("back-on")).textContent).toContain("The venue booking stays cancelled");
+    expect(h.api.plans.get(planId)!.status).toBe("locked");
+  });
+
+  it("a friend, or a plan whose time has passed, gets no way back", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("cancelPlan", { params: { planId } });
+    const p = h.api.plans.get(planId)!;
+    // Wanjiru organises; the phone's user is a friend.
+    const me = p.members.find((m) => m.userId === ME)!;
+    const w = p.members.find((m) => m.userId === WANJIRU)!;
+    me.role = "member";
+    w.role = "organiser";
+    p.members = [w, ...p.members.filter((m) => m !== w)];
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    expect(await screen.findByText("The organiser called this plan off.")).toBeTruthy();
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+    expect(screen.queryByTestId("undo")).toBeNull();
+    cleanup();
+
+    const h2 = await planHarness();
+    const past = await seedPlan(h2);
+    await h2.client.call("cancelPlan", { params: { planId: past } });
+    h2.api.plans.get(past)!.proposedWindow = { start: new Date(Date.now() - 3600_000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString() };
+    env.params = { planId: past };
+    render(h2.wrap(<PlanScreen />));
+    expect(await screen.findByText("You called this plan off.")).toBeTruthy();
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+  });
+});
+
+describe("an organiser alone (F19)", () => {
+  it("is told what to do when there is no place yet; not once a friend is in", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) } } });
+    env.params = { planId: r.plan.id };
+    render(h.wrap(<PlanScreen />));
+    expect((await find("alone-hint")).textContent).toContain("It's just you so far. Pitch a place, then lock it.");
+    cleanup();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    await find("cant-make-it");
+    expect(screen.queryByTestId("alone-hint")).toBeNull();
+  });
+});
+
 describe("can't make it, on every Plan screen", () => {
   it("is on Plan home, Pitch, Huddle, Who's coming, It's on and Booking, and asks once", async () => {
     const h = await planHarness();

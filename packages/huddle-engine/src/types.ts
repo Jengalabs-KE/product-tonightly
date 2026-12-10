@@ -109,6 +109,8 @@ export interface Plan {
   answers: Record<MemberId, TimeAnswer>;
   /** Everyone invited to the plan (crew members plus extra people and web guests). */
   memberIds: MemberId[];
+  /** Invited, and never said they are in. A vote, a pitch or a time answer also ends this. */
+  unanswered?: MemberId[];
   /** Organiser setting: raise the pitch limit, at most 5. */
   pitchLimitOverride?: number;
   /** Organiser setting: concierge picks on (default true). */

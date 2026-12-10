@@ -69,7 +69,7 @@ The bodies for Meta's API: `services/whatsapp/meta/templates.json`.
 2. 13 templates: 11 utility, 2 marketing. `take_prompt` is not used in the closed beta; you may skip it.
    `weekend_ideas` is the Thursday weekend ideas for people who opted in (founder decision #14); see
    "Thursday ideas on WhatsApp" below before you submit it.
-   Before you submit, replace `tonightly.example` in the sample links with the real domain: Meta's
+   Before you submit, replace `plansy.example` in the sample links with the real domain: Meta's
    reviewers may open them.
 3. When Meta approves one, mark it in the staff tools: `PUT /staff/whatsapp/templates/<name>` with `{"status": "approved"}` (founder only). Staging and production send **only** templates marked approved.
 4. If Meta rejects or re-classifies one (utility judged marketing), mark it `rejected`, send the reason to the team; they change the wording and it comes back as a new version in draft.

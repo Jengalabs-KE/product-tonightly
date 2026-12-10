@@ -1,15 +1,18 @@
 /* Row 3.8: Takes, with the same ideas as Today and Explore: art, a reason, vibe tags, a dish, quick reactions (F22, T26, T31).
    P0's own review (0.5) is not in the repo, so nothing from it is drawn here. */
 const reacts = (on) => `<div class="row mt-3" style="gap:6px">${[['thumb', 'Agree', 8], ['save', 'Want to go', 5], ['bolt', 'Useful', 3]].map(([i, l, n], k) => `<x-a class="chip sm ${k === on ? 'on' : ''}" data-go="takes">${ic(i)}${l} <span class="tnum">${n + (k === on ? 1 : 0)}</span></x-a>`).join('')}</div>`;
-const takeCard = (who, p, stars, text, vibes, dish, on) => `<div class="card"><div class="row" style="gap:10px">${av(who)}<span class="grow"><span class="fn-em">${who.split(' ')[0]}</span> <span class="fn mu">at</span> <x-a class="fn-em pt" data-go="place">${p.n}</x-a><br><span class="cp mu">2 days ago · ${p.a}</span></span><span class="row" style="gap:1px;color:var(--rating)">${ic('star', 'sm').repeat(stars)}</span></div>
-  <x-a data-go="place" style="display:block" class="mt-3"><div class="art" style="height:150px">${artImg(p.art)}<span class="tl">${tag('Stand-in art', 'glass')}</span></div></x-a>
+const takeCard = (who, p, stars, text, vibes, dish, on) => `<div class="card"><div class="row" style="gap:10px">${av(who)}<span class="grow"><span class="fn-em">${who.split(' ')[0]}</span> <span class="fn mu">at</span> <x-a class="fn-em pt"${go('place')}>${p.n}</x-a><br><span class="cp mu">2 days ago · ${p.a}</span></span><span class="row" style="gap:1px;color:var(--rating)">${ic('star', 'sm').repeat(stars)}</span></div>
+  <x-a${go('place')} style="display:block" class="mt-3"><div class="art" style="height:150px">${artImg(p.art)}<span class="tl">${tag('Stand-in art', 'glass')}</span></div></x-a>
   <p class="sbd" style="margin:10px 0 0">${text}</p><div class="row wrap mt-2" style="gap:6px">${dish ? `<span class="fn-em row" style="gap:4px">${ic('dish', 'sm')}${dish}</span>` : ''}${vibes.map(v => `<span class="fn mu">#${v}</span>`).join(' ')}</div>${reacts(on)}</div>`;
 
 screen('activity', { t: 'Activity', row: '3.8', f: 'F22, T34', d: 'Needs you first: a plan to join, a vote closing, a Take to leave after last night.' }, () => phone(`
   ${largeTitle('Activity')}
   ${grp([
     li({ t: 'Amani invited you: Friday choma night', s: 'Join and pitch by 6pm', lead: tile('primary-fill', 'users'), chev: true, go: 'join' }),
-    li({ t: 'Voting closes at 7pm', s: 'Moto Choma Garden is ahead', lead: tile('accent', 'timer'), chev: true, go: 'vote-list' }),
+    li({ t: 'Voting closes at 7pm', s: 'Friday choma night · Moto Choma Garden is ahead', lead: tile('accent', 'timer'), chev: true, go: 'vote-open' }),
+    li({ t: 'Voting closes at noon', s: 'Work Friday lunch · 3 people', lead: tile('accent', 'timer'), chev: true, go: 'vote-open-3' }),
+    li({ t: 'Voting closes Sat 9pm', s: 'Choma Sundays · 12 people', lead: tile('accent', 'timer'), chev: true, go: 'vote-open-12' }),
+    li({ t: 'Still coming tonight?', s: 'Friday choma night · tonight 8pm', lead: tile('switch-on', 'clock'), chev: true, go: 'still-coming' }),
     li({ t: 'How was Moto Choma Garden?', s: 'Leave a Take: 20 seconds', lead: tile('warning', 'star'), chev: true, go: 'take-new' })], 'Needs you')}
   <div class="sec">${grp([
     li({ t: 'Zawadi reacted “Useful” to your Take', s: 'Sauti Lounge · yesterday', lead: av('Zawadi N'), go: 'takes' }),

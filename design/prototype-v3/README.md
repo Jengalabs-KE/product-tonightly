@@ -26,7 +26,7 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 
 ## Screens
 
-113 screens, each in light and dark (226 shots). Row, id, what it shows, and the F and T points it answers.
+207 screens, each in light and dark (414 shots). The first table is the original 85; the 28 screens of earlier fix rounds are in `app.js` and on the board; the second table is the 48 added in pr3a fix round 1; the third is the 46 added in pr3a fix round 2 (`screens-fix2.js` and the screens listed there). Row, id, what it shows, and the F and T points it answers.
 
 | Row | Screen id | What it shows | F and T |
 | --- | --- | --- | --- |
@@ -144,6 +144,49 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 | 3.8 | `takes-empty` | Takes, empty | F22 |
 | 3.8 | `profile-takes` | Your Takes | F22 |
 
+### Added in pr3a fix round 1 (the 12 majors of `.review/pr3a-r1.md`)
+
+Changed screens: `simply-decide` (any of three options can be chosen), `new-plan` and `new-plan-vote` (open with the tapped group), `vote-list` (names its plan), `still-coming` and `resize` (see below), `tilly-entry`, `book-tilly`, `guest-join` to `guest-done` (a Tilly row), and the guest tab bar.
+
+| Row | Screen id | What it shows | Major |
+| --- | --- | --- | --- |
+| 3.3 | `vote-preview`, `vote-preview-friend`, `vote-preview-3`, `vote-preview-12` | The read-only preview during Join and pitch: "Voting opens at …", no vote buttons | 1 |
+| 3.3 | `vote-open`, `vote-open-3`, `vote-open-12` | "Voting is open", its own screen, reached from Activity | 1, 2 |
+| 3.3 | `guest-pitched` | After a guest pitches: "We’ll send you the vote at 6pm" | 1 |
+| 3.3 | `coming-yes`, `coming-late`, `coming-no` | A friend's answer ends on "Amani is told" | 8 |
+| 3.3 | `plan-tonight` | The organiser's night: answers, resize (if the table is confirmed), getting home, square up | 8 |
+| 3.7 | `privacy`, `privacy-ask`, `privacy-health-off` | Me > Privacy: contacts, location, health facts, each with its switch and delete note | 11 |
+| 3.3 | `pick-myself`, `decided-own-sauti`, `decided-own-stage`, `decided-own-kona` | Pick myself: a place list; the choice locks the plan in, no vote | 3 |
+| 3.3 | `simply-decide-mlima`, `simply-decide-stage`, `simply-sent-mlima`, `simply-sent-stage`, `decided-pick-mlima`, `decided-pick-stage` | The second and third options can be sent and kept | 3 |
+| 3.6 | `no-account-plan`, `guest-plans`, `guest-activity` | A no-account organiser's plan (keeps the place added); guest Plans and Activity tabs | 4 |
+| 3.3 | `guest-late-voting`, `guest-late-closed`, `guest-late-decided`, `guest-late-off` | The link opened late: voting open, vote closed, decided (read-only), called off | 12 |
+| 3.3 | `new-plan-3`, `new-plan-3-vote`, `plan-3`, `pitch-search-3`, `plan-3-after`, `vote-3`, `decided-3` | Group of 3: Join and pitch (3 each) to "It’s on" | 2 |
+| 3.3 | `vote-12`, `decided-12` | Group of 12: the vote to "It’s on" | 2 |
+| 3.3 | `guest-tilly`, `guest-tilly-not-drawn` | A guest can ask Tilly (entry only) | 7 |
+| 3.1 | `tilly-not-drawn` | "Ask" on `tilly-entry` lands here: Tilly's answers are not drawn | 6 |
+| 3.3 | `square-up-note` | "Square up later": an honest "not drawn yet" note (T40: Plansy never holds money) | 10 |
+| 3.5 | `getting-home`, `home-safe` | T42: Bolt, Uber, Little (stand-ins), share my trip, "home safe?" to the group. Row 3.5 may replace them | 9 |
+| 3.5 | `book-entry-note` | "Book with Tilly" from any "It’s on": entry only, no place named, so it never shows a place that did not win | 5 |
+
+**Two stages, never mixed (F20).** From any pitching screen (organiser, friend, guest, 12) no tap reaches a live vote. The vote opens only from Activity (`vote-open*`) or, for a guest, from the link opened late (`guest-late-voting`). `check.py` walks every link from the pitching screens to prove it, treating tab-bar screens as time, not taps.
+
+**The night.** A friend's Yes, Late and No end on `coming-*` and never reach `resize` or a booking. `resize` is linked only from `plan-tonight` (Plans → "Tonight"). Every table line says "if the table is confirmed", because no screen draws a confirmed booking (row 3.5).
+
+### Added in pr3a fix round 2 (majors 1 to 6 of `.review/pr3a-r2.md`)
+
+**Who is using the phone now travels with every tap.** The hash is `#<id>--<theme>--<mode>`; the mode is Amani (empty), `guest` (no account) or `friend` (invited). A screen can start a mode (`mode:`) or go back to Amani (`exit:`). `go()` in `kit.js` sends a link meant for Amani's screen to the friend's or the guest's own screen (`ROUTE`), so tab bars, back buttons and cards stay with the person. Changed screens: `planHead` (no "…" for a friend or for a plan of 3, 12 or one), `vote-list` (friend version), `decided` (friend version), `add-to-plan`, `me`, `today-guest`, `no-account-plan`, `privacy`.
+
+| Major | Screen ids | What they show |
+| --- | --- | --- |
+| 1 | `friend-plans`, `friend-activity`, `today-friend`, `vote-open-friend`, `vote-list-friend`, `decided-friend` | The friend's own Plans, Activity, Today, vote and "It's on": no "…", no Nudge, no time-up links, no Book with Tilly |
+| 2 | `no-account-share`, `no-account-pitch`, `no-account-plan-2` | A no-account organiser shares their own link, pitches to their own plan and returns to it |
+| 3 | `time-picker-vote`, `time-picker-3`, `time-picker-3-vote`, `add-people-vote`, `add-people-3`, `add-people-3-vote`, `add-people-solo`, `contacts-consent-vote`, `contacts-consent-3`, `contacts-consent-3-vote`, `contacts-consent-solo`, `simply-decide-3`, `simply-sent-3`, `decided-pick-3` | Slots, Time, Who and Done keep the group of 3 (or the plan for one); Simply decide drawn for 3 |
+| 4 | `pick-another`, `pick-another-3`, `decided-own-3` | "Search for another place": a place list, the choice locks the plan in, no pitch, no vote |
+| 5 | `health-consent-me`, `privacy-needs`, `privacy-needs-ticked`, `privacy-health-on`, `privacy-ask-contacts`, `privacy-contacts-off`, `contacts-consent-me`, `privacy-ask-location`, `privacy-location-off`, `location-consent-me` | Health facts back on only through the consent, starting with no need chosen; Contacts and Location each have a turn-off sheet and a yes to turn back on |
+| 6 | `join-late`, `guest-voted-plan`, `guest-tilly-vote`, `guest-tilly-done`, `guest-tilly-late-voting`, `guest-tilly-late-closed`, `guest-tilly-not-drawn-*` | Late app invite with no "Join and pitch"; "See the plan" after voting is a read-only "You voted"; Tilly goes back to where it came from |
+
+**How `check.py` proves it.** `walk()` follows taps over (screen, mode) pairs, re-rendering each screen in the mode it is reached in, and goes THROUGH the friend's and the guest's own tab screens (the account screens welcome, sign-up and sign-in are reached, not walked). Sweeps: friend → Amani's controls; no-account → Amani's screens; group of 3 and plan for one → the group of 6's screens; Simply decide's search → pitching and votes; late guest and late app → Join and pitch. Each sweep names the path it found.
+
 ### Nilay's points, mapped
 
 | Point | Answered on |
@@ -171,13 +214,13 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 5. **Simply decide, keep the first pick:** `plans` → "+" → `new-plan` → "Who" → `add-people` → "Done" → "Show me strong options" → `simply-decide` → "Send Moto Choma Garden" → `simply-sent` (one says no) → "Keep Moto Choma Garden" → `decided-pick` ("The organiser picked… 4 said yes, 1 said no, 1 hasn't answered").
 6. **Simply decide, a no, the second best:** `simply-sent` → "See the second best" → `second-best` → "Offer Mlima Rooftop" → `second-best-asked` (the group answers: "The 4 who said yes are asked again") → "Lock in Mlima Rooftop" → `decided-second`. If someone says no again: "If someone says no again" → `second-best-no` (Plansy stops; the organiser picks or calls it off).
 7. **Group of 1:** `plans` → "What a new person sees" → `plans-empty` → "Pick a place for yourself" → `plan-solo` → "Go to Sauti Lounge" → `decided-solo` ("Just you, so there was no vote").
-8. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` (1 of 2 pitches left) → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` (Stage Nine Bar listed, 0 of 2 left) → "Preview the vote" → `vote-list`.
-9. **Full vote, a friend:** `activity` → the invite → `join` (Going; food needs not set) → "Join and pitch a spot" → `pitch-search-friend` (2 of 2 left) → "Pitch" → `plan-join-friend` (Stage Nine Bar listed, 1 of 2 left) → `vote-list` → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` ("All 6 voted. Moto Choma Garden won with 5 yes.") → "Square up later" → `still-coming`.
-10. **Time up with a tie:** `plan-join` → "Preview the vote" → `vote-list` → "a tie at 7pm" → `vote-ended` → "Pick Moto Choma Garden" → `decided-tie`.
+8. **Full vote, organiser:** `plans` → "+" → `new-plan` → "Time" → `time-picker` → "Done" → "Join and pitch, then vote" → `new-plan-vote` → "Send invites" → `plan-join` (1 of 2 pitches left) → "Pitch a spot" → `pitch-search` → "Pitch" → `plan-join-2` (Stage Nine Bar listed, 0 of 2 left) → "Preview the vote" → `vote-preview` (read-only: "Voting opens at 6pm", no vote buttons).
+9. **Full vote, a friend:** `activity` → the invite → `join` (Going; food needs not set) → "Join and pitch a spot" → `pitch-search-friend` (2 of 2 left) → "Pitch" → `plan-join-friend` (Stage Nine Bar listed, 1 of 2 left) → "Preview the vote" → `vote-preview-friend` (read-only). Later, `activity` → "Voting closes at 7pm" → `vote-open` → "Vote now" → `vote-list` (names its plan) → swipe → `vote-swipe` → heart → `match` → "Keep voting" → `vote-list` → "It’s on" when the last vote is in → `decided` ("All 6 voted. Moto Choma Garden won with 5 yes.").
+10. **Time up with a tie:** `vote-open` → "Vote now" → `vote-list` → "a tie at 7pm" → `vote-ended` → "Pick Moto Choma Garden" → `decided-tie`.
 11. **Time up with no votes:** `vote-list` → "no votes at all" → `vote-none` (add an hour, pick, or call off).
 12. **Nobody has joined yet:** `plan-join` → "If nobody joins" → `plan-nobody`.
 13. **Call off and undo (F17):** `plan-join` → "…" → `plan-calloff-ask` (the message shows first) → "Call off the plan" → `plan-called-off` → "Undo" → `plan-join`.
-14. **Guest join:** `guest-join` (no app, no account) → "Join and pitch" → `guest-pitch` (2 left) → "Pitch Kona Late" → `guest-vote` (Kona Late listed, "Pitched by you") → "Send my votes" → `guest-done`. 3 taps.
+14. **Guest join:** `guest-join` (no app, no account) → "Join and pitch" → `guest-pitch` (2 left) → "Pitch Kona Late" → `guest-pitched` ("We’ll send you the vote at 6pm"). The vote opens only from the link opened later: `guest-activity` → `guest-late-voting` → "Vote now" → `guest-vote` → "Send my votes" → `guest-done`.
 15. **Leave a Take:** `activity` → "How was Moto Choma Garden?" → `take-new` → "Tag a dish" → `take-dish` → "Done" → "Post Take" → `take-posted` (Moto Choma Garden's page, your Take first, Mbuzi choma 22 Takes) → "All 25" → `takes`. 5 taps.
 16. **Location asked first:** `today` → area → `area-switch` → "Near me" → `location-consent` (Allow, or Not now back to `area-switch`); "Right now" → `location-consent-now` → "Allow" → `today-late` (distances show only here).
 17. **Health facts have their own yes:** `taste-needs` → "How we keep it" → `health-consent` → back to `taste-needs`.
@@ -191,7 +234,17 @@ It builds on prototype v2 (approved, DECISIONS #41) and its kit rules (`../proto
 
 **Pitch limit, one rule on every screen:** 3 each up to 4 people, 2 for 5 to 8, 1 for 9 or more. The group of 6 gets 2: `new-plan-vote`, `plan-join` (organiser: 1 of 2 left), `pitch-search`, `plan-join-2` (0 of 2), `add-to-plan`, `guest-pitch`, `guest-vote`. A friend in the group of 6: `pitch-search-friend` (2 of 2 left) → `plan-join-friend` (1 of 2 left). `plan-12` gets 1: `pitch-search-12` (1 left) → `plan-12-after` (0 of 1 left).
 
-Groups of 1, 3 and 12: `plan-solo` (just the organiser), the 6-person journeys, and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line). **A group of 3 is not drawn** (safe default: 3 pitches each, same screens as the group of 6 with the limit set to 3).
+Groups of 1, 3 and 12: `plan-solo` (just the organiser), the 6-person journeys, and `plan-12` (12 people, 1 pitch each, same places merged, Nudge 4) with `waitlist` (most 8, two in line). The group of 3 is now drawn (journey 22 and 23), and the group of 12 has its vote and result (journey 24).
+
+21. **Simply decide, the other options:** `simply-decide` → tap "Mlima Rooftop" → `simply-decide-mlima` ("Send Mlima Rooftop") → `simply-sent-mlima` → "Keep Mlima Rooftop" → `decided-pick-mlima`. The third option is the same through `simply-decide-stage`. **Pick myself:** `second-best` → "Pick myself" → `pick-myself` (a place list, "no vote, choosing locks the plan in") → "Pick Sauti Lounge" → `decided-own-sauti` ("No vote ran").
+22. **Group of 3, pitching:** `plans` → "Work Fridays" → `new-plan-3` → "Join and pitch" → `new-plan-3-vote` (3 pitches each) → "Send invites" → `plan-3` (2 of 3 left) → "Pitch a spot" → `pitch-search-3` → "Pitch" → `plan-3-after` (1 of 3 left) → "Preview the vote" → `vote-preview-3` (read-only).
+23. **Group of 3, voting:** `activity` → "Voting closes at noon" → `vote-open-3` → "Vote now" → `vote-3` (names the plan) → "It’s on" → `decided-3` ("All 3 voted").
+24. **Group of 12, voting:** `activity` → "Voting closes Sat 9pm" → `vote-open-12` → "Vote now" → `vote-12` → "It’s on" → `decided-12` ("All 12 voted"). Pitching: `plan-12-after` → "Preview the vote" → `vote-preview-12` (read-only).
+25. **The night, a friend:** `activity` → "Still coming tonight?" → `still-coming` → Yes, Late or No → `coming-yes`, `coming-late`, `coming-no` ("Amani is told"). **The night, the organiser:** `plans` → "Tonight" → `plan-tonight` → "Change the table from 6 to 5?" → `resize` → "Ask to change to 5" → `book-entry-note`; or → `getting-home` (five T42 items) → `home-safe`.
+26. **Square up later:** any "It’s on" → "Square up later" → `square-up-note` ("not drawn yet", "Plansy never holds money").
+27. **Me → Privacy:** `me` → "Privacy and consents" → `privacy` (contacts, location, health facts) → "Health facts" → `privacy-ask` → "Turn off and delete" → `privacy-health-off`.
+28. **No account, running a plan:** `place-guest` → "Add to plan" → `account-ask` → "Keep the plan on this phone" → `no-account-me` → "Plan with Mlima Rooftop" → `no-account-plan` (the place added, the link, who joined, pitches). The tab bar opens `guest-plans` and `guest-activity`. **The link opened late:** `guest-activity` → `guest-late-voting`, `guest-late-closed`, `guest-late-decided` or `guest-late-off`.
+29. **Tilly, entry only:** `tilly-entry` → "Ask (entry point only)" → `tilly-not-drawn`; a guest: any guest screen → "Ask Tilly" → `guest-tilly` → `guest-tilly-not-drawn`.
 
 ## The art set
 
@@ -260,14 +313,25 @@ Patterns were taken from products I know; no pages were fetched in this session.
 - **P0's own review (0.5) is not in the repo** or the inputs file, so Takes were designed from F22, T26 and T31, and no review finding is drawn.
 - **The P3 inputs file** (`plan/20-p3-design-inputs.md`) is on `oracle/pdin3`, not yet on `main`; it was read from there.
 - **Not designed (next sprint, by the brief):** collections progress, follows (only the alert of T28 is drawn), menu tab, group chat, occasion columns. T39 vote hiding, T40 bill split and T33 WhatsApp card are not drawn ("Square up later" is a row only).
-- **Fix round 1 (review pv3-r1, findings 1 to 7) is done; findings 8 to 27 are not fixed**, except where a changed line sat on them: 9 (vote counts now add up: 5 of 6 voted, 5 votes in each place; the match card shows Moto Choma Garden) and 13 (the live-slot line names its source). Still open: 8 (no group of 3), 10 (guest mode leaks through the tab bar), 11, 12, 14 to 27.
+- **Fix round 1 (review pv3-r1, findings 1 to 7) is done; findings 8 to 27 are not fixed**, except where a changed line sat on them: 9 (vote counts now add up: 5 of 6 voted, 5 votes in each place; the match card shows Moto Choma Garden) and 13 (the live-slot line names its source). Then still open: 14 to 27 (8, 10, 11 and 12 were fixed in fix round pr3a-fix1).
 - **Plan states drawn after the review (finding 7):** time up with no votes (`vote-none`), second best rejected too (`second-best-no`), nobody has joined yet (`plan-nobody`), call off and undo (`plan-calloff-ask`, `plan-called-off`). Still not drawn: half voted as its own screen (`vote-list` is that state), organiser alone (`plan-solo`). Safe default for anything else: the plan stays open and asks the organiser; nothing is decided or sent without a tap.
-- **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason. The shared plan page (`plan-join`, `plan-join-2`, `plan-join-friend`) names only who is going; Maybe, Can’t go and not joined are counts, and only the organiser has Nudge.
+- **Shared screens show counts and no names** (`why-won` and the five "It’s on" screens). Friends’ travel limits and food needs never show as a reason. No setting that lets a friend be named is drawn, so no friend is named in a reason. The shared plan page (`plan-join`, `plan-join-2`, `plan-join-friend`) names only who is going; Maybe, Can’t go and not joined are counts, and only the organiser has Nudge. The same holds for the no-account plan page (`no-account-plan`, `no-account-plan-2`), and `home-safe` names only who is home.
 - **Fix round 2 (review pv3-r2, majors 1 to 3) is done.** Minors 4 to 9 and low 11 stay open; 10 is tightened only for these three: the new journeys must end on their end screen, `has()` reads the top layer only, and a link sweep covers distances and health facts. The older required journeys still accept their end screen anywhere in the list (tightening them turns three unrelated journeys red).
 - **Distances show only after location is allowed** (`today-late`). Everywhere else cards show the area.
 - **Food-need states are drawn, not live.** Chips do not toggle; one ticked state (Halal) and one declined state are linked. In the join screens the spend and travel rows open the same three taps.
 - **The friend’s journey still uses Amani as the user**, so `plan-join` shows Amani’s own pitch as the friend’s first (finding 11, not fixed).
-- **Square up later** still opens `still-coming` (finding 17, a scope question for Nilay: where is bill split designed?).
+- **Square up later** opens `square-up-note`, a plain "not drawn yet" note. Where bill split and "who has paid" are designed is still an open question for Nilay. Nothing of T40 is drawn.
+- **Fix round pr3a-fix1 (majors 1 to 12 of `.review/pr3a-r1.md`) is done**; minors and lows 13 to 30 are not part of it (the first fix-round bullets above still list their old state). What it leaves for other owners: **row 3.4** (organiser confirm or override after a vote, "runner-up" as a choice, what a late person may do: the late screens give state facts only), **row 3.5** (Tilly's answers, booking status, change, cancel, declined, waitlist: `tilly-not-drawn`, `book-tilly` and `book-entry-note` say "not drawn yet"). **`getting-home` and `home-safe` (T42) sit under row 3.5 in plan/17; row 3.5 may replace them.** The ride links and "share my trip" are stand-ins that open nothing.
+- **Plans shows one plan at several times.** "Friday choma night" appears as Tonight (`plan-tonight`) and as Pitching (`plan-join`); they are two moments of the same plan, not two plans.
+- **Fix round pr3a-fix2 (majors 1 to 6 of `.review/pr3a-r2.md`) is done.** Still open for other owners: major 7 (organiser confirm or override, row 3.4), major 8 (booking status and Tilly's answers, row 3.5), major 9 (square up, the orchestrator with Nilay's answer). Minors and lows 10 to 15 are not part of it, except the `check.py` gaps the tests needed.
+- **Simply decide for a group of 3 is drawn** (`simply-decide-3`, `simply-sent-3`, `decided-pick-3`) with one place (Moto Choma Garden), not the three-option set the group of 6 has.
+- **The prototype holds no state across screens.** Me → Privacy always shows the default state (all on), even after a switch was turned off on an earlier screen. The turn-off and turn-on screens show the result of each choice.
+- **The sweeps stop at the account boundary** (welcome, sign-up, sign-in): moving between roles is a choice the person makes, not a link inside a plan. The late sweep stops at the tab screens' own time hubs.
+- **The "…" menu is drawn only for the organiser of a plan for 6.** Plans of 3, 12 and one, and every friend or guest screen, have none; call off is drawn for the plan of 6 only.
+- **Voting rows are facts.** On the open vote the place rows do not open the place page (its "Add to plan" would lead back to pitching).
+- **The late states:** `guest-late-*` in the browser and `join-late` in the app give facts only; no "Join and pitch".
+- **Guest tabs:** Today, Plans, Activity, Explore and Me all open guest screens, and Appearance returns to the guest's Me. No-account Today shows only the rows that need no account (no "Your plan", no Visited, no Friends lately).
+- **"Yes" on the vote screens** is drawn on the first card only; the last vote reaches "It’s on" by the link under the list, as on `vote-list`.
 - **Phone only.** No web or Android screens; the guest screens show the phone's browser.
 - **Taps are shallow.** Chips, segments and switches show one state; some taps open the nearest screen, not a new state. Text fields do not type.
 - **Some back buttons go to a fixed screen**, not to wherever you came from (for example the guest place page goes back to Explore).

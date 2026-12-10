@@ -29,8 +29,22 @@ async function sessionEnd(tx: Tx, deps: Deps, userId: string, kind: "member" | "
   return r!.t;
 }
 
+/**
+ * A session of an account waiting for deletion ends when the account does, and a refresh never
+ * pushes it later (`current`): the session that asked for deletion keeps its short undo window, and
+ * the person signs in again to come back.
+ */
+async function capAtDeletion(tx: Tx, userId: string, end: Date, current?: Date): Promise<Date> {
+  const [u] = await tx<{ deletedAt: Date | null }[]>`select deleted_at from public.users where id = ${userId}`;
+  if (!u?.deletedAt) return end;
+  let out = u.deletedAt < end ? u.deletedAt : end;
+  if (current && current < out) out = current;
+  return out;
+}
+
 async function issue(tx: Tx, deps: Deps, userId: string, sessionId: string, refreshToken: string, isNew: boolean): Promise<Session> {
-  const me = await loadMeTx(tx, userId);
+  // Signing in (or refreshing) while deletion is pending is allowed, so the person can keep the account.
+  const me = await loadMeTx(tx, userId, { pendingDeletionOk: true });
   const [s] = await tx<{ expiresAt: Date }[]>`select expires_at from public.api_sessions where id = ${sessionId}`;
   const access = await signAccessToken(deps.config, { sub: userId, sid: sessionId, kind: me.kind });
   const sessionEndsAt = s!.expiresAt;
@@ -53,7 +67,7 @@ export async function startSession(
 ): Promise<Session> {
   const [u] = await tx<{ kind: "member" | "guest" }[]>`select kind from public.users where id = ${a.userId}`;
   const refresh = token("rt");
-  const end = await sessionEnd(tx, deps, a.userId, u!.kind);
+  const end = await capAtDeletion(tx, a.userId, await sessionEnd(tx, deps, a.userId, u!.kind));
   const deviceHash = a.deviceId ? hmac(deps.config.hashKey, `device:${a.deviceId}`) : null;
   const [s] = await tx<{ id: string }[]>`
     insert into public.api_sessions (user_id, method, refresh_hash, device_hash, platform, expires_at)
@@ -67,14 +81,14 @@ export async function refreshSession(deps: Deps, refreshToken: string): Promise<
   const h = sha256(refreshToken);
   type Outcome = { kind: "session"; session: Session } | { kind: "retry" } | { kind: "ended" };
   const outcome = await deps.db.service(null, async (tx): Promise<Outcome> => {
-    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest" }[]>`
-      select s.id, s.user_id, u.kind from public.api_sessions s join public.users u on u.id = s.user_id
+    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest"; expiresAt: Date }[]>`
+      select s.id, s.user_id, u.kind, s.expires_at from public.api_sessions s join public.users u on u.id = s.user_id
        where s.refresh_hash = ${h} and s.revoked_at is null and s.expires_at > now()
-         and u.deleted_at is null and u.status <> 'suspended'
+         and (u.deleted_at is null or u.deleted_at > now()) and u.status <> 'suspended'
        for update of s`;
     if (cur) {
       const next = token("rt");
-      const end = await sessionEnd(tx, deps, cur.userId, cur.kind);
+      const end = await capAtDeletion(tx, cur.userId, await sessionEnd(tx, deps, cur.userId, cur.kind), cur.expiresAt);
       await tx`update public.api_sessions
                   set prev_refresh_hash = refresh_hash, refresh_hash = ${sha256(next)}, rotated_at = now(),
                       last_used_at = now(), expires_at = ${end}, updated_at = now()

@@ -7,11 +7,12 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import type { GuestCard } from "@tonightly/contracts";
+import type { GuestCard, RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
-import { handler, type Handlers } from "../../lib/http";
+import { handler, type Handler, type Handlers } from "../../lib/http";
+import { GUEST_LINK_MISSES, ipKey } from "../../lib/limits";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -254,7 +255,7 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   return { p, g };
 }
 
-export const guestHandlers: Handlers = {
+const linkHandlers = {
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
@@ -385,4 +386,26 @@ export const guestHandlers: Handlers = {
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
       return buildCard(tx, { ...p, status: "happened" }, g);
     })),
-};
+} satisfies Handlers;
+
+/**
+ * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
+ * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
+ */
+export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
+  return async (ctx) => {
+    const subject = `ip:${ipKey(ctx.ip)}`;
+    await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
+    try {
+      return await fn(ctx);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "link_gone") await ctx.deps.limiter.hit([GUEST_LINK_MISSES], subject).catch(() => undefined);
+      throw e;
+    }
+  };
+}
+
+export const guestHandlers: Handlers = Object.fromEntries(
+  Object.entries(linkHandlers).map(([name, fn]) => [name, guardLinkMisses(fn as Handler<keyof typeof linkHandlers>)]),
+) as Handlers;
+

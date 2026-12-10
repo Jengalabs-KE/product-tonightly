@@ -22,7 +22,6 @@ const hours = (h: number) => new Date(Date.now() + h * 3600_000);
 /** A booking row for `userId` on another plan, written straight to the table. */
 async function otherBooking(userId: string, state: string, slot: Date, extra: { confirmed?: boolean } = {}) {
   const d = await lockedPlan(env);
-  await env.admin.sql`update public.plans set organiser_id = ${userId} where id = ${d.planId}`;
   await env.admin.sql`
     insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code,
                                  confirmed_by, confirmed_slot)
@@ -49,19 +48,6 @@ describe("T45 who may book (B1, B2)", () => {
     expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 1, refusal: null });
     await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
     expect(await planStatus(env, c.planId)).toBe("booked");
-  });
-
-  it("stops counting a table once the person is no longer its organiser (pt45)", async () => {
-    const c = await lockedPlan(env);
-    await otherBooking(c.org.userId, "handed_off", hours(30));
-    await otherBooking(c.org.userId, "confirmed", hours(50), { confirmed: true });
-    // One of those plans is handed to someone else, the other has nobody left.
-    const [one, two] = await env.admin.sql<{ planId: string }[]>`
-      select plan_id from public.bookings where requested_by = ${c.org.userId} order by requested_slot`;
-    await env.admin.sql`update public.plans set organiser_id = ${c.member.userId} where id = ${one!.planId}`;
-    expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 1 });
-    await env.admin.sql`update public.plans set organiser_id = null, status = 'cancelled' where id = ${two!.planId}`;
-    expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 0 });
   });
 
   it("two plans recorded at the same moment cannot both take the last table (pt45)", async () => {

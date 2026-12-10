@@ -22,6 +22,8 @@ const WORDS: Record<Reason["signal"], (n: number) => string> = {
   link_out: (n) => `${n} checked tickets or the menu`,
   buzz_mention: (n) => `${n} talking about it`,
   new_source: (n) => `listed on ${n} ${n === 1 ? "site" : "sites"}`,
+  pitch: (n) => `suggested in ${n} ${n === 1 ? "plan" : "plans"}`,
+  pick: (n) => `picked by ${n} ${n === 1 ? "group" : "groups"}`,
 };
 
 /** "#1 · New · 12 going · 5 saves": the rank and the top two real counts. */

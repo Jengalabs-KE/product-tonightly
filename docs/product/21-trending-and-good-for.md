@@ -63,7 +63,7 @@ The shelf only picks which of doc `20`'s windows to read. It does not change the
 
 ## 2. Signals
 
-**One table of signals.** Rows 1 to 6 are built (`pltrend`, `ranking.trending_inputs()`). Row 7 is new.
+**One table of signals.** Rows 1 to 6 are built (`pltrend`, `ranking.trending_inputs()`). Rows 8 and 9 are built by `ps22`. Row 7 is new.
 
 | # | Signal | What counts | Read from | Weight (settings) | One voice |
 | --- | --- | --- | --- | --- | --- |
@@ -74,8 +74,40 @@ The shelf only picks which of doc `20`'s windows to read. It does not change the
 | 5 | `buzz_mention` | Outside voices: press, forwarded posters, and, after Meta approval, official-API posts by other accounts. Never self, paid or suspect rows | `ranking.buzz_observations` (doc `19`) | `buzz_weight`, default 1 (decision 21; `pbp39`). Setting it to 0 removes outside buzz from the Trending lists in one change. **Only the Trending lists read this signal.** Explore, search and Tilly never do (part 7, "Order in Explore and Tilly") | One per outside account, outlet or forwarding person per day (doc `19`) |
 | 6 | `new_source` | A newly found listing source for an event | `event_sources` | 2 | One per source |
 | 7 | `booking` (**new**, `pbp34`) | A booking that reached `confirmed` | `bookings`, `booking_events` (`to_state = 'confirmed'`) | 4 | One per crew, place and day. A booking with no Plan counts its organiser as a crew of one |
+| 8 | `pitch` (`ps22`) | A person pitched the item in a Plan. Never Tilly's pitches, withdrawn pitches, or a pitch whose pitcher is gone | `pitches` | 2 | As 1 |
+| 9 | `pick` (`ps22`) | A Plan's result picked the item. One per Plan: only its latest result counts. A cancelled Plan does not count. Counted as the organiser | `plan_results`, `plans`, `pitches` | 3 | As 1 |
 
 All weights, the 7-day window and the half-lives (24 hours for events, 48 for places, as built) live in `app_config` `ranking.trending_now`.
+
+**Plan signals count as one kind.** `rsvp`, `pitch` and `pick` all come from Plans, and one Plan can give all three. So for "at least 2 different signals" and for the one-signal share cap they are one kind. One Plan alone can never put an item on the list.
+
+**Small Plan counts are never shown.** A `pitch` or `pick` count under 3 still counts toward the score, but is left out of the reasons the admin queue and the app show. Only counts leave the database, never a Plan, pitch or person.
+
+### Lift: one score that means "rising above normal" (`ps22`, T22)
+
+A raw count always puts the same big venues on top. So the score is the **lift**: how far an item is above its normal level.
+
+- **Recent** = the item's plain weighted count in the 7-day window (no decay), with one bound: the **Plan part** (RSVPs, pitches and picks together) counts only up to `rest × 0.6 / 0.4` (the share cap, where `rest` is everything else), or the item's own usual Plan part (its own normal, Plan signals only), whichever is more. So recent = rest + min(Plan part, that bound). One Plan cannot carry an item, and a Plan level the item usually has stays visible. Saves, Takes and the other kinds are not capped.
+- **Own normal** = its plain weighted count in the 28 days before the window, divided by 4 (one week's worth). `baseline_days` in `app_config` changes the 28. Recent and normal are counted by the same rule, so a rise in an item's biggest signal shows in the lift.
+- **Category normal** = the mean own normal of the items with history of the same city, kind and category.
+- **Normal** = the item's own normal when it has history; its category's normal when it has none (0 for an empty category).
+- **Lift** = (recent + 5) / (normal + 5). 1 means "as usual". The 5 keeps small counts calm and stops a zero normal from giving an endless score.
+
+The guards above (least count, two kinds, least people, trust) apply first. Lift never lets an item past them. Between equal lifts, the decayed, capped sum (the old score, called `heat`) decides. The share cap applies to `heat` (the floor and the tie-break, and the score when there is no baseline); in the lift only the Plan part is bounded, as above. Other than Plan signals, one signal can raise the lift alone once an item has passed the guards.
+
+Why the item's own normal, not the average of its own and its category's: in a category with one big venue, the average lifts every small place's normal far above its real level, so a small bar that doubled would score below a big venue at its usual level. The category's normal is used only where the item has no history of its own.
+
+**Three rows.** Each scored item is in exactly one:
+
+| Row | Rule |
+| --- | --- |
+| Trending | Has history, and lift 1.2 or more |
+| New and rising | No history before the window (every new place and almost every event) |
+| Reliable | Has history, and lift below 1.2 |
+
+The rows are worked out (`splitTrendRows` in `packages/ranking`) but not yet stored or shown. The screens come in P3 and P4.
+
+**Score units changed.** The stored `score` is now a lift (about 1 for "as usual"), not a sum of weighted counts. `auto_publish_score` (off by default) is therefore in lift units: a threshold of 3 means "three times its normal level". The jump hold (`jump_factor`) also compares lifts once a day of lift scores exists.
 
 ### Aimed signals
 
@@ -366,6 +398,7 @@ When Tilly shows a place card, the card has one button: **"Book a table for {n}"
 | Take picks and Take text | `takes` (built); `good_for_evidence` holds the Take id, tag, direction, never the words | Good-for families 1 and 2 | The person chose to post a Take; the privacy notice says Takes "improve rankings" (`docs/legal/01`) | Family floors (part 6) | Deleting the Take or removing the tag deletes its rows (cascade) | Deleted with the Takes. If the person keeps Takes public as "Former user", the rows stay, re-keyed to the Take, with no link to them | `pbp41`, `pbp42` |
 | Plans and confirmed bookings, as group facts | `good_for_evidence` with a keyed crew fingerprint; never a person, Plan or booking id in a public read | Good-for family 3 | Counts that cannot identify a person (`docs/legal/01`: "Counts that cannot identify you stay in our statistics"). **Open point for the advocate** | 3 crews | Not per person: one crew counts once | The rows hold no person. Plans the person organised are deleted as built, and their rows go at the next nightly run | `pbp42` |
 | Confirmed bookings, as a trending count | `bookings` (built); `ranking.trending_inputs()` reads counts | Signal 7; `trend.booked` | As above | 5 crews for the sentence; `min_people` for the list | As above | As above | `pbp34` |
+| Plan pitches and picks, as trending counts | `pitches`, `plan_results`, `plans` (built); `ranking.trending_inputs()` returns counts only, never a Plan, pitch or person id | Signals 8 and 9; the reasons on the list | Counts that cannot identify a person (`docs/legal/01`). Plans are private, so these become public counts: **open point for the advocate** to confirm the privacy-notice line covers Plan activity | 3 before a count shows in the reasons; `min_people` for the list | Withdrawing a pitch removes it from the next hourly run | Pitches keep no pitcher once the account goes (`on delete set null`), so they stop counting; a Plan the person organised is deleted as built | `ps22` |
 | `full` replies | `ranking.full_replies` with a keyed organiser fingerprint, 35 days | "Booked out" | As above, and the venue's right to opt out (decision 24) | 2 different organisers | The venue can opt out | The organiser's rows are deleted | `pbp34` |
 | "Not right" reports | `good_for_reports`: reporter id, item, tag, when; 180 days | Hiding a chip; the curator queue | The person's own action | 3 trusted reports | The person can withdraw a report | Deleted | `pbp41`, `pbp52` |
 | Hand-offs | `handoffs`: organiser id, parsed request, reasons, and a server-only list of limit kinds that no route or export returns; deleted 30 days after it ends. The reasons copied to the booking stay with the booking, as built | The booking draft | Needed to do what the organiser asked | n/a | n/a | Deleted | `pbp68` |

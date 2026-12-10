@@ -38,13 +38,13 @@ describe("T34: reminders go once, only to those who owe an answer", () => {
     // The half-time reminder: Sam, Akinyi and Musa have not picked.
     await w.advanceTo(due[0]! + 1000);
     await env.worker.tick();
-    expect(await told(env, c.planId, "plan_reminder")).toEqual(ids([c.sam, c.akinyi, c.musa]));
-    expect((await notes(c.planId, "plan_reminder")).every((n) => n.payload.slot === "half_time")).toBe(true);
+    expect(await told(env, c.planId, "plan_nudge")).toEqual(ids([c.sam, c.akinyi, c.musa]));
+    expect((await notes(c.planId, "plan_nudge")).every((n) => n.payload.slot === "half_time")).toBe(true);
 
     // Run again: nobody hears it twice.
     await env.admin.sql`insert into public.job_timers (kind, target_id, due_at) values ('plan_nudge', ${c.planId}, now() - interval '1 second')`;
     await env.worker.tick();
-    expect(await told(env, c.planId, "plan_reminder")).toEqual(ids([c.sam, c.akinyi, c.musa]));
+    expect(await told(env, c.planId, "plan_nudge")).toEqual(ids([c.sam, c.akinyi, c.musa]));
 
     // Sam picks; the hour-before reminder reaches only Akinyi and Musa.
     await c.say(c.sam, A!);
@@ -52,7 +52,7 @@ describe("T34: reminders go once, only to those who owe an answer", () => {
     expect(next).toBeDefined();
     await w.advanceTo((await w.now()) + (next! - Date.now()) + 1000);
     await env.worker.tick();
-    const all = await notes(c.planId, "plan_reminder");
+    const all = await notes(c.planId, "plan_nudge");
     const hour = all.filter((n) => n.payload.slot === "hour_before").map((n) => n.userId).sort();
     expect(hour).toEqual(ids([c.akinyi, c.musa]));
     expect(all.filter((n) => n.userId === c.org.userId || n.userId === c.brian.userId)).toEqual([]);

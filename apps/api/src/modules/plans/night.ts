@@ -59,6 +59,8 @@ export async function remindLoop(tx: Tx, planId: string): Promise<{ reminded: nu
   const sent = new Set(sentRows.map((r) => `${r.userId}|${r.slot}`));
   const mem = members(loop);
   let reminded = 0;
+  // `plan_nudge` is the open plan's message (`plan_reminder` is dropped as stale before the lock).
+  const missing = loop.input.options.length > 0 ? ["vote"] : ["pitch"];
   for (const slot of due) {
     const who = v2.whoToRemind(loop.input, slot, sent).filter((id) => mem.has(id));
     for (const id of who) {
@@ -67,7 +69,7 @@ export async function remindLoop(tx: Tx, planId: string): Promise<{ reminded: nu
         on conflict (plan_id, user_id, slot) where slot <> 'manual' do nothing returning id`;
       if (!row) continue;
       sent.add(`${id}|${slot}`);
-      await notify(tx, [id], "plan_reminder", { planId, slot, closesAt: new Date(cutoff).toISOString() });
+      await notify(tx, [id], "plan_nudge", { planId, slot, missing, closesAt: new Date(cutoff).toISOString() });
       reminded++;
     }
   }
@@ -88,7 +90,7 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
   for (const id of who) {
     await tx`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${planId}, ${id}, 'manual')`;
   }
-  await notify(tx, who, "plan_nudge", { planId, by: "organiser" });
+  await notify(tx, who, "plan_nudge", { planId, by: "organiser", missing: loop.input.options.length > 0 ? ["vote"] : ["pitch"] });
   return { nudged: who.length };
 }
 

@@ -237,7 +237,7 @@ Links the person taps leave the app with only what is in the link: Google or App
 ## 9. Other mismatches seen on the way
 
 - The plan members screen asks to read the phone's contacts, while the friend finder says "Plansy never reads your phone's contacts" (`m:features/plan/screens/Members.tsx`, `m:features/seen/FindFriends.tsx`). Minor; make them agree.
-- The app IDs are placeholders (`app.tonightly.dev`) and `apps/mobile/eas.json` has no production profile.
+- Closed (8 Dec 2026): the app ID is `com.jengalabs.plansy` for both stores and `apps/mobile/eas.json` has a production profile.
 - Apple's privacy manifest for the app and its libraries was not checked. It needs an installed build.
 
 ## 10. Ask Nilay

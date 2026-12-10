@@ -88,7 +88,7 @@ describe("events", () => {
     const q = await queueRow(await candidateOf("event", s.id));
     expect(q).toMatchObject({ kind: "event", state: "open", urgent: false, source: "submissions", decision: "queued", reasonCodes: ["free_at_new_venue"].filter(() => false).concat(["mid_confidence"]) });
     expect(q!.fields).toMatchObject({ title: "Jazz on the lawn", category: "culture", starts_at: fields.startsAt, venue_text: "The Garden (made up)", price_from_minor: 50_000, currency: "KES" });
-    expect(q!.evidence).toMatchObject({ sent_by: "a Tonightly user" });
+    expect(q!.evidence).toMatchObject({ sent_by: "a Plansy user" });
     expect(JSON.stringify(q!.evidence)).not.toContain(u.userId);
     // The site-form columns are filled in too (Nairobi time).
     const [row] = await env.admin.sql<{ eventName: string; startsOn: string; startsAt: string; price: string; hasRights: boolean }[]>`

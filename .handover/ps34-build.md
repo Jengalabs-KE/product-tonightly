@@ -20,7 +20,7 @@ Commits: fe3ad3a3 (slice 1), 40bbdcde (2), 19fc1f7a (3), f4bfdcd0 (4), b51a3731 
 ## Wiring files touched
 - `packages/contracts/src/{plans,routes,bookings,night}.ts`: additions only. New routes: rejectOption, nudgeFriends, answerStillComing, pinPlanNote,
   bookingTrust, undoSelfBooking, getGuestSquareUp, guestPaidSquareUp. New optional fields on PlanLoop, UpdatePlanBody, SquareUpLine; ShareAction gains `paid_cash`.
-- `supabase/migrations/20261209100000_ps34_plan_rejects.sql`, `20261209100100_ps34_flow_messages.sql`, `20261209100200_ps34_squareup_cash_guests.sql`.
+- `supabase/migrations/20261212210000_ps34_plan_rejects.sql`, `20261212210100_ps34_flow_messages.sql`, `20261212210200_ps34_squareup_cash_guests.sql`.
 - `apps/api/src/worker/handlers.ts`: job `plan.still_coming`, TIMER_JOBS `reminder`. Timer kinds reuse `plan_nudge` and `reminder`, so the job_timers check is unchanged.
 - `apps/api/src/app.ts`: not touched (the new handlers ride on the existing spreads).
 

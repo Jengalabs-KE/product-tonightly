@@ -79,6 +79,12 @@ describe("T40 shares add up to the bill", () => {
     expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(1);
   });
 
+  it("a guest with no part in the split sees neither the bill nor the number", async () => {
+    const t = await table();
+    await t.org.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.org.userId, t.b.userId], totalCents: 200_000 }) });
+    expect(await t.guest.call("getGuestSquareUp", { params: { linkCode: t.linkCode } })).toEqual({ squareUp: null });
+  });
+
   it("someone outside the plan, or a guest of another plan, cannot be in the split", async () => {
     const t = await table();
     const u = await table();

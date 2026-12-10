@@ -188,6 +188,8 @@ describe("cancel (T12)", () => {
     await expectApiError(cancel(stranger, p.planId), 404);
 
     const b = await book(p, { saidYes: true });
+    // Check-in opens an hour before the table: bring tomorrow's table to now.
+    await env.admin.sql`update public.bookings set requested_slot = now(), confirmed_slot = now() where id = ${b.id}`;
     await ok(p.org, "POST", `/plans/${p.planId}/bookings/${b.id}/check-in`);
     expect(await status(p.planId)).toBe("happened");
     await expectApiError(cancel(p.org, p.planId), 409, "plan_closed");
@@ -427,6 +429,7 @@ describe("re-open the vote (T10)", () => {
     const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), shape: "rsvp", options: [placeId!] } });
     await expectApiError(reopen(org, plan.id), 409, "conflict");
     expect(await status(plan.id)).toBe("locked");
-    expect((await pending(plan.id)).map((t) => t.kind)).toEqual(["plan_rsvp_by"]);
+    // Locked from the start, so K13 and K22 are set beside K4, and the refusal leaves all three.
+    expect((await pending(plan.id)).map((t) => t.kind)).toEqual(["plan_expire", "plan_rsvp_by", "walkin_offer"]);
   });
 });

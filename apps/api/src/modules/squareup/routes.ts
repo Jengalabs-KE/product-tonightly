@@ -19,7 +19,7 @@ import type { SquareUpSplit, SquareUpView } from "@tonightly/contracts";
 import { type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { guestByLink } from "../guests/routes";
+import { guardLinkMisses, guestByLink } from "../guests/routes";
 import { requireMember } from "../plans/read";
 import { queueNotification } from "../whatsapp/notify-lib";
 import { squareUp, SquareUpError, type SquareUpInput } from "../../../../../services/payments/src/squareup";
@@ -271,13 +271,16 @@ export const squareUpHandlers: Handlers = {
     })),
 
   // ps34 T40: guests by link. The token is the guest page's (x-guest-token); they see the list and pay back.
-  getGuestSquareUp: handler("getGuestSquareUp", ({ deps, params, c }) =>
+  getGuestSquareUp: guardLinkMisses(handler("getGuestSquareUp", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const g = await guestByLink(tx, params.linkCode, c.req.header("x-guest-token"));
-      return view(tx, await current(tx, g.planId));
-    })),
+      // Only a guest with a part sees the bill and the number to pay: not one still waiting to be let in.
+      const r = await current(tx, g.planId);
+      if (!r || (await shares(tx, r.id, g.guestId)).length === 0) return { squareUp: null };
+      return view(tx, r);
+    }))),
 
-  guestPaidSquareUp: handler("guestPaidSquareUp", ({ deps, params, body, c }) =>
+  guestPaidSquareUp: guardLinkMisses(handler("guestPaidSquareUp", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const g = await guestByLink(tx, params.linkCode, c.req.header("x-guest-token"));
       const r = await current(tx, g.planId, true);
@@ -294,5 +297,5 @@ export const squareUpHandlers: Handlers = {
       await saveShare(tx, r.id, s, next, body.paidIn);
       await settleIfDone(tx, r.id);
       return view(tx, await current(tx, g.planId));
-    })),
+    }))),
 };

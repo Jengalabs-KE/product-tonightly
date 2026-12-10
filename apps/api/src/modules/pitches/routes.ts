@@ -8,7 +8,8 @@ import { advisePlanPlaces, hiddenAreas } from "../advisory/apply";
 import { askRuntime } from "../ask/runtime";
 import { groupChecks, searchOpenFirst } from "../ask/suggest";
 import { pitchIdeasFrom } from "../places/picks";
-import { askLimitChecks, makeRoom } from "../plans/list";
+import { askLimitChecks } from "../plans/list";
+import { makeRoomOnList } from "./room";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
 import { queueLockCheck } from "../plans/routes";
@@ -24,6 +25,7 @@ interface PitchRow {
   hardLimitFlags: { flags?: unknown };
   status: "active" | "replaced" | "withdrawn";
   pitchedBy: string | null;
+  guestFirstName: string | null;
   createdAt: Date;
   tName: string | null;
   tCategory: string | null;
@@ -58,6 +60,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
       }
     : null,
   pitchedBy: r.pitchedBy,
+  guestName: r.guestFirstName,
   mine: mine.has(r.id),
   createdAt: isoReq(r.createdAt),
 });
@@ -69,7 +72,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
 async function readPitches(tx: Tx, planId: string, ids?: string[]) {
   return tx<PitchRow[]>`
     select x.id, x.place_id, x.event_id, x.by_tilly, x.note, x.source, x.reason, x.hard_limit_flags, x.status, x.pitched_by,
-           x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
+           x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
            e.starts_at as t_starts_at, e.label as t_label
@@ -144,7 +147,7 @@ export async function addLoopPitch(
     if (row.mode !== "open" || max !== v2.LIMITS.openListMax) throw full;
     // A 7th place takes the room of the lowest concierge pick with no In, else the person's own
     // oldest. With neither the organiser is asked: nothing is withdrawn, and the suggester hears so.
-    const room = await makeRoom(tx, planId, userId);
+    const room = await makeRoomOnList(tx, planId, { userId });
     if (room.how === "ask_organiser") {
       if (host) throw full;
       // TODO(plg3n2): tell the organiser a place is waiting for room. plg3n1's table has no type for

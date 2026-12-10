@@ -81,6 +81,8 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
       const { plan } = await api.call("createPlan", {
         body: {
           occasion,
+          // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
+          mode: "open",
           title: title.trim() || undefined,
           planDate,
           proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
@@ -156,7 +158,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
             <option value="">We&apos;ll pick a fair time (recommended)</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
-          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock early once enough people have voted.</Text>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
         </div>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}

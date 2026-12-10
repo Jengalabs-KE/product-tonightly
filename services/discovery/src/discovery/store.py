@@ -98,6 +98,16 @@ create table if not exists discovery_rechecks (
   url text, http_status integer, detected_status text, changed integer not null default 0
 );
 """
+# pdrdt: Reddit mention counts (reddit_counts.py). Counts only: no username, post id, link or text. Postgres:
+# public.reddit_mention_counts (migration pdrdt_01), where source_id is the public.sources uuid.
+SCHEMA += """
+create table if not exists reddit_mention_counts (
+  source_key text not null, source_id text not null, item_kind text not null check (item_kind in ('place', 'event')),
+  item_id text not null, subreddit text not null, day text not null, mentions integer not null check (mentions > 0),
+  endpoint text not null, licence_class text not null, fetched_at text not null,
+  primary key (source_key, subreddit, endpoint, day, item_kind, item_id)
+);
+"""
 
 VISIBILITY = {Decision.PUBLISH: "live", Decision.QUEUE: "pending"}
 
@@ -638,6 +648,7 @@ class Store:
             if not self.db.is_pg:  # Instagram hashtag counts of this item (pdmeta). On Postgres the next `ig-hashtags` run does it.
                 self.db.execute("delete from discovery_buzz_observations where item_id=?", (iid,))
         self._forget_pages(rows, ids, kind, target)
+        self.drop_mention_counts(item_ids=ids)  # pdrdt: a taken-down item keeps no Reddit counts
         # Future runs: never read or show it again.
         if kind == "item":
             item = self.item(target)
@@ -720,6 +731,7 @@ class Store:
             self.update_item(rebuilt, now, title=rebuilt.display_name)
             self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": False})
         self.db.execute("update discovery_sources set opted_out=true, updated_at=? where id=?", (_iso(now), source_id))
+        self.drop_mention_counts(source_key=source_id)  # pdrdt: the kill switch removes its counts too
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
             self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
@@ -739,6 +751,18 @@ class Store:
         )
         self._commit()
         return TakedownResult("source", source_id, hidden, sources_hidden, now, now)
+
+    def drop_mention_counts(self, *, item_ids: Iterable[str] = (), source_key: str | None = None) -> int:
+        """pdrdt: delete Reddit mention counts for taken-down items or a purged source. Returns rows removed.
+        On a Postgres database without migration pdrdt_01 there is nothing to remove."""
+        if self.db.is_pg and not self.db.execute("select to_regclass('public.reddit_mention_counts') is not null").fetchone()[0]:
+            return 0
+        n = 0
+        for iid in item_ids:
+            n += self.db.execute("delete from reddit_mention_counts where item_id = ?", (iid,)).rowcount
+        if source_key:
+            n += self.db.execute("delete from reddit_mention_counts where source_key = ?", (source_key,)).rowcount
+        return n
 
     def load_optouts_into(self, optout: OptOutList) -> None:
         for r in self.db.execute("select kind, value from discovery_optouts").fetchall():

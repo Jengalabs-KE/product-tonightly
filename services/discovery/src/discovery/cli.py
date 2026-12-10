@@ -623,6 +623,10 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--fixtures")
     s.set_defaults(func=cmd_sources)
 
+    from .search_trends import add_commands as add_search_trends  # pdgtr: hourly search-trend counts
+
+    add_search_trends(sub)
+
     # The Instagram trends job (P2, decision 46): its own commands, its own client, off by default.
     from .trends.cli import add_parser as add_trends
 

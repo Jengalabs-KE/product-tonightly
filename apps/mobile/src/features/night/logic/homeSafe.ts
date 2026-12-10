@@ -109,7 +109,8 @@ export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number; gu
  */
 export function askOffer(people: Pick<CardPerson, "id" | "state" | "me" | "guest">[], marks: NightView | null | undefined, now: number): AskOffer {
   if (!marks) return { kind: "hidden" };
-  if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
+  const me = people.find((p) => p.me);
+  if (me?.state !== "in" || me.guest) return { kind: "hidden" }; // a web guest cannot ask
   const home = new Set(marks.homeSafe.map((h) => h.userId));
   const left = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id));
   const guests = left.filter((p) => p.guest).length;
@@ -130,9 +131,9 @@ export function askNoteText(r: NightAskResult, card: Pick<NightCard, "planDate" 
     : "Your crew was asked a moment ago. Nothing more was sent.";
 }
 
-/** A friend in the plan asked "Home safe?" and this person hasn't said they're home yet. */
+/** A friend's "Home safe?" went to this person, and they haven't said they're home yet. */
 export function crewAskedMe(marks: NightView | null | undefined): boolean {
-  return !!marks?.ask && !marks.me.homeSafeAt;
+  return !!marks?.ask?.toMe && !marks.me.homeSafeAt;
 }
 
 export function homeSafeText(from: string | null): string {

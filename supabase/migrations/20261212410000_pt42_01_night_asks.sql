@@ -8,3 +8,4 @@ create table if not exists public.plan_night_asks (
   asked_at  timestamptz not null default now()
 );
 alter table public.plan_night_asks enable row level security;   -- no policy: the API's service key only
+revoke all on public.plan_night_asks from anon, authenticated;

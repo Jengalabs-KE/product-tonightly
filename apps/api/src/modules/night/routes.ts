@@ -43,21 +43,25 @@ async function readNight(tx: Tx, planId: string, userId: string) {
     rows.filter((r) => pick(r)).sort((a, b) => pick(a)!.getTime() - pick(b)!.getTime() || a.userId.localeCompare(b.userId))
       .map((r) => ({ userId: r.userId, at: pick(r)!.toISOString() }));
   // An ask from someone on either side of a block is not shown to this person. The 30-minute limit still holds.
-  const [ask] = await tx<{ askedAt: Date }[]>`
-    select asked_at from public.plan_night_asks
-     where plan_id = ${planId} and (asked_by is null or not private.is_blocked_between(asked_by, ${userId}::uuid))`;
+  // "To me" is true only for someone the last ask was sent to: its notice is written in the same transaction.
+  const [ask] = await tx<{ askedAt: Date; toMe: boolean }[]>`
+    select a.asked_at, exists (select 1 from public.notifications n
+                                where n.user_id = ${userId} and n.created_at >= a.asked_at
+                                  and n.type = 'night_home_safe_ask' and n.payload->>'planId' = ${planId}) as to_me
+      from public.plan_night_asks a
+     where a.plan_id = ${planId} and (a.asked_by is null or not private.is_blocked_between(a.asked_by, ${userId}::uuid))`;
   return {
     planId,
     here: marks((r) => r.hereAt),
     homeSafe: marks((r) => r.homeSafeAt),
     went: { yes: rows.filter((r) => r.went === true).length, no: rows.filter((r) => r.went === false).length },
     me: { hereAt: iso(me?.hereAt), homeSafeAt: iso(me?.homeSafeAt), went: me?.went ?? null },
-    ask: ask ? { lastAt: ask.askedAt.toISOString(), nextAt: new Date(ask.askedAt.getTime() + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString() } : null,
+    ask: ask ? { lastAt: ask.askedAt.toISOString(), nextAt: new Date(ask.askedAt.getTime() + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString(), toMe: ask.toMe } : null,
   };
 }
 
 /**
- * "Home safe?" to the crew (T42). Only a member who is in, only once the decided Plan has started.
+ * "Home safe?" to the crew (T42). Only a member (never a web guest) who is in, only once the decided Plan has started.
  * One notification to each other member still in who has not said they're home; never the asker, never
  * someone who left, never a guest (no app, nothing to push to),
  * never anyone on either side of a block with the asker. At most one ask per Plan per HOME_SAFE_ASK_EVERY_MIN minutes: the Plan row is locked

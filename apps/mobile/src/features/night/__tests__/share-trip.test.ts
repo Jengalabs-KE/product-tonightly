@@ -9,7 +9,7 @@ const people = [
   { id: B, state: "in" as const, me: false },
   { id: C, state: "out" as const, me: false },
 ];
-const view = (o: { homeSafe?: string[]; ask?: { lastAt: string; nextAt: string } | null; meHome?: boolean } = {}) => ({
+const view = (o: { homeSafe?: string[]; ask?: { lastAt: string; nextAt: string; toMe?: boolean } | null; meHome?: boolean } = {}) => ({
   planId: "44444444-4444-4444-8444-444444444444", here: [], went: { yes: 0, no: 0 },
   homeSafe: (o.homeSafe ?? []).map((userId) => ({ userId, at: "2026-12-05T21:00:00.000Z" })),
   me: { hereAt: null, homeSafeAt: o.meHome ? "2026-12-05T21:00:00.000Z" : null, went: null },
@@ -25,6 +25,9 @@ describe("Home safe? offer", () => {
     expect(askOffer(people, view({ homeSafe: [B] }), T)).toEqual({ kind: "hidden" });
     expect(askOffer(people.map((p) => (p.me ? { ...p, state: "maybe" as const } : p)), view(), T)).toEqual({ kind: "hidden" });
     expect(askOffer(people, undefined, T)).toEqual({ kind: "hidden" });
+  });
+  it("a web guest is never offered the ask", () => {
+    expect(askOffer(people.map((p) => (p.me ? { ...p, guest: true } : p)), view(), T)).toEqual({ kind: "hidden" });
   });
   it("a guest still in is not counted; only guests left means no ask, just a line to message them", () => {
     const G = "55555555-5555-4555-8555-555555555555";
@@ -46,8 +49,10 @@ describe("Home safe? offer", () => {
   });
   it("the home-safe screen asks 'Did you get home?' only after a friend asked and before you said so", () => {
     const ask = { lastAt: "2026-12-05T21:50:00.000Z", nextAt: "2026-12-05T22:20:00.000Z" };
-    expect(crewAskedMe(view({ ask }))).toBe(true);
-    expect(crewAskedMe(view({ ask, meHome: true }))).toBe(false);
+    expect(crewAskedMe(view({ ask: { ...ask, toMe: true } }))).toBe(true);
+    expect(crewAskedMe(view({ ask: { ...ask, toMe: true }, meHome: true }))).toBe(false);
+    expect(crewAskedMe(view({ ask: { ...ask, toMe: false } }))).toBe(false); // the asker, or someone not asked
+    expect(crewAskedMe(view({ ask }))).toBe(false);
     expect(crewAskedMe(view())).toBe(false);
   });
 });

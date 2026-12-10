@@ -34,7 +34,7 @@ export const NightView = z.object({
    * The last "Home safe?" ask to the crew (T42): when it went, and when the next one may go. Null when
    * nobody has asked. Optional, so older answers without it still read.
    */
-  ask: z.object({ lastAt: IsoTime, nextAt: IsoTime }).nullable().optional(),
+  ask: z.object({ lastAt: IsoTime, nextAt: IsoTime, /** You were one of the people that ask went to. */ toMe: z.boolean().optional() }).nullable().optional(),
 });
 export type NightView = z.infer<typeof NightView>;
 
@@ -210,7 +210,7 @@ export const nightRoutes = {
     response: NightView, status: 200, summary: "\"We're here\". No location is sent or kept." }),
   nightHomeSafe: r({ method: "POST", path: "/plans/:planId/night/home-safe", access: "user", limit: "write", params: PlanParams,
     response: NightView, status: 200, summary: "\"I'm home safe\". Words only, never a place." }),
-  nightAskHomeSafe: r({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "user", limit: "write", params: PlanParams,
+  nightAskHomeSafe: r({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "member", limit: "write", params: PlanParams,
     response: NightAskResult, status: 200,
     summary: "\"Home safe?\" to the crew once the Plan has started: one notification to each member still in who hasn't said they're home. One ask per Plan per 30 minutes." }),
   nightWent: r({ method: "PUT", path: "/plans/:planId/night/went", access: "user", limit: "write", params: PlanParams,

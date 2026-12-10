@@ -51,12 +51,13 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
       homeSafe: list((m) => m.homeSafeAt),
       went: { yes: rows.filter(([, m]) => m.went === true).length, no: rows.filter(([, m]) => m.went === false).length },
       me,
-      ask: askedAt === null ? null : { lastAt: new Date(askedAt).toISOString(), nextAt: new Date(askedAt + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString() },
+      ask: askedAt === null ? null : { lastAt: new Date(askedAt).toISOString(), nextAt: new Date(askedAt + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString(), toMe: lastTo.includes(as) },
     };
   }
   // "Home safe?" asks (T42).
   let askedAt: number | null = null;
   const notified: string[] = [];
+  let lastTo: string[] = [];
   const stateOf = (id: string) => o.states?.[id] ?? "in";
 
   function suView(as: string) {
@@ -104,6 +105,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         if (!to.length) return { outcome: "nobody_to_ask", asked: 0, night: nightView(planId, as) };
         askedAt = now();
         notified.push(...to);
+        lastTo = to;
         return { outcome: "sent", asked: to.length, night: nightView(planId, as) };
       }
       case "nightWent": {

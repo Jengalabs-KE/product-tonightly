@@ -62,6 +62,10 @@ describe("Home safe? asks the crew", () => {
     expect(Date.parse(r.night.ask!.nextAt) - Date.parse(r.night.ask!.lastAt)).toBe(HOME_SAFE_ASK_EVERY_MIN * 60_000);
     // Everyone in the Plan sees the ask on the night view.
     expect((await baraka.client.call("getNight", { params: { planId } })).ask?.lastAt).toBe(r.night.ask!.lastAt);
+    // It is "to me" only for the person it went to: not the asker, not someone it skipped.
+    expect((await baraka.client.call("getNight", { params: { planId } })).ask?.toMe).toBe(true);
+    expect(r.night.ask?.toMe).toBe(false);
+    expect((await esther.client.call("getNight", { params: { planId } })).ask?.toMe).toBe(false);
   });
 
   it("a guest who is in is not counted and gets nothing; with only guests left, nobody is asked", async () => {
@@ -76,6 +80,18 @@ describe("Home safe? asks the crew", () => {
     expect((await asks(planId)).map((n) => n.userId)).toEqual([baraka.userId]);
     expect(await amina.client.call("nightAskHomeSafe", { params: { planId: alone } })).toMatchObject({ outcome: "nobody_to_ask", asked: 0 });
     expect(await asks(alone)).toEqual([]);
+  });
+
+  it("a web guest who is in cannot send the ask", async () => {
+    const amina = await named("Amina");
+    const gita = await signIn(env, { guest: "Gita" });
+    const planId = await nightPlan(amina, [gita]);
+    const [m] = await env.admin.sql<{ state: string }[]>`select state from public.plan_members where plan_id = ${planId} and user_id = ${gita.userId}`;
+    expect(m?.state).toBe("in");
+    await expectApiError(gita.client.call("nightAskHomeSafe", { params: { planId } }), 403);
+    expect(await asks(planId)).toEqual([]);
+    const rows = await env.admin.sql`select 1 from public.plan_night_asks where plan_id = ${planId}`;
+    expect(rows).toHaveLength(0);
   });
 
   it("never reaches someone removed from the Plan, who can no longer ask or look either", async () => {

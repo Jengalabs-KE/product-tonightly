@@ -20,7 +20,7 @@ const view = { planId: PLAN, here: [], homeSafe: [], went: { yes: 0, no: 0 }, me
 describe("the 'Home safe?' ask route", () => {
   it("is a POST on the Plan's night, for signed-in users, with no body and no query", () => {
     const def = routes.nightAskHomeSafe;
-    expect(def).toMatchObject({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "user", limit: "write", status: 200 });
+    expect(def).toMatchObject({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "member", limit: "write", status: 200 });
     expect("body" in def).toBe(false);
     expect("query" in def).toBe(false);
     expect(Object.keys(def.params.shape)).toEqual(["planId"]);

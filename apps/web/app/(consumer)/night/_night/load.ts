@@ -107,7 +107,8 @@ export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number; gu
  */
 export function askOffer(people: Pick<NightCard["people"][number], "id" | "state" | "me" | "guest">[], marks: NightView | null, now: number): AskOffer {
   if (!marks) return { kind: "hidden" };
-  if (people.find((p) => p.me)?.state !== "in") return { kind: "hidden" };
+  const me = people.find((p) => p.me);
+  if (me?.state !== "in" || me.guest) return { kind: "hidden" }; // a web guest cannot ask
   const home = new Set(marks.homeSafe.map((h) => h.userId));
   const left = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id));
   const guests = left.filter((p) => p.guest).length;

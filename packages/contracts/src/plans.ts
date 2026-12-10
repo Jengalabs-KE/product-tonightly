@@ -444,6 +444,28 @@ export const UpdatePlanBody = z
     message: "lock and repick go alone",
   });
 
+// Move to another day (G3, plg3m1b; plan/12 T13) -------------------------------------------------
+//
+// The organiser gives the Plan a new date and window. Everyone is asked In or Out again; the places
+// and votes stay. A live self-route booking is never moved or cancelled silently: the first call
+// (no `venueSaid`) changes nothing and returns the text the organiser sends to the venue
+// themselves; the second call says what the venue answered.
+
+export const MovePlanBody = z.strictObject({
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  /** What the venue answered, once the organiser has sent the change text. Only with a live self booking. */
+  venueSaid: z.enum(["yes", "no"]).optional(),
+});
+
+export const MovePlanResponse = z.object({
+  plan: Plan,
+  /** True when the Plan now has the new day. False while the venue's answer is awaited, or when it said no. */
+  moved: z.boolean(),
+  /** The change text for the organiser to send to the venue (self route); null when nothing is to be sent. */
+  messageToSend: z.string().nullable(),
+});
+
 // "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
 //
 // The organiser taps "Let Tilly pick" and sees one place; one more tap shares it as a locked RSVP

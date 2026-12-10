@@ -51,10 +51,10 @@ async function stopAllTimers(tx: Tx, planId: string, result: "cancelled" | "repl
 }
 
 /**
- * The plan's open desk requests (a hold, or a change to a table) are dropped: after a cancel or a
- * re-open nobody should still be asked to act on a table that is gone.
+ * The plan's open desk requests (a hold, or a change to a table) are dropped: after a cancel, a
+ * re-open or a move to another day nobody should still be asked to act on a table that is gone.
  */
-async function dropDeskRequests(tx: Tx, planId: string): Promise<void> {
+export async function dropDeskRequests(tx: Tx, planId: string): Promise<void> {
   await tx`update public.booking_desk_requests set status = 'dropped', updated_at = now()
             where plan_id = ${planId} and status = 'open'`;
 }

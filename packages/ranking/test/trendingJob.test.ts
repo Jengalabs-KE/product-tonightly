@@ -112,6 +112,22 @@ describe("runTrendingHourly: ps22 pitch, pick and the lift", () => {
     expect(stored.lists[1]!.score).toBeCloseTo(1, 3);
   });
 
+  it("passes the Plan counts through: more Plans lift higher than one Plan with the same RSVPs", async () => {
+    const planned = [obs("one", "save", 5), obs("one", "rsvp", 20), obs("many", "save", 5), obs("many", "rsvp", 20)];
+    const { db, stored } = fakeDb({
+      ...base,
+      observations: planned,
+      baseline: {},
+      categories: {},
+      plans: { "place:one": { recent: 1, baseline: 0 }, "place:many": { recent: 6, baseline: 0 } },
+    });
+    await runTrendingHourly(db, HOUR);
+    expect(stored.lists.map((l) => l.id)).toEqual(["many", "one"]);
+    // No history: (10 + min(80, 6 x 13) + 5) / 5 and (10 + 13 + 5) / 5.
+    expect(stored.lists[0]!.score).toBeCloseTo(93 / 5, 3);
+    expect(stored.lists[1]!.score).toBeCloseTo(28 / 5, 3);
+  });
+
   it("still runs on the old input shape (no baseline): the biggest count leads, as before", async () => {
     const { db, stored } = fakeDb({ ...base, observations: week });
     await runTrendingHourly(db, HOUR);

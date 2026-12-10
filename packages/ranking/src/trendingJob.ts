@@ -9,6 +9,7 @@ import {
   type TrendingObservation,
   type TrendingReason,
   type TrendingSignal,
+  type PlanCounts,
 } from "./trending.js";
 
 /**
@@ -42,6 +43,8 @@ interface Inputs {
    */
   baseline?: Record<string, Partial<Record<TrendingSignal, number>>>;
   baselineDays?: number;
+  /** Distinct Plans behind each item's Plan signals (`kind:id`), in the window and in the baseline. */
+  plans?: Record<string, PlanCounts>;
   /** City and category of each item the inputs hold (`kind:id`). */
   categories?: Record<string, { cityId: string | null; category: string | null }>;
   /** The confidence rule in app_config (null: off). The database applies it when it stores the queue. */
@@ -80,6 +83,7 @@ export async function runTrendingHourly(db: Queryable, at: Date = new Date()): P
   const people = inputs.people ? new Map<string, number>(Object.entries(inputs.people)) : undefined;
   const baseline = inputs.baseline ? new Map(Object.entries(inputs.baseline)) : undefined;
   const categories = inputs.categories ? new Map(Object.entries(inputs.categories)) : undefined;
+  const plans = inputs.plans ? new Map(Object.entries(inputs.plans)) : undefined;
   const lists = scoreTrending(
     observations,
     {
@@ -91,6 +95,7 @@ export async function runTrendingHourly(db: Queryable, at: Date = new Date()): P
       baseline,
       categories,
       baselineDays: inputs.baselineDays,
+      plans,
     },
     events,
   );

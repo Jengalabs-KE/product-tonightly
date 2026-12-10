@@ -33,6 +33,18 @@ export const PLAN_SIGNALS: ReadonlySet<TrendingSignal> = new Set<TrendingSignal>
 /** A pitch or pick count below this is never shown in `reasons`: a small count could point at one Plan. */
 export const MIN_PLAN_REASON_COUNT = 3;
 
+/**
+ * The most one Plan may add to a level in the lift, in weighted counts: a pick, a pitch and two RSVPs with
+ * the default weights. One big Plan cannot carry an item; more Plans always count for more.
+ */
+export const MAX_LEVEL_PER_PLAN = 13;
+
+/** How many Plans stand behind an item's Plan signals, inside the window and in the baseline days. */
+export interface PlanCounts {
+  recent?: number;
+  baseline?: number;
+}
+
 /** Smoothing for the lift, in weighted counts: lift = (recent + c) / (normal + c). */
 export const DEFAULT_LIFT_C = 5;
 
@@ -90,11 +102,9 @@ export interface TrendingOptions {
    * The most one signal may give of an item's score (default 0.6). The largest weighted, decayed signal is
    * cut back to `rest * share / (1 - share)`, where `rest` is the sum of the others, so the excess is dropped.
    * A share of 1 or more means no cap; a share of 0 or less, or one that is not a number, gives the default.
-   * `heat` (the floor and tie-break) is capped this way; raw counts and reasons stay raw. The lift is built
-   * from plain weighted counts, except that the Plan kind (RSVPs, pitches, picks) is bounded in the recent
-   * level: it counts up to `rest * share / (1 - share)` or the item's own usual Plan level, whichever is
-   * more, so one Plan cannot carry an item. Other kinds are not capped there. Below 0.5 only the largest
-   * signal is cut in `heat`.
+   * Only `heat` (the floor, the tie-break, and the score when there is no baseline) is capped this way; raw
+   * counts and reasons stay raw, and the lift has its own bound (`MAX_LEVEL_PER_PLAN`). Below 0.5 only the
+   * largest signal is cut.
    */
   maxSignalShare?: number;
   /** Items per list. Default 20. */
@@ -112,6 +122,11 @@ export interface TrendingOptions {
   categories?: ReadonlyMap<string, { cityId: string | null; category: string | null }>;
   /** How many days the baseline covers. Default 28. */
   baselineDays?: number;
+  /**
+   * Distinct Plans behind each item's Plan signals (`kind:id`), counted by the database. Without a count,
+   * the picks stand for it (one per Plan). Any Plan signal counts as at least one Plan.
+   */
+  plans?: ReadonlyMap<string, PlanCounts>;
   /** Smoothing for the lift. Default 5. */
   liftC?: number;
 }
@@ -203,11 +218,9 @@ export function liftOf(recent: number, normal: number, c: number = DEFAULT_LIFT_
 }
 
 /**
- * The weighted sum of counts, with no decay and no share cap: the "level" of an item over a stretch of
- * time. It is uncapped on purpose, so a rise in an item's biggest signal shows in the lift, and the recent
- * week and the history are read by the same rule. The share cap applies to `heat`; the only bound in the
- * lift is on the Plan part of the recent level (see `riseLevels`).
- * Unknown signals, bad counts, and `new_source` on a place are ignored.
+ * The weighted sum of counts, with no decay and no share cap. It is uncapped on purpose, so a rise in an
+ * item's biggest signal shows in the lift. Unknown signals, bad counts, and `new_source` on a place are
+ * ignored.
  */
 export function weightedLevel(
   counts: Partial<Record<TrendingSignal, number>> | ReadonlyMap<TrendingSignal, number>,
@@ -227,14 +240,23 @@ export function weightedLevel(
   return sum;
 }
 
-/** The weighted count of the Plan signals only (rsvp, pitch, pick), by the same rules as `weightedLevel`. */
-function planLevel(
+/**
+ * An item's "level" over a stretch of time, for the lift: its weighted count, with the Plan part (rsvp,
+ * pitch, pick) bounded to `MAX_LEVEL_PER_PLAN` for each Plan behind it. The recent window and the history
+ * are both read by this rule, so a rise in the number of Plans shows and one Plan cannot carry an item.
+ */
+function liftLevel(
   counts: Partial<Record<TrendingSignal, number>> | ReadonlyMap<TrendingSignal, number>,
   kind: TrendingKind,
   weights: Readonly<Record<TrendingSignal, number>>,
+  plans: number | undefined,
 ): number {
-  const entries: [string, unknown][] = counts instanceof Map ? [...counts.entries()] : Object.entries(counts ?? {});
-  return weightedLevel(Object.fromEntries(entries.filter(([s]) => PLAN_SIGNALS.has(s as TrendingSignal))), kind, weights);
+  const entries = (counts instanceof Map ? [...counts.entries()] : Object.entries(counts ?? {})) as [TrendingSignal, number][];
+  const planPart = weightedLevel(Object.fromEntries(entries.filter(([s]) => PLAN_SIGNALS.has(s))), kind, weights);
+  const rest = weightedLevel(Object.fromEntries(entries.filter(([s]) => !PLAN_SIGNALS.has(s))), kind, weights);
+  const known = Math.floor(Number(plans ?? entries.find(([s]) => s === "pick")?.[1]));
+  const n = Number.isFinite(known) && known > 1 ? known : 1;
+  return rest + Math.min(planPart, n * MAX_LEVEL_PER_PLAN);
 }
 
 /** One item's place in the three T22 rows. */
@@ -288,10 +310,8 @@ interface Rise {
 
 /**
  * The normal level of every item the inputs hold, and the lift of each item that has recent counts.
- * - recent: the weighted count inside the window (no decay), with the Plan part (rsvp, pitch, pick)
- *   bounded: rest + min(plan, max(rest * share / (1 - share), own normal Plan part)). One Plan cannot
- *   carry an item; a usual Plan level stays visible; other kinds are not capped.
- * - own normal: the weighted count in the baseline days, scaled to one window (28 days / 7 = 4).
+ * - recent: the level inside the window (no decay; see `liftLevel` for the bound on the Plan part).
+ * - own normal: the level in the baseline days, by the same rule, scaled to one window (28 days / 7 = 4).
  * - category normal: the mean own normal of the items with history of the same city, kind and category.
  * - normal: the item's own normal when it has history; otherwise its category's (0 for an empty one).
  * - lift: (recent + c) / (normal + c).
@@ -317,7 +337,6 @@ function riseLevels(
 
   // Own normal of every item with history (in the window's units).
   const own = new Map<string, number>();
-  const ownPlan = new Map<string, number>();
   const sums = new Map<string, { sum: number; n: number }>();
   for (const [k, counts] of baseline) {
     const kind = kindOf(k);
@@ -326,9 +345,8 @@ function riseLevels(
       ([s, n]) => TRENDING_SIGNALS.includes(s as TrendingSignal) && !(s === "new_source" && kind !== "event") && Math.floor(Number(n)) > 0,
     );
     if (!hasAny) continue;
-    const normal = weightedLevel(counts, kind, weights) * scale;
+    const normal = liftLevel(counts, kind, weights, opts.plans?.get(k)?.baseline) * scale;
     own.set(k, normal);
-    ownPlan.set(k, planLevel(counts, kind, weights) * scale);
     const g = groupOf(k, kind, acc.get(k)?.cityId);
     if (g) {
       const s = sums.get(g) ?? { sum: 0, n: 0 };
@@ -340,11 +358,7 @@ function riseLevels(
 
   const out = new Map<string, Rise>();
   for (const [k, a] of acc) {
-    const planPart = planLevel(a.bySignal, a.kind, weights);
-    const rest = weightedLevel(a.bySignal, a.kind, weights) - planPart;
-    const share = opts.maxSignalShare === undefined || !(opts.maxSignalShare > 0) ? DEFAULT_MAX_SIGNAL_SHARE : opts.maxSignalShare;
-    const planBound = share >= 1 ? planPart : Math.max((rest * share) / (1 - share), ownPlan.get(k) ?? 0);
-    const recent = rest + Math.min(planPart, planBound);
+    const recent = liftLevel(a.bySignal, a.kind, weights, opts.plans?.get(k)?.recent);
     const hasHistory = own.has(k);
     const ownNormal = own.get(k) ?? 0;
     const g = groupOf(k, a.kind, a.cityId);

@@ -87,8 +87,9 @@ All weights, the 7-day window and the half-lives (24 hours for events, 48 for pl
 
 A raw count always puts the same big venues on top. So the score is the **lift**: how far an item is above its normal level.
 
-- **Recent** = the item's plain weighted count in the 7-day window (no decay), with one bound: the **Plan part** (RSVPs, pitches and picks together) counts only up to `rest × 0.6 / 0.4` (the share cap, where `rest` is everything else), or the item's own usual Plan part (its own normal, Plan signals only), whichever is more. So recent = rest + min(Plan part, that bound). One Plan cannot carry an item, and a Plan level the item usually has stays visible. Saves, Takes and the other kinds are not capped.
-- **Own normal** = its plain weighted count in the 28 days before the window, divided by 4 (one week's worth). `baseline_days` in `app_config` changes the 28. Recent and normal are counted by the same rule, so a rise in an item's biggest signal shows in the lift.
+- **Level** = the item's plain weighted count over a stretch of time (no decay), with one bound: the **Plan part** (RSVPs, pitches and picks together) counts at most 13 for each different Plan behind it (a pick, a pitch and two RSVPs). So one big Plan cannot carry an item, and a rise in the number of Plans shows. A Plan that grows past that size adds nothing more. Saves, Takes and the other kinds are not capped.
+- **Recent** = the level in the 7-day window.
+- **Own normal** = the level in the 28 days before the window, divided by 4 (one week's worth). `baseline_days` in `app_config` changes the 28. Recent and normal are counted by the same rule, so a rise in an item's biggest signal shows in the lift.
 - **Category normal** = the mean own normal of the items with history of the same city, kind and category.
 - **Normal** = the item's own normal when it has history; its category's normal when it has none (0 for an empty category).
 - **Lift** = (recent + 5) / (normal + 5). 1 means "as usual". The 5 keeps small counts calm and stops a zero normal from giving an endless score.

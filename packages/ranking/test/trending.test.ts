@@ -516,7 +516,7 @@ describe("ps22: one score from the rise (lift)", () => {
     });
   });
 
-  describe("one Plan cannot carry an item (the Plan part is bounded in the lift)", () => {
+  describe("one Plan cannot carry an item (the Plan part is bounded per Plan in the lift)", () => {
     // One Plan of 8: 8 RSVPs (32), 1 pick (3), 1 pitch (2) = 37 weighted, plus one save (2).
     const onePlan = (id: string) => [obs(id, "rsvp", 8, 2), obs(id, "pick", 1, 2), obs(id, "pitch", 1, 2), obs(id, "save", 1, 2)];
 
@@ -530,36 +530,74 @@ describe("ps22: one score from the rise (lift)", () => {
       const items = scoreTrending([...onePlan("quiet"), obs("doubled", "save", 40, 2), obs("doubled", "take", 8, 2)], { now: NOW, baseline: base })[0]!.items;
       const quiet = items.find((i) => i.id === "quiet")!;
       const doubled = items.find((i) => i.id === "doubled")!;
-      // rest 2; Plan part 37 bounded to 2 x 0.6 / 0.4 = 3; recent 5; (5 + 5) / (13 + 5).
-      expect(quiet.lift).toBeCloseTo(10 / 18, 3);
+      // rest 2; Plan part 37 bounded to 13 for its one Plan; recent 15; (15 + 5) / (13 + 5).
+      expect(quiet.lift).toBeCloseTo(20 / 18, 3);
       expect(trendRowOf(quiet)).toBe("reliable");
       expect(doubled.lift).toBeCloseTo(109 / 57, 3);
       expect(items.map((i) => i.id)).toEqual(["doubled", "quiet"]);
     });
 
     it("one Plan cannot top New and rising", () => {
-      // No history, empty category: Plan part bounded to 3, recent 2 + 3 = 5, (5 + 5) / 5 = 2.0 (was 8.8).
+      // No history, empty category: Plan part bounded to 13, recent 2 + 13 = 15, (15 + 5) / 5 = 4 (unbounded 8.8).
       // The busy new place: 10 saves + 5 Takes + 10 link-outs = 20 + 15 + 10 = 45; (45 + 5) / 5 = 10.
       const items = scoreTrending([...onePlan("planned"), obs("busy", "save", 10, 2), obs("busy", "take", 5, 2), obs("busy", "link_out", 10, 2)], { now: NOW, baseline: new Map() })[0]!.items;
       const planned = items.find((i) => i.id === "planned")!;
       expect(planned.hasHistory).toBe(false);
-      expect(planned.lift).toBeCloseTo(2.0, 3);
+      expect(planned.lift).toBeCloseTo(4, 3);
       expect(items.find((i) => i.id === "busy")!.lift).toBeCloseTo(10, 3);
       expect(items.map((i) => i.id)).toEqual(["busy", "planned"]);
     });
 
-    it("an item whose usual week has the same Plan counts stays at lift 1 and Reliable", () => {
-      // History 4 saves + 100 RSVPs: normal (8 + 400) / 4 = 102 (Plan part 100). This week 1 save + 25 RSVPs: 2 + 100.
-      // The bound keeps the item's own Plan level: 2 + min(100, max(3, 100)) = 102.
-      const items = scoreTrending([obs("x", "save", 1, 2), obs("x", "rsvp", 25, 2)], { now: NOW, baseline: new Map([["place:x", { save: 4, rsvp: 100 }]]) })[0]!.items;
-      expect(items[0]!.lift).toBeCloseTo(1, 6);
-      expect(trendRowOf(items[0]!)).toBe("reliable");
+    // A Plan-heavy place. Its 28 days: 80 saves, 16 Takes, and 20 Plans (100 RSVPs, 20 picks, 20 pitches).
+    // Normal: rest (160 + 48) / 4 = 52; Plan part min(500, 20 x 13 = 260) / 4 = 65; together 117.
+    const heavyHistory: Partial<Record<TrendingSignal, number>> = { save: 80, take: 16, rsvp: 100, pick: 20, pitch: 20 };
+    const heavyWeek = (id: string, plans: number, saves = 20, takes = 4) => [
+      obs(id, "save", saves, 2), obs(id, "take", takes, 2), obs(id, "rsvp", plans * 5, 2), obs(id, "pick", plans, 2), obs(id, "pitch", plans, 2),
+    ];
+
+    it("a real rise in Plans shows, while one big Plan at a quiet place does not trend", () => {
+      const base = new Map<string, Partial<Record<TrendingSignal, number>>>([
+        ["place:rise", heavyHistory],
+        ["place:flat", heavyHistory],
+        ["place:quiet", { save: 20, take: 4 }],
+      ]);
+      const plans = new Map([
+        ["place:rise", { recent: 10, baseline: 20 }],
+        ["place:flat", { recent: 5, baseline: 20 }],
+        ["place:quiet", { recent: 1, baseline: 0 }],
+      ]);
+      const items = scoreTrending([...heavyWeek("rise", 10), ...heavyWeek("flat", 5), ...onePlan("quiet")], { now: NOW, baseline: base, plans })[0]!.items;
+      const by = (id: string) => items.find((i) => i.id === id)!;
+      // Plans doubled, saves and Takes flat: recent 52 + 130 = 182.
+      expect(by("rise").lift).toBeCloseTo(187 / 122, 3);
+      expect(trendRowOf(by("rise"))).toBe("trending");
+      expect(by("flat").lift).toBeCloseTo(1, 6);
+      expect(trendRowOf(by("flat"))).toBe("reliable");
+      expect(by("quiet").lift).toBeCloseTo(20 / 18, 3);
+      expect(trendRowOf(by("quiet"))).toBe("reliable");
+      expect(items[0]!.id).toBe("rise");
     });
 
-    it("a Plan rise beyond the item's own usual Plan level is still bounded by the other signals", () => {
-      // Usual Plan part 100; this week 40 RSVPs (160) + 20 saves (40): bound max(40 x 1.5 = 60, 100) = 100; recent 140.
-      const items = scoreTrending([obs("x", "save", 20, 2), obs("x", "rsvp", 40, 2)], { now: NOW, baseline: new Map([["place:x", { save: 4, rsvp: 100 }]]) })[0]!.items;
-      expect(items[0]!.lift).toBeCloseTo(145 / 107, 3);
+    it("everything doubled at a Plan-heavy place ranks above a smaller rise without Plans", () => {
+      const base = new Map<string, Partial<Record<TrendingSignal, number>>>([
+        ["place:heavy", heavyHistory],
+        ["place:other", { save: 80, take: 16 }],
+      ]);
+      const week = [...heavyWeek("heavy", 10, 40, 8), obs("other", "save", 32, 2), obs("other", "take", 6, 2)];
+      const items = scoreTrending(week, { now: NOW, baseline: base })[0]!.items;
+      // No Plan counts given: the picks stand for them. Recent 104 + 130 = 234.
+      expect(items[0]!.id).toBe("heavy");
+      expect(items[0]!.lift).toBeCloseTo(239 / 122, 3);
+    });
+
+    it("many RSVPs on one Plan are one Plan's worth, however the picks read", () => {
+      const week = [obs("x", "rsvp", 40, 2), obs("x", "save", 20, 2)];
+      const base = new Map([["place:x", { save: 4, rsvp: 8 }]]);
+      const one = scoreTrending(week, { now: NOW, baseline: base, plans: new Map([["place:x", { recent: 1, baseline: 1 }]]) })[0]!.items[0]!;
+      // Recent 40 + 13; normal (8 + 13) / 4.
+      expect(one.lift).toBeCloseTo(58 / 10.25, 3);
+      const eight = scoreTrending(week, { now: NOW, baseline: base, plans: new Map([["place:x", { recent: 8, baseline: 1 }]]) })[0]!.items[0]!;
+      expect(eight.lift).toBeCloseTo((40 + 8 * 13 + 5) / 10.25, 3);
     });
   });
 

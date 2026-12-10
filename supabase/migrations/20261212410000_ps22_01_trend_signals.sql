@@ -13,6 +13,8 @@
 --   baseline:   each live item's counts per signal in the `baseline_days` (default 28) before the
 --               window, with the same rules, so the job can score how far an item is above its normal.
 --   categories: the city and category of each item the inputs hold.
+--   plans:      how many different Plans stand behind each item's rsvp, pitch and pick rows, in the window
+--               and in the baseline, so the job can tell one big Plan from many Plans.
 --
 -- Plans are private: only counts leave the function, never a Plan, pitch or person ID.
 
@@ -34,6 +36,7 @@ declare
   ppl jsonb;
   base jsonb;
   cats jsonb;
+  plns jsonb;
   evs jsonb;
   prev jsonb;
   queued jsonb;
@@ -46,18 +49,18 @@ begin
   -- before it are the baseline.
   with own as (
     select case when s.place_id is not null then 'place' else 'event' end as kind, coalesce(s.place_id, s.event_id) as id,
-           s.user_id, s.created_at as t, 'save' as signal
+           s.user_id, s.created_at as t, 'save' as signal, null::uuid as plan_id
       from public.saves s
      where s.collection_id is null and s.created_at > base_since and s.created_at <= as_of
     union all
     select case when k.place_id is not null then 'place' else 'event' end, coalesce(k.place_id, k.event_id), k.author_id,
-           k.created_at, 'take'
+           k.created_at, 'take', null::uuid
       from public.takes k
      where k.status = 'live' and k.deleted_at is null and k.created_at > base_since and k.created_at <= as_of
     union all
     -- RSVPs: people "in" on a Plan whose result picked this event or place (the event when both are set).
     select case when pi.event_id is not null then 'event' else 'place' end, coalesce(pi.event_id, pi.place_id), pm.user_id,
-           r.created_at, 'rsvp'
+           r.created_at, 'rsvp', r.plan_id
       from public.plan_results r
       join public.pitches pi on pi.id = r.winning_pitch_id
       join public.plan_members pm on pm.plan_id = r.plan_id and pm.state = 'in'
@@ -65,7 +68,7 @@ begin
     union all
     -- Pitches by people: never Tilly's, never withdrawn ones, never one whose pitcher is gone.
     select case when pi.event_id is not null then 'event' else 'place' end, coalesce(pi.event_id, pi.place_id), pi.pitched_by,
-           pi.created_at, 'pitch'
+           pi.created_at, 'pitch', pi.plan_id
       from public.pitches pi
      where not pi.by_tilly and pi.status <> 'withdrawn' and pi.pitched_by is not null
        and pi.created_at > base_since and pi.created_at <= as_of
@@ -73,7 +76,7 @@ begin
     -- Picks: the latest result of each Plan (up to the run), counted once, as the organiser. A
     -- cancelled Plan does not count.
     select case when pi.event_id is not null then 'event' else 'place' end, coalesce(pi.event_id, pi.place_id), pl.organiser_id,
-           lr.created_at, 'pick'
+           lr.created_at, 'pick', lr.plan_id
       from (select distinct on (r.plan_id) r.plan_id, r.winning_pitch_id, r.created_at
               from public.plan_results r
              where r.created_at <= as_of
@@ -83,14 +86,14 @@ begin
      where lr.created_at > base_since
     union all
     select case when e.event_id is not null then 'event' else 'place' end, coalesce(e.event_id, e.place_id), pk.user_id,
-           e.occurred_at, 'link_out'
+           e.occurred_at, 'link_out', null::uuid
       from public.events_raw e join pseudo.pseudonym_keys pk on pk.pseudo_id = e.pseudo_user_id
      where e.name in ('outbound_link_tapped', 'ticket_link_tapped')
        and e.occurred_at > base_since and e.occurred_at <= as_of and coalesce(e.place_id, e.event_id) is not null
   ),
   -- Only people with a normal trust score and an active account count.
   own_ok as (
-    select o.kind, o.id, o.signal, o.user_id, o.t
+    select o.kind, o.id, o.signal, o.user_id, o.t, o.plan_id
       from own o join public.users u on u.id = o.user_id
      where o.id is not null and u.trust_score >= min_trust and u.status = 'active'
   ),
@@ -141,6 +144,15 @@ begin
      where g.t <= since and g.n > 0
      group by 1, 2, 3
   ),
+  -- Different Plans behind an item's Plan signals (trusted rows only), in the window and before it.
+  plan_counts as (
+    select o.kind, o.id,
+           count(distinct o.plan_id) filter (where o.t > since) as recent,
+           count(distinct o.plan_id) filter (where o.t <= since) as baseline
+      from own_ok o join live l on l.kind = o.kind and l.id = o.id
+     where o.plan_id is not null
+     group by o.kind, o.id
+  ),
   -- How many different people or sources stand behind an item inside the window: accounts once each,
   -- outside voices, and listing sources once each.
   people as (
@@ -169,8 +181,11 @@ begin
                    'category', coalesce((select p.category from public.places p where l.kind = 'place' and p.id = l.id),
                                         (select e.category from public.events e where l.kind = 'event' and e.id = l.id)))),
                  '{}'::jsonb)
-            from live l)
-    into obs, ppl, base, cats;
+            from live l),
+         (select coalesce(jsonb_object_agg(c.kind || ':' || c.id, jsonb_build_object('recent', c.recent, 'baseline', c.baseline)),
+                          '{}'::jsonb)
+            from plan_counts c)
+    into obs, ppl, base, cats, plns;
 
   select coalesce(jsonb_object_agg(e.id, jsonb_build_object('startsAt', e.starts_at,
            'endsAt', coalesce(e.ends_at, e.starts_at + interval '6 hours'),
@@ -198,6 +213,6 @@ begin
   return jsonb_build_object(
     'asOf', as_of, 'windowHours', win_h, 'observations', obs, 'events', evs, 'previous', prev, 'queued', queued,
     'people', ppl, 'minPeople', min_people,
-    'baseline', base, 'baselineDays', base_days, 'categories', cats,
+    'baseline', base, 'baselineDays', base_days, 'categories', cats, 'plans', plns,
     'autoPublishScore', case when jsonb_typeof(auto) = 'number' and (auto #>> '{}')::real > 0 then auto else 'null'::jsonb end);
 end $$;

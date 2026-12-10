@@ -107,6 +107,11 @@ select is(pg_temp.inputs() -> 'categories' -> ('place:' || pg_temp.tid('21')),
 insert into public.saves (user_id, place_id, created_at) values (pg_temp.tid('103'), pg_temp.tid('23'), pg_temp.h0() - interval '40 days');
 select is(pg_temp.inputs() -> 'baseline' -> ('place:' || pg_temp.tid('23')) -> 'save', '1'::jsonb, 'a save 40 days ago is outside the baseline');
 
+-- Different Plans behind each item: the bar's three trusted pitchers are in three Plans, and the repeat
+-- pitch by one of them is a fourth; Tilly's, withdrawn and low-trust pitches add none. One older Plan.
+select is(pg_temp.inputs() -> 'plans' -> ('place:' || pg_temp.tid('21')), '{"recent": 4, "baseline": 1}'::jsonb,
+  'Plans are counted once each, in the window and before it');
+
 -- 4. Privacy and rights --------------------------------------------------------------------------------
 select ok(not pg_temp.inputs()::text ~ '00000000-0000-4000-9400-0000000001',
   'counts only: no ID of a person leaves the function');

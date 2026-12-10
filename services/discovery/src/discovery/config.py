@@ -186,6 +186,10 @@ class CityConfig:
         for s in self.sources:
             if s.adapter == "venue_events":  # enabled or not: stored events of the source are re-checked
                 denied |= denied_seed_hosts(s.options, data_dir or PACKAGE_ROOT, today or date.today())
+        # The Eventbrite API (adapters/eventbrite.py API_HOST): held while no Eventbrite source is enabled,
+        # so `enabled = false` stops its re-checks too, from `discovery recheck` and the scheduled tick.
+        if not any(s.adapter == "eventbrite" and s.enabled for s in self.sources):
+            off.add("eventbriteapi.com")
         return (off - on) | denied
 
     def source(self, source_id: str) -> SourceConfig | None:

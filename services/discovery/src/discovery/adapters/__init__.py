@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from .base import AdapterContext, BaseAdapter, CollectResult
+from .eventbrite import EventbriteAdapter
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
@@ -28,6 +29,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "fb_page_connected": FbPageConnectedAdapter,  # a claimed venue's own Facebook Page: events and posts (off by default)
     "tiktok_connected": TikTokConnectedAdapter,  # a claimed venue's own TikTok videos (off by default)
     "venue_events": VenueEventsAdapter,  # pdvev: venues' own event pages, Crawlee queue, our fetcher (off by default)
+    "eventbrite": EventbriteAdapter,  # official Eventbrite API, listed IDs only, off until the terms are read
 }
 
 # pdgtr: hourly search-trend counts have their own job; registered so a configured adapter is never missing.
@@ -40,5 +42,6 @@ __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
     "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
     "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "FbPageConnectedAdapter", "TikTokConnectedAdapter",
+    "EventbriteAdapter",
     "REGISTRY",
 ]

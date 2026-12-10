@@ -120,6 +120,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 | `whatsapp_posters` | Posters forwarded to the WhatsApp number (B22) | The live writer queues each for the curator; with a model key the reader fills the fields first. |
 | `ig_business_discovery` | Newest posts of a list of public Instagram business and creator accounts, through Meta's official Business Discovery API | **Off.** See "Social sources" below. Needs the Meta app and App Review. |
 | `ig_connected` | A claimed venue's own Instagram posts, with that venue's own token | **Off.** See "Social sources" below. |
+| `eventbrite` | Events of listed Eventbrite organisations, venues or single events, through the official Eventbrite API | **Off.** See "Eventbrite" below. Never an eventbrite web page. |
 
 ### Rules every adapter follows
 
@@ -211,7 +212,7 @@ The config holds only the **names** of the variables. A name that is not a plain
 
 **Before it can run live** (Nilay, plan/10 section 13, all free): finish Meta business verification (step 1); create the Plansy Instagram professional account and Facebook Page and link them (step 2); create a separate discovery app with a privacy policy and data-deletion URL (step 3); pass App Review for `instagram_basic`, `instagram_manage_insights`, `pages_read_engagement`, `pages_show_list` (Business Discovery) and `instagram_business_basic` (venues connect) (step 4). Then put the token and user id in the server's environment (never in git), fill the account list, switch `enabled = true` and run `discovery run --source ig:business_discovery --dry-run` first.
 
-**How the fetcher carries these calls** (`fetch.py`). The official API hosts `graph.facebook.com`, `graph.instagram.com` and `open.tiktokapis.com` are allowed only for a call that carries an `Authorization` header (the social adapters send one; nothing else does). Such a call skips robots.txt (that file governs crawlers of public pages, not token-authenticated API calls), is never cached and never redirected, and keeps every other rule: private addresses, opt-outs, held hosts, spacing between calls and the rest after a 429. The three Meta usage headers (`X-App-Usage`, `X-Page-Usage`, `X-Business-Use-Case-Usage`) reach the adapter, and a 4xx answer from these hosts comes back with its body, so the adapter can tell an expired token (code 190) from other errors. `post(url, headers, json_body)` works under the same rules (TikTok `video.list`). Every other host, and every social page, is refused as before.
+**How the fetcher carries these calls** (`fetch.py`). The official API hosts `graph.facebook.com`, `graph.instagram.com` and `open.tiktokapis.com` are allowed only for a call that carries an `Authorization` header (the social adapters send one; nothing else does). Such a call skips robots.txt (that file governs crawlers of public pages, not token-authenticated API calls), is never cached and never redirected, and keeps every other rule: private addresses, opt-outs, held hosts, spacing between calls and the rest after a 429. The three Meta usage headers (`X-App-Usage`, `X-Page-Usage`, `X-Business-Use-Case-Usage`) reach the adapter, and a 4xx answer from these hosts comes back with its body, so the adapter can tell an expired token (code 190) from other errors. `post(url, headers, json_body)` works under the same rules (TikTok `video.list`). Every other host, and every social page, is refused as before. `www.eventbriteapi.com` is on the same list (see "Eventbrite"). An API host asked without a token is refused, not crawled as a web page.
 
 Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
 
@@ -292,6 +293,55 @@ Exit code 1 when a source was blocked, failed or rejected (the alert is raised t
 `discovery purge-source --source music:apple:ke --reason "..."` removes every chart, entry and feed state row of the source and leaves it stopped (`discovery_sources.opted_out`), so a later run makes no request and cannot bring rows back. The database purge (`private.purge_source` on the `sources` row) does the same through a trigger on `purge_runs`. Both finish in seconds; the promise is 24 hours. Re-enabling needs a person to clear the opt-out on purpose.
 
 Tests: `uv run pytest tests/test_charts.py` (offline); database: `supabase/tests/pdmus_music_charts_test.sql`.
+
+## Eventbrite (official API, off)
+
+Source `eventbrite:nairobi`, adapter `eventbrite` (`src/discovery/adapters/eventbrite.py`). Every record carries the source tag `eventbrite`, the event ID, the event link, the licence class (`eventbrite-api-facts`), the credit "Eventbrite" and the fetch time. **It is off**, and it stays off until Nilay has read the API terms.
+
+### What we could read (8 Dec 2026, logged out)
+
+| Page | What it said |
+| --- | --- |
+| API Terms of Use: [help article 833731](https://www.eventbrite.com/help/en-us/articles/833731/eventbrite-api-terms-of-use/), which redirects to a sign-in, then [support.eventbrite.com/hc/en-us/articles/34860283116434-API-Terms-of-Use](https://support.eventbrite.com/hc/en-us/articles/34860283116434-API-Terms-of-Use) | **Not checked.** The first link redirects to a sign-in page and the support page answered 403. We read nothing on storing, showing, credit, commercial use or deletion. A second-hand snippet (plan/18) names a section "Scraping or Commercial Use of Site Content is Prohibited". Nobody has read it first-hand. |
+| [`https://www.eventbriteapi.com/robots.txt`](https://www.eventbriteapi.com/robots.txt) | HTTP 404: there is no robots.txt on the API host. Calls made with a token skip robots.txt anyway, as for the Meta hosts. |
+| [API reference](https://www.eventbrite.com/platform/api) and its [API Blueprint](https://www.eventbrite.com/platform/new/docs/eventbrite-api-v3-public.apib) | Base: "All URLs referenced in the API documentation have the following base: https://www.eventbriteapi.com/v3." Token: "Include the following in your Authorization header … Authorization: Bearer MYTOKEN". Search: "Access to this API was shut down at 11:59 pm PT on Thursday, December 12, 2019." Rate limit: "Hourly rate limit has been reached for this token. Default rate limits are 2,000 calls per hour." Event status "Can be `draft`, `live`, `started`, `ended`, `completed` and `canceled`." Pagination: "Verify that the 'has_more_items' attribute is 'true' before continuing" (next page by `continuation`). |
+| `/platform/docs/rate-limits`, `/authentication`, `/events` | **Not checked.** The pages are empty without JavaScript. We found no rate-limit response headers, so the adapter reads `Retry-After` and, if they are present, `X-RateLimit-Remaining` or `X-Rate-Limit-Remaining`. It stops when one of them is 0. |
+
+**Verdict.** The documentation allows reading events with a token for a known organisation (`/organizations/{id}/events/`), venue (`/venues/{id}/events/`, `only_public=true`) or event (`/events/{id}/`). There is no city search. We have not confirmed whether a personal token can read another organisation's public events. The reference says only that "publicly listed" events can be read by any Eventbrite user, and we read that in a summary, not the text itself. Test it with one ID before relying on it. The terms are unread, so the code is built but **ships off**.
+
+### What it does
+
+- It reads only the IDs listed in `connections` in `config/cities/nairobi.toml`. Each entry is `{ kind = "organization" | "venue" | "event", id = "<number>", approved_by = "<who>", approved_on = "YYYY-MM-DD" }`. An entry without who approved it and when is skipped.
+- It makes no request when the source is off, when no token is set, when the list is empty, or when the source is paused, opted out or purged. Each skip is logged in plain words, and the exit code does not change.
+- It calls official endpoints on `www.eventbriteapi.com` only. The token goes in the `Authorization` header only. It waits at least 5 s between calls, makes at most `max_calls_per_run` calls (60) and reads at most `max_pages_per_list` pages per list (5).
+- A 401, 403 or 429 stops the run. So does a `Retry-After` header, or a rate header at 0. A 429 also rests the host for at least 24 hours, longer if `Retry-After` asks.
+- When a list is read only in part (an error, a cap or a stop), events it did not see are **not** marked gone.
+- It asks only for the `venue`, `category`, `ticket_availability` and `organizer` expansions.
+- It keeps the ID, title, start, end, venue name, address, coordinates, city, price or free, currency, category, status (cancelled, sold out) and the event link. It also keeps the organiser's name, but only if it looks like a business. Names that may be a person are withheld by `normalise.py`.
+- It never keeps descriptions, images, attendees, orders, or anyone's name, email or phone.
+- It keeps Nairobi only: coordinates inside the city box, or a venue whose city is Nairobi. It drops online-only events.
+- `fetch.py` allows `www.eventbriteapi.com` only for an https call with an `Authorization` header. Such a call is never cached and never redirected. Without a token the host is refused. Every eventbrite web page stays refused (`sites.py`), with or without a token.
+- **Re-checks** (`discovery recheck`) ask `/events/{id}/` on the API and never fetch the event page.
+  - `canceled` means cancelled: the event leaves the feeds and its page stays 7 days.
+  - A start time that moved by an hour or more, a new venue, or a switch to online means moved, and a person checks it.
+  - Sold out is shown as a label. A 404 means removed, and a person checks it.
+  - With `enabled = false`, no token, or the source paused, opted out or purged, a re-check makes no API call. While no Eventbrite source is enabled, the city config holds `eventbriteapi.com` (`CityConfig.held_hosts()`), so both `discovery recheck` and the scheduled tick ask nothing.
+  - In one run, a 401, 403 or 429, or a good reply with a `Retry-After` or a rate header at 0, stops every later Eventbrite re-check (that reply is still read). The run also makes at most 60 Eventbrite re-check calls (`RECHECK_MAX_CALLS`); the rest wait for the next run.
+  - An event that came only from Eventbrite and was not asked is skipped and tried again tomorrow. An event merged with another source (a venue page or another ticket site) is then re-checked on that source's page instead, so a cancellation shown there is still noticed. That page is never an eventbrite site, and calendar or RSS feed files are not used for this.
+
+### Switch it on (Nilay, all free)
+
+1. Read the API Terms of Use while signed in. Check that storing and showing these event facts in Plansy, with the credit "Eventbrite", is allowed. If they forbid it, leave the source off.
+2. Make your own private token at `https://www.eventbrite.com/platform/api-keys`. Put it in the server's environment as `PLANSY_EVENTBRITE_TOKEN`, never in git or config.
+3. Add the organisation, venue or event IDs that organisers connected or approved to `connections`. Each needs who approved it and the date.
+4. Set `enabled = true`. Then unpause the `public.sources` row with key `eventbrite:nairobi`. It starts paused (migration `20261212260000_pdebr_eventbrite_source`). Both switches must be on.
+5. Try it without saving: `uv run discovery run --source eventbrite:nairobi --city nairobi --dry-run`. Then let the nightly schedule run it.
+
+**Off again:** set `enabled = false`, or pause the row (staff, B21), or unset the token. Any one of them stops all reads.
+
+**Takedown:** use `discovery takedown --url <event link>`, `--organiser "<name>"` or `--venue "<name>"`. It hides the event at once and adds it to the opt-out list, so a later run drops it before it is stored. `discovery purge-source --source eventbrite:nairobi --reason ...` removes every Eventbrite record and stops the source for good.
+
+Tests: `uv run pytest tests/test_eventbrite.py tests/test_eventbrite_rechecks.py` (made-up recorded replies in `tests/fixtures/eventbrite/`, no network, no key).
 
 ## Confidence score
 

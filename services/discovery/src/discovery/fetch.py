@@ -56,7 +56,8 @@ SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com"
 # The official API hosts the social adapters call with a token (plan/10 section 4). Allowed ONLY for a call that
 # carries an Authorization header (the adapters send one; nothing else does), never followed through a redirect, and
 # with no robots.txt check: robots.txt governs crawlers of public pages, not token-authenticated API calls.
-API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com")
+API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com",
+             "www.eventbriteapi.com")  # the Eventbrite API host only; eventbrite web pages stay refused (sites.py)
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
@@ -136,7 +137,8 @@ def _http_only_opener() -> urllib.request.OpenerDirector:
 _OPENER = _http_only_opener()
 
 
-KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage")
+KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage",
+                "x-ratelimit-remaining", "x-rate-limit-remaining")
 MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
 HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
@@ -385,6 +387,8 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
+        if is_api_host(parts.hostname or ""):
+            raise Blocked(f"{url}: an official API host; called only by its adapter, with a token, over https")
         never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")

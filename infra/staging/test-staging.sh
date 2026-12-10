@@ -13,6 +13,9 @@ case "${1:-}" in
   *) echo "Unknown argument: $1" >&2; exit 2 ;;
 esac
 fail=0
+# deploy.sh keeps its backups here and deletes old ones: these tests must leave the folder as it was.
+backups_state() { find "$HERE/backups" -printf '%p %s %T@\n' 2>/dev/null | sort; }
+backups_before=$(backups_state)
 check() { # check <finding> <description> <file> <fixed-string>
   if grep -qF -- "$4" "$3"; then echo "ok   [$1] $2"; else echo "FAIL [$1] $2 (missing: $4)"; fail=1; fi
 }
@@ -105,9 +108,9 @@ for f in set nosecret shortsecret; do
   printf 'DATABASE_URL=postgresql://made-up@host.invalid/x\nSUPABASE_JWT_SECRET=made-up-value-made-up-value-made-up-value\nAPI_HASH_KEY=made-up-value-made-up-value-made-up-value\n' >> "$tmp/$f.env"
 done
 dry() { env COMPOSE_PROFILES="$1" STAGING_ENV_FILE="$tmp/$2.env" bash "$HERE/deploy.sh" "$3" > "$tmp/dry.out" 2>&1; }
-# real: a --apply run. It must stop at the fixed-link check BEFORE any docker call, so we also
-# put a fake docker first on PATH that fails loudly if it is ever reached.
-printf '#!/bin/sh\necho "DOCKER-WAS-CALLED $*"\nexit 0\n' > "$tmp/bin/docker"; chmod +x "$tmp/bin/docker"
+# real: a --apply run. The fake docker first on PATH says it was called and then FAILS, so a run that
+# gets past the checks stops at its first docker command, before it can back up, prune or start anything.
+printf '#!/bin/sh\necho "DOCKER-WAS-CALLED $*"\nexit 1\n' > "$tmp/bin/docker"; chmod +x "$tmp/bin/docker"
 real() { env PATH="$tmp/bin:$PATH" COMPOSE_PROFILES="$1" STAGING_ENV_FILE="$tmp/$2.env" bash "$HERE/deploy.sh" "$3" --apply > "$tmp/real.out" 2>&1; }
 t17 "dry deploy without the profile exits 0" dry "" unset deploy
 t17 "and says nothing about the fixed link" not grep -qF 'Fixed link' "$tmp/dry.out"
@@ -132,7 +135,8 @@ t17 "real rollback with fixed link half set (profile list with others): refused"
 t17 "real deploy with COMPOSE_PROFILES='*', staff secret unset: refused" not real '*' nosecret deploy
 t17 "and docker was never called ('*')" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 t17 "real rollback with COMPOSE_PROFILES='*', staff secret unset: refused" not real '*' nosecret rollback
-real "" nosecret deploy || true   # no link profile: stops later (fake docker), but never at the link check
+real "" nosecret deploy || true   # no link profile: stops at the fake docker, never at the link check
+t17 "real run without the link profile gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 t17 "real run without the link profile is not stopped by the link check" not grep -qF 'fixed-link lines' "$tmp/real.out"
 t17 "dry down exits 0" dry "" unset down
 t17 "and removes the fixed link too" grep -qF -- '--profile fixed-link down' "$tmp/dry.out"
@@ -156,6 +160,7 @@ names=$(grep -rhoE '[0-9]+-[0-9]+-[0-9]+-[0-9]+\.(sslip|nip)\.io' "$ROOT/docs/op
 t17 "no real server name in git (only the made-up 203.0.113 range)" test -z "$names"
 check T17 "runbook: switch on" "$ROOT/docs/ops/STAGING.md" 'COMPOSE_PROFILES=fixed-link bash infra/staging/deploy.sh deploy --apply'
 check T17 "runbook: switch off" "$ROOT/docs/ops/STAGING.md" '--profile fixed-link rm -sf fixed-link'
+t17 "the real backups folder is unchanged" test "$(backups_state)" = "$backups_before"
 # The real proof: Docker builds each image from the context its .dockerignore leaves.
 if [ "$BUILD" = 1 ]; then
   for app in api web; do

@@ -23,12 +23,17 @@ export interface TakeDraftState {
   text: string;
   photos: Photo[];
   isSafetyReport: boolean;
+  /**
+   * ps204: "I may share these photos, and the people who can be recognised in them agreed."
+   * Off by default. Only then can the photos show on the place page, credited "From a Take".
+   */
+  photoConsent: boolean;
   /** The voice draft this Take came from (deleted with its audio on post). */
   voice: TakeDraft | null;
   language: string | null;
 }
 
-export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, voice: null, language: null };
+export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false, voice: null, language: null };
 
 /** What the overall stars say, in the brand voice. */
 export function overallLabel(v: number | null): string {
@@ -80,10 +85,21 @@ export function createBody(d: TakeDraftState, target: { kind: "place" | "event";
     ...(d.tags.length ? { tags: d.tags } : {}),
     ...(d.customTags.length ? { customTags: d.customTags } : {}),
     ...(photos.length ? { photos } : {}),
+    // Sent only when ticked and there is a photo to share; the server's default is off.
+    ...(photos.length && d.photoConsent ? { photoConsent: true } : {}),
     ...(planId ? { planId } : {}),
     ...(d.isSafetyReport ? { isSafetyReport: true } : {}),
     ...(d.voice ? { draftId: d.voice.id } : {}),
   };
+}
+
+/**
+ * ps204: adding a photo unticks the consent box, so the author ticks again with the new picture in
+ * view. Removing a photo only does not untick.
+ */
+export function withAddedPhotos(d: TakeDraftState, added: Photo[]): TakeDraftState {
+  if (!added.length) return d;
+  return { ...d, photos: [...d.photos, ...added], photoConsent: false };
 }
 
 /** A draft filled from a Take, to edit it. */
@@ -97,6 +113,7 @@ export function fromTake(t: Take): TakeDraftState {
     // localUri is what the thumbnail shows: the signed link (or public address), or its path when none.
     photos: t.photos.map((p) => ({ localUri: photoSrc(p) ?? p.path, path: p.path, state: "ready" as const })),
     isSafetyReport: t.isSafetyReport,
+    photoConsent: t.photoConsent ?? false,
     voice: null,
     language: t.language,
   };
@@ -116,6 +133,12 @@ export function updateBody(d: TakeDraftState, t: Take): UpdateTakeBody | null {
   const paths = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => p.path!);
   if (!same(paths, t.photos.map((p) => p.path))) out.photos = paths.map((path) => ({ path, dishTag: t.photos.find((p) => p.path === path)?.dishTag ?? undefined }));
   if (d.isSafetyReport !== t.isSafetyReport) out.isSafetyReport = d.isSafetyReport;
+  // A new photo path: always send the tick as it stands (the server starts new photos off), so an
+  // unticked box means none of the Take's photos stay on the place page.
+  const addedPhoto = paths.some((p) => !t.photos.some((o) => o.path === p));
+  if (addedPhoto) out.photoConsent = d.photoConsent;
+  // Otherwise withdrawing is always sent; giving it only matters with a photo to share.
+  else if (d.photoConsent !== (t.photoConsent ?? false) && (!d.photoConsent || paths.length > 0)) out.photoConsent = d.photoConsent;
   return Object.keys(out).length ? out : null;
 }
 

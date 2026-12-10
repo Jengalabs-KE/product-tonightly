@@ -84,7 +84,7 @@ Other commands:
 | `discovery queue` | List items waiting for a person |
 | `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
 | `discovery undo-merge --item ID --reviewer ops-1` | Split a wrong merge back into its records; they are never merged again automatically |
-| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list |
+| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
 | `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
@@ -192,6 +192,42 @@ The config holds only the **names** of the variables. A name that is not a plain
 Token variables for the three sources: `PLANSY_IG_DISCOVERY_TOKEN`, `PLANSY_IG_DISCOVERY_USER_ID`, `PLANSY_IG_TOKEN_<VENUE>`, `PLANSY_FB_TOKEN_<VENUE>`, `PLANSY_TIKTOK_TOKEN_<VENUE>`.
 
 Tests: `uv run pytest tests/test_social_ig.py tests/test_social_fbtt.py tests/test_social_fix1.py`.
+
+## Instagram trends job (P2, decision 46)
+
+A slow, separate job that counts how much Nairobi posts about going out. It is **the one logged-in exception**: under decision 46 (Nilay, 8 Dec 2026, "I take the terms-of-service risk") it reads Instagram with the Plansy business account's own saved session. Nothing else changes: `fetch.py` still refuses every social host and `sites.py` still marks Instagram "never read"; no other adapter can reach Instagram.
+
+**What it reads:** the hashtags in `config/trends/nairobi.toml`, each venue's location page, and each venue's own account (only if its profile says business or creator; otherwise it is skipped and only "skipped" is recorded).
+
+**What it keeps:** posts per hashtag per day, posts and different posters per venue per day, posts per area per day (Nairobi days), and the dates of the venues' own posts. Each row has its source tag and provenance (source `ig:trends`, what was read, when, run id, licence class, tool and version). It never keeps a poster's name, handle, id, photo, caption, comment, tag, place point, post id, shortcode or link, and Instaloader downloads nothing to disk. Poster ids are counted in memory and dropped. A venue with a Plansy place id also gets a row in `ranking.buzz_observations` (family `instagram`, voice `*`, no link). Trending reads only mentions and posters, so these rows cannot make a place trend.
+
+**How slow:** at most 300 requests a day (every request the library makes counts; the code never allows more than 500), a random wait of 30 to 180 seconds between requests (never under 30), 40 requests or 50 minutes per run, one run at a time. The next run starts with the target read longest ago.
+
+**At the first sign of trouble it stops for good:** a challenge, checkpoint, "please wait", feedback-required, 400, 401, 403, 429, a login redirect or any answer it cannot read. No retry, no back-off (Instaloader's own retries and waits are switched off). It writes `var/trends/nairobi/halt.json`, an alert file next to it, a critical alert (log, `DISCOVERY_ALERT_WEBHOOK`, the alerts table), and runs `PLANSY_TRENDS_ALERT_CMD` if set. Only a person clears it.
+
+### Nilay's login step (once, on the server)
+
+1. As the user that runs the job: `instaloader --login <the Plansy account>`. Type the password and the code yourself. This saves `~/.config/instaloader/session-<account>`. Agents never see or type the password; the job never logs in.
+2. Put `PLANSY_TRENDS_IG_USER=<the account>` in `~/.config/plansy/trends-nairobi.env` (never in git). Optional there: `DISCOVERY_DATABASE_URL`, `DISCOVERY_ALERT_WEBHOOK`, `PLANSY_TRENDS_ALERT_CMD` (a command that reaches the Mac orchestrator; it gets the alert text as its last argument, no shell).
+
+If the session file is missing, empty or logged out, the job says so in one line, names the file and exits 2. It makes no request.
+
+### Switch it on, kill it, clear a halt, take something down
+
+| What | How |
+| --- | --- |
+| Install | `uv sync --extra trends` (Instaloader is an optional group; the nightly pipeline runs without it) |
+| Look first | `discovery trends run --dry-run` (reads the config, says what it would read; no request) |
+| Switch on | set `enabled = true` in `config/trends/nairobi.toml`, then `bash deploy/trends-cron.sh nairobi --install` (hourly; not installed by any build) |
+| Kill now | `discovery trends kill` (a kill file; checked before every request). `--off` removes it. Or `enabled = false`, or pause the source `ig:trends` in the console |
+| See state | `discovery trends status` |
+| Clear a halt | log in to the account in a browser and clear what Instagram asks, then `discovery trends resume --reviewer <your id>` |
+| Take down | `discovery trends takedown --hashtag X` or `--handle X` or `--venue X --reason "..."`: deletes the stored counts, dates and buzz rows now, adds it to `config/optout.json`, logs it in `discovery_takedowns`. `discovery takedown --venue X`, `--url U` and `--domain instagram.com` also delete this job's rows (an Instagram hashtag, location or profile URL covers that one target; the domain covers all) and stop later reads. A takedown made while a run is going counts at once: the run reloads the opt-out file and `discovery_optouts` before each target and again before saving, so a target taken down mid-run is not requested, and the answer to one being read is dropped, not saved |
+| Remove everything | `discovery purge-source --source ig:trends --reason "..."` (the source's rows go in SQLite and in Postgres, trigger `pdig_01`) |
+
+**Licence:** Instaloader 4.16.1, MIT (read in the installed package, `instaloader-4.16.1.dist-info/licenses/LICENSE`). Not AGPL; it still runs as its own job.
+
+Tests: `uv run pytest tests/test_trends.py tests/test_trends_library.py` (a fake Instagram with made-up people; no network).
 
 ## Music charts (Apple Music and Spotify, Kenya)
 
@@ -302,6 +338,37 @@ Always sent to a person whatever the score: the first 20 items from a new source
    - Add a fixture under `tests/fixtures/` (no personal data, fictional venues) and a test.
 3. **New vendor format:** add a mapper to `FORMATS` in `adapters/vendor.py` and set `format = "<name>"` in the config.
 4. Set `onboarded = true` only after a person has checked the source's first 20 items.
+
+## Adding a partner feed
+
+A partner is a business that sends us its own events or listing as an iCal or RSS feed. None is signed
+yet (plan/18). A partner's feed is read only after a **written agreement**: Nilay agrees it and sends the
+emails; agents never contact a partner.
+
+1. **Get the written yes.** Keep the signed agreement outside git. Give it a short reference, like
+   `PF-2027-001`, and note the date it was signed.
+2. **Check the feed.** Public iCal or RSS, https, and its robots.txt allows us. Ask the partner to leave
+   people's names, phone numbers and emails out of it: we drop descriptions and never store a person's
+   details from a feed, but less in is better.
+3. **Add a `[[sources]]` block** to `config/cities/<city>.toml` (there is a commented example at the end
+   of `nairobi.toml`):
+   - `id = "partner:<short-name>"`, a new id never used before;
+   - `adapter = "ical"` or `"rss"`, `source_type = "partner_feed"`, `onboarded = false`;
+   - `name`: the partner business, as it should be credited (2 to 80 characters, no email or phone);
+   - `agreement = { ref = "PF-2027-001", signed = 2027-01-15 }`: the reference and date only. Never a
+     person's name, address or phone; the reference may hold letters, digits and `. _ / -` only;
+   - `url` or `urls`: the feed.
+4. **Load the config** (`discovery run --dry-run --source partner:<short-name>`). Loading refuses an
+   enabled partner feed without `name` and `agreement`, and a reference or name that looks like a
+   person's details. A partner feed may stay `enabled = false` without them until the agreement is in.
+5. **What the writer does:** the source is stored as type `partner`, licence class `partner`, with
+   `name` as the credit. Its values rank below a claimed venue's own answers, our own checks and open
+   data (`private.licence_rank`). If a `sources` row with the same id was filed before as another kind,
+   the writer does not relabel it (only staff may) and does not read the feed until staff fix it.
+6. **Stopping it** works as for any source: staff pause or opt out the `sources` row (it is not read
+   from the next run), an opt-out of its domain stops every fetch, `discovery purge-source` removes its
+   values, and a takedown is honoured within 24 hours. When an agreement ends, set `enabled = false`
+   the same day and purge the source if the agreement says so.
 
 ## What is stubbed
 

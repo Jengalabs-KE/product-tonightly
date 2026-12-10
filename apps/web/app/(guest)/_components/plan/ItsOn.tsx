@@ -84,12 +84,12 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
       start: win.start,
       end: win.end === win.start ? new Date(Date.parse(win.start) + 3 * 3_600_000).toISOString() : win.end,
       location: place?.address ?? event?.venueText ?? name,
-      description: "Plan made with Tonightly.",
+      description: "Plan made with Plansy.",
     });
     const url = URL.createObjectURL(new Blob([text], { type: "text/calendar" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "tonightly-plan.ics";
+    a.download = "plansy-plan.ics";
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -99,7 +99,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
   return (
     <>
       <section className="g-itson" aria-labelledby="g-itson-title">
-        <div className={rise ? "g-moon g-moon-rise" : "g-moon"} aria-hidden><Mark size={88} disc="#C7B4FF" discOpacity={0.24} label={null} /></div>
+        <div className={rise ? "g-moon g-moon-rise" : "g-moon"} aria-hidden><Mark size={88} dark label={null} /></div>
         <Text variant="overline" color="inherit" as="p" className="g-hero-soft">{waitingConfirm ? "Nearly there" : "It's on"}</Text>
         <Text variant="display" color="inherit" as="h2" id="g-itson-title">{name}</Text>
         {win ? <Text variant="body-lg" color="inherit" as="p" className="g-hero-soft">{formatWhen(plan.planDate, win)}</Text> : null}

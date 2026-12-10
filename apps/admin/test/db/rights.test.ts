@@ -20,6 +20,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "queue.decide": { itemId: id, decision: "publish" },
     "queue.spotCheck": { checkId: id, correct: true },
     "place.edit": { placeId: id, changes: { website: "https://x.example.test" } },
+    "placeKind.set": { placeId: id, kind: "everyday" },
     "listing.status": { table: "places", id, status: "hidden", reason: R },
     "merge.create": { kind: "place", keptId: id, mergedId: randomUUID(), reason: R },
     "merge.undo": { mergeId: id, reason: R },
@@ -93,14 +94,20 @@ describe("rights", () => {
     // src/server/trending.ts. Like the actions, they take the staff ID and check the role themselves
     // (test/db/trending.test.ts).
     const trendingFns = new Set(["admin_trending_decide", "admin_trending_list"]);
+    // Good-for (docs/product/21, row pbp41) adds three doors of the same shape: service key only, the staff ID
+    // passed in, the role checked inside (supabase/tests/pbp_good_for_test.sql).
+    const goodForFns = new Set(["admin_goodfor_decide", "admin_goodfor_list", "admin_goodfor_sample"]);
+    // Takedown of one item (ps2013, gap G7): the same shape, with the roles and the founder rule of takedown.act
+    // (supabase/tests/ps2013_takedown_drill_test.sql).
+    const itemTakedownFns = new Set(["admin_takedown_item"]);
     // The collections SQL is a separate file; once it is loaded, the service key may also run its six actions.
     const collectionFns = new Set<string>(Object.values(collectionActions).map((a) => a.sql.fn));
     expect(fns.length).toBeGreaterThan(actionFns.size);
     for (const f of fns) {
       expect(f.app, f.sig).toBe(false);
-      expect(f.service, f.sig).toBe(actionFns.has(f.name) || trendingFns.has(f.name) || collectionFns.has(f.name));
+      expect(f.service, f.sig).toBe(actionFns.has(f.name) || trendingFns.has(f.name) || goodForFns.has(f.name) || itemTakedownFns.has(f.name) || collectionFns.has(f.name));
     }
-    for (const fn of trendingFns) expect(fns.some((f) => f.name === fn), fn).toBe(true);
+    for (const fn of [...trendingFns, ...goodForFns, ...itemTakedownFns]) expect(fns.some((f) => f.name === fn), fn).toBe(true);
     for (const fn of actionFns) expect(fns.some((f) => f.name === fn), fn).toBe(true);
     // All six or none: a database with only some of the collection actions is a half-loaded file.
     if (fns.some((f) => collectionFns.has(f.name))) {

@@ -46,7 +46,8 @@ describe("the phone bundle holds no review or Take text", () => {
 function stripSql(sql: string): string {
   return sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ");
 }
-const INSERT_REVIEW = /insert\s+into\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?"?\w*(take|review)\w*/i;
+/** A "takedown" table is the record of things removed, not a Take. */
+const INSERT_REVIEW = /insert\s+into\s+(?:only\s+)?(?:"?public"?\s*\.\s*)?"?\w*(take(?!down)|review)\w*/i;
 
 describe("no migration or seed inserts Takes or review rows", () => {
   const dir = join(REPO, "supabase", "migrations");
@@ -65,5 +66,6 @@ describe("no migration or seed inserts Takes or review rows", () => {
     expect(INSERT_REVIEW.test("insert into public.takes (id) values (1);")).toBe(true);
     expect(INSERT_REVIEW.test("INSERT INTO place_review_excerpts select 1;")).toBe(true);
     expect(INSERT_REVIEW.test(stripSql("-- insert into takes\ninsert into public.cities values (1);"))).toBe(false);
+    expect(INSERT_REVIEW.test("insert into public.discovery_takedowns (target) values (1);")).toBe(false);
   });
 });

@@ -5,10 +5,10 @@ import { describe, expect, it } from "vitest";
 
 /**
  * Database-free guard. The pt26 migration replaces ranking.search in full and sorts after ps25's
- * 20261209092500_ps25_freshness.sql, so its copy must carry both sets of changes.
+ * 20261212091000_ps25_freshness.sql, so its copy must carry both sets of changes.
  */
 const dir = join(dirname(fileURLToPath(import.meta.url)), "../../../supabase/migrations");
-const sql = readFileSync(join(dir, "20261209120000_pt26_vibe_tags.sql"), "utf8");
+const sql = readFileSync(join(dir, "20261212150000_pt26_vibe_tags.sql"), "utf8");
 const body = sql.slice(sql.indexOf("create or replace function ranking.search"));
 const WINDOW = "(d.starts_at >= ev_from or (ev_explicit and coalesce(d.ends_at, d.starts_at) >= ev_from))";
 

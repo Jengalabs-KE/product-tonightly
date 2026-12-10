@@ -11,10 +11,16 @@ Docker on the host. Your code folder is mounted into the container, so edits tak
 From the repo root, with the database up (`pnpm db:start`):
 
 ```bash
-pnpm import:nairobi                                   # pull the latest Overture release and load it
+pnpm import:nairobi                                   # Overture, then OpenStreetMap (run-nairobi.sh)
 bash services/ingest/bin/run.sh overture --dry-run    # shape and count only, write nothing
 bash services/ingest/bin/run.sh overture --release 2026-11-18.0 --refresh
+bash services/ingest/bin/run.sh osm --area nairobi    # OpenStreetMap venues, matched to the Overture places
+bash services/ingest/bin/run.sh hours --area nairobi  # hours from the OpenStreetMap records already loaded
+bash services/ingest/bin/run.sh refresh --area nairobi --dry-run    # the scheduled refresh: pull and count only
 ```
+
+The database is `INGEST_DATABASE_URL`. **Without it, every command writes to the LOCAL `postgres`
+database.** For staging, follow "OpenStreetMap hours and phones" in `docs/ops/STAGING.md`.
 
 The first run pulls about 58,000 places from the public Overture bucket on S3 (about 15 seconds)
 and saves them to `services/ingest/data/` (git-ignored). Reruns reuse that file unless you pass
@@ -46,10 +52,12 @@ It skips itself when the database is not running.
 `bash services/ingest/run-nairobi.sh` runs the Overture step, then the OSM step:
 
 ```bash
-python -m tonightly_ingest.cli osm --area nairobi              # inside the container; run-nairobi.sh does this
-python -m tonightly_ingest.cli osm --area nairobi --dry-run    # match against the cached Overture extract, write nothing
-python -m tonightly_ingest.cli osm --input my-extract.json     # any Overpass JSON file
+bash services/ingest/bin/run.sh osm --area nairobi              # the OSM step alone
+bash services/ingest/bin/run.sh osm --area nairobi --dry-run    # match against the cached Overture extract, write nothing
+bash services/ingest/bin/run.sh osm --input data/my-extract.json   # any Overpass JSON file inside services/ingest
 ```
+
+`--dry-run` needs the cached Overture extract: run `overture --dry-run` once first if there is none.
 
 1. **Pull.** One Overpass API query for every named going-out venue in the area (`amenity`,
    `leisure` and `tourism` values in `tonightly_ingest/osm.py`, plus closed ones tagged

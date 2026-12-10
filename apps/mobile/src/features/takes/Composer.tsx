@@ -23,7 +23,7 @@ import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
   blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
-  cleanCustomTag, quickTagSlugs, tagLabelOf, type Photo, type TakeDraftState,
+  cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
@@ -111,7 +111,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     }
     for (const uri of uris) {
       made.current.add(uri);
-      change((x) => ({ ...x, photos: [...x.photos, { localUri: uri, path: null, state: "uploading" }] }));
+      change((x) => withAddedPhotos(x, [{ localUri: uri, path: null, state: "uploading" }]));
       void (async () => {
         let next: Photo = { localUri: uri, path: null, state: "failed" };
         try {
@@ -534,6 +534,12 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         ) : null}
         {d.photos.some((p) => p.state === "failed") ? <Notice tone="warning">Some photos didn't upload. Remove them or post without them.</Notice> : null}
         <Text variant="caption" color="muted">We remove location and camera details from photos before they leave your phone.</Text>
+        {/* ps204: one tick for all photos, off by default. Unticking later takes them off the place page. */}
+        {d.photos.length || d.photoConsent ? (
+          <Toggle checked={d.photoConsent} onChange={(v) => change((x) => ({ ...x, photoConsent: v }))}
+            label="Show my photos on the place page"
+            description="I may share these photos, and anyone who can be recognised in them agreed. Shown as “From a Take”, never with your name. Untick any time to take them down." />
+        ) : null}
       </View>
 
       {/* Visited and safety */}

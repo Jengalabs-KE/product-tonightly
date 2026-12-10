@@ -15,7 +15,7 @@ export interface PaymentRules {
   callbackWaitMs: number;
   /** D6: status queries after the prompt, in ms. Last one passed without a result means `unknown`. */
   statusCheckOffsetsMs: readonly number[];
-  /** D11: Tonightly's deposit fee, charged to the venue (`docs/business/06`). */
+  /** D11: Plansy's deposit fee, charged to the venue (`docs/business/06`). */
   venueFeePercent: number;
   /** D4: splitting a deposit across members. Off until a partner can refund reliably. */
   splitDeposits: boolean;
@@ -23,7 +23,7 @@ export interface PaymentRules {
   topUpWindowMs: number;
   /** How long a provider transaction reference is kept for refunds (README, question 1). */
   transactionRefRetentionMs: number;
-  /** Tonightly's own shortcodes. A customer payment to any of these is refused (D1). */
+  /** Plansy's own shortcodes. A customer payment to any of these is refused (D1). */
   tonightlyShortcodes: readonly string[];
 }
 

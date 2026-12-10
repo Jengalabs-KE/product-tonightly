@@ -133,15 +133,18 @@ export async function adviseRanked<R extends RankedLike>(deps: Deps, where: stri
 
 // Event lists -----------------------------------------------------------------------------------
 
-/** The event list: each event on its own day; warned events carry `advisory`. */
-export async function adviseEvents<E extends { id: string; startsAt: string }>(deps: Deps, where: string, events: E[], range: { from: Date; to: Date }) {
+/**
+ * The event list: each event on its own day; warned events carry `advisory`. With `cityId`, the
+ * returned `advisories` are that city's only; which events go or are noted is the same either way.
+ */
+export async function adviseEvents<E extends { id: string; startsAt: string }>(deps: Deps, where: string, events: E[], range: { from: Date; to: Date }, cityId?: string) {
   const ref = (e: E) => ({ kind: "event" as const, id: e.id, at: new Date(e.startsAt) });
   const advice = await advise(deps, where, events.map(ref), { now: range.from });
   const applied = applyTo(advice, events, ref);
   return {
     events: applied.kept.map(({ item, note }) => (note ? { ...item, advisory: toNote(note) } : item)),
     hidden: applied.hidden,
-    advisories: publicOverlapping(advice, range.from, range.to),
+    advisories: publicOverlapping({ ...advice, advisories: advice.advisories.filter((a) => !cityId || a.cityId === cityId) }, range.from, range.to),
   };
 }
 

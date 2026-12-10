@@ -149,7 +149,7 @@ export const placeHandlers: Handlers = {
          ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
     // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
-    const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) });
+    const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
     return { events: a.events, advisories: a.advisories };
   }),
 

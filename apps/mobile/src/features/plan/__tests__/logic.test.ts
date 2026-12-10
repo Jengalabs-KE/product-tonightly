@@ -3,7 +3,7 @@ import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
 import { shownVote, swipeQueue, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
-import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone,pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
+import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 
@@ -34,11 +34,6 @@ describe("time", () => {
 });
 
 describe("rules", () => {
-  it("pitch limit follows group size; the organiser may set 1 to 5", () => {
-    expect([2, 4, 5, 8, 9].map((n) => pitchLimitFor(n, null))).toEqual([3, 3, 2, 2, 1]);
-    expect(pitchLimitFor(9, 5)).toBe(5);
-    expect(pitchLimitFor(3, 9)).toBe(5);
-  });
   it("default deadline is the earlier of 2h before the start and 3h after creation", () => {
     const created = new Date("2027-02-05T06:00:00Z");
     expect(defaultDeadline(win.start, created).toISOString()).toBe("2027-02-05T09:00:00.000Z");

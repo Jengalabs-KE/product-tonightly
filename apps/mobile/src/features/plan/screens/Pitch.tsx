@@ -73,7 +73,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } });
       setWarning(r.warning);
-      if (r.replacedPitchId) setInfo("The pool was full, so this replaced your oldest pitch.");
+      if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
       setQuery("");
       setLinked(null);
       await q.refresh();
@@ -105,7 +105,17 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       {!open ? <Notice tone="plain">Pitching is closed for this plan.</Notice> : (
         <>
           <Card flat style={{ padding: 14 }}>
-            <PitchCounter used={allowance.used} total={allowance.limit} />
+            {plan.loop ? (
+              // The group loop: the organiser fills one shared list, everyone else suggests one spot.
+              <View testID="pitch-left">
+                <Text variant="label">{left === 0 ? "No pitches left" : `${left} pitch${left === 1 ? "" : "es"} left`}</Text>
+                <Text variant="caption" color="muted">
+                  {plan.myRole === "organiser" ? `The list takes ${allowance.limit} spots.` : allowance.limit === 0 ? "The organiser adds the spots." : "Everyone can suggest one. Make it count."}
+                </Text>
+              </View>
+            ) : (
+              <PitchCounter used={allowance.used} total={allowance.limit} />
+            )}
           </Card>
           {warning ? <View style={{ marginTop: 12 }} testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
           {info ? <View style={{ marginTop: 12 }}><Notice tone="plain">{info}</Notice></View> : null}

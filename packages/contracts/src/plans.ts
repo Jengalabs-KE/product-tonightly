@@ -663,6 +663,8 @@ export const Pitch = z.object({
     .nullable(),
   /** Shown only when the Plan shows who pitched. */
   pitchedBy: Uuid.nullable(),
+  /** A guest's first name when a guest pitched it, under the same rule; hosts and members who are in. */
+  guestName: z.string().nullable().optional(),
   mine: z.boolean(),
   createdAt: IsoTime,
 });

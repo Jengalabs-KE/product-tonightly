@@ -190,6 +190,8 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
     'Wikimedia Commons public API, anonymous, robots.txt first, at most 400 requests a run; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/geofabrik.py':
     'Geofabrik OpenStreetMap extract, public, robots.txt first; no fee; the automatic download ships switched off',
+  'services/ingest/tonightly_ingest/google_ids.py':
+    'Google Places Text Search asking for the place ID only, which Google lists at no charge (checked 9 Dec 2026); any other field is refused; daily and monthly caps; off unless GOOGLE_PLACES_API_KEY and INGEST_GOOGLE_IDS=on are both set',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
   'services/ingest/tonightly_ingest/polite.py':

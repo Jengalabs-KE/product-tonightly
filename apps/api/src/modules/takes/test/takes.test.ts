@@ -155,7 +155,7 @@ describe("verification and weights", () => {
     const c = await env.place();
     await confirmedBooking(env, c, me.userId);
     const t2 = (await me.api.call("createTake", quick(c))).take;
-    expect(t2.verification).toEqual({ level: "v2", badge: "Booked with Tonightly" });
+    expect(t2.verification).toEqual({ level: "v2", badge: "Booked with Plansy" });
     expect(await weightOf(env, t2.id)).toBe(3);
     const [ev] = await env.admin.sql<{ e: Record<string, string> }[]>`select verification_evidence as e from public.takes where id = ${t2.id}`;
     expect(Object.keys(ev!.e)).toEqual(["booking_id"]);
@@ -284,13 +284,13 @@ describe("location checks", () => {
 });
 
 describe("ratings", () => {
-  it("shows New on Tonightly under 5 Takes, then the weighted number with counts and spread", async () => {
+  it("shows New on Plansy under 5 Takes, then the weighted number with counts and spread", async () => {
     const place = await env.place();
     const people = await Promise.all([1, 2, 3, 4, 5].map(() => env.person()));
     const scores = [5, 4, 4, 3, 2];
     for (let i = 0; i < 4; i++) await people[i]!.api.call("createTake", quick(place, scores[i]!));
     const early = await env.anon.call("getPlaceRatings", { params: { placeId: place } });
-    expect(early.tonightly).toMatchObject({ state: "new", label: "New on Tonightly", rating: null, count: 4, criteria: [] });
+    expect(early.tonightly).toMatchObject({ state: "new", label: "New on Plansy", rating: null, count: 4, criteria: [] });
     const [st] = await env.admin.sql<{ r: number | null }[]>`select tonightly_rating as r from public.place_stats where place_id = ${place}`;
     expect(st!.r).toBeNull();
 

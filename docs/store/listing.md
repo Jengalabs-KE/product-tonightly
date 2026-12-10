@@ -58,7 +58,7 @@ Notes on the table:
 | Support email | Google contact email, Apple support | TO CONFIRM: support email (terms say `support@[domain]`) |
 | Support URL | Apple | TO CONFIRM: a support page. `<site>/takedown/` is for venues and rights holders, not for users, so it does not fit as support |
 | Name "Plansy" cleared | Both stores | TO CONFIRM: trademark search and domain (decision 25) |
-| Permanent app ID | Both stores | Decided: `com.jengalabs.plansy`. `apps/mobile/app.json` still has `app.tonightly.dev` (another part owns the change) |
+| Permanent app ID | Both stores | Done: `com.jengalabs.plansy`, set in `apps/mobile/app.json` |
 | AI provider name | In-app consent, privacy notice, store privacy forms | TO CONFIRM: provider (privacy notice says `[provider]`) |
 
 ## 3. Apple App Store copy
@@ -363,10 +363,10 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 | 15 | No stubs, placeholders or "coming soon" in the app (Apple 2.1) | not ready | Screens still show "coming soon" or "opens soon": F13 to F24 in section 1, for example `apps/mobile/src/features/settings/Account.tsx:148` |
 | 16 | Payments: digital features need in-app purchase; real-world tables and tickets use outside payment | ok | No purchase or payment code in `apps/mobile/src`; the copy promises no booking or payment |
 | 17 | Copy describes only what works | check | Section 1: every "yes" row has status `works`. A test in `tests/unit/store-listing.test.ts` is a guard against known bad phrases: it matches each whole copy sentence to an exact, listed sentence tied to `works` rows, and bans phrases such as booking, payments and reserving. It is not proof. A person reads each sentence against the app before submission, and again after any copy change |
-| 18 | Permanent app ID before first upload | not ready | `apps/mobile/app.json` still has `app.tonightly.dev`; decided: `com.jengalabs.plansy` |
+| 18 | Permanent app ID before first upload | ok | `apps/mobile/app.json` has `com.jengalabs.plansy` for iOS and Android |
 | 19 | Privacy policy URL works and covers the app | not ready | `<site>/privacy/app/` is being built by another part. The notice itself is a draft with blanks (`docs/legal/01-privacy-notice.md`) |
 | 20 | Name not already taken or infringing | check | Plansy trademark search open (decision 25) |
-| 21 | Old names ("Tonightly", "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
+| 21 | Old names (our working name and "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
 | 22 | Date of birth: the privacy notice says we ask for it at sign-up | not ready | No screen asks (searched `apps/mobile/src`). Change the notice or add the screen |
 | 23 | EU markets: trader status needed | check | First release: Kenya and other non-EU countries only |
 

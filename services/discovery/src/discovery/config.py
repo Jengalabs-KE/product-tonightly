@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -189,6 +191,42 @@ class CityConfig:
         return [s for s in enabled if s.adapter == name or s.id == name]
 
 
+class PartnerSourceRefused(ValueError):
+    """A partner feed that may not be read: no written agreement on record, or details that could name a person."""
+
+
+PARTNER_ADAPTERS = {"ical", "rss"}
+_PARTNER_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{1,39}$")
+_LONG_NUMBER = re.compile(r"\d[\d\s().-]{7,}\d")
+
+
+def check_partner_source(s: dict[str, Any], today: date | None = None) -> None:
+    """A partner's own feed (`source_type = "partner_feed"`) is read only after a written agreement
+    (plan/18: "Use after a written agreement"). An enabled one needs `name` (the partner business,
+    shown as the credit) and `agreement = { ref = "...", signed = YYYY-MM-DD }`: a short reference to
+    the written yes and its date. Never a person's name, address or phone: the reference may hold
+    letters, digits and . _ / - only. Raised at config load, before any fetch."""
+    sid = s.get("id", "?")
+    if s.get("adapter") not in PARTNER_ADAPTERS:
+        raise PartnerSourceRefused(f"{sid}: a partner feed is read as iCal or RSS (adapter ical or rss)")
+    name, agreement = s.get("name"), s.get("agreement")
+    if name is not None and (not isinstance(name, str) or not (2 <= len(name.strip()) <= 80) or "@" in name
+                             or _LONG_NUMBER.search(name)):
+        raise PartnerSourceRefused(f"{sid}: name is the partner business's name, 2 to 80 characters, no email or phone")
+    if agreement is not None:
+        if not isinstance(agreement, dict) or set(agreement) != {"ref", "signed"}:
+            raise PartnerSourceRefused(f'{sid}: agreement is {{ ref = "...", signed = YYYY-MM-DD }} and nothing else')
+        ref, signed = agreement["ref"], agreement["signed"]
+        if not isinstance(ref, str) or not _PARTNER_REF.match(ref) or _LONG_NUMBER.search(ref):
+            raise PartnerSourceRefused(f"{sid}: agreement ref is a short reference (letters, digits, . _ / -), not a name or number")
+        if isinstance(signed, datetime) or not isinstance(signed, date):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is the date of the written yes, like 2027-01-15")
+        if signed > (today or datetime.now(UTC).date()):
+            raise PartnerSourceRefused(f"{sid}: agreement signed is in the future")
+    if bool(s.get("enabled", True)) and (not name or not agreement):
+        raise PartnerSourceRefused(f"{sid}: a partner feed stays off until its name and written agreement are recorded")
+
+
 def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
     path = (config_dir or CONFIG_DIR) / "cities" / f"{city}.toml"
     if not path.exists():
@@ -200,6 +238,8 @@ def load_city(city: str, config_dir: Path | None = None) -> CityConfig:
         known = {"id", "adapter", "source_type", "licence", "risk_tier", "onboarded", "enabled"}
         options = {k: v for k, v in s.items() if k not in known}
         check_source(s["id"], s["adapter"], options)  # a site with no parser is refused before any fetch
+        if s.get("source_type") == SourceType.PARTNER_FEED:
+            check_partner_source(s)
         sources.append(
             SourceConfig(
                 id=s["id"],

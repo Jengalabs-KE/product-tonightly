@@ -216,9 +216,8 @@ def served_discovery_store(c):
 
 
 def served_search_docs(c):
-    # A removed listing keeps a bare doc (name, category, area: the row links still point at), which every read
-    # filters out (the "search" and feed checks). What must go are the outside facts in it: the venue's
-    # OpenStreetMap hours, and the event's organiser from the discovery source.
+    # A removal deletes the search document (ps2013). The check looks for the outside facts it could hold:
+    # the venue's OpenStreetMap hours, and the event's organiser from the discovery source.
     p, e = _ids()
     return one(c, """select exists (select 1 from ranking.place_docs where place_id = %s and week_open is not null)
                      or exists (select 1 from ranking.event_docs where event_id = %s and embed_text like '%%Drill Organiser%%')""",

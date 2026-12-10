@@ -70,3 +70,28 @@ export function FreshLine({ at, kind, now }: { at: string | null; kind: "place" 
   const f = freshness(at, kind, now);
   return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
 }
+
+/** "5 Dec 2026": the calendar date of an instant in the city's time zone. */
+function dateIn(at: string, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(at));
+}
+
+/**
+ * The place page's check line (ps25, docs/product/23). "Checked <date>" only for a check by a person
+ * or the venue (`lastVerified`); a date a source last listed the place (`lastSeen`) is not a check.
+ * Stale after 30 days, or when never checked.
+ */
+export function placeChecked(
+  p: { lastVerified: string | null; lastSeen: string | null },
+  now: Date,
+  timeZone = "Africa/Nairobi",
+): { text: string; stale: boolean } {
+  if (p.lastVerified) return { text: `Checked ${dateIn(p.lastVerified, timeZone)}`, stale: now.getTime() - Date.parse(p.lastVerified) > 30 * 86_400_000 };
+  if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
+  return { text: "Not checked yet", stale: true };
+}
+
+export function PlaceCheckedLine({ place, now, timeZone }: { place: { lastVerified: string | null; lastSeen: string | null }; now: Date; timeZone?: string }) {
+  const f = placeChecked(place, now, timeZone);
+  return <Freshness stale={f.stale} pill>{f.text}</Freshness>;
+}

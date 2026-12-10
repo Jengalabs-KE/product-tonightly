@@ -1,6 +1,6 @@
 /**
  * Invite and booking messages, in plain words. The app name people see is Plansy (founder, 30 Nov
- * 2026); code names stay "tonightly" until the rename pass.
+ * 2026); code names (packages, scheme, storage keys) keep the old working name.
  */
 import { formatClock } from "@tonightly/ui-native";
 import { longDay, windowText, dayText, minutesOf, type Window } from "./time";

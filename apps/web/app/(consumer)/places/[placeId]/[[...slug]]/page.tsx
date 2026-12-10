@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
-import { EventTile, FreshLine } from "@/src/consumer/components/cards";
+import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { Tabs } from "@/src/consumer/components/Tabs";
@@ -17,6 +17,7 @@ import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeRatings, placeTakes } from "../../../_lib/takes";
 import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
+import { placePhotoHref } from "../../_lib/photo";
 
 export const revalidate = 600;
 
@@ -73,6 +74,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
     placeRatings(place.id),
   ]);
   const art = artFor(place.category, place.subcategory);
+  const hero = (place.photos ?? []).find((p) => /^https?:\/\//.test(p.url)) ?? null;
   const v = artVariant(place.id);
   const price = priceLine(place);
   const target = { kind: "place" as const, placeId: place.id };
@@ -137,19 +139,27 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([kindLabel(place.category, place.subcategory), area, price])}</Text>
         </div>
         <div className="c-mini-actions">
-          <ShareButton title={place.name} text={`${place.name} on Tonightly`} />
+          <ShareButton title={place.name} text={`${place.name} on Plansy`} />
           <SaveButton target={target} name={place.name} />
         </div>
       </div>
 
-      <div className="c-gallery" aria-hidden>
-        <Illustration kind={art} variant={v} />
+      {/* ps204: the first free photo (venue, venue website, Take), credited; art fills the rest. */}
+      <div className="c-gallery" aria-hidden={hero ? undefined : true}>
+        {hero ? (
+          // A plain img from this site's own photo route (the content policy allows our images only), sized by the grid.
+          <img src={placePhotoHref(place.id, hero.id)} alt={`Photo of ${place.name}. Photo: ${hero.credit}`} style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} data-testid="place-photo" />
+        ) : (
+          <Illustration kind={art} variant={v} />
+        )}
         <Illustration kind={art} variant={(v + 1) % 3} />
         <Illustration kind={art} variant={(v + 2) % 3} />
         <Illustration kind={artFor(place.category === "food" ? "drinks" : "food")} variant={v} />
         <Illustration kind="music" variant={(v + 1) % 3} />
       </div>
-      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>Illustrations stand in until the venue adds photos.</Text>
+      <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>
+        {hero ? `Photo: ${hero.credit}. Illustrations fill the rest.` : "Illustrations stand in until the venue adds photos."}
+      </Text>
 
       <div className="c-two">
         <div className="c-stack-lg">
@@ -164,7 +174,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           <div className="c-wrap-row">
             {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <TrustLabel kind="not-claimed" />}
             <TrustLabel kind={placeTrust(place)} />
-            <FreshLine at={place.lastVerified ?? place.lastSeen} kind="place" now={now} />
+            <PlaceCheckedLine place={place} now={now} />
             {open ? <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
           </div>
 
@@ -214,7 +224,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
               {bookable && place.bookingMethod === "whatsapp" && waDigits ? (
-                <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Tonightly. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
+                <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Plansy. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
               ) : null}
               {bookable && (place.bookingMethod === "call" || (place.bookingMethod === "whatsapp" && !waDigits)) && telHref ? (
                 <ButtonLink href={telHref} variant="secondary" icon="device-mobile" full>Call to book</ButtonLink>
@@ -224,7 +234,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               ) : null}
             </div>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-              Your crew votes on the web, no app needed. Book with the venue directly; Tonightly never charges you.
+              Your crew votes on the web, no app needed. Book with the venue directly; Plansy never charges you.
             </Text>
           </div>
         </aside>

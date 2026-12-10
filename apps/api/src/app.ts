@@ -13,6 +13,7 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { albumHandlers } from "./modules/night/album";
 import { guestHandlers } from "./modules/guests/routes";
@@ -29,7 +30,10 @@ import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system
 import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
+import { mountVenue, venueListingRoutes } from "./modules/venue";
 import { voteHandlers } from "./modules/votes/routes";
+// ps29 editorial lane
+import { editorialHandlers } from "./modules/editorial/routes";
 
 /**
  * The route table. One line per module. Modules owned by other workstreams (whatsapp B22,
@@ -51,6 +55,7 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...areaHandlers, // ps25 GET /areas
   ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
@@ -62,6 +67,8 @@ export const allHandlers: Handlers = {
   ...squareUpHandlers, // B16 and B23 Square up (B42 step 2)
   ...uploadHandlers, // private buckets, one-time upload links (B42 step 2)
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
+
+  ...editorialHandlers, // ps29 editorial lane: GET /editorial
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
 };
 
@@ -76,6 +83,7 @@ export const extraRouteTables = {
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
   linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
   admin: adminActionRoutes, // the admin console's staff actions, mounted by mountAdmin
+  venue: venueListingRoutes, // ps2010 venue listing (claims as a source), mounted by mountVenue
 } as const;
 
 /**
@@ -114,6 +122,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
   mountAdmin(app, deps); // staff actions (extraRouteTables.admin); closed until ADMIN_AUTH_* is set
+  mountVenue(app, deps); // ps2010 venue listing (extraRouteTables.venue)
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

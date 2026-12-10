@@ -255,6 +255,17 @@ export const CancelPlanResponse = PlanResponse.extend({
    */
   toSend: z.array(z.object({ bookingId: Uuid, placeId: Uuid, messageToSend: z.string() })).optional(),
 });
+/** POST /plans/:planId/restore: Undo right after calling it off, or "Bring it back" later. */
+export const RestorePlanResponse = PlanResponse.extend({
+  restored: z.object({
+    /** The status it had when it was called off. */
+    from: PlanStatus,
+    /** The status it has now: the same stage, but a Plan that was booking or booked comes back `locked`. */
+    to: PlanStatus,
+    /** The cancel ended a venue booking and it stays cancelled: book again for a table. */
+    bookingStaysCancelled: z.boolean(),
+  }),
+});
 /** POST /plans/:planId/reopen. */
 export const ReopenPlanResponse = PlanResponse.extend({
   /**

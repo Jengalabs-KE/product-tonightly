@@ -164,7 +164,7 @@ export async function placeTakes(placeId: string, revalidate = 300): Promise<{ t
   }
 }
 
-/** The Tonightly rating row (the page is public, so there is no Friends row: that needs a sign-in). */
+/** The Plansy rating row (the page is public, so there is no Friends row: that needs a sign-in). */
 export async function placeRatings(placeId: string, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
   try {
     const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, revalidate));

@@ -11,11 +11,15 @@ dependencies = [
     "trafilatura==2.4.0",
 ]
 
+[project.optional-dependencies]
+# The P2 Instagram trends job only (decision 46). The nightly pipeline runs without it. MIT licence.
+trends = ["instaloader==4.16.1"]
+
 [project.scripts]
 discovery = "discovery.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0"]
+dev = ["pytest>=8.0", "instaloader==4.16.1"]
 # Optional: the headless browser for hosts on [render] browser_allow (empty). Not installed by `uv sync`;
 # on the server: `uv sync --group browser` then `uv run playwright install chromium`. Plain Playwright only:
 # no stealth, fingerprint or impersonation package (tests/test_clearance.py checks uv.lock).

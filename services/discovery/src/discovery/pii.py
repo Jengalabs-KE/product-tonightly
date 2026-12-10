@@ -24,6 +24,13 @@ STORE_TABLES = [
     ("discovery_extractions", "key", ["input", "result"]),
     ("discovery_history", "id", ["detail"]),
     ("discovery_queue", "id", ["reasons"]),
+    # The Instagram trends job (pdig_01): counts and dates only; the scan proves no text crept in.
+    ("discovery_trend_tag_days", "tag", ["read_target", "tool"]),
+    ("discovery_trend_venue_days", "venue_id", ["read_target", "area", "tool"]),
+    ("discovery_trend_area_days", "area", ["read_target", "tool"]),
+    ("discovery_trend_own_posts", "venue_id", ["read_target", "tool"]),
+    ("discovery_trend_targets", "target", ["last_outcome"]),
+    ("discovery_trend_runs", "run_id", ["outcome", "note"]),
 ]
 # Rows the writer made in the shared tables (Postgres only).
 WRITTEN = [

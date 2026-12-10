@@ -77,6 +77,8 @@ export const Take = z.object({
   customTags: z.array(z.string()),
   /** `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up. */
   photos: z.array(z.object({ id: Uuid, path: z.string(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
+  /** ps204, the author only: the photos may show on the place page. Missing for everyone else. */
+  photoConsent: z.boolean().optional(),
   verification: z.object({ level: VerificationLevel, badge: z.string().nullable() }),
   isSafetyReport: z.boolean(),
   /** Others only ever see `live`. Authors see their own hidden or removed Takes. */
@@ -106,6 +108,11 @@ export const CreateTakeBody = z
     tags: z.array(TagSlug).max(15).optional(),
     customTags: z.array(z.string().max(60)).max(5).optional(),
     photos: z.array(PhotoInput).max(6).optional(),
+    /**
+     * ps204: "I may share these photos, and the people who can be recognised in them agreed."
+     * Off by default. Only then can the photos show on the place page, credited "From a Take".
+     */
+    photoConsent: z.boolean().optional(),
     /** The Plan this visit was part of (needed for nothing, but links the Take to the night). */
     planId: Uuid.optional(),
     /** "This is a safety report": kept, marked and checked quickly by the team. */
@@ -124,6 +131,12 @@ export const UpdateTakeBody = z
     tags: z.array(TagSlug).max(15).optional(),
     customTags: z.array(z.string().max(60)).max(5).optional(),
     photos: z.array(PhotoInput).max(6).optional(),
+    /**
+     * ps204: give or withdraw consent for this Take's photos on the place page. Sent, it covers every
+     * photo of the Take. Not sent, photos the Take already had keep their consent, and a photo added by
+     * this edit starts with consent off.
+     */
+    photoConsent: z.boolean().optional(),
     commentsOff: z.boolean().optional(),
     isSafetyReport: z.boolean().optional(),
   })
@@ -185,7 +198,7 @@ export const ReviewsLink = z.object({ text: z.string(), url: z.string(), source:
 export const PlaceRatings = z.object({
   placeId: Uuid,
   tonightly: z.object({
-    /** `new`: fewer than 5 Takes, show "New on Tonightly" and the Takes, no number. */
+    /** `new`: fewer than 5 Takes, show "New on Plansy" and the Takes, no number. */
     state: z.enum(["new", "rated"]),
     label: z.string(),
     rating: z.number().nullable(),
@@ -431,7 +444,7 @@ export const takeRoutes = {
     response: TakeList, status: 200, summary: "Your Takes, hidden and removed ones included." }),
   getPlaceRatings: r({ method: "GET", path: "/places/:placeId/ratings", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: PlaceRatings, status: 200,
-    summary: "The Friends and Tonightly rating rows, with counts by verification level and the spread." }),
+    summary: "The Friends and Plansy rating rows, with counts by verification level and the spread." }),
   getCriteria: r({ method: "GET", path: "/criteria", access: "public", limit: "read", query: TargetQuery,
     response: CriteriaResponse, status: 200, summary: "The four criteria for a place or event, plus the optional ones." }),
   listTags: r({ method: "GET", path: "/tags", access: "public", limit: "read", response: TagGroups, status: 200,

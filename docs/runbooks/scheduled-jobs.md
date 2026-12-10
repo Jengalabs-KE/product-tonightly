@@ -98,6 +98,7 @@ and event through the real importers (Overture, OpenStreetMap, vendor with a rev
 writer), fills the caches (search docs, nearby feed, a curated collection, trending, good-for, the answer cache),
 takes both down the way the admin console does, checks each source and cache, imports everything again on the same
 fixtures, and checks again. It refuses any database whose name does not say `test` or `drill`.
+This is the drill on the real importers; the monthly database drill is [takedown-drill.md](takedown-drill.md).
 
     bash infra/jobs/takedown-drill.sh --dry-run
     bash infra/jobs/takedown-drill.sh

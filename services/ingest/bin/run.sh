@@ -43,7 +43,7 @@ run=(docker run --rm "${job_args[@]}" -u "$(id -u):$(id -g)" -e HOME=/tmp
   -e DATABASE_URL "${net_args[@]}")
 
 case "${1:-}" in
-  --pytest) shift; exec "${run[@]}" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider "$@" ;;
+  --pytest) shift; exec "${run[@]}" -v "$here/../../supabase/migrations:/supabase/migrations:ro" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider "$@" ;;
   --lint)   shift; exec "${run[@]}" --entrypoint ruff "$IMAGE" check --no-cache tonightly_ingest tests "$@" ;;
   # The image's entry point (python -m tonightly_ingest) knows only `overture`; these live in cli.py.
   osm|hours|refresh) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;

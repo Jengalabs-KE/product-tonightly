@@ -19,6 +19,7 @@ from .dedupe import Cluster, KnownVenue, merge_items
 from .models import Decision, Event, EventStatus, Item, Place, item_from_json, to_jsonable
 from .optout import OptOutList, host_of, norm_name, norm_url
 from .scoring import SourceHistory, Verdict
+from .trends.schema import TRENDS_SCHEMA, TRENDS_TABLES
 
 SCHEMA = """
 create table if not exists discovery_sources (
@@ -135,6 +136,7 @@ class Store:
         if self.db.is_pg:
             return
         self.db.executescript(SCHEMA)
+        self.db.executescript(TRENDS_SCHEMA)  # the Instagram trends job's counts (trends/schema.py)
         cols = {r[1] for r in self.db.execute("pragma table_info(discovery_items)").fetchall()}
         for col in ("checked_status", "checked_at"):
             if col not in cols:
@@ -709,6 +711,10 @@ class Store:
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)
             self.db.execute("delete from discovery_page_state where source_id=?", (source_id,))
             self.db.execute("delete from discovery_extractions where source_id=?", (source_id,))
+            # The trends job's counts (Postgres: trigger pdig_01_forget_trends).
+            for t in TRENDS_TABLES:
+                if t != "discovery_trend_runs":
+                    self.db.execute(f"delete from {t} where source_id=?", (source_id,))
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

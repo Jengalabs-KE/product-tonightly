@@ -188,8 +188,28 @@ describe("the match on a feed card (T23)", () => {
     const reason = (pointFrom?: string) => rankFeed("nearby", [ROWS[0]!], { at: AT, origin: feedOrigin(here, pointFrom) }).items[0]!.match!.reason;
     expect(reason("device")).toContain("near you");
     expect(reason(undefined)).toContain("near you");
-    expect(reason("area")).not.toContain("near you");
-    expect(reason("map_pick")).not.toContain("near you");
     expect(feedOrigin({}, "device")).toBeUndefined();
+    // The row's distance_km is from the picked point, not the person: no distance is stated.
+    const far = row(1, { distance_km: 0.8 });
+    for (const pointFrom of ["area", "map_pick"]) {
+      expect(feedOrigin(here, pointFrom)).toBeUndefined();
+      const said = rankFeed("nearby", [far], { at: AT, origin: feedOrigin(here, pointFrom) }).items[0]!.match!.reason;
+      expect(said).not.toContain("near you");
+      expect(said).not.toContain("km away");
+    }
+  });
+
+  it("keeps the same order and scores with no origin, because rows carry their own distance", () => {
+    const ranked = (origin: ReturnType<typeof feedOrigin>) => rankFeed("nearby", ROWS, { at: AT, origin }).items.map((x) => [x.id, x.match!.score]);
+    expect(ranked(undefined)).toEqual(ranked(feedOrigin({ lat: -1.28, lng: 36.8 }, "device")));
+  });
+
+  it("says open now on Right now only for a place whose status is open", () => {
+    const said = (over: Record<string, unknown>) => rankFeed("right_now", [row(1, over)], { at: AT }).items[0]?.match?.reason;
+    expect(said({ status: "open" })).toContain("open now");
+    expect(said({ status: "unverified" })).toBeDefined();
+    expect(said({ status: "unverified" })).not.toContain("open");
+    expect(said({ status: undefined })).not.toContain("open");
+    expect(said({ status: "unverified", open_now: false })).toBeUndefined();
   });
 });

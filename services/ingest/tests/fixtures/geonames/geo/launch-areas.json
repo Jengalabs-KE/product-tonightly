@@ -1,0 +1,9 @@
+{
+  "$comment": "Test launch areas. 'alpha' is the west half of Ward A; 'beta' is the rest of Ward A plus Ward B (earlier entries win); 'gamma' is inside beta, so it never wins.",
+  "status": "draft",
+  "areas": [
+    { "id": "alpha", "name": "Alpha", "aliases": [], "wards": ["Ward A"], "cut": [36.70, -1.30, 36.75, -1.20] },
+    { "id": "beta", "name": "Beta", "aliases": [], "wards": ["Ward A", "Ward B"] },
+    { "id": "gamma", "name": "Gamma", "aliases": [], "wards": ["Ward B"], "cut": [36.85, -1.30, 36.90, -1.20] }
+  ]
+}

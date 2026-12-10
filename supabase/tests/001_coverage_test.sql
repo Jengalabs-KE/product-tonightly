@@ -17,7 +17,10 @@ insert into anon_readable values ('activities'), ('app_config'), ('areas'), ('ca
   ('place_review_excerpts'), ('place_stats'), ('place_tags'), ('places'), ('public_profiles'), ('tags'),
   ('take_comments'), ('take_media'), ('takes'), ('venue_changes'), ('venue_replies'),
   -- Good-for (pbp41): the ten tags, and the levels that are shown (the rule is in the policy).
-  ('good_for_tags'), ('good_for_levels');
+  ('good_for_tags'), ('good_for_levels'),
+  -- pdgeo: area names from open data (names of areas, not venues); the policy hides a stopped source,
+  -- gone names and taken-down names.
+  ('area_names');
 -- ps29 editorial lane: published picks of live places (the rule is in the policy; tested in ps29_editorial_test.sql).
 insert into anon_readable values ('editorial_picks');
 
@@ -108,7 +111,9 @@ select set_eq(
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
         'activity_has_source',
         -- ps13: the places search, run as the caller, asks it whether a place is for going out.
-        'is_going_out'],
+        'is_going_out',
+        -- pdgeo: the policy on area_names asks it whether a name is taken down.
+        'area_name_taken_down'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')
@@ -254,6 +259,18 @@ select ok(not has_function_privilege('service_role', 'private.admin_remove_activ
           and not has_function_privilege('anon', 'private.admin_remove_activity(uuid, text)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.admin_remove_activity(uuid, text)', 'EXECUTE'),
   'the service key cannot call the admin_ remove function directly (it uses activity_takedown)');
+
+-- pdgeo: the area-name takedown is for the service key only; the purge hooks are for no one.
+select ok(not has_function_privilege('authenticated', 'private.area_name_takedown(text, text, text, text)', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.area_name_takedown(text, text, text, text)', 'EXECUTE')
+          and has_function_privilege('service_role', 'private.area_name_takedown(text, text, text, text)', 'EXECUTE'),
+  'the area-name takedown is for the service key only');
+select ok(not has_function_privilege('authenticated', 'private.area_name_key(text)', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.area_name_key(text)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.area_names_on_purge_started()', 'EXECUTE')
+          and not has_function_privilege('service_role', 'private.area_names_on_purge_started()', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.area_names_on_purge_report()', 'EXECUTE'),
+  'the area-name key and purge hooks are open to no app role');
 
 select * from finish();
 rollback;

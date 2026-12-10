@@ -275,6 +275,96 @@ venues for them (coworking spaces, conference and exhibition centres). Business 
 the discovery pipeline. Getaways by drive time (Naivasha, Nanyuki, Diani) come from the getaways
 work; from Overture it only picks up resorts, lodges, campgrounds and nature.
 
+## GeoNames: area names (shipped switched off)
+
+Names people use for Nairobi's neighbourhoods, estates and localities, with their other spellings.
+They help search find an area. They are names of areas, not venues: nothing becomes a place card,
+and a launch area's name or shape is never changed. Each name only points at the launch area its
+point falls in (`packages/geo/data/source/launch-areas.json` with the ward shapes), or at none.
+
+**Status: the `geonames` source ships paused.** GeoNames' download server asks robots not to fetch
+anything (below). Turning it on is Nilay's decision. Until then the job is skipped on every run.
+
+### Source rules, as read on 8 Dec 2026
+
+| Page | What it says |
+| --- | --- |
+| [download.geonames.org/robots.txt](https://download.geonames.org/robots.txt) | `User-agent: *` / `Disallow: /`. Every path is closed to robots, the dumps included (file dated 4 Mar 2006). |
+| [export/dump/readme.txt](https://download.geonames.org/export/dump/readme.txt) | "This work is licensed under a Creative Commons Attribution 4.0 License". 19 columns in the country files; 10 in alternate names V2; `link`, `post`, `iata`, `icao`, `faac`, `abbr`, `wkdt` are not names. |
+| [geonames.org/about.html](https://www.geonames.org/about.html) | Free to download under a Creative Commons attribution licence (CC BY 4.0). |
+| [geonames.org/export](https://www.geonames.org/export/) | "You should give credit to GeoNames when using data or web services with a link or another reference to GeoNames." Commercial use allowed. Credit limits apply to the web services (which need an account; we do not use them). No download limit is stated for the dumps. |
+| [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Give credit, link to the licence, say if changes were made. |
+| [export/codes.html](https://www.geonames.org/export/codes.html) | Feature codes used for the allow list below. |
+
+So the licence allows our use with credit, but robots.txt refuses automated download. The job
+reads robots.txt on every run and loads nothing while it refuses. A person may download `KE.zip`
+and `alternatenames/KE.zip` by hand and load them with `--input` once the source is switched on.
+
+**Credit line** (must be shown wherever these names appear, for example in search results or on an
+area page, and in the app's open data credits): `Area names: GeoNames (www.geonames.org), CC BY 4.0`,
+with a link to the licence. Every row also stores it in `credit`.
+
+### What it keeps
+
+- Points inside the Nairobi county polygon only.
+- Feature codes: `PPL`, `PPLX` (section of a populated place), `PPLL`, `PPLS`, `PPLA`-`PPLA4`, `PPLC`,
+  `LCTY`, `AREA`, `ADM3`-`ADM5`. Not historical, abandoned or destroyed places, and no buildings,
+  water, roads or terrain.
+- Fields: GeoNames ID, name, ASCII name, feature code, point, alternate names in English, Swahili or
+  no language (links, codes and postal entries dropped), the source's modified date.
+- One row per record and name in `public.area_names`, with `source_id`, external ID, page URL, licence,
+  credit, extract version and fetch time.
+
+### Run it
+
+```sh
+bin/run.sh geonames --dry-run --input KE.zip --alternates alternates-KE.zip   # counts per launch area
+bin/run.sh geonames                     # the weekly run: switch, robots.txt, If-Modified-Since, load
+bin/run.sh geonames --force --accept-drift   # after a person has checked a run stopped by the 5% rule
+```
+
+How a run goes, in order:
+
+1. Reads `paused` / `opted_out` for `geonames`. Stopped: skipped, no request, no write, exit 0.
+2. Weekly: not again within 7 days of the last good run (`--force` overrides).
+3. Reads robots.txt. A refusal records `refused`, loads nothing, exit 3.
+4. Asks for both zips with `If-Modified-Since`. Unchanged since the last load: nothing loaded.
+   User-Agent `PlansyOpenData/0.1` (no personal contact), 5 seconds between requests, back-off on
+   429 and 5xx (Retry-After, else 30 s doubling, 4 retries).
+5. Checks every file: zip CRC, the member read by exact name (`KE.txt`) in memory, the column count
+   on every row, a newline at the end, and at least 5,000 dump rows. A broken or short file
+   records `error`, loads nothing, and the kept copy is not replaced.
+6. 5% stop: more than 5% more or fewer names than the last good run records `drift`, loads nothing.
+7. Loads in one transaction. Names gone from the new dump get `gone_at` (hidden, never deleted).
+
+The command needs the shapes in `packages/geo/data/source`. `bin/run.sh` mounts only
+`services/ingest`, so in the container pass `--geo-dir` (or `INGEST_GEO_DIR`) to a mounted copy.
+
+### Take a name down
+
+A takedown is a suppression record, so the next load cannot bring the name back. It hides the name
+from every read at once. It can name one GeoNames ID (all its names), one name (on every record), or
+one name on one ID.
+
+```sh
+bin/run.sh geonames-takedown --geonameid 123456 --reason "takedown request ref"
+bin/run.sh geonames-takedown --name "Some Estate" --reason "takedown request ref"
+```
+
+The same in SQL, run with the service key (the admin API acting for staff, or the operator on the
+service connection): `select private.area_name_takedown('123456', null, 'reason');`. App users, staff
+included, cannot call it through the app roles.
+
+A purge of the whole source (`select private.purge_source((select id from public.sources where key =
+'geonames'));`, service key) deletes every GeoNames name and every old version of one, in the same
+transaction, and counts them in the purge report (`area_names`, `area_names_history`). Takedown
+records stay, so a taken-down name stays hidden if the source is ever loaded again.
+
+### Kill switch
+
+`update public.sources set paused = true where key = 'geonames';` hides every name at once and
+the table's trigger refuses any new or changed row. The job reads the flag before any request.
+
 ## Add a city
 
 Add a bounding box to `tonightly_ingest/areas.py`, then run `bin/run.sh overture --area <name>`.

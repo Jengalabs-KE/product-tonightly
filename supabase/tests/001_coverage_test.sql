@@ -79,6 +79,8 @@ select set_eq(
         'plan_night', 'upload_links',
         -- The Crew link: invite links and Crew removals are API only.
         'crew_invite_links', 'crew_removals',
+        -- pt42: the last "Home safe?" ask per Plan is API-only.
+        'plan_night_asks',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)

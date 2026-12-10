@@ -26,6 +26,8 @@ export interface CardPerson {
   state: PersonState;
   organiser: boolean;
   me: boolean;
+  /** A guest with no app: Plansy cannot notify them. */
+  guest?: boolean;
 }
 
 export interface CardVenue {
@@ -119,7 +121,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     endMs,
     timeFrom,
     venue,
-    people: plan.members.filter((m) => m.joinApproved).map((m) => ({ id: m.userId, name: nameOf(m), state: m.state, organiser: m.role === "organiser", me: m.userId === myId })),
+    people: plan.members.filter((m) => m.joinApproved).map((m) => ({ id: m.userId, name: nameOf(m), state: m.state, organiser: m.role === "organiser", me: m.userId === myId, guest: m.kind === "guest" })),
     myId,
     myState: plan.myState,
     myRole: plan.myRole,

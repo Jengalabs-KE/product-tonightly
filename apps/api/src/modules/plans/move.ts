@@ -200,6 +200,8 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
   // Reminders and "Still coming?" answers were about the old day: both are asked afresh.
   await tx`delete from public.plan_reminders_sent where plan_id = ${planId}`;
   await tx`delete from public.plan_still_coming where plan_id = ${planId}`;
+  // And a "Home safe?" ask belonged to the old night.
+  await tx`delete from public.plan_night_asks where plan_id = ${planId}`;
   await dropDeskRequests(tx, planId);
   // So were the asks for another place. They lapse, and K16 is set again for the new table time.
   await tx`update public.plan_repick_asks set status = 'lapsed', closed_at = now(), updated_at = now()

@@ -8,9 +8,14 @@ docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
 -- pu2 (Data quality by source): everything its migration (…_pu2_01_source_quality.sql) adds or changes.
 --   views: admin_source_quality, admin_source_quality_areas
---   trigger and functions of the kill switch: sources_pu2_switched, pu2_source_switched, pu2_show_again,
+--   triggers and functions of the kill switch: sources_pu2_switched, pu2_source_switched, pu2_show_again,
 --     place_source_off, plan_kept_place, event_source_live, source_quality_extra
---   table: private.source_switched_off_places (places it hid are shown again first, as the switch would)
+--   the same for events: sources_pu2_events_switched, event_sources_pu2_found_again, pu2_events_switched,
+--     pu2_event_found_again, pu2_hide_events, pu2_show_events_again
+--   forgetting a listing someone else set: places_pu2_listing_touched, events_pu2_listing_touched,
+--     pu2_listing_touched
+--   tables: private.source_switched_off_places, private.source_switched_off_events (places and events they hid
+--     are shown again first, as the switch would; a purged one stays hidden)
 --   changed policy and function put back as B08 wrote them: places_read, events_read, event_is_live
 --   indexes on the optional trend tables: *_pu2_source_idx
 drop view if exists public.admin_source_quality, public.admin_source_quality_areas;
@@ -20,14 +25,25 @@ do $$ begin
       from private.source_switched_off_places h
      where h.place_id = p.id and p.listing_status = 'hidden'
        and private.admin_takedown_hold('places', p.id) is null
-       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null);
+       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
+       and exists (select 1 from public.place_field_values v where v.place_id = p.id and v.field = 'name');
+  end if;
+  if to_regclass('private.source_switched_off_events') is not null then
+    update public.events e set listing_status = 'live'
+      from private.source_switched_off_events h
+     where h.event_id = e.id and e.listing_status = 'hidden'
+       and private.admin_takedown_hold('events', e.id) is null
+       and not exists (select 1 from public.merges m where m.merged_id = e.id and m.undone_at is null)
+       and exists (select 1 from public.event_sources es where es.event_id = e.id);
   end if;
 end $$;
 drop trigger if exists sources_pu2_switched on public.sources;
 drop trigger if exists sources_pu2_events_switched on public.sources;
 drop trigger if exists event_sources_pu2_found_again on public.event_sources;
+drop trigger if exists places_pu2_listing_touched on public.places;
+drop trigger if exists events_pu2_listing_touched on public.events;
 drop function if exists private.pu2_events_switched(), private.pu2_event_found_again(), private.pu2_show_events_again(),
-  private.pu2_hide_events(uuid);
+  private.pu2_hide_events(uuid), private.pu2_listing_touched();
 drop table if exists private.source_switched_off_events;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated

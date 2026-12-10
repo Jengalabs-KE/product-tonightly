@@ -25,8 +25,10 @@ drop view if exists public.admin_source_quality, public.admin_source_quality_are
 drop trigger if exists sources_pu2_switched on public.sources;
 drop trigger if exists sources_pu2_events_switched on public.sources;
 drop trigger if exists event_sources_pu2_found_again on public.event_sources;
+drop trigger if exists places_pu2_listing_touched on public.places;
+drop trigger if exists events_pu2_listing_touched on public.events;
 drop function if exists private.pu2_events_switched(), private.pu2_event_found_again(), private.pu2_show_events_again(),
-  private.pu2_hide_events(uuid);
+  private.pu2_hide_events(uuid), private.pu2_listing_touched();
 drop table if exists private.source_switched_off_events;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated

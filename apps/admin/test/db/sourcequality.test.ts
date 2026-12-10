@@ -165,6 +165,10 @@ describe("rights", () => {
 // One test per path from plan/19 row U2 (see the end of the pu2 migration).
 
 describe("a paused source's data stops showing", () => {
+  // The listing triggers run at the commit; these transactions never commit, so run them at each switch.
+  const atEachSwitch = () => db.q(`set constraints public.sources_pu2_switched, public.sources_pu2_events_switched immediate`);
+  beforeEach(async () => { await atEachSwitch(); });
+
   /** A live place whose phone came from the page source (as a loader writes it). */
   async function placeWithPhone(): Promise<string> {
     await db.q(`select set_config('tonightly.source', $1, true)`, [await keyOf(db.world.page)]);
@@ -354,8 +358,6 @@ describe("a paused source's data stops showing", () => {
 
   it("events: the service-key readers lose it too (hidden), and a takedown keeps it hidden when the switch comes back", async () => {
     await eventFromPage();
-    // The listing trigger runs at the commit; this transaction never commits, so run it at each switch.
-    await db.q(`set constraints public.sources_pu2_events_switched immediate`);
     const status = async () => (await db.one<{ s: string }>(`select listing_status as s from public.events where id = $1`, [db.world.event])).s;
     await pause(db.world.page);
     expect(await status()).toBe("hidden");
@@ -369,6 +371,74 @@ describe("a paused source's data stops showing", () => {
     );
     await resume(db.world.page);
     expect(await status()).toBe("hidden");
+  });
+
+  const statusOf = async (table: "places" | "events", id: string) =>
+    (await db.one<{ s: string }>(`select listing_status as s from public.${table} where id = $1`, [id])).s;
+  const otherSource = async () => (await db.one<{ id: string }>(`select id from public.sources where key = 'osm'`)).id;
+  /** As in production: the switch's listing triggers wait for the whole purge, then run. */
+  async function purge(sourceId: string): Promise<{ places_hidden: number; events_hidden: number }> {
+    await db.q(`set constraints public.sources_pu2_switched, public.sources_pu2_events_switched deferred`);
+    const r = await db.one<{ r: { places_hidden: number; events_hidden: number } }>(`select private.purge_source($1) as r`, [sourceId]);
+    await atEachSwitch();
+    return r.r;
+  }
+
+  it("purge: it counts what it hides, and another source going off and on shows none of it again", async () => {
+    const place = await placeWithPhone();
+    await eventFromPage();
+    expect(await purge(db.world.page)).toMatchObject({ places_hidden: 1, events_hidden: 1 });
+    const osm = await otherSource();
+    await pause(osm);
+    await resume(osm);
+    expect(await statusOf("places", place)).toBe("hidden");
+    expect(await statusOf("events", db.world.event)).toBe("hidden");
+  });
+
+  it("purge of an already paused source: nothing the switch had hidden comes back", async () => {
+    const place = await placeWithPhone();
+    await eventFromPage();
+    await pause(db.world.page);
+    await purge(db.world.page);
+    const osm = await otherSource();
+    await pause(osm);
+    await resume(osm);
+    expect(await statusOf("places", place)).toBe("hidden");
+    expect(await statusOf("events", db.world.event)).toBe("hidden");
+  });
+
+  /** A place and an event the page source gave, both hidden by pausing it. */
+  async function switchedOff(): Promise<[["places", string], ["events", string]]> {
+    const place = await placeWithPhone();
+    await eventFromPage();
+    await pause(db.world.page);
+    expect(await statusOf("places", place)).toBe("hidden");
+    expect(await statusOf("events", db.world.event)).toBe("hidden");
+    return [["places", place], ["events", db.world.event]];
+  }
+
+  it("places and events: report hide while paused, then resume, stays hidden", async () => {
+    const listings = await switchedOff();
+    for (const [table, id] of listings) {
+      const report = (await db.one<{ id: string }>(
+        `insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, $2, $3, 'wrong_info') returning id`,
+        [db.world.users.member, table, id],
+      )).id;
+      await db.ok("moderator", "report.decide", { reportId: report, action: "hide", reason: "Fixture hide" });
+    }
+    await resume(db.world.page);
+    for (const [table, id] of listings) expect(await statusOf(table, id), table).toBe("hidden");
+  });
+
+  it("places and events: restore then hide while paused, then resume, stays hidden", async () => {
+    const listings = await switchedOff();
+    for (const [table, id] of listings) {
+      for (const status of ["live", "hidden"]) {
+        await db.ok("curator", "listing.status", { table, id, status, reason: "Fixture change" });
+      }
+    }
+    await resume(db.world.page);
+    for (const [table, id] of listings) expect(await statusOf(table, id), table).toBe("hidden");
   });
 
   it("trend counts: a paused source's rows are refused, and its counts no longer feed the hourly buzz", async () => {

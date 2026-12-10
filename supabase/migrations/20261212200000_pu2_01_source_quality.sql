@@ -193,6 +193,10 @@ create table if not exists private.source_switched_off_places (
 );
 create index if not exists source_switched_off_places_source_idx on private.source_switched_off_places (source_id);
 
+-- Both switched-off lists below hold only what the switch itself hid. The switch marks its own listing
+-- updates with tonightly.pu2; any other update that names listing_status (staff, a report, a merge), changed
+-- value or not, takes the listing off the list, so the switch coming back on never undoes it.
+
 create or replace function private.place_source_off(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
@@ -202,21 +206,25 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.place_source_off(uuid) from public, anon, authenticated;
 
--- Shows again every place this switch hid that now has a live source, unless a takedown holds it or staff
--- merged it away (B27's guard still keeps a vendor-only place hidden). Rows go once the place is not hidden.
+-- Shows again every place this switch hid that now has a live source naming it, unless a takedown holds it or
+-- staff merged it away (B27's guard still keeps a vendor-only place hidden). A place with no name source left
+-- (purged) is never shown. Rows go once the place is not hidden.
 create or replace function private.pu2_show_again() returns integer
 language plpgsql security definer set search_path = '' as $$
 declare n integer;
 begin
+  perform set_config('tonightly.pu2', 'on', true);
   with back as (
     update public.places p set listing_status = 'live'
       from private.source_switched_off_places h
      where h.place_id = p.id and p.listing_status = 'hidden'
        and private.admin_takedown_hold('places', p.id) is null
        and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
-       and not private.place_source_off(p.id)
+       and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                    where v.place_id = p.id and v.field = 'name' and not s.paused and not s.opted_out)
     returning p.id)
   select count(*) into n from back;
+  perform set_config('tonightly.pu2', '', true);
   delete from private.source_switched_off_places h
    using public.places p
    where p.id = h.place_id
@@ -233,6 +241,7 @@ begin
     return null;  -- B27's trigger handles vendor sources
   end if;
   if (new.paused or new.opted_out) and not (old.paused or old.opted_out) then
+    perform set_config('tonightly.pu2', 'on', true);
     with hid as (
       update public.places p set listing_status = 'hidden'
        where p.id in (select v.place_id from public.place_field_values v where v.source_id = new.id and v.field = 'name')
@@ -240,6 +249,7 @@ begin
       returning p.id)
     insert into private.source_switched_off_places (place_id, source_id) select id, new.id from hid
     on conflict (place_id) do nothing;
+    perform set_config('tonightly.pu2', '', true);
   elsif not (new.paused or new.opted_out) and (old.paused or old.opted_out) then
     perform private.pu2_show_again();
   end if;
@@ -247,7 +257,10 @@ begin
 end $$;
 revoke execute on function private.pu2_source_switched() from public, anon, authenticated;
 drop trigger if exists sources_pu2_switched on public.sources;
-create trigger sources_pu2_switched after update of paused, opted_out on public.sources
+-- Deferred to the commit: private.purge_source pauses the source first, then hides and counts its listings
+-- itself, so this must not get there before it.
+create constraint trigger sources_pu2_switched after update of paused, opted_out on public.sources
+  deferrable initially deferred
   for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
   execute function private.pu2_source_switched();
 
@@ -287,27 +300,34 @@ create index if not exists source_switched_off_events_source_idx on private.sour
 
 -- Hides the live events this source found that no live source backs. All source types, vendor ones too.
 create or replace function private.pu2_hide_events(s uuid) returns void
-language sql security definer set search_path = '' as $$
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform set_config('tonightly.pu2', 'on', true);
   with hid as (
     update public.events e set listing_status = 'hidden'
      where e.id in (select es.event_id from public.event_sources es where es.source_id = s)
        and e.listing_status = 'live' and not private.event_source_live(e.id)
     returning e.id)
   insert into private.source_switched_off_events (event_id, source_id) select id, s from hid
-  on conflict (event_id) do nothing
-$$;
+  on conflict (event_id) do nothing;
+  perform set_config('tonightly.pu2', '', true);
+end $$;
 revoke execute on function private.pu2_hide_events(uuid) from public, anon, authenticated;
 
--- The same guards as for places: a takedown or a merge keeps the event hidden.
+-- The same guards as for places: a takedown or a merge keeps the event hidden, and one with no source left
+-- (purged) is never shown.
 create or replace function private.pu2_show_events_again() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
+  perform set_config('tonightly.pu2', 'on', true);
   update public.events e set listing_status = 'live'
     from private.source_switched_off_events h
    where h.event_id = e.id and e.listing_status = 'hidden'
      and private.admin_takedown_hold('events', e.id) is null
      and not exists (select 1 from public.merges m where m.merged_id = e.id and m.undone_at is null)
-     and private.event_source_live(e.id);
+     and exists (select 1 from public.event_sources es join public.sources s on s.id = es.source_id
+                  where es.event_id = e.id and not s.paused and not s.opted_out);
+  perform set_config('tonightly.pu2', '', true);
   delete from private.source_switched_off_events h
    using public.events e
    where e.id = h.event_id
@@ -349,6 +369,27 @@ drop trigger if exists event_sources_pu2_found_again on public.event_sources;
 create trigger event_sources_pu2_found_again after insert on public.event_sources
   for each row execute function private.pu2_event_found_again();
 
+-- A listing someone else set after the switch hid it is theirs now (see the note by the places list).
+create or replace function private.pu2_listing_touched() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'places' then
+    delete from private.source_switched_off_places where place_id = new.id;
+  else
+    delete from private.source_switched_off_events where event_id = new.id;
+  end if;
+  return null;
+end $$;
+revoke execute on function private.pu2_listing_touched() from public, anon, authenticated;
+drop trigger if exists places_pu2_listing_touched on public.places;
+create trigger places_pu2_listing_touched after update of listing_status on public.places
+  for each row when (current_setting('tonightly.pu2', true) is distinct from 'on')
+  execute function private.pu2_listing_touched();
+drop trigger if exists events_pu2_listing_touched on public.events;
+create trigger events_pu2_listing_touched after update of listing_status on public.events
+  for each row when (current_setting('tonightly.pu2', true) is distinct from 'on')
+  execute function private.pu2_listing_touched();
+
 -- Sources already switched off when this lands: events_read hides their events from now, so match it.
 select private.pu2_hide_events(s.id) from public.sources s where s.paused or s.opted_out;
 
@@ -356,7 +397,7 @@ select private.pu2_hide_events(s.id) from public.sources s where s.paused or s.o
 -- apps/admin/test/db/sourcequality.test.ts has one test for each:
 --   * Field values of places: private.recompute_place_fields takes winners only from sources that are not
 --     paused or opted out, and pausing runs it at once. A field only the paused source gave is cleared.
---   * Places: a place only paused or opted-out sources named is hidden at once and shown again when a
+--   * Places: a place only paused or opted-out sources named is hidden at the commit and shown again when a
 --     source that names it is back on (above; B27 does the same for vendor sources). A plan that already
 --     chose the place (active pitch or booking) keeps it: private.plan_kept_place lets that plan's approved
 --     members read it through places_read, and nobody else. Other read paths that use private.place_is_live
@@ -364,7 +405,7 @@ select private.pu2_hide_events(s.id) from public.sources s where s.paused or s.o
 --   * Ratings, review excerpts and photos: their read policies call private.source_readable. Honoured.
 --     (A photo with no source is the venue's or a user's own and is not tied to a source.)
 --   * Events: events_read and private.event_is_live (event sessions) need a live source, or no source row,
---     and the event is hidden at once (above), which covers the service-key readers.
+--     and the event is hidden at the commit (above), which covers the service-key readers.
 --   * Trend counts: ranking.record_buzz skips rows from a paused source, and the hourly ranking.refresh_buzz
 --     and the trending reads join sources that are not paused. Honoured; a label already computed
 --     disappears at the next hourly refresh, not at once.

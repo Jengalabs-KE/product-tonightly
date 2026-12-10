@@ -14,7 +14,7 @@ import { buildCall } from "../../src/server/api/local.ts";
 const ID = "00000000-0000-4000-8000-0000000e0001";
 const AREA = "00000000-0000-4000-8000-0000000e00a1";
 const NAMES = Object.keys(editorialActions) as EditorialActionName[];
-const sql = readFileSync(join(import.meta.dirname, "../../../../supabase/migrations/20261209092900_ps29_editorial.sql"), "utf8");
+const sql = readFileSync(join(import.meta.dirname, "../../../../supabase/migrations/20261212130000_ps29_editorial.sql"), "utf8");
 
 describe("editorial actions in the admin contract", () => {
   it("are the five actions, all part of adminActions", () => {

@@ -245,13 +245,17 @@ export function createRanking(opts: RankingOptions) {
       include_weekend: req.includeWeekend,
       collection_id: req.collectionId,
       occasion: req.occasion,
+      area_id: req.areaId,
     });
     // Everyday places never show in a feed. The database leaves them out where a feed picks its places;
     // this also covers a feed that reads places another way (Opening soon).
     const rows = (await db.query<FeedItem>(
       "select kind, id, score, parts, flags, reason, display, mix from ranking.feed($1, $2, $3::jsonb) f"
         + " where f.kind <> 'place' or exists (select 1 from public.places p where p.id = f.id and private.is_going_out(p.category, p.subcategory))",
-      [viewerId, name, JSON.stringify(body)])).rows;
+      [viewerId, name, JSON.stringify(body)])).rows
+      // A part with no value is left out. The database does this for places and events, but a list sends
+      // "taste": null when personalisation is off.
+      .map((r) => ({ ...r, parts: Object.fromEntries(Object.entries(r.parts ?? {}).filter(([, v]) => v !== null)) }));
     let items = ORDERED_IN_DB[name] ? rows : [...rows].sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : 1));
     const mix = s.mix ?? {};
     const rules = mixRules(name, pageSize, mix);

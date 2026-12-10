@@ -32,12 +32,17 @@ const user = (id = 'u1', over: Partial<UserContext> = {}): UserContext => ({
   ...over,
 });
 
+// Rules first (ps114): a plain Ask like "sushi in Westlands" is read by the rules and the model is not asked.
+// "Cosy" is not something the rules understand, so this Ask goes to the model, with the same recorded parse.
+const COSY_SUSHI = 'a cosy sushi place in Westlands';
+
 function setup(o: { caps?: ConstructorParameters<typeof BudgetBreaker>[2]; extra?: Record<string, { reply: Record<string, unknown> }>; liveWeb?: boolean } = {}) {
   const clock = new ManualClock(EVAL_NOW);
   const ids = new CounterIds();
   const tools = createMockTools(clock, ids);
   const audit = new AuditLog(clock);
-  const model = new FixtureProvider({ ...buildRecordings(), ...o.extra });
+  const recordings = buildRecordings();
+  const model = new FixtureProvider({ ...recordings, [classifyKey(COSY_SUSHI)]: recordings[classifyKey('sushi in Westlands')]!, ...o.extra });
   const alerts: BudgetAlert[] = [];
   const breaker = new BudgetBreaker(clock, NAIROBI, o.caps ?? {}, (a) => alerts.push(a));
   const quota = new UserQuota(clock, NAIROBI);
@@ -49,7 +54,7 @@ describe('the breaker demo: trip it, see data-only answers', () => {
   it('with tier S tripped the Ask is read by rules, no model is called, and our data still answers', async () => {
     const { finder, breaker, model, tools } = setup();
     breaker.trip('tier_s');
-    const a = await finder.ask(user(), 'sushi in Westlands');
+    const a = await finder.ask(user(), COSY_SUSHI);
     expect(model.calls).toHaveLength(0);
     expect(tools.web.calls).toHaveLength(0);
     expect(a.meta?.parsedBy).toBe('rules');
@@ -64,7 +69,7 @@ describe('the breaker demo: trip it, see data-only answers', () => {
   it('with search tripped the model still parses, but no web search or page read runs', async () => {
     const { finder, breaker, tools, model } = setup();
     breaker.trip('search');
-    const a = await finder.ask(user(), 'sushi in Westlands');
+    const a = await finder.ask(user(), COSY_SUSHI);
     expect(model.calls.map((c) => c.task)).toEqual(['finder.classify']);
     expect(tools.web.calls).toHaveLength(0);
     expect(a.levelReached).toBe(1);
@@ -86,9 +91,9 @@ describe('the breaker demo: trip it, see data-only answers', () => {
   it('a breaker answer is not cached, so the next Ask after the breaker resets is a normal one', async () => {
     const { finder, breaker, model } = setup();
     breaker.trip('tier_s');
-    await finder.ask(user('a'), 'sushi in Westlands');
+    await finder.ask(user('a'), COSY_SUSHI);
     const fresh = setup();
-    const b = await fresh.finder.ask(user('b'), 'sushi in Westlands');
+    const b = await fresh.finder.ask(user('b'), COSY_SUSHI);
     expect(b.meta?.parsedBy).toBe('model');
     expect(model.calls).toHaveLength(0);
   });
@@ -203,7 +208,7 @@ describe('independent review', () => {
     const quota = new UserQuota(clock, NAIROBI);
     const model = { name: 'garbled', complete: async () => { throw new ModelError('Model host sent a reply that was not JSON', 'bad_json'); } };
     const finder = new Finder({ model, tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), breaker, quota, liveWeb: false });
-    const a = await finder.ask(user(), 'sushi in Westlands');
+    const a = await finder.ask(user(), COSY_SUSHI);
     expect(a.meta?.parsedBy).toBe('rules');
     expect(breaker.spentToday('tier_s')).toBeGreaterThan(0);
     expect(quota.monthSpent('u1')).toBeGreaterThan(0);

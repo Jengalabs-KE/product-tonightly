@@ -6,7 +6,7 @@
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -26,8 +26,9 @@ import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { bookingWords, brandWords, categoryWord, checked, priceText, ratingText } from "../explore/hub/words";
 import { ItemRow } from "../explore/components/ItemCard";
 import { allergyNotice, allergySummary } from "./menu";
+import { heroPhoto } from "./photo";
 import { MenuTab, useMyAllergies } from "./MenuTab";
-import { ReviewsTab } from "./ReviewsTab";
+import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
 import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
@@ -42,10 +43,24 @@ const MAP_HEIGHT = space[16] * 3;
 
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
-/** "Hours checked 2 days ago": the venue's or our team's last check, else when a source last saw it. */
-export function freshnessLine(p: Pick<Place, "lastVerified" | "lastSeen">, now: Date): { text: string; stale: boolean } {
-  if (p.lastVerified) return { ...checked(p.lastVerified, "place", now), text: agoText(p.lastVerified, now, "Details checked") };
-  if (p.lastSeen) return { text: agoText(p.lastSeen, now, "Last seen in a source"), stale: checked(p.lastSeen, "place", now).stale };
+/** "5 Dec 2026": the calendar date of an instant in the city's time zone (Nairobi: UTC+3, no DST). */
+function dateIn(at: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(at));
+  } catch {
+    // An engine without time-zone data: Nairobi's fixed offset.
+    const d = new Date(Date.parse(at) + 3 * 3_600_000);
+    return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  }
+}
+
+/**
+ * The check line (ps25, docs/product/23): "Checked <date>" for the venue's or our team's last check.
+ * A date a source last listed the place is not a check by a person, and says so.
+ */
+export function freshnessLine(p: Pick<Place, "lastVerified" | "lastSeen">, now: Date, timeZone = "Africa/Nairobi"): { text: string; stale: boolean } {
+  if (p.lastVerified) return { ...checked(p.lastVerified, "place", now), text: `Checked ${dateIn(p.lastVerified, timeZone)}` };
+  if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
   return { text: "Not checked yet", stale: true };
 }
 
@@ -163,6 +178,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const saved = saves.isSaved(target);
   const statusBadge = place.status === "closed_temporarily" ? "Closed for now" : place.status === "closed_permanently" ? "Closed for good" : place.status === "opening_soon" ? "Opening soon" : null;
   const credits = place.credits.map((x) => brandWords(x.attribution ?? x.source));
+  const hero = heroPhoto(place);
   const share = async () => {
     const web = process.env.EXPO_PUBLIC_WEB_URL;
     try {
@@ -195,10 +211,16 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="place">
       <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
-        {/* No place photos in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
+        {/* ps204: the first free photo (venue, venue website, Take), credited. None: the kit's
+            "No photo yet" fallback stands in, never a stock picture. */}
         {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
-          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Photo of ${place.name}`} />
+          <Photo height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} topScrim={!!hero} alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
         )}
+        {hero && !lowData ? (
+          <View style={{ paddingHorizontal: space.gutter, marginTop: space[1] }} testID="place-photo-credit">
+            <Text variant="caption" color="text-muted">{hero.creditLine}</Text>
+          </View>
+        ) : null}
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
@@ -295,17 +317,27 @@ function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings |
     const t = ratings.tonightly;
     tiles.push({ source: "Plansy", value: t.state === "rated" && t.rating !== null ? ratingText(t.rating) : null, sub: t.state === "rated" ? `${t.count} Takes` : brandWords(t.label) });
   } else tiles.push({ source: "Plansy", value: null, sub: state === "missing" ? "Coming soon" : state === "failed" ? "Couldn't load" : "Loading" });
+  // The outside rating has its own tile with its own source; it is never averaged with ours.
+  const outside = outsideOf(ratings);
+  const o = outside ? outsideTile(outside) : null;
+  if (o) tiles.push({ source: o.source, value: o.value, sub: [o.sub, o.detail].filter(Boolean).join(" · ") });
+  const link = ratingsLinkOf(ratings);
   const spoken = tiles.map((t) => `${t.source}: ${t.value ? `${t.value} out of 5, ${t.sub}` : t.sub}`).join(". ");
   return (
-    <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], marginTop: space[1], minHeight: TAP }}>
-      {tiles.map((t) => (
-        <View key={t.source} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
-          <Text variant="footnote" color="text-muted">{t.source}</Text>
-          <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
-          <Text variant="footnote" color="text-muted">{t.sub}</Text>
-        </View>
-      ))}
-    </Pressable>
+    <View style={{ gap: space[2], marginTop: space[1] }}>
+      <Pressable role="button" aria-label={`Ratings by source. ${spoken}. Open Takes`} onPress={onOpen} style={{ flexDirection: "row", gap: space[2], minHeight: TAP }}>
+        {tiles.map((t) => (
+          <View key={t.source} testID={`rating-tile-${t.source}`} style={{ flex: 1, padding: space[3], borderRadius: radius.lg, backgroundColor: c.card, gap: space[1] }}>
+            <Text variant="footnote" color="text-muted">{t.source}</Text>
+            <Text variant="title-2" heading>{t.value ? `${t.value} ★` : "—"}</Text>
+            <Text variant="footnote" color="text-muted">{t.sub}</Text>
+          </View>
+        ))}
+      </Pressable>
+      {link ? (
+        <Button kind="plain" size="sm" icon="link" testID="ratings-link" onPress={() => void Linking.openURL(link.url)}>{link.text}</Button>
+      ) : null}
+    </View>
   );
 }
 

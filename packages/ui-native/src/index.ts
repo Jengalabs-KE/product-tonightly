@@ -1,4 +1,4 @@
-// @tonightly/ui-native: Tonightly's design system for React Native (iOS and Android via Expo).
+// @tonightly/ui-native: Plansy's design system for React Native (iOS and Android via Expo).
 export { tokens, extra } from "./tokens/generated";
 export { themeColors, type ThemeName, type ThemeColors } from "./tokens/extra";
 export { ThemeProvider, useTheme, useReduceMotion, makeTheme, typeStyle, fontFor, EXPO_GOOGLE_FONTS, WEB_FONTS, type Theme, type FontMap, type ThemeProviderProps, type TypeVariant } from "./theme";

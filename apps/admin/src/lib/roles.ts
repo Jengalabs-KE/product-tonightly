@@ -13,6 +13,8 @@ export const SCREENS = {
   trending: { path: "/trending", title: "Trending now", roles: ["curator", "ops", "founder"] },
   // Editorial lane (ps29): 10 to 20 hand-picked places per area each month, each with a reason.
   editorial: { path: "/editorial", title: "Editorial picks", roles: ["curator", "founder"] },
+  // Plansy kinds (ps203): places the sorting job could not be sure about wait here for a person.
+  categories: { path: "/categories", title: "Categories", roles: ["curator", "ops", "founder"] },
   places: { path: "/places", title: "Places", code: "X2", roles: ["curator", "ops", "founder"] },
   events: { path: "/events", title: "Events", code: "X3", roles: ["curator", "ops", "founder"] },
   claims: { path: "/claims", title: "Claims", code: "X4", roles: ["curator", "ops", "founder"] },

@@ -86,5 +86,5 @@ The reason is the one line a person reads under the place. Write it for them.
 
 - The rules are written once in `apps/admin/src/editorial/rules.ts` (what admin shows before it
   asks) and enforced again by the database in
-  `supabase/migrations/20261209092900_ps29_editorial.sql`. The database is the authority.
+  `supabase/migrations/20261212130000_ps29_editorial.sql`. The database is the authority.
 - Tests check that this page, the admin rules and the database say the same numbers.

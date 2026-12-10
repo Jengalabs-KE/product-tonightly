@@ -236,6 +236,9 @@ class PoliteFetcher:
     max_redirects: int = 5
     #: hosts that are never fetched, by any path (a ticket site that is switched off); subdomains included
     held_hosts: set[str] = field(default_factory=set)
+    #: the one job this fetcher works for (its source id). Only a no-parser site that names this same job
+    #: (sites.Site.job) opens; a discovery source's id alone never does.
+    job: str | None = None
 
     def is_held(self, host: str) -> bool:
         h = (host or "").strip("[]").lower().rstrip(".").removeprefix("www.")
@@ -352,7 +355,7 @@ class PoliteFetcher:
             raise Blocked(f"{url}: points at a private address; never fetched")
         if is_social_host(parts.hostname or ""):
             raise Blocked(f"{url}: a social platform; read through its official API only, never fetched")
-        never = no_parser_site(url)
+        never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
         if self.is_held(parts.hostname or ""):

@@ -182,6 +182,8 @@ export interface FeedRequest extends Where {
   /** Collections: one collection, or every place for an occasion tag. */
   collectionId?: Uuid;
   occasion?: string;
+  /** One area of the city (ps25); an area of another city gives an empty feed. Missing: every area. */
+  areaId?: Uuid;
 }
 
 export interface FeedItem extends ResultRow {

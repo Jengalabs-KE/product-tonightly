@@ -149,7 +149,7 @@ describe("the month", () => {
 
 describe("the method doc and the database say the same", () => {
   const doc = readFileSync(join(ROOT, "docs/product/24-editorial-lane.md"), "utf8");
-  const sql = readFileSync(join(ROOT, "supabase/migrations/20261209092900_ps29_editorial.sql"), "utf8");
+  const sql = readFileSync(join(ROOT, "supabase/migrations/20261212130000_ps29_editorial.sql"), "utf8");
 
   it("the method doc exists and names every rule's number", () => {
     expect(doc).toContain(`${MIN_PICKS} to ${MAX_PICKS} places per area`);

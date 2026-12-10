@@ -4,6 +4,7 @@ import { cors } from "hono/cors";
 import type { Deps } from "./deps";
 import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
+import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
 import { buzzHandlers } from "./modules/buzz/routes";
@@ -12,7 +13,9 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
+import { albumHandlers } from "./modules/night/album";
 import { guestHandlers } from "./modules/guests/routes";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { partyHandlers } from "./modules/parties/routes";
@@ -51,6 +54,7 @@ export const allHandlers: Handlers = {
   ...saveHandlers,
   ...followHandlers,
   ...placeHandlers,
+  ...areaHandlers, // ps25 GET /areas
   ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
   ...approvalHandlers,
@@ -64,6 +68,7 @@ export const allHandlers: Handlers = {
   ...plannedWithHandlers, // "people you planned with" (B42 step 2)
 
   ...editorialHandlers, // ps29 editorial lane: GET /editorial
+  ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
 };
 
 /**
@@ -76,6 +81,7 @@ export const extraRouteTables = {
   askStream: askStreamRoutes, // B28's streamed POST /ask, mounted by mountAsk
   privacy: privacyRoutes, // B37r data rights, mounted by mountPrivacy
   linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
+  admin: adminActionRoutes, // the admin console's staff actions, mounted by mountAdmin
 } as const;
 
 /**
@@ -113,6 +119,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
+  mountAdmin(app, deps); // staff actions (extraRouteTables.admin); closed until ADMIN_AUTH_* is set
   app.notFound((c) => errorResponse(deps, c, new ApiError(404, "not_found", "No such endpoint.")));
   app.onError((e, c) => errorResponse(deps, c, e));
   return app;

@@ -1,7 +1,7 @@
 /**
  * The editorial lane's rules (docs/product/24-editorial-lane.md). Pure: no database, no clock of its
  * own. Admin uses them to warn before it asks; the database enforces every one again in
- * supabase/migrations/20261209092900_ps29_editorial.sql with the same numbers and sentences.
+ * supabase/migrations/20261212130000_ps29_editorial.sql with the same numbers and sentences.
  */
 
 /** Publish needs at least this many picks for an area and month. */

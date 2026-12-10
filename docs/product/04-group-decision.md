@@ -348,7 +348,7 @@ The rules below are code, each with tests. The numbers live in one place per pac
 ### Who may book, and the bookable line (T45; enforced by the server)
 
 - **B1** An organiser holds at most 2 tables at once on their other plans (a request on the go, or a confirmed
-  table still ahead). A third is refused.
+  table still ahead). A third is refused, also when two are recorded at the same moment.
 - **B2** No-shows count for 90 days: at 2, walk-in only; at 3, bookings are paused.
 - **B3** A venue's record is counted from the requests sent to it in the last 180 days: answered out of asked,
   and the median time to the first answer. Under 3 requests it is new, and bookable.

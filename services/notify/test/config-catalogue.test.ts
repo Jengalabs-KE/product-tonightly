@@ -59,6 +59,12 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   plan_repick_answer: { cap: "outside", inApp: false, states: DECIDED },
   plan_quick_repick: { cap: { counts: ["friend"], change: true }, inApp: false, states: DECIDED },
   crew_weekly_prompt: { cap: "none", inApp: false, states: null },
+  plan_changed: { cap: { counts: ["friend", "organiser"], change: true }, inApp: false, states: [...OPEN, ...DECIDED] },
+  plan_note_updated: { cap: "none", inApp: true, states: [...OPEN, ...DECIDED] },
+  plan_still_coming: { cap: "outside", inApp: false, states: DECIDED },
+  plan_resize_offer: { cap: "outside", inApp: false, states: DECIDED },
+  plan_running_late: { cap: "outside", inApp: false, states: DECIDED },
+  plan_option_turned_down: { cap: "none", inApp: true, states: OPEN },
 };
 
 describe("the catalogue", () => {

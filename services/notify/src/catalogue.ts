@@ -141,6 +141,17 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "crew_weekly_prompt", label: "Same again this week?", group: "plans", base: "plan", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 }, canBeTonight: false, later: true }),
   // K20, "We're here" at the table time. The night itself, so outside the cap.
   T({ type: "plan_checkin", label: "We're here", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside", later: true }),
+  // The group flow's messages (ps34, plan/19 3b.3). The note and booking changes count as a change.
+  T({ type: "plan_changed", label: "Notes and changes", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: { counts: ["friend", "organiser"], change: true } }),
+  // A later note on the same plan: shown in the app, never pushed.
+  T({ type: "plan_note_updated", label: "Note changed", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
+  // T35: asked once, a few hours before the table. The night itself, so outside the cap.
+  T({ type: "plan_still_coming", label: "Still coming?", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 2 * 60, planCap: "outside" }),
+  // To the organiser: they act on these, so they are outside the cap.
+  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
+  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
+  // Simple mode's "Not this one": the organiser sees it in the app, never who. In-app only.
+  T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, switchable: false, later: true, planCap: { counts: ["organiser"] } }),

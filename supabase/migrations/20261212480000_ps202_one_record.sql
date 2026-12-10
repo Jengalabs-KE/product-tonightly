@@ -25,17 +25,52 @@
 --
 -- Idempotent (create or replace).
 
--- Is anyone using this place? Saves, Takes, pitches, bookings, a pending or verified claim, venue
--- staff, or a claimed owner. Such a place is never hidden by the automatic merge.
+-- Is anyone or anything using this place? Such a place is never hidden by the automatic merge.
+-- Every table that points at a place is here, except internal and derived records, which are not use:
+--   sources and source data: place_sources, place_external_ids, place_field_values, place_ratings_external,
+--     place_review_excerpts, place_tags, place_kinds, photos that only a source brought;
+--   counts and ranking: place_stats, ranking.* , mart_*, discovery_trend_*, linkout_*, reddit_mention_counts,
+--     events_raw;
+--   staff and job records: hand_check_items, vendor_*, take_takedown_blocks, spot_checks,
+--     verification_queue, moderation_actions, merges (checked by the merge itself);
+--   whatsapp_claim_codes: always belongs to a claim, which is checked here.
 create or replace function private.place_in_use(p_place uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.places x where x.id = p_place and x.claimed_by is not null)
+      -- people
       or exists (select 1 from public.saves x where x.place_id = p_place)
       or exists (select 1 from public.takes x where x.place_id = p_place)
+      or exists (select 1 from public.take_location_checks x where x.place_id = p_place)
       or exists (select 1 from public.pitches x where x.place_id = p_place)
+      or exists (select 1 from public.place_follows x where x.place_id = p_place)
+      or exists (select 1 from public.item_hides x where x.place_id = p_place)
+      or exists (select 1 from public.collection_items x where x.place_id = p_place)
+      or exists (select 1 from public.visits x where x.place_id = p_place)
+      or exists (select 1 from public.party_details x where x.place_id = p_place)
+      or exists (select 1 from public.plan_repick_asks x where x.preferred_place_id = p_place)
+      or exists (select 1 from public.place_submissions x where x.place_id = p_place)
+      or exists (select 1 from public.place_photos x
+                  where x.place_id = p_place and (x.uploaded_by is not null or x.origin in ('venue', 'user')))
+      or exists (select 1 from public.field_reports x where x.target_table = 'places' and x.target_id = p_place)
+      or exists (select 1 from public.reports x
+                  where x.target_table = 'places' and x.target_id = p_place and x.status in ('open', 'reviewing'))
+      -- bookings and money
       or exists (select 1 from public.bookings x where x.place_id = p_place)
+      or exists (select 1 from public.booking_desk_requests x where x.place_id = p_place)
+      or exists (select 1 from public.deposit_rules x where x.place_id = p_place)
+      -- the venue
       or exists (select 1 from public.venue_claims x where x.place_id = p_place and x.status in ('pending', 'verified'))
       or exists (select 1 from public.venue_staff x where x.place_id = p_place)
+      or exists (select 1 from public.venue_replies x where x.place_id = p_place)
+      or exists (select 1 from public.venue_messaging_optins x where x.place_id = p_place)
+      -- listings that happen at or belong to the place
+      or exists (select 1 from public.events x where x.place_id = p_place)
+      or exists (select 1 from public.event_series x where x.usual_place_id = p_place)
+      or exists (select 1 from public.activities x where x.place_id = p_place)
+      or exists (select 1 from public.deals x where x.place_id = p_place)
+      or exists (select 1 from public.menus x where x.place_id = p_place)
+      or exists (select 1 from public.venue_changes x where x.place_id = p_place)
+      or exists (select 1 from public.editorial_picks x where x.place_id = p_place)
 $$;
 
 -- The Overture loader finds its place by places.source_ids ->> 'overture'. If the hidden place holds
@@ -108,7 +143,7 @@ begin
     raise exception 'this pair was split before; a person decides' using errcode = '55000';
   end if;
   if private.place_in_use(p_merged) then
-    raise exception 'the place to hide has saves, Takes, plans, bookings, a claim or venue staff; a person decides'
+    raise exception 'the place to hide is in use (people, bookings, the venue or listings point at it); a person decides'
       using errcode = '55000';
   end if;
 

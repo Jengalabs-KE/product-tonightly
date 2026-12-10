@@ -67,7 +67,7 @@ select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.9)', pg_temp.p('osm'), pg_temp.p('k2'))),
           '55000', 'nothing is kept on a hidden record');
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.9)', pg_temp.p('k2'), pg_temp.p('used'))),
-          '55000', 'a used record (saves, Takes, pitches, bookings, claim, staff) is never hidden automatically');
+          '55000', 'a used record (here, saved) is never hidden automatically');
 select is((select listing_status from public.places where id = pg_temp.p('used')), 'live', 'it stays live');
 select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.9)', pg_temp.p('k3'), pg_temp.p('rm'))),
           '55000', 'a removed place is left alone');
@@ -303,6 +303,31 @@ select is((select count(*)::int from public.place_field_values v join public.sou
           'no value of C, copied or reloaded, stays on A');
 select is((select website from public.places where id = pg_temp.p('oa')), null, 'A no longer shows C''s website');
 select is(private.place_credit_ids(pg_temp.p('oa')), array[pg_temp.p('oa')], 'A no longer carries C''s credit');
+
+-- Use of any kind keeps a record: an event at it, a follow, a menu, a visit ---------------------------
+insert into t values
+  ('ue',  pg_temp.place('Test Event Bar',  '{"osm":"node/ps202-60"}')),
+  ('uf',  pg_temp.place('Test Follow Bar', '{"osm":"node/ps202-61"}')),
+  ('um',  pg_temp.place('Test Menu Bar',   '{"osm":"node/ps202-62"}')),
+  ('uv',  pg_temp.place('Test Visit Bar',  '{"osm":"node/ps202-63"}')),
+  ('uk',  pg_temp.place('Test Kept Bar',   '{"overture":"ps202-ov-60"}'));
+insert into public.events (place_id, title, starts_at) values (pg_temp.p('ue'), 'Test Night', now() + interval '1 day');
+insert into public.place_follows (user_id, place_id) values (pg_temp.uid('alice'), pg_temp.p('uf'));
+insert into public.menus (place_id, source) values (pg_temp.p('um'), 'venue_site');
+insert into public.visits (user_id, place_id, visit_date, evidence) values (pg_temp.uid('alice'), pg_temp.p('uv'), current_date, 'self');
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('uk'), pg_temp.p('ue'))),
+          '55000', 'a record with an event is not hidden');
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('uk'), pg_temp.p('uf'))),
+          '55000', 'a followed record is not hidden');
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('uk'), pg_temp.p('um'))),
+          '55000', 'a record with a menu is not hidden');
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('uk'), pg_temp.p('uv'))),
+          '55000', 'a visited record is not hidden');
+select is((select count(*)::int from public.places where id in (pg_temp.p('ue'), pg_temp.p('uf'), pg_temp.p('um'), pg_temp.p('uv'))
+            and listing_status = 'live'), 4, 'all four stay live');
+delete from public.place_follows where place_id = pg_temp.p('uf');
+select is(pg_temp.try('service', format('select private.auto_merge_places(%L, %L, 0.97)', pg_temp.p('uk'), pg_temp.p('uf'))),
+          'ok', 'once the follow is gone the same record merges');
 
 select * from finish();
 rollback;

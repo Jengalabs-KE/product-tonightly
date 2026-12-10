@@ -6,6 +6,9 @@
  * chosen. If nobody is left, the Plan is called off and its timers stop. The table stays: a booking
  * is not cancelled, and the Plan keeps its status (`booked` stays `booked`).
  *
+ * The leaver's standing approval ("book inside these limits", G4) stops with them, so nothing is
+ * booked on their limits afterwards. The new organiser sets their own.
+ *
  * The name on a table is the organiser's. When the organiser changes while a booking stands, this
  * only records that the venue has to be told (a `plan_changes` row, `what = 'booking'`, written by
  * the system). Nothing is sent to the venue here. A later part sends the change message after the
@@ -40,6 +43,13 @@ export interface HandOverResult {
 
 /** Hands the organiser role on. Call it only when the organiser's membership row has just been deleted. */
 export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string): Promise<HandOverResult> {
+  const ended = await tx<{ id: string }[]>`
+    update public.booking_standing_approvals set stopped_at = now()
+     where plan_id = ${row.id} and stopped_at is null returning id`;
+  for (const a of ended) {
+    await tx`select private.log('standing_approval.stopped', 'booking_standing_approvals', ${a.id}, ${tx.json({ planId: row.id })})`;
+  }
+
   const [next] = await tx<{ userId: string; role: string }[]>`
     select user_id, role from public.plan_members
      where plan_id = ${row.id} and join_approved and user_id <> ${leaverId}

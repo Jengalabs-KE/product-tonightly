@@ -6,6 +6,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { lockedPlan, ok, record } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -35,7 +36,7 @@ async function planWith(friendCount: number) {
   return { org, friends, plan, places };
 }
 
-const leave = (w: Who, planId: string) => w.client.call("removeMember", { params: { planId, userId: w.userId } });
+const leave = (w: Pick<Who, "client" | "userId">, planId: string) => w.client.call("removeMember", { params: { planId, userId: w.userId } });
 
 /** Names Friend as co-organiser the way the database keeps it: plans.co_organiser_id moves the member's role. */
 async function makeCoOrganiser(planId: string, userId: string) {
@@ -299,23 +300,24 @@ describe("the co-organiser leaves with open timers", () => {
 });
 
 describe("standing approvals stop when the role changes hands", () => {
-  /** A held table on the plan, and a standing approval on it by `who` (made-up details). */
-  async function standing(planId: string, who: string, action: "hold_release" | "booking_cancel_on_swap") {
+  /** One held table on the plan (a plan has one live booking). Made-up details. */
+  async function heldTable(planId: string, who: string) {
     const placeId = (await seedPlaces(env, 1))[0]!;
     const slot = new Date(Date.now() + 26 * 3600_000);
     slot.setSeconds(0, 0);
     const code = `TNL-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`;
-    // A swap approval sits on an ordinary booking, a hold approval on a hold (one live hold per plan).
-    const hold = action === "hold_release";
     const [b] = await env.admin.sql<{ id: string }[]>`
       insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, table_name, code, intent, confirm_by)
-      values (${planId}, ${placeId}, ${who}, 1, 'whatsapp', ${hold ? "held" : "sent"}, ${slot}, 4, 'Zuri', ${code},
-              ${hold ? "hold" : "request"}, ${hold ? new Date(slot.getTime() - 4 * 3600_000) : null})
+      values (${planId}, ${placeId}, ${who}, 1, 'whatsapp', 'held', ${slot}, 4, 'Zuri', ${code}, 'hold', ${new Date(slot.getTime() - 4 * 3600_000)})
       returning id`;
-    const details = { place_id: placeId, slot: slot.toISOString() };
+    return { id: b!.id, placeId, slot };
+  }
+  /** A standing approval on that table by `who`. */
+  async function standing(table: Awaited<ReturnType<typeof heldTable>>, who: string, action: "hold_release" | "booking_cancel_on_swap") {
+    const details = { place_id: table.placeId, slot: table.slot.toISOString() };
     const [a] = await env.admin.sql<{ id: string }[]>`
       insert into public.user_approvals (user_id, action, target_table, target_id, details, expires_at)
-      values (${who}, ${action}, 'bookings', ${b!.id}, ${env.admin.sql.json(details as never)}, ${new Date(Date.now() + 20 * 60_000)})
+      values (${who}, ${action}, 'bookings', ${table.id}, ${env.admin.sql.json(details as never)}, ${new Date(Date.now() + 20 * 60_000)})
       returning id`;
     return a!.id;
   }
@@ -325,8 +327,9 @@ describe("standing approvals stop when the role changes hands", () => {
   it("the leaving organiser's and the promoted co-organiser's standing approvals stop", async () => {
     const { org, friends, plan } = await planWith(2);
     await makeCoOrganiser(plan.id, friends[1]!.userId);
-    const orgApproval = await standing(plan.id, org.userId, "hold_release");
-    const coApproval = await standing(plan.id, friends[1]!.userId, "booking_cancel_on_swap");
+    const table = await heldTable(plan.id, org.userId);
+    const orgApproval = await standing(table, org.userId, "hold_release");
+    const coApproval = await standing(table, friends[1]!.userId, "booking_cancel_on_swap");
     expect(await stopped(orgApproval)).toBe(false);
     expect(await stopped(coApproval)).toBe(false);
 
@@ -334,6 +337,22 @@ describe("standing approvals stop when the role changes hands", () => {
     expect((await planRow(plan.id)).organiserId).toBe(friends[1]!.userId);
     expect(await stopped(orgApproval)).toBe(true);
     expect(await stopped(coApproval)).toBe(true);
+  });
+});
+
+describe("the leaving organiser's booking limits end with them", () => {
+  it("their standing approval stops and is logged; the new organiser's booking does not go through on it", async () => {
+    const c = await lockedPlan(env);
+    const url = `/plans/${c.planId}/standing-approval`;
+    const hours = (h: number) => new Date(Date.parse(c.slot) + h * 3600_000).toISOString();
+    const set = await ok(c.org, "PUT", url, { maxPartySize: 6, maxSpendPerHeadMinor: 250_000, currency: "KES", earliest: hours(-1), latest: hours(2) });
+
+    await leave(c.org, c.planId);
+    expect((await planRow(c.planId)).organiserId).toBe(c.member.userId);
+    expect((await ok(c.member, "GET", url)).standingApproval).toBeNull();
+    expect(await env.admin.sql`select 1 from public.audit_log where action = 'standing_approval.stopped' and target_id = ${set.standingApproval.id}`).toHaveLength(1);
+    const r = await ok(c.member, "POST", `/plans/${c.planId}/bookings/self`, record(c, { saidYes: true }), 201);
+    expect(r.booking.insideStandingApproval).toBe(false);
   });
 });
 

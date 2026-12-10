@@ -67,6 +67,11 @@ DISK_FAIL_PCT=${DISK_FAIL_PCT:-90}
 BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
 BACKUP_FRESH_MINUTES=${BACKUP_FRESH_MINUTES:-10}       # a dump written in the last N minutes may still be being written: not judged unreadable
 DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
+PLACES_JOB_MAX_HOURS=${PLACES_JOB_MAX_HOURS:-192}      # places refresh weekly: red after 8 days without a good run
+EVENTS_JOB_MAX_HOURS=${EVENTS_JOB_MAX_HOURS:-2}        # the events job wakes every 15 minutes
+EVENTS_NIGHT_MAX_HOURS=${EVENTS_NIGHT_MAX_HOURS:-30}   # events refresh nightly: red when the newest night report is older
+TRENDS_MAX_MINUTES=${TRENDS_MAX_MINUTES:-130}          # trends refresh hourly
+JOBS_STATE_DIR=${JOBS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-jobs}
 ALERT_REPEAT_MINUTES=${ALERT_REPEAT_MINUTES:-60}
 SKIP_WARN_RUNS=${SKIP_WARN_RUNS:-6}                    # a check that is SKIP this many runs in a row becomes a WARN (6 runs = 30 min at */5)
 
@@ -153,6 +158,19 @@ src_drill_age_cmd() { # "<days since the last PASS>", "failed [<time of the late
   else echo "${kind:-none}"; fi
 }
 src_drill_age() { src drill.age_days src_drill_age_cmd; }
+# Scheduled jobs (infra/jobs): hours since the last good run of a job, from the runner's own record.
+# "none expected": never ran, but the plansy-jobs schedule is installed (or JOBS_EXPECTED=1), so it should have.
+# "none": never ran and not switched on yet.
+src_job_age_cmd() {
+  local f="$JOBS_STATE_DIR/$1.last_ok" t
+  if [ -f "$f" ] && t=$(cut -f1 "$f") && num "$t"; then echo $(( ($(date +%s) - t) / 3600 )); return 0; fi
+  if [ "${JOBS_EXPECTED:-0}" = 1 ] || crontab -l 2>/dev/null | grep -qxF '# >>> plansy-jobs >>>'; then echo "none expected"; else echo none; fi
+}
+src_job_places() { src job-places.age_hours src_job_age_cmd places; }
+src_job_events() { src job-events.age_hours src_job_age_cmd events; }
+src_events_night() { src events-night.age_hours sh_psql "select coalesce((extract(epoch from now() - max(finished_at)) / 3600)::bigint::text, 'none')
+  from public.discovery_nights where finished_at is not null"; }
+src_trends() { src trends.age_minutes sh_psql "select coalesce((extract(epoch from now() - max(last_run_at)) / 60)::bigint::text, 'none') from ranking.trending_runs"; }
 # The URL is a secret: it goes in on stdin as a curl config, so it never shows in the process list.
 src_heartbeat_ping() { printf 'url = "%s"\n' "$(sed 's/[\\"]/\\&/g' <<<"$HEARTBEAT_PING_URL")" | curl -K - -fsS --max-time 8 -o /dev/null; }
 
@@ -170,6 +188,9 @@ CHECKS=(
  "disk|df of the repo folder and of Docker's data folder (docker info)|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
  "backup|age of the newest dump in infra/staging/backups or backups/nightly, and a full read of it with pg_restore (cut-off check)|WARN if older than ${BACKUP_MAX_AGE_HOURS}h or none; FAIL if pg_restore says the archive is not readable (cut off); SKIP if pg_restore could not run or the dump is under ${BACKUP_FRESH_MINUTES} min old and unreadable"
  "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|state from the latest PASS or FAIL line: FAIL if that is a FAIL. WARN if a NOTRUN is newer than the last PASS (and no FAIL came after it), if only NOTRUN lines exist, if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days, or none"
+ "places_job|the places job's last good run (infra/jobs: \$JOBS_STATE_DIR/places.last_ok)|FAIL if older than ${PLACES_JOB_MAX_HOURS}h, or never ran while the schedule is installed; OK (not switched on) if never ran and not installed"
+ "events_job|the events job's last good run (events.last_ok) and the newest finished night in public.discovery_nights|FAIL if the job's last good run is older than ${EVENTS_JOB_MAX_HOURS}h or the newest night report older than ${EVENTS_NIGHT_MAX_HOURS}h (once switched on)"
+ "trends|newest hour stored in ranking.trending_runs (the worker's trending_hourly schedule)|FAIL if older than ${TRENDS_MAX_MINUTES} min; WARN if none yet"
 )
 
 if [ "$DRY" = 1 ]; then
@@ -273,6 +294,34 @@ if num "$dr"; then
 elif [ "$dr" = notrun ]; then add drill WARN "the latest restore drill could not start (see the last line of infra/staging/backups/drill-log.tsv); run it by hand once the stack is up"
 elif [ "${dr%% *}" = failed ]; then add drill FAIL "the restore drill${dr#failed} FAILED: run grep FAIL infra/staging/backups/drill-log.tsv | tail -1"
 else add drill WARN "no passing restore drill on record"; fi
+
+# Scheduled jobs (infra/jobs). A job that has never run is only red once its schedule is installed.
+job_line() { # job_line <check name> <age or none...> <limit hours> <what>
+  local name=$1 age=$2 limit=$3 what=$4
+  if num "$age"; then
+    if [ "$age" -gt "$limit" ]; then add "$name" FAIL "last good $what ${age}h ago (limit ${limit}h): see docs/runbooks/scheduled-jobs.md"
+    else add "$name" OK "last good $what ${age}h ago"; fi
+  elif [ "$age" = "none expected" ]; then add "$name" FAIL "the schedule is installed but no good $what is on record"
+  elif [ "$age" = none ]; then add "$name" OK "not switched on yet (no run record, no schedule installed)"
+  else add "$name" SKIP "could not read the run record"; fi
+}
+job_line places_job "$(src_job_places 2>/dev/null || echo unreadable)" "$PLACES_JOB_MAX_HOURS" "places run"
+ev=$(src_job_events 2>/dev/null || echo unreadable); night=$(src_events_night 2>/dev/null || echo unreadable)
+job_line events_job "$ev" "$EVENTS_JOB_MAX_HOURS" "events run"
+if [ "${RESULTS[-1]%%|*}" = events_job ] && [ "$(cut -d'|' -f2 <<<"${RESULTS[-1]}")" = OK ] && [ "$ev" != none ]; then
+  # The job runs every 15 minutes; the real "daily" proof is the night report.
+  if num "$night" && [ "$night" -gt "$EVENTS_NIGHT_MAX_HOURS" ]; then
+    RESULTS[-1]="events_job|FAIL|the newest night report is ${night}h old (limit ${EVENTS_NIGHT_MAX_HOURS}h): events did not refresh last night"
+  elif [ "$night" = none ]; then RESULTS[-1]="events_job|FAIL|no night report on record in public.discovery_nights"
+  elif num "$night"; then RESULTS[-1]="${RESULTS[-1]}; newest night report ${night}h ago"
+  else RESULTS[-1]="events_job|SKIP|could not read public.discovery_nights"; fi
+fi
+tr=$(src_trends 2>/dev/null || echo unreadable)
+if num "$tr"; then
+  if [ "$tr" -gt "$TRENDS_MAX_MINUTES" ]; then add trends FAIL "newest trending hour stored ${tr} min ago (limit ${TRENDS_MAX_MINUTES}): the worker's trending_hourly job is not running"
+  else add trends OK "newest trending hour stored ${tr} min ago"; fi
+elif [ "$tr" = none ]; then add trends WARN "no trending hour stored yet"
+else add trends SKIP "could not read ranking.trending_runs"; fi
 
 # A check that can not look (SKIP) never alerts by itself. If it stays SKIP for SKIP_WARN_RUNS runs in a row, it becomes a WARN, so a broken check does not hide forever.
 # Counted only for scheduled runs (--alert), in the state folder; a plain run writes nothing.

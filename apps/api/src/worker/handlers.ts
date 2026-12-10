@@ -11,6 +11,9 @@ import { enqueue } from "./queue";
 
 export type JobHandler = (deps: Deps, job: Job) => Promise<Record<string, unknown>>;
 
+/** The job kind that rebuilds queued search documents; the public.job_schedules row names the same kind. */
+export const REFRESH_DIRTY_JOB = "ranking.refresh_dirty";
+
 /**
  * Which bucket a queued file lives in, by the table that named it. Buckets are created with the
  * Storage set-up (not yet: open item in STATUS.md); until then deletions report "not_found".
@@ -125,6 +128,16 @@ export const jobHandlers: Record<string, JobHandler> = {
                               or (state = 'failed' and finished_at < now() - interval '30 days') returning id`;
       const beats = await tx`delete from public.worker_heartbeats where seen_at < now() - interval '7 days' returning worker_id`;
       return { jobs: done.length, heartbeats: beats.length };
+    }),
+  /**
+   * Every minute (schedule row `ranking_refresh_dirty`): search documents queued in ranking.dirty are rebuilt
+   * from the listing tables. Bulk writes and the removal of a takedown queue them there, so without this run
+   * a removed venue's outside facts (hours, organiser) would stay in its search document.
+   */
+  [REFRESH_DIRTY_JOB]: async (deps) =>
+    deps.db.service(null, async (tx) => {
+      const [r] = await tx<{ n: number }[]>`select ranking.refresh_dirty() as n`;
+      return { refreshed: r!.n };
     }),
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,

@@ -43,10 +43,24 @@ const MAP_HEIGHT = space[16] * 3;
 
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
-/** "Hours checked 2 days ago": the venue's or our team's last check, else when a source last saw it. */
-export function freshnessLine(p: Pick<Place, "lastVerified" | "lastSeen">, now: Date): { text: string; stale: boolean } {
-  if (p.lastVerified) return { ...checked(p.lastVerified, "place", now), text: agoText(p.lastVerified, now, "Details checked") };
-  if (p.lastSeen) return { text: agoText(p.lastSeen, now, "Last seen in a source"), stale: checked(p.lastSeen, "place", now).stale };
+/** "5 Dec 2026": the calendar date of an instant in the city's time zone (Nairobi: UTC+3, no DST). */
+function dateIn(at: string, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone }).format(new Date(at));
+  } catch {
+    // An engine without time-zone data: Nairobi's fixed offset.
+    const d = new Date(Date.parse(at) + 3 * 3_600_000);
+    return `${d.getUTCDate()} ${["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()]} ${d.getUTCFullYear()}`;
+  }
+}
+
+/**
+ * The check line (ps25, docs/product/23): "Checked <date>" for the venue's or our team's last check.
+ * A date a source last listed the place is not a check by a person, and says so.
+ */
+export function freshnessLine(p: Pick<Place, "lastVerified" | "lastSeen">, now: Date, timeZone = "Africa/Nairobi"): { text: string; stale: boolean } {
+  if (p.lastVerified) return { ...checked(p.lastVerified, "place", now), text: `Checked ${dateIn(p.lastVerified, timeZone)}` };
+  if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
   return { text: "Not checked yet", stale: true };
 }
 

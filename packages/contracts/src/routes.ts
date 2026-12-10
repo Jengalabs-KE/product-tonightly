@@ -303,6 +303,8 @@ export const routes = {
     response: Pl.EventList, status: 200, summary: "Live events in a time range." }),
   getEvent: r({ method: "GET", path: "/events/:eventId", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
+  listAreas: r({ method: "GET", path: "/areas", access: "public", limit: "read", query: Pl.AreaListQuery,
+    response: Pl.AreaList, status: 200, summary: "The areas of a city (ps25), to narrow places, events and feeds to one." }),
 
   getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,

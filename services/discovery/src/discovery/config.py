@@ -185,7 +185,8 @@ class CityConfig:
 
     def select(self, name: str) -> list[SourceConfig]:
         """Sources matching an adapter name, a source id, or 'all'."""
-        enabled = [s for s in self.sources if s.enabled]
+        # Search-trend counts (search_trends.py) have their own hourly job and give no events: never selected here.
+        enabled = [s for s in self.sources if s.enabled and s.adapter != "search_trends"]
         if name == "all":
             return enabled
         return [s for s in enabled if s.adapter == name or s.id == name]

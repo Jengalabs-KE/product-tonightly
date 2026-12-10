@@ -641,6 +641,10 @@ class Store:
                     self._optout(optout, "place_ids", item.google_place_id, reason, now)
         else:
             self._optout(optout, {"domain": "domains", "url": "urls", "venue": "venues", "organiser": "organisers"}[kind], target, reason, now)
+        if kind == "venue":  # pdgtr: search-trend rows naming the venue go too
+            from .search_trends import forget as forget_trends
+
+            forget_trends(self.db, blocked={norm_name(target)})
         optout.save()
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
@@ -715,6 +719,9 @@ class Store:
             for t in TRENDS_TABLES:
                 if t != "discovery_trend_runs":
                     self.db.execute(f"delete from {t} where source_id=?", (source_id,))
+            from .search_trends import forget as forget_trends  # pdgtr; Postgres: trigger in pdgtr_01
+
+            forget_trends(self.db, source_key=source_id)
         self.db.execute(
             """insert into discovery_takedowns (target_kind, target, reason, requested_by, requested_at, completed_at,
                  items_hidden, sources_hidden) values ('source', ?, ?, 'ops', ?, ?, ?, ?)""",

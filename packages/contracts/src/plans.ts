@@ -637,6 +637,17 @@ export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable() });
 // Pitches -------------------------------------------------------------------------------------
 
 export const PitchSource = z.enum(["search", "feed", "saved", "right_now", "link_paste"]);
+
+/**
+ * What is known about a table at a suggested place. No source of live availability exists yet, so
+ * there is no "live slot" value. A value this build does not know is read as no status.
+ */
+export const TableStatus = z.enum(["asked_venue", "typical_hours", "unknown"]);
+export const TABLE_STATUS_TEXT: Record<z.infer<typeof TableStatus>, string> = {
+  asked_venue: "Asked venue · not confirmed",
+  typical_hours: "Typical hours only · table not checked",
+  unknown: "Table unknown",
+};
 export const Pitch = z.object({
   id: Uuid,
   placeId: Uuid.nullable(),
@@ -667,6 +678,8 @@ export const Pitch = z.object({
   guestName: z.string().nullable().optional(),
   mine: z.boolean(),
   createdAt: IsoTime,
+  /** Listed places only. Absent for events, and for a place with a table already confirmed or held. */
+  tableStatus: TableStatus.optional().catch(undefined),
 });
 export const CreatePitchBody = z
   .strictObject({

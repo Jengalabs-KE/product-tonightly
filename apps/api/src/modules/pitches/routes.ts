@@ -124,8 +124,21 @@ const REJECTIONS: Record<string, ApiError> = {
   bad_source: new ApiError(400, "bad_request", "That pitch source is not allowed."),
 };
 
+/** Only what is listed can be pitched. Service key only. */
+async function requireListed(tx: Tx, body: { placeId?: string; eventId?: string; activityId?: string }): Promise<void> {
+  // A thing to do is checked by loadCards alone (live, with a source).
+  if (!body.activityId) {
+    const [live] = body.placeId
+      ? await tx<{ ok: boolean }[]>`select private.place_is_live(${body.placeId}::uuid) as ok`
+      : await tx<{ ok: boolean }[]>`select private.event_is_live(${body.eventId!}::uuid) as ok`;
+    if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  }
+  // Same rule as a plan made from an Ask: an ended or cancelled event or a closed place cannot be pitched (409, no row).
+  await loadCards(tx, [body.activityId ? { activityId: body.activityId } : body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
+}
+
 /**
- * Adds a place or event to a group-loop Plan (plan/12 1.0, 04 step 5). Simple mode: the organiser
+ * Adds a place, event or thing to do to a group-loop Plan (plan/12 1.0, 04 step 5). Simple mode: the organiser
  * or co-organiser offers 2 or 3 options (members only when "Suggest another" is on, one each). The
  * open vote: up to 6 places; members suggest 1 each, the organiser fills the rest. Shapes B and D
  * have one place. New places join the list and earlier votes stay. Service key only.
@@ -137,15 +150,7 @@ export async function addLoopPitch(
   body: { placeId?: string; eventId?: string; activityId?: string; source: "search" | "feed" | "saved" | "right_now" | "link_paste"; note?: string },
 ): Promise<{ id: string; replacedPitchId: string | null; allowance: { limit: number; used: number; left: number } }> {
   const target = targetOf(body);
-  // A thing to do is checked by loadCards alone (live, with a source).
-  if (!body.activityId) {
-    const [live] = body.placeId
-      ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
-      : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
-    if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
-  }
-  // Same rule as a plan made from an Ask: an ended or cancelled event or a closed place cannot be pitched (409, no row).
-  await loadCards(tx, [body.activityId ? { activityId: body.activityId } : body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
+  await requireListed(tx, body);
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
   const m = await requireMember(tx, planId, userId);
   const row = state.row;
@@ -214,12 +219,8 @@ export const pitchHandlers: Handlers = {
       return { pitch: pitch!, warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
-      const target = body.placeId ?? body.eventId!;
-      const [live] = body.placeId
-        ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
-        : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
-      if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
-      await loadCards(tx, [body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
+      const target = targetOf(body);
+      await requireListed(tx, body);
 
       const state = await loadPlanState(tx, params.planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
       await requireMember(tx, params.planId, user.userId);
@@ -244,14 +245,14 @@ export const pitchHandlers: Handlers = {
 
       // A pitch of this place by someone who said "can't make it" no longer counts; it gives way.
       await tx`update public.pitches set status = 'replaced', updated_at = now()
-                where plan_id = ${params.planId} and status = 'active' and coalesce(place_id, event_id) = ${target}`;
+                where plan_id = ${params.planId} and status = 'active' and coalesce(place_id, event_id, activity_id) = ${target}`;
       if (r.replaced) {
         await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
       }
       const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
       const [row] = await tx<{ id: string }[]>`
-        insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, note, source, hard_limit_flags)
-        values (${params.planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${user.userId}, false, ${body.note ?? null},
+        insert into public.pitches (plan_id, place_id, event_id, activity_id, pitched_by, by_tilly, note, source, hard_limit_flags)
+        values (${params.planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.activityId ?? null}, ${user.userId}, false, ${body.note ?? null},
                 ${body.source}, ${tx.json({ flags: flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []) })})
         returning id`;
       if (state.row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${params.planId}`;
@@ -259,7 +260,7 @@ export const pitchHandlers: Handlers = {
       return { id: row!.id, warning: r.warning ?? null, replacedPitchId: r.replaced?.id ?? null, allowance: pitchesLeft(after.pool, after.plan, user.userId) };
     });
     const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [out.id]));
-    const [pitch] = await deps.db.service(user.userId, (tx) => withTableStatus(tx, params.planId, user.userId, [toPitch(p!, new Set([out.id]))]));
+    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([out.id]))])));
     return { pitch: pitch!, warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
   }),
 

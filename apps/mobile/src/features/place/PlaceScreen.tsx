@@ -196,7 +196,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const toggleSave = () => (saves.canSave ? void saves.toggle(target, place.name) : router.push("/welcome"));
   const planThis = () => {
     setSheet(null);
-    router.push(`/plans?placeId=${place.id}` as never);
+    router.push(`/crew/pick/new-plan?placeId=${place.id}` as never);
   };
 
   // Book opens the booking sheet filled in with this page's facts: the same two a card would show.

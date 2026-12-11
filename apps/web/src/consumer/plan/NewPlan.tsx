@@ -1,10 +1,11 @@
 "use client";
 // New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
-// Coming from a place or event page, that spot is pitched as the first suggestion.
+// Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
+import { planWhen, thingWindow } from "../lib/things";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, TimeRangeSlider, Toggle } from "./kit";
@@ -22,6 +23,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const sp = useSearchParams();
   const placeId = sp.get("placeId");
   const eventId = sp.get("eventId");
+  const activityId = placeId || eventId ? null : sp.get("activityId");
   const now = useMemo(() => new Date(), []);
   const lateNow = cityParts(now).hh >= 21;
 
@@ -64,8 +66,17 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         const a = Math.min(Math.max(6 * 60, start - 60), 26 * 60 - 60);
         setWindow([a, Math.min(26 * 60, Math.max(a + 60, start + 120))]);
       }, () => undefined);
+    if (activityId)
+      api.call("getActivity", { params: { activityId } }).then((r) => {
+        if (gone) return;
+        setTarget({ name: r.activity.title, category: r.activity.kind });
+        const w = thingWindow(r.activity.dayParts);
+        if (!w) return;
+        setWindow(w);
+        if (Date.parse(wallToIso(cityDate(now), w[0])) < now.getTime()) setDay("tomorrow");
+      }, (e) => !gone && setError(errorText(e)));
     return () => { gone = true; };
-  }, [api, placeId, eventId, now]);
+  }, [api, placeId, eventId, activityId, now]);
 
   const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
   const startIso = wallToIso(planDate, window[0]);
@@ -83,9 +94,9 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
           occasion,
           // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
           mode: "open",
+          // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
           title: title.trim() || undefined,
-          planDate,
-          proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
+          ...planWhen(activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
           crewId: crewId || undefined,
           deadline: picked ? deadlineChoices(startIso).find((c) => c.label === picked.label)?.iso : undefined,
           // Tilly's picks arrive with the finder (B28); until then plans start without them.

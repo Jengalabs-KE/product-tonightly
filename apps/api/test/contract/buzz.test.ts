@@ -224,6 +224,9 @@ describe("the sheet's links", () => {
     await observation("place", p!, { name: "Paused Test", url: "https://example.test/paused", hoursAgo: 1 });
     await observation("place", p!, { name: "Live Test", url: "https://example.test/live", hoursAgo: 2 });
     await env.admin.sql`update public.sources set paused = true where name = 'Paused Test'`;
+    // Pausing a source drops the label of every item it spoke about at once (ps209, plan/20 S11).
+    expect(await caller(env).client.call("getPlaceBuzz", { params: { placeId: p! } })).toEqual({ buzz: null, sheet: null });
+    await setBuzz("place", p!); // the next hourly run puts the label back from the sources still on
     const { sheet } = await caller(env).client.call("getPlaceBuzz", { params: { placeId: p! } });
     expect(sheet!.links.map((l) => l.source)).toEqual(["Live Test"]);
   });

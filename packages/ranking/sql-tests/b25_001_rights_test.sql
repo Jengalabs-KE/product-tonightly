@@ -40,6 +40,8 @@ select set_eq(
         'tiktok_trend_takedown', 'tiktok_venue_opted_out',
         -- pdmeta: hashtag buzz door, targets check, per-item delete and retention (service key and discovery writer).
         'hashtag_buzz_targets', 'record_hashtag_buzz', 'delete_hashtag_buzz', 'prune_hashtag_buzz',
+        -- ps209: cache clearing after a takedown or a stopped source (service key only).
+        'clear_item_caches', 'clear_source_caches',
         -- B26: the service key is a member of the discovery writer role, which may call norm for B25's index.
         'norm'],
   'the service key can call exactly the search, feed and job functions');
@@ -78,6 +80,9 @@ select set_eq(
         'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
         'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
         'plan_topic_member',  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
+        -- ps209: the two row-rule helpers for own imported sources (market switch, review text switch).
+        -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
+        'own_row_market_on', 'source_review_text_on',
         -- pdgeo: the row-rule helper on area_names (is this name taken down).
         'area_name_taken_down'
       ],

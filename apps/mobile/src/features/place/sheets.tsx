@@ -96,7 +96,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
   open: boolean;
   onClose: () => void;
   plans: PlanSummary[];
-  target: { placeId: string } | { eventId: string };
+  target: { placeId: string } | { eventId: string } | { activityId: string };
   name: string;
   source: "search" | "feed" | "right_now" | "saved" | "link_paste";
 }) {
@@ -141,7 +141,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
               </Button>
             ))}
             <Text variant="headline" heading style={{ marginTop: space[2] }}>Or a different night?</Text>
-            <Button kind="plain" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
+            <Button kind="plain" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/crew/pick/new-plan?${Object.entries(target)[0]!.join("=")}` as never); }} testID="start-new-plan">
               Start a new plan with this
             </Button>
             {error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}

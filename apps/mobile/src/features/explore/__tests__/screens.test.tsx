@@ -485,6 +485,17 @@ describe("Explore", () => {
 });
 
 describe("Place page", () => {
+  it("Plan this opens New plan with it", async () => {
+    // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    const item = s.api.places[0]!;
+    params.value = { placeId: item.id };
+    render(s.wrap(<PlaceScreen />));
+    fireEvent.click(await screen.findByTestId("plan-this"));
+    expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?placeId=${item.id}`);
+  });
+
   it("shows ratings by source, freshness, sources and the allergy notice from venue-confirmed dishes", async () => {
     const s = await setup();
     restore = s.restore;
@@ -670,6 +681,19 @@ describe("Place page", () => {
 });
 
 describe("Event page", () => {
+  it("Plan this opens New plan with it", async () => {
+    // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    const item = s.api.events[0]!;
+    // An event that is over has no "Plan this", so give it a time that is still to come.
+    Object.assign(item, { starts_at: new Date(Date.now() + 86_400_000).toISOString(), ends_at: null });
+    params.value = { eventId: item.id };
+    render(s.wrap(<EventScreen />));
+    fireEvent.click(await screen.findByTestId("plan-this"));
+    expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?eventId=${item.id}`);
+  });
+
   it("shows trust, source and checked time, and Get tickets opens the organiser's page", async () => {
     const s = await setup();
     restore = s.restore;

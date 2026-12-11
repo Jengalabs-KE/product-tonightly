@@ -118,6 +118,9 @@ select set_eq(
         'activity_has_source',
         -- ps13: the places search, run as the caller, asks it whether a place is for going out.
         'is_going_out',
+        -- ps209: the read policies on ratings and excerpts ask for an own source's market and review-text switch.
+        -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
+        'own_row_market_on', 'source_review_text_on',
         -- pdgeo: the policy on area_names asks it whether a name is taken down.
         'area_name_taken_down'],
   'the app roles can call only the map reads and the yes/no policy helpers');

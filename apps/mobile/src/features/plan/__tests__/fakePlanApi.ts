@@ -27,6 +27,19 @@ const uuid = () => {
   return `aaaaaaaa-bbbb-4ccc-8ddd-${n}`;
 };
 
+/** A made-up thing to do. */
+export const EVENT = {
+  id: "00000000-0000-4000-8000-0000000000e1", title: "Test Jazz Night", category: "music", startsAt: "2027-02-19T20:00:00+03:00", endsAt: null,
+  placeId: null, venueText: "Test Hall", priceFromMinor: null, currency: null, status: "scheduled", label: "verified", lastChecked: "2027-02-01T09:00:00Z",
+  description: null, ticketUrl: null, organiserName: null, performers: [], ageLimit: null, dressCode: null, cityId: null, timeZone: "Africa/Nairobi",
+};
+export const THING = {
+  id: "00000000-0000-4000-8000-0000000000a1", title: "Test Forest Walk", kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null,
+  priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: "2027-02-01T09:00:00Z", placeId: null, location: null,
+  dayParts: ["morning"], durationMinMinutes: null, durationMaxMinutes: null, bestAt: null, bookingMethod: "walk_in", bookingUrl: null,
+  setting: "outdoor", groupMin: null, groupMax: null, ageLimit: null, goodWithKids: null, sources: [{ name: "Made-up source", url: null, checkedAt: null }],
+};
+
 export function fakePlanApi(opts: { now?: () => number } = {}) {
   const now = opts.now ?? Date.now;
   const auth = fakeApi({ newAccount: false });
@@ -144,6 +157,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       if (!c) return err(404, "not_found", "No such Crew.");
       return json(200, { crew: { id: c.id, name: c.name, cityId: null, usualDay: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
     }
+    if (path === `/events/${EVENT.id}`) return json(200, { event: EVENT });
+    if (path === "/activities") return json(200, { activities: [THING] });
+    if (seg[0] === "activities" && seg[1]) return seg[1] === THING.id ? json(200, { activity: THING }) : err(404, "not_found", "That thing to do isn't listed.");
     if (path === "/places") {
       const term = (query.get("q") ?? "").toLowerCase();
       const found = PLACES.filter((p) => p.name.toLowerCase().includes(term)).slice(0, 10);
@@ -159,7 +175,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (path === "/plans" && method === "POST") {
       const id = uuid();
-      const b = body!;
+      // A plan made from a thing to do carries its day and window in `request`.
+      const req = body!.request as { planDate: string; window: unknown } | undefined;
+      const b: Record<string, unknown> = req ? { ...body!, planDate: req.planDate, proposedWindow: req.window } : body!;
       const ids = [me, ...((b.memberIds as string[] | undefined) ?? [])];
       const p: PlanRow = {
         id, title: (b.title as string) ?? null, occasion: b.occasion as string, status: "gathering", crewId: (b.crewId as string) ?? null, planDate: b.planDate as string,
@@ -238,8 +256,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (sub === "pitches" && method === "POST") {
       if (!open) return err(409, "plan_closed", "This plan is closed.");
       if (allowance(p, me).left === 0) return err(409, "pitch_limit", "You've used all your pitches.");
-      if (p.pitches.some((x) => x.placeId === body!.placeId && x.status === "active")) return err(409, "already_pitched", "Someone already pitched that.");
+      if (body!.placeId && p.pitches.some((x) => x.placeId === body!.placeId && x.status === "active")) return err(409, "already_pitched", "Someone already pitched that.");
       const x: PitchRow = { id: uuid(), placeId: body!.placeId as string, by: me, byTilly: false, status: "active", createdAt: iso(), reason: null, flags: [] };
+      // A thing to do: only the answer is faked; it is not kept on the in-memory list.
+      if (body!.activityId) return json(201, { pitch: { ...pitchOut({ ...x, placeId: "" }, me), placeId: null, activityId: body!.activityId }, warning: null, replacedPitchId: null, allowance: allowance(p, me) });
       p.pitches.push(x);
       if (p.status === "gathering") p.status = "voting";
       const warning = PLACES.indexOf(placeById(x.placeId)!) === 1 ? "This place may not work for someone in the group: no vegetarian mains." : null;

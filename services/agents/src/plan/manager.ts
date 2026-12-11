@@ -5,11 +5,11 @@
  * messages like "running abit late, like 20 min".
  *
  * Does alone: reminders, calendar invites, leave-now nudges, telling the group
- * about changes, small party-size updates to the venue (2 people or fewer),
- * ride links, the "home safe?" check, Square up payment requests, the
- * morning-after review nudge.
- * Needs a tap: venue updates for bigger changes, telling the venue someone is
- * more than 15 minutes late, and every "I've paid".
+ * about changes and about the booking, ride links, the "home safe?" check,
+ * Square up payment requests, the morning-after review nudge.
+ * Needs a tap: every message to the venue (a party-size change of 2 or more,
+ * someone more than 15 minutes late), and every "I've paid". A party-size
+ * change of 1 is never sent: the venue is told on arrival (plan 12, 1.4).
  *
  * Square up moves no money (plan 03, 9.1 and 9.2): an STK push can only pay a
  * business till, never a person, and Plansy never holds customer money. Each
@@ -63,7 +63,7 @@ export interface Plan {
   members: PlanMember[];
   state: PlanState;
   timers: { kind: TimerKind; at: string; memberId?: string }[];
-  pendingVenueUpdate?: { text: string; reason: string };
+  pendingVenueUpdate?: { text: string; reason: string; partySize?: number };
   squareUp?: { totalKes: number; payToRef: string; paidById: string; shares: Share[] };
 }
 
@@ -86,7 +86,7 @@ export type PlanEvent =
 /** How the plan manager reaches the booking agent, kept narrow on purpose. */
 export interface VenuePort {
   /** A follow-up message inside an existing booking. */
-  messageVenue(bookingId: string, text: string): Promise<void>;
+  messageVenue(bookingId: string, text: string, change?: { partySize: number }): Promise<boolean>;
 }
 
 /** Starts a re-plan (doc 04, step 10). The group-decision engine lives in another workstream. */
@@ -102,7 +102,8 @@ export class PlanError extends Error {
 }
 
 export const PLAN_RULES = {
-  venueUpdateWithoutTapMaxChange: 2,
+  /** A smaller party-size change is never sent to the venue (plan 12, 1.4). */
+  venueUpdateMinChange: 2,
   lateTellVenueAfterMinutes: 15,
   homeCheckMinutes: 90,
   homeEscalateMinutes: 15,
@@ -317,14 +318,9 @@ export class PlanManager {
   private async partySizeChanged(plan: Plan, size: number): Promise<void> {
     if (!plan.bookingId) return;
     const change = Math.abs(size - plan.bookedPartySize);
-    if (change === 0) return;
-    const text = `Small change: we are now ${size} people.`;
-    if (change <= PLAN_RULES.venueUpdateWithoutTapMaxChange) {
-      await this.d.venue.messageVenue(plan.bookingId, text);
-      this.log(plan, 'agent', 'plan.venue_updated', { size, needsTap: false });
-      return;
-    }
-    plan.pendingVenueUpdate = { text, reason: `party size changed by ${change}` };
+    if (change < PLAN_RULES.venueUpdateMinChange) return;
+    const text = `Small change: we are now ${size} people. Please reply YES if that works.`;
+    plan.pendingVenueUpdate = { text, reason: `party size changed by ${change}`, partySize: size };
     await this.d.tools.notifier.notify({ userRef: plan.organiserId, text: `Tell ${plan.venue.name} you are now ${size}?`, buttons: ['Send update'], subjectId: plan.id });
     this.log(plan, 'agent', 'plan.venue_update_drafted', { size, needsTap: true });
   }
@@ -379,10 +375,23 @@ export class PlanManager {
   private async approveVenueUpdate(plan: Plan, approvalId: string): Promise<void> {
     if (!plan.pendingVenueUpdate || !plan.bookingId) throw new PlanError('No venue update waiting');
     this.d.taps.consume({ approvalId, userId: plan.organiserId, action: 'message_venue', subjectId: plan.id });
-    await this.d.venue.messageVenue(plan.bookingId, plan.pendingVenueUpdate.text);
-    if (plan.pendingVenueUpdate.reason.startsWith('party size')) plan.bookedPartySize = this.going(plan).length;
+    const { text, partySize } = plan.pendingVenueUpdate;
+    if (!(await this.d.venue.messageVenue(plan.bookingId, text, partySize === undefined ? undefined : { partySize }))) {
+      // Kept waiting, so the organiser can tap again.
+      await this.d.tools.notifier.notify({ userRef: plan.organiserId, text: `I could not send that to ${plan.venue.name}, so they have not been told.`, buttons: ['Send update', 'Call them yourself'], subjectId: plan.id });
+      this.log(plan, 'system', 'plan.venue_update_failed', { reason: plan.pendingVenueUpdate.reason });
+      return;
+    }
+    if (partySize !== undefined) plan.bookedPartySize = partySize;
     this.log(plan, 'user', 'plan.venue_updated', { needsTap: true, reason: plan.pendingVenueUpdate.reason });
     plan.pendingVenueUpdate = undefined;
+  }
+
+  /** What happened to the booking, for everyone going. The organiser already hears it from the booking agent. */
+  async bookingNews(bookingId: string, text: string): Promise<void> {
+    for (const plan of this.plans.values()) {
+      if (plan.bookingId === bookingId && plan.state !== 'closed') await this.toGroup(plan, text, plan.organiserId);
+    }
   }
 
   private async venueCancelled(plan: Plan): Promise<void> {

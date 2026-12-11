@@ -94,8 +94,8 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
           occasion,
           // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
           mode: "open",
-          // A plan for a thing to do takes its name, so it isn't called "Saturday dinner".
-          title: title.trim() || (activityId ? target?.name.slice(0, 80) : undefined),
+          // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
+          title: title.trim() || undefined,
           ...planWhen(activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
           crewId: crewId || undefined,
           deadline: picked ? deadlineChoices(startIso).find((c) => c.label === picked.label)?.iso : undefined,
@@ -152,7 +152,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
       </div>
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
       <div className="plw-card plw-stack">
-        <TextField label="Name it (optional)" placeholder={activityId && target ? target.name : "Friday dinner"} value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
+        <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
         {crews.length ? (
           <div>
             <label className="plw-label t-overline" htmlFor="plan-crew">Crew (optional)</label>

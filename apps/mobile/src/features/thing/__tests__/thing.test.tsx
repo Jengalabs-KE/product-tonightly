@@ -1,0 +1,83 @@
+/** A thing to do on the phone: found on Explore, opened, and planned. All data is made up. */
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { ThingsToDo } from "../../explore/components/ThingsToDo";
+import { NewPlanScreen } from "../../plan/screens/NewPlan";
+import { THING } from "../../plan/__tests__/fakePlanApi";
+import { planHarness } from "../../plan/__tests__/harness";
+import { ThingScreen } from "../ThingScreen";
+import { thingPrice } from "../words";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return {
+    router: r,
+    useRouter: () => r,
+    useLocalSearchParams: () => env.params,
+    useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]),
+    usePathname: () => "/",
+    Stack: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+vi.mock("expo-contacts", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getContactsAsync: vi.fn(async () => ({ data: [{ name: "Not sent", phoneNumbers: [{ number: "0712 345 678" }, { number: "+254700000001" }] }] })), Fields: { PhoneNumbers: "phoneNumbers" } }));
+vi.mock("expo-location", () => ({ getForegroundPermissionsAsync: vi.fn(async () => ({ granted: false })), getCurrentPositionAsync: vi.fn(), Accuracy: { Balanced: 3 } }));
+vi.mock("expo-notifications", () => ({ requestPermissionsAsync: vi.fn(async () => ({ granted: true })), getExpoPushTokenAsync: vi.fn(async () => { throw new Error("no project id"); }) }));
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  env.params = {};
+});
+afterEach(() => cleanup());
+
+describe("a thing to do", () => {
+  it("is listed on Explore, opens, and offers Plan this", async () => {
+    const h = await planHarness();
+    render(h.wrap(<ThingsToDo />));
+    fireEvent.click(await screen.findByTestId(`thing-${THING.id}`));
+    expect(router.push).toHaveBeenCalledWith(`/thing/${THING.id}`);
+    cleanup();
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    const page = (await screen.findByTestId("thing")).textContent;
+    expect(page).toContain("Price not stated");
+    expect(page).toContain("Found on Made-up source");
+    fireEvent.click(screen.getByTestId("plan-this"));
+    expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?activityId=${THING.id}`);
+  });
+
+  it("says so when it is not listed", async () => {
+    const h = await planHarness();
+    env.params = { activityId: "00000000-0000-4000-8000-0000000000a2" };
+    render(h.wrap(<ThingScreen />));
+    await screen.findByText("That thing to do isn't listed.");
+    expect(screen.queryByTestId("plan-this")).toBeNull();
+  });
+
+  it("starts a plan with it as the one card, in its part of the day", async () => {
+    const h = await planHarness();
+    env.params = { crewId: "pick", activityId: THING.id };
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
+    await screen.findByText(/Starting with Test Forest Walk/);
+    fireEvent.click(screen.getByTestId("occasion-drinks"));
+    fireEvent.click(screen.getByTestId("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      mode: "open",
+      request: { planDate: "2027-02-05", window: { start: "2027-02-05T09:00:00+03:00", end: "2027-02-05T12:00:00+03:00" }, cards: [{ activityId: THING.id }] },
+    });
+    expect(body).not.toHaveProperty("title");
+    expect(body).not.toHaveProperty("planDate");
+    expect(body).not.toHaveProperty("proposedWindow");
+  });
+
+  it("never reads a missing price as free", () => {
+    expect(thingPrice({ priceMinMinor: null, priceMaxMinor: null, currency: null })).toBe("Price not stated");
+    expect(thingPrice({ priceMinMinor: 0, priceMaxMinor: 0, currency: "KES" })).toBe("Free");
+  });
+});

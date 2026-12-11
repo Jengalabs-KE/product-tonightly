@@ -27,6 +27,14 @@ const uuid = () => {
   return `aaaaaaaa-bbbb-4ccc-8ddd-${n}`;
 };
 
+/** A made-up thing to do. */
+export const THING = {
+  id: "00000000-0000-4000-8000-0000000000a1", title: "Test Forest Walk", kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null,
+  priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: "2027-02-01T09:00:00Z", placeId: null, location: null,
+  dayParts: ["morning"], durationMinMinutes: null, durationMaxMinutes: null, bestAt: null, bookingMethod: "walk_in", bookingUrl: null,
+  setting: "outdoor", groupMin: null, groupMax: null, ageLimit: null, goodWithKids: null, sources: [{ name: "Made-up source", url: null, checkedAt: null }],
+};
+
 export function fakePlanApi(opts: { now?: () => number } = {}) {
   const now = opts.now ?? Date.now;
   const auth = fakeApi({ newAccount: false });
@@ -144,6 +152,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       if (!c) return err(404, "not_found", "No such Crew.");
       return json(200, { crew: { id: c.id, name: c.name, cityId: null, usualDay: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
     }
+    if (path === "/activities") return json(200, { activities: [THING] });
+    if (seg[0] === "activities" && seg[1]) return seg[1] === THING.id ? json(200, { activity: THING }) : err(404, "not_found", "That thing to do isn't listed.");
     if (path === "/places") {
       const term = (query.get("q") ?? "").toLowerCase();
       const found = PLACES.filter((p) => p.name.toLowerCase().includes(term)).slice(0, 10);
@@ -159,7 +169,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (path === "/plans" && method === "POST") {
       const id = uuid();
-      const b = body!;
+      // A plan made from a thing to do carries its day and window in `request`.
+      const req = body!.request as { planDate: string; window: unknown } | undefined;
+      const b: Record<string, unknown> = req ? { ...body!, planDate: req.planDate, proposedWindow: req.window } : body!;
       const ids = [me, ...((b.memberIds as string[] | undefined) ?? [])];
       const p: PlanRow = {
         id, title: (b.title as string) ?? null, occasion: b.occasion as string, status: "gathering", crewId: (b.crewId as string) ?? null, planDate: b.planDate as string,

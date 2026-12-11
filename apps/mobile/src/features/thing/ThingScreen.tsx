@@ -1,0 +1,76 @@
+/**
+ * A thing to do (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Plan this.
+ * The API returns listed ones only, so one that was hidden or taken down shows as not listed.
+ */
+import { ApiCallError, type Activity } from "@tonightly/contracts";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { useState } from "react";
+import { ScrollView, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useApi } from "@/src/shell/Shell";
+import { Button, IconButton, Notice, Surface, Text, space, useTheme } from "@/src/ui";
+import { LoadError, Loading } from "../explore/components/Parts";
+import { useAsync } from "../explore/hub/useHub";
+import { safeTicketUrl } from "../event/EventScreen";
+import { openOut } from "../place/sheets";
+import { checkedLine, DAY_PART_WORDS, thingPrice } from "./words";
+
+export function ThingScreen() {
+  const p = useLocalSearchParams<{ activityId: string }>();
+  const activityId = typeof p.activityId === "string" ? p.activityId : "";
+  const api = useApi();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  const data = useAsync(`thing:${activityId}`, () => api.call("getActivity", { params: { activityId } }));
+  if (data.data && data.status !== "error") return <ThingBody thing={data.data.activity} />;
+  const gone = data.status === "error" && data.error instanceof ApiCallError && data.error.status === 404;
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
+      <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+      {data.status !== "error" ? <Loading label="Loading" /> : gone ? <Notice tone="plain" icon="info">That thing to do isn't listed.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
+    </View>
+  );
+}
+
+function ThingBody({ thing }: { thing: Activity }) {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  const [failed, setFailed] = useState(false);
+  const booking = safeTicketUrl(thing.bookingUrl);
+  const checked = checkedLine(thing.checkedAt);
+  const facts: Array<[string, string]> = [
+    ["Price", thingPrice(thing)],
+    ...(thing.dayParts.length ? [["Good for", thing.dayParts.map((d) => DAY_PART_WORDS[d]).join(", ")] as [string, string]] : []),
+    ...(thing.ageLimit ? [["Age", `${thing.ageLimit} and over`] as [string, string]] : []),
+    ...(thing.bookingMethod === "walk_in" ? [["Booking", "Just turn up"] as [string, string]] : []),
+    ...(thing.bookingMethod === "call" ? [["Booking", "Book by phone"] as [string, string]] : []),
+  ];
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }} testID="thing">
+      <ScrollView contentContainerStyle={{ paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, paddingBottom: space[6], gap: space[3] }}>
+        <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+        <Text variant="footnote" color="accent-text" weight={600}>{thing.kindName}</Text>
+        <Text variant="title-1" heading>{thing.title}</Text>
+        {thing.placeName || thing.areaName ? <Text variant="body" color="text-2">{[thing.placeName, thing.areaName].filter(Boolean).join(" · ")}</Text> : null}
+        <Surface flat style={{ padding: space[4], gap: space[2] }}>
+          {facts.map(([label, value]) => (
+            <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: space[3] }}>
+              <Text variant="headline">{label}</Text>
+              <Text variant="body" style={{ flexShrink: 1, textAlign: "right" }}>{value}</Text>
+            </View>
+          ))}
+        </Surface>
+        {thing.sources.length ? <Text variant="footnote" color="text-muted">{`Found on ${thing.sources.map((s) => s.name).join(", ")}. Check details before you go.`}</Text> : null}
+        {checked ? <Text variant="footnote" color="text-muted">{checked}</Text> : null}
+        {thing.placeId ? <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${thing.placeId}?from=link` as never)}>{`About the venue${thing.placeName ? `: ${thing.placeName}` : ""}`}</Button> : null}
+        {booking ? <Button kind="tinted" icon="ticket" onPress={() => void openOut(booking, "ticket", () => {}).then((ok) => setFailed(!ok))}>Book on their page</Button> : null}
+        {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
+      </ScrollView>
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        <Button full icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?activityId=${thing.id}` as never)} testID="plan-this">Plan this</Button>
+      </View>
+    </View>
+  );
+}

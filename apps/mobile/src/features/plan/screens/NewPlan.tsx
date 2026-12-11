@@ -10,6 +10,7 @@ import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/r
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
+import { thingWindow } from "../../thing/words";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -31,7 +32,10 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const s = useSession();
   const c = useTheme().colors;
   const back = useBack("/plans");
-  const params = useLocalSearchParams<{ crewId?: string }>();
+  const params = useLocalSearchParams<{ crewId?: string; activityId?: string }>();
+  // Coming from a thing to do: the plan is made with it as the first suggestion.
+  const activityId = params.activityId && UUID.test(params.activityId) ? params.activityId : null;
+  const [thing, setThing] = useState<{ title: string; window: [number, number] | null } | null>(null);
   const [now] = useState(() => nowProp ?? new Date());
   const today = dayOf(now);
   const days = useMemo(() => dayChoices(today), [today]);
@@ -55,13 +59,26 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     api.call("getCrew", { params: { crewId } }).then((r) => setCrew(r.crew)).catch((e) => setErr(messageFor(e)));
   }, [api, crewId]);
   useEffect(() => {
+    if (!activityId) return;
+    api.call("getActivity", { params: { activityId } }).then(({ activity }) => {
+      const window = thingWindow(activity.dayParts);
+      setThing({ title: activity.title, window });
+      if (!window) return;
+      // Today's has already started: offer tomorrow's instead.
+      const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? dayChoices(today)[1]!.day : today;
+      setDay(d);
+      setWin(window);
+    }).catch((e) => setErr(messageFor(e)));
+  }, [api, activityId, today, now]);
+  useEffect(() => {
     api.call("listCrews").then((r) => setCrews(r.crews)).catch(() => setCrews([]));
   }, [api]);
 
   const myId = s.status === "signedIn" ? s.user.id : null;
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
   const people = others.length + 1;
-  const slider = sliderFor(occasion);
+  // A thing to do can be at any time of day, so its slider covers the whole day.
+  const slider = thing?.window ? { min: 6 * 60, max: 26 * 60 } : sliderFor(occasion);
   const startIso = isoAt(day, win[0]);
   const endIso = isoAt(day, win[1]);
   const deadline = useMemo(() => {
@@ -78,11 +95,11 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
   const pickOccasion = (o: Occasion) => {
     setOccasion(o);
-    setWin(suggestWindow(o, day, now));
+    if (!thing?.window) setWin(suggestWindow(o, day, now));
   };
   const pickDay = (d: string) => {
     setDay(d);
-    setWin(suggestWindow(occasion, d, now));
+    setWin(thing?.window ?? suggestWindow(occasion, d, now));
   };
 
   const create = async () => {
@@ -96,8 +113,10 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           mode: "open",
           ...(crewId ? { crewId } : {}),
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
-          planDate: day,
-          proposedWindow: { start: startIso, end: endIso },
+          // Only its ID is sent, never its name: a takedown must be able to remove it from the plan.
+          ...(activityId
+            ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards: [{ activityId }] } }
+            : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
           settings: { tillyPicks: tilly },
           ...(others.length ? { memberIds: others.map((m) => m.userId) } : {}),
@@ -115,6 +134,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   return (
     <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="New plan" onBack={back} close />
+      {thing ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${thing.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}

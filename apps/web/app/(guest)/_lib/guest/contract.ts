@@ -49,6 +49,8 @@ export type GuestOption = {
   mine: VoteValue | null;
   /** Simple mode: this option is the guest's pick. */
   picked: boolean;
+  /** Hidden or taken down since it was pitched: it takes no vote. */
+  gone?: true;
 };
 
 export type GuestCard = {
@@ -110,7 +112,8 @@ function optionOk(o: unknown): o is GuestOption {
   return (
     isStr(o.pitchId) && isStr(o.name) && strOrNull(o.meta) && strOrNull(o.photoUrl) &&
     (c === null || (isObj(c) && isCount(c.in) && isCount(c.maybe) && isCount(c.pass))) &&
-    (o.mine === null || VOTE_VALUES.includes(o.mine as VoteValue)) && typeof o.picked === "boolean"
+    (o.mine === null || VOTE_VALUES.includes(o.mine as VoteValue)) && typeof o.picked === "boolean" &&
+    (o.gone === undefined || o.gone === true)
   );
 }
 

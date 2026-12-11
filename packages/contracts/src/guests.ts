@@ -19,7 +19,7 @@ import type { RouteDef } from "./routes";
  *    409 join_needs_approval and writes nothing: no route lets the organiser approve a guest yet;
  *  - a vote of In also marks the guest as in; in Simple mode "In" on an option is the guest's pick
  *    and moves it from any other option; a vote is In, Maybe or Pass only, and only on an option
- *    that is still active; an out guest can vote In only (it brings them back);
+ *    that is still active and not `gone`; an out guest can vote In only (it brings them back);
  *  - answer "out" clears the guest's pick, also after the lock, and their votes stop counting (in
  *    the totals, "N in" and the winner) while they are out, and are not shown back as theirs; saying
  *    "in" again keeps no old pick; it clears their time-slot taps too;
@@ -81,6 +81,8 @@ const GuestOption = z.strictObject({
   counts: z.strictObject({ in: Count, maybe: Count, pass: Count }).nullable(),
   mine: GuestVoteValue.nullable(),
   picked: z.boolean(),
+  /** Sent only when its place, event or thing to do is hidden or taken down: it takes no vote. */
+  gone: z.literal(true).optional(),
 });
 
 /**

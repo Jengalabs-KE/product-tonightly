@@ -127,11 +127,12 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
-  const opts = await tx<{ pitchId: string; name: string; category: string | null; locality: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title, 'No longer listed') as name, pl.category, pl.locality
+  // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
+  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, pl.locality
       from public.pitches pi
-      left join public.places pl on pl.id = pi.place_id
-      left join public.events ev on ev.id = pi.event_id
+      left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
+      left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
       left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
      where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
   const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
@@ -177,12 +178,13 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
     return {
       pitchId: o.pitchId,
-      name: o.name,
+      name: o.name ?? "No longer listed",
       meta: words(o.category),
       photoUrl: null,
       counts: hasVoted ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,
       picked: mine?.kind === "pick",
+      ...(o.name === null ? { gone: true as const } : {}),
     };
   });
   const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
@@ -339,6 +341,8 @@ const linkHandlers = {
       // ps34 (F20): while join and pitch runs, nobody votes.
       if (p.mode === "open") await requireVoteOpen(tx, { mode: p.mode, settings: p.settings as Record<string, unknown> });
       const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'
+                                  and (place_id is null or private.place_is_live(place_id))
+                                  and (event_id is null or private.event_is_live(event_id))
                                   and (activity_id is null or private.activity_is_listed(activity_id))`;
       if (!pitch) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.

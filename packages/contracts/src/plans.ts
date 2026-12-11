@@ -676,6 +676,8 @@ export const Pitch = z.object({
       currency: z.string().nullable(),
       startsAt: IsoTime.nullable(),
       label: z.enum(["verified", "found", "unconfirmed"]).nullable(),
+      /** Sent for a thing to do only: its highest price, `pricePerHeadMinor` being its lowest. */
+      priceMaxMinor: z.number().int().nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

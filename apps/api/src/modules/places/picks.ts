@@ -46,7 +46,7 @@ const str = (v: unknown): string | undefined => (typeof v === "string" && v !== 
 /**
  * A ranked row as the engine's item, from what the row holds. Prices come in minor units (cents).
  * `open_now` is the SQL's answer for the ranking instant only, so it is used only when the ask is
- * for now (`openIsForAsk`). Friends and trending are not on search rows: they stay unknown, so the
+ * for now (`openIsForAsk`), and "open" is taken only from a place whose status is open. Friends and trending are not on search rows: they stay unknown, so the
  * engine neither scores them nor states them.
  */
 export function itemFromRanked(row: RankedRowLike, opts: { openIsForAsk?: boolean } = {}): EngineItem | null {
@@ -77,7 +77,8 @@ export function itemFromRanked(row: RankedRowLike, opts: { openIsForAsk?: boolea
   if (minor === 0) item.free = true;
   const status = str(d.status);
   if (status) item.status = status;
-  if (row.kind === "place" && opts.openIsForAsk && typeof d.open_now === "boolean") item.openAtAsk = d.open_now;
+  // A "closed" answer still counts for any status; an unverified place is never called open.
+  if (row.kind === "place" && opts.openIsForAsk && typeof d.open_now === "boolean" && (!d.open_now || status === "open")) item.openAtAsk = d.open_now;
   const starts = str(d.starts_at) ?? (d.starts_at instanceof Date ? d.starts_at.toISOString() : undefined);
   if (starts) item.startsAt = starts;
   const ends = str(d.ends_at) ?? (d.ends_at instanceof Date ? d.ends_at.toISOString() : undefined);
@@ -130,6 +131,16 @@ export function feedWindow(feed: string, at: Date, opts: { includeWeekend?: bool
   // dropped at noon. Their SQL takes events for the next 7 days, so events may start that far out.
   const t = resolveExploreWindow({ window: "tonight" }, at, city);
   return { start: at, end: t.end, isNow: false, eventsUntil: new Date(at.getTime() + FEED_EVENT_DAYS * 86_400_000) };
+}
+
+/**
+ * The person's position, for the reason's "near you" and "km away". A picked area or map pin is not
+ * it, so the engine gets no origin and states no distance. The order does not change: rows carry
+ * their own `distance_km` from the point the SQL ranked from.
+ */
+export function feedOrigin(pos: { lat?: number; lng?: number }, pointFrom?: string): EngineAsk["origin"] {
+  if (typeof pos.lat !== "number" || typeof pos.lng !== "number" || pointFrom === "area" || pointFrom === "map_pick") return undefined;
+  return { lat: pos.lat, lng: pos.lng, kind: "device" };
 }
 
 /**

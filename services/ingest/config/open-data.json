@@ -1,0 +1,17 @@
+{
+  "_read_me": "Per-source settings for the weekly open-data job. The kill switch itself is public.sources.paused / opted_out in the database; this file only says how a source is fetched. See services/ingest/README.md.",
+  "overture": {
+    "every_days": 7,
+    "late_after_days": 8,
+    "credit": "Overture Maps Foundation, overturemaps.org",
+    "licence": "CDLA-Permissive-2.0 (most rows); Apache-2.0 for Foursquare rows; CC0-1.0 for AllThePlaces rows"
+  },
+  "osm": {
+    "fetch": "geofabrik",
+    "geofabrik_url": "https://download.geofabrik.de/africa/kenya-latest.osm.pbf",
+    "automatic_download": false,
+    "why_off": "download.geofabrik.de/robots.txt (read 8 Dec 2026) disallows *.osm.pbf and *.md5 for every user agent, so the job does not download the file itself. A person may save the file and pass it with --osm-input; Overpass stays an explicit option (--osm-fetch overpass).",
+    "credit": "© OpenStreetMap contributors",
+    "licence": "ODbL-1.0"
+  }
+}

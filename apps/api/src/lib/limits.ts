@@ -34,6 +34,17 @@ export const CLASS_LIMITS: Record<LimitClass, Limit[]> = {
   staff: [{ name: "staff.hour", windowSeconds: 3600, max: 2000 }],
 };
 
+/**
+ * A guest on a plan link, who has no account to count by. Ask Tilly is free, so it has a fair day's
+ * worth per guest and per plan (the plan's cap holds when someone leaves and joins again). The place
+ * search is counted per guest too.
+ */
+export const GUEST = {
+  askPerGuest: [{ name: "guest_ask.guest.day", windowSeconds: 86400, max: 10 }],
+  askPerPlan: [{ name: "guest_ask.plan.day", windowSeconds: 86400, max: 40 }],
+  spotsPerGuest: [{ name: "guest_spots.guest.minute", windowSeconds: 60, max: 30 }],
+} as const;
+
 /** Sign-in limits (plan/01 6.1: codes expire in 5 minutes, 5 tries, limits per number, device, IP). */
 export const OTP = {
   codeSeconds: 300,
@@ -46,6 +57,12 @@ export const OTP = {
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+  /**
+   * The fixed store-review code never expires, so in production every number in the reserved range
+   * (the reviewer's and the rest alike, so it can't be picked out) gets tighter caps on tries.
+   */
+  reservedPerIp: [{ name: "otp_verify.reserved.ip.hour", windowSeconds: 3600, max: 10 }],
+  reservedPerPhone: [{ name: "otp_verify.reserved.phone.day", windowSeconds: 86400, max: 40 }],
   /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
   /** An IPv6 site (/48) holds 65,536 /64s: it gets a bigger allowance of its own. */

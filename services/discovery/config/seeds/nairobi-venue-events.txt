@@ -1,0 +1,21 @@
+# Venues' own event pages for the venue_events:nairobi source (pdvev).
+#
+# One venue per line, fields split by " | ":
+#   page URL | venue name | checked YYYY-MM-DD | verdict [| links=<regex for event links on the page>]
+#
+# verdict is what a person found when they read the site's robots.txt AND its terms, on the date given:
+#   allowed  both clearly allow reading the page by an honest, logged-out reader. ONLY these lines are fetched.
+#   refused  robots.txt or the terms forbid it. Never fetched. Keep the line so nobody adds it again.
+#   anything else (ask-founder, unclear, ...) is never fetched.
+# A clearance older than verdict_max_age_days (365) is not used: check the site again and update the date.
+# Lines starting with # are comments.
+#
+# Checked in the pdvev build session, 8 Dec 2026, user agent
+# "PlansyDiscoveryBot/0.2 (public pages only; honours robots.txt and opt-outs)":
+#
+# Westgate Shopping Mall. robots.txt: User-agent * allows / except /office/, /api/, /checkout/, /cinema/,
+# /seat-plan (so /events is allowed). Terms (https://westgate.co.ke/terms-and-conditions): content "for
+# general information purposes only"; copyright reserved by the owner; breaking the site's security is
+# barred; no clause bars or permits automated reading. Not a clear "allowed" from the terms, so not
+# fetched until Nilay decides. Change "ask-founder" to "allowed" only on his word.
+https://westgate.co.ke/events | Westgate Shopping Mall | checked 2026-12-08 | ask-founder

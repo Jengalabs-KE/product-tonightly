@@ -8,8 +8,9 @@
  */
 import { CONCIERGE, addPitch, checkPlace, inMemberIds, scoreAll, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
-import { notFound } from "../../lib/errors";
+import { conflict, forbidden, notFound } from "../../lib/errors";
 import { flagsOf, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { suggestionsCloseAt } from "../plans/timers";
 import { SUGGEST_CAPS, type Pick, type RankedCandidate, type SuggestPorts, type SuggestTrigger } from "./agents";
 import type { DbCatalog } from "./catalog";
 import { advisePlanPlaces } from "../advisory/apply";
@@ -25,9 +26,16 @@ type SearchRequest = Parameters<DbCatalog["rankingSearch"]>[1];
  * still checks the whole window with the engine: `openAt` looks only at its start.
  */
 export async function searchOpenFirst(catalog: DbCatalog, userId: string, req: SearchRequest, openAt: Date | undefined) {
-  const open = await catalog.rankingSearch(userId, { ...req, filters: { ...req.filters, openAt } });
-  const any = await catalog.rankingSearch(userId, req);
-  return [...new Map([...open.results, ...any.results].map((r) => [r.id, r])).values()];
+  try {
+    const open = await catalog.rankingSearch(userId, { ...req, filters: { ...req.filters, openAt } });
+    const any = await catalog.rankingSearch(userId, req);
+    return [...new Map([...open.results, ...any.results].map((r) => [r.id, r])).values()];
+  } catch (e) {
+    // The ranking SQL refuses a member who is out (or left meanwhile): a caller error, not a 500.
+    const code = (e as { code?: string } | null)?.code;
+    if (code === "P0002" || code === "42501") throw notFound("No such Plan.");
+    throw e;
+  }
 }
 
 /** The Huddle engine's check of these places for the Plan's whole group and window. */
@@ -110,6 +118,19 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
         const placeIds = picks.filter((p) => p.kind === "place").map((p) => p.id);
         const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: placeIds });
         if (!isOpen(state.row.status)) throw new PlanNotOpen();
+        // K3: friends stop suggesting before the cutoff; Tilly's picks are no way round it.
+        // The organiser and co-organiser can still ask for picks.
+        const host = byUserId === state.row.organiserId || byUserId === state.row.coOrganiserId;
+        // Same host-only rules as createPitch: a friend adds no place in an RSVP or pick-a-time Plan,
+        // nor in Simple mode unless the organiser allowed suggestions.
+        if (!host) {
+          if (state.row.shape === "rsvp" || state.row.shape === "pick_time") throw conflict("conflict", "This plan's place is set by the organiser.");
+          if (state.row.mode === "simple" && state.row.settings.suggest_another !== true)
+            throw forbidden("In Simple mode the organiser offers the places. Pick one of them.");
+        }
+        const closesAt = suggestionsCloseAt(state.row);
+        if (!host && closesAt !== undefined && state.now >= closesAt)
+          throw conflict("plan_closed", "Suggestions are closed. The organiser can still add a place.");
         const used = await countRuns(tx, planId);
         const bucket = trigger === "picks" ? "picks" : "more_ideas";
         if (used[bucket] >= SUGGEST_CAPS[bucket]) throw new CapReached();
@@ -173,7 +194,7 @@ async function countRuns(tx: Parameters<Parameters<Deps["db"]["service"]>[1]>[0]
 export async function planForPicks(deps: Deps, planId: string, userId: string): Promise<{ groupSize: number; tillyPicksOn: boolean; open: boolean }> {
   const [row] = await deps.db.service(userId, (tx) => tx<{ status: string; settings: Record<string, unknown>; member: boolean; inCount: number }[]>`
     select p.status, p.settings,
-           exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved) as member,
+           exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved and m.state <> 'out') as member,
            (select count(*) from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out')::int as in_count
       from public.plans p where p.id = ${planId} and p.kind = 'plan'`);
   // Not a member looks the same as no Plan at all (parties are not Plans for Tilly: B31 request).

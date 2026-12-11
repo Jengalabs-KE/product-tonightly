@@ -1,5 +1,15 @@
 # Status
 
+## 11 Dec 2026: bill split and who has paid (pt40, on `oracle/sob-pt40`, not merged)
+
+The server side was already on main. Added on top: a service charge and VAT shared in proportion on a by-item split (web and mobile); "paid in cash" for payer and collector (web and mobile); guests by link in a split (the web organiser adds them); and the guest's own share, the M-Pesa number, "I've paid" and who has paid on the plan link. Plansy only records amounts and marks. No migration, no new rights.
+
+**Not built:** reading a photographed bill (needs a paid reading service); adding guests from the mobile app, or by a bill payer who is not the organiser (the guest list route is organiser only); the guest page does not name the bill payer or app members. Not tried in a browser or on a phone.
+
+## 11 Dec 2026: booking rule fixes ready to land (on `oracle/sob-pbkfix`)
+
+A confirmed table now stands until the venue agrees a change. A party-size change of 1 is never sent; 2 or more needs the organiser's tap. A cancel or waitlist message that did not send is said so. Waitlist replies are read and a silent waitlist expires. The group hears when the table is booked, cancelled or not available. All 20 booking scripts pass. Still failing, and not from this branch: the cost-map tests flag `services/agents/eval/tilly/run.ts`. **Nilay to decide:** a waitlist table is confirmed on the venue's plain "confirmed" with no second tap, so a venue that says "confirmed" only to mean "you are on the list" would still book it.
+
 ## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
 
 Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`). Lint, typecheck and the API, ranking, contracts, agents, advisory and freshness tests pass; one ask test (`tilly-unknown-hours`, a made-up area name with a hyphen) fails the same way with main's code.
@@ -13,6 +23,10 @@ Nilay asked for it. Same test link: https://pose-variety-representation-dale.try
 ## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
 
 On shapes B and C the walk-in offer, plan expiry and re-pick close now count from the winning time slot, not the window start; the cancel tests were out of date. Same code and test changes as `oracle/plshape` and `oracle/plcancel`, applied to current main.
+
+## 8 Dec 2026: app-side store readiness (branch `mac/tonightly-store-readiness`)
+
+**Done:** the app side of App Store and Google Play review that no Plan 19 row owned. Reviewer sign-in (one reserved +254 000 number, a fixed code and an end date, set only in server settings, no SMS); Tilly's AI consent (C-AI v1, naming Groq, Cerebras, Google Gemini and Brave Search) before the first question leaves the phone; Nucleus Cloud Limited filled into the legal texts and site; new site pages `/delete-account`, `/child-safety`, `/terms`, `/support`; listing and privacy-form drafts. Every rule with its status and owner: `docs/store/STORE-READINESS.md`. **For the orchestrator:** blocking comes with plsblock, which must be on `main` before submission. **Nilay:** accounts, keys, reviewer number and code on the server, registered address, DPO, ODPC, hosting, SMS provider, advocate review, an AI tier with no training. Not merged; the Plansy merge seat lands it after review.
 
 ## 8 Dec 2026: Nilay's review feedback recorded
 

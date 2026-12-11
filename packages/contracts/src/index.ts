@@ -20,3 +20,4 @@ export * from "./album";
 export * from "./image-meta";
 export * from "./routes";
 export * from "./client";
+export * from "./phone";

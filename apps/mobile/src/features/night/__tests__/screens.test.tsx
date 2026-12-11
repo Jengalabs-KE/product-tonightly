@@ -826,6 +826,44 @@ describe("Square up on the routes", () => {
     expect(night.squareUpNow()!.shares.reduce((a, s) => a + s.amount, 0)).toBe(1601);
   });
 
+  it("shares a service charge and VAT in proportion to what each person had", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await screen.findByText("By item"));
+    fireEvent.change(await find("item-price-0"), { target: { value: "3,000" } });
+    fireEvent.change(id("service-charge"), { target: { value: "300" } });
+    fireEvent.change(id("vat"), { target: { value: "480" } });
+    await waitFor(() => expect(id("split-total").textContent).toContain("Total KSh 3,780"));
+    const parts = [ME, WANJIRU, OTIENO].map((m) => Number(id(`line-${m}`).textContent!.replace(/[^0-9]/g, "")));
+    expect(parts).toEqual([1260, 1260, 1260]);
+    fireEvent.change(id("vat"), { target: { value: "lots" } });
+    await waitFor(() => expect(id("split-problem").textContent).toBe("Type the VAT as an amount, like 450."));
+  });
+
+  it("a payer can say they paid in cash", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find("paid-cash"));
+    expect((await find("confirm-paid")).textContent).toContain("handed KSh 3,000 to Wanjiru");
+    fireEvent.click(id("ive-paid-confirm"));
+    await waitFor(() => expect(id(`share-${ME}`).textContent).toContain("Says paid in cash"));
+    expect(night.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "paid_cash" } });
+  });
+
+  it("the organiser can say a share was handed to them in cash", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(ME).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU], totalCents: 600_000 }, payToNumber: "+254000000333", shareNumber: true } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find(`share-${WANJIRU}`));
+    fireEvent.click(await find("got-cash"));
+    await waitFor(() => expect(id(`share-${WANJIRU}`).textContent).toContain("Paid in cash"));
+    expect(night.squareUpNow()!.shares.find((s) => s.memberId === WANJIRU)!.state).toBe("confirmed");
+  });
+
   it("when it can't be reached shows an error that retries, and never offers a second Square up on top", async () => {
     const { h, planId, start, night } = await decidedPlan();
     night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });
@@ -901,5 +939,141 @@ describe("pt41: the shared album on the night screen", () => {
     expect(await find("go-square-up")).toBeTruthy();
     expect(screen.queryByTestId("album")).toBeNull();
     expect(asked).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------
+// pt42 (T42): getting home safe is more than a ride link. Going home, share my trip, and "Home safe?".
+// ---------------------------------------------------------------------------------------------------
+
+/** The plan of decidedPlan, with a night fake on the same clock as the screen. */
+async function nightAt(at: (start: number) => number, o: { states?: Record<string, "in" | "maybe" | "out">; guests?: string[] } = {}) {
+  const p = await decidedPlan();
+  const clock = at(p.start);
+  const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], now: () => clock, startsAt: p.start, states: o.states, guests: o.guests });
+  nights.set(p.h, night);
+  return { ...p, night, clock };
+}
+
+describe("going home and share my trip", () => {
+  it("once the night is on, offers Uber, Bolt and Little with no drop-off and no made-up parameter", async () => {
+    const { h, planId, clock } = await nightAt((s) => s + 30 * MIN);
+    const device = fakeDevice();
+    env.params = { planId };
+    render(withPorts(h, { device, now: () => clock })(<PlanDirectionsScreen />));
+    await find("going-home");
+    for (const k of ["uber", "bolt", "little"]) fireEvent.click(id(`going-home-ride-${k}`));
+    await waitFor(() => expect(device.opened).toHaveLength(3));
+    expect(device.opened).toEqual(["https://m.uber.com/ul/?action=setPickup&pickup=my_location", "https://bolt.eu/", "https://little.africa/"]);
+  });
+
+  it("is not shown days before the night", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 3 * 24 * H })(<PlanDirectionsScreen />));
+    await find("night-venue");
+    expect(screen.queryByTestId("going-home")).toBeNull();
+    expect(screen.queryByTestId("share-trip")).toBeNull();
+  });
+
+  it("share my trip names the venue being left, with no address, pin or map link, from the person's own WhatsApp", async () => {
+    const { h, planId, clock, venue } = await nightAt((s) => s + 2 * H);
+    const device = fakeDevice();
+    env.params = { planId };
+    render(withPorts(h, { device, now: () => clock })(<PlanDirectionsScreen />));
+    expect((await find("share-trip-text")).textContent).toBe(`Amani here: I'm leaving ${venue} now and heading home. I'll message you when I'm home. Sent from Plansy.`);
+    fireEvent.click(id("trip-whatsapp"));
+    await waitFor(() => expect(device.opened.at(-1)).toMatch(/^https:\/\/wa\.me\/\?text=/));
+    const sent = decodeURIComponent(device.opened.at(-1)!.split("text=")[1]!);
+    expect(sent).toContain(venue);
+    expect(sent).not.toMatch(/maps|https?:|-1\.26|36\.8|location/i);
+    fireEvent.click(id("trip-sms"));
+    await waitFor(() => expect(device.opened.at(-1)).toMatch(/^sms:\?body=/));
+  });
+});
+
+describe("Home safe? asks the crew", () => {
+  it("once the night is on, one tap asks the friends still in, and the next ask waits 30 minutes", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    const go = await find("ask-crew-go");
+    fireEvent.click(go);
+    fireEvent.click(go);
+    expect((await find("ask-note")).textContent).toBe("Sent to 2 friends with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.");
+    expect(night.callsTo("nightAskHomeSafe")).toHaveLength(1);
+    expect(night.callsTo("nightAskHomeSafe")[0]!.req).toEqual({ params: { planId } }); // no body, no place
+    expect(night.notified.sort()).toEqual([WANJIRU, OTIENO].sort()); // never the asker
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+  });
+
+  it("a guest who is in is not counted or asked, and the words never say they get a notification", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H, { guests: [OTIENO] });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    const go = await find("ask-crew-go");
+    const caption = id("ask-crew").textContent ?? "";
+    expect(caption).toContain("notification to the friend with the app still in");
+    expect(caption).toContain("Guests without the app aren't asked: message them yourself.");
+    expect(caption).not.toMatch(/they get a notification/i);
+    fireEvent.click(go);
+    expect((await find("ask-note")).textContent).toBe("Sent to 1 friend with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.");
+    expect(night.notified).toEqual([WANJIRU]);
+  });
+
+  it("when the only others still in are guests, no ask is offered and the screen says to message them", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H, { guests: [WANJIRU, OTIENO] });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    expect((await find("ask-guests")).textContent).toBe("Guests without the app aren't asked: message them yourself.");
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+    expect(night.notified).toEqual([]);
+  });
+
+  it("when everyone else is home, the ask is not offered", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H);
+    night.as(WANJIRU).call("nightHomeSafe", { params: { planId } });
+    night.as(OTIENO).call("nightHomeSafe", { params: { planId } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    await waitFor(() => expect(id("home-safe-list").textContent).toContain("Otieno"));
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+  });
+
+  it("someone who left is never asked, and inside the limit the screen says when the next ask can go", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 2 * H, { states: { [OTIENO]: "out" } });
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    expect(night.notified).toEqual([ME]);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + 10 * MIN })(<PlanDirectionsScreen />));
+    expect((await find("ask-wait")).textContent).toMatch(/^Your crew was asked at .+\. You can ask again at .+\.$/);
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+  });
+
+  it("is not offered before the night starts", async () => {
+    const { h, planId, clock } = await nightAt((s) => s - 30 * MIN);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<PlanDirectionsScreen />));
+    await find("were-here");
+    expect(screen.queryByTestId("ask-crew")).toBeNull();
+  });
+
+  it("the notification opens Home safe, where 'I'm home' is one tap even with the check off", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(<HomeSafeScreen />));
+    fireEvent.click(await find("im-home"));
+    await waitFor(() => expect(night.callsTo("nightHomeSafe")).toHaveLength(1));
+    expect(night.callsTo("nightHomeSafe")[0]!.req).toEqual({ params: { planId } });
+    await act(async () => undefined);
+  });
+
+  it("without an ask, Home safe during the night shows no check card (unchanged)", async () => {
+    const { h, planId, clock } = await nightAt((s) => s + 30 * MIN);
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(<HomeSafeScreen />));
+    await find("contact-form");
+    expect(screen.queryByTestId("im-home")).toBeNull();
   });
 });

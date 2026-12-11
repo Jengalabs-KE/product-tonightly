@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
-import { ago, looksLikePhone, phoneText } from "../../_lib/format";
+import { ago, looksLikePhone, phoneForApi, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
 import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
@@ -97,7 +97,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
     setBusy(true);
     setState({ kind: "idle" });
     try {
-      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: number.trim(), termsVersion: VENUE_TERMS_VERSION, agree: true } });
+      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: phoneForApi(number), termsVersion: VENUE_TERMS_VERSION, agree: true } });
       setWa({ kind: "ok", wa: r.whatsapp });
       setCode(r.whatsapp.confirm);
       setAsking(false);

@@ -1,12 +1,12 @@
 /* Row 3.6: sign-up, sign-in, no-account mode and the taste pick (F4, T7, T38, T49). The code check is a stand-in (decision 44). */
 const phoneField = (v, o = {}) => `<div class="field ${o.err ? 'err' : 'focus'}"><span class="chip sm" style="height:30px">KE +254</span><span class="grow">${v}${o.err ? '' : '<span class="caret"></span>'}</span></div>`;
 
-screen('welcome', { t: 'Welcome', row: '3.6', f: 'F4, F6', d: 'First open. Create account, Sign in, or look around with no account. Nairobi art leads.' }, () => phone(`
+screen('welcome', { exit: true, t:'Welcome', row: '3.6', f: 'F4, F6', d: 'First open. Create account, Sign in, or look around with no account. Nairobi art leads.' }, () => phone(`
   <div class="art" style="height:500px;border-radius:0">${artImg('rooftop')}<div class="scrim"></div><div class="ov" style="bottom:28px;left:24px;right:24px"><div class="row" style="gap:10px"><span style="width:40px;height:40px;border-radius:12px;background:var(--primary-fill);display:flex;align-items:center;justify-content:center;font:800 26px/1 var(--font-display)">p</span><span class="t2" style="color:#FFFFFF">Plansy</span></div><h1 class="dsp mt-3" style="color:#FFFFFF">Everyone’s in.</h1><p class="sbd" style="margin:6px 0 0">What are we doing tonight? Find it, decide together, go.</p></div></div>
   <div class="pad mt-6 col" style="gap:8px">${btn('Create account', { go: 'signup-phone' })}${btn('Sign in', { kind: 'tint', go: 'signin' })}${btn('Look around first, no account', { kind: 'plain', go: 'today-guest' })}</div>
   <div class="pad fn mu center mt-2">Without an account, plans and saves stay on this phone and move over when you sign up.</div>`, { notop: true, onArt: true }));
 
-screen('signup-phone', { t: 'Create account: number', row: '3.6', f: 'F4, T49', d: 'Create account starts with a number. 07, 01, +254 and 254 all work.' }, () => phone(`
+screen('signup-phone', { exit: true, t:'Create account: number', row: '3.6', f: 'F4, T49', d: 'Create account starts with a number. 07, 01, +254 and 254 all work.' }, () => phone(`
   ${navBar('', { back: 'welcome' })}
   <div class="pad"><h1 class="t1">Create your account</h1><p class="sbd t-2 mt-2">Your number is how friends find you. We send a 6-digit code.</p></div>
   <div class="pad mt-4">${phoneField('0712 345 678')}<div class="fn mu mt-2">07…, 01…, +254 or 254: all fine.</div></div>
@@ -43,7 +43,7 @@ screen('signup-name', { t: 'Your name', row: '3.6', f: 'F4', d: 'First name only
   <div class="pad mt-4"><div class="field focus"><span class="grow">Amani<span class="caret"></span></span></div></div>
   <div class="pad mt-4 fn mu">This number already has an account? We’ll tell you and <x-a class="pt" data-go="signin">sign you in</x-a> instead.</div>`, { white: true, dock: btn('Next', { go: 'taste' }) }));
 
-screen('signin', { t: 'Sign in', row: '3.6', f: 'F4', d: 'Sign in is its own screen; Create account is one tap away.' }, () => phone(`
+screen('signin', { exit: true, t:'Sign in', row: '3.6', f: 'F4', d: 'Sign in is its own screen; Create account is one tap away.' }, () => phone(`
   ${navBar('', { back: 'welcome' })}
   <div class="pad"><h1 class="t1">Welcome back</h1><p class="sbd t-2 mt-2">Sign in with your number.</p></div>
   <div class="pad mt-4">${phoneField('0712 345 678')}</div>
@@ -84,7 +84,7 @@ const healthConsent = o => phone(`
   <div class="pad mt-6 col" style="gap:14px">${[['leaf', 'Allergies and food needs are health facts. We keep them only to filter places for you.'], ['lock', 'Other people see a count, never who set what.'], ['ban', 'We never sell them or use them for ads.'], ['refresh', 'Turn it off any time in Me, Privacy. We then delete them.']].map(([i, t]) => `<div class="row sbd" style="gap:12px;align-items:flex-start">${ic(i)}<span>${t}</span></div>`).join('')}</div>`,
   { white: true, dock: btn('Allow health facts', { go: o.allow }) + btn('Not now', { kind: 'plain', go: o.notNow }) + '<div class="note">Kenya Data Protection Act 2019: your consent, your choice. Not now means we don’t save them.</div>' });
 screen('health-consent', { t: 'Health facts consent', row: '3.6', f: 'T38, Kenya DPA', d: 'Shown the first time a food need or allergy is ticked at sign-up. Allow keeps it; Not now saves nothing and sign-up goes on.' }, () => healthConsent({ back: 'taste-needs', allow: 'taste-needs-ticked', notNow: 'taste-needs-declined' }));
-screen('health-consent-join', { t: 'Health facts consent: joining a plan', row: '3.3', f: 'T38, Kenya DPA', d: 'The same yes, when a food need is ticked while joining a plan. Not now saves nothing and joining goes on.' }, () => healthConsent({ back: 'join-needs', allow: 'join-needs-ticked', notNow: 'join-needs-declined' }));
+screen('health-consent-join', { mode: 'friend', t:'Health facts consent: joining a plan', row: '3.3', f: 'T38, Kenya DPA', d: 'The same yes, when a food need is ticked while joining a plan. Not now saves nothing and joining goes on.' }, () => healthConsent({ back: 'join-needs', allow: 'join-needs-ticked', notNow: 'join-needs-declined' }));
 
 screen('move-done', { t: 'Moved to your account', row: '3.6', f: 'F4', d: 'What was kept on the phone is now in the account, listed plainly.' }, () => phone(`
   <div class="pad center mt-8"><div class="ck on" style="width:56px;height:56px;margin:0 auto;background:var(--switch-on)">${ic('check', 'lg')}</div><h1 class="dsp mt-4">You’re set, Amani.</h1><p class="sbd t-2">We moved what you had on this phone into your account.</p></div>
@@ -96,8 +96,8 @@ screen('account-ask', { t: 'Asked for an account', row: '3.6', f: 'F4', d: 'A gu
   <div class="fn mu mt-2 center">Without an account you can still share a link; friends join in their browser.</div></div>`, { back: 'place-guest' })
 }));
 
-screen('no-account-me', { t: 'Me without an account', row: '3.6', f: 'F4, F5', d: 'No-account mode: plans and saves kept on this phone, clearly labelled, with Create account and Sign in. Appearance works too.' }, () => phone(`
+screen('no-account-me', { t: 'Me without an account', row: '3.6', f: 'F4, F5', mode: 'guest', d: 'No-account mode: plans and saves kept on this phone, clearly labelled, with Create account and Sign in. Appearance works too. Every tab and back button opens a no-account screen, never Amani’s.' }, () => phone(`
   ${largeTitle('Me')}
   <div class="pad"><div class="card"><div class="hl">On this phone only</div><div class="fn mu mt-1">If you delete the app, these go too. Make an account to keep them and plan with friends.</div><div class="mt-3">${btn('Create account', { go: 'signup-phone' })}</div><div class="center mt-1">${btn('Sign in', { kind: 'plain', go: 'signin' })}</div></div></div>
-  <div class="sec">${grp([li({ t: 'Friday choma night', s: 'Plan · share a link to invite', lead: tile('primary-fill', 'users'), chev: true, go: 'guest-join' }), li({ t: 'Want to go', val: '2', lead: tile('switch-on', 'save'), chev: true, go: 'today-guest' })], 'Kept on this phone')}</div>
-  <div class="sec">${grp([li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }), li({ t: 'Low data', sw: false, lead: tile('text-muted', 'data') })], 'Settings')}</div>`, { tab: 'me' }));
+  <div class="sec">${grp([li({ t: 'Plan with Mlima Rooftop', s: 'Plan · you run it · share a link to invite', lead: tile('primary-fill', 'users'), chev: true, go: 'no-account-plan' }), li({ t: 'Want to go', val: '2', lead: tile('switch-on', 'save'), chev: true, go: 'today-guest' })], 'Kept on this phone')}</div>
+  <div class="sec">${grp([li({ t: 'Appearance', val: 'System', chev: true, lead: tile('text-muted', 'moon'), go: 'me-theme' }), li({ t: 'Low data', sw: true, lead: tile('text-muted', 'data') })], 'Settings')}</div>`, { tab: 'me' }));

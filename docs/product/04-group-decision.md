@@ -283,3 +283,88 @@ All weights are configuration per city and per occasion. They are tuned by A/B t
 ## What the group sees, in words
 
 On the decided card: "Kilimani Rooftop won. 5 of 6 said In, nobody passed." Below: "How we decide: everyone counts the same, nobody is sent where they can't go, and the place most people are happy with wins."
+
+## Decision rules and simulation (ps34, 9 Dec)
+
+Today's rules for the group flow behind the plan screens (plan/19 3b.3; F13, F20, F21), written so a test can check each one. Code: `packages/huddle-engine/src/v2/flow.ts`; the simulation: `packages/huddle-engine/src/simulate-v2.ts`. No new screens: these sit behind the ones Nilay approves.
+
+| Rule | What it says |
+| --- | --- |
+| R1 Join and pitch | Open vote only. When the organiser sets a "join and pitch until" time, people join and add places until then, and nobody votes or taps Can't. The vote opens at that time; after it only the organiser (or co-organiser) adds a place. The time must be in the future and before the cutoff (K1). Without one, the plan works as before (suggestions close at K3). |
+| R2 When the vote decides | Only when everyone who is in has voted (one pick each in Simple mode, a vote on every place in the open vote), or the time ends (K1). Before that the leader shows but there is no result. The result goes to the organiser to confirm; K2 still locks on the leader if nobody acts. |
+| R3 Simply decide | The organiser gets the options in order (Simple mode's rule). Anyone who is in may turn down the one on top ("Not this one"); the second best then comes up, with the line "Place B was turned down, so Place A, the next best, comes up." A named guest's or an out person's reject does not count. Nothing left: Plansy offers 2 new options, or the organiser opens the vote or just picks. |
+| R4 Every result | A winner, one reason line, and the runner-up whenever another place could win. |
+| R5 Who decides | Only the organiser, or the co-organiser they made, confirms, overrides ("Just pick", to any place that breaks no limit) or books. A member or guest never can. |
+| R6 No dead ends | Every result maps to one next action: wait for votes, wait for pitches, organiser confirms, organiser picks (tie or no votes), offer new options (nothing can win), or book. |
+
+**The simulation.** Many made-up groups of 1 to 12 people (every size equally often), with light and named guests, people who dropped out, late joiners, Simple mode and the open vote, 1 to 6 options with some breaking a profile limit, fit scores with ties, nobody / some / everyone answering, Can'ts, rejects, and clocks before and after the cutoff. Each result is checked against nine hard limits: the winner never breaks a limit (H1); is an option that was not removed or turned down (H2); a decided result has a reason line, names its winner and a runner-up when another place could win (H3); every result has a next action, and "offer new options" only when nothing can win (H4); Simple mode's winner has the most picks (H5); the open vote's winner has the most In unless the guard stopped it (H6); no count is above the number of people who can vote (H7); "ready" only when all voted or the time ended (H8); late joiners who are in count and people who dropped out do not (H9).
+
+**Bad pick found and fixed.** The first run broke H3 in 101 of 6,000 groups: in the open vote, when the guard stopped every other place, the result named no runner-up. The runner-up is now the best of the guarded places. Re-run:
+
+- Seed `ps34`, 6000 made-up groups.
+- Group sizes: 1 500, 2 500, 3 500, 4 500, 5 500, 6 500, 7 500, 8 500, 9 500, 10 500, 11 500, 12 500.
+- Modes: open 3019, simple 2981.
+- Cases: with guests 3932, with late joiners 3160, nobody answered 1727, a tie on the top count 2513, an option breaking a limit 1915; Simply decide brought up a second best 358.
+- Results: decided 4061, needs_organiser 1805, nothing_passes 134, simply:decided 1812, simply:needs_organiser 951, simply:no_second_best 218.
+- Why lines: coin_flip 37, everyone_passed 38, fewest_pass 221, fit_score 255, guard 4, most_in 1434, most_maybe 62, most_picks 1616, no_picks_default 941, no_votes 917, organiser_tiebreak 43, shorter_trip 8, simply:most_picks 1537, simply:no_picks_default 951, simply:tie_fit 68, simply:tie_organiser_pick 207, tie_fit 84, tie_organiser_pick 340.
+- Next actions: offer_new_options 134, organiser_confirm 3381, organiser_pick 1805, simply:offer_new_options 218, simply:organiser_confirm 1812, simply:organiser_pick 951, wait_for_votes 680.
+- Hard limits broken: 0.
+
+The test `packages/huddle-engine/test/v2/simulate.test.ts` runs the same seed on every test run, so a rule change that breaks a hard limit fails there.
+
+## After the decision: messages, booking and the bill (ps34, 9 Dec)
+
+The rules below are code, each with tests. The numbers live in one place per package (`FLOW_TIMES` in
+`packages/huddle-engine/src/v2/ktable.ts`, `BOOKING_TRUST` in `packages/huddle-engine/src/booking-trust.ts`,
+`LIMITS` in `services/agents/src/booking/state-machine.ts`).
+
+### Reminders, headcount and alerts (T34, T35, T37; `huddle-engine/src/v2/night.ts`)
+
+- **N1 Reminders** go only to people who owe an answer: in, able to vote, reachable, and silent. The organiser
+  never gets one. Two at most: halfway to the cutoff and an hour before it, at least 20 minutes apart. A slot
+  that is past or too close is left out (so a plan made late in the day may get one). Each person gets each
+  slot once. Locking the plan stops them.
+- **N2 "Nudge N people"** is the organiser's button: the same people, each at most once an hour.
+- **N3 "Still coming?"** goes to members who are Going, 2 hours 30 before the table (never inside the last hour),
+  once. "No" sets them out and changes the headcount; if a table is held, the organiser gets a resize offer
+  (a change of one is told on arrival, more needs one tap). "Late" tells the organiser.
+- **N4 The pinned note and change alerts** (time, place, booking confirmed or given up) reach Going and Maybe
+  only, not the person who made the change, and not named guests (they have no app).
+
+### Venue request and the time-out ladder (T43; `services/agents/src/booking/ladder.ts`)
+
+- **L1** The request is one line: "Table for 6, Fri 8pm, Amani. Reply 1 = yes, 2 = other time, 3 = full".
+  "1" and "3" are read by rules; "2" with a time is a counter-offer; "2" alone goes to the reader, which asks
+  which time.
+- **L2** WhatsApp the venue, wait (20 minutes at peak, 30 otherwise), nudge once, call at 45 minutes, then the
+  next best place. A "no" or "full" goes straight to the next best. The hard stop is 2 hours before the table.
+- **L3** A venue that is not bookable skips the WhatsApp rungs: call, then the next best.
+- **L4** Nothing is "booked" without the venue's reply, or the organiser's own word on the self route
+  ("Confirmed by you").
+- **Wrong booking, undo**: the organiser takes back a self booking within 30 minutes of recording it. Nothing
+  goes to the venue, it is not a cancel, and it never counts as an open table or a no-show. After 30 minutes it
+  is a cancel.
+
+### Who may book, and the bookable line (T45; enforced by the server)
+
+- **B1** An organiser holds at most 2 tables at once on their other plans (a request on the go, or a confirmed
+  table still ahead). A third is refused, also when two are recorded at the same moment.
+- **B2** No-shows count for 90 days: at 2, walk-in only; at 3, bookings are paused.
+- **B3** A venue's record is counted from the requests sent to it in the last 180 days: answered out of asked,
+  and the median time to the first answer. Under 3 requests it is new, and bookable.
+- **B4** Bookable when it answers at least 60% of requests with a median inside 45 minutes. The line under the
+  place says so ("Plansy can ask for a table here. Answers 3 of 4 requests, usually in 20 min.") or says
+  "Call them yourself".
+
+### The bill split (T40; `apps/api/src/modules/squareup`)
+
+- Equal, or pick your items, from a typed bill. Service charge and VAT are typed as extra lines and shared in
+  proportion to what each person had (or equally, if the collector picks that). Shares add up to the bill to the
+  shilling.
+- Guests who came by the plan link are in the split by name. They see the list and the collector's M-Pesa
+  number on the link, and mark their own share paid (M-Pesa or cash).
+- Who has paid: only the person who owes a share marks it paid; only the collector (who paid the bill)
+  confirms, says not received, lets someone off, or reminds (members only). "Paid in cash" from the payer waits
+  for the collector; from the collector it is confirmed at once.
+- Plansy never holds money: people send M-Pesa to the collector's own number. The number is shown only while
+  the split is open.

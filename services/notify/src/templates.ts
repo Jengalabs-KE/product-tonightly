@@ -204,6 +204,16 @@ const RENDER: Record<string, Renderer> = {
     const place = clean(c.plan?.placeName);
     return fit("Made it?", `Tap "We're here" when you arrive${place ? ` at ${place}` : ""}.`, planUrl(c.plan, "/here"));
   },
+  // The note's words stay in the app: the push only says there is one.
+  plan_changed: (c) =>
+    c.payload.change === "note"
+      ? fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan))
+      : fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
+  plan_note_updated: (c) => fit("Note changed", `The organiser changed the note on the ${occasion(c.plan)} plan.`, planUrl(c.plan)),
+  plan_still_coming: (c) => fit("Still coming?", `Yes, no or late for ${occasion(c.plan)}? Tap to answer.`, planUrl(c.plan)),
+  plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
+  plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),
+  plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {
@@ -222,6 +232,9 @@ const RENDER: Record<string, Renderer> = {
   // To the rest of the Plan. The first name comes in the payload (apps/api's night route puts it
   // there). Nothing else: no place, no time of arrival.
   night_home_safe: (c) => fit("Home safe", `${clean(c.payload.firstName) || "Someone"} got home safe.`, planUrl(c.plan, "/directions")),
+  // A friend asks (T42). Opens the home-safe screen, where "I'm home" is one tap. Says nothing about where anyone is.
+  night_home_safe_ask: (c) =>
+    fit("Home safe?", `${clean(c.payload.firstName) || "Someone"} asks if you got home. Tap to say you're home safe.`, planUrl(c.plan, "/home-safe")),
   review_nudge: (c) => {
     const place = clean(c.plan?.placeName);
     return fit("How was it?", place ? `How was ${place}? Rate it in one tap.` : "How was last night? Rate it in one tap.", planUrl(c.plan, "/take"));

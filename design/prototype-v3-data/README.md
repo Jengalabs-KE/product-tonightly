@@ -124,11 +124,11 @@ Every cell below was checked by opening its shot. "Not drawn" says why. Low data
 - Search, Takes, the plan page and sign-up are not redrawn here; prototype v3 has them.
 - Not published as a private page from this seat; the server can publish one with the merge.
 
-## B3: waits for a Fable pass
+## B3: payment design, extra review due
 
 Paying for Plus by M-Pesa is not designed in this board. Every upgrade tap ends at `plus-not-open`; no number is asked and no money is taken.
 
 - **Entry point:** `plus-upgrade` → Continue. When payments open, Continue goes to the pay sheet instead of `plus-not-open`.
 - **States a payment design must cover:** the pay sheet before the tap; waiting for the PIN prompt; slow ("We're checking with M-Pesa"); paid; failed with each M-Pesa reason (cancelled, wrong PIN, not enough money, phone unreachable); unknown; paused after 3 failures; renewal reminders; grace; lapsed back to Free; refund asked and done.
 - **The rule:** no money is taken until Nilay says yes in `DECISIONS.md`; every payment and renewal needs the payer's own fresh tap.
-- A first written design is in `docs/product/23-paying-for-plus-by-mpesa.md` (task pbb3, written with Opus); a Fable pass on it is still due.
+- The written design is in `docs/product/26-paying-for-plus-by-mpesa.md` (task pbb3); the extra payments review of it is still due.

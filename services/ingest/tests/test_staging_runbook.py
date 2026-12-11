@@ -28,7 +28,8 @@ def sh(script, cwd=None, env=None, flags=("-c",)):
 def section() -> str:
     text = DOC.read_text()
     start = text.index("### OpenStreetMap hours and phones")
-    return text[start : text.index("\n## Roll back", start)]
+    end = re.compile(r"\n##{1,2} ").search(text, start + 1)  # the next section; later ones have their own steps
+    return text[start : end.start() if end else len(text)]
 
 
 def blocks(text: str) -> list[str]:

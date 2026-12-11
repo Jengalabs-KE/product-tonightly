@@ -141,6 +141,17 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "crew_weekly_prompt", label: "Same again this week?", group: "plans", base: "plan", planBound: false, whatsapp: "never", staleAfterMin: 20 * 60, perType: { max: 1, windowDays: 6 }, canBeTonight: false, later: true }),
   // K20, "We're here" at the table time. The night itself, so outside the cap.
   T({ type: "plan_checkin", label: "We're here", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside", later: true }),
+  // The group flow's messages (ps34, plan/19 3b.3). The note and booking changes count as a change.
+  T({ type: "plan_changed", label: "Notes and changes", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: { counts: ["friend", "organiser"], change: true } }),
+  // A later note on the same plan: shown in the app, never pushed.
+  T({ type: "plan_note_updated", label: "Note changed", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
+  // T35: asked once, a few hours before the table. The night itself, so outside the cap.
+  T({ type: "plan_still_coming", label: "Still coming?", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 2 * 60, planCap: "outside" }),
+  // To the organiser: they act on these, so they are outside the cap.
+  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
+  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
+  // Simple mode's "Not this one": the organiser sees it in the app, never who. In-app only.
+  T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, switchable: false, later: true, planCap: { counts: ["organiser"] } }),
@@ -155,6 +166,12 @@ export const CATALOGUE: readonly TypeDef[] = [
   // first "I'm home safe" tap). Not `home_safe` above, which reminds the person who went home.
   // Short-lived: it is no use the next morning.
   T({ type: "night_home_safe", label: "A friend got home safe", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 120 }),
+  // T42: a friend in the Plan asks "Home safe?" (queued by apps/api's night route, at most one ask per
+  // Plan per 30 minutes; only to members still in who haven't said they're home). Outside the per-plan
+  // cap: a friend asked for it and it is about the person's safety. Quiet hours are kept: around tonight's
+  // Plan they do not hold it anyway (policy step 5), and outside that it goes stale before morning rather
+  // than arrive as a 9am "home safe?". Push only. Switchable, like the news that a friend got home.
+  T({ type: "night_home_safe_ask", label: "A friend asks if you got home", group: "safety", base: "plan", planBound: true, liveStates: [...DECIDED, "happened"], whatsapp: "never", staleAfterMin: 30, planCap: "outside" }),
 
   // Alerts and ideas (made here, docs/product/18) ------------------------------------------------
   // The morning after belongs to the Plan the person was in (plan/03: the plan manager's review

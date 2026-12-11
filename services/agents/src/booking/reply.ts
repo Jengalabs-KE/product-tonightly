@@ -32,6 +32,20 @@ export function readReplyByRules(text: string): VenueReply | undefined {
   const t = text.toLowerCase().trim();
   if (/^\s*stop\b/.test(t) || /\bunsubscribe\b/.test(t)) return { kind: 'stop', confidence: 1 };
 
+  // ps34 T43: the request ends "Reply 1 = yes, 2 = other time, 3 = full". A bare number is that answer.
+  // "2" needs the time: with one it is a counter-offer, without one it goes to the reader below.
+  const numbered = t.match(/^\s*([123])\s*[.!)]?\s*(.*)$/);
+  if (numbered) {
+    const rest = numbered[2] ?? '';
+    if (numbered[1] === '1' && rest === '') return { kind: 'yes', confidence: 0.97 };
+    if (numbered[1] === '3' && rest === '') return { kind: 'full', confidence: 0.95 };
+    if (numbered[1] === '2') {
+      const at = rest.match(/\b(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/);
+      if (at) return { kind: 'counter', confidence: 0.92, time: to24(Number(at[1]), Number(at[2] ?? 0), at[3]) };
+      return undefined;
+    }
+  }
+
   const amount = t.match(/(?:kes|ksh|kshs)\.?\s?([\d,]+)/);
   if (/\bdeposit\b/.test(t) && amount) {
     const till = t.match(/(?:till|paybill)\s*(?:no\.?|number)?\s*(\d{5,7})/);
@@ -119,4 +133,16 @@ export async function readReplyByModel(
   }
   const parsed = ReplySchema.safeParse(raw);
   return { reply: parsed.success ? parsed.data : { kind: 'unclear', confidence: 0 }, response };
+}
+
+const TABLE_CONFIRMED =
+  /^(?:(?:yes|yep|yeah|sawa|ndio|ndiyo|hi|hello|good news)[ ,.!:-]+)*(?:(?:your |the )?table (?:for (\d+)(?: people| pax)? )?(?:is |has been )?(?:now )?)?confirmed(?: (?:your |the )?table)?(?: for (\d+)(?: people| pax)?)?(?:[ ,.!:-]+(?:see you(?: then| tonight| tomorrow| soon)?|thanks|thank you|asante|karibu))*[ .!]*$/;
+
+/**
+ * Whether a waitlist reply plainly confirms a table. Only these shapes count: any other word
+ * ("booked", "on the list", a question mark, another party size) leaves the guest on the waitlist.
+ */
+export function confirmsTable(text: string, partySize: number): boolean {
+  const m = TABLE_CONFIRMED.exec(text.toLowerCase().replace(/\s+/g, ' ').trim());
+  return m !== null && [m[1], m[2]].every((n) => n === undefined || Number(n) === partySize);
 }

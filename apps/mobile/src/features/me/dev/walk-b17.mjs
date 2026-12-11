@@ -209,9 +209,9 @@ async function run(scheme, idx) {
   await shot("permissions-location-off");
   await tid("perm-microphone-off").click().catch(() => undefined);
   await go("/settings?page=data", "settings-data-page");
-  await tid("export-ask").click();
+  await tid("export-download").click();
   await page.waitForTimeout(800);
-  await shot("data-export-ready");
+  await shot("data-export");
 
   // Delete the account, to the end ---------------------------------------------------------------
   await go("/settings?page=delete", "settings-delete-page");
@@ -220,8 +220,10 @@ async function run(scheme, idx) {
   await tid("delete-word").fill("DELETE");
   await shot("delete-confirm");
   await tid("delete-confirm").click();
-  await tid("account-deleted").waitFor({ timeout: 15000 });
-  await shot("deleted");
+  await tid("account-deletion-pending").waitFor({ timeout: 15000 });
+  await shot("deletion-pending");
+  await tid("deletion-leave").click();
+  await page.waitForTimeout(800);
   const after = await page.evaluate(() => localStorage.getItem("tonightly.session"));
   const apiAfter = await page.evaluate(async () => (await fetch("/api/me")).status);
   await browser.close();

@@ -84,7 +84,17 @@ export function createTilly(o: TillyOptions = {}) {
     estimates: o.estimates,
     sourceAllowed: o.sourceAllowed,
   });
-  const booking = new BookingAgent({ tools, taps: verifier, audit, clock, ids, model, tz, cap: callCap });
+  const booking = new BookingAgent({
+    tools,
+    taps: verifier,
+    audit,
+    clock,
+    ids,
+    model,
+    tz,
+    cap: callCap,
+    group: { tell: (bookingId: string, text: string): Promise<void> => plans.bookingNews(bookingId, text) },
+  });
   const plans = new PlanManager({
     tools,
     taps: verifier,

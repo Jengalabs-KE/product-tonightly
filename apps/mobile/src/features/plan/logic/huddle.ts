@@ -2,6 +2,7 @@
  * Huddle helpers: the three votes the app shows (founder decision 17: In, Maybe, Pass; "love" is
  * stored for later and shown as In), the swipe queue and the card lines.
  */
+import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import type { ArtKind, IconName } from "@tonightly/ui-native";
 import { money } from "./rules";
 import type { MyVote, Pitch, VoteValue } from "./types";
@@ -82,5 +83,6 @@ export function pitchReasons(p: Pitch): Array<{ icon: IconName; text: string; to
   if (p.target?.label === "unconfirmed") out.push({ icon: "warning", text: "Details not confirmed yet", tone: "warning" });
   if (p.note) out.push({ icon: "check-circle", text: p.note, tone: "success" });
   if (!out.length) out.push({ icon: "check-circle", text: "Pitched by your crew", tone: "success" });
+  if (p.tableStatus) out.push({ icon: "clock", text: TABLE_STATUS_TEXT[p.tableStatus], tone: "primary" });
   return out;
 }

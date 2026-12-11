@@ -59,3 +59,4 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pui05 round 1, #13 | packages/ui-native/src/v2/tilly.tsx:19 | "Kit tokens only" holds for colours, type and radius. | low |
 | pui01 round 2, #1 | packages/ui-native/src/v2/structure.tsx:135 | The search field has a fixed height of 44, so the line spills out at iOS accessibility text sizes. Use `minHeight`. Review at commit d56fb495. | minor |
 | pdes90 round 1, #1 | apps/api/test/contract/linkouts.test.ts | The group "counting once per user per target per day" has 3 failing tests (expected 6 got 7, expected 30 got 21, expected 25 got 21). They fail the same way on main (script at 85061070). The cause is not known. | not rated |
+| pbb1 round 2, #9 | docs/business/08-business-model.md | Plan row B1 asks for a readable copy for Nilay. Only an out-of-date private page (version 1 or 2) exists, and he has not accepted it. Held for Nilay. Review on branch `oracle/pbb1`. | minor |

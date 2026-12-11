@@ -7,13 +7,23 @@ And for opening hours: python -m tonightly_ingest.cli hours
 It gives places with no hours the opening hours their OpenStreetMap record already holds, with the
 OSM source and credit kept. It reads the database only (no network) and prints the counts.
 
-And to run whatever open data is due (OSM weekly, Overture and Wikidata monthly):
+And to run whatever open data is due (OSM weekly, Overture
+checked weekly, Wikidata monthly):
 python -m tonightly_ingest.cli refresh --area nairobi
 It writes a run record, sends places that vanished from a new extract to a person as "may have
 closed" (nothing is deleted), and exits non-zero if the place count is more than 5% off the last run.
 
+And Foursquare open places, from a local file only (it ships paused; an admin turns the source on):
+python -m tonightly_ingest.cli fsq --area nairobi --input places.parquet
+
+And Google place IDs, the ID only (off by default; needs a key):
+python -m tonightly_ingest.cli google-ids
+
 And Wikidata venues (off until its robots.txt allows the query; see wikidata.py):
 python -m tonightly_ingest.cli wikidata --area nairobi --dry-run --input saved-reply.json
+
+And for things to do: python -m tonightly_ingest.cli activities --area nairobi
+It reads an OpenStreetMap extract and writes public.activities with the OSM credit.
 """
 
 from __future__ import annotations
@@ -30,9 +40,9 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import hours, match, osm, overture, refresh, wikidata
+from . import activities, fsq, geofabrik, google_ids, hours, match, osm, overture, refresh, switch, wikidata
 from .areas import AREAS
-from .categories import PLACE_CATEGORIES
+from .categories import ACTIVITY_KINDS, PLACE_CATEGORIES
 from .load import category_counts
 
 DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
@@ -81,21 +91,41 @@ def write_review(path: Path, result: match.MatchResult) -> None:
     print(f"Review list: {len(result.unsure):,} unsure matches -> {path}")
 
 
+def _db_connect(args: argparse.Namespace):
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    return partial(psycopg.connect, db_url) if db_url else None
+
+
 def cmd_osm(args: argparse.Namespace) -> int:
     bbox = AREAS[args.area]
+    fetched_at = None
     if args.input:
         path = Path(args.input)
     else:
-        path = DATA_DIR / f"osm-{args.area}.json"
-        if path.exists() and not args.refresh:
-            print(f"Using cached extract {path}")
+        why = switch.make_gate(_db_connect(args))("osm")  # before any request
+        if why:
+            print(f"OpenStreetMap skipped: {why}. Nothing was requested or written.")
+            return 0
+        if args.fetch == "overpass":
+            path = DATA_DIR / f"osm-{args.area}.json"
+            if path.exists() and not args.refresh:
+                print(f"Using cached extract {path}")
+            else:
+                print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
+                t = time.time()
+                osm.fetch_overpass(bbox, path)
+                print(f"  done in {time.time() - t:.0f}s -> {path}")
         else:
-            print(f"Pulling OpenStreetMap venues for {args.area} from the Overpass API (one request) ...")
-            t = time.time()
-            osm.fetch_overpass(bbox, path)
-            print(f"  done in {time.time() - t:.0f}s -> {path}")
+            try:
+                path, fetched_at = refresh.osm_extract(args.area, bbox, DATA_DIR, "geofabrik")
+            except geofabrik.DownloadOff as exc:
+                print(f"OpenStreetMap skipped: {exc}. Nothing was requested or written.")
+                return 0
 
-    elements, version = osm.read_elements(path)
+    if path.suffix in (".pbf", ".osm"):
+        elements, version = refresh.read_osm_file(path, bbox)
+    else:
+        elements, version = osm.read_elements(path)
     places = list(osm.shape(elements, bbox, version))
     print_categories(
         f"Shaped {len(places):,} named venues from OpenStreetMap {version} ({args.area})",
@@ -120,7 +150,12 @@ def cmd_osm(args: argparse.Namespace) -> int:
         print("DATABASE_URL is not set.", file=sys.stderr)
         return 2
     with psycopg.connect(db_url) as conn:
-        report, result = osm.load_osm(conn, places, bbox, version)
+        try:
+            report, result = osm.load_osm(conn, places, bbox, version, fetched_at)
+        except switch.SourceStopped as exc:  # flipped after the download: nothing written
+            conn.rollback()
+            print(f"OpenStreetMap skipped: {exc}")
+            return 0
         conn.commit()
         in_db = Counter(dict(category_counts(conn, bbox)))
     print_counts(f"OpenStreetMap load ({args.area})", report.__dict__)
@@ -128,6 +163,104 @@ def cmd_osm(args: argparse.Namespace) -> int:
         write_review(Path(args.review_file), result)
     print_categories(f"Places in the database for {args.area} (not permanently closed)", in_db)
     return 0
+
+
+FSQ_WAITING = ("No Foursquare open places file: pass --input or set INGEST_FSQ_PATH. The download needs a "
+               "Foursquare or Hugging Face account and token, which is waiting on Nilay. Nothing was loaded.")
+
+
+def fsq_path(arg: str | None) -> str | None:
+    return arg or os.environ.get("INGEST_FSQ_PATH") or None
+
+
+def cmd_fsq(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    named = fsq_path(args.input)
+    if named is None:
+        print(FSQ_WAITING)
+        return 0
+    path = Path(named)
+    places, version = fsq.read_file(path, bbox)
+    going_out = sum(1 for p in places if p.going_out)
+    print_categories(
+        f"Shaped {len(places):,} named places from Foursquare {path.name} ({args.area}); "
+        f"{going_out:,} going-out, {sum(1 for p in places if p.closed):,} with a closed date",
+        Counter(p.category for p in places),
+    )
+
+    if args.dry_run:
+        ov_path = Path(args.overture_input) if args.overture_input else cached_overture(args.area)
+        if ov_path is None:
+            print("No Overture extract to match against: pass --overture-input or run the overture step first.",
+                  file=sys.stderr)
+            return 2
+        targets = overture_venues_from_file(ov_path, args.area)
+        plan = fsq.plan_matches(places, targets, targets, places)
+        result = plan.result
+        print_counts(f"Match against {ov_path.name} (dry run)", fsq.dry_run_counts(places, plan))
+        if args.review_file:
+            result.unsure.extend(plan.twin_unsure)
+            write_review(Path(args.review_file), result)
+        print(f"\nDry run: nothing written to the database. Credit: {fsq.ATTRIBUTION}")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        try:
+            report, result = fsq.load_fsq(conn, places, bbox, version)
+        except switch.SourceStopped as exc:
+            conn.rollback()
+            print(f"Foursquare skipped: {exc}")
+            return 0
+        conn.commit()
+    print_counts(f"Foursquare open places load ({args.area})", report.__dict__)
+    if args.review_file:
+        write_review(Path(args.review_file), result)
+    print(f"\nCredit: {fsq.ATTRIBUTION}")
+    return 0
+
+
+def cmd_google_ids(args: argparse.Namespace) -> int:
+    """Exit codes: 0 done or nothing to do (no key, source off, cap used up), 2 no database,
+    3 stopped for a person to look at (403, a refused or possibly billed call, a network failure)."""
+    say = (lambda text: print(f"google-ids: {text}")) if args.scheduled else print
+    if args.place and not args.forget:
+        print("--place goes with --forget.", file=sys.stderr)
+        return 2
+    key = google_ids.key_from_env()
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not key and not args.forget and not db_url:
+        say(google_ids.NO_KEY_NO_DB)  # no call and no removals possible; still not a failure
+        return 0
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    if args.forget:  # takedown: needs no key and makes no call
+        with psycopg.connect(db_url) as conn:
+            removed = google_ids.forget(conn, args.place)
+            if args.dry_run:
+                conn.rollback()
+            else:
+                conn.commit()
+        what = f"place {args.place}" if args.place else "every place"
+        say(f"{'Would remove' if args.dry_run else 'Removed'} {removed} Google IDs ({what}).")
+        return 0
+    usage = google_ids.Usage(DATA_DIR / "google-ids" / "usage.json")
+    limit = args.limit if args.limit is not None else (args.daily_cap if args.scheduled else google_ids.DEFAULT_LIMIT)
+    with psycopg.connect(db_url) as conn:
+        result = google_ids.run(conn, key=key, usage=usage, limit=limit, daily_cap=args.daily_cap,
+                                monthly_cap=args.monthly_cap, dry_run=args.dry_run, commit=conn.commit)
+        if args.dry_run:
+            conn.rollback()
+        else:
+            conn.commit()
+    say(result.message)
+    if result.report is not None and not args.dry_run and not args.scheduled:
+        print_counts("Google place IDs", result.report.counts())
+    return 3 if result.alert else 0
 
 
 def cmd_hours(args: argparse.Namespace) -> int:
@@ -159,31 +292,40 @@ def cmd_refresh(args: argparse.Namespace) -> int:
     if args.accept_drift and len(set(args.source or ())) != 1:
         print(refresh.ACCEPT_DRIFT_NEEDS_ONE_SOURCE, file=sys.stderr)
         return 2
+    db = _db_connect(args)
     connect = None
     if not args.dry_run:
-        db_url = args.db_url or os.environ.get("DATABASE_URL")
-        if not db_url:
+        if db is None:
             print("DATABASE_URL is not set.", file=sys.stderr)
             return 2
+        connect = db  # a live run needs a database; a dry run needs none
 
-        connect = partial(psycopg.connect, db_url)  # a live run needs a database; a dry run needs none
-
+    fsq_file = fsq_path(args.fsq_input)
+    inputs = {"osm": args.osm_input, "overture": args.overture_input, "fsq": fsq_file}
+    switch_gate = switch.make_gate(db, lambda source: bool(inputs.get(source)))
     outcomes = refresh.run_due(
         area=args.area,
         data_dir=DATA_DIR,
         pullers=refresh.make_pullers(
-            bbox, DATA_DIR, args.osm_input, args.overture_input, wikidata_input=args.wikidata_input,
-            contact=os.environ.get("INGEST_CONTACT"), wikidata_check=wikidata_switch(args.db_url)),
+            bbox, DATA_DIR, args.osm_input, args.overture_input, args.osm_fetch, wikidata_input=args.wikidata_input,
+            contact=os.environ.get("INGEST_CONTACT"), wikidata_check=wikidata_switch(args.db_url), fsq_input=fsq_file),
         sources=args.source,
         force=args.force,
+        reload=args.reload,
         dry_run=args.dry_run,
         accept_drift=args.accept_drift,
         connect=connect,
+        # Read before any request. Wikidata's puller reads its own switch: a skip there leaves no run record.
+        # Foursquare with no file named has nothing to read: its puller says so, also without a run record.
+        gate=lambda source: None if source == "wikidata" or (source == "fsq" and not fsq_file)
+        else switch_gate(source),
+        probes=refresh.make_probes(args.overture_input, fsq_file),
     )
     print(f"Open data refresh ({args.area})" + (" (dry run)" if args.dry_run else ""))
     for outcome in outcomes:
         print(refresh.describe(outcome))
-    print(f"\nCredit: {osm.ATTRIBUTION}; Overture Maps Foundation; {wikidata.ATTRIBUTION} (CC0)")
+    print(f"\nCredit: {osm.ATTRIBUTION}; {overture.BASE_ATTRIBUTION}; {fsq.ATTRIBUTION}; "
+          f"{wikidata.ATTRIBUTION} (CC0)")
     return refresh.exit_code(outcomes)
 
 
@@ -249,14 +391,60 @@ def cmd_wikidata(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_activities(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    if args.input:
+        path = Path(args.input)
+    else:
+        why = switch.make_gate(_db_connect(args))("osm")  # before any request
+        if why:
+            print(f"OpenStreetMap skipped: {why}. Nothing was requested or written.")
+            return 0
+        path = DATA_DIR / f"osm-activities-{args.area}.json"
+        if path.exists() and not args.refresh:
+            print(f"Using cached extract {path}")
+        else:
+            print(f"Pulling OpenStreetMap things to do for {args.area} from the Overpass API (one request) ...")
+            osm.fetch_overpass(bbox, path, table=activities.DOWNLOAD_TAGS)
+            print(f"  done -> {path}")
+    elements, version = refresh.read_osm_file(path, bbox)
+    places = list(osm.shape(elements, bbox, version, table=activities.DOWNLOAD_TAGS))
+    found = [a for a in activities.select(places) if not a.hit.closed]
+    print_counts(
+        f"{len(found):,} open activity records in OpenStreetMap {version} ({args.area}), by kind",
+        {k: sum(a.hit.kind == k for a in found) for k in ACTIVITY_KINDS},
+    )
+    if args.dry_run:
+        print(f"\nDry run: nothing written to the database. Credit: {osm.ATTRIBUTION}")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        try:
+            report = activities.load_activities(conn, places, bbox, version)
+        except switch.SourceStopped as exc:  # flipped after the download: nothing written
+            conn.rollback()
+            print(f"OpenStreetMap skipped: {exc}")
+            return 0
+        conn.commit()
+    print_counts(f"Things to do load ({args.area})", report.__dict__)
+    print(f"\nEvery value is filed under the OpenStreetMap source. Credit: {osm.ATTRIBUTION}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
 
     q = sub.add_parser("osm", help="Import OpenStreetMap venues for an area and join them to Overture places")
     q.add_argument("--area", choices=sorted(AREAS), default="nairobi")
-    q.add_argument("--input", help="Use a local Overpass JSON file instead of pulling the area")
-    q.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    q.add_argument("--input", help="Use a saved file instead of pulling: Overpass JSON, or a Geofabrik .osm.pbf/.osm")
+    q.add_argument("--fetch", choices=refresh.OSM_FETCHES, default="geofabrik",
+                   help="Where to pull from when no --input is given (default: geofabrik; overpass only on request)")
+    q.add_argument("--refresh", action="store_true", help="Overpass: pull again even if a cached extract exists")
     q.add_argument("--overture-input",
                    help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
     q.add_argument("--review-file", help="Also write the unsure matches to this JSON-lines file")
@@ -270,15 +458,47 @@ def main(argv: list[str] | None = None) -> int:
     h.add_argument("--dry-run", action="store_true", help="Print the counts, but write nothing to the database")
     h.set_defaults(func=cmd_hours)
 
-    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM weekly, Overture monthly)")
+    f = sub.add_parser("fsq", help="Load Foursquare open places from a local file and join them to places held")
+    f.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    f.add_argument("--input", help="Foursquare Parquet file, folder of Parquet files, or ndjson "
+                                   "(default: $INGEST_FSQ_PATH)")
+    f.add_argument("--overture-input",
+                   help="Dry run: Overture Parquet or ndjson to match against (default: newest cached extract)")
+    f.add_argument("--review-file", help="Also write the unsure matches to this JSON-lines file")
+    f.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    f.add_argument("--dry-run", action="store_true", help="Shape and match, but do not write to the database")
+    f.set_defaults(func=cmd_fsq)
+
+    g = sub.add_parser("google-ids", help="Find the Google place ID (and nothing else) for going-out places")
+    g.add_argument("--limit", type=int, help=f"Most calls this run (default {google_ids.DEFAULT_LIMIT}; "
+                                             "with --scheduled, the day's cap)")
+    g.add_argument("--daily-cap", type=int, default=google_ids.DEFAULT_DAILY_CAP, help="Most calls per UTC day")
+    g.add_argument("--monthly-cap", type=int, default=google_ids.DEFAULT_MONTHLY_CAP,
+                   help="Most calls per UTC month (a guard in case Google's free IDs-only call changes)")
+    g.add_argument("--scheduled", action="store_true",
+                   help="The daily server job: one status line; no key or the source off is not a failure")
+    g.add_argument("--forget", action="store_true", help="Takedown: remove stored Google IDs (no key, no calls)")
+    g.add_argument("--place", help="With --forget: only this place's Google ID (place uuid)")
+    g.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    g.add_argument("--dry-run", action="store_true", help="Count the places that would be asked about; no calls")
+    g.set_defaults(func=cmd_google_ids)
+
+    r = sub.add_parser("refresh", help="Run the open data imports that are due (OSM, Overture, Foursquare weekly)")
     r.add_argument("--area", choices=sorted(AREAS), default="nairobi")
     r.add_argument("--source", action="append", choices=sorted(refresh.SCHEDULE),
                    help="Only this source (repeat for more). Default: every source that is due")
-    r.add_argument("--force", action="store_true", help="Run the chosen sources even if they are not due")
+    r.add_argument("--force", action="store_true",
+                   help="Run the chosen sources even if not due (an unchanged Overture release is not reloaded)")
+    r.add_argument("--reload", action="store_true",
+                   help="Load again even if not due and the release is unchanged (after a database rebuild or purge)")
     r.add_argument("--accept-drift", action="store_true",
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
-    r.add_argument("--osm-input", help="Use a saved Overpass JSON file instead of pulling OpenStreetMap")
+    r.add_argument("--osm-input",
+                   help="Use a saved file instead of pulling OpenStreetMap: Overpass JSON or a Geofabrik .osm.pbf/.osm")
+    r.add_argument("--osm-fetch", choices=refresh.OSM_FETCHES, default="geofabrik",
+                   help="Where OpenStreetMap is pulled from (default: geofabrik; overpass only on request)")
     r.add_argument("--overture-input", help="Use a saved Overture Parquet or ndjson file instead of pulling Overture")
+    r.add_argument("--fsq-input", help="Foursquare open places file or folder (default: $INGEST_FSQ_PATH)")
     r.add_argument("--wikidata-input", help="Use a saved Wikidata query reply (JSON) instead of asking the service")
     r.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     r.add_argument("--dry-run", action="store_true", help="Pull and count; write nothing (no database, no run record)")
@@ -291,6 +511,14 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     w.add_argument("--dry-run", action="store_true", help="Shape and count; write nothing")
     w.set_defaults(func=cmd_wikidata)
+
+    a = sub.add_parser("activities", help="Load things to do from OpenStreetMap (run after osm)")
+    a.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    a.add_argument("--input", help="Use a saved Overpass JSON file instead of pulling the area")
+    a.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    a.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    a.add_argument("--dry-run", action="store_true", help="Print the counts by kind, but write nothing")
+    a.set_defaults(func=cmd_activities)
 
     args = parser.parse_args(argv)
     return args.func(args)

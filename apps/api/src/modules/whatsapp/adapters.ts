@@ -129,7 +129,7 @@ export class DbHuddleClient implements HuddleClient {
          where p.id = ${planId} and p.kind = 'plan'`;
       if (!p) return null;
       const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null }[]>`
-        select x.id as pitch_id, coalesce(pl.name, e.title, 'A spot') as place_name, a.name as area,
+        select x.id as pitch_id, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
                pl.price_per_head_minor as price_minor, coalesce(c.currency, 'KES') as currency
           from public.pitches x
           left join public.places pl on pl.id = x.place_id
@@ -137,6 +137,7 @@ export class DbHuddleClient implements HuddleClient {
           left join public.places ep on ep.id = e.place_id
           left join public.areas a on a.id = coalesce(pl.area_id, ep.area_id)
           left join public.cities c on c.id = pl.city_id
+          left join public.activities ac on ac.id = x.activity_id and private.activity_is_listed(ac.id)
          where x.plan_id = ${planId} and x.status = 'active'
          order by x.created_at, x.id`;
       const summary = pitches.map((x) => ({

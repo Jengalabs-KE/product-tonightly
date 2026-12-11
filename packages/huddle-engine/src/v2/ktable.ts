@@ -96,6 +96,23 @@ export const K = {
 
 export type KNumber = keyof typeof K;
 
+/**
+ * Times for the group flow's messages (ps34, plan/19 3b.3: T34, T35, T37). Not K numbers: they come
+ * from the research tasks, not plan/12 1.6, and plan/12 may later take them in.
+ */
+export const FLOW_TIMES = {
+  /** T34: reminders to people who have not answered, at half-time and this long before the vote closes. */
+  reminderBeforeCloseMs: 1 * HOUR,
+  /** T34: two reminders closer together than this become one (the half-time one). */
+  reminderMinGapMs: 20 * MINUTE,
+  /** T34: the organiser's "Nudge N people" reaches one person at most once in this long. */
+  manualNudgeGapMs: 1 * HOUR,
+  /** T35: "Still coming? Yes / No / Late", about 2 to 3 hours before the table. */
+  stillComingBeforeTableMs: 2 * HOUR + 30 * MINUTE,
+  /** T35: not asked when the plan is decided later than this before the table. */
+  stillComingNotInsideMs: 1 * HOUR,
+} as const;
+
 /** Counts and sizes (not times), with the section of the spec each comes from. */
 export const LIMITS = {
   /** Simple mode offers 2 or 3 options (04 Simple mode; plan/12 1.0). */

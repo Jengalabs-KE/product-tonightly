@@ -17,6 +17,7 @@ import { BookingSheetHost } from "../plan/booking";
 import { openBookFromOption } from "./components/OptionCard";
 import { EMPTY_THREAD, threadReducer, type Turn } from "./model/thread";
 import { useTilly, useWho } from "./model/useTilly";
+import { useAiGate } from "./useAiGate";
 import { appPosterPort, closedPosters } from "./anywhere/shared/useLinksAndPosters";
 import { PosterSheet } from "./poster/PosterSheet";
 import { answerMic, micAnswer, type MicAnswer } from "./voice/micConsent";
@@ -58,6 +59,8 @@ export function AskScreen() {
   const [posterOpen, setPosterOpen] = useState(params.poster === "1");
   const [feedbackFor, setFeedbackFor] = useState<Turn | null>(null);
   const [mic, setMic] = useState<MicAnswer | "loading">("loading");
+  // C-AI: the live Tilly asks before the first question leaves the phone (Apple 5.1.2(i)).
+  const { run: aiRun, card: aiCard } = useAiGate("ask");
   const [saved, setSaved] = useState<Set<string>>(new Set());
   const [notice, setNotice] = useState<string | null>(null);
   // "Tonight · 8pm" and "checked 2h ago" are worked out against this clock, refreshed each minute.
@@ -88,7 +91,7 @@ export function AskScreen() {
 
   useEffect(() => () => inflight.current?.ctrl.abort(), []);
 
-  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+  const runAsk = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
     // A newer Ask replaces one still running: that turn says it stopped, so nothing spins for ever.
     if (inflight.current) {
       inflight.current.ctrl.abort();
@@ -147,6 +150,12 @@ export function AskScreen() {
       if (inflight.current?.ctrl === ctrl) inflight.current = null;
     }
   }, [tilly, analytics, recorder, thread.turns]);
+
+  /** Every way into Tilly: sent at once with a yes to C-AI, otherwise held until the person answers. */
+  const ask = useCallback(async (input: { text?: string; voice?: VoiceNote }, opts: { followUp?: boolean } = {}) => {
+    setNotice(null);
+    aiRun(() => void runAsk(input, opts), { onDrop: () => input.voice && recorder.discard(input.voice) });
+  }, [runAsk, aiRun, recorder]);
 
   // Opened with a question (the microphone and poster sheets open from their own params above).
   const started = useRef(false);
@@ -265,6 +274,7 @@ export function AskScreen() {
             {thread.quota ? <QuotaLine q={thread.quota} /> : null}
           </View>
         ) : null}
+        {aiCard}
         {notice ? <Notice tone="warning" icon="warning-circle">{notice}</Notice> : null}
         {thread.turns.map((t, i) => (
           <TurnView key={t.id} turn={t} first={i === 0} chat={chat} now={now} quota={thread.quota} latest={i === thread.turns.length - 1} h={handlers} />

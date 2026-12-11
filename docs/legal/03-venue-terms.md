@@ -1,6 +1,6 @@
 # 03. Venue terms
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Placeholders in [square brackets]. Source: `docs/product/10-venue-side.md`.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 8 Dec 2026 (operator and contact email filled in). Placeholders in [square brackets]. Source: `docs/product/10-venue-side.md`.
 
 These are the terms a venue accepts when it claims its listing (K0). The claim screen shows the three short promises first, then a link to the full terms. Acceptance is stored with the terms version (`venue_claims.terms_version`).
 
@@ -10,7 +10,7 @@ These are the terms a venue accepts when it claims its listing (K0). The claim s
 
 **Last updated:** [date]. **Version:** [VT-1].
 
-These terms are between **[Company name]** ("Plansy") and the business that claims a listing ("you", "the venue").
+These terms are between **Nucleus Cloud Limited**, a private limited company registered in Kenya (company number PVT-AJUX26XK), trading as Jenga Labs ("Plansy") and the business that claims a listing ("you", "the venue").
 
 ### The three promises (shown on the claim screen)
 
@@ -86,7 +86,7 @@ The claim flow asks: **"May Plansy send booking requests to this WhatsApp number
 ### 10. General
 
 - Our responsibility to you is limited to the fees you paid us in the last 12 months, where the law allows.
-- Kenyan law applies. Disputes go first to venues@[domain], then the courts of Kenya.
+- Kenyan law applies. Disputes go first to support@nucleus.business, then the courts of Kenya.
 
 ---
 

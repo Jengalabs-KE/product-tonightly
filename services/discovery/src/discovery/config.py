@@ -165,27 +165,49 @@ class CityConfig:
         s, w, n, e = self.bbox
         return s <= lat <= n and w <= lng <= e
 
-    def held_hosts(self) -> set[str]:
+    def held_hosts(self, data_dir: Path | None = None, today: date | None = None) -> set[str]:
         """Hosts of ticket sites that are switched off (listing and sitemap hosts of every disabled
-        `ticketing` source). Nothing may fetch them, whatever link leads there, until the source is on."""
+        `ticketing` source), and hosts of venue seed lines that are not cleared (refused, ask-founder,
+        stale, undated: `venue_events`, read from `data_dir`). Nothing may fetch them, whatever link leads
+        there: not a link check of a ticket link, not a re-check of a stored event, not a redirect."""
         from urllib.parse import urlsplit
+
+        from .adapters.venue_events import denied_seed_hosts
 
         def hosts(src) -> set[str]:
             urls = list(src.options.get("listing_urls") or []) + [src.options.get("sitemap_url") or ""]
             return {(urlsplit(u).hostname or "").lower().removeprefix("www.") for u in urls if u} - {""}
 
+        from .sites import LUMA_HOSTS, permission_problem
+
         off, on = set(), set()
         for s in self.sources:
             if s.adapter == "ticketing":
                 (on if s.enabled else off).update(hosts(s))
-        return off - on
+        denied: set[str] = set()
+        for s in self.sources:
+            if s.adapter == "venue_events":  # enabled or not: stored events of the source are re-checked
+                denied |= denied_seed_hosts(s.options, data_dir or PACKAGE_ROOT, today or date.today())
+        # The Eventbrite API (adapters/eventbrite.py API_HOST): held while no Eventbrite source is enabled,
+        # so `enabled = false` stops its re-checks too, from `discovery recheck` and the scheduled tick.
+        if not any(s.adapter == "eventbrite" and s.enabled for s in self.sources):
+            off.add("eventbriteapi.com")
+        # Luma: held unless the luma source is on with a full permission (D6). Then its own feed is read;
+        # pages on Luma are still never fetched by the link check or the re-check (they skip Luma links).
+        luma_ok = any(s.adapter == "luma" and s.enabled and permission_problem(s.adapter, s.enabled, s.options) is None
+                      for s in self.sources)
+        if not luma_ok:
+            off.update(LUMA_HOSTS)
+        return (off - on) | denied
 
     def source(self, source_id: str) -> SourceConfig | None:
         return next((s for s in self.sources if s.id == source_id), None)
 
     def select(self, name: str) -> list[SourceConfig]:
         """Sources matching an adapter name, a source id, or 'all'."""
-        enabled = [s for s in self.sources if s.enabled]
+        # Reddit mention counts (reddit_counts.py) and search-trend counts (search_trends.py) have their own hourly
+        # jobs and give no events: never selected here.
+        enabled = [s for s in self.sources if s.enabled and s.adapter not in ("reddit_counts", "search_trends")]
         if name == "all":
             return enabled
         return [s for s in enabled if s.adapter == name or s.id == name]

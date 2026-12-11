@@ -1,10 +1,11 @@
 /**
- * The guest's changes: join (POST), vote, answer and name (PUT). The token comes from the cookie.
- * `join` sets the cookie; nothing here sends the token to the page.
+ * The guest's changes: join, pitch and ask (POST); vote, answer and name (PUT); and the place search
+ * (GET spots). The token comes from the cookie. `join` sets the cookie; nothing here sends the token
+ * to the page.
  */
 import { backend } from "../../../_lib/guest/backend";
-import { cleanFirstName, VOTE_VALUES, type VoteValue } from "../../../_lib/guest/contract";
-import { cardResponse, crossSite, json, readBody } from "../../../_lib/guest/http";
+import { cleanFirstName, MAX_QUESTION, MAX_SPOT_QUERY, VOTE_VALUES, type PitchTarget, type VoteValue } from "../../../_lib/guest/contract";
+import { cardResponse, crossSite, json, outcomeResponse, readBody } from "../../../_lib/guest/http";
 import { fail, type Outcome } from "../../../_lib/guest/outcome";
 import { readToken, saveToken } from "../../../_lib/guest/session";
 import type { GuestCard } from "../../../_lib/guest/contract";
@@ -12,12 +13,43 @@ import type { GuestCard } from "../../../_lib/guest/contract";
 type Ctx = { params: Promise<{ code: string; action: string }> };
 
 const bad = (message = "That didn't go through. Check it and try again.") => json({ error: { code: "bad_request", message } }, 400);
+const noSuchCall = () => json({ error: { code: "bad_request", message: "No such call." } }, 404);
+const notFromHere = () => json({ error: { code: "bad_request", message: "Not from here." } }, 403);
+
+/** An id as the API takes it, or null. */
+const id = (v: unknown): string | null => (typeof v === "string" && v.length > 0 && v.length <= 64 ? v : null);
+
+export async function GET(req: Request, { params }: Ctx) {
+  const { code, action } = await params;
+  if (action !== "spots") return noSuchCall();
+  if (crossSite(req)) return notFromHere();
+  const t = await readToken(code);
+  if (t.state !== "token") return cardResponse(fail("bad_token"));
+  const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
+  if (q.length < 2 || q.length > MAX_SPOT_QUERY) return bad("Type at least 2 letters of the place's name.");
+  return outcomeResponse(await (await backend()).spots(code, t.token, q), (v) => v);
+}
 
 export async function POST(req: Request, { params }: Ctx) {
   const { code, action } = await params;
-  if (action !== "join") return json({ error: { code: "bad_request", message: "No such call." } }, 404);
-  if (crossSite(req)) return json({ error: { code: "bad_request", message: "Not from here." } }, 403);
+  if (!["join", "pitch", "ask"].includes(action)) return noSuchCall();
+  if (crossSite(req)) return notFromHere();
   const body = await readBody(req);
+  if (action !== "join") {
+    const t = await readToken(code);
+    if (t.state !== "token") return cardResponse(fail("bad_token"));
+    if (!body) return bad();
+    if (action === "ask") {
+      const question = typeof body.question === "string" ? body.question.trim() : "";
+      if (question.length < 2 || question.length > MAX_QUESTION) return bad(`Ask in 2 to ${MAX_QUESTION} characters.`);
+      return outcomeResponse(await (await backend()).ask(code, t.token, question), (answer) => ({ answer }));
+    }
+    const placeId = id(body.placeId);
+    const eventId = id(body.eventId);
+    if ((placeId === null) === (eventId === null)) return bad();
+    const target: PitchTarget = placeId !== null ? { placeId } : { eventId: eventId! };
+    return cardResponse(await (await backend()).pitch(code, t.token, target));
+  }
   if (!body) return bad();
   // A name is optional; if one is sent it must be a real one.
   const given = body.firstName;
@@ -38,8 +70,8 @@ export async function POST(req: Request, { params }: Ctx) {
 
 export async function PUT(req: Request, { params }: Ctx) {
   const { code, action } = await params;
-  if (!["vote", "answer", "name"].includes(action)) return json({ error: { code: "bad_request", message: "No such call." } }, 404);
-  if (crossSite(req)) return json({ error: { code: "bad_request", message: "Not from here." } }, 403);
+  if (!["vote", "answer", "name"].includes(action)) return noSuchCall();
+  if (crossSite(req)) return notFromHere();
   const t = await readToken(code);
   // No token, or one that cannot be a token: this browser has not joined (or its spot has ended).
   if (t.state !== "token") return cardResponse(fail("bad_token"));

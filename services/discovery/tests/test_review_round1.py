@@ -27,6 +27,7 @@ from test_cheap import NOW, TICKETING, collect, ctx_for  # noqa: F401
 from test_cheap import city  # noqa: F401  (fixture)
 
 pg = pytest.mark.skipif(not PG_URL, reason="needs DISCOVERY_TEST_DATABASE_URL")
+pytestmark = pytest.mark.usefixtures("fixture_links_checked")
 
 
 # ------------------------------------------------------------------ fetching and robots

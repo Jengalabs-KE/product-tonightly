@@ -12,7 +12,7 @@ rename pass. The concierge is Tilly.
 
 | Folder | What is in it |
 | --- | --- |
-| `features/tonight/` | Tonight home: greeting and area, Ask bar and Tilly chips (open B15's Ask), your live plan, the Tonight strip (Events tonight, Right now, New this week), For you and Seen tabs |
+| `features/tonight/` | Tonight home: greeting and area, Ask bar and Tilly chips (open B15's Ask), time chips (Right now, Tonight, Tomorrow, This weekend), your live plan, the Tonight strip (Events tonight, Right now, New this week), For you and Seen tabs |
 | `features/explore/` | Explore, `FeedScreen` (every feed and Right Now), the shared data layer (`hub/`), cards, map, filters and location parts (`components/`), tests, dev tools |
 | `features/place/` | The place page: Overview, Menu ("my allergies"), Takes, Events tabs; Book, Pitch and Report sheets |
 | `features/event/` | The event page: date, trust label, source and checked time, Get tickets, Plan this or Pitch, Takes |

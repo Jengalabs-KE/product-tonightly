@@ -188,11 +188,19 @@ export const PYTHON_NETWORK_FILES: Record<string, string> = {
     'Asks the model host set in TILLY_MODEL_* (a free host or a small open model on our own server) about unclear place kinds; no host set, no call; answers cached; at most CATEGORISE_DAILY_CALLS (default 500) calls per answer-cache file. The code does not check that the host is free: a paid host would need its own line here',
   'services/ingest/tonightly_ingest/commons_fetch.py':
     'Wikimedia Commons public API, anonymous, robots.txt first, at most 400 requests a run; no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/geofabrik.py':
+    'Geofabrik OpenStreetMap extract, public, robots.txt first; no fee; the automatic download ships switched off',
+  'services/ingest/tonightly_ingest/google_ids.py':
+    'Google Places Text Search asking for the place ID only, which Google lists at no charge (checked 9 Dec 2026); any other field is refused; daily and monthly caps; off unless GOOGLE_PLACES_API_KEY and INGEST_GOOGLE_IDS=on are both set',
   'services/ingest/tonightly_ingest/osm.py': 'OpenStreetMap public data; no fee',
   'services/ingest/tonightly_ingest/overture.py': 'Overture Maps public data; no fee',
+  'services/ingest/tonightly_ingest/polite.py':
+    'The polite fetcher for open-data downloads (named User-Agent, robots.txt first, back-off); no fee',
   'services/ingest/tonightly_ingest/tiktok_trends_client.py':
     'TikTok Creative Center public trend pages, logged out, robots.txt first; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/wikidata.py': 'Wikidata open data (CC0); no fee; the source ships paused',
+  'services/ingest/tonightly_ingest/wikiviews_client.py':
+    'Wikimedia pageviews API and robots.txt, anonymous, capped at 400 requests a run; no fee; the source ships paused',
   'services/ingest/tonightly_ingest/youtube.py':
     'YouTube Data API v3 inside its free quota (a daily budget below it); no fee; the terms verdict in the code is forbidden, so it makes no request, and the source ships paused',
 };
@@ -324,6 +332,7 @@ export const MODEL_ADAPTER_FILES: readonly string[] = ['services/agents/src/mode
  * nothing. (An import of only `isIP`, `isIPv4` or `isIPv6` from `node:net` is not a network file: the scan ignores it.) Each has a plain reason. A new one must be listed here, or as an adapter above.
  */
 export const FREE_NETWORK_FILES: Record<string, string> = {
+  'services/agents/eval/tilly/run.ts': 'Loads the API ask engine from a local file when the eval starts: no network call, eval only',
   'services/notify/src/channels/expo.ts': 'Expo push service: free, no fee per push',
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
   // Our own Supabase Storage (REST with the service key). They take `fetch` as a default argument.

@@ -691,11 +691,12 @@ export const CreatePitchBody = z
   .strictObject({
     placeId: Uuid.optional(),
     eventId: Uuid.optional(),
+    activityId: Uuid.optional(),
     source: PitchSource.default("search"),
     note: z.string().trim().max(200).optional(),
   })
-  .refine((b) => [b.placeId, b.eventId].filter(Boolean).length === 1, {
-    message: "send exactly one of placeId or eventId",
+  .refine((b) => [b.placeId, b.eventId, b.activityId].filter(Boolean).length === 1, {
+    message: "send exactly one of placeId, eventId or activityId",
   });
 export const CreatePitchResponse = z.object({
   pitch: Pitch,

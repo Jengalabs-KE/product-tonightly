@@ -16,7 +16,11 @@ const ACTIVITY = {
 const api = vi.hoisted(() => ({ listed: true }));
 
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NOT_FOUND"); } }));
-vi.mock("@/src/consumer/components/PlaceActions", () => ({ DirectionsLink: () => null, ShareButton: () => null }));
+vi.mock("@/src/consumer/components/PlaceActions", () => ({
+  DirectionsLink: () => null,
+  ShareButton: () => null,
+  SuggestToPlan: ({ target }: { target: { kind: string; activityId: string } }) => <i data-pitch={`${target.kind}:${target.activityId}`} />,
+}));
 vi.mock("@/src/consumer/lib/server-api", async (original) => ({
   ...(await original<typeof import("@/src/consumer/lib/server-api")>()),
   serverApi: () => ({
@@ -38,6 +42,7 @@ describe("a thing to do on the web", () => {
     const html = renderToStaticMarkup(await ThingPage(params));
     expect(html).toContain("Test Forest Walk");
     expect(html).toContain(`/plans/new?activityId=${ID}`);
+    expect(html).toContain(`data-pitch="activity:${ID}"`);
     expect(html).toContain("Price not stated");
     expect(html).not.toContain("Free");
     expect(html).toContain("Checked 4 Dec");

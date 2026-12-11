@@ -247,7 +247,7 @@ export const routes = {
 
   createPitch: r({ method: "POST", path: "/plans/:planId/pitches", access: "user", limit: "pitch", params: PlanParams,
     body: Pn.CreatePitchBody, response: Pn.CreatePitchResponse, status: 201,
-    summary: "Pitch a place or event, inside your limit. A private warning if it breaks someone's limit." }),
+    summary: "Pitch a place, event or thing to do, inside your limit. A private warning if it breaks someone's limit." }),
   listPitches: r({ method: "GET", path: "/plans/:planId/pitches", access: "user", limit: "read", params: PlanParams,
     response: Pn.PitchList, status: 200, summary: "The Plan's pitches." }),
   pitchIdeas: r({ method: "GET", path: "/plans/:planId/pitch-ideas", access: "user", limit: "read", params: PlanParams,

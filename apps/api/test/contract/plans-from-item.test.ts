@@ -104,8 +104,7 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     // The title is read from the listing, not kept on the plan.
     const [row] = await env.admin.sql<{ s: string }[]>`select settings::text as s from public.plans where id = ${plan.id}`;
     expect(row!.s).not.toContain(title);
-    await expectApiError(
-      org.client.call("createPitch", { params: { planId: plan.id }, body: { activityId: id } as never }), 400);
+    await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { activityId: id } }), 409, "already_pitched");
   });
 
   it("from a thing to do, as the app screens send it: open vote, no head count", async () => {
@@ -120,6 +119,32 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     expect(pitches).toMatchObject([{ activityId: id }]);
   });
 
+  for (const loop of [true, false]) {
+    it(`a thing to do can be pitched into an open ${loop ? "group-loop" : "older"} plan, by its ID only`, async () => {
+      const org = await signIn(env);
+      const { id, title } = await seedActivity();
+      const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...(loop ? { mode: "open" as const } : {}), ...tomorrowEvening() } });
+      // Every new plan is a group-loop one; the older kind is what is left from before.
+      if (!loop) await env.admin.sql`update public.plans set settings = settings - 'loop' where id = ${plan.id}`;
+      const params = { planId: plan.id };
+      const { pitch } = await org.client.call("createPitch", { params, body: { activityId: id } });
+      expect(pitch).toMatchObject({ activityId: id, placeId: null, eventId: null, mine: true, target: { name: title } });
+      expect((await org.client.call("listPitches", { params })).pitches).toMatchObject([{ id: pitch.id, activityId: id }]);
+      await expectApiError(org.client.call("createPitch", { params, body: { activityId: id } }), 409, "already_pitched");
+      const [row] = await env.admin.sql<{ s: string }[]>`
+        select (select row_to_json(p)::text from public.plans p where p.id = ${plan.id})
+            || (select json_agg(x)::text from public.pitches x where x.plan_id = ${plan.id}) as s`;
+      expect(row!.s).not.toContain(title);
+
+      // Taken down: it cannot be added again, and the pitch no longer names it.
+      const hidden = await seedActivity({ status: "hidden" });
+      const err = await expectApiError(org.client.call("createPitch", { params, body: { activityId: hidden.id } }), 409, "conflict");
+      expect(err.message).not.toContain(hidden.title);
+      await env.admin.sql`update public.activities set listing_status = 'removed' where id = ${id}`;
+      expect(JSON.stringify(await org.client.call("listPitches", { params }))).not.toContain(title);
+    });
+  }
+
   it("a hidden, removed, unsourced or hidden-venue thing to do cannot be planned, and is not named", async () => {
     const org = await signIn(env);
     const [venue] = await seedPlaces(env, 1);
@@ -130,7 +155,9 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
       await seedActivity({ placeId: venue! }),
     ];
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${venue!}`;
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", mode: "open", ...tomorrowEvening() } });
     for (const { id, title } of gone) {
+      await expectApiError(org.client.call("createPitch", { params: { planId: plan.id }, body: { activityId: id } }), 409, "conflict");
       const err = await expectApiError(
         org.client.call("createPlan", { body: { occasion: "dinner", request: oneItem({ activityId: id }) } }), 409, "conflict");
       expect(err.message).toBe("That thing to do isn't listed.");
@@ -140,7 +167,9 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     const live = await seedActivity();
     for (const card of [{ activityId: randomUUID() }, { placeId: live.id }, { eventId: live.id }])
       await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: oneItem(card) } }), 404, "not_found");
-    expect((await org.client.call("listPlans", {})).plans).toHaveLength(0);
+    // Only the plan the pitches were tried on is there, and nothing got onto it.
+    expect((await org.client.call("listPlans", {})).plans.map((p) => p.id)).toEqual([plan.id]);
+    expect((await org.client.call("listPitches", { params: { planId: plan.id } })).pitches).toEqual([]);
   });
 
   it("a thing to do hidden after the plan was made is no longer shown, and takes no vote", async () => {

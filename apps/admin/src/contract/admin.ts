@@ -41,6 +41,7 @@ export const PLACE_KINDS = ["restaurant", "bar", "club", "lounge", "cafe", "roof
 export const PLACE_KIND_DECISIONS = [...PLACE_KINDS, "outside"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export type PlaceKindDecision = (typeof PLACE_KIND_DECISIONS)[number];
+export const OWN_ITEM_KINDS = ["place", "event", "trend"] as const;
 
 /** One entry per action: who may call it, its input, and the SQL function the API calls. */
 export const adminActions = {
@@ -231,9 +232,12 @@ export const adminActions = {
     roles: ["founder"],
     input: z.object({
       scope: z.string().regex(/^(global|country:[A-Z]{2}|city:[a-z0-9-]+)$/),
-      key: z.enum(["vendor_review_text", "vendor_sources"]),
+      key: z.enum(["vendor_review_text", "vendor_sources", "own_review_text"]),
       on: z.boolean(),
       reason,
+    }).refine((v) => v.key !== "own_review_text" || v.reason.length >= 10, {
+      message: "The own review-text switch needs a reason of 10 characters or more.",
+      path: ["reason"],
     }),
     sql: { fn: "admin_switch_set", args: ["scope", "key", "on", "reason"] },
   },
@@ -255,6 +259,11 @@ export const adminActions = {
       note: z.string().trim().max(500).optional(),
     }),
     sql: { fn: "admin_hand_check_record", args: ["itemId", "isOpen", "rightSpot", "rightCategory", "hoursRight", "note"] },
+  },
+  "own.takedown": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ sourceId: uuid, kind: z.enum(OWN_ITEM_KINDS), itemId: uuid, requestId: uuid.optional(), reason }),
+    sql: { fn: "admin_own_takedown", args: ["sourceId", "kind", "itemId", "requestId", "reason"] },
   },
   "staff.set": {
     roles: ["founder"],

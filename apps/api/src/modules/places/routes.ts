@@ -7,6 +7,7 @@ import { buzzForDetail } from "../buzz/read";
 import { adviseEvents } from "../advisory/apply";
 import { eventWindow } from "../freshness/rules";
 import { placePhotoHandlers, placePhotos } from "./photos";
+import { NON_PUBLIC_SOURCE } from "./public-sources";
 import { trendingHandlers } from "./trending";
 
 /**
@@ -122,7 +123,7 @@ export const placeHandlers: Handlers = {
     const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
       select distinct ps.source, ps.licence, ps.attribution
         from public.place_sources ps
-       where ps.place_id = any(private.place_credit_ids(${params.placeId}::uuid))
+       where ps.place_id = any(private.place_credit_ids(${params.placeId}::uuid)) and ps.source <> ${NON_PUBLIC_SOURCE}
          and (ps.place_id = ${params.placeId}::uuid
               or not exists (select 1 from public.sources s where s.key = ps.source and (s.paused or s.opted_out)))
        order by ps.source`);

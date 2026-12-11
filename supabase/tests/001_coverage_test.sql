@@ -114,7 +114,10 @@ select set_eq(
         -- pex20: the policy on activities asks it whether a thing to do has a readable source.
         'activity_has_source',
         -- ps13: the places search, run as the caller, asks it whether a place is for going out.
-        'is_going_out'],
+        'is_going_out',
+        -- ps209: the read policies on ratings and excerpts ask for an own source's market and review-text switch.
+        -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
+        'own_row_market_on', 'source_review_text_on'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

@@ -35,7 +35,7 @@ Web guests, members who are not the organiser (the co-organiser included) and pe
 
 ## Hand-over to the integrator
 
-Done: `src/app.ts` mounts the table (`mountSelfBookings`, `extraRouteTables.selfBookings`) and the tests use the app as it is. No screen calls these routes yet, and the `booking_selfcheck` timer has no worker handler yet.
+Done: `src/app.ts` mounts the table (`mountSelfBookings`, `extraRouteTables.selfBookings`) and the tests use the app as it is. No screen calls these routes yet. The `booking_selfcheck` timer (K12) is handled by the worker (`selfCheck` in `modules/plans/timers.ts`): while the booking is unanswered it sends the organiser "Did <place> say yes?" and changes nothing.
 
 Later: export `./bookings` from `packages/contracts/src/index.ts`, spread `selfBookingRoutes` into `routes`, move the handlers into `allHandlers` and delete `binder.ts` and `contract.ts`.
 

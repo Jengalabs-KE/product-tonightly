@@ -99,6 +99,11 @@ describe("the brand samples", () => {
     expect(render(ctx("plan_table_lost")).body).toBe("The table at Saffron Yard fell through. Walk-in places are on the plan.");
     expect(render(ctx("plan_checkin")).body).toBe('Tap "We\'re here" when you arrive at Saffron Yard.');
   });
+  it("K12 asks about the booked place, in the spec's words", () => {
+    const booked = { id: "00000000-0000-4000-8000-000000000002", name: "Mama Rocks" } as NonNullable<RenderCtx["place"]>;
+    const c = render(ctx("plan_self_check", { place: booked }));
+    expect([c.title, c.body]).toEqual(["Did they say yes?", "Did Mama Rocks say yes?"]);
+  });
   it("the table's other ids have words, each with the id the other parts write", () => {
     for (const t of [
       "plan_first_reply", "plan_new_places", "plan_keep_or_cancel", "plan_limit_check", "plan_repick_ask",

@@ -214,6 +214,8 @@ const RENDER: Record<string, Renderer> = {
   plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
   plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),
   plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
+  // K12. The place is the booked one (payload.placeId), which can differ from the Plan's pick.
+  plan_self_check: (c) => fit("Did they say yes?", `Did ${clean(c.place?.name) || "the venue"} say yes?`, planUrl(c.plan, "/booking")),
   plan_reminder: (c) => reminder(c, "plan"),
   party_reminder: (c) => reminder(c, "party"),
   booking_confirmed: (c) => {

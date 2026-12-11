@@ -152,6 +152,8 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
   // Simple mode's "Not this one": the organiser sees it in the app, never who. In-app only.
   T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
+  // K12: the organiser's self booking has no answer yet. It uses one of their slots (plan/12 1.7).
+  T({ type: "plan_self_check", label: "Did they say yes?", group: "bookings", base: "plan", planBound: true, liveStates: ["booking"], whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["organiser"] } }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, switchable: false, later: true, planCap: { counts: ["organiser"] } }),

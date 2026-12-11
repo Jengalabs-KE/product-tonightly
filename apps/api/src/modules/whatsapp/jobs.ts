@@ -359,15 +359,16 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
 /** The agreed time and the winning place of a locked Plan, with a directions link. */
 async function winnerSlot(deps: Deps, planId: string): Promise<{ at: Date; placeName: string; directions: string } | null> {
   const [r] = await deps.db.service(null, (tx) => tx<{ at: Date | null; placeName: string | null; lat: number | null; lng: number | null; startsAt: Date | null }[]>`
-    select lower(coalesce(p.agreed_window, p.proposed_window)) as at, coalesce(pl.name, e.title) as place_name,
-           extensions.st_y(coalesce(pl.location, epl.location)::extensions.geometry) as lat,
-           extensions.st_x(coalesce(pl.location, epl.location)::extensions.geometry) as lng, e.starts_at
+    select lower(coalesce(p.agreed_window, p.proposed_window)) as at, coalesce(pl.name, e.title, ac.title) as place_name,
+           extensions.st_y(coalesce(pl.location, epl.location, ac.point)::extensions.geometry) as lat,
+           extensions.st_x(coalesce(pl.location, epl.location, ac.point)::extensions.geometry) as lng, e.starts_at
       from public.plans p
       join lateral (select winning_pitch_id from public.plan_results r where r.plan_id = p.id order by r.created_at desc limit 1) r on true
       join public.pitches x on x.id = r.winning_pitch_id
       left join public.places pl on pl.id = x.place_id
       left join public.events e on e.id = x.event_id
       left join public.places epl on epl.id = e.place_id
+      left join public.activities ac on ac.id = x.activity_id and private.activity_is_listed(ac.id)
      where p.id = ${planId}`);
   if (!r || !r.placeName) return null;
   const at = r.startsAt ?? r.at;

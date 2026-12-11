@@ -28,6 +28,11 @@ const uuid = () => {
 };
 
 /** A made-up thing to do. */
+export const EVENT = {
+  id: "00000000-0000-4000-8000-0000000000e1", title: "Test Jazz Night", category: "music", startsAt: "2027-02-19T20:00:00+03:00", endsAt: null,
+  placeId: null, venueText: "Test Hall", priceFromMinor: null, currency: null, status: "scheduled", label: "verified", lastChecked: "2027-02-01T09:00:00Z",
+  description: null, ticketUrl: null, organiserName: null, performers: [], ageLimit: null, dressCode: null, cityId: null, timeZone: "Africa/Nairobi",
+};
 export const THING = {
   id: "00000000-0000-4000-8000-0000000000a1", title: "Test Forest Walk", kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null,
   priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: "2027-02-01T09:00:00Z", placeId: null, location: null,
@@ -152,6 +157,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       if (!c) return err(404, "not_found", "No such Crew.");
       return json(200, { crew: { id: c.id, name: c.name, cityId: null, usualDay: null, myRole: c.myRole, createdAt: c.createdAt, members: c.members.map((u, i) => ({ userId: u, role: i ? "member" : "owner", firstName: names[u] ?? null, photoPath: null, joinedAt: c.createdAt })) } });
     }
+    if (path === `/events/${EVENT.id}`) return json(200, { event: EVENT });
     if (path === "/activities") return json(200, { activities: [THING] });
     if (seg[0] === "activities" && seg[1]) return seg[1] === THING.id ? json(200, { activity: THING }) : err(404, "not_found", "That thing to do isn't listed.");
     if (path === "/places") {

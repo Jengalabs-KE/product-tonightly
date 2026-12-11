@@ -141,7 +141,7 @@ export function PitchSheet({ open, onClose, plans, target, name, source }: {
               </Button>
             ))}
             <Text variant="headline" heading style={{ marginTop: space[2] }}>Or a different night?</Text>
-            <Button kind="plain" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/plans?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
+            <Button kind="plain" icon="users-three" full disabled={!!busy} onPress={() => { close(); router.push(`/crew/pick/new-plan?${"placeId" in target ? `placeId=${target.placeId}` : `eventId=${target.eventId}`}` as never); }} testID="start-new-plan">
               Start a new plan with this
             </Button>
             {error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}

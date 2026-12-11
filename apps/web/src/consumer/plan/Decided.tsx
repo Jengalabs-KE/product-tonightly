@@ -4,7 +4,7 @@
 // gives the venue's own WhatsApp or phone, and says so.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -32,6 +32,18 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
         <Heading id="lock-h">{alone ? "It's just you so far" : unheard ? "Nobody has answered yet" : "No place yet"}</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">
           {alone ? "Add a place, then lock it. Or invite friends to pitch and vote." : "Add a place, then lock it."}
+        </Text>
+      </section>
+    );
+  }
+
+  // Every option removed or hidden: the API has nothing to lock on, so say that instead of offering it.
+  if (allGoneText(plan, pitches)) {
+    return (
+      <section className="plw-card" aria-labelledby="lock-h">
+        <Heading id="lock-h">Nothing to lock</Heading>
+        <Text variant="body" color="2" as="p" className="plw-card-note">
+          {plan.myState === "out" || plan.pitchAllowance.left <= 0 ? ALL_GONE_LINE : `${ALL_GONE_LINE} Add another, then lock it.`}
         </Text>
       </section>
     );

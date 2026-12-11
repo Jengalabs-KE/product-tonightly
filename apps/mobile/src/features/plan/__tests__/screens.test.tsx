@@ -520,3 +520,37 @@ describe("can't make it, on every Plan screen", () => {
     }
   });
 });
+
+describe("every option is no longer listed", () => {
+  // The fake API gives a pitch of a place it does not know no target, as the real one does for a removed place.
+  const GONE = "99999999-9999-4999-8999-999999999999";
+
+  it("says so on Plan home, Vote and Pitch, offers a new pitch, and no lock", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, GONE);
+    env.params = { planId };
+    for (const S of [PlanScreen, PlanPitchScreen]) {
+      render(h.wrap(<S />));
+      expect((await find("all-gone")).textContent).toContain("These options are no longer listed. Pitch another spot.");
+      cleanup();
+    }
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("all-gone")).textContent).toContain("These options are no longer listed.");
+    expect(screen.queryByText("Lock it now")).toBeNull();
+    expect(id("done-voting")).toBeTruthy();
+    fireEvent.click(id("all-gone-pitch"));
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it("says nothing while one option is still listed", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, GONE);
+    h.api.as(OTIENO).pitch(planId, PLACES[0]!.id);
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    await find("cant-make-it");
+    expect(screen.queryByTestId("all-gone")).toBeNull();
+  });
+});

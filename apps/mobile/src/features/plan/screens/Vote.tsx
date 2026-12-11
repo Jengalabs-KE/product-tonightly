@@ -2,7 +2,7 @@
  * The Huddle: vote list (screen 27) and swipe (screen 28). Three votes, In, Maybe and Pass (founder
  * decision 17). Live totals only from 3 voters or after the lock (decision 4); names never shown.
  */
-import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -35,11 +35,14 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const c = useTheme().colors;
   const back = useBack(`/plan/${d.plan.id}`);
   const plan = d.plan;
-  const [swipe, setSwipe] = useState(startSwipe);
+  const [swipeWanted, setSwipe] = useState(startSwipe);
   const [err, setErr] = useState<string | null>(null);
   const [lockOpen, setLockOpen] = useState(false);
   const [locking, setLocking] = useState(false);
   const pool = activePitches(d.pitches);
+  // Every option removed or hidden: nothing to swipe or lock, so show the list and say why.
+  const allGone = allGoneText(plan, d.pitches);
+  const swipe = swipeWanted && !allGone;
   const queue = swipeQueue(d.pitches, d.votes);
   const votable = votablePitches(d.pitches);
   const voters = d.totals?.voters ?? 0;
@@ -89,7 +92,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const voted = votable.filter((p) => d.votes.has(p.id)).length;
   const bottom = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
-  ) : plan.myRole === "organiser" ? (
+  ) : plan.myRole === "organiser" && !allGone ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button variant="secondary" style={{ flex: 1 }} onPress={back} testID="done-voting">Done for now</Button>
       <Button style={{ flex: 1 }} icon="check" onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
@@ -101,7 +104,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   return (
     <Screen testID="plan-vote" bottom={bottom}>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
-        right={<IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+        right={allGone ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
@@ -119,6 +122,14 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
+        {allGone ? (
+          <View style={{ gap: 8 }} testID="all-gone">
+            <Notice tone="plain">{allGone}</Notice>
+            {plan.myState !== "out" && plan.pitchAllowance.left > 0 ? (
+              <Button variant="secondary" icon="plus" onPress={() => router.push(`/plan/${plan.id}/pitch` as never)} testID="all-gone-pitch">Pitch a spot</Button>
+            ) : null}
+          </View>
+        ) : null}
       </View>
 
       {pool.length === 0 ? (

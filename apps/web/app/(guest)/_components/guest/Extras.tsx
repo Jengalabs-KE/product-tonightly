@@ -10,6 +10,7 @@ import {
   isDecidedStatus, MAX_QUESTION, MAX_SPOT_QUERY,
   type AskAnswer, type AskPick, type GuestCard, type PitchTarget, type Spot, type Suggest,
 } from "../../_lib/guest/contract";
+import { allGone } from "../../_lib/guest/present";
 
 /** What the page gives the two actions. */
 export type ExtrasLink = {
@@ -23,13 +24,14 @@ export type ExtrasLink = {
 };
 
 /** Why a place cannot be suggested now, in plain words. Null when it can. */
-export function suggestLine(card: Pick<GuestCard, "suggest" | "organiser" | "status">): string | null {
+export function suggestLine(card: Pick<GuestCard, "suggest" | "organiser" | "status" | "options">): string | null {
   const who = card.organiser ?? "the organiser";
+  const gone = allGone(card);
   const lines: Record<Suggest, string | null> = {
     open: null,
-    used: "Your place is on the list. It's one each.",
+    used: gone ? "You've already suggested one. It's one each." : "Your place is on the list. It's one each.",
     out: "Say you're in to suggest a place.",
-    full: `The list is full. Tell ${who} your idea.`,
+    full: gone ? `Tell ${who} your idea.` : `The list is full. Tell ${who} your idea.`,
     organiser: `${card.organiser ?? "The organiser"} picks the places on this plan.`,
     closed: isDecidedStatus(card.status) ? "The plan is decided, so suggestions are closed." : "Suggestions are closed.",
   };

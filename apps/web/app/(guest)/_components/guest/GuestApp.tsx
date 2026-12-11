@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
 import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
@@ -135,6 +135,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const picked = card.options.find((o) => o.picked) ?? null;
   const closes = closesLine(card);
   const isIn = card.you?.state === "in";
+  const nothingListed = allGone(card);
+  const goneNote = nothingListed ? <p className="pg-note" role="status" data-testid="all-gone">{allGoneLine(card)}</p> : null;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
@@ -185,21 +187,28 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           <>
             <ComingPanel card={card} busy={busy} onAnswer={answer} />
             <h2 className="pg-h2" style={{ marginTop: 24 }}>Which places work?</h2>
-            <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>
+            {goneNote ?? <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>}
             <VoteOptions options={card.options} busy={busy} onVote={vote} />
-            <p className="pg-fn" style={{ marginTop: 12 }}>
-              Totals show after you vote. In a small plan, counts can show how each person voted.
-              {closes ? ` ${closes}.` : ""}
-            </p>
+            {nothingListed ? null : (
+              <p className="pg-fn" style={{ marginTop: 12 }}>
+                Totals show after you vote. In a small plan, counts can show how each person voted.
+                {closes ? ` ${closes}.` : ""}
+              </p>
+            )}
           </>
         ) : (
           <>
             <h2 className="pg-h2">Which works for you?</h2>
-            <p className="pg-sub">
-              {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
-            </p>
+            {goneNote ?? (
+              <p className="pg-sub">
+                {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
+              </p>
+            )}
             <SimpleOptions options={card.options} busy={busy} onVote={vote} out={card.you?.state === "out"} />
-            {card.you?.state === "out" ? (
+            {/* With no place to tap, in or out is asked on its own: it is also the way back in. */}
+            {nothingListed ? (
+              <ComingPanel card={card} busy={busy} onAnswer={answer} />
+            ) : card.you?.state === "out" ? (
               <p className="pg-note" role="status" data-testid="you-cant">You told {card.organiser ?? "the organiser"} you can&apos;t make it. Tap a place if that changes.</p>
             ) : (
               <div className="pg-center">

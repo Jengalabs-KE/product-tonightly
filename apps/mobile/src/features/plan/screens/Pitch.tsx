@@ -1,5 +1,5 @@
 /** Pitch (screen 26): the counter, search inside the plan, Tilly's picks, and what's pitched so far. */
-import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -45,6 +45,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const pitched = new Set(pool.map((p) => p.placeId).filter(Boolean));
   const names = useMemo(() => new Map(plan.members.map((m) => [m.userId, nameOf(m)])), [plan.members]);
   const allowance = plan.pitchAllowance;
+  const allGone = allGoneText(plan, d.pitches);
 
   // A place sent from its own page ("Pitch into a live plan").
   useEffect(() => {
@@ -105,6 +106,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       <PlanHeader title={planTitle(plan)} sub="Pitch a spot" onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       {!open ? <Notice tone="plain">Pitching is closed for this plan.</Notice> : (
         <>
+          {allGone ? <View style={{ marginBottom: 12 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
           <Card flat style={{ padding: 14 }}>
             {plan.loop ? (
               // The group loop: the organiser fills one shared list, everyone else suggests one spot.

@@ -195,7 +195,8 @@ describe("Did you go? on the web", () => {
     expect(saving.match(/disabled=""/g)?.length).toBe(2);
     expect(draw({ kind: "ask", ask: ASK }, { error: "We couldn't save that." })).toContain("We couldn&#x27;t save that.");
     const yes = draw({ kind: "yes", ask: ASK });
-    expect(yes).toContain('href="/get-the-app#takes"');
+    expect(yes).toContain(`href="/takes/new?placeId=${PLACE}&amp;planId=${PLAN}"`);
+    expect(draw({ kind: "yes", ask: { ...ASK, target: null } })).toContain('href="/get-the-app#takes"');
     expect(yes).toContain(`href="/places/${PLACE}"`);
     expect(draw({ kind: "no" })).toContain("we won&#x27;t ask about this one again");
     expect(askLine({ target: null, title: null })).toBe("Did you go?");

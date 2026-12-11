@@ -1,0 +1,191 @@
+/**
+ * Writing a Take on the web: the state and rules (the same as the phone's `features/takes/model.ts`),
+ * the body for POST /takes, and the calls. No React here, so node tests can use it.
+ *
+ * Rules (docs/product/06; apps/api/src/modules/takes/contract.ts): overall 1 to 5 in half steps,
+ * four details for this kind of place (optional, 1 to 5), tags from the shared list (up to 15) plus up
+ * to 5 typed ones, up to 2,000 characters, up to 6 photos, one tick that says the photos may show on the
+ * place page. Not on the web yet: voice notes (the API has no voice upload) and the Visited check.
+ */
+import { VIBE_TAGS } from "@tonightly/contracts";
+import { CallError, UUID } from "./takes";
+
+export const MAX_TEXT = 2000;
+export const MAX_TAGS = 15;
+export const MAX_CUSTOM_TAGS = 5;
+export const MAX_PHOTOS = 6;
+export const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
+
+export type CriterionKey = "food" | "drinks" | "service" | "vibe" | "value" | "performance" | "crowd" | "venue" | "experience" | "authenticity";
+export type Target = { kind: "place" | "event"; id: string };
+export type Photo = { id: string; previewUrl: string; path: string | null; state: "uploading" | "ready" | "failed" };
+
+export interface Draft {
+  overall: number | null;
+  criteria: Partial<Record<CriterionKey, number>>;
+  tags: string[];
+  customTags: string[];
+  text: string;
+  photos: Photo[];
+  isSafetyReport: boolean;
+  /** "I may share these photos, and anyone who can be recognised in them agreed." Off by default. */
+  photoConsent: boolean;
+}
+
+export const EMPTY: Draft = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false };
+
+export function overallLabel(v: number | null): string {
+  if (v === null) return "Tap the stars";
+  const words: Record<string, string> = {
+    "1": "Not for me", "1.5": "Not great", "2": "Meh", "2.5": "It was fine", "3": "Okay", "3.5": "Good", "4": "Really good", "4.5": "Loved it", "5": "Unreal",
+  };
+  return words[String(v)] ?? "";
+}
+
+/** Clamp to 1..5 and round to the nearest half step. */
+export function halfStep(v: number): number {
+  return Math.min(5, Math.max(1, Math.round(v * 2) / 2));
+}
+
+/** Click on a star: the left half gives n - 0.5, the right half n. */
+export function starTap(star: number, leftHalf: boolean): number {
+  return halfStep(leftHalf ? star - 0.5 : star);
+}
+
+/** A typed tag, cleaned the way the phone does: trimmed, one space, at most 40 characters. */
+export function cleanCustomTag(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+export function toggle<T>(list: T[], v: T, max: number): T[] {
+  if (list.includes(v)) return list.filter((x) => x !== v);
+  return list.length >= max ? list : [...list, v];
+}
+
+/** Why the Post button is off, or null when the Take can go. */
+export function blocker(d: Draft): string | null {
+  if (d.overall === null) return "Pick your stars first.";
+  if (d.text.trim().length > MAX_TEXT) return `Keep it under ${MAX_TEXT.toLocaleString("en-KE")} characters.`;
+  if (d.photos.some((p) => p.state === "uploading")) return "Wait for your photos to finish.";
+  return null;
+}
+
+/** Adding a photo unticks the consent box, so the author ticks again with the new picture in view. */
+export function withAddedPhoto(d: Draft, p: Photo): Draft {
+  return { ...d, photos: [...d.photos, p], photoConsent: false };
+}
+
+/** The body for POST /takes. Photos that failed to upload are left out. */
+export function createBody(d: Draft, target: Target, planId?: string) {
+  const text = d.text.trim();
+  const photos = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => ({ path: p.path! }));
+  return {
+    ...(target.kind === "place" ? { placeId: target.id } : { eventId: target.id }),
+    overall: d.overall!,
+    ...(Object.keys(d.criteria).length ? { criteria: d.criteria } : {}),
+    ...(text ? { text } : {}),
+    ...(d.tags.length ? { tags: d.tags } : {}),
+    ...(d.customTags.length ? { customTags: d.customTags } : {}),
+    ...(photos.length ? { photos } : {}),
+    // Sent only when ticked and there is a photo to share; the server's default is off.
+    ...(photos.length && d.photoConsent ? { photoConsent: true } : {}),
+    ...(planId ? { planId } : {}),
+    ...(d.isSafetyReport ? { isSafetyReport: true } : {}),
+  };
+}
+
+const VIBE_SLUGS: readonly string[] = VIBE_TAGS.map((v) => v.slug);
+const VIBE_LABEL = new Map<string, string>(VIBE_TAGS.map((v) => [v.slug, v.label]));
+
+/** A tag's label: a vibe tag by its vibe name ("Date night"), any other by the shared list's label. */
+export function tagLabelOf(slug: string, listLabel?: string): string {
+  return VIBE_LABEL.get(slug) ?? listLabel ?? slug;
+}
+
+export type TagGroups = { groups: { group: string; tags: { slug: string; label: string }[] }[] };
+export type Criteria = { set: string; criteria: { key: CriterionKey; label: string }[]; optional: { key: CriterionKey; label: string }[] };
+
+const QUICK_ORDER = ["taste", "vibe", "music", "company", "service", "price", "portion"];
+
+/** The first row of tags: the four vibe tags, what is already picked, then a few more; 8 offers in all. */
+export function quickTagSlugs(groups: TagGroups["groups"], picked: readonly string[]): string[] {
+  const shared = new Set(groups.flatMap((g) => g.tags.map((t) => t.slug)));
+  const vibes = VIBE_SLUGS.filter((s) => shared.has(s));
+  const others = [...groups]
+    .filter((g) => QUICK_ORDER.includes(g.group))
+    .sort((a, b) => QUICK_ORDER.indexOf(a.group) - QUICK_ORDER.indexOf(b.group))
+    .flatMap((g) => g.tags.filter((t) => !vibes.includes(t.slug)).slice(0, g.group === "taste" || g.group === "vibe" ? 2 : 1))
+    .map((t) => t.slug)
+    .slice(0, Math.max(0, 8 - vibes.length));
+  return [...new Set([...vibes, ...picked, ...others])];
+}
+
+/** Why a picked file is not taken, or null. (The photo is re-drawn as a JPEG first, which also drops its location.) */
+export function photoProblem(file: { type: string }): string | null {
+  return /^image\//.test(file.type) ? null : "That file isn't a photo.";
+}
+
+// Calls ------------------------------------------------------------------------------------------
+
+type Fetch = typeof fetch;
+export type UploadLink = { bucket: string; path: string; uploadUrl: string; method: "PUT"; headers: Record<string, string>; expiresAt: string; maxBytes: number };
+
+/** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
+export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
+  const root = base.replace(/\/$/, "");
+  async function call<R>(method: "GET" | "POST", path: string, body?: unknown, signedIn = true): Promise<R> {
+    const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
+    if (signedIn) {
+      const token = await getToken();
+      if (!token) throw new CallError(401, "Sign in first.");
+      headers.authorization = `Bearer ${token}`;
+    }
+    if (body !== undefined) headers["content-type"] = "application/json";
+    let res: Response;
+    try {
+      res = await f(`${root}${path}`, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: "no-store" });
+    } catch {
+      throw new CallError(0, "We can't reach Plansy right now.");
+    }
+    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+    if (!res.ok) throw new CallError(res.status, json.error?.message ?? `HTTP ${res.status}`);
+    return json as R;
+  }
+  const targetQuery = (t: Target) => `${t.kind === "place" ? "placeId" : "eventId"}=${encodeURIComponent(t.id)}`;
+  return {
+    criteria: (t: Target) => call<Criteria>("GET", `/criteria?${targetQuery(t)}`, undefined, false),
+    tags: () => call<TagGroups>("GET", "/tags", undefined, false),
+    /** What is being reviewed: its name. */
+    name: async (t: Target): Promise<string | null> => {
+      const r = await call<{ place?: { name?: string }; event?: { title?: string } }>("GET", t.kind === "place" ? `/places/${encodeURIComponent(t.id)}` : `/events/${encodeURIComponent(t.id)}`, undefined, false);
+      return (t.kind === "place" ? r.place?.name : r.event?.title) ?? null;
+    },
+    uploadLink: (bytes: number) => call<UploadLink>("POST", "/me/uploads", { purpose: "take_photo", contentType: "image/jpeg", bytes }),
+    /** PUT the (re-drawn) photo to its one-time link. */
+    upload: async (u: UploadLink, blob: Blob) => {
+      let res: Response;
+      try {
+        res = await f(u.uploadUrl, { method: u.method, headers: { ...u.headers, "content-type": "image/jpeg" }, body: blob });
+      } catch {
+        throw new CallError(0, "We can't reach Plansy right now.");
+      }
+      if (!res.ok) throw new CallError(res.status, `upload failed (${res.status})`);
+    },
+    createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string } }>("POST", "/takes", body),
+  };
+}
+
+/** The target from the page's address (?placeId= or ?eventId=, exactly one, a real id), else null. */
+export function targetFromQuery(q: { get(k: string): string | null }): Target | null {
+  const place = q.get("placeId");
+  const event = q.get("eventId");
+  if ((place ? 1 : 0) + (event ? 1 : 0) !== 1) return null;
+  const id = (place ?? event)!;
+  if (!UUID.test(id)) return null;
+  return { kind: place ? "place" : "event", id };
+}
+
+/** Where "Write a Take" goes. */
+export function composeHref(t: Target, planId?: string): string {
+  return `/takes/new?${t.kind === "place" ? "placeId" : "eventId"}=${t.id}${planId ? `&planId=${planId}` : ""}`;
+}

@@ -45,6 +45,7 @@ export const PLAN_NOTIFICATION_TYPES = [
   "plan_resize_offer",
   "plan_running_late",
   "plan_option_turned_down",
+  "plan_self_check",
 ] as const;
 
 export type PlanNotificationType = (typeof PLAN_NOTIFICATION_TYPES)[number];

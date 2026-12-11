@@ -13,6 +13,9 @@ select ok(not has_function_privilege('authenticated', 'private.guest_plan_card(t
 select ok((select pg_get_constraintdef(oid) from pg_constraint where conname = 'pitches_one_target') like '%activity_id%',
           'a pitch holds exactly one of place, event or thing to do');
 select has_index('public', 'pitches', 'pitches_active_activity_key', 'one active pitch for each thing to do in a plan');
+select is((select confdeltype from pg_constraint where conrelid = 'public.pitches'::regclass and contype = 'f'
+            and conkey = array[(select attnum from pg_attribute where attrelid = 'public.pitches'::regclass and attname = 'activity_id')]),
+          'r'::"char", 'a pitched thing to do cannot be deleted (its votes and a winner would go with it)');
 
 select * from finish();
 rollback;

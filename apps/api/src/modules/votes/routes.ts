@@ -196,11 +196,15 @@ export const voteHandlers: Handlers = {
       const scores = (r.parts.scores ?? []).map((sc) =>
         sc.pitchId === other ? { ...sc, rank: 1 } : sc.pitchId === r.winner ? { ...sc, rank: 2 } : sc,
       ).sort((a, b) => a.rank - b.rank);
-      const [t] = await tx<{ name: string }[]>`
-        select coalesce(p.name, e.title, a.title) as name from public.pitches x
+      const [t] = await tx<{ name: string; gone: boolean }[]>`
+        select coalesce(p.name, e.title, a.title) as name,
+               (x.activity_id is not null and not private.activity_is_listed(x.activity_id)) as gone
+          from public.pitches x
           left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
           left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
           where x.id = ${other}`;
+      // A thing to do taken down since the lock cannot become the winner.
+      if (t?.gone) throw new ApiError(409, "conflict", "The other place isn't listed any more.");
       const v = (r.parts.scores ?? []).find((sc) => sc.pitchId === other)?.votes;
       const yes = (v?.love ?? 0) + (v?.in ?? 0);
       const inCount = r.parts.inCount ?? yes;

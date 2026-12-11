@@ -201,8 +201,9 @@ export async function loadPlanState(
            (p.activity_id is not null and not private.activity_is_listed(p.activity_id)) as gone,
            p.pitched_by, p.guest_id, p.by_tilly, p.source, p.reason, p.created_at
       from public.pitches p where p.plan_id = ${planId} and p.status = 'active' order by p.created_at, p.id`;
-  // A thing to do that has been taken down cannot win an open plan. A decided plan keeps it as history.
-  const poolRows = isOpen(row.status) ? allRows.filter((p) => !p.gone) : [...allRows];
+  // A thing to do that has been taken down cannot win, nor be moved to by a re-pick. A decided plan
+  // keeps the one it locked on as history.
+  const poolRows = allRows.filter((p) => !p.gone || (!isOpen(row.status) && p.id === row.decidedPitchId));
   const pool: EnginePitch[] = poolRows.map((p) => {
     const pitch: EnginePitch = {
       id: p.id,

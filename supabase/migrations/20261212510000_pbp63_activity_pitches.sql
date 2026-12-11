@@ -6,8 +6,10 @@
 -- caller (not security definer) and only service_role may run it.
 -- private.guest_plan_card is replaced to use that rule; "create or replace" keeps its grants
 -- (service_role only).
+-- A thing to do that has been pitched cannot be deleted (restrict, as a pitched place cannot): a delete
+-- would take the pitch, its votes and a decided plan's winner with it. Take it down instead.
 
-alter table public.pitches add column activity_id uuid references public.activities (id) on delete cascade;
+alter table public.pitches add column activity_id uuid references public.activities (id) on delete restrict;
 
 alter table public.pitches drop constraint pitches_one_target;
 alter table public.pitches add constraint pitches_one_target check (num_nonnulls(place_id, event_id, activity_id) = 1);

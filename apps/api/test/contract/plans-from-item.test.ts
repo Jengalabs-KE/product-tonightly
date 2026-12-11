@@ -5,7 +5,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -144,6 +144,26 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     await expectApiError(
       org.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in", via: "list" } }),
       404, "not_found");
+  });
+
+  it("a hidden thing to do takes no guest vote, and a decided plan cannot be moved onto it", async () => {
+    const org = await signIn(env);
+    const { id } = await seedActivity();
+    const [place] = await seedPlaces(env, 1);
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "dinner", mode: "open", request: { ...oneItem({ activityId: id }), cards: [{ activityId: id }, { placeId: place! }] } },
+    });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const onActivity = pitches.find((p) => p.activityId === id)!.id;
+    const onPlace = pitches.find((p) => p.placeId === place)!.id;
+    await env.admin.sql`update public.activities set listing_status = 'hidden' where id = ${id}`;
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode: plan.linkCode! }, body: { firstName: "Test Guest" } });
+    const guest = caller(env, { headers: { "x-guest-token": j.token } });
+    await expectApiError(guest.client.call("voteGuestPlan", { params: { linkCode: plan.linkCode! }, body: { pitchId: onActivity, value: "in" } }), 400);
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: onPlace, how: "pick" } } });
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: onActivity } } }), 404);
+    const [row] = await env.admin.sql<{ d: string }[]>`select decided_pitch_id as d from public.plans where id = ${plan.id}`;
+    expect(row!.d).toBe(onPlace);
   });
 
   it("a decided plan on a thing to do can be marked as gone to, with no visit recorded", async () => {

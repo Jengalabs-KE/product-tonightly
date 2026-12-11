@@ -83,3 +83,108 @@ describe("things to do: list and page", () => {
     }
   });
 });
+
+describe("things to do: search and filters", () => {
+  type Facts = { title?: string; kind?: string; priceMin?: number; priceMax?: number; setting?: string; kids?: boolean; groupMin?: number; groupMax?: number; ageLimit?: number; booking?: string; lat?: number; lng?: number };
+
+  /** One word no other made-up row has, so a search sees only this test's things. */
+  const word = () => `zq${randomUUID().replace(/[^a-z0-9]/g, "").slice(0, 10)}`;
+
+  async function thing(mark: string, f: Facts = {}, over: Over = {}) {
+    const a = await seedActivity(over);
+    await env.admin.sql`
+      update public.activities set
+        title = ${`${f.title ?? "Test thing"} ${mark} ${a.tag}`}, kind = ${f.kind ?? "outdoors"},
+        price_min_minor = ${f.priceMin ?? null}, price_max_minor = ${f.priceMax ?? null}, currency = ${f.priceMin === undefined && f.priceMax === undefined ? null : "KES"},
+        setting = ${f.setting ?? null}, good_with_kids = ${f.kids ?? null}, group_min = ${f.groupMin ?? null}, group_max = ${f.groupMax ?? null},
+        age_limit = ${f.ageLimit ?? null}, booking_method = ${f.booking ?? null},
+        point = extensions.st_setsrid(extensions.st_makepoint(${f.lng ?? 36.8}, ${f.lat ?? -1.28}), 4326)::extensions.geography
+      where id = ${a.id}`;
+    return a.id;
+  }
+
+  type Query = Record<string, string | number>;
+  const found = async (query: Query) => (await caller(env).client.call("listActivities", { query: { limit: 48, ...query } })).activities.map((a) => a.id).sort();
+  const these = (...ids: string[]) => [...ids].sort();
+
+  it("matches words in the title, the kind's name and the venue's name", async () => {
+    const mark = word();
+    const walk = await thing(mark, { title: "Forest walk" });
+    const pots = await thing(mark, { title: "Pottery morning", kind: "classes_and_making" });
+    expect(await found({ q: mark })).toEqual(these(walk, pots));
+    expect(await found({ q: `forest walks ${mark}` })).toEqual([walk]);
+    expect(await found({ q: `classes ${mark}` })).toEqual([pots]);
+    const [venue] = await seedPlaces(env, 1);
+    const name = word();
+    await env.admin.sql`update public.places set name = ${`Made-up ${name} House`} where id = ${venue!}`;
+    const atVenue = await thing(word(), {}, { placeId: venue! });
+    expect(await found({ q: name })).toEqual([atVenue]);
+    expect(await found({ q: word() })).toEqual([]);
+  });
+
+  it("never finds a hidden, removed, unsourced, hidden-venue or not-yet-timed one", async () => {
+    const mark = word();
+    const [venue] = await seedPlaces(env, 1);
+    const shown = await thing(mark);
+    await thing(mark, {}, { status: "hidden" });
+    await thing(mark, {}, { status: "removed" });
+    await thing(mark, {}, { sourced: false });
+    await thing(mark, {}, { dayParts: [] });
+    await thing(mark, {}, { placeId: venue! });
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${venue!}`;
+    expect(await found({ q: mark })).toEqual([shown]);
+  });
+
+  it("narrows by kind, price, and free only as stated", async () => {
+    const mark = word();
+    const free = await thing(mark, { priceMin: 0, priceMax: 0 });
+    const cheap = await thing(mark, { priceMin: 50_000, priceMax: 300_000, kind: "wildlife" });
+    const dear = await thing(mark, { priceMin: 400_000, priceMax: 400_000, kind: "games_and_fun" });
+    const unstated = await thing(mark);
+    expect(await found({ q: mark })).toEqual(these(free, cheap, dear, unstated));
+    expect(await found({ q: mark, categories: "wildlife,games_and_fun" })).toEqual(these(cheap, dear));
+    expect(await found({ q: mark, free: "true" })).toEqual([free]);
+    expect(await found({ q: mark, maxPriceMinor: 150_000 })).toEqual(these(free, cheap));
+  });
+
+  it("narrows by setting, kids, group size, age and booking", async () => {
+    const mark = word();
+    const out = await thing(mark, { setting: "outdoor", kids: true, groupMin: 2, groupMax: 6, booking: "link" });
+    const inside = await thing(mark, { setting: "indoor", kids: false, groupMin: 8, ageLimit: 12, booking: "walk_in" });
+    const both = await thing(mark, { setting: "both", booking: "call" });
+    const unknown = await thing(mark);
+    expect(await found({ q: mark, setting: "outdoor" })).toEqual(these(out, both));
+    expect(await found({ q: mark, setting: "indoor" })).toEqual(these(inside, both));
+    expect(await found({ q: mark, kids: "true" })).toEqual([out]);
+    expect(await found({ q: mark, groupSize: 4 })).toEqual(these(out, both, unknown));
+    expect(await found({ q: mark, groupSize: 10 })).toEqual(these(inside, both, unknown));
+    expect(await found({ q: mark, minAge: 6 })).toEqual(these(out, both, unknown));
+    expect(await found({ q: mark, bookable: "true" })).toEqual(these(out, both));
+  });
+
+  it("keeps to a radius around a point", async () => {
+    const mark = word();
+    const near = await thing(mark, { lat: -1.265, lng: 36.805 });
+    await thing(mark, { lat: -1.4, lng: 36.95 });
+    expect(await found({ q: mark, lat: -1.265, lng: 36.805, radiusKm: 3 })).toEqual([near]);
+    await expectApiError(found({ q: mark, lat: -1.265 }), 400, "bad_request");
+  });
+
+  it("leaves out a hidden area and notes a warned one", async () => {
+    const mark = word();
+    const a = await thing(mark);
+    const [at] = await env.admin.sql<{ areaId: string }[]>`select area_id as "areaId" from public.activities where id = ${a}`;
+    const areaId = at!.areaId;
+    const [advisory] = await env.admin.sql<{ id: string }[]>`
+      insert into public.area_advisories (area_id, first_day, last_day, level, message)
+      values (${areaId}, current_date - 1, current_date + 1, 'warn', 'Made-up roadworks.') returning id`;
+    try {
+      const { activities } = await caller(env).client.call("listActivities", { query: { q: mark } });
+      expect(activities).toEqual([expect.objectContaining({ id: a, advisory: expect.objectContaining({ message: "Made-up roadworks." }) })]);
+      await env.admin.sql`update public.area_advisories set level = 'hide' where id = ${advisory!.id}`;
+      expect(await found({ q: mark })).toEqual([]);
+    } finally {
+      await env.admin.sql`update public.area_advisories set lifted_at = now() where id = ${advisory!.id}`;
+    }
+  });
+});

@@ -1,5 +1,5 @@
 import type { Client } from "@tonightly/contracts";
-import { SearchQuery } from "@tonightly/contracts";
+import { ActivityCardList, ActivityListQuery, SearchQuery } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -12,7 +12,7 @@ vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({
   },
 }));
 
-const { EMPTY, RIGHT_NOW_TRAVEL_MIN, filterCount, flagWords, href, isBlank, parse, splitForMap, toCard, toQuery } = await import("./model");
+const { EMPTY, RIGHT_NOW_TRAVEL_MIN, filterCount, flagWords, href, isBlank, parse, splitForMap, toCard, toQuery, toThingsQuery } = await import("./model");
 const { loadSearch } = await import("./load");
 const { SearchView } = await import("./SearchView");
 const { default: MapPage } = await import("../map/page");
@@ -229,5 +229,76 @@ describe("search page on GET /search", () => {
   it("splitForMap keeps every result", () => {
     const { pinned, offMap } = splitForMap([{ lat: 1, lng: 1 }, { lat: null, lng: null }]);
     expect(pinned.length + offMap.length).toBe(2);
+  });
+});
+
+describe("things to do in search", () => {
+  const thing = ActivityCardList.parse({
+    activities: [{ id: id(20), title: "Test Forest Walk", kind: "outdoors", kindName: "Outdoors", areaName: "Gigiri", placeName: null, priceMinMinor: null, priceMaxMinor: null, currency: null, checkedAt: null }],
+  });
+  function both(o: { thingsDown?: boolean } = {}) {
+    const places = fakeApi();
+    const asked: Array<Record<string, unknown>> = [];
+    const api: Pick<Client, "call"> = {
+      call: (async (name: string, req: { query: Record<string, unknown> }) => {
+        if (name !== "listActivities") return places.api.call("search", req as never);
+        ActivityListQuery.parse(req.query);
+        asked.push(req.query);
+        if (o.thingsDown) throw new Error("unavailable");
+        return thing;
+      }) as unknown as Client["call"],
+    };
+    return { api, asked, places: places.calls };
+  }
+  const show = async (state: SearchState, o: { thingsDown?: boolean } = {}) => {
+    const f = both(o);
+    const data = await loadSearch(f.api, state);
+    return { ...f, html: renderToStaticMarkup(<SearchView s={state} data={data} />) };
+  };
+
+  it("reads the thing filters only when showing things to do, and keeps them in the address", () => {
+    const raw = { kind: "activity", do: "outdoors,bogus", free: "1", head: "1000", group: "4", kids: "1", age: "6", setting: "outdoor", book: "1", cat: "food", tags: "rooftop", open: "1", rating: "4", price: "2", now: "1" };
+    const st = parse(raw);
+    expect(st).toMatchObject({ kind: "activity", thingKinds: ["outdoors"], free: true, maxHead: 1000, group: 4, kids: true, age: 6, setting: "outdoor", bookable: true, categories: [], tags: [], openNow: false, minRating: 0, maxPriceBand: 0, rightNow: false });
+    expect(parse(Object.fromEntries(new URL(href(st), "http://x").searchParams))).toEqual(st);
+    expect(parse({ ...raw, kind: "place" })).toMatchObject({ thingKinds: [], free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null });
+    expect(filterCount(st)).toBe(8);
+  });
+
+  it("every filter goes to the list route and passes its contract", () => {
+    const q = toThingsQuery(s({ kind: "activity", q: "walk", thingKinds: ["outdoors", "wildlife"], free: true, maxHead: 1000, group: 4, kids: true, age: 0, setting: "indoor", bookable: true, area: "Westlands" }))!;
+    expect(ActivityListQuery.safeParse(q).success).toBe(true);
+    expect(q).toMatchObject({ q: "walk", categories: "outdoors,wildlife", free: "true", maxPriceMinor: 100_000, groupSize: 4, kids: "true", minAge: 0, setting: "indoor", bookable: "true", radiusKm: 3 });
+  });
+
+  it("asks for things beside places and events only when every condition applies to them", () => {
+    expect(toThingsQuery(s({ q: "walk", area: "Westlands" }))).toMatchObject({ q: "walk", radiusKm: 3 });
+    for (const patch of [{ categories: ["food"] }, { tags: ["rooftop"] }, { openNow: true }, { rightNow: true }, { maxPriceBand: 1 }, { minRating: 4 }, { bookable: true }, { kind: "place" as const }, { q: "" }]) {
+      expect(toThingsQuery(s({ q: "walk", ...patch }))).toBeNull();
+    }
+  });
+
+  it("Things to do shows only things, linked to their pages", async () => {
+    const r = await show(s({ kind: "activity" }));
+    expect(r.places).toHaveLength(0);
+    expect(ids(r.html, "data-result")).toEqual([id(20)]);
+    expect(r.html).toContain(`href="/activities/${id(20)}"`);
+    expect(r.html).toContain("Price not stated");
+    expect(r.html).toContain('data-testid="chips-things"');
+    expect(r.html).not.toContain('data-testid="chips-tags"');
+  });
+
+  it("words find things under their own heading, even when nothing else matches", async () => {
+    const r = await show(s({ q: "nothing like this" }));
+    expect(r.html).toContain('data-testid="things-results"');
+    expect(ids(r.html, "data-result")).toEqual([id(20)]);
+    expect(r.html).not.toContain('data-testid="search-empty"');
+  });
+
+  it("a failed things call keeps places and events; alone, it says search failed", async () => {
+    const mixed = await show(s({ q: "test" }), { thingsDown: true });
+    expect(ids(mixed.html, "data-result")).toHaveLength(6);
+    const only = await show(s({ kind: "activity" }), { thingsDown: true });
+    expect(only.html).toContain('data-testid="search-error"');
   });
 });

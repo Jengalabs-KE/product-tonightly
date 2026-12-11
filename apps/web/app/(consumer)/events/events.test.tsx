@@ -103,17 +103,25 @@ describe("events page on the shared windows", () => {
     expect(r.html).toContain("Events next 7 days");
   });
 
-  it("offers Tonight, This weekend and Next 7 days, as before", async () => {
+  it("offers Tonight, Tomorrow, This weekend and Next 7 days", async () => {
     const { html } = await page({}, at(1, 10));
     const when = html.slice(html.indexOf('aria-label="When"'), html.indexOf('aria-label="Kind of event"'));
-    expect([...when.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/events", "/events?when=weekend", "/events?when=week"]);
+    expect([...when.matchAll(/href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/events", "/events?when=tomorrow", "/events?when=weekend", "/events?when=week"]);
     expect(when).toContain("Tonight");
     expect(when).toContain("This weekend");
     expect(when).toContain("Next 7 days");
   });
 
+  it("Tomorrow asks for the next city day, 05:00 to 05:00", async () => {
+    const r = await page({ when: "tomorrow" }, at(4, 12));
+    expect(r.sent).toEqual({ from: z(5, 5), to: z(6, 5), limit: 100 });
+    expect(r.html).toContain("Events tomorrow");
+    // At 02:00 the night of the 3rd is still on, so tomorrow is the 4th.
+    expect((await page({ when: "tomorrow" }, at(4, 2))).sent).toEqual({ from: z(4, 5), to: z(5, 5), limit: 100 });
+  });
+
   it("an unknown when falls back to Tonight", async () => {
-    expect((await page({ when: "tomorrow" }, at(4, 12))).sent).toEqual({ from: z(4, 17), to: z(5, 5), limit: 100 });
+    expect((await page({ when: "yesterday" }, at(4, 12))).sent).toEqual({ from: z(4, 17), to: z(5, 5), limit: 100 });
   });
 
   it("shows the events the route sends, and the empty and failing states", async () => {

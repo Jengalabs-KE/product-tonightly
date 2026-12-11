@@ -1050,6 +1050,20 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       id=phosphor-react-native-navigation-arrow-regular
       ink=rgb(243,244,246) "Nairobi"
       id=phosphor-react-native-caret-down-regular
+    id=time-chips
+      name="When"
+        role=button
+          bg=rgba(243,244,246,0.06)
+            ink=rgb(243,244,246) "Right now"
+        role=button
+          bg=rgba(243,244,246,0.06)
+            ink=rgb(243,244,246) "Tonight"
+        role=button
+          bg=rgba(243,244,246,0.06)
+            ink=rgb(243,244,246) "Tomorrow"
+        role=button
+          bg=rgba(243,244,246,0.06)
+            ink=rgb(243,244,246) "This weekend"
     bg=rgba(243,244,246,0.06)
       role=button name="Ask Tilly: rooftop for 6 on Friday…"
         id=phosphor-react-native-magnifying-glass-regular
@@ -1146,6 +1160,20 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       id=phosphor-react-native-navigation-arrow-regular
       ink=rgb(23,24,28) "Nairobi"
       id=phosphor-react-native-caret-down-regular
+    id=time-chips
+      name="When"
+        role=button
+          bg=rgba(23,24,28,0.06)
+            ink=rgb(23,24,28) "Right now"
+        role=button
+          bg=rgba(23,24,28,0.06)
+            ink=rgb(23,24,28) "Tonight"
+        role=button
+          bg=rgba(23,24,28,0.06)
+            ink=rgb(23,24,28) "Tomorrow"
+        role=button
+          bg=rgba(23,24,28,0.06)
+            ink=rgb(23,24,28) "This weekend"
     bg=rgba(23,24,28,0.06)
       role=button name="Ask Tilly: rooftop for 6 on Friday…"
         id=phosphor-react-native-magnifying-glass-regular

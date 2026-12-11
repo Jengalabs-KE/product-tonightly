@@ -1,5 +1,5 @@
-// Events: tonight, this weekend or the next seven days (screen 14 feeds), with category chips.
-// Tonight and This weekend mean what they mean everywhere: the shared windows in src/consumer/lib/windows.ts.
+// Events: tonight, tomorrow, this weekend or the next seven days (screen 14 feeds), with category chips.
+// Tonight, Tomorrow and This weekend mean what they mean everywhere: the shared windows in src/consumer/lib/windows.ts.
 import type { Metadata } from "next";
 import { EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { EventTile } from "@/src/consumer/components/cards";
@@ -7,12 +7,12 @@ import { ChipLink } from "@/src/consumer/components/links";
 import { categoryName } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
-import { browseRange } from "@/src/consumer/lib/windows";
+import { browseRange, cityDay } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 
 export const revalidate = 300;
 
-const WHEN = { tonight: "Tonight", weekend: "This weekend", week: "Next 7 days" } as const;
+const WHEN = { tonight: "Tonight", tomorrow: "Tomorrow", weekend: "This weekend", week: "Next 7 days" } as const;
 type When = keyof typeof WHEN;
 const CATS = ["nightlife", "events", "drinks", "food", "culture", "family", "business", "wellness"];
 type SP = Record<string, string | string[] | undefined>;
@@ -29,9 +29,9 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
   const when = whenOf(sp.when);
   const category = typeof sp.category === "string" && CATS.includes(sp.category) ? sp.category : undefined;
   const now = new Date();
-  // Tonight and This weekend are the shared windows; "Next 7 days" is a plain span of listings, not a window.
+  // Tonight, Tomorrow and This weekend are the shared windows; "Next 7 days" is a plain span of listings, not a window.
   // A browse list sends no `from` at or before now: an event leaves it when it starts (ps25). A cached page can lag by up to 300 s.
-  const range = when === "week" ? weekRange(now) : browseRange(when, now);
+  const range = when === "week" ? weekRange(now) : when === "tomorrow" ? browseRange("day", now, { date: cityDay(now, 1) }) : browseRange(when, now);
   const api = serverApi(300);
   const { value, failed } = await orUnavailable(api.call("listEvents", { query: { ...range, limit: 100 } }), { events: [] });
   const events = value.events.filter((e) => !category || e.category === category);

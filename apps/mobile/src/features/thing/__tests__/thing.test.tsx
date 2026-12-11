@@ -50,6 +50,17 @@ describe("a thing to do", () => {
     expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?activityId=${THING.id}`);
   });
 
+  it("can be pitched into an open plan, sending only its ID", async () => {
+    const h = await planHarness();
+    const { plan } = await h.client.call("createPlan", { body: { occasion: "drinks", planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T19:00:00+03:00", end: "2027-02-05T22:00:00+03:00" } } });
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    fireEvent.click(await screen.findByTestId("pitch"));
+    fireEvent.click(await screen.findByTestId(`pitch-to-${plan.id}`));
+    await screen.findByText(/Pitched\. Your crew can vote on it now/);
+    expect(h.api.writes(`/plans/${plan.id}/pitches`)[0]!.body).toEqual({ activityId: THING.id, source: "search" });
+  });
+
   it("says so when it is not listed", async () => {
     const h = await planHarness();
     env.params = { activityId: "00000000-0000-4000-8000-0000000000a2" };

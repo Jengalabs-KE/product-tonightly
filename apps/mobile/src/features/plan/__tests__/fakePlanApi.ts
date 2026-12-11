@@ -256,8 +256,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (sub === "pitches" && method === "POST") {
       if (!open) return err(409, "plan_closed", "This plan is closed.");
       if (allowance(p, me).left === 0) return err(409, "pitch_limit", "You've used all your pitches.");
-      if (p.pitches.some((x) => x.placeId === body!.placeId && x.status === "active")) return err(409, "already_pitched", "Someone already pitched that.");
+      if (body!.placeId && p.pitches.some((x) => x.placeId === body!.placeId && x.status === "active")) return err(409, "already_pitched", "Someone already pitched that.");
       const x: PitchRow = { id: uuid(), placeId: body!.placeId as string, by: me, byTilly: false, status: "active", createdAt: iso(), reason: null, flags: [] };
+      // A thing to do: only the answer is faked; it is not kept on the in-memory list.
+      if (body!.activityId) return json(201, { pitch: { ...pitchOut({ ...x, placeId: "" }, me), placeId: null, activityId: body!.activityId }, warning: null, replacedPitchId: null, allowance: allowance(p, me) });
       p.pitches.push(x);
       if (p.status === "gathering") p.status = "voting";
       const warning = PLACES.indexOf(placeById(x.placeId)!) === 1 ? "This place may not work for someone in the group: no vegetarian mains." : null;

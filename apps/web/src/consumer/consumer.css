@@ -114,7 +114,7 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 /* ---------- place page ---------- */
 .c-crumbs { font: var(--type-caption); color: var(--text-muted); display: flex; gap: 0.375rem; flex-wrap: wrap; padding-top: var(--space-6); }
 .c-crumbs a { color: var(--text-muted); }
-.c-title { font: 800 2rem/1.1 var(--font-display); letter-spacing: -0.02em; margin: 0.5rem 0 0; }
+.c-title { font: 800 2rem/1.1 var(--font-display); letter-spacing: -0.02em; margin: 0.5rem 0 0; overflow-wrap: anywhere; }
 @media (min-width: 900px) { .c-title { font-size: 2.5rem; } }
 .c-gallery { display: grid; gap: 0.5rem; margin-top: var(--space-5); border-radius: var(--radius-xl); overflow: hidden; grid-template-columns: 1fr 1fr; grid-template-rows: 11rem 6rem; }
 .c-gallery > :first-child { grid-column: span 2; }

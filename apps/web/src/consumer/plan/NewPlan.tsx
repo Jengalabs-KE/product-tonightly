@@ -3,6 +3,7 @@
 // Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ApiCallError } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
 import { planWhen, thingWindow } from "../lib/things";
@@ -39,6 +40,8 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A thing that is not there (hidden, taken down, a bad link) must not block starting a plan.
+  const [noThing, setNoThing] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -74,7 +77,11 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         if (!w) return;
         setWindow(w);
         if (Date.parse(wallToIso(cityDate(now), w[0])) < now.getTime()) setDay("tomorrow");
-      }, (e) => !gone && setError(errorText(e)));
+      }, (e) => {
+        if (gone) return;
+        if (e instanceof ApiCallError && (e.status === 404 || e.status === 400)) setNoThing(true);
+        else setError(errorText(e));
+      });
     return () => { gone = true; };
   }, [api, placeId, eventId, activityId, now]);
 
@@ -96,7 +103,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
           mode: "open",
           // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
           title: title.trim() || undefined,
-          ...planWhen(activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
+          ...planWhen(noThing ? null : activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
           crewId: crewId || undefined,
           deadline: picked ? deadlineChoices(startIso).find((c) => c.label === picked.label)?.iso : undefined,
           // Tilly's picks arrive with the finder (B28); until then plans start without them.
@@ -150,6 +157,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         </fieldset>
         <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={(v) => setWindow(v[1] - v[0] > 18 * 60 ? (v[0] !== window[0] ? [v[1] - 18 * 60, v[1]] : [v[0], v[0] + 18 * 60]) : v)} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
       </div>
+      {noThing ? <Notice tone="warning">That thing to do isn&apos;t listed. You can still start the plan and pitch something else.</Notice> : null}
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
       <div className="plw-card plw-stack">
         <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />

@@ -1,14 +1,16 @@
 // Search on the web (V26 "Find it fast"): the page address holds the whole search (words, Right Now,
 // chips, tags, filters, list or map), so every search is a link. This file turns that address into one
 // call to the real search route (GET /search) and its rows into cards and map pins. Pure, for tests.
-import type { RequestOf, ResponseOf } from "@tonightly/contracts";
+// Things to do come from their own list route (GET /activities), which searches and filters them.
+import { THING_KINDS, type ActivityCard, type RequestOf, type ResponseOf } from "@tonightly/contracts";
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
+import { checkedLine, thingPrice } from "@/src/consumer/lib/things";
 import { ago, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
 
 export type View = "list" | "map";
-export type Kind = "place" | "event";
+export type Kind = "place" | "event" | "activity";
 
 export type SearchState = {
   q: string;
@@ -23,9 +25,20 @@ export type SearchState = {
   /** A launch area's name ("Westlands"); searched around its centre. */
   area: string | null;
   view: View;
+  /** The rest apply to things to do only (`kind` "activity"). */
+  thingKinds: string[];
+  free: boolean;
+  /** The most a head, in shillings; 0 is any. */
+  maxHead: number;
+  /** How many are going; 0 is any. */
+  group: number;
+  kids: boolean;
+  /** The youngest going; null is not said. */
+  age: number | null;
+  setting: "indoor" | "outdoor" | null;
 };
 
-export const EMPTY: SearchState = { q: "", rightNow: false, categories: [], tags: [], kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false, area: null, view: "list" };
+export const EMPTY: SearchState = { q: "", rightNow: false, categories: [], tags: [], kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false, area: null, view: "list", thingKinds: [], free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null };
 
 export const CATEGORY_CHIPS: ReadonlyArray<{ key: string; label: string }> = [
   { key: "food", label: "Food" },
@@ -60,6 +73,9 @@ export const RATINGS: ReadonlyArray<{ min: number; label: string }> = [
   { min: 4.5, label: "4.5 and up" },
 ];
 
+export const HEAD_PRICES: readonly number[] = [500, 1000, 2500, 5000];
+export const GROUP_SIZES: readonly number[] = [1, 2, 4, 6, 10, 20];
+
 /** Right Now (docs/product/05): places open now, about 30 minutes away at most. */
 export const RIGHT_NOW_TRAVEL_MIN = 30;
 /** The route's page cap is 49; the map and the list show the same page. */
@@ -78,8 +94,34 @@ export function parse(raw: RawSP, forceView?: View): SearchState {
   const rating = Number(one(raw.rating));
   const kind = one(raw.kind);
   const area = one(raw.area);
-  return {
+  const shared = {
     q: (one(raw.q) ?? "").trim().slice(0, 120),
+    bookable: on(one(raw.book)),
+    area: area ? areaByName(area)?.name ?? null : null,
+    view: forceView ?? (one(raw.view) === "map" ? ("map" as const) : ("list" as const)),
+  };
+  // Each side drops the other's chips and filters: none of them could be applied to it.
+  if (kind === "activity") {
+    const head = Number(one(raw.head));
+    const group = Number(one(raw.group));
+    const age = one(raw.age)?.trim() ? Number(one(raw.age)) : null;
+    const setting = one(raw.setting);
+    return {
+      ...EMPTY,
+      ...shared,
+      kind,
+      thingKinds: list(one(raw.do), THING_KINDS),
+      free: on(one(raw.free)),
+      maxHead: HEAD_PRICES.includes(head) ? head : 0,
+      group: GROUP_SIZES.includes(group) ? group : 0,
+      kids: on(one(raw.kids)),
+      age: age !== null && Number.isInteger(age) && age >= 0 && age <= 99 ? age : null,
+      setting: setting === "indoor" || setting === "outdoor" ? setting : null,
+    };
+  }
+  return {
+    ...EMPTY,
+    ...shared,
     rightNow: on(one(raw.now)),
     categories: list(one(raw.cat), CATEGORY_CHIPS),
     tags: list(one(raw.tags), TAG_CHIPS),
@@ -87,9 +129,6 @@ export function parse(raw: RawSP, forceView?: View): SearchState {
     openNow: on(one(raw.open)),
     maxPriceBand: PRICE_BANDS.some((p) => p.band === band) ? band : 0,
     minRating: RATINGS.some((r) => r.min === rating) ? rating : 0,
-    bookable: on(one(raw.book)),
-    area: area ? areaByName(area)?.name ?? null : null,
-    view: forceView ?? (one(raw.view) === "map" ? "map" : "list"),
   };
 }
 
@@ -106,6 +145,13 @@ export function href(s: SearchState, change: Partial<SearchState> = {}, base = "
   if (n.maxPriceBand) qs.set("price", String(n.maxPriceBand));
   if (n.minRating) qs.set("rating", String(n.minRating));
   if (n.bookable) qs.set("book", "1");
+  if (n.thingKinds.length) qs.set("do", n.thingKinds.join(","));
+  if (n.free) qs.set("free", "1");
+  if (n.maxHead) qs.set("head", String(n.maxHead));
+  if (n.group) qs.set("group", String(n.group));
+  if (n.kids) qs.set("kids", "1");
+  if (n.age !== null) qs.set("age", String(n.age));
+  if (n.setting) qs.set("setting", n.setting);
   if (n.area) qs.set("area", n.area);
   if (n.view === "map" && base === "/search") qs.set("view", "map");
   const str = qs.toString();
@@ -141,13 +187,45 @@ export function toQuery(s: SearchState): SearchQueryIn {
   return out as SearchQueryIn;
 }
 
+export type ThingsQueryIn = NonNullable<RequestOf<"listActivities">["query"]>;
+
+/**
+ * The query for GET /activities, or null when this search cannot include things to do: places or
+ * events were asked for, or a chip or filter is on that says nothing about a thing to do. Beside
+ * places and events, only words (and an area) bring things in.
+ */
+export function toThingsQuery(s: SearchState): ThingsQueryIn | null {
+  const placeOnly = s.rightNow || s.categories.length > 0 || s.tags.length > 0 || s.openNow || s.maxPriceBand > 0 || s.minRating > 0;
+  if (s.kind !== "activity" && (s.kind !== null || placeOnly || s.bookable || !s.q)) return null;
+  const area = s.area ? areaByName(s.area) : null;
+  const out: Record<string, unknown> = {
+    city: DEFAULT_CITY.slug,
+    q: s.q || undefined,
+    lat: area?.centre.lat,
+    lng: area?.centre.lng,
+    radiusKm: area ? AREA_RADIUS_KM : undefined,
+    categories: s.thingKinds.length ? s.thingKinds.join(",") : undefined,
+    free: s.free ? "true" : undefined,
+    maxPriceMinor: s.maxHead ? s.maxHead * 100 : undefined,
+    groupSize: s.group || undefined,
+    kids: s.kids ? "true" : undefined,
+    minAge: s.age ?? undefined,
+    setting: s.setting ?? undefined,
+    bookable: s.bookable ? "true" : undefined,
+    limit: LIMIT,
+  };
+  for (const k of Object.keys(out)) if (out[k] === undefined) delete out[k];
+  return out as ThingsQueryIn;
+}
+
 /** Nothing typed or picked: the page invites a search rather than listing the whole city. */
 export function isBlank(s: SearchState): boolean {
   return !s.q && !s.rightNow && !s.categories.length && !s.tags.length && !s.kind && !s.openNow && !s.maxPriceBand && !s.minRating && !s.bookable && !s.area;
 }
 
 export function filterCount(s: SearchState): number {
-  return (s.kind ? 1 : 0) + (s.openNow ? 1 : 0) + (s.maxPriceBand ? 1 : 0) + (s.minRating ? 1 : 0) + (s.bookable ? 1 : 0);
+  const things = [s.free, s.maxHead, s.group, s.kids, s.age !== null, s.setting].filter(Boolean).length;
+  return (s.kind ? 1 : 0) + (s.openNow ? 1 : 0) + (s.maxPriceBand ? 1 : 0) + (s.minRating ? 1 : 0) + (s.bookable ? 1 : 0) + things;
 }
 
 // Rows to cards ------------------------------------------------------------------------------------
@@ -229,6 +307,17 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
     status: startsAt ? whenLabel(startsAt, now) : null,
     proof: joinMeta([checked, str(d.organiser) ?? str(d.label) ?? "Source not recorded"]),
     flags, lat: num(d.lat), lng: num(d.lng),
+  };
+}
+
+export function toThingCard(a: ActivityCard): Card {
+  return {
+    id: a.id, kind: "activity", title: a.title, href: `/activities/${a.id}`,
+    meta: joinMeta([a.kindName, a.placeName, a.areaName, thingPrice(a)]),
+    status: null,
+    proof: checkedLine(a.checkedAt) ?? "Not checked yet",
+    flags: a.advisory ? [a.advisory.message] : [],
+    lat: a.location?.lat ?? null, lng: a.location?.lng ?? null,
   };
 }
 

@@ -82,7 +82,8 @@ export function VoteCard({
     }
   }
 
-  const unvoted = pitches.filter((p) => !votes[p.id]);
+  // A pitch whose place or event has gone comes with no target. The API refuses votes on it.
+  const unvoted = pitches.filter((p) => p.target && !votes[p.id]);
   const top = unvoted[0];
 
   return (
@@ -108,8 +109,8 @@ export function VoteCard({
         top ? (
           <div className="g-swipe">
             <SwipeCard
-              name={top.target?.name ?? "No longer listed"}
-              meta={top.target ? pitchMeta(top.target) : "This place left Plansy"}
+              name={top.target!.name}
+              meta={pitchMeta(top.target!)}
               art={art(top).kind}
               artVariant={art(top).variant}
               badge={top.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : undefined}
@@ -119,7 +120,7 @@ export function VoteCard({
               ]}
               onVote={(v) => vote(top, v, "swipe")}
             />
-            <RoundVoteButtons placeName={top.target?.name ?? "this spot"} onVote={(v) => vote(top, v, "swipe")} />
+            <RoundVoteButtons placeName={top.target!.name} onVote={(v) => vote(top, v, "swipe")} />
             <Text variant="caption" color="muted" as="p" className="g-center-text">{unvoted.length} left to vote on</Text>
           </div>
         ) : (
@@ -154,10 +155,12 @@ export function VoteCard({
                   {line ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">{line}</Text> : null}
                 </div>
                 {/* Out of the Plan: the buttons are switched off, not just ignored. */}
-                <fieldset className="g-pitch-vote" disabled={disabled}>
-                  <legend className="tn-sr">Your vote for {name}</legend>
-                  <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => vote(p, v, "list")} />
-                </fieldset>
+                {p.target ? (
+                  <fieldset className="g-pitch-vote" disabled={disabled}>
+                    <legend className="tn-sr">Your vote for {name}</legend>
+                    <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => vote(p, v, "list")} />
+                  </fieldset>
+                ) : null}
               </li>
             );
           })}

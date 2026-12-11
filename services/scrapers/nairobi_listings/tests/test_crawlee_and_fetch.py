@@ -8,13 +8,12 @@ from collections import defaultdict
 from urllib.parse import urlsplit
 
 import pytest
-
+from conftest import run, site_result
 from discovery.fetch import USER_AGENT, Blocked, PoliteFetcher
 from discovery.optout import OptOutList
 
 from scrape_listings.crawl import RefusingHttpClient, crawler_settings, make_crawler
 from scrape_listings.fetching import SiteFetcher
-from conftest import run, site_result
 
 
 def test_crawlee_settings_in_one_place():
@@ -57,7 +56,7 @@ def test_every_request_goes_through_polite_fetcher_with_the_gap(fixture_sites, w
     gaps = {s.name: s.gap_seconds for s in fixture_sites}
     assert min(gaps.values()) >= 10
     for host, times in by_host.items():
-        for a, b in zip(times, times[1:]):
+        for a, b in zip(times, times[1:], strict=False):
             assert b - a >= 10 - 1e-9, (host, times)
 
 

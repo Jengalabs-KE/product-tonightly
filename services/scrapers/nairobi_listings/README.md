@@ -2,7 +2,8 @@
 
 One job reads three Nairobi listing sites (KenyaBuzz, Nairobi Now and Myjiji) for event facts. It uses
 discovery's rules. **Every site ships switched off.** No site gets a listing request until Nilay says yes to it,
-and its record in `config/sites.toml` is filled in.
+and its record in `config/sites.toml` is filled in. KenyaBuzz and Myjiji are also on discovery's never-read list
+(`discovery/sites.py`), so they get no request at all, whatever this job's config says.
 
 ## Verdict per site (robots.txt and terms read 8 Dec 2026, logged out, once each, with the honest user agent)
 
@@ -24,9 +25,10 @@ markup, the run says so and reads nothing from it.
 - **Every request goes through discovery's `PoliteFetcher`.** It uses the honest user agent and reads robots.txt
   by RFC 9309, fetching nothing if robots.txt cannot be read. It stops at 401, 403, 429, a bot check or a login
   redirect, and honours opt-outs and takedowns. Each site gets its own fetcher with its own gap (at least 10 s),
-  its own hosts and a request cap per run.
+  its own hosts and a request cap per run. The hosts, feed-only and cap rules are checked on every request that
+  leaves, redirect hops and robots.txt redirects included.
 - **The gate** (`gate.py`) lets a site through only when all of these hold:
-  1. discovery's `sites.no_parser_site(url)` does not name it;
+  1. discovery's never-read list names neither its start URLs nor the site;
   2. `enabled = true`;
   3. the terms verdict is `allowed`, or `not checked` with a full permission record;
   4. the source is not purged, paused or opted out;
@@ -41,7 +43,10 @@ markup, the run says so and reads nothing from it.
 - **What is kept:** title, start, end, venue name, address, area, coordinates, price, status and the official
   event link.
 - **What is dropped before anything is stored:** organisers and performers, authors, handles, photos,
-  descriptions, phones and emails. A link to WhatsApp, a phone or a social profile is never kept.
+  descriptions, phones, emails, @handles and till or paybill numbers (also inside titles and addresses). A link to
+  WhatsApp, a phone, a social profile or a link shortener is never kept. A site's record ids are stored as hashes,
+  and page memory keeps no copy of a page or feed. A person's name written plainly inside an event title or venue
+  line cannot be told apart by rules; a new source's records all go to a person first.
 - **Undated posts:** a feed post with no event date goes to a person. It is never published by itself.
 - **Into discovery:** records go through discovery's pipeline (cleaning, de-duplication, scoring and store). The
   same event from two sites becomes one item that keeps both source links. Every record has its source id, URL,
@@ -55,7 +60,7 @@ The commands below run from this folder. On jenga-cloud there is no `uv` on the 
 uv sync
 uv run pytest                                              # offline: SQLite, fake web, made-up pages
 uv run python -m scrape_listings run --dry-run             # says why each site stops (as shipped: all of them)
-uv run python -m scrape_listings run --dry-run --fixtures tests/fixtures   # offline run on made-up pages
+uv run python -m scrape_listings run --dry-run --fixtures tests/fixtures   # offline, made-up pages (the two never-read sites stop)
 uv run python -m scrape_listings run --site nairobinow     # a live, saved run of one site, once it is switched on
 ```
 
@@ -74,8 +79,8 @@ The job is not on any schedule yet.
 3. Set `enabled = true`.
 4. Check the start URLs on the first run. They were never opened.
 5. Run `run --dry-run --site NAME` first and read the report.
-6. If discovery's `sites.py` lists the site as never read (part ps206 does this for KenyaBuzz and Myjiji), it
-   stays stopped. That guard is changed only in discovery, with Nilay's yes.
+6. KenyaBuzz and Myjiji are on discovery's never-read list (`discovery/sites.py`), so they stay stopped. That
+   guard is changed only in discovery, with Nilay's yes.
 
 ## Kill switch and takedown (discovery's own commands, same store)
 
@@ -87,6 +92,8 @@ uv run discovery takedown --domain myjijievents.com --reason "site asked" --requ
 
 - **Purge** hides that site's records. Items that also came from another site are rebuilt from the other
   site's facts. The next run does not read the purged site.
+- **Purge needs one saved run first.** Before that, the store has no row for the site and the purge does not stop
+  it: set `enabled = false` instead.
 - **Takedown** hides the item now and adds it to the opt-out list, so it does not come back on the next run.
   A takedown by domain also stops that site at the gate.
 - Handle a takedown within 24 hours.

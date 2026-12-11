@@ -7,13 +7,12 @@ from dataclasses import replace
 from datetime import timedelta
 
 import pytest
-
+from conftest import NOW, run, site_result
 from discovery import sites as discovery_sites
 from discovery.fetch import Response
 from discovery.optout import OptOutList
 
 from scrape_listings.config import ConfigError, Permission, Terms, parse_site
-from conftest import NOW, run, site_result
 
 KB = "kenyabuzz"
 

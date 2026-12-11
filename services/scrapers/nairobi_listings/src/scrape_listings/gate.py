@@ -1,6 +1,6 @@
 """The gate: a site gets a live request only when every condition holds.
 
-1. discovery's `sites.no_parser_site(url)` names none of its start URLs (that guard is never weakened here);
+1. discovery's never-read list names neither its start URLs nor the site (that guard is never weakened here);
 2. `enabled = true`;
 3. terms verdict `allowed`, or `not checked` with a filled permission record. `forbidden` is never opened;
 4. the source is not purged (kill switch), paused or opted out;
@@ -14,18 +14,17 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from discovery import sites as discovery_sites
 from discovery.optout import OptOutList, host_of
 
 from .config import SiteConfig
-from .fetching import SiteFetcher
+from .fetching import SiteFetcher, never_read
 
 
 def config_gate(site: SiteConfig, *, purged: set[str], stopped: set[str], optout: OptOutList) -> list[str]:
     """Why this site may not run (conditions 1 to 4), or an empty list."""
     why: list[str] = []
     for url in site.start_urls:
-        never = discovery_sites.no_parser_site(url)
+        never = never_read(site.name, url)
         if never is not None:
             why.append(f"{url} is on {never.name}, which discovery never reads ({never.why_not})")
     if site.terms.verdict == "forbidden":

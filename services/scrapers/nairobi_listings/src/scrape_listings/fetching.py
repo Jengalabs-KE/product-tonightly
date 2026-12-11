@@ -3,6 +3,9 @@
 `SiteFetcher` wraps one PoliteFetcher per site (so each site has its own gap, robots.txt and block state) and
 adds this job's own limits: the site's hosts only, its start URLs only for a feed-only site, the request cap, and
 a stop for the rest of the run after any block. `NoFetch` stands in wherever nothing may be fetched.
+
+Those limits are checked on the transport, so they hold for every request that leaves: the first one, each
+redirect hop, and robots.txt with its redirects.
 """
 
 from __future__ import annotations
@@ -19,6 +22,7 @@ from discovery.fetch import (
     PoliteFetcher,
     Response,
     SourceBlocked,
+    Transport,
 )
 
 from .config import SiteConfig
@@ -35,6 +39,17 @@ class NoFetch:
         raise Blocked(f"{url}: this job fetches only through a site's own gated fetcher")
 
 
+def never_read(name: str, url: str) -> discovery_sites.Site | None:
+    """Discovery's never-read entry for this URL, or for this job's site by name, or None. A site that discovery
+    never reads stays unread here whichever of its addresses the config names."""
+    never = discovery_sites.no_parser_site(url)
+    if never is None:
+        entry = discovery_sites.SITES.get(name)
+        if entry is not None and not entry.parser:
+            never = entry
+    return never
+
+
 @dataclass
 class SiteFetcher:
     site: SiteConfig
@@ -45,34 +60,58 @@ class SiteFetcher:
     def __post_init__(self) -> None:
         # The site's gap is the floor; robots.txt Crawl-delay can only make it longer (PoliteFetcher).
         self.polite.min_interval = max(self.polite.min_interval, self.site.gap_seconds)
+        self.polite.transport = self._guarded(self.polite.transport)
 
     def stop(self, reason: str) -> None:
         if not self.stopped:
             self.stopped = reason
 
-    def _check(self, url: str) -> None:
-        if self.stopped:
-            raise SiteStopped(f"{url}: {self.site.name} stopped earlier this run ({self.stopped})")
-        if not self.site.host_allowed(url):
-            raise Blocked(f"{url}: not on {self.site.name}'s hosts; never fetched by this job")
-        if self.site.feed_only and url not in self.site.start_urls:
-            raise Blocked(f"{url}: {self.site.name} is read from its feed only; its pages are never requested")
-        never = discovery_sites.no_parser_site(url)
+    def _refusal(self, url: str, *, robots: bool = False) -> str | None:
+        """Why this job never requests `url`, or None."""
+        never = never_read(self.site.name, url)
         if never is not None:
-            raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
+            return f"{never.name} is never read ({never.why_not})"
+        if not self.site.host_allowed(url):
+            return f"not on {self.site.name}'s hosts; never fetched by this job"
+        if self.site.feed_only and not robots and url not in self.site.start_urls:
+            return f"{self.site.name} is read from its feed only; its pages are never requested"
+        return None
+
+    def _capped(self) -> str | None:
         if len(self.requested) >= self.site.max_requests:
-            raise SiteStopped(f"{url}: request cap of {self.site.max_requests} reached for {self.site.name}")
+            return f"request cap of {self.site.max_requests} reached for {self.site.name}"
+        return None
+
+    def _guarded(self, transport: Transport) -> Transport:
+        def send(url: str, headers: dict[str, str], timeout: float) -> Response:
+            parts = urlsplit(url)
+            robots = parts.path == "/robots.txt" and not parts.query
+            why = self._refusal(url, robots=robots) or (None if robots else self._capped())
+            if why:
+                raise Blocked(f"{url}: {why}")
+            if not robots:
+                self.requested.append(url)  # every hop of a redirect counts
+            return transport(url, headers, timeout)
+
+        return send
 
     def get(self, url: str, headers: dict[str, str] | None = None) -> Response:
-        self._check(url)
-        self.requested.append(url)
+        if self.stopped:
+            raise SiteStopped(f"{url}: {self.site.name} stopped earlier this run ({self.stopped})")
+        why = self._refusal(url)
+        if why:
+            raise Blocked(f"{url}: {why}")
+        why = self._capped()
+        if why:
+            raise SiteStopped(f"{url}: {why}")
         try:
             return self.polite.get(url, headers=headers)
         except SourceBlocked as e:
             self.stop(str(e))
             raise SiteStopped(str(e)) from e
         except Blocked as e:
-            # robots.txt disallow, unreadable robots.txt, opt-out, private address: stop the site, no retry.
+            # robots.txt disallow, unreadable robots.txt, opt-out, private address, or a redirect this job does
+            # not follow: stop the site, no retry.
             self.stop(str(e))
             raise SiteStopped(str(e)) from e
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Made-up feed for tests. The author and post texts are invented. -->
 <rss version="2.0" xmlns:ev="http://purl.org/rss/1.0/modules/event/" xmlns:dc="http://purl.org/dc/elements/1.1/">
 <channel>
+  <!-- Made-up feed for tests. The author and post texts are invented. -->
   <title>Nairobi Now (fixture)</title>
   <link>https://nairobinow.wordpress.com</link>
   <item>

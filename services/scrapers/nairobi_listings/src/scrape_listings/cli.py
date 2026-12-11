@@ -66,11 +66,12 @@ def cmd_run(args) -> int:
     human_only: set[str] = set()
     writer = None
     if store.db.is_pg:
+        from dataclasses import replace
+
+        from discovery.config import load_city
         from discovery.writer import LiveWriter
 
         from .job import source_for
-        from dataclasses import replace
-        from discovery.config import load_city
 
         city = load_city("nairobi")
         writer = LiveWriter(store, replace(city, sources=[source_for(s) for s in sites]))

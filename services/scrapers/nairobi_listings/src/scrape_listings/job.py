@@ -15,7 +15,8 @@ from typing import Any, Callable
 from discovery.config import CityConfig, SourceConfig, load_city
 from discovery.fetch import PoliteFetcher, Transport
 from discovery.optout import OptOutList
-from discovery.pipeline import RunReport, run as pipeline_run
+from discovery.pipeline import RunReport
+from discovery.pipeline import run as pipeline_run
 from discovery.store import Store
 
 from .adapters import ADAPTERS, register
@@ -56,7 +57,8 @@ class JobReport:
             lines.append(f"Records: {p.raw_count} raw -> {len(p.rows)} items, {len(p.merges)} merged. "
                          f"Publish {c['publish']}, person check {c['queue']}, reject or hold {c['reject']}.")
             for r in p.rows:
-                lines.append(f"  [{r.decision}] {r.title} | {r.when} | {r.venue or '-'} | sources: {', '.join(r.sources)}")
+                lines.append(f"  [{r.decision}] {r.title} | {r.when} | "
+                             f"{r.venue or '-'} | sources: {', '.join(r.sources)}")
         else:
             lines.append("Records: none (no site passed the gate).")
         return "\n".join(lines)
@@ -121,7 +123,7 @@ def run_job(
         results[src.id].reasons = why
         return not why
 
-    job_city = replace(city, sources=[source_for(s) for s in passing])
+    job_city = replace(city, sources=[source_for(s) for s in passing], browser_allow=[])  # never a browser
     p = pipeline_run(
         job_city, "all", store=store, fetcher=NoFetch(), optout=optout, now=now, data_dir=data_dir or Path("."),
         dry_run=dry_run, link_check=False, known_venues=known_venues, stopped=stopped, human_only=human_only,

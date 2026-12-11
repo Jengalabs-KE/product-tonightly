@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
-import scrape_listings.cli as cli
+from conftest import NOW, fail_transport
 from discovery.optout import OptOutList
 from discovery.store import Store
-from scrape_listings.job import run_job
 
-from conftest import NOW, fail_transport
+import scrape_listings.cli as cli
+from scrape_listings.job import run_job
 
 
 def test_every_shipped_site_is_off(shipped_sites):

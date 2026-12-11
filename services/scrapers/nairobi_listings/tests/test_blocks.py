@@ -4,10 +4,8 @@ disallow and unreadable robots.txt are in test_gate.py. The other sites keep run
 from __future__ import annotations
 
 import pytest
-
-from discovery.fetch import Response
-
 from conftest import run, site_result
+from discovery.fetch import Response
 
 EVENTS = "https://www.kenyabuzz.com/events"
 MARKET = "https://www.kenyabuzz.com/events/sunday-food-market"

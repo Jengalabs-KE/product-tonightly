@@ -4,10 +4,9 @@ from __future__ import annotations
 
 import json
 
+from conftest import NOW, Web, run, site_result
 from discovery import pii
 from discovery.optout import OptOutList
-
-from conftest import NOW, Web, run, site_result
 
 # Everything personal in the made-up fixture pages and feed.
 PERSONAL = [
@@ -50,7 +49,7 @@ def test_every_record_has_provenance(fixture_sites, web, store):
         assert r["url"].startswith("https://")
         assert r["licence"] in ("public-listing-facts", "public-feed-facts")
         assert r["fetched_at"].startswith(NOW.date().isoformat())
-    for iid, member in store.stored_members():
+    for _, member in store.stored_members():
         for link in member.sources:
             assert link.source in SOURCES and link.url and link.licence and link.fetched_at
 

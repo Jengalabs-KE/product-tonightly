@@ -7,7 +7,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-
+from discovery import sites as discovery_sites
 from discovery.fetch import Response, fixture_transport
 from discovery.optout import OptOutList
 from discovery.store import Store
@@ -17,6 +17,22 @@ from scrape_listings.job import run_job
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime.fromisoformat((FIXTURES / "now.txt").read_text().strip())
+REAL_SITES = dict(discovery_sites.SITES)  # discovery's list as shipped, never-read entries included
+GUARDED = ("kenyabuzz", "myjiji")
+
+
+@pytest.fixture(autouse=True)
+def guard_lifted(monkeypatch):
+    """Discovery never reads KenyaBuzz or Myjiji. Most tests here are about what the readers do if that is ever
+    changed by a decision, so they take the two entries out; the guard itself is tested with `real_guard`."""
+    for name in GUARDED:
+        monkeypatch.delitem(discovery_sites.SITES, name)
+
+
+@pytest.fixture
+def real_guard(guard_lifted, monkeypatch):
+    for name in GUARDED:
+        monkeypatch.setitem(discovery_sites.SITES, name, REAL_SITES[name])
 
 
 def fail_transport(url, headers, timeout):  # noqa: ARG001

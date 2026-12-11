@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 
 [[package]]
@@ -1148,13 +1148,19 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "instaloader", marker = "extra == 'trends'", specifier = "==4.16.1" },
     { name = "psycopg", extras = ["binary"], specifier = "==3.3.9" },
     { name = "trafilatura", specifier = "==2.4.0" },
     { name = "tzdata", specifier = ">=2024.1" },
 ]
+provides-extras = ["trends"]
 
 [package.metadata.requires-dev]
-dev = [{ name = "pytest", specifier = ">=8.0" }]
+browser = [{ name = "playwright", specifier = ">=1.65,<1.66" }]
+dev = [
+    { name = "instaloader", specifier = "==4.16.1" },
+    { name = "pytest", specifier = ">=8.0" },
+]
 
 [[package]]
 name = "trafilatura"

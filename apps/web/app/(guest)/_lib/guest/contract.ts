@@ -14,6 +14,9 @@
  *   PUT  /guest/plans/:linkCode/vote            { pitchId, value }               -> GuestCard
  *   PUT  /guest/plans/:linkCode/answer          { state: "in" | "out" }          -> GuestCard
  *   PUT  /guest/plans/:linkCode/name            { firstName }                    -> GuestCard
+ *   GET  /guest/plans/:linkCode/spots?q=        listed places by name            -> { spots }
+ *   POST /guest/plans/:linkCode/pitches         { placeId } or { eventId }       -> GuestCard
+ *   POST /guest/plans/:linkCode/ask             { question }                     -> AskAnswer
  *
  * Every call after join carries `x-guest-token`. Errors are `{ error: { code, message } }`:
  *   404 link_gone           the link never existed, was reset, switched off, or the plan ended
@@ -73,11 +76,25 @@ export type GuestCard = {
   names: string[] | null;
   /** Named guests the organiser has not ticked "they know": shown as "+1 guest". */
   plusGuests: number;
+  /** Can this reader suggest a place now? Left out by an API without pitching and Ask, so the page offers neither. */
+  suggest?: Suggest;
 };
+
+export type Suggest = "open" | "used" | "out" | "full" | "organiser" | "closed";
+
+export type Spot = { placeId: string; name: string; meta: string | null };
+export type PitchTarget = { placeId: string } | { eventId: string };
+export type AskPick = { kind: "place" | "event"; refId: string; name: string; meta: string | null; cautions: string[] };
+export type AskAnswer = { kind: "picks" | "nothing" | "unsure" | "refused"; message: string; picks: AskPick[] };
 
 export type JoinResult = { token: string; card: GuestCard };
 
-export type GuestErrorCode = "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable";
+export type GuestErrorCode =
+  "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable" | "rate_limited" | "conflict";
+
+/** The longest question a guest may ask, and the longest place name to look for (the API's limits). */
+export const MAX_QUESTION = 200;
+export const MAX_SPOT_QUERY = 60;
 
 const STATUSES: readonly string[] = ["gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"];
 const STATES: readonly string[] = ["invited", "in", "out"];
@@ -111,9 +128,24 @@ export function isGuestCard(v: unknown): v is GuestCard {
     ["pick_place", "pick_time", "pick_both", "rsvp"].includes(v.shape as string) &&
     strOrNull(v.title) && strOrNull(v.area) && strOrNull(v.date) && win2 && strOrNull(v.cutoff) && strOrNull(v.organiser) &&
     isCount(v.inCount) && Array.isArray(v.options) && v.options.every(optionOk) && winnerOk && you2 &&
-    (v.names === null || (Array.isArray(v.names) && v.names.every(isStr))) && isCount(v.plusGuests)
+    (v.names === null || (Array.isArray(v.names) && v.names.every(isStr))) && isCount(v.plusGuests) &&
+    (v.suggest === undefined || SUGGEST.includes(v.suggest as string))
   );
 }
+
+const SUGGEST: readonly string[] = ["open", "used", "out", "full", "organiser", "closed"];
+
+export const isSpot = (v: unknown): v is Spot => isObj(v) && isStr(v.placeId) && isStr(v.name) && strOrNull(v.meta);
+
+export const isSpotList = (v: unknown): v is { spots: Spot[] } => isObj(v) && Array.isArray(v.spots) && v.spots.every(isSpot);
+
+const pickOk = (v: unknown): boolean =>
+  isObj(v) && (v.kind === "place" || v.kind === "event") && isStr(v.refId) && isStr(v.name) && strOrNull(v.meta) &&
+  Array.isArray(v.cautions) && v.cautions.every(isStr);
+
+export const isAskAnswer = (v: unknown): v is AskAnswer =>
+  isObj(v) && ["picks", "nothing", "unsure", "refused"].includes(v.kind as string) && isStr(v.message) &&
+  Array.isArray(v.picks) && v.picks.every(pickOk);
 
 /** Link codes are 6 to 16 letters, digits, dash or underscore (same as the share link's). */
 export const LINK_CODE = /^[A-Za-z0-9_-]{6,16}$/;

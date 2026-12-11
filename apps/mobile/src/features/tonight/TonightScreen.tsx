@@ -1,6 +1,6 @@
 /**
  * Today, the home tab (prototype v2 `tonight`): a large title with the area under it, the Ask Plansy field, your live
- * plan as one photo card, the shelves (Events tonight, Right now, New this week) and the For you and Seen feed.
+ * plan as one photo card, time chips, the shelves (Events tonight, Right now, New this week) and the For you and Seen feed.
  * The crew comes first (DESIGN-NOTES 1). The data and the rules are unchanged; only the layout is the kit's.
  */
 import { useRouter } from "expo-router";
@@ -20,12 +20,14 @@ import { TrendingNow } from "../explore/components/TrendingNow";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
 import { FeedRow } from "../explore/ExploreScreen";
+import { rightNowWords } from "../explore/FeedScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
-import { feedHref, openItem } from "../explore/hub/nav";
-import { useSaves } from "../explore/hub/saves";
+import { feedHref, openItem, TOMORROW_HREF } from "../explore/hub/nav";
+import { saveNameOf, useSaves } from "../explore/hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, planDay } from "../explore/hub/time";
 
 export { planDay };
@@ -39,9 +41,6 @@ export function greeting(now: Date, name: string | null): string {
   const part = h >= 5 && h < 12 ? "Good morning" : h >= 12 && h < 17 ? "Good afternoon" : "Good evening";
   return name ? `${part}, ${name}` : part;
 }
-
-/** Matches `PAGE` in picks/TillyPicksView.tsx: the side padding the Tilly's picks shelf expects around it. */
-export const TILLY_PICKS_PAGE = 20;
 
 /** The plan card on a screen with no photo for it: tall enough for its words and the one button. */
 const PLAN_CARD_HEIGHT = 280;
@@ -65,9 +64,10 @@ function Tonight() {
   const pull = usePullRefresh();
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tonight">
-      <ScrollView refreshControl={pull} onScroll={onScroll} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
+      <ScrollView refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
         <LargeTitleHeader title="Today" part="title" />
         <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
+        <TimeChips />
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
           <AskBar />
         </View>
@@ -77,10 +77,7 @@ function Tonight() {
           </ChipRow>
         </View>
         <LivePlan />
-        {/* The shelf pulls itself out by TILLY_PICKS_PAGE on both sides (it was built for a page with 20 of padding); this ScrollView has none. An empty shelf draws nothing, so the wrapper adds no height or gap. */}
-        <View style={{ paddingHorizontal: TILLY_PICKS_PAGE }}>
-          <TillyPicks />
-        </View>
+        <TillyPicks />
         <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
         <RightNow />
         <TrendingNow compact testID="tonight-trending" />
@@ -93,6 +90,25 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />} />
       </View>
+    </View>
+  );
+}
+
+const TIMES: Array<{ label: string; href: string }> = [
+  { label: "Right now", href: feedHref({ feed: "right_now" }) },
+  { label: "Tonight", href: feedHref({ feed: "events_tonight" }) },
+  { label: "Tomorrow", href: TOMORROW_HREF },
+  { label: "This weekend", href: feedHref({ feed: "this_weekend" }) },
+];
+
+/** When are you going out (plan/17 T24): each chip opens the list for that time. */
+function TimeChips() {
+  const router = useRouter();
+  return (
+    <View style={{ marginTop: space[3] }} testID="time-chips">
+      <ChipRow scroll label="When">
+        {TIMES.map((t) => <Chip key={t.label} onPress={() => router.push(t.href as never)}>{t.label}</Chip>)}
+      </ChipRow>
     </View>
   );
 }
@@ -156,13 +172,13 @@ function RightNow() {
       ) : !data.data ? (
         <Loading label="Loading Right now" height={200} />
       ) : nothing ? (
-        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : "Nothing open near you right now."} />
+        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : rightNowWords(loc.state).empty} />
       ) : (
         <View style={{ gap: space[3] }}>
           {items.map((item, i) => (
             <ItemRow key={item.key} item={item} lowData={lowData} testID={`right-now-${i}`} onPress={() => openItem(router, analytics, item, "right_now", i)}
               saved={item.kind === "place" ? saves.isSaved({ placeId: item.id }) : undefined}
-              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }) : router.push("/welcome")) : undefined}
+              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }, saveNameOf(item)) : router.push("/welcome")) : undefined}
               extra={item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="text-muted">No live space info yet. Call ahead if it matters.</Text> : undefined} />
           ))}
         </View>
@@ -197,7 +213,7 @@ function ForYou() {
         return (
           <ItemRow key={item.key} item={item} lowData={lowData} testID={`for-you-${i}`} onPress={() => openItem(router, analytics, item, "for_you", i)}
             saved={target ? saves.isSaved(target) : undefined}
-            onSave={target ? () => (saves.canSave ? void saves.toggle(target) : router.push("/welcome")) : undefined} />
+            onSave={target ? () => (saves.canSave ? void saves.toggle(target, saveNameOf(item)) : router.push("/welcome")) : undefined} />
         );
       })}
       <View style={{ paddingHorizontal: space.gutter }}><ModeNote mode={data.data.mode} /></View>

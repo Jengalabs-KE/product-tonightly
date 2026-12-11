@@ -165,7 +165,7 @@ async function setPlanStatus(tx: Tx, plan: PlanRow, status: string): Promise<voi
 }
 
 /** K12 (plan/12 1.6): "Did they say yes?" 45 minutes after the tap, a last one 2 hours later or 3 hours before the table. */
-async function scheduleSelfChecks(tx: Tx, b: BookingRow): Promise<void> {
+export async function scheduleSelfChecks(tx: Tx, b: BookingRow): Promise<void> {
   const now = Date.now();
   const table = b.requestedSlot.getTime();
   if (table - now <= 2 * 3600_000) return; // none when the tap is inside 2 hours of the table

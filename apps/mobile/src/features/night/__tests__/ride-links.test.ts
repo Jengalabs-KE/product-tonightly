@@ -38,6 +38,19 @@ describe("ride links to the venue", () => {
     }
   });
 
+  it("going home (T42) never puts the venue as the drop-off, in any app, and adds no parameter", () => {
+    const home = rideLinks(venue, { home: true });
+    expect(home.map((r) => r.label)).toEqual(["Uber", "Bolt", "Little"]);
+    expect(home.map((r) => r.url)).toEqual(["https://m.uber.com/ul/?action=setPickup&pickup=my_location", "https://bolt.eu/", "https://little.africa/"]);
+    for (const r of home) {
+      expect(r.fillsDropOff).toBe(false);
+      expect(r.url).not.toContain("dropoff");
+      expect(r.url).not.toContain(String(venue.lat));
+      expect(r.url).not.toContain(encodeURIComponent(venue.name));
+      expect(r.url).not.toContain(encodeURIComponent(venue.address));
+    }
+  });
+
   it("Uber falls back to a plain open without a pin or going home", () => {
     for (const links of [rideLinks(null), rideLinks({ ...venue, lat: null, lng: null }), rideLinks(venue, { home: true })]) {
       expect(links[0]!.url).not.toContain("dropoff");

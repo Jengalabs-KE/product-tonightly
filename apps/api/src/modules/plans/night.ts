@@ -16,7 +16,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { queueNotification } from "../whatsapp/notify-lib";
-import { lockPlanRow, type PlanRow } from "./engine";
+import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
 
@@ -87,7 +87,10 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
     select user_id, max(sent_at) as at from public.plan_reminders_sent where plan_id = ${planId} and slot = 'manual' group by user_id`;
   const last = new Map(rows.map((r) => [r.userId, r.at.getTime()]));
   const mem = members(loop);
-  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by);
+  // The older flow saves every vote as kind `vote` on a plan whose mode reads `simple` (the column's
+  // default), where the engine looks for a `pick` only: there, any vote on a live place is an answer.
+  const answered = new Set(isLoop(loop.row) ? [] : loop.input.votes.map((v) => v.personId));
+  const who = v2.nudgeTargets(loop.input, last).filter((id) => mem.has(id) && id !== by && !answered.has(id));
   for (const id of who) {
     await tx`insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${planId}, ${id}, 'manual')`;
   }

@@ -2,16 +2,19 @@
  * ps34 T43 and T45 on the server: the cap on tables held at once, the no-show count, a venue's reply record and
  * its bookable line, and "Wrong booking, undo". All made-up people and places.
  */
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, mountG4, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { call, lockedPlan, ok, planStatus, record, refused, testCode } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountG4(env);
 });
 afterAll(async () => env.close());
+// Each test signs in many made-up people; the sign-in limit is not what is tested here.
+beforeEach(async () => {
+  await env.admin.sql`delete from public.rate_limits`;
+});
 
 const base = (planId: string) => `/plans/${planId}/bookings`;
 const hours = (h: number) => new Date(Date.now() + h * 3600_000);
@@ -45,6 +48,25 @@ describe("T45 who may book (B1, B2)", () => {
     expect(await ok(c.org, "GET", `${base(c.planId)}/trust`)).toMatchObject({ canBook: true, openBookings: 1, refusal: null });
     await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { saidYes: true }), 201);
     expect(await planStatus(env, c.planId)).toBe("booked");
+  });
+
+  it("two plans recorded at the same moment cannot both take the last table (pt45)", async () => {
+    const a = await lockedPlan(env);
+    const { plan } = await a.org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await env.admin.sql`update public.plans set status = 'locked' where id = ${plan.id}`;
+    await otherBooking(a.org.userId, "handed_off", hours(30));
+    // Slow the insert, so both requests are inside their transaction at once.
+    await env.admin.sql`create function public.pt45_slow() returns trigger language plpgsql as
+                        'begin perform pg_sleep(0.5); return new; end'`;
+    await env.admin.sql`create trigger pt45_slow before insert on public.bookings for each row execute function public.pt45_slow()`;
+    try {
+      const body = record(a, { saidYes: true });
+      const both = await Promise.all([a.planId, plan.id].map((id) => call(a.org, "POST", `${base(id)}/self`, body)));
+      expect(both.map((r) => r.status).sort()).toEqual([201, 409]);
+    } finally {
+      await env.admin.sql`drop trigger pt45_slow on public.bookings`;
+      await env.admin.sql`drop function public.pt45_slow()`;
+    }
   });
 
   it("two no-shows: walk-in only; three: paused. Only the organiser reads their record", async () => {

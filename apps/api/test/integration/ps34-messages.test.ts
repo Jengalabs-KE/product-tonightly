@@ -6,7 +6,7 @@
  * Needs the database. Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expectApiError, type TestEnv } from "../helpers";
+import { expectApiError, seedPlaces, signIn, tomorrowEvening, type TestEnv } from "../helpers";
 import { ApiWalk, crew, ids, scenarioEnv, told } from "../scenarios/driver";
 
 let env: TestEnv;
@@ -68,6 +68,24 @@ describe("T34: reminders go once, only to those who owe an answer", () => {
     expect(await told(env, c.planId, "plan_nudge")).toEqual(ids([c.sam, c.akinyi, c.musa]));
     expect(await c.org.client.call("nudgeFriends", { params: { planId: c.planId } })).toEqual({ nudged: 0 });
     await expectApiError(c.sam.client.call("nudgeFriends", { params: { planId: c.planId } }), 403, "forbidden");
+  });
+
+  it("an older-flow plan: the hand nudge leaves out people who have voted", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+    expect(plan.loop).toBeNull();
+    const voter = await signIn(env);
+    const silent = await signIn(env);
+    for (const f of [voter, silent]) {
+      await f.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+      await f.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    }
+    const { pitch } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } });
+    await voter.client.call("castVote", { params: { planId: plan.id, pitchId: pitch.id }, body: { value: "in" } });
+
+    expect(await org.client.call("nudgeFriends", { params: { planId: plan.id } })).toEqual({ nudged: 1 });
+    expect(await told(env, plan.id, "plan_nudge")).toEqual(ids([silent]));
   });
 
   it("the lock stops the reminders", async () => {

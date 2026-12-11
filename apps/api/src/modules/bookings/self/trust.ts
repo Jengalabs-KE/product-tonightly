@@ -36,6 +36,8 @@ export async function venueReplyRecord(tx: Tx, placeId: string): Promise<VenueRe
 
 /** Refuses a booking the rules do not allow (409, with the reason as the message). */
 export async function enforceMayBook(tx: Tx, userId: string, planId: string, walkIn: boolean): Promise<void> {
+  // One check at a time per person, held to the end of the transaction: two plans booked at once cannot both pass.
+  await tx`select pg_advisory_xact_lock(hashtextextended(${"booking_cap:" + userId}, 0))`;
   const verdict: MayBook = mayBook(await organiserRecord(tx, userId, planId), walkIn);
   if (!verdict.ok) throw new ApiError(409, "conflict", verdict.message);
 }

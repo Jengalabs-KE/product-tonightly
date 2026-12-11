@@ -80,10 +80,16 @@ select set_eq(
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
         'plan_night', 'upload_links',
+        -- The Crew link: invite links and Crew removals are API only.
+        'crew_invite_links', 'crew_removals',
+        -- pt42: the last "Home safe?" ask per Plan is API-only.
+        'plan_night_asks',
         -- LO: link-out counts and the two-day visitor hashes are API-only.
         'linkout_daily', 'linkout_seen',
         -- Good-for (pbp41): the evidence rows and the weekly sample are service-only. (Reports are read by their reporter.)
         'good_for_evidence', 'good_for_samples',
+        -- pdrdt: Reddit mention counts are for the discovery writer and the service key only.
+        'reddit_mention_counts',
         -- pdig: the Instagram trends job's counts are service-only (the writer's role has its own policies).
         'discovery_trend_tag_days', 'discovery_trend_venue_days', 'discovery_trend_area_days',
         'discovery_trend_own_posts', 'discovery_trend_targets', 'discovery_trend_runs',

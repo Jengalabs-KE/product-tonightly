@@ -55,6 +55,22 @@ export function telUrl(number: string): string {
   return `tel:${number.replace(/[^0-9+]/g, "")}`;
 }
 
+/** A text message with words filled in, to a number or (null) letting the person pick. Same as the phone's. */
+export function smsUrl(number: string | null, body: string): string {
+  return `sms:${number ? number.replace(/[^0-9+]/g, "") : ""}?body=${encodeURIComponent(body)}`;
+}
+
+/**
+ * "Share my trip" (T42): the person is leaving the venue now and will say when they're home. Sent from
+ * their own WhatsApp or SMS. Never a home address or a location: only the name of the place being left.
+ * Same words as the phone's (apps/mobile/src/features/night/logic/homeSafe.ts).
+ */
+export function shareTripMessage(venueName: string | null, from: string | null): string {
+  const place = (venueName ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  const who = from ? `${from.replace(/\s+/g, " ").trim().slice(0, 40)} here: ` : "";
+  return `${who}I'm leaving ${place || "now"}${place ? " now" : ""} and heading home. I'll message you when I'm home. Sent from Plansy.`;
+}
+
 /** WhatsApp chat with a number, words filled in. The person taps send there. */
 export function whatsappToUrl(number: string, text: string): string {
   return `https://wa.me/${number.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(text)}`;

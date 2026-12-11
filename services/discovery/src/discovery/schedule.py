@@ -64,7 +64,9 @@ from .writer import LiveWriter, SyncReport
 
 CADENCE_DAYS = {"nightly": 1, "daily": 1, "weekly": 7, "monthly": 30}
 NOT_CRAWLED = {"submissions", "vendor", "whatsapp_posters"}  # B31 writes submissions to the queue itself; B27 owns vendor files
+NOT_CRAWLED |= {"reddit_counts"}  # pdrdt: its own hourly job (deploy/reddit-counts.sh), not the nightly event loop
 NOT_CRAWLED |= {"search_trends"}  # pdgtr: hourly trend counts run as their own job (discovery search-trends)
+NOT_CRAWLED |= {"ig_hashtag"}  # counts only: its own daily command, `discovery ig-hashtags`
 
 
 @dataclass
@@ -162,7 +164,7 @@ class Scheduler:
         self.db = store.db
         self.fetcher = fetcher
         if isinstance(fetcher, PoliteFetcher):
-            fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
+            fetcher.held_hosts |= city.held_hosts(data_dir)  # switched-off ticket sites are never fetched, by any path
         self.optout = optout
         self.data_dir = data_dir
         self.var_dir = var_dir

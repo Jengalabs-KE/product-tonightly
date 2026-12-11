@@ -6,7 +6,10 @@ const todayTop = (o = {}) => `
   <div class="pad mt-3"><x-a class="search" data-go="tilly-entry">${ic('sparkle', 'sm')}<span>Ask Tilly: “cheap rooftop for 6 tonight”</span></x-a></div>
   <div class="mt-3">${timeChips(o.chip === undefined ? 1 : o.chip)}</div>`;
 
-const livePlan = () => `<x-a class="pad mt-4" data-go="plan-join" style="display:block"><div class="art" style="height:190px">${artImg('nyama-choma')}<div class="scrim"></div><span class="tl">${tag('Your plan', 'glass')}</span>
+const livePlan = () => MODE === 'friend'
+  ? `<x-a class="pad mt-4" data-go="join" style="display:block"><div class="art" style="height:190px">${artImg('nyama-choma')}<div class="scrim"></div><span class="tl">${tag('Amani invited you', 'glass')}</span>
+  <div class="ov"><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">Join and pitch by 6pm · 5 of 6 joined</div><div class="row mt-2">${avs(PEOPLE.slice(0, 4), 1)}<span class="grow"></span><span class="btn sm on-art tint">Join and pitch</span></div></div></div></x-a>`
+  : `<x-a class="pad mt-4"${go('plan-join')} style="display:block"><div class="art" style="height:190px">${artImg('nyama-choma')}<div class="scrim"></div><span class="tl">${tag('Your plan', 'glass')}</span>
   <div class="ov"><div class="t3" style="color:#FFFFFF">Friday choma night</div><div class="fn">5 joined · 2 pitches · pitching closes 6pm</div><div class="row mt-2">${avs(PEOPLE.slice(0, 4), 1)}<span class="grow"></span><span class="btn sm on-art tint">Pitch a spot</span></div></div></div></x-a>`;
 
 const socialCard = (p, n, src) => `<x-a class="pc"${go('social-sources')}><div class="art">${artImg(p.art)}<span class="tr"><span class="match">${p.m}%</span></span></div><div class="nm ell">${p.n}</div><div class="fn"><b class="tnum">${n}</b> <span class="mu">mentions this week</span></div><div class="cp mu ell">${src}</div></x-a>`;
@@ -25,11 +28,12 @@ const visitedRow = () => `<div class="sec">${sh('Visited', { see: 'me' })}<div c
 const picksRow = () => `<div class="sec">${sh('Our picks for Westlands', { sub: 'Chosen by the Plansy team each month. Nobody pays to be here.' })}<div class="shelf">${placeCard(P.mlima, { size: 'tall' })}${placeCard(P.sauti, { size: 'tall' })}${placeCard(P.kona, { size: 'tall' })}</div></div>`;
 const friendsRow = () => `<div class="sec">${sh('Friends lately', { see: 'takes' })}<div class="pad col" style="gap:8px">
   <x-a class="card row" data-go="takes" style="gap:12px">${av('Zawadi N')}<span class="grow sbd"><b>Zawadi</b> left a Take at <b>Sauti Lounge</b><br><span class="fn mu">“Benga band was so good” · Live music · Loud</span></span></x-a>
-  <x-a class="card row" data-go="place" style="gap:12px">${av('Otieno O')}<span class="grow sbd"><b>Otieno</b> and 3 others saved <b>Mlima Rooftop</b><br><span class="fn mu">2 hours ago</span></span></x-a></div></div>`;
+  <x-a class="card row"${go('place')} style="gap:12px">${av('Otieno O')}<span class="grow sbd"><b>Otieno</b> and 3 others saved <b>Mlima Rooftop</b><br><span class="fn mu">2 hours ago</span></span></x-a></div></div>`;
 const collectionsRow = () => `<div class="sec">${sh('Collections')}<div class="shelf">${[['cover-jacaranda', 'Sundowners'], ['cover-late-night', 'After 11pm'], ['nyama-choma', 'Choma Sundays']].map(([a, n]) => `<x-a class="pc" data-go="explore"><div class="art" style="height:120px">${artImg(a)}<div class="scrim"></div><div class="ov hl">${n}</div></div></x-a>`).join('')}</div></div>`;
 
 function todayBody(o = {}) {
-  return todayTop(o) + (o.note || '') + (o.guest ? '' : livePlan()) + picksRow() + trendRow(o.trendTab || 0) + socialRow() + whatsOn() + wantRow(o.guest) + (o.guest ? '' : visitedRow()) + friendsRow() + collectionsRow() + '<div style="height:24px"></div>';
+  const guest = o.guest || MODE === 'guest'; // no account: no plan of yours, no Visited, no friends' row
+  return todayTop(o) + (o.note || '') + (guest ? '' : livePlan()) + picksRow() + trendRow(o.trendTab || 0) + socialRow() + whatsOn() + wantRow(guest) + (guest ? '' : visitedRow()) + (guest ? '' : friendsRow()) + collectionsRow() + '<div style="height:24px"></div>';
 }
 
 screen('today', { t: 'Today, 6pm Thursday', row: '3.1', f: 'F7, T23, T24, T25', d: 'Rows ordered for a weekday evening: your plan, our picks, trending, talked about, what’s on, want to go, visited, friends, collections. Every card has a match score and a one-line reason.' }, () => phone(todayBody(), { tab: 'today' }));
@@ -41,7 +45,7 @@ screen('today-reliable', { t: 'Today: Reliable', row: '3.1', f: 'T22', d: 'The t
 
 screen('today-late', { t: 'Today, 11pm: Right now', row: '3.1', f: 'T24, T30', d: 'Right now mode at 11pm, after location was allowed: only places open now and walkable, with distances; late rows first; an area advisory with a hide switch.' }, asLocated(() => phone(`
   ${todayTop({ when: 'Thursday, 11:04pm', chip: 0 })}
-  <div class="pad mt-4">${callout('wn', 'info', '<b>Heads up in Westlands tonight</b><br>Road works on a main road until 2am (made-up example). Places past it are hidden. <x-a class="pt" data-go="today">Show them</x-a>')}</div>
+  <div class="pad mt-4">${callout('wn', 'info', '<b>Heads up in Westlands tonight</b><br>Road works on a main road until 2am (made-up example). Places past it are hidden. <x-a class="pt"' + go('today') + '>Show them</x-a>')}</div>
   <div class="sec">${sh('Open now, within 15 minutes', { sub: 'Right now: only places that take walk-ins at this hour' })}<div class="grp" style="margin:0 16px">${listCard(P.kona)}${listCard(P.stage)}${listCard(P.mlima)}</div></div>
   <div class="sec">${sh('Late eats')}<div class="shelf">${placeCard(P.moto)}${placeCard(P.stage)}</div></div>
   <div class="sec">${sh('Still on tonight')}<div class="shelf">${eventCard(E.dj)}${eventCard(E.benga)}</div></div>`, { tab: 'today' })));
@@ -65,10 +69,10 @@ screen('today-weekend', { t: 'Today, Saturday 11am', row: '3.1', f: 'T24', d: 'S
   <div class="sec">${sh('This weekend')}<div class="shelf">${eventCard(E.market)}${eventCard(E.sundown)}${eventCard(E.dj)}</div></div>
   <div class="sec">${sh('For tonight')}<div class="shelf">${placeCard(P.moto)}${placeCard(P.sauti)}</div></div>`, { tab: 'today' }));
 
-screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', d: 'No account: the same rows, minus your plan and Visited. Saves stay on this phone. One quiet invite to make an account.' }, asGuest(() => phone(`
+screen('today-guest', { t: 'Today without an account', row: '3.1', f: 'F4, F7', mode: 'guest', d: 'No account: the same rows, minus your plan and Visited. Saves stay on this phone. One quiet invite to make an account. Every chip, row and the bell open no-account screens.' }, () => phone(`
   ${todayTop({})}
   <x-a class="banner mt-4" data-go="signup-phone">${ic('phone', 'sm')}<span class="grow"><b>No account yet.</b> Your 2 saves are on this phone. Make an account to plan with friends.</span><span class="pt fn-em">Create</span></x-a>
-  ${picksRow()}${trendRow()}${socialRow()}${whatsOn()}${wantRow(true)}${collectionsRow()}`, { tab: 'today' })));
+  ${picksRow()}${trendRow()}${socialRow()}${whatsOn()}${wantRow(true)}${collectionsRow()}`, { tab: 'today' }));
 
 screen('today-empty', { t: 'Today, thin data', row: '3.1', f: 'F7, T22, T29', d: 'A new area with little activity: Trending says so plainly and shows nothing; our picks fill the space.' }, () => phone(`
   ${todayTop({ area: 'Karen' })}
@@ -116,6 +120,6 @@ screen('paste-link', { t: 'Paste a link', row: '3.1', f: 'T27', d: 'Paste a link
 screen('tilly-entry', { t: 'Ask Tilly (entry)', row: '3.1', f: 'F9 entry only', d: 'Entry point only. Tilly as a booking assistant is row 3.5, drawn in another session.' }, () => phone(todayBody(), {
   tab: 'today', over: sheet(`<div class="pad"><div class="row">${tag('Tilly', 'tilly', 'sparkle')}</div><div class="t2 mt-2">What are we doing tonight?</div><div class="field mt-4 focus"><span class="grow">cheap rooftop for 6 tonight<span class="caret"></span></span></div>
   <div class="mt-3">${chips([chip('Book a table'), chip('Ideas for Friday'), chip('Late eats')], true)}</div>
-  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Tilly’s answers and booking are designed in row 3.5 (another session). This sheet is the entry point only.</span></div>
-  <div class="mt-4">${btn('Ask', { go: 'search' })}</div></div>`, { back: 'today' })
+  <div class="callout tilly mt-4">${ic('info', 'sm')}<span>Entry point only. Tilly’s answers are not drawn yet: recommending and booking are row 3.5 (another session).</span></div>
+  <div class="mt-4">${btn('Ask (entry point only)', { go: 'tilly-not-drawn' })}</div></div>`, { back: 'today' })
 }));

@@ -38,11 +38,15 @@ export { linkoutRoutes } from "./contract";
  * supabase/migrations/20261206121100_lo_01_linkout_counts.sql holds the same SQL, and a test keeps the
  * two equal): place or event, target type, day, a count. To count a person once per target
  * per day the store also keeps, for up to three local days, an HMAC (salted with API_HASH_KEY) of the day and
- * a visitor id, and of the day and the network. The visitor id is the account (signed in), else a
+ * a visitor id, and of the day and the network. The visitor id is the account (Bearer, signed in), else a
  * signed `v` token the API minted for the app, else an id worked out on the server from the network and
- * user agent (see visitor.ts). /out sets no cookie and ignores any cookie it is sent. The IP never counts as a person; one network may have at most 20 distinct
- * visitors per listing, target and day, and its taps beyond that count once between them. The raw
- * id, device id and IP are never stored. A bad or expired token never blocks the link.
+ * user agent (see visitor.ts). /out sets no cookie and ignores any cookie it is sent. The raw IP, user
+ * agent, id and device id are never stored. The network HMAC and the cap apply to signed-out taps only
+ * (Bearer and `v` visitors carry no network key): the IP never counts as a person, and one network may
+ * have at most 20 distinct signed-out visitors per listing, target and day; its taps beyond that count
+ * once between them. A bad or expired token never blocks the link. HEAD requests, prefetch and known
+ * link-preview and crawler agents are redirected but not counted. Old rows are removed when a later tap
+ * arrives; a daily clean-up is not set up yet.
  *
  * Mounted: buildApp in app.ts calls `mountLinkouts(app, deps)` before mountRoutes, and the route
  * table is `linkoutRoutes` in contract.ts (`extraRouteTables.linkouts`). Mounting touches no database.
@@ -88,6 +92,18 @@ export function dbLinkoutRecords(deps: Deps): LinkoutRecords {
       return { subject, website: e.website, ticketUrl: e.ticketUrl, location: loc(e.lat, e.lng), timeZone: e.timeZone ?? DEFAULT_ZONE };
     },
   };
+}
+
+/** Link previews in chat apps, search and social crawlers, and other bots. */
+const NOT_A_PERSON =
+  /bot|crawl|spider|slurp|preview|linkedinbot|pinterestbot|twitterbot|telegrambot|slackbot|discordbot|skypeuripreview|facebookexternalhit|whatsapp\/|embedly|curl|wget|python-requests|headless/i;
+
+/** HEAD and prefetch are not a person's tap; nor are known preview and crawler agents. */
+export function countsAsPerson(c: Context): boolean {
+  if (c.req.method === "HEAD") return false;
+  const purpose = `${c.req.header("sec-purpose") ?? ""} ${c.req.header("purpose") ?? ""} ${c.req.header("x-moz") ?? ""}`;
+  if (/prefetch|prerender/i.test(purpose)) return false;
+  return !NOT_A_PERSON.test(c.req.header("user-agent") ?? "");
 }
 
 const loc = (lat: number | null, lng: number | null) => (lat === null || lng === null ? null : { lat, lng });
@@ -142,6 +158,10 @@ export function mountLinkouts(app: Hono, deps: Deps, opts: LinkoutOptions = {}):
     if (!r.ok) {
       throw notFound("This listing has no such link.");
     }
+
+    // Told not to index; previews, crawlers and prefetch are sent on but never counted as a person.
+    c.header("x-robots-tag", "noindex, nofollow");
+    if (!countsAsPerson(c)) return c.redirect(r.url, 302);
 
     const at = now();
     const day = linkoutDay(at, validZone(rec.timeZone));

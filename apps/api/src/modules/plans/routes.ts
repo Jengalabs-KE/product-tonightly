@@ -8,17 +8,19 @@ import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
-import { canInvite } from "../crews/routes";
+import { canInvite, crewPlanInvitees } from "../crews/routes";
 import { addLoopPitch } from "../pitches/routes";
 import { askKeepOrCancel, closePlan, restorePlan } from "./close";
 import { enginePlan, isLoop, isOpen, loadPlanState, lockPlanRow, type PlanRow } from "./engine";
 import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./fork";
+import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
 import { nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
 import { membership, readPlanView, requireMember, requireOpen, requireOrganiser, settingsIn } from "./read";
@@ -26,7 +28,6 @@ import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
 
-const MAX_WINDOW_HOURS = 18;
 /** A decided Plan that is still going: invites are still taken. */
 const DECIDED_LIVE = ["locked", "booking", "booked"];
 const OCCASION_WORDS: Record<string, string> = {
@@ -70,12 +71,17 @@ async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   await scheduleTimers(tx, await loadPlanState(tx, planId, { forUpdate: true }));
 }
 
-async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, inviter: string, ids: string[]) {
+/**
+ * Invites `ids` to the Plan. Ids in `crewChecked` come from a whole-Crew Plan and were already checked
+ * by `crewPlanInvitees` (active, no block); every other id must pass `canInvite`.
+ */
+async function insertInvites(tx: Tx, row: Pick<PlanRow, "id" | "maxMembers">, inviter: string, ids: string[],
+                             crewChecked: ReadonlySet<string> = new Set()) {
   const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
   const fresh = ids.filter((id) => id !== inviter);
   if (n!.n + fresh.length > row.maxMembers) throw new ApiError(409, "plan_full", `A Plan has at most ${row.maxMembers} people.`);
   for (const id of fresh) {
-    if (!(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
+    if (!crewChecked.has(id) && !(await canInvite(tx, inviter, id))) throw bad("You can invite only people you know on Plansy.");
     await tx`delete from public.plan_removals where plan_id = ${row.id} and user_id = ${id}`;
     const added = await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via)
                            values (${row.id}, ${id}, 'member', 'invited', 'app') on conflict do nothing returning user_id`;
@@ -111,6 +117,7 @@ export const planHandlers: Handlers = {
   ...guestAdminHandlers,
   ...flowHandlers,
   ...nightFlowHandlers,
+  ...moveHandlers, // plg3m1b: "Move to another day" (plans/move.ts)
   ...repickAskHandlers, // plg3s2b: ask for another place, list the asks, Keep
   ...tillyPickHandlers(createLoopPlan), // plg3d: "Let Tilly pick" and its confirm tap
 
@@ -139,13 +146,18 @@ export const planHandlers: Handlers = {
       checkWindow(proposedWindow, now);
       if (body.deadline && Date.parse(body.deadline) <= now) throw bad("The deadline is already over.");
       if (body.deadline && Date.parse(body.deadline) > Date.parse(proposedWindow.start)) throw bad("The deadline must be before the time starts.");
+      // Picked people keep the full invite check; the Crew's own members get the Crew check
+      // (crewPlanInvitees), and one who fails it is left out rather than failing the Plan.
       let invitees = [...new Set(body.memberIds ?? [])];
+      const crewChecked = new Set<string>();
       if (body.crewId) {
-        const crew = await tx<{ userId: string }[]>`
-          select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
-           where m.crew_id = ${body.crewId} and c.deleted_at is null`;
-        if (!crew.some((m) => m.userId === user.userId)) throw notFound("No such Crew.");
-        invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+        const crew = await crewPlanInvitees(tx, body.crewId, user.userId);
+        if (crew === null) throw notFound("No such Crew.");
+        if (crew === "link_joiner") throw forbidden("Ask the Crew's owner to start a Plan for everyone, or pick people yourself.");
+        for (const id of crew.invite) crewChecked.add(id);
+        // A Crew member who failed the Crew check is not invited, also when picked by hand.
+        const inCrew = new Set(crew.members);
+        invitees = [...new Set([...invitees.filter((id) => !inCrew.has(id)), ...crew.invite])];
       }
       if (body.settings?.openVoting && invitees.filter((i) => i !== user.userId).length + 1 > 12)
         throw new ApiError(409, "conflict", "Groups of more than 12 vote privately.");
@@ -162,7 +174,7 @@ export const planHandlers: Handlers = {
                 ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering')
         returning id`;
       const row = await lockPlanRow(tx, p!.id, true);
-      await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId));
+      await insertInvites(tx, row, user.userId, invitees.filter((i) => i !== user.userId), crewChecked);
       await settleDeadline(tx, p!.id);
       // The 2020 opening message: "Hey, does Dinner on Friday 7:30–10pm work for you?"
       const words = windowWords(new Date(proposedWindow.start), new Date(proposedWindow.end), row.timeZone ?? "Africa/Nairobi");
@@ -218,6 +230,8 @@ export const planHandlers: Handlers = {
         if (Object.keys(body).length === 1) return;
       }
       requireOpen(row);
+      // pbp63: a plan made from an event keeps the event's date and time.
+      if (body.proposedWindow) requireSameTime(row, body.proposedWindow);
       // "More options" first, so "join and pitch until" sent with it applies to the open vote (ps34, F20).
       if (body.mode === "open" && body.pitchUntil) {
         await openVote(tx, row.id, user.userId);
@@ -279,6 +293,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
       requireOpen(row);
+      requireSameTime(row, body);
       checkWindow(body, await dbNow(tx));
       await tx`update public.plans set agreed_window = tstzrange(${body.start}::timestamptz, ${body.end}::timestamptz, '[)'), updated_at = now()
                 where id = ${row.id}`;
@@ -590,14 +605,16 @@ export async function createLoopPlan(
   const occasion = body.occasion;
   if (!occasion) throw bad("Say what the plan is for.");
   // The contract needs both unless a request brings them; a request is flattened into them before this.
-  const planDate = body.planDate;
-  const proposedWindow = body.proposedWindow;
-  if (!planDate || !proposedWindow) throw bad("Say the day and the time window.");
+  if (!body.planDate || !body.proposedWindow) throw bad("Say the day and the time window.");
   const mode = body.mode ?? "simple";
   const shape = body.shape ?? "pick_place";
   if (concierge && (shape !== "rsvp" || body.options?.length !== 1 || body.options[0] !== concierge.placeId))
     throw bad("A pick from Tilly is one place on an RSVP plan.");
   const now = await dbNow(tx);
+  // pbp63: "Plan this" on an event takes the date and time from the event, not from the caller.
+  const fromEvent = request ? await timeFromEvent(tx, request, shape, now) : null;
+  const planDate = fromEvent?.planDate ?? body.planDate;
+  const proposedWindow = fromEvent?.window ?? body.proposedWindow;
   checkWindow(proposedWindow, now);
   if (body.deadline) {
     if (shape === "rsvp") throw bad("An RSVP plan has no cutoff.");
@@ -613,29 +630,35 @@ export async function createLoopPlan(
     // Options can be added after the start; too few is checked when the vote needs them.
     .filter((p) => !(p === "too_few_options" || (p === "rsvp_needs_one_place" && options.length === 0 && shape !== "rsvp")));
   if (problems.length > 0) throw bad(SETUP_WORDS[problems[0]!]);
+  // The same Crew rule as the older flow (createPlan): picked people keep the full invite check, the
+  // Crew's members get the Crew check, and a person who joined the Crew by link may not start a Plan
+  // for the whole Crew (plg3c review 1, major 1; plg3c check, major 1 on this path).
   let invitees = [...new Set(body.memberIds ?? [])];
+  const crewChecked = new Set<string>();
   if (body.crewId) {
-    const crew = await tx<{ userId: string }[]>`
-      select m.user_id from public.crew_members m join public.crews c on c.id = m.crew_id
-       where m.crew_id = ${body.crewId} and c.deleted_at is null`;
-    if (!crew.some((m) => m.userId === userId)) throw notFound("No such Crew.");
-    invitees = [...new Set([...invitees, ...crew.map((m) => m.userId)])];
+    const crew = await crewPlanInvitees(tx, body.crewId, userId);
+    if (crew === null) throw notFound("No such Crew.");
+    if (crew === "link_joiner") throw forbidden("Ask the Crew's owner to start a Plan for everyone, or pick people yourself.");
+    for (const id of crew.invite) crewChecked.add(id);
+    const inCrew = new Set(crew.members);
+    invitees = [...new Set([...invitees.filter((id) => !inCrew.has(id)), ...crew.invite])];
   }
   const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
-    anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2" }, body.settings ?? {});
+    anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2",
+    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}) }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                               deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
     values (coalesce(${concierge?.planId ?? null}::uuid, gen_random_uuid()), ${body.title ?? null}, ${body.crewId ?? null}, ${userId}, ${occasion},
-            ${body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
+            ${fromEvent?.cityId ?? body.cityId ?? me?.cityId ?? (await nairobiId(tx))}, ${body.areaId ?? null}, ${planDate},
             tstzrange(${proposedWindow.start}::timestamptz, ${proposedWindow.end}::timestamptz, '[)'),
             ${body.deadline ?? null}, ${tx.json(settings as never)}, ${linkCode()}, ${await freeKeycode(tx)}, 'gathering',
             ${mode}, ${shape}, ${body.headCount ?? null}, ${repeatOfPlanId})
     returning id`;
   const planId = p!.id;
   const row = await lockPlanRow(tx, planId, true);
-  await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId));
+  await insertInvites(tx, row, userId, invitees.filter((i) => i !== userId), crewChecked);
   const kept: PlanRequest["cards"] = [];
   for (const [i, target] of options.entries()) {
     if (concierge) {
@@ -644,10 +667,11 @@ export async function createLoopPlan(
     }
     // A card is a place or an event. The request lists them in the order of `options` (no duplicates).
     const card = request?.cards[i];
-    const pitch = await addLoopPitch(tx, planId, userId, card?.eventId ? { eventId: target, source: "search" } : { placeId: target, source: "search" });
+    const kind = card?.eventId ? "eventId" : card?.activityId ? "activityId" : "placeId";
+    const pitch = await addLoopPitch(tx, planId, userId, { [kind]: target, source: "search" });
     if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
-  if (request) await saveRequest(tx, planId, keptRequest(request, kept));
+  if (request) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;

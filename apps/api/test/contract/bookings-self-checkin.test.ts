@@ -7,12 +7,11 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { testEnv, type TestEnv } from "../helpers";
-import { lockedPlan, logCount, ok, planStatus, record, refused, mountG4, type Crew } from "./bookings-self-helpers";
+import { lockedPlan, logCount, ok, planStatus, record, refused, type Crew } from "./bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
   env = await testEnv();
-  mountG4(env);
 });
 afterAll(async () => env.close());
 

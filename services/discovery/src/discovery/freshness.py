@@ -14,15 +14,17 @@ from __future__ import annotations
 
 import re
 from urllib.parse import urlsplit
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, time, timedelta
 
+from .adapters.eventbrite import RecheckRun, is_eventbrite_source, other_source_url, recheck_event
 from .adapters.jsonld import EVENT_STATUS, extract_jsonld, types_of
 from .clearance import NotCleared
 from .fetch import Fetcher, FetchError, SourceBlocked
 from .models import ChangeType, Decision, Event, EventStatus, Item, Place, PlaceStatus
 from .optout import OptOutList
 from .scoring import Verdict
+from .sites import is_luma_url, no_parser_site
 from .store import Store
 from .taxonomy import EVENT_TYPES
 
@@ -154,6 +156,10 @@ def recheck_url(item: Item) -> str | None:
 
 
 def _url_held(fetcher, url: str) -> bool:
+    if is_luma_url(url):
+        return True  # Luma pages are never read, even with the feed on (we link out)
+    if no_parser_site(url, getattr(fetcher, "job", None)) is not None:
+        return True  # never read: skipped quietly, not an error on every tick
     is_held = getattr(fetcher, "is_held", None)
     return bool(is_held and is_held(urlsplit(url).hostname or ""))
 
@@ -171,51 +177,72 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
     # Soonest first: when the night's page budget runs out, tonight's events have been checked.
     far = now + timedelta(days=3650)
     order = sorted(due.values(), key=lambda i: (getattr(i, "start", None) or far) if isinstance(i, Event) else far)
+    eventbrite_run = RecheckRun()  # one stop flag and call cap for every Eventbrite re-check of this run
     for item in order:
-        url = recheck_url(item)
         before = str(item.status)
-        if url is None:
-            results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
-            if not dry_run:
-                store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
-            continue
-        if optout.url_blocked(url):
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
-            continue
-        if _url_held(fetcher, url):
-            # A switched-off ticket site: no request and no page counted against the tick's budget.
-            # Look again tomorrow so it leaves the queue and cannot starve the other events.
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped: site switched off"))
-            if not dry_run:
-                store.update_item(item, now, next_check_at=now + timedelta(days=1))
-            continue
-        if gate is not None:
-            why = gate.why_not(item, url)
-            if why:
-                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
-                                             f"skipped: not cleared ({why})"))
+        api = recheck_event(item, fetcher, store, eventbrite_run)  # Eventbrite: through its API, never its web page
+        fallback = None
+        vouched = item  # whose sources the clearance gate looks at
+        if api is not None and (api.skip or api.error):
+            # A merged event: still checked on its other source's page (never an eventbrite site),
+            # so a cancellation shown there is not missed while Eventbrite is off, stopped or failing.
+            fallback = other_source_url(item)
+            if fallback is None:
+                note = api.skip or f"error: {api.error}"
+                results.append(RecheckResult(item.id, item.display_name, api.url or None, api.http_status, before, before, note))
+                if api.skip and not dry_run:
+                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                continue
+            api = None
+            # An Eventbrite source does not vouch for another site's page: only the other sources do, so a
+            # venue page still needs its clearance.
+            vouched = replace(item, sources=[s for s in item.sources if not is_eventbrite_source(s.source)])
+        if api is not None:
+            url, status_code, detected = api.url, api.http_status, api.detected
+        else:
+            url = fallback or recheck_url(item)
+            if url is None:
+                results.append(RecheckResult(item.id, item.display_name, None, None, before, before, "skipped"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=next_check_at(item, now), stale=bool(is_stale(item, now)))
+                continue
+            if optout.url_blocked(url):
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped"))
+                continue
+            if _url_held(fetcher, url):
+                # A switched-off ticket site: no request and no page counted against the tick's budget.
+                # Look again tomorrow so it leaves the queue and cannot starve the other events.
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before, "skipped: site switched off"))
                 if not dry_run:
                     store.update_item(item, now, next_check_at=now + timedelta(days=1))
                 continue
-        try:
-            resp = (gate.fetcher_for(item, fetcher) if gate is not None else fetcher).get(url)
-            status_code, html = resp.status, resp.text
-        except NotCleared as e:  # a redirect hop left the cleared pages
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
-                                         f"skipped: not cleared ({e.why})"))
-            if not dry_run:
-                store.update_item(item, now, next_check_at=now + timedelta(days=1))
-            continue
-        except SourceBlocked as e:
-            results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
-            continue
-        except FetchError as e:
-            m = re.search(r"HTTP (\d{3})", str(e))
-            if not m:
+            if gate is not None:
+                why = gate.why_not(vouched, url)
+                if why:
+                    results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                                 f"skipped: not cleared ({why})"))
+                    if not dry_run:
+                        store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                    continue
+            try:
+                resp = (gate.fetcher_for(vouched, fetcher) if gate is not None else fetcher).get(url)
+                status_code, html = resp.status, resp.text
+            except NotCleared as e:  # a redirect hop left the cleared pages
+                results.append(RecheckResult(item.id, item.display_name, url, None, before, before,
+                                             f"skipped: not cleared ({e.why})"))
+                if not dry_run:
+                    store.update_item(item, now, next_check_at=now + timedelta(days=1))
+                continue
+            except SourceBlocked as e:
                 results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
                 continue
-            status_code, html = int(m.group(1)), ""
-        detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
+            except FetchError as e:
+                m = re.search(r"HTTP (\d{3})", str(e))
+                if not m:
+                    results.append(RecheckResult(item.id, item.display_name, url, None, before, before, f"error: {e}"))
+                    continue
+                status_code, html = int(m.group(1)), ""
+            detected = detect_event_status(status_code, html) if isinstance(item, Event) else detect_place_status(status_code, html)
         after = str(detected) if detected else before
         action = "unchanged"
         cols: dict = {}

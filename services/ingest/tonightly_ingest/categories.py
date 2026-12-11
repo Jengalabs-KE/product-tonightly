@@ -189,6 +189,91 @@ OVERTURE_ROOTS: dict[str, str] = {
 # time (Naivasha, Nanyuki, Diani) come from the getaways workstream, not from this mapping.
 
 
+# Things to do (docs/product/20 part 1) -----------------------------------------------------------
+
+# The ten kinds, as in app_config 'activities.kinds'. No open-map tag we download says clearly
+# "classes_and_making" or "views_and_sundowners", so the map below never gives those two.
+ACTIVITY_KINDS = (
+    "outdoors",
+    "wildlife",
+    "sights_and_culture",
+    "active_and_sport",
+    "games_and_fun",
+    "classes_and_making",
+    "wellness",
+    "family_and_kids",
+    "shows_and_screens",
+    "views_and_sundowners",
+)
+
+# OpenStreetMap "key=value" -> kind. A tag never gives day parts: those come from opening hours
+# only, and a row without them stays hidden (docs/product/20 part 1).
+# Every tag here is one the things-to-do download asks for (osm.TAGS plus ACTIVITY_ONLY_TYPES).
+# Left out on purpose, as not a thing to do: lodging, resorts and camp sites, libraries, casinos,
+# stadiums, halls for hire, conference, exhibition and coworking venues, and places to eat or drink.
+# Nightclubs are left out too: docs/product/20 files them under "Bars and clubs", a kind the database
+# does not have yet, and no other kind fits them.
+ACTIVITY_TAGS: dict[str, str] = {
+    "leisure=park": "outdoors",
+    "leisure=garden": "outdoors",
+    "leisure=nature_reserve": "outdoors",
+    "tourism=zoo": "wildlife",
+    "tourism=aquarium": "wildlife",
+    "tourism=museum": "sights_and_culture",
+    "tourism=gallery": "sights_and_culture",
+    "tourism=attraction": "sights_and_culture",
+    "amenity=arts_centre": "sights_and_culture",
+    "amenity=marketplace": "sights_and_culture",
+    "leisure=sports_centre": "active_and_sport",
+    "leisure=fitness_centre": "active_and_sport",
+    "leisure=golf_course": "active_and_sport",
+    "leisure=ice_rink": "active_and_sport",
+    "leisure=amusement_arcade": "games_and_fun",
+    "leisure=bowling_alley": "games_and_fun",
+    "leisure=escape_game": "games_and_fun",
+    "leisure=miniature_golf": "games_and_fun",
+    "leisure=dance": "games_and_fun",
+    "amenity=karaoke_box": "games_and_fun",
+    "leisure=spa": "wellness",
+    "leisure=sauna": "wellness",
+    "leisure=playground": "family_and_kids",
+    "leisure=water_park": "family_and_kids",
+    "leisure=trampoline_park": "family_and_kids",
+    "tourism=theme_park": "family_and_kids",
+    "amenity=cinema": "shows_and_screens",
+    "amenity=theatre": "shows_and_screens",
+    "amenity=music_venue": "shows_and_screens",
+    "amenity=dancing_school": "classes_and_making",
+    "amenity=cooking_school": "classes_and_making",
+    "tourism=viewpoint": "views_and_sundowners",
+}
+
+# Tags the things-to-do download asks for on top of the place download (osm.TAGS), with the place
+# category and subcategory the database's day-part rules read. They are not imported as places.
+ACTIVITY_ONLY_TYPES: dict[str, dict[str, tuple[str, str]]] = {
+    "amenity": {
+        "dancing_school": ("culture", "dancing_school"),
+        "cooking_school": ("culture", "cooking_school"),
+    },
+    "tourism": {"viewpoint": ("culture", "viewpoint")},
+}
+
+# A "sport" tag says more than "sports centre" or "gym" does. It is read only on those two (the
+# download does not ask for sport alone).
+ACTIVITY_SPORT_BASES = ("leisure=sports_centre", "leisure=fitness_centre")
+ACTIVITY_SPORT_TAGS: dict[str, str] = {
+    "sport=yoga": "wellness",
+    "sport=10pin": "games_and_fun",
+    "sport=billiards": "games_and_fun",
+    "sport=paintball": "games_and_fun",
+    "sport=laser_tag": "games_and_fun",
+    "sport=swimming": "active_and_sport",
+    "sport=climbing": "active_and_sport",
+    "sport=karting": "active_and_sport",
+    "sport=equestrian": "active_and_sport",
+}
+
+
 def classify_overture(
     primary: str | None,
     hierarchy: Sequence[str] | None,

@@ -1,7 +1,7 @@
 import { memo, type ReactNode } from "react";
 import { Pressable, View } from "react-native";
 import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
-import { listCountText, type HubItem } from "../hub/cards";
+import { listCountText, matchText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
 
@@ -77,9 +77,9 @@ export function spokenCard(item: HubItem): string {
   const flags = item.badges.map((b) => b.text).join(". ");
   switch (item.kind) {
     case "place":
-      return [item.name, item.meta, item.travel, item.openNow === true ? "Open now" : item.openNow === false ? "Closed now" : null, item.rating ? `${item.rating} out of 5 on Plansy` : null, item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
+      return [item.name, item.meta, item.travel, item.openNow === true ? "Open now" : item.openNow === false ? "Closed now" : null, item.rating ? `${item.rating} out of 5 on Plansy` : null, matchText(item.match) ?? item.why, flags, item.noLiveInfo ? "No live space info yet" : null, item.claimed ? "Claimed by the venue" : null, proof].filter(Boolean).join(". ");
     case "event":
-      return [item.title, item.when, item.where, item.price, trustText(item.label), flags, proof].filter(Boolean).join(". ");
+      return [item.title, item.when, item.where, item.price, matchText(item.match), trustText(item.label), flags, proof].filter(Boolean).join(". ");
     case "deal":
       return [item.title, item.meta, flags, proof].filter(Boolean).join(". ");
     case "list":
@@ -133,6 +133,24 @@ function Why({ text }: { text: string | null }) {
   );
 }
 
+/**
+ * Why this card is suggested: the engine's reason, and its score when switched on, on one line (T23). A place with no reason
+ * from the engine keeps the feed's own words ("New this week"); with neither, nothing is drawn.
+ */
+function Suggested({ item }: { item: HubItem }) {
+  if (item.kind !== "place" && item.kind !== "event") return null;
+  const match = matchText(item.match);
+  const why = item.kind === "place" ? item.why : null;
+  // A match with no reason does not replace the feed's words: draw both.
+  if (item.match?.reason) return <Why text={match} />;
+  return (
+    <>
+      <Why text={match} />
+      <Why text={why} />
+    </>
+  );
+}
+
 export type CardProps = {
   item: HubItem;
   onPress: () => void;
@@ -172,7 +190,7 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
         <Text variant="footnote" color="text-muted" lines={2} style={{ marginTop: 1 }}>{metaLine(item)}</Text>
       </Pressable>
       <View style={{ gap: space[1], marginTop: space[1] }}>
-        {item.kind === "place" ? <Why text={item.why} /> : null}
+        <Suggested item={item} />
         <EndsFlag item={item} />
         {item.kind === "event" ? <EventTrust item={item} /> : null}
         <Flags list={rest} max={4} />
@@ -194,6 +212,7 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
         {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} lines={1}>{item.when}</Text> : null}
         <Text variant="headline" lines={2}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
+        <Suggested item={item} />
         <OpenLine item={item} />
         <Flags list={item.badges} max={2} lead={<>{item.kind === "event" ? <EventTrust item={item} /> : null}<EndsFlag item={item} /></>} />
         {item.kind === "place" && item.claimed ? <Credential>Claimed by the venue</Credential> : null}
@@ -235,7 +254,7 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
             {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600}>{item.when}</Text> : null}
             <Text variant="headline" lines={2}>{name}</Text>
             <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
-            {item.kind === "place" ? <Why text={item.why} /> : null}
+            <Suggested item={item} />
             <OpenLine item={item} />
             {item.kind === "place" && item.rating ? (
               <View style={{ flexDirection: "row", alignItems: "center", gap: space[1] }}>

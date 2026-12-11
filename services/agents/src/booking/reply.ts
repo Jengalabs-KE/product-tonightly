@@ -134,3 +134,15 @@ export async function readReplyByModel(
   const parsed = ReplySchema.safeParse(raw);
   return { reply: parsed.success ? parsed.data : { kind: 'unclear', confidence: 0 }, response };
 }
+
+const TABLE_CONFIRMED =
+  /^(?:(?:yes|yep|yeah|sawa|ndio|ndiyo|hi|hello|good news)[ ,.!:-]+)*(?:(?:your |the )?table (?:for (\d+)(?: people| pax)? )?(?:is |has been )?(?:now )?)?confirmed(?: (?:your |the )?table)?(?: for (\d+)(?: people| pax)?)?(?:[ ,.!:-]+(?:see you(?: then| tonight| tomorrow| soon)?|thanks|thank you|asante|karibu))*[ .!]*$/;
+
+/**
+ * Whether a waitlist reply plainly confirms a table. Only these shapes count: any other word
+ * ("booked", "on the list", a question mark, another party size) leaves the guest on the waitlist.
+ */
+export function confirmsTable(text: string, partySize: number): boolean {
+  const m = TABLE_CONFIRMED.exec(text.toLowerCase().replace(/\s+/g, ' ').trim());
+  return m !== null && [m[1], m[2]].every((n) => n === undefined || Number(n) === partySize);
+}

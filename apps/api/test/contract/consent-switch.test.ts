@@ -408,3 +408,24 @@ describe("location off gives no distance from you", () => {
     }
   });
 });
+
+describe("the match on a feed card carries a taste signal only for personalised answers (T23)", () => {
+  /** Apps draw a match percentage only when `signals.taste` is a number. */
+  async function tastes(p: Caller): Promise<(number | null)[]> {
+    const r = await p.client.call("getFeed", { params: { feed: "for_you" }, query: { city: citySlug, at: AT, pageSize: 50 } });
+    expect(r.items.length).toBeGreaterThan(0);
+    return r.items.flatMap((i) => (i.match ? [i.match.signals.taste] : []));
+  }
+
+  it("none for a guest or a no; a number after a yes", async () => {
+    const guest = await tastes(caller(env));
+    expect(guest.length).toBeGreaterThan(0);
+    expect(guest.every((t) => t === null)).toBe(true);
+    const a = await person();
+    await profile(a.userId);
+    await answer(a, true);
+    expect((await tastes(a)).some((t) => typeof t === "number")).toBe(true);
+    await answer(a, false);
+    expect((await tastes(a)).every((t) => t === null)).toBe(true);
+  });
+});

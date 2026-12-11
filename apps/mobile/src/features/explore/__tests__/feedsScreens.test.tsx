@@ -113,7 +113,7 @@ describe("the five feeds, each on its own screen", () => {
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Events tonight");
-    await screen.findByText("Right now");
+    await screen.findByRole("heading", { name: "Right now" });
     await screen.findByText("New this week");
     await waitFor(() => {
       for (const f of ["events_tonight", "right_now", "new_this_week"]) expect(feedHits(s, f).length).toBeGreaterThan(0);
@@ -133,6 +133,42 @@ describe("the five feeds, each on its own screen", () => {
     });
     // All 12 curated collections fit in the row's one page.
     expect(feedHits(s, "collections")[0]).toContain("pageSize=12");
+  });
+});
+
+describe("the engine's reason on suggestion cards, percentage off (T23)", () => {
+  const LINE = /Made-up reason 0/;
+
+  it("Today shows them on Right now cards", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.matches.on = true;
+    render(s.wrap(<TonightScreen />));
+    expect((await screen.findAllByText(LINE)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/% match/)).toBeNull();
+  });
+
+  it("Explore shows them, and a feed screen shows them", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.matches.on = true;
+    render(s.wrap(<ExploreScreen />));
+    expect((await screen.findAllByText(LINE)).length).toBeGreaterThan(0);
+    cleanup();
+    params.value = { feed: "this_weekend" };
+    render(s.wrap(<ExploreScreen />));
+    const label = (await screen.findByTestId("feed-item-0")).getAttribute("aria-label");
+    expect(label).toContain("Made-up reason 0");
+    expect(label).not.toContain("% match");
+  });
+
+  it("a feed row with no match draws neither", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { feed: "right_now" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByTestId("feed-item-0");
+    expect(screen.queryByText(/% match/)).toBeNull();
   });
 });
 

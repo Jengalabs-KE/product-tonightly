@@ -22,6 +22,7 @@ from .models import Decision, Event, EventStatus, Item, to_jsonable
 from .normalise import normalise
 from .optout import OptOutList, norm_name
 from .scoring import ScoringContext, Verdict, decide
+from .sites import is_luma_url
 from .store import Store
 
 
@@ -102,6 +103,8 @@ class PageLinkChecker:
             return None  # only venue pages vouch for this link and it is not cleared: we may not look
         if url in self.cache:
             return self.cache[url]
+        if is_luma_url(url):
+            return None  # Luma pages are never read; we only link out
         try:
             resp = self.fetcher.get(url)
         except Blocked:
@@ -192,7 +195,7 @@ def run(
         report.errors.append(f"no enabled source matches {source_name!r} in {city.id}")
         return report
     if isinstance(fetcher, PoliteFetcher):
-        fetcher.held_hosts |= city.held_hosts()  # switched-off ticket sites are never fetched, by any path
+        fetcher.held_hosts |= city.held_hosts(data_dir, now.date())  # switched-off ticket sites are never fetched, by any path
     if not dry_run:
         store.ensure_sources(city, now)
     store.load_optouts_into(optout)

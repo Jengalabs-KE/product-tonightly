@@ -2,12 +2,12 @@
 // share cards and page titles. Reads the files as they are committed; draws the share cards for real.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { inflateSync } from "node:zlib";
+import { deflateSync, inflateSync } from "node:zlib";
 import React from "react";
 import { describe, expect, it } from "vitest";
 import * as nativeArt from "../../../../../packages/ui-native/src/art/svg";
 import * as webArt from "../../../../../packages/ui-web/src/art/svg";
-import { OG_SIZE, renderCard, siteCard } from "@/app/(guest)/_og/card";
+import { MAX_CARD_BYTES, OG_SIZE, renderCard, siteCard } from "@/app/(guest)/_og/card";
 import { CARD_FOOTER, SITE_CARD, clampTitle, inviteLine, inviteOverline, inviteTitle, placeOverline, readableWhen } from "@/app/(guest)/_og/text";
 
 // Vitest compiles JSX the classic way (React.createElement); Next compiles it the automatic way.
@@ -338,5 +338,77 @@ describe("the share card is drawn at 1200 × 630", () => {
   it("the plan invite and party invite", async () => {
     expect(await draw("invite", await renderCard({ overline: inviteOverline(), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 2), pill: "Vote in your browser. No app needed." }))).toEqual(OG_SIZE);
     expect(await draw("party", await renderCard({ overline: inviteOverline(), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." }))).toEqual(OG_SIZE);
+  });
+});
+
+/** A 480 × 630 PNG of seeded noise: the worst case for a photo, which no PNG squeezes small. */
+function noisePhoto() {
+  const w = 480;
+  const h = 630;
+  const raw = Buffer.alloc((w * 3 + 1) * h);
+  let seed = 12345;
+  for (let i = 0; i < raw.length; i++) {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    raw[i] = i % (w * 3 + 1) === 0 ? 0 : (seed >> 16) & 0xff;
+  }
+  const crcTable = Array.from({ length: 256 }, (_, n) => {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    return c >>> 0;
+  });
+  const crc = (b: Buffer) => {
+    let c = 0xffffffff;
+    for (const x of b) c = (crcTable[(c ^ x) & 0xff] as number) ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type: string, data: Buffer) => {
+    const len = Buffer.alloc(4);
+    len.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type), data]);
+    const sum = Buffer.alloc(4);
+    sum.writeUInt32BE(crc(body));
+    return Buffer.concat([len, body, sum]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(w, 0);
+  ihdr.writeUInt32BE(h, 4);
+  ihdr[8] = 8;
+  ihdr[9] = 2;
+  const png = Buffer.concat([Buffer.from("89504e470d0a1a0a", "hex"), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
+  return `data:image/png;base64,${png.toString("base64")}`;
+}
+
+describe("every share card is under 100 KB (WhatsApp drops a bigger preview image)", () => {
+  const LONG = "The Very Long Name of a Restaurant That Never Seems to End.."; // 60 characters
+  const KINDS: Array<[string, () => Promise<Response>]> = [
+    ["site", () => siteCard()],
+    ["site with a pill", () => siteCard("Get the app")],
+    ["plan invite", () => renderCard({ overline: inviteOverline(), title: "Friday dinner", line: inviteLine("Fri 4 Dec · 7:30 – 10pm", 5), pill: "Vote in your browser. No app needed." })],
+    ["party invite", () => renderCard({ overline: inviteOverline(), title: "Wanjiku's 30th", line: "Sat 5 Dec · 8pm · Kilimani · 18+", pill: "RSVP in your browser. No app needed." })],
+    ["place", () => renderCard({ overline: placeOverline("Milimani"), title: "Mama Oliech Restaurant", line: "Restaurant · KSh 1,500 to 2,500" })],
+    ["event", () => renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge" })],
+    ["long title", () => renderCard({ overline: inviteOverline(), title: LONG.repeat(4), line: "Fri 4 Dec · 7:30 to 10pm · 12 people", pill: "Vote in your browser. No app needed." })],
+    ["photo that fits", () => renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge", photo: `data:image/png;base64,${readFileSync(join(MOBILE, "assets", "icon.png")).toString("base64")}` })],
+    ["photo too big for a PNG", () => renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge", photo: noisePhoto() })],
+    ["photo that cannot be read", () => renderCard({ overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", photo: "data:image/png;base64,AAAA" })],
+  ];
+
+  it.each(KINDS)("%s", async (_name, make) => {
+    const res = await make();
+    expect(res.headers.get("content-type")).toBe("image/png");
+    const bytes = Buffer.from(await res.arrayBuffer());
+    expect(pngBytes(bytes)).toEqual(OG_SIZE);
+    expect(bytes.byteLength, `${_name} is ${bytes.byteLength} bytes`).toBeLessThan(MAX_CARD_BYTES);
+  });
+
+  it("the limit is 100 KB", () => {
+    expect(MAX_CARD_BYTES).toBe(100 * 1024);
+  });
+
+  it("a photo that would make the card too big is left off, the same card drawn without it", async () => {
+    const spec = { overline: "Fri 4 Dec · 7:30pm", title: "Sunset Rooftop Session", line: "Skyline Lounge" };
+    const withNoise = Buffer.from(await (await renderCard({ ...spec, photo: noisePhoto() })).arrayBuffer());
+    const plain = Buffer.from(await (await renderCard(spec)).arrayBuffer());
+    expect(withNoise.equals(plain)).toBe(true);
   });
 });

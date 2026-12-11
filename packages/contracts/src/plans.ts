@@ -192,14 +192,16 @@ export const PitchAllowance = z.object({
 // count) and the cards it showed. The plan keeps all of it. The cards become pitches; the server
 // reads each card's trust label and sources from its own data, never from the caller.
 
-/** One card of the Ask's answer, offered as a pitch. Exactly one of placeId or eventId. */
+/** One card offered as a pitch: of the Ask's answer, or the one item of "Plan this". Exactly one of placeId, eventId or activityId. */
 export const RequestCardInput = z
   .strictObject({
     placeId: Uuid.optional(),
     eventId: Uuid.optional(),
+    /** A thing to do. */
+    activityId: Uuid.optional(),
     // No `reason` here: a line sent by the caller (e.g. "You've been here 3 times") would reach every member of a shared plan.
   })
-  .refine((c) => [c.placeId, c.eventId].filter(Boolean).length === 1, { message: "send exactly one of placeId or eventId" });
+  .refine((c) => [c.placeId, c.eventId, c.activityId].filter(Boolean).length === 1, { message: "send exactly one of placeId, eventId or activityId" });
 
 /**
  * The one input type of a plan made from an Ask (or from Explore's card list). It carries the five
@@ -235,6 +237,8 @@ export const RequestTrust = z.enum(["verified", "found", "unconfirmed"]);
 export const PlanRequestCard = z.object({
   placeId: Uuid.nullable(),
   eventId: Uuid.nullable(),
+  /** Set on a thing to do only. */
+  activityId: Uuid.nullable().optional(),
   /** The pitch the card became. */
   pitchId: Uuid.nullable(),
   name: z.string(),
@@ -444,6 +448,28 @@ export const UpdatePlanBody = z
     message: "lock and repick go alone",
   });
 
+// Move to another day (G3, plg3m1b; plan/12 T13) -------------------------------------------------
+//
+// The organiser gives the Plan a new date and window. Everyone is asked In or Out again; the places
+// and votes stay. A live self-route booking is never moved or cancelled silently: the first call
+// (no `venueSaid`) changes nothing and returns the text the organiser sends to the venue
+// themselves; the second call says what the venue answered.
+
+export const MovePlanBody = z.strictObject({
+  planDate: IsoDate,
+  proposedWindow: TimeRange,
+  /** What the venue answered, once the organiser has sent the change text. Only with a live self booking. */
+  venueSaid: z.enum(["yes", "no"]).optional(),
+});
+
+export const MovePlanResponse = z.object({
+  plan: Plan,
+  /** True when the Plan now has the new day. False while the venue's answer is awaited, or when it said no. */
+  moved: z.boolean(),
+  /** The change text for the organiser to send to the venue (self route); null when nothing is to be sent. */
+  messageToSend: z.string().nullable(),
+});
+
 // "Let Tilly pick" (G3, plg3d) ------------------------------------------------------------------
 //
 // The organiser taps "Let Tilly pick" and sees one place; one more tap shares it as a locked RSVP
@@ -615,10 +641,23 @@ export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable() });
 // Pitches -------------------------------------------------------------------------------------
 
 export const PitchSource = z.enum(["search", "feed", "saved", "right_now", "link_paste"]);
+
+/**
+ * What is known about a table at a suggested place. No source of live availability exists yet, so
+ * there is no "live slot" value. A value this build does not know is read as no status.
+ */
+export const TableStatus = z.enum(["asked_venue", "typical_hours", "unknown"]);
+export const TABLE_STATUS_TEXT: Record<z.infer<typeof TableStatus>, string> = {
+  asked_venue: "Asked venue · not confirmed",
+  typical_hours: "Typical hours only · table not checked",
+  unknown: "Table unknown",
+};
 export const Pitch = z.object({
   id: Uuid,
   placeId: Uuid.nullable(),
   eventId: Uuid.nullable(),
+  /** Set on a thing to do only. Its target is null once it is hidden or taken down. */
+  activityId: Uuid.nullable().optional(),
   byTilly: z.boolean(),
   note: z.string().nullable(),
   source: z.enum(["search", "feed", "saved", "right_now", "link_paste", "tilly"]),
@@ -641,8 +680,12 @@ export const Pitch = z.object({
     .nullable(),
   /** Shown only when the Plan shows who pitched. */
   pitchedBy: Uuid.nullable(),
+  /** A guest's first name when a guest pitched it, under the same rule; hosts and members who are in. */
+  guestName: z.string().nullable().optional(),
   mine: z.boolean(),
   createdAt: IsoTime,
+  /** Listed places only. Absent for events, and for a place with a table already confirmed or held. */
+  tableStatus: TableStatus.optional().catch(undefined),
 });
 export const CreatePitchBody = z
   .strictObject({

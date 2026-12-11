@@ -6,7 +6,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import * as Contacts from "expo-contacts";
 import { Share } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { seenRoutes } from "../../../../../api/src/modules/seen/seen-contract";
+import { seenRoutes } from "../../../../../api/src/modules/seen/contract";
 import { router } from "@/src/shell/__tests__/setup";
 import { sessionClient } from "@/src/shell/api";
 import { b17Harness } from "../../me/__tests__/harness";

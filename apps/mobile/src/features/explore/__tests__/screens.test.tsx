@@ -36,6 +36,7 @@ vi.mock("expo-location", () => ({
 }));
 
 const { TonightScreen } = await import("../../tonight/TonightScreen");
+const { rightNowWords } = await import("../FeedScreen");
 const { ExploreScreen } = await import("../ExploreScreen");
 const { PlaceScreen } = await import("../../place/PlaceScreen");
 const { EventScreen } = await import("../../event/EventScreen");
@@ -96,7 +97,7 @@ describe("Tonight", () => {
     await screen.findByText("Friday dinner");
     expect(screen.getByText("Huddle open")).toBeTruthy();
     await screen.findByText("Events tonight");
-    await screen.findByText("Right now");
+    await screen.findByRole("heading", { name: "Right now" });
     await waitFor(() => expect(screen.getAllByText(/^· /).length).toBeGreaterThan(3));
     expect(screen.getAllByText(/^Checked /).length).toBeGreaterThan(3);
     // The Ask bar and Tilly chips open Ask (B15's screen) with the question.
@@ -222,6 +223,39 @@ describe("Trending now (pltrend)", () => {
     render(s.wrap(<ExploreScreen />));
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
+  });
+});
+
+describe("Time chips (T24)", () => {
+  it("Today's chips open the list for that time", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    const chips = await screen.findByTestId("time-chips");
+    for (const label of ["Right now", "Tonight", "Tomorrow", "This weekend"]) fireEvent.click(within(chips).getByText(label));
+    expect(router.push.mock.calls.map((c) => c[0])).toEqual(["/explore?feed=right_now", "/explore?feed=events_tonight", "/explore?when=tomorrow", "/explore?feed=this_weekend"]);
+  });
+
+  it("Tomorrow lists the events of tomorrow's city day", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { when: "tomorrow" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Events tomorrow");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /events?"))).toBe(true));
+    const q = new URLSearchParams(s.api.hits.find((h) => h.startsWith("GET /events?"))!.split("?")[1]);
+    // 5am to 5am in Nairobi (02:00 UTC), one day long.
+    expect(q.get("from")).toMatch(/T02:00:00/);
+    expect(Date.parse(q.get("to")!) - Date.parse(q.get("from")!)).toBe(24 * 3600_000);
+  });
+
+  it("Right now says near you only for the phone's own location", () => {
+    expect(rightNowWords({ kind: "device", lat: 0, lng: 0 }).empty).toBe("Nothing open near you right now.");
+    expect(rightNowWords({ kind: "area", name: "Karen", lat: 0, lng: 0 }).sub).toMatch(/^A short trip from Karen:/);
+    for (const state of [{ kind: "ask" }, { kind: "none", reason: "declined" }] as const) {
+      const w = rightNowWords(state);
+      expect(`${w.sub} ${w.empty}`).not.toMatch(/near|trip/);
+    }
   });
 });
 

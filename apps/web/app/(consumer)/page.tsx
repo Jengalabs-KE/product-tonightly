@@ -1,4 +1,4 @@
-// Home: the Ask bar, events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
+// Home: the Ask bar, time chips (plan/17 T24), events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
 import type { Metadata } from "next";
 import { Illustration, Mark, Notice } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
@@ -27,6 +27,14 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
+/** Each chip opens the list for that time. Right now is the search for places open now, which says from where. */
+const TIMES = [
+  { label: "Right now", href: "/search?now=1" },
+  { label: "Tonight", href: "/events" },
+  { label: "Tomorrow", href: "/events?when=tomorrow" },
+  { label: "This weekend", href: "/events?when=weekend" },
+];
+
 export default async function HomePage() {
   const now = new Date();
   const api = serverApi(300);
@@ -51,6 +59,9 @@ export default async function HomePage() {
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>
           <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source. Decide with your crew, no app needed.</p>
+          <nav className="c-hero-chips" aria-label="When">
+            {TIMES.map((t) => <ChipLink key={t.href} href={t.href} size="sm" prefetch={false}>{t.label}</ChipLink>)}
+          </nav>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
             {ASK_EXAMPLES.map((q) => (

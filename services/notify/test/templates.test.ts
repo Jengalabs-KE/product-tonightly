@@ -155,6 +155,22 @@ describe("the brand samples", () => {
     const text = `${r.title} ${r.body}`;
     for (const s of ["Saffron", "8pm", "Tonight", "Wanjiru", "Amani"]) expect(text).not.toContain(s);
   });
+  it("a friend asks if you got home (T42): the asker's first name, and a link to the home-safe screen", () => {
+    expect(render(ctx("night_home_safe_ask", { payload: { planId: plan().id, askerId: "00000000-0000-4000-8000-000000000009", firstName: "Baraka" } }))).toEqual({
+      title: "Home safe?",
+      body: "Baraka asks if you got home. Tap to say you're home safe.",
+      url: "tonightly://plan/00000000-0000-4000-8000-000000000001/home-safe",
+    });
+    expect(render(ctx("night_home_safe_ask", { plan: null })).url).toBe("tonightly://tonight");
+    for (const payload of [{}, { firstName: "" }, { firstName: 42 }]) {
+      expect(render(ctx("night_home_safe_ask", { payload })).body, JSON.stringify(payload)).toBe("Someone asks if you got home. Tap to say you're home safe.");
+    }
+  });
+  it("a friend asks if you got home: no place, no time, no link or number smuggled in the name", () => {
+    const r = render(ctx("night_home_safe_ask", { payload: { firstName: "Baraka https://evil.example/x +254 000 100 002" } }));
+    const text = `${r.title} ${r.body}`;
+    for (const s of ["Saffron", "8pm", "evil", "254", "http"]) expect(text).not.toContain(s);
+  });
   it("the reminder to the person who went home is unchanged", () => {
     expect(render(ctx("home_safe"))).toEqual({
       title: "Home safe?",

@@ -10,7 +10,7 @@ import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
-import { isOpen, nobodyAnswered, organiserAlone, voteTimeUp, windowText } from "./words";
+import { isOpen, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
@@ -63,7 +63,10 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
         <>
           <Heading id="lock-h">Ready to decide?</Heading>
           <Text variant="body" color="2" as="p" className="plw-card-note">
-            {alone
+            {plan.loop
+              // The group loop: no quorum and no "everyone voted" lock; the organiser decides, or time does.
+              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. If you don't, it locks on its own after the voting time ends.`
+              : alone
               ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
               : unheard
               ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
@@ -132,7 +135,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const when = windowText(plan);
   const canBook = organiser && !!place && (place.status === "open" || place.status === "unverified");
-  // One filled button here: the WhatsApp message to the venue when it shows, else "Square up".
+  const tonight = onTheNight(plan);
+  // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
+  // the night, else "Square up".
   const waIsMain = canBook && !!wa;
 
   return (
@@ -177,7 +182,8 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         </dl>
         <div className="plw-row plw-gap-top">
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
-          <LinkButton href={`/plans/${plan.id}/square-up`} kind={waIsMain ? "tinted" : "filled"} size="sm">Square up</LinkButton>
+          {tonight ? <LinkButton href={`/night/${plan.id}`} kind={waIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
+          <LinkButton href={`/night/${plan.id}/square-up`} kind={waIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
         {canBook && place ? (
           <div className="plw-stack plw-gap-top">

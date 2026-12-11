@@ -33,9 +33,17 @@ export function activePitches(pitches: readonly Pitch[]): Pitch[] {
     .sort((a, b) => (a.flags.length ? 1 : 0) - (b.flags.length ? 1 : 0) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
+/**
+ * The pitches a vote is offered on. One whose place, event or thing to do has gone comes with no
+ * target: it stays in the list, and the API refuses votes on it.
+ */
+export function votablePitches(pitches: readonly Pitch[]): Pitch[] {
+  return activePitches(pitches).filter((p) => p.target);
+}
+
 /** The swipe stack: pitches I have not voted on yet, oldest first; new pitches join at the end. */
 export function swipeQueue(pitches: readonly Pitch[], mine: ReadonlyMap<string, AppVote>): Pitch[] {
-  return activePitches(pitches).filter((p) => !mine.has(p.id));
+  return votablePitches(pitches).filter((p) => !mine.has(p.id));
 }
 
 const CATEGORY_ART: Record<string, ArtKind> = {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
-import { pitchReasons, shownVote, swipeQueue, voteMap } from "../logic/huddle";
+import { pitchReasons, shownVote, swipeQueue, votablePitches, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
 import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
@@ -96,11 +96,17 @@ describe("contacts", () => {
 });
 
 describe("huddle", () => {
-  const pitch = (id: string, flags: string[] = [], at = 0): Pitch => ({ id, placeId: id, eventId: null, byTilly: false, note: null, source: "search", reason: null, flags, status: "active", target: null, pitchedBy: null, mine: false, createdAt: new Date(at).toISOString() });
+  const listed = { name: "Test Terrace", category: "food", areaId: null, startsAt: null, priceBand: null, pricePerHeadMinor: null, currency: "KES", label: "verified" as const };
+  const pitch = (id: string, flags: string[] = [], at = 0): Pitch => ({ id, placeId: id, eventId: null, byTilly: false, note: null, source: "search", reason: null, flags, status: "active", target: listed, pitchedBy: null, mine: false, createdAt: new Date(at).toISOString() });
   it("swipe stack holds only places I haven't voted on; flagged ones last", () => {
     const votes = voteMap([{ pitchId: "b", value: "love", via: "list", castAt: new Date().toISOString() }]);
     expect(votes.get("b")).toBe("in");
     expect(swipeQueue([pitch("c", ["Closed then"], 1), pitch("a", [], 2), pitch("b", [], 3)], votes).map((p) => p.id)).toEqual(["a", "c"]);
+  });
+  it("a pitch whose place or event has gone is not on the swipe stack and takes no vote", () => {
+    const gone = { ...pitch("a"), target: null };
+    expect(swipeQueue([gone, pitch("b")], new Map()).map((p) => p.id)).toEqual(["b"]);
+    expect(votablePitches([gone, pitch("b")]).map((p) => p.id)).toEqual(["b"]);
   });
   it("a card says the table status it was given, and nothing when it has none", () => {
     expect(pitchReasons({ ...pitch("a"), tableStatus: "typical_hours" }).map((r) => r.text)).toEqual(["Pitched by your crew", "Typical hours only · table not checked"]);

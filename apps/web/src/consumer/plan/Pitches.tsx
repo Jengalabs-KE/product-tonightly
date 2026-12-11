@@ -29,8 +29,8 @@ export function pitchMeta(p: Pitch): string {
   return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), price]);
 }
 
-/** A thing to do that was hidden or taken down. The API refuses votes on it, so none are offered. */
-const thingGone = (p: Pitch): boolean => !!p.activityId && !p.target;
+/** A place, event or thing to do that was hidden or taken down. The API refuses votes on it, so none are offered. */
+const pitchGone = (p: Pitch): boolean => !p.target;
 
 function tally(totals: PlanData["totals"], pitchId: string): string | null {
   return tallyText(totals?.pitches.find((x) => x.pitchId === pitchId));
@@ -85,7 +85,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
     }
   };
 
-  const unvoted = pitches.filter((p) => !votes.has(p.id) && !thingGone(p));
+  const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
   return (
@@ -165,7 +165,7 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
         {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
         {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
       </div>
-      {open && !thingGone(pitch) ? (
+      {open && !pitchGone(pitch) ? (
         <div className="plw-pitch-vote">
           <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
         </div>

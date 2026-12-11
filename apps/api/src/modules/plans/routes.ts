@@ -667,7 +667,8 @@ export async function createLoopPlan(
     }
     // A card is a place or an event. The request lists them in the order of `options` (no duplicates).
     const card = request?.cards[i];
-    const pitch = await addLoopPitch(tx, planId, userId, card?.eventId ? { eventId: target, source: "search" } : { placeId: target, source: "search" });
+    const kind = card?.eventId ? "eventId" : card?.activityId ? "activityId" : "placeId";
+    const pitch = await addLoopPitch(tx, planId, userId, { [kind]: target, source: "search" });
     if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
   if (request) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));

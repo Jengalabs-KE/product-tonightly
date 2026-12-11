@@ -98,8 +98,9 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
              coalesce(ct.time_zone, ${DEFAULT_TZ}) as tz,
-             (select coalesce(pl.name, ev.title) from public.pitches pi
+             (select coalesce(pl.name, ev.title, ac.title) from public.pitches pi
                 left join public.places pl on pl.id = pi.place_id left join public.events ev on ev.id = pi.event_id
+                left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
                where pi.id = p.decided_pitch_id) as place_name,
              (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,

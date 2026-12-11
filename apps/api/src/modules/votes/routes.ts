@@ -35,7 +35,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   if (row.shape === "rsvp" || row.shape === "pick_time") throw new ApiError(409, "conflict", "This plan has one place: just say you're in.");
   await requireVoteOpen(tx, row);
   const [pitch] = await tx<{ id: string }[]>`
-    select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'`;
+    select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'
+       and (activity_id is null or private.activity_is_listed(activity_id))`;
   if (!pitch) throw notFound("No such place in this Plan.");
   let kind: Kind;
   if (row.mode === "simple") {
@@ -68,7 +69,8 @@ export const voteHandlers: Handlers = {
       requireOpen(row);
       if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
       const [pitch] = await tx<{ id: string }[]>`
-        select id from public.pitches where id = ${params.pitchId} and plan_id = ${row.id} and status = 'active'`;
+        select id from public.pitches where id = ${params.pitchId} and plan_id = ${row.id} and status = 'active'
+           and (activity_id is null or private.activity_is_listed(activity_id))`;
       if (!pitch) throw notFound("No such pitch in this Plan.");
       let downgraded: string | null = null;
       if (body.value === "love") {
@@ -195,8 +197,10 @@ export const voteHandlers: Handlers = {
         sc.pitchId === other ? { ...sc, rank: 1 } : sc.pitchId === r.winner ? { ...sc, rank: 2 } : sc,
       ).sort((a, b) => a.rank - b.rank);
       const [t] = await tx<{ name: string }[]>`
-        select coalesce(p.name, e.title) as name from public.pitches x
-          left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id where x.id = ${other}`;
+        select coalesce(p.name, e.title, a.title) as name from public.pitches x
+          left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
+          left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
+          where x.id = ${other}`;
       const v = (r.parts.scores ?? []).find((sc) => sc.pitchId === other)?.votes;
       const yes = (v?.love ?? 0) + (v?.in ?? 0);
       const inCount = r.parts.inCount ?? yes;

@@ -14,8 +14,29 @@ beforeAll(async () => {
 afterAll(async () => env.close());
 
 /** What "Plan this" sends: one card, and a day and window the server may replace for an event. */
-function oneItem(card: { placeId?: string; eventId?: string }, at = tomorrowEvening()) {
+function oneItem(card: { placeId?: string; eventId?: string; activityId?: string }, at = tomorrowEvening()) {
   return { planDate: at.planDate, window: at.proposedWindow, headCount: 4, cards: [card] };
+}
+
+/** A made-up thing to do, with a made-up source unless `sourced` is false. */
+async function seedActivity(over: { status?: string; sourced?: boolean; placeId?: string } = {}) {
+  const tag = randomUUID().slice(0, 8);
+  const title = `Test Walk ${tag}`;
+  const [a] = await env.admin.sql<{ id: string }[]>`
+    insert into public.activities (city_id, area_id, title, kind, place_id, point, listing_status)
+    select c.id, (select id from public.areas where city_id = c.id order by slug limit 1), ${title}, 'outdoors', ${over.placeId ?? null},
+           extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'live'
+      from public.cities c where c.slug = 'nairobi'
+    returning id`;
+  if (over.sourced !== false) {
+    const [source] = await env.admin.sql<{ id: string }[]>`
+      insert into public.sources (key, type, name, url_or_handle, licence_class, reliability)
+      values (${`test_${tag}`}, 'site', 'Test activity site', ${`https://${tag}.example`}, 'open', 0.7) returning id`;
+    await env.admin.sql`insert into public.activity_sources (activity_id, source_id, url) values (${a!.id}, ${source!.id}, ${`https://${tag}.example/walk`})`;
+  }
+  // Set after the source link: a removed thing to do takes no new one.
+  if (over.status) await env.admin.sql`update public.activities set listing_status = ${over.status} where id = ${a!.id}`;
+  return { id: a!.id, title };
 }
 
 /** A window `days` from now, two hours long. */
@@ -68,16 +89,75 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
     expect(pitches[0]).toMatchObject({ eventId: gig, placeId: null });
   });
 
-  // A pitch holds a place or an event only (pitches_one_target). A thing to do is a later piece of work.
-  it("a thing to do is refused and no plan is made", async () => {
+  it("from a thing to do", async () => {
     const org = await signIn(env);
-    const activity = randomUUID();
-    const body = { occasion: "dinner" as const, request: oneItem({ activityId: activity } as never) };
-    await expectApiError(org.client.call("createPlan", { body }), 400);
-    // Its id passed off as a place or an event finds nothing.
-    for (const card of [{ placeId: activity }, { eventId: activity }])
+    const { id, title } = await seedActivity();
+    const request = oneItem({ activityId: id });
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", request } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    expect(pitches).toHaveLength(1);
+    expect(pitches[0]).toMatchObject({ activityId: id, placeId: null, eventId: null, target: { name: title, category: "outdoors" } });
+    expect(plan.request!.cards).toMatchObject([{ activityId: id, placeId: null, eventId: null, name: title, trust: "found" }]);
+    // A thing to do has no time of its own: the plan keeps the day and window that were sent.
+    expect(plan.planDate).toBe(request.planDate);
+    expect(plan.proposedWindow).toEqual(request.window);
+    // The title is read from the listing, not kept on the plan.
+    const [row] = await env.admin.sql<{ s: string }[]>`select settings::text as s from public.plans where id = ${plan.id}`;
+    expect(row!.s).not.toContain(title);
+    await expectApiError(
+      org.client.call("createPitch", { params: { planId: plan.id }, body: { activityId: id } as never }), 400);
+  });
+
+  it("a hidden, removed, unsourced or hidden-venue thing to do cannot be planned, and is not named", async () => {
+    const org = await signIn(env);
+    const [venue] = await seedPlaces(env, 1);
+    const gone = [
+      await seedActivity({ status: "hidden" }),
+      await seedActivity({ status: "removed" }),
+      await seedActivity({ sourced: false }),
+      await seedActivity({ placeId: venue! }),
+    ];
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${venue!}`;
+    for (const { id, title } of gone) {
+      const err = await expectApiError(
+        org.client.call("createPlan", { body: { occasion: "dinner", request: oneItem({ activityId: id }) } }), 409, "conflict");
+      expect(err.message).toBe("That thing to do isn't listed.");
+      expect(err.message).not.toContain(title);
+    }
+    // An unknown id, or a thing to do's id sent as a place or an event, finds nothing.
+    const live = await seedActivity();
+    for (const card of [{ activityId: randomUUID() }, { placeId: live.id }, { eventId: live.id }])
       await expectApiError(org.client.call("createPlan", { body: { occasion: "dinner", request: oneItem(card) } }), 404, "not_found");
     expect((await org.client.call("listPlans", {})).plans).toHaveLength(0);
+  });
+
+  it("a thing to do hidden after the plan was made is no longer shown, and takes no vote", async () => {
+    const org = await signIn(env);
+    const { id, title } = await seedActivity();
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", mode: "open", request: oneItem({ activityId: id }) } });
+    await env.admin.sql`update public.activities set listing_status = 'hidden' where id = ${id}`;
+    const after = await org.client.call("getPlan", { params: { planId: plan.id } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    expect(after.plan.request!.cards).toEqual([]);
+    expect(pitches).toMatchObject([{ activityId: id, target: null }]);
+    expect(JSON.stringify([after, pitches])).not.toContain(title);
+    await expectApiError(
+      org.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in", via: "list" } }),
+      404, "not_found");
+  });
+
+  it("a decided plan on a thing to do can be marked as gone to, with no visit recorded", async () => {
+    const org = await signIn(env);
+    const { id } = await seedActivity();
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "dinner", preset: "picked", request: oneItem({ activityId: id }) },
+    });
+    expect(plan.status).toBe("locked");
+    await env.admin.sql`update public.plans set agreed_window = tstzrange(now() - interval '2 days', now() - interval '46 hours') where id = ${plan.id}`;
+    await org.client.call("nightWent", { params: { planId: plan.id }, body: { went: true } });
+    expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("happened");
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.visits where plan_id = ${plan.id}`;
+    expect(n!.n).toBe(0);
   });
 
   it("a hidden, taken-down or unpublished item cannot be pitched, and is not named", async () => {

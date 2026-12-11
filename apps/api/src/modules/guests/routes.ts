@@ -128,10 +128,11 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
   const opts = await tx<{ pitchId: string; name: string; category: string | null; locality: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title) as name, pl.category, pl.locality
+    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title, 'No longer listed') as name, pl.category, pl.locality
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id
       left join public.events ev on ev.id = pi.event_id
+      left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
      where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
   const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
     select v.pitch_id, v.value, count(*)::int as n from public.votes v

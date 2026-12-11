@@ -144,6 +144,9 @@ export interface PoolRow {
   targetId: string;
   placeId: string | null;
   eventId: string | null;
+  activityId: string | null;
+  /** A thing to do that is hidden or taken down since it was pitched. */
+  gone: boolean;
   pitchedBy: string | null;
   guestId: string | null;
   byTilly: boolean;
@@ -193,9 +196,13 @@ export async function loadPlanState(
   for (const m of members) if (m.state === "out") answers[m.userId] = { kind: "cant", at: ms(m.updatedAt) };
   const plan = enginePlan(row, members, answers);
 
-  const poolRows = await tx<PoolRow[]>`
-    select id, coalesce(place_id, event_id) as target_id, place_id, event_id, pitched_by, guest_id, by_tilly, source, reason, created_at
-      from public.pitches where plan_id = ${planId} and status = 'active' order by created_at, id`;
+  const allRows = await tx<PoolRow[]>`
+    select p.id, coalesce(p.place_id, p.event_id, p.activity_id) as target_id, p.place_id, p.event_id, p.activity_id,
+           (p.activity_id is not null and not private.activity_is_listed(p.activity_id)) as gone,
+           p.pitched_by, p.guest_id, p.by_tilly, p.source, p.reason, p.created_at
+      from public.pitches p where p.plan_id = ${planId} and p.status = 'active' order by p.created_at, p.id`;
+  // A thing to do that has been taken down cannot win an open plan. A decided plan keeps it as history.
+  const poolRows = isOpen(row.status) ? allRows.filter((p) => !p.gone) : [...allRows];
   const pool: EnginePitch[] = poolRows.map((p) => {
     const pitch: EnginePitch = {
       id: p.id,
@@ -209,9 +216,9 @@ export async function loadPlanState(
     return pitch;
   });
   const voteRows = await tx<{ userId: string; targetId: string; value: "love" | "in" | "maybe" | "pass"; castAt: Date }[]>`
-    select v.user_id, coalesce(p.place_id, p.event_id) as target_id, v.value, v.cast_at
+    select v.user_id, coalesce(p.place_id, p.event_id, p.activity_id) as target_id, v.value, v.cast_at
       from public.votes v join public.pitches p on p.id = v.pitch_id
-     where v.plan_id = ${planId} and p.status = 'active'`;
+     where v.plan_id = ${planId} and p.id = any(${poolRows.map((p) => p.id)}::uuid[])`;
   const votes: EngineVote[] = voteRows.map((v) => ({ memberId: v.userId, placeId: v.targetId, value: fromHuddleWord(v.value), at: ms(v.castAt) }));
 
   const state: PlanState = { row, plan, members, pool, poolRows, votes, now };
@@ -374,6 +381,16 @@ async function loadPlaces(
       from public.events e left join public.places p on p.id = e.place_id
      where e.id = any(${ids}::uuid[])`;
 
+  // A thing to do that is not live keeps no name here, so no summary can repeat it.
+  const activityRows = await tx<{
+    id: string; title: string; kind: string; priceMinor: number | null; groupMax: number | null; ageLimit: number | null;
+    lat: number; lng: number; lastChecked: Date | null;
+  }[]>`
+    select a.id, case when private.activity_is_listed(a.id) then a.title else 'A thing to do' end as title,
+           a.kind, a.price_min_minor as price_minor, a.group_max, a.age_limit,
+           extensions.st_y(a.point::extensions.geometry) as lat, extensions.st_x(a.point::extensions.geometry) as lng, a.last_checked
+      from public.activities a where a.id = any(${ids}::uuid[])`;
+
   const travel = (lat: number | null, lng: number | null): Record<string, number | undefined> => {
     const out: Record<string, number | undefined> = {};
     if (lat == null || lng == null) return out;
@@ -399,6 +416,15 @@ async function loadPlaces(
     if (p.lastChecked) place.lastCheckedAt = ms(p.lastChecked);
     return place;
   });
+  for (const a of activityRows) {
+    // When it is open is not known here, so no hours: unknown, not closed.
+    const place: EnginePlace = { id: a.id, name: a.title, tags: [a.kind], bookability: "unknown", travelMinutes: travel(a.lat, a.lng) };
+    if (a.priceMinor != null) place.pricePerHead = a.priceMinor / 100;
+    if (a.groupMax != null) place.capacity = a.groupMax;
+    if (a.ageLimit != null) place.adultsOnly = a.ageLimit >= 18;
+    if (a.lastChecked) place.lastCheckedAt = ms(a.lastChecked);
+    places.push(place);
+  }
   for (const e of eventRows) {
     // An event sets its own time: if it overlaps the Plan's window it counts as open for the whole
     // window (the night is built around it); if it does not overlap, it fails the hours check.

@@ -83,7 +83,7 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots='says "ai-train=no, use=reference"',
          terms="bar reproduction",
          why_not="plan/18 2c: use only after Madfun's written permission; link out meanwhile"),
-    Site("myjiji", ("myjiji.co.ke", "myjiji.com"), False,
+    Site("myjiji", ("myjiji.co.ke", "myjiji.com", "myjijievents.com", "myjijiglobal.com"), False,
          robots="not checked", terms="no reuse clause found",
          why_not="plan/18 2c: use only after written permission; link out meanwhile"),
     Site("allevents", ("allevents.in",), False,

@@ -1,0 +1,84 @@
+# Nairobi listing sites: one block per site. Every site ships switched off (enabled = false).
+#
+# A site is read only when ALL of these hold (src/scrape_listings/gate.py):
+#   - discovery's sites.no_parser_site(url) does not name it;
+#   - enabled = true;
+#   - terms.verdict = "allowed", or "not checked" with every field of [site.permission] filled in;
+#     a "forbidden" verdict is never opened, whatever enabled or the permission record say;
+#   - the source is not purged, paused or opted out;
+#   - its robots.txt can be read and allows the start URLs.
+#
+# Start URLs were never opened (no listing page is read until Nilay says yes). Check them on the first run.
+# The permission record names a role and an organisation, never a personal phone number or email.
+
+[[site]]
+name = "kenyabuzz"
+source_id = "scrape:kenyabuzz"
+reader = "jsonld"                       # schema.org Event markup on public pages
+source_type = "structured_markup"
+licence = "public-listing-facts"
+enabled = false
+hosts = ["kenyabuzz.com"]
+start_urls = ["https://www.kenyabuzz.com/events"]
+follow = "^/events?/[^/?#]+/?$"         # event pages linked from a start page, same host only
+max_requests = 40                       # per run, robots.txt not counted
+gap_seconds = 15                        # at least 10
+
+[site.terms]
+verdict = "not checked"
+checked_on = "2026-12-08"
+links = ["https://www.kenyabuzz.com/robots.txt", "https://www.kenyabuzz.com/terms-and-conditions"]
+clause = "robots.txt: User-agent: * Allow: / (sitemap listed). The terms page loads but its text appears only after scripts run, so no clause could be read."
+
+[site.permission]
+who = ""
+date = ""
+where = ""
+
+[[site]]
+name = "nairobinow"
+source_id = "scrape:nairobinow"
+reader = "rss"                          # the blog's own RSS feed; its pages are never requested
+source_type = "news"
+licence = "public-feed-facts"
+enabled = false
+hosts = ["nairobinow.wordpress.com"]
+start_urls = ["https://nairobinow.wordpress.com/feed/"]
+feed_only = true
+max_requests = 2
+gap_seconds = 15
+
+[site.terms]
+verdict = "allowed"
+checked_on = "2026-12-08"
+links = ["https://nairobinow.wordpress.com/robots.txt", "https://wordpress.com/tos/ (now https://automattic.com/tos/)"]
+clause = "robots.txt allows all but admin, sign-in and sign-up paths, and asks regular crawlers to use the WordPress.com push feed. The blog has no terms page of its own; the host's terms (9 Nov 2026) have no clause on automated reading. The blog's posts stay its author's: facts only, with a link back."
+
+[site.permission]
+who = ""
+date = ""
+where = ""
+
+[[site]]
+name = "myjiji"
+source_id = "scrape:myjiji"
+reader = "jsonld"
+source_type = "ticketing"
+licence = "public-listing-facts"
+enabled = false
+hosts = ["myjijievents.com", "myjijiglobal.com"]
+start_urls = ["https://myjijievents.com/events"]
+follow = "^/events?/[^/?#]+/?$"
+max_requests = 40
+gap_seconds = 15
+
+[site.terms]
+verdict = "not checked"
+checked_on = "2026-12-08"
+links = ["https://myjijievents.com/robots.txt", "https://myjijievents.com/terms (redirects to https://myjijiglobal.com/terms)"]
+clause = "robots.txt allows public pages and bars /api/, /checkout/, /organizer/, /profile/, /orders/ and account paths. The terms page answered HTTP 500 (Internal Server Error), so no clause could be read."
+
+[site.permission]
+who = ""
+date = ""
+where = ""

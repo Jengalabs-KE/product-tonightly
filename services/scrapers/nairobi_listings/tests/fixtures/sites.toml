@@ -1,0 +1,70 @@
+# TEST FIXTURE ONLY. Used with --fixtures, whose transport serves made-up pages from this folder and cannot
+# reach the network. The sites are switched on and the permission records are made up so the readers run.
+# The real switches are in config/sites.toml (all off).
+
+[[site]]
+name = "kenyabuzz"
+source_id = "scrape:kenyabuzz"
+reader = "jsonld"
+source_type = "structured_markup"
+licence = "public-listing-facts"
+enabled = true
+hosts = ["kenyabuzz.com"]
+start_urls = ["https://www.kenyabuzz.com/events"]
+follow = "^/events?/[^/?#]+/?$"
+max_requests = 10
+gap_seconds = 10
+
+[site.terms]
+verdict = "not checked"
+checked_on = "2026-12-08"
+links = ["https://www.kenyabuzz.com/robots.txt"]
+clause = "fixture"
+
+[site.permission]
+who = "Made-up test record"
+date = "2026-12-08"
+where = "tests/fixtures (not real)"
+
+[[site]]
+name = "nairobinow"
+source_id = "scrape:nairobinow"
+reader = "rss"
+source_type = "news"
+licence = "public-feed-facts"
+enabled = true
+hosts = ["nairobinow.wordpress.com"]
+start_urls = ["https://nairobinow.wordpress.com/feed/"]
+feed_only = true
+max_requests = 2
+gap_seconds = 10
+
+[site.terms]
+verdict = "allowed"
+checked_on = "2026-12-08"
+links = ["https://nairobinow.wordpress.com/robots.txt"]
+clause = "fixture"
+
+[[site]]
+name = "myjiji"
+source_id = "scrape:myjiji"
+reader = "jsonld"
+source_type = "ticketing"
+licence = "public-listing-facts"
+enabled = true
+hosts = ["myjijievents.com", "myjijiglobal.com"]
+start_urls = ["https://myjijievents.com/events"]
+follow = "^/events?/[^/?#]+/?$"
+max_requests = 10
+gap_seconds = 10
+
+[site.terms]
+verdict = "not checked"
+checked_on = "2026-12-08"
+links = ["https://myjijievents.com/robots.txt"]
+clause = "fixture"
+
+[site.permission]
+who = "Made-up test record"
+date = "2026-12-08"
+where = "tests/fixtures (not real)"

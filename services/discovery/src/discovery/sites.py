@@ -70,6 +70,12 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots="allows /maps/place/ for general crawlers",
          terms="Google Maps terms forbid scraping",
          why_not="never our own scraper of Google (sprint plan P3); free Places key only (decision 2)"),
+    # pdrdt: Reddit pages and their .json page addresses are never read. Mention counts come from the official API
+    # (oauth.reddit.com) only, through `discovery reddit-counts`, which ships switched off (reddit_counts.py).
+    Site("reddit", ("reddit.com", "redd.it"), False,
+         robots="not read: pages are never fetched",
+         terms="Data API Terms and Developer Terms could not be read here on 8 Dec 2026; the job's terms gate is closed",
+         why_not="pages are never read; official Data API only, through the reddit-counts job"),
     # Event and listing sites added by T51 (plan/17, plan/18 section 2c). None is read for now: no parser,
     # so a source, a seed or a fetch pointing at them is refused. Organisers' own pages may still link out
     # to an event page on them (an official ticket page is a link, not a read).
@@ -77,7 +83,7 @@ SITES: dict[str, Site] = {s.name: s for s in (
          robots='says "ai-train=no, use=reference"',
          terms="bar reproduction",
          why_not="plan/18 2c: use only after Madfun's written permission; link out meanwhile"),
-    Site("myjiji", ("myjiji.co.ke", "myjiji.com"), False,
+    Site("myjiji", ("myjiji.co.ke", "myjiji.com", "myjijievents.com", "myjijiglobal.com"), False,
          robots="not checked", terms="no reuse clause found",
          why_not="plan/18 2c: use only after written permission; link out meanwhile"),
     Site("allevents", ("allevents.in",), False,

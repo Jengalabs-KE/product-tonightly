@@ -10,14 +10,30 @@
  * Codes: FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
  */
 import { createHash, randomBytes } from "node:crypto";
-import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type VoteValue } from "./contract";
+import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type Suggest, type VoteValue } from "./contract";
 import type { GuestBackend } from "./backend";
 import { fail, ok, type Outcome } from "./outcome";
 import { takesAnswers } from "./present";
 
 type Place = { id: string; name: string; meta: string };
 type Seed = { in: number; maybe: number; pass: number };
-type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null };
+type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null; pitched?: boolean; asks?: number };
+
+/** Made-up places a guest can look for and suggest. */
+const MORE = [
+  { id: "p-pepper", name: "Pepper Court", meta: "Swahili · Westlands" },
+  { id: "p-bluedoor", name: "Blue Door Bar", meta: "Bar · Kilimani" },
+  { id: "p-mango", name: "Mango Terrace", meta: "Rooftop · Westlands" },
+];
+export const MOCK_ASKS_A_DAY = 10;
+
+function suggestOf(plan: Plan, guest: Guest | null): Suggest {
+  if (!isOpenStatus(plan.status)) return "closed";
+  if (plan.shape !== "pick_place") return "organiser";
+  if (guest?.state === "out") return "out";
+  if (guest?.pitched) return "used";
+  return plan.mode === "simple" && plan.places.length >= 3 ? "full" : "open";
+}
 type Plan = {
   code: string; planId: string; status: PlanStatus; mode: "simple" | "open"; shape: GuestCard["shape"];
   title: string; area: string; organiser: string; window: { start: string; end: string };
@@ -107,6 +123,7 @@ function cardOf(plan: Plan, guest: Guest | null): GuestCard {
     // Names only for a guest who is in. A stranger, or a guest who is out, gets none.
     names: isIn ? [...plan.members, ...[...plan.guests.values()].filter((g) => g.state === "in").map((g) => g.name)] : null,
     plusGuests: 0,
+    suggest: suggestOf(plan, guest),
   };
 }
 
@@ -167,6 +184,43 @@ export function mockBackend(): GuestBackend {
       if (!name) return fail("bad_request", "Type a first name, up to 40 characters.");
       guest.name = name;
       return ok(cardOf(plan, guest));
+    },
+    spots: async (code, token, q) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      if (!f.value.guest) return fail("bad_token");
+      const needle = q.trim().toLowerCase();
+      return ok({ spots: MORE.filter((p) => p.name.toLowerCase().includes(needle)).map((p) => ({ placeId: p.id, name: p.name, meta: p.meta })) });
+    },
+    pitch: async (code, token, target) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (!isOpenStatus(plan.status)) return fail("closed", "This Plan is decided or closed. Changes are off.");
+      if (guest.pitched) return fail("refused", "You can suggest one place.");
+      const place = "placeId" in target ? MORE.find((p) => p.id === target.placeId) : undefined;
+      if (!place) return fail("refused", "That place or event isn't listed.");
+      if (plan.places.some((p) => p.id === place.id)) return fail("refused", "Someone already pitched that. Vote for it instead.");
+      if (suggestOf(plan, guest) !== "open") return fail("refused", "On this plan you can't add a place now.");
+      plan.places.push(place);
+      guest.pitched = true;
+      return ok(cardOf(plan, guest));
+    },
+    ask: async (code, token, question) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (plan.status === "happened") return fail("closed", "This plan has happened.");
+      guest.asks = (guest.asks ?? 0) + 1;
+      if (guest.asks > MOCK_ASKS_A_DAY) return fail("limit", "That's your questions for Tilly today. Ask again tomorrow.");
+      if (/\bbook/i.test(question)) return ok({ kind: "refused", message: "Tilly can't book from a shared plan.", picks: [] });
+      return ok({
+        kind: "picks",
+        message: `Around ${plan.area} for your time:`,
+        picks: MORE.slice(0, 2).map((p) => ({ kind: "place" as const, refId: p.id, name: p.name, meta: p.meta, cautions: [] })),
+      });
     },
   };
 }

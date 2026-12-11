@@ -15,7 +15,7 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
-import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
 import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
@@ -128,8 +128,9 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
   }
   const targetNames = await tx<{ id: string; name: string | null }[]>`
-    select x.id, coalesce(p.name, e.title) as name from public.pitches x
+    select x.id, coalesce(p.name, e.title, a.title) as name from public.pitches x
       left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
+      left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
      where x.plan_id = ${planId} and x.status = 'active'`;
   const pitchName = new Map(targetNames.map((t) => [t.id, t.name ?? "This place"]));
   const options: v2.Option[] = state.poolRows.map((p) => {
@@ -139,7 +140,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
       fit: f?.fit ?? 0,
       addedAt: p.createdAt.getTime(),
-      addedBy: p.byTilly || !p.pitchedBy ? "concierge" : p.pitchedBy,
+      addedBy: pitcherOf(p),
     };
     if (f && !f.eligible) o.breaksLimit = true;
     return o;

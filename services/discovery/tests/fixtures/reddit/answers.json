@@ -1,0 +1,47 @@
+{
+  "_note": "Made-up Reddit Data API answers for tests (pdrdt). Every name, user, id, link and text here is invented; no real person or post.",
+  "token": {"access_token": "made-up-token-ZZ9-plural-alpha", "token_type": "bearer", "expires_in": 86400, "scope": "*"},
+  "Nairobi/new/1": {"kind": "Listing", "data": {"after": "t3_fakep3", "children": [
+    {"kind": "t3", "data": {"id": "fakep1", "name": "t3_fakep1", "author": "made_up_user_1", "author_fullname": "t2_fakeauthor1",
+      "created_utc": 1796274000, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep1/zebra_question/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep1/zebra_question/",
+      "title": "Zebra Crossing Lounge on a Wednesday?",
+      "selftext": "Went with John Kamau, then Kipepeo rooftop bar. Ghost Bar Nairobi was closed."}},
+    {"kind": "t3", "data": {"id": "fakep2", "name": "t3_fakep2", "author": "made_up_user_2", "author_fullname": "t2_fakeauthor2",
+      "created_utc": 1796272200, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep2/views/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep2/views/",
+      "title": "mawingu views", "selftext": "the social is overrated; Sunset Jazz Picnic tickets?"}},
+    {"kind": "t3", "data": {"id": "fakep3", "name": "t3_fakep3", "author": "made_up_user_1", "author_fullname": "t2_fakeauthor1",
+      "created_utc": 1796248800, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep3/again/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep3/again/",
+      "title": "Zebra crossing lounge again", "selftext": "Hidden Garden Bar and Old Gig Night"}}
+  ]}},
+  "Nairobi/new/2": {"kind": "Listing", "data": {"after": "t3_fakep7", "children": [
+    {"kind": "t3", "data": {"id": "fakep4", "name": "t3_fakep4", "author": "made_up_user_3", "author_fullname": "t2_fakeauthor3",
+      "created_utc": 1796238000, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep4/sunset/",
+      "url": "https://example.invalid/fake-photo-of-a-person.jpg",
+      "title": "Mawingu at sunset", "selftext": ""}},
+    {"kind": "t3", "data": {"id": "fakep5", "name": "t3_fakep5", "author": "made_up_user_4", "author_fullname": "t2_fakeauthor4",
+      "created_utc": 1796202000, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep5/kipepeo/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep5/kipepeo/",
+      "title": "Kipepeo Rooftop Bar, Kipepeo Rooftop Bar, Kipepeo Rooftop Bar", "selftext": "call me on 0700 000 000"}},
+    {"kind": "t3", "data": {"id": "fakep6", "name": "t3_fakep6", "author": "made_up_user_5", "author_fullname": "t2_fakeauthor5",
+      "created_utc": 1796160600, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep6/nothing/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep6/nothing/",
+      "title": "nothing to see", "selftext": "just a quiet night in"}},
+    {"kind": "t3", "data": {"id": "fakep7", "name": "t3_fakep7", "author": "made_up_user_6", "author_fullname": "t2_fakeauthor6",
+      "created_utc": 1796155200, "subreddit": "Nairobi", "permalink": "/r/Nairobi/comments/fakep7/old/",
+      "url": "https://www.reddit.com/r/Nairobi/comments/fakep7/old/",
+      "title": "Zebra Crossing Lounge before the window", "selftext": ""}}
+  ]}},
+  "Kenya/new/1": {"kind": "Listing", "data": {"after": null, "children": []}},
+  "Nairobi/comments/1": {"kind": "Listing", "data": {"after": null, "children": [
+    {"kind": "t1", "data": {"id": "fakec1", "name": "t1_fakec1", "author": "made_up_commenter", "author_fullname": "t2_fakeauthor9",
+      "link_id": "t3_fakep2", "created_utc": 1796273000, "permalink": "/r/Nairobi/comments/fakep2/views/fakec1/",
+      "body": "Sunset Jazz Picnic was great"}},
+    {"kind": "t1", "data": {"id": "fakec2", "name": "t1_fakec2", "author": "made_up_commenter", "author_fullname": "t2_fakeauthor9",
+      "link_id": "t3_fakep7", "created_utc": 1796150000, "permalink": "/r/Nairobi/comments/fakep7/old/fakec2/",
+      "body": "Zebra Crossing Lounge"}}
+  ]}},
+  "Kenya/comments/1": {"kind": "Listing", "data": {"after": null, "children": []}}
+}

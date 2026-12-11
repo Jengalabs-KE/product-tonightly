@@ -116,9 +116,16 @@ export const placeHandlers: Handlers = {
              to_char(p.opens_on, 'YYYY-MM-DD') as opens_on, p.last_verified, p.last_seen
         from public.places p where p.id = ${params.placeId}`);
     if (!p) throw notFound("That place isn't listed.");
-    // Licence credits are facts about sources, not people (place_sources is service-only).
+    // Licence credits are facts about sources, not people (place_sources is service-only). A merged
+    // place also credits the sources of the records merged into it (ps202), except a removed or held
+    // record and a paused or opted-out source; a split takes them off again.
     const credits = await deps.db.service(null, (tx) => tx<{ source: string; licence: string; attribution: string | null }[]>`
-      select distinct source, licence, attribution from public.place_sources where place_id = ${params.placeId} order by source`);
+      select distinct ps.source, ps.licence, ps.attribution
+        from public.place_sources ps
+       where ps.place_id = any(private.place_credit_ids(${params.placeId}::uuid))
+         and (ps.place_id = ${params.placeId}::uuid
+              or not exists (select 1 from public.sources s where s.key = ps.source and (s.paused or s.opted_out)))
+       order by ps.source`);
     const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
     // pt26: the vibe tags this place's live Takes carry (b30's trigger keeps origin 'takes' rows in step

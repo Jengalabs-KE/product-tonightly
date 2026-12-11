@@ -112,6 +112,12 @@ export function tonightWindow(now: Date): { from: Date; to: Date } {
   return { from: new Date(now.getTime() - 3 * 3600_000), to: cityTime(addDays(night, 1), 5) };
 }
 
+/** Tomorrow's city day, 5am to 5am: the same window the website's Tomorrow asks for. */
+export function tomorrowWindow(now: Date): { from: Date; to: Date } {
+  const night = nightOf(now);
+  return { from: cityTime(addDays(night, 1), 5), to: cityTime(addDays(night, 2), 5) };
+}
+
 /** Friday 5pm to Monday 5am of this week (or the coming one from Monday). */
 export function weekendWindow(now: Date): { from: Date; to: Date } {
   const p = cityParts(now);

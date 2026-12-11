@@ -21,7 +21,7 @@ import type { MovePlanBody } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { changeBooking, FINAL_STATES, type BookingRow } from "../bookings/self/routes";
+import { changeBooking, FINAL_STATES, scheduleSelfChecks, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
 import { dropDeskRequests } from "./close";
 import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
 import { requireSameTime } from "./from-item";
@@ -164,13 +164,16 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
 
   // Move the booking first: it writes its own log row and keeps its state (the Plan keeps its status).
   if (booking) {
-    await changeBooking(
+    const moved = await changeBooking(
       tx,
       booking,
       { requestedSlot: slot, ...(booking.state === "confirmed" ? { confirmedSlot: slot } : {}) },
       "moved",
       { fromSlot: (booking.confirmedSlot ?? booking.requestedSlot).toISOString(), toSlot: slot.toISOString() },
     );
+    // K12: the old "Did they say yes?" checks go; a table still waiting for a yes gets them again from this move.
+    await stopSelfChecks(tx, booking.id, "replaced");
+    if (moved.state === "handed_off") await scheduleSelfChecks(tx, moved);
   }
 
   // The new day. The organiser's own cutoff and "join and pitch until" were for the old day, so they go:

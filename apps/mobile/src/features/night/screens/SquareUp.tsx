@@ -100,6 +100,8 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   const [tip, setTip] = useState<TipPercent>(0);
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [items, setItems] = useState<DraftItem[]>(() => [newItem()]);
+  const [service, setService] = useState("");
+  const [vat, setVat] = useState("");
   const [number, setNumber] = useState("");
   const [numberErr, setNumberErr] = useState<string | null>(null);
   const [showNumber, setShowNumber] = useState(false);
@@ -114,7 +116,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   // The person who paid has no fixed-amount field (they share what is left), so an amount typed for
   // them while someone else was picked as the payer never counts unseen.
   const fixedShown = useMemo(() => Object.fromEntries(Object.entries(fixed).filter(([m]) => m !== paidBy)), [fixed, paidBy]);
-  const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items };
+  const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items, service, vat };
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo: PayTo | null = (() => {
@@ -214,7 +216,11 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
             </View>
           ))}
           <Button size="sm" variant="secondary" icon="plus" onPress={() => setItems((x) => [...x, newItem()])} testID="add-item">Add an item</Button>
-          <Text variant="caption" color="muted">Service charge or VAT not in the prices? Add it as an item shared by everyone.</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            <View style={{ flex: 1 }}><TextField label="Service charge (KSh)" value={service} onChangeText={setService} keyboardType="decimal-pad" testID="service-charge" /></View>
+            <View style={{ flex: 1 }}><TextField label="VAT (KSh)" value={vat} onChangeText={setVat} keyboardType="decimal-pad" testID="vat" /></View>
+          </View>
+          <Text variant="caption" color="muted">Only what isn't already in the prices. It is shared in proportion to what each person had.</Text>
         </View>
       )}
 
@@ -387,7 +393,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
       <View testID="shares">
         {su.shares.map((s) => {
           const isCollector = s.memberId === su.collectorId;
-          const line = shareLine(s, { collector: isCollector, me: s.memberId === card.myId, collectorName: "you" });
+          const line = shareLine(s, { collector: isCollector, me: s.memberId === card.myId, collectorName: "you", paidIn: su.paidIn?.[s.memberId] });
           const tappable = !isCollector && s.state !== "confirmed" && s.state !== "waived" && !su.settled;
           const body = (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
@@ -437,10 +443,11 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
               {selected.state === "marked_paid" ? `${name(selected.memberId)} says they've sent it. Check your M-Pesa messages first.` : "Check your M-Pesa messages for this payment."}
             </Text>
             <Button full loading={busy === `${selected.memberId}:confirm`} onPress={() => void act(selected.memberId, "confirm").then((ok) => ok && setRow(null))} testID="confirm-received">{`Got ${formatKsh(selected.amount)}`}</Button>
+            <Button full variant="secondary" loading={busy === `${selected.memberId}:paid_cash`} onPress={() => void act(selected.memberId, "paid_cash").then((ok) => ok && setRow(null))} testID="got-cash">Paid me in cash</Button>
             {selected.state === "marked_paid" ? (
               <Button full variant="secondary" onPress={() => void act(selected.memberId, "not_received").then((ok) => ok && setRow(null))} testID="not-received">It hasn't arrived</Button>
             ) : null}
-            {selected.state === "owed" ? (
+            {selected.state === "owed" && !su.guestIds?.includes(selected.memberId) ? (
               <Button full variant="secondary" icon="whatsapp-logo" disabled={!canRemind(selected)} onPress={() => void remind(selected.memberId).then(() => setRow(null))} testID="remind">
                 {canRemind(selected) ? `Send a reminder (${MAX_REMINDERS - selected.remindersSent} left)` : "Two reminders sent"}
               </Button>
@@ -485,7 +492,7 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
       <SectionLabel>Who pays what</SectionLabel>
       <View testID="shares">
         {su.shares.map((s) => {
-          const line = shareLine(s, { collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName });
+          const line = shareLine(s, { collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName, paidIn: su.paidIn?.[s.memberId] });
           return (
             <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <View style={{ flex: 1 }}>
@@ -506,7 +513,7 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
 function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
   const { device } = useNightPorts();
   const { act, busy, err } = useAct(card, su);
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<"mark_paid" | "paid_cash" | null>(null);
   const [copied, setCopied] = useState<"number" | "amount" | null>(null);
   const mine = su.shares.find((s) => s.memberId === card.myId);
   if (!mine) return null;
@@ -520,15 +527,16 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
     else await device.share(text, what === "number" ? "M-Pesa number" : "Amount");
   };
 
+  const cash = sure === "paid_cash";
   const markPaid = async () => {
     // One call per tap: the collector sees the tick the next time their screen reads the Square up.
-    if (await act(card.myId, "mark_paid")) setSure(false);
+    if (sure && (await act(card.myId, sure))) setSure(null);
   };
 
   const head = mine.amount <= 0 && mine.state !== "waived" ? { over: "Nothing to pay", big: formatKsh(0), line: "Your part is already covered." }
     : mine.state === "confirmed" ? { over: "All squared up", big: "Paid", line: `${su.collectorName} confirmed your ${amount}.` }
     : mine.state === "waived" ? { over: `${su.collectorName} let you off`, big: "Nothing to pay", line: "No need to send anything." }
-    : mine.state === "marked_paid" ? { over: `Waiting for ${su.collectorName}`, big: amount, line: `You said you've sent it. ${su.collectorName} confirms when it arrives.` }
+    : mine.state === "marked_paid" ? { over: `Waiting for ${su.collectorName}`, big: amount, line: su.paidIn?.[card.myId] === "cash" ? `You said you paid in cash. ${su.collectorName} confirms it.` : `You said you've sent it. ${su.collectorName} confirms when it arrives.` }
     : { over: `You pay ${su.collectorName}`, big: amount, line: modeLine(su.result, su.result.lines.length) };
 
   return (
@@ -551,18 +559,19 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
               <Button size="sm" variant="secondary" onPress={() => void copy("amount")} testID="copy-amount">{copied === "amount" ? "Copied" : "Copy amount"}</Button>
             </View>
             <Text variant="caption" color="muted">In M-Pesa: Send money, this number, {amount}. Then come back and tap below. {su.collectorName} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>
-            <Button full onPress={() => setSure(true)} testID="ive-paid">{`I've paid ${amount}`}</Button>
+            <Button full onPress={() => setSure("mark_paid")} testID="ive-paid">{`I've paid ${amount}`}</Button>
+            <Button full variant="ghost" onPress={() => setSure("paid_cash")} testID="paid-cash">I paid in cash</Button>
           </View>
         </Card>
       ) : null}
       {err ? <Notice tone="error">{err}</Notice> : null}
 
-      <Sheet open={sure} title={`Sent ${amount}?`} onClose={() => setSure(false)}>
+      <Sheet open={sure !== null} title={cash ? `Paid ${amount} in cash?` : `Sent ${amount}?`} onClose={() => setSure(null)}>
         <View style={{ gap: 10 }} testID="confirm-paid">
-          <Text variant="body" color="text-2">{`Only tap this after M-Pesa confirms you sent ${amount} to ${su.collectorName}. They'll see it and confirm when it arrives.`}</Text>
+          <Text variant="body" color="text-2">{cash ? `Only tap this after you have handed ${amount} to ${su.collectorName}. They'll see it and confirm.` : `Only tap this after M-Pesa confirms you sent ${amount} to ${su.collectorName}. They'll see it and confirm when it arrives.`}</Text>
           {err ? <Notice tone="error">{err}</Notice> : null}
-          <Button full loading={busy === `${card.myId}:mark_paid`} onPress={() => void markPaid()} testID="ive-paid-confirm">{err ? "Try again" : "Yes, I've sent it"}</Button>
-          <Button full variant="ghost" onPress={() => setSure(false)}>Not yet</Button>
+          <Button full loading={busy === `${card.myId}:${sure}`} onPress={() => void markPaid()} testID="ive-paid-confirm">{err ? "Try again" : cash ? "Yes, I paid in cash" : "Yes, I've sent it"}</Button>
+          <Button full variant="ghost" onPress={() => setSure(null)}>Not yet</Button>
         </View>
       </Sheet>
     </View>

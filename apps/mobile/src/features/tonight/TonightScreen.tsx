@@ -1,6 +1,6 @@
 /**
  * Today, the home tab (prototype v2 `tonight`): a large title with the area under it, the Ask Plansy field, your live
- * plan as one photo card, the shelves (Events tonight, Right now, New this week) and the For you and Seen feed.
+ * plan as one photo card, time chips, the shelves (Events tonight, Right now, New this week) and the For you and Seen feed.
  * The crew comes first (DESIGN-NOTES 1). The data and the rules are unchanged; only the layout is the kit's.
  */
 import { useRouter } from "expo-router";
@@ -20,11 +20,12 @@ import { TrendingNow } from "../explore/components/TrendingNow";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
 import { FeedRow } from "../explore/ExploreScreen";
+import { rightNowWords } from "../explore/FeedScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
-import { feedHref, openItem } from "../explore/hub/nav";
+import { feedHref, openItem, TOMORROW_HREF } from "../explore/hub/nav";
 import { saveNameOf, useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, planDay } from "../explore/hub/time";
@@ -66,6 +67,7 @@ function Tonight() {
       <ScrollView refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
         <LargeTitleHeader title="Today" part="title" />
         <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
+        <TimeChips />
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
           <AskBar />
         </View>
@@ -88,6 +90,25 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />} />
       </View>
+    </View>
+  );
+}
+
+const TIMES: Array<{ label: string; href: string }> = [
+  { label: "Right now", href: feedHref({ feed: "right_now" }) },
+  { label: "Tonight", href: feedHref({ feed: "events_tonight" }) },
+  { label: "Tomorrow", href: TOMORROW_HREF },
+  { label: "This weekend", href: feedHref({ feed: "this_weekend" }) },
+];
+
+/** When are you going out (plan/17 T24): each chip opens the list for that time. */
+function TimeChips() {
+  const router = useRouter();
+  return (
+    <View style={{ marginTop: space[3] }} testID="time-chips">
+      <ChipRow scroll label="When">
+        {TIMES.map((t) => <Chip key={t.label} onPress={() => router.push(t.href as never)}>{t.label}</Chip>)}
+      </ChipRow>
     </View>
   );
 }
@@ -151,7 +172,7 @@ function RightNow() {
       ) : !data.data ? (
         <Loading label="Loading Right now" height={200} />
       ) : nothing ? (
-        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : "Nothing open near you right now."} />
+        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : rightNowWords(loc.state).empty} />
       ) : (
         <View style={{ gap: space[3] }}>
           {items.map((item, i) => (

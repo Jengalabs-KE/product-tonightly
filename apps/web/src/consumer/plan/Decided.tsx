@@ -63,7 +63,10 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
         <>
           <Heading id="lock-h">Ready to decide?</Heading>
           <Text variant="body" color="2" as="p" className="plw-card-note">
-            {alone
+            {plan.loop
+              // The group loop: no quorum and no "everyone voted" lock; the organiser decides, or time does.
+              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. If you don't, it locks on its own after the voting time ends.`
+              : alone
               ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
               : unheard
               ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."

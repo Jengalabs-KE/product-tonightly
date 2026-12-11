@@ -23,7 +23,7 @@ type NightRoute = (typeof NIGHT_ROUTES)[number];
 interface Mark { hereAt: string | null; homeSafeAt: string | null; went: boolean | null }
 interface Su {
   id: string; collectorId: string; mode: "even" | "custom" | "by_item"; status: "open" | "settled"; payTo: string | null;
-  venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; postedAt: string | null; createdAt: string;
+  venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; paidIn: Record<string, "mpesa" | "cash">; postedAt: string | null; createdAt: string;
 }
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
@@ -71,7 +71,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         venueName: su.venueName, billShillings: total - su.tip, tipShillings: su.tip, totalShillings: total,
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent };
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt,
       },
@@ -129,7 +129,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
             const s = newShare(l.memberId, l.due);
             return l.memberId === as && s.state === "owed" ? confirmReceived(s, { kind: "organiser", memberId: as }) : s;
           }),
-          postedAt: null, createdAt: iso(),
+          paidIn: {}, postedAt: null, createdAt: iso(),
         };
         return suView(as);
       }
@@ -139,12 +139,14 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         const idx = su.shares.findIndex((s) => s.memberId === target);
         if (idx < 0) throw err(404, "not_found", "They're not in this Square up.");
         const action = (req.body as { action: string }).action;
-        if (action === "mark_paid" ? target !== as : as !== su.collectorId) throw err(403, "forbidden", action === "mark_paid" ? "Only the person who owes a share can mark it paid." : "Only the person who paid the bill can do that.");
+        const own = action === "mark_paid" || (action === "paid_cash" && as !== su.collectorId);
+        if (own ? target !== as : as !== su.collectorId) throw err(403, "forbidden", action === "mark_paid" ? "Only the person who owes a share can mark it paid." : "Only the person who paid the bill can do that.");
         const cur = su.shares[idx]!;
         const org = { kind: "organiser" as const, memberId: as };
         try {
           su.shares[idx] =
-            action === "mark_paid" ? markPaid(cur, { kind: "payer", memberId: as }) :
+            action === "mark_paid" || (action === "paid_cash" && target === as) ? markPaid(cur, { kind: "payer", memberId: as }) :
+            action === "paid_cash" ? confirmReceived(cur, org) :
             action === "confirm" ? confirmReceived(cur, org) :
             action === "not_received" ? notReceived(cur, org) :
             action === "waive" ? waive(cur, org) :
@@ -152,6 +154,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         } catch (e) {
           throw err(409, "conflict", `That can't be done now: ${(e as Error).message}.`);
         }
+        if (action === "paid_cash" || action === "mark_paid") su.paidIn[target] = action === "paid_cash" ? "cash" : "mpesa";
         if (su.shares.every((s) => s.state === "confirmed" || s.state === "waived")) su = { ...su, status: "settled", payTo: null };
         return suView(as);
       }

@@ -18,7 +18,10 @@ _PHONE = re.compile(
     rf"|(?<!\w)\+\d{{1,3}}{_SEP}{{0,2}}\(?\d{{2,4}}\)?(?:{_SEP}{{0,2}}\d{{2,4}}){{2,4}}(?!\w)"
 )
 # A UUID (a place id, a ticket page path) can hold digits and dashes that read as a number: never a phone.
-_UUID = re.compile(r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+# Only a real one: it stands on its own and has the version and variant digits.
+_UUID = re.compile(
+    r"(?<![0-9A-Za-z])[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}(?![0-9A-Za-z])"
+)
 _EMAIL = re.compile(r"[A-Za-z0-9._%+-]{1,64}@[A-Za-z0-9.-]{1,253}\.[A-Za-z]{2,63}")
 # Asking to pay a person (T51): English, Swahili and Sheng. "M-Pesa 07..", "send money to", "tuma kwa 07..",
 # "nitumie", "lipa kwa simu", Pochi la Biashara (a wallet on a personal number).
@@ -37,7 +40,10 @@ PAY_WINDOW = 60  # characters between the pay words and the number
 
 
 def _phone_spans(text: str) -> list[tuple[int, int]]:
-    return [m.span() for m in _PHONE.finditer(_UUID.sub(lambda m: "x" * len(m[0]), text))]
+    # Only a match wholly inside a UUID is not a phone: a number that starts before one and runs into it is.
+    ids = [m.span() for m in _UUID.finditer(text)]
+    return [(s, e) for s, e in (m.span() for m in _PHONE.finditer(text))
+            if not any(a <= s and e <= b for a, b in ids)]
 
 
 def has_phone(text: str | None) -> bool:

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ThingsToDo } from "../../explore/components/ThingsToDo";
 import { NewPlanScreen } from "../../plan/screens/NewPlan";
-import { THING } from "../../plan/__tests__/fakePlanApi";
+import { EVENT, PLACES, THING } from "../../plan/__tests__/fakePlanApi";
 import { planHarness } from "../../plan/__tests__/harness";
 import { ThingScreen } from "../ThingScreen";
 import { thingPrice } from "../words";
@@ -74,6 +74,35 @@ describe("a thing to do", () => {
     expect(body).not.toHaveProperty("title");
     expect(body).not.toHaveProperty("planDate");
     expect(body).not.toHaveProperty("proposedWindow");
+  });
+
+  it("a place's Plan this starts a plan with the place as the one card", async () => {
+    const h = await planHarness();
+    const place = PLACES[0]!;
+    env.params = { crewId: "pick", placeId: place.id };
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
+    await screen.findByText(new RegExp(`Starting with ${place.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+    fireEvent.click(screen.getByTestId("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ occasion: "dinner", request: { planDate: "2027-02-05", cards: [{ placeId: place.id }] } });
+    expect(body).not.toHaveProperty("planDate");
+  });
+
+  it("an event's Plan this starts a plan with the event, at the event's own time", async () => {
+    const h = await planHarness();
+    env.params = { crewId: "pick", eventId: EVENT.id };
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
+    await screen.findByText(/Starting with Test Jazz Night/);
+    expect(screen.getByTestId("event-time").textContent).toContain("Fri 19 Feb");
+    fireEvent.click(screen.getByTestId("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({
+      occasion: "event",
+      request: { planDate: "2027-02-19", window: { start: "2027-02-19T17:00:00.000Z", end: "2027-02-19T20:00:00.000Z" }, cards: [{ eventId: EVENT.id }] },
+    });
+    expect(body).not.toHaveProperty("planDate");
   });
 
   it("never reads a missing price as free", () => {

@@ -201,7 +201,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
           <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
         ) : (
-          <Button kind="plain" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+          <Button kind="plain" icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
         )}
         <View style={{ flex: 1 }}>
           <Button full icon="ticket" disabled={!ticket || event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">

@@ -7,7 +7,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
-import { dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
+import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, rangeText, relativeDay } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
 import { thingWindow } from "../../thing/words";
@@ -26,16 +26,46 @@ export function suggestWindow(o: Occasion, day: string, now: Date): [number, num
   return [a, Math.min(max, a + len)];
 }
 
+/** What the plan starts from: a place, an event or a thing to do. */
+interface Item {
+  title: string;
+  /** A thing to do's usual time, kept when the day or occasion changes. */
+  window?: [number, number] | null;
+  /** An event that sets the plan's time (the server uses it, whatever is sent). */
+  fixed?: { day: string; window: [number, number]; start: string; end: string };
+  /** An event too long for one window: the days it runs. */
+  run?: [string, string];
+}
+
+/** The API's numbers (plans/from-item.ts): an event with no end, and the longest window. */
+const EVENT_LENGTH_MS = 3 * 3600_000;
+const MAX_WINDOW_MS = 18 * 3600_000;
+
+function eventItem(e: { title: string; startsAt: string; endsAt: string | null; timeZone?: string | null }): Item {
+  const tz = e.timeZone ?? undefined;
+  const from = Date.parse(e.startsAt);
+  const to = e.endsAt && Date.parse(e.endsAt) > from ? Date.parse(e.endsAt) : from + EVENT_LENGTH_MS;
+  const day = dayOf(new Date(from), tz);
+  if (to - from > MAX_WINDOW_MS) return { title: e.title, run: [day, dayOf(new Date(to - 1), tz)] };
+  const start = new Date(from).toISOString();
+  const end = new Date(to).toISOString();
+  return { title: e.title, fixed: { day, window: [minutesOf(start, day, tz), minutesOf(end, day, tz)], start, end } };
+}
+
 export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const api = useApi();
   const router = useRouter();
   const s = useSession();
   const c = useTheme().colors;
   const back = useBack("/plans");
-  const params = useLocalSearchParams<{ crewId?: string; activityId?: string }>();
-  // Coming from a thing to do: the plan is made with it as the first suggestion.
-  const activityId = params.activityId && UUID.test(params.activityId) ? params.activityId : null;
-  const [thing, setThing] = useState<{ title: string; window: [number, number] | null } | null>(null);
+  const params = useLocalSearchParams<{ crewId?: string; activityId?: string; placeId?: string; eventId?: string }>();
+  // "Plan this": the plan is made with that one item as the first suggestion.
+  const uuid = (v?: string) => (v && UUID.test(v) ? v : null);
+  const activityId = uuid(params.activityId);
+  const placeId = activityId ? null : uuid(params.placeId);
+  const eventId = activityId || placeId ? null : uuid(params.eventId);
+  const card = activityId ? { activityId } : placeId ? { placeId } : eventId ? { eventId } : null;
+  const [item, setItem] = useState<Item | null>(null);
   const [now] = useState(() => nowProp ?? new Date());
   const today = dayOf(now);
   const days = useMemo(() => dayChoices(today), [today]);
@@ -44,7 +74,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const [loadedCrew, setCrew] = useState<Crew | null>(null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
-  const [occasion, setOccasion] = useState<Occasion>("dinner");
+  const [occasion, setOccasion] = useState<Occasion>(eventId ? "event" : "dinner");
   const [moreOccasions, setMoreOccasions] = useState(false);
   const [day, setDay] = useState(today);
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
@@ -62,7 +92,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     if (!activityId) return;
     api.call("getActivity", { params: { activityId } }).then(({ activity }) => {
       const window = thingWindow(activity.dayParts);
-      setThing({ title: activity.title, window });
+      setItem({ title: activity.title, window });
       if (!window) return;
       // Today's has already started: offer tomorrow's instead.
       const d = new Date(isoAt(today, window[0])).getTime() < now.getTime() + 45 * 60_000 ? dayChoices(today)[1]!.day : today;
@@ -71,6 +101,30 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     }).catch((e) => setErr(messageFor(e)));
   }, [api, activityId, today, now]);
   useEffect(() => {
+    if (!placeId) return;
+    api.call("getPlace", { params: { placeId } }).then(({ place }) => {
+      setItem({ title: place.name });
+      if (place.category !== "drinks" && place.category !== "nightlife") return;
+      const o: Occasion = place.category === "drinks" ? "drinks" : "night_out";
+      setOccasion(o);
+      setWin(suggestWindow(o, today, now));
+    }).catch((e) => setErr(messageFor(e)));
+  }, [api, placeId, today, now]);
+  useEffect(() => {
+    if (!eventId) return;
+    api.call("getEvent", { params: { eventId } }).then(({ event }) => {
+      const next = eventItem(event);
+      setItem(next);
+      if (next.fixed) {
+        setDay(next.fixed.day);
+        setWin(next.fixed.window);
+      } else if (next.run && next.run[0] > today) {
+        setDay(next.run[0]);
+        setWin(suggestWindow("event", next.run[0], now));
+      }
+    }).catch((e) => setErr(messageFor(e)));
+  }, [api, eventId, today, now]);
+  useEffect(() => {
     api.call("listCrews").then((r) => setCrews(r.crews)).catch(() => setCrews([]));
   }, [api]);
 
@@ -78,9 +132,17 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
   const people = others.length + 1;
   // A thing to do can be at any time of day, so its slider covers the whole day.
-  const slider = thing?.window ? { min: 6 * 60, max: 26 * 60 } : sliderFor(occasion);
-  const startIso = isoAt(day, win[0]);
-  const endIso = isoAt(day, win[1]);
+  const slider = item?.window ? { min: 6 * 60, max: 26 * 60 } : sliderFor(occasion);
+  const fixed = item?.fixed;
+  const startIso = fixed?.start ?? isoAt(day, win[0]);
+  const endIso = fixed?.end ?? isoAt(day, win[1]);
+  // A long event offers only the days it runs.
+  const run = item?.run;
+  const dayList = run
+    ? Array.from({ length: 6 }, (_, i) => addDays(run[0] > today ? run[0] : today, i))
+        .filter((d) => d <= run[1])
+        .map((d) => ({ day: d, label: relativeDay(d, today) }))
+    : days;
   const deadline = useMemo(() => {
     const start = new Date(startIso).getTime();
     const def = defaultDeadline(startIso, now);
@@ -95,11 +157,11 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
   const pickOccasion = (o: Occasion) => {
     setOccasion(o);
-    if (!thing?.window) setWin(suggestWindow(o, day, now));
+    if (!item?.window && !fixed) setWin(suggestWindow(o, day, now));
   };
   const pickDay = (d: string) => {
     setDay(d);
-    setWin(thing?.window ?? suggestWindow(occasion, d, now));
+    setWin(item?.window ?? suggestWindow(occasion, d, now));
   };
 
   const create = async () => {
@@ -114,8 +176,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           ...(crewId ? { crewId } : {}),
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
           // Only its ID is sent, never its name: a takedown must be able to remove it from the plan.
-          ...(activityId
-            ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards: [{ activityId }] } }
+          ...(card
+            ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards: [card] } }
             : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
           settings: { tillyPicks: tilly },
@@ -132,9 +194,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
   const shown = moreOccasions ? OCCASIONS : OCCASIONS.slice(0, 8);
   return (
-    <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
+    <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad || (!!eventId && !item)} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="New plan" onBack={back} close />
-      {thing ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${thing.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
+      {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}
@@ -164,18 +226,27 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       </Pressable>
 
       <SectionLabel>When</SectionLabel>
-      <ChipRow scroll label="Day">
-        {days.map((d) => (
-          <Chip key={d.day} selected={d.day === day} onPress={() => pickDay(d.day)}>{d.label}</Chip>
-        ))}
-      </ChipRow>
-      <Card flat style={{ padding: 16, marginTop: 12 }}>
-        <View>
-          <TimeRangeSlider min={slider.min} max={slider.max} step={15} value={win} onChange={setWin} label="Time that works" />
-        </View>
-        <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>
-      </Card>
-      {startsTooSoon ? <View style={{ marginTop: 10 }}><Notice tone="warning">That starts too soon for the crew to answer. Pick a later time.</Notice></View> : null}
+      {fixed ? (
+        <Card flat style={{ padding: 16 }}>
+          <Text variant="label" testID="event-time">{`${dayText(fixed.day)}, ${rangeText(...fixed.window)}`}</Text>
+          <Text variant="caption" color="muted" style={{ marginTop: 6 }}>The date and time come from the event.</Text>
+        </Card>
+      ) : (
+        <>
+          <ChipRow scroll label="Day">
+            {dayList.map((d) => (
+              <Chip key={d.day} selected={d.day === day} onPress={() => pickDay(d.day)}>{d.label}</Chip>
+            ))}
+          </ChipRow>
+          <Card flat style={{ padding: 16, marginTop: 12 }}>
+            <View>
+              <TimeRangeSlider min={slider.min} max={slider.max} step={15} value={win} onChange={setWin} label="Time that works" />
+            </View>
+            <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>
+          </Card>
+        </>
+      )}
+      {startsTooSoon ? <View style={{ marginTop: 10 }}><Notice tone="warning">{fixed ? "This event starts too soon for the crew to answer." : "That starts too soon for the crew to answer. Pick a later time."}</Notice></View> : null}
 
       <Card flat style={{ paddingHorizontal: 16, paddingVertical: 4, marginTop: 12 }}>
         <View style={{ justifyContent: "center", minHeight: 52, paddingVertical: 8 }}>

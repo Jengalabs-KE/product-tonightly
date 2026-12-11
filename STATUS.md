@@ -1,5 +1,9 @@
 # Status
 
+## 11 Dec 2026: "Plan this" on the phone for places and events (on `oracle/sob-planthis`, not merged)
+
+"Plan this" on a place or event page, and "Start a new plan with this", now open New plan with that item as the first pitch. An event that lasts 18 hours or less sets the day and time. Mobile lint, typecheck and tests pass. Not tried on a phone. **Still open:** "Plan this" from an Ask answer still goes to the Plans tab, which ignores it.
+
 ## 11 Dec 2026: bill split and who has paid (pt40, on `oracle/sob-pt40`, not merged)
 
 The server side was already on main. Added on top: a service charge and VAT shared in proportion on a by-item split (web and mobile); "paid in cash" for payer and collector (web and mobile); guests by link in a split (the web organiser adds them); and the guest's own share, the M-Pesa number, "I've paid" and who has paid on the plan link. Plansy only records amounts and marks. No migration, no new rights.

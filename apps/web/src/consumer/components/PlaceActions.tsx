@@ -125,7 +125,7 @@ export function SuggestToPlan({ target, name }: { target: PitchTarget; name: str
             <div key={p.id} className="c-row-between c-soft">
               <div>
                 <Text variant="label" as="p">{planTitle(p)}</Text>
-                <Text variant="caption" color="muted" as="p">{windowText({ planDate: p.planDate, proposedWindow: null })} · {p.memberCount} people</Text>
+                <Text variant="caption" color="muted" as="p">{windowText({ planDate: p.planDate, proposedWindow: null })} · {p.memberCount} {p.memberCount === 1 ? "person" : "people"}</Text>
               </div>
               <Button size="sm" onClick={() => pitch(p.id)} loading={busy === p.id}>Pitch it</Button>
             </div>

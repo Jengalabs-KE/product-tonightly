@@ -471,6 +471,12 @@ describe("move: bookings", () => {
     expect(booking.state).toBe("handed_off");
     expect(await planStatus(env, plan.id)).toBe("booking");
     const target = shifted(2);
+    // K12: the "Did they say yes?" checks of this booking, answered or still to come.
+    const checks = () => env.admin.sql<{ dueAt: Date; expectedVersion: number; result: string | null; waiting: boolean }[]>`
+      select due_at, expected_version, result, fired_at is null as waiting from public.job_timers
+       where target_id = ${booking.id} and kind = 'booking_selfcheck' order by due_at, expected_version`;
+    const oldChecks = await checks();
+    expect(oldChecks.filter((c) => c.waiting)).toHaveLength(2);
 
     const before = await snapshot(plan.id);
     const ask = await move(org, plan.id, target);
@@ -480,7 +486,9 @@ describe("move: bookings", () => {
     const no = await move(org, plan.id, { ...target, venueSaid: "no" });
     expect(no.moved).toBe(false);
     expect(await snapshot(plan.id)).toEqual(before);
+    expect(await checks()).toEqual(oldChecks);
 
+    const movedFrom = Date.now();
     const yes = await move(org, plan.id, { ...target, venueSaid: "yes" });
     expect(yes.moved).toBe(true);
     expect(await planStatus(env, plan.id)).toBe("booking");
@@ -491,9 +499,23 @@ describe("move: bookings", () => {
     expect(b!.requestedSlot.toISOString()).toBe(after.start.toISOString());
     const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.booking_events where booking_id = ${booking.id}`;
     expect(n!.n).toBe(before.bookingEvents + 1);
+    // K12 starts again from the move: 45 minutes after it, and 2 hours after that, on the booking's new version.
+    const all = await checks();
+    expect(all.filter((c) => c.result === "replaced")).toHaveLength(2);
+    const [first, second, ...more] = all.filter((c) => c.waiting);
+    expect(more).toHaveLength(0);
+    const [v] = await env.admin.sql<{ stateVersion: number }[]>`select state_version from public.bookings where id = ${booking.id}`;
+    expect([first!.expectedVersion, second!.expectedVersion]).toEqual([v!.stateVersion, v!.stateVersion]);
+    expect(first!.dueAt.getTime()).toBeGreaterThanOrEqual(movedFrom + 45 * 60_000 - 5_000);
+    expect(first!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 45 * 60_000 + 5_000);
+    expect(second!.dueAt.getTime() - first!.dueAt.getTime()).toBe(2 * HOUR);
     // K13 follows the new table time while the plan is still `booking`.
     const night = await pending(plan.id, ["walkin_offer", "plan_expire"]);
     expect(night.find((t) => t.kind === "walkin_offer")!.dueAt.getTime()).toBe(after.start.getTime() - 2 * HOUR);
+
+    // A table inside 2 hours of the move gets no check at all.
+    await move(org, plan.id, { ...windowFromNow(HOUR, 3 * HOUR), venueSaid: "yes" });
+    expect((await checks()).filter((c) => c.waiting)).toHaveLength(0);
   });
 
   it("refusals by booking", async () => {

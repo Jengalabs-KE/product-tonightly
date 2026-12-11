@@ -21,7 +21,7 @@ from discovery.writer import LiveWriter, due_by, reason_codes
 from conftest import NAIROBI, PG_URL
 from helpers import FIXTURES, fixture_ctx
 
-pytestmark = [pytest.mark.postgres, pytest.mark.skipif(not PG_URL, reason="needs DISCOVERY_TEST_DATABASE_URL")]
+pytestmark = [pytest.mark.postgres, pytest.mark.skipif(not PG_URL, reason="needs DISCOVERY_TEST_DATABASE_URL"), pytest.mark.usefixtures("fixture_links_checked")]
 
 ALLOWED_CODES = {"mid_confidence", "new_venue", "opening_soon", "closure", "new_source", "payment_to_personal_number",
                  "age_18_imagery", "private_party_like", "children", "free_at_new_venue",

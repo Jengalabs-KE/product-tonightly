@@ -14,13 +14,14 @@ import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { phaseOf, type NightCard } from "../logic/card";
-import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, homeSafeText, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
+import { CHECK_OFFSETS, HOME_SAFE_OFF, alertTimes, checkState, checkTime, crewAskedMe, homeSafeText, sharePlanMessage, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
 import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
 import { homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
+import { useNightMarks } from "../data/useNightMarks";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
 
 export function HomeSafeScreen() {
@@ -70,6 +71,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const myName = me?.name ?? null;
   const state = s ? checkState(s, now) : "off";
   const phase = phaseOf(card, now);
+  const marks = useNightMarks(card.planId, (phase === "on" || phase === "after" || phase === "morning") && !n.fromCache);
   const url = `tonightly://plan/${card.planId}/home-safe`;
 
   const store = async (next: HomeSafeSettings) => {
@@ -160,7 +162,9 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     setEditing(false);
   };
 
-  const asking = state === "due" || state === "second" || state === "missed" || (phase === "after" && state === "off");
+  // A friend asked "Home safe?" (T42): the notification lands here, so "I'm home" is one tap away.
+  const crewAsked = crewAskedMe(marks.view);
+  const asking = state === "due" || state === "second" || state === "missed" || (phase === "after" && state === "off") || (crewAsked && state !== "done");
 
   return (
     <Screen testID="home-safe">
@@ -186,7 +190,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
         <Card style={{ padding: 18 }}>
           <View style={{ gap: 12 }} testID="home-check">
             <Text variant="title-2" heading>Did you get home?</Text>
-            <Text variant="body" color="text-2">Tap once and your crew sees you're home safe on the night card.</Text>
+            <Text variant="body" color="text-2">{crewAsked ? "Someone in your crew asked. Tap once and they see you're home safe on the night card." : "Tap once and your crew sees you're home safe on the night card."}</Text>
             <Button full loading={busy} onPress={() => void imHome()} testID="im-home">I'm home</Button>
             <Button full variant="secondary" onPress={() => void notYet()} testID="not-yet">Not yet</Button>
             {state === "missed" ? <Notice tone="warning">You didn't answer the check. If you're OK, tap I'm home.</Notice> : null}

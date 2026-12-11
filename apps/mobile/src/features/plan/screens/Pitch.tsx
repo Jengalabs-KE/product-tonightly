@@ -1,4 +1,5 @@
 /** Pitch (screen 26): the counter, search inside the plan, Tilly's picks, and what's pitched so far. */
+import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Badge, Button, Card, Countdown, Illustration, Notice, PitchCounter, Text, TextField, TillyAvatar } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -73,7 +74,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source } });
       setWarning(r.warning);
-      if (r.replacedPitchId) setInfo("The pool was full, so this replaced your oldest pitch.");
+      if (r.replacedPitchId) setInfo(plan.loop ? "The list was full, so this took another spot's place." : "The pool was full, so this replaced your oldest pitch.");
       setQuery("");
       setLinked(null);
       await q.refresh();
@@ -105,7 +106,17 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       {!open ? <Notice tone="plain">Pitching is closed for this plan.</Notice> : (
         <>
           <Card flat style={{ padding: 14 }}>
-            <PitchCounter used={allowance.used} total={allowance.limit} />
+            {plan.loop ? (
+              // The group loop: the organiser fills one shared list, everyone else suggests one spot.
+              <View testID="pitch-left">
+                <Text variant="label">{left === 0 ? "No pitches left" : `${left} pitch${left === 1 ? "" : "es"} left`}</Text>
+                <Text variant="caption" color="muted">
+                  {plan.myRole === "organiser" ? `The list takes ${allowance.limit} spots.` : allowance.limit === 0 ? "The organiser adds the spots." : "Everyone can suggest one. Make it count."}
+                </Text>
+              </View>
+            ) : (
+              <PitchCounter used={allowance.used} total={allowance.limit} />
+            )}
           </Card>
           {warning ? <View style={{ marginTop: 12 }} testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
           {info ? <View style={{ marginTop: 12 }}><Notice tone="plain">{info}</Notice></View> : null}
@@ -153,6 +164,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
                     <View style={{ padding: 12 }}>
                       <Text variant="label">{p.target?.name ?? "No longer listed"}</Text>
                       <Text variant="caption" color="muted" lines={2}>{p.reason ?? pitchMeta(p)}</Text>
+                      {p.tableStatus ? <Text variant="caption" color="text-2">{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
                     </View>
                   </Card>
                 );
@@ -170,7 +182,7 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
           <Row key={p.id} testID={`pitch-${p.id}`}
             left={<Illustration kind={art.kind} variant={art.variant} style={{ width: 48, height: 48, borderRadius: 12 }} />}
             title={p.target?.name ?? "No longer listed"}
-            detail={p.flags.length ? p.flags[0] : `Pitched by ${by(p)}`}
+            detail={[p.flags.length ? p.flags[0] : `Pitched by ${by(p)}`, p.tableStatus && TABLE_STATUS_TEXT[p.tableStatus]].filter(Boolean).join(" · ")}
             detailTone={p.flags.length ? "warning" : "muted"}
             right={p.mine && open ? <Button size="xs" variant="ghost" loading={busy === p.id} onPress={() => void undo(p)} label={`Take back ${p.target?.name ?? "this pitch"}`}>Undo</Button> : null} />
         );

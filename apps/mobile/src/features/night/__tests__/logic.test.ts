@@ -83,7 +83,7 @@ describe("the night card", () => {
     const json = JSON.stringify(card());
     expect(json).not.toMatch(/budget|notTonight|startPoint|needs/i);
     // People carry an ID, a first name and in/maybe/out only; the one number is the venue's public one.
-    for (const p of card().people) expect(Object.keys(p).sort()).toEqual(["id", "me", "name", "organiser", "state"]);
+    for (const p of card().people) expect(Object.keys(p).sort()).toEqual(["guest", "id", "me", "name", "organiser", "state"]);
     expect(json.match(/\+254\d+/g)).toEqual(["+254000000111"]);
   });
 

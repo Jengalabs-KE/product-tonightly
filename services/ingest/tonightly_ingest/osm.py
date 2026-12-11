@@ -155,11 +155,12 @@ class OsmPlace:
         return {k: v for k, v in values.items() if v is not None}
 
 
-def overpass_query(bbox: BBox, timeout_s: int = 180) -> str:
-    """One Overpass QL query for every named going-out venue in the box, open or closed."""
+def overpass_query(bbox: BBox, timeout_s: int = 180, table: dict = None) -> str:
+    """One Overpass QL query for every named going-out venue in the box, open or closed.
+    `table` adds to the tags asked for (the things-to-do loader's); default: TAGS."""
     box = f"{bbox.min_lat},{bbox.min_lng},{bbox.max_lat},{bbox.max_lng}"
     parts = []
-    for key, values in TAGS.items():
+    for key, values in (table or TAGS).items():
         pattern = "|".join(sorted(values))
         parts.append(f'  nwr["{key}"~"^({pattern})$"]["name"]({box});')
         for prefix in CLOSED_PREFIXES:
@@ -168,11 +169,12 @@ def overpass_query(bbox: BBox, timeout_s: int = 180) -> str:
     return f"[out:json][timeout:{timeout_s}];\n(\n{body}\n);\nout center tags;"
 
 
-def fetch_overpass(bbox: BBox, out: Path, url: str = OVERPASS_URL, timeout: float = 240) -> Path:
+def fetch_overpass(bbox: BBox, out: Path, url: str = OVERPASS_URL, timeout: float = 240,
+                   table: dict = None) -> Path:
     """Pull the area once from the public Overpass API and cache it. One request, no retries in a
     loop: if the server is busy (429/504) the run stops and you try again later."""
     out.parent.mkdir(parents=True, exist_ok=True)
-    data = urllib.parse.urlencode({"data": overpass_query(bbox)}).encode()
+    data = urllib.parse.urlencode({"data": overpass_query(bbox, table=table)}).encode()
     req = urllib.request.Request(url, data=data, headers={"User-Agent": USER_AGENT})  # noqa: S310
     with urllib.request.urlopen(req, timeout=timeout) as res:  # noqa: S310 (fixed public URL)
         body = res.read()
@@ -216,21 +218,22 @@ def _point(el: dict) -> tuple[float, float] | None:
     return None
 
 
-def classify_tags(tags: dict[str, str]) -> tuple[str, str, str, bool] | None:
+def classify_tags(tags: dict[str, str], table: dict = None) -> tuple[str, str, str, bool] | None:
     """(category, subcategory, matched tag, closed) for a going-out venue, else None.
 
     A live tag wins over a lifecycle one. "disused:amenity=bar" alone means a closed bar.
     """
+    table = table or TAGS
     for key in KEYS:
         value = tags.get(key)
-        if value in TAGS[key]:
-            cat, sub = TAGS[key][value]
+        if value in table[key]:
+            cat, sub = table[key][value]
             return cat, sub, f"{key}={value}", False
     for key in KEYS:
         for prefix in CLOSED_PREFIXES:
             value = tags.get(f"{prefix}:{key}")
-            if value in TAGS[key]:
-                cat, sub = TAGS[key][value]
+            if value in table[key]:
+                cat, sub = table[key][value]
                 return cat, sub, f"{prefix}:{key}={value}", True
     return None
 
@@ -301,7 +304,7 @@ def _instagram(tags: dict[str, str]) -> str | None:
     return f"https://www.instagram.com/{v.lstrip('@')}"
 
 
-def shape(elements: Iterable[dict], bbox: BBox, version: str) -> Iterator[OsmPlace]:
+def shape(elements: Iterable[dict], bbox: BBox, version: str, table: dict = None) -> Iterator[OsmPlace]:
     """Named going-out venues inside the box, in the same place shape Overture rows load into."""
     seen: set[str] = set()
     for el in elements:
@@ -316,7 +319,7 @@ def shape(elements: Iterable[dict], bbox: BBox, version: str) -> Iterator[OsmPla
         pt = _point(el)
         if pt is None or not bbox.contains(*pt):
             continue
-        hit = classify_tags(tags)
+        hit = classify_tags(tags, table)
         if hit is None:
             continue
         category, subcategory, matched_tag, closed = hit
@@ -378,20 +381,25 @@ def as_venue(p: OsmPlace) -> Venue:
 # Every place in the box, read once. `blocked`: removed, or under a takedown. `target`: an OSM venue
 # may be matched to it. Removed and held places are targets too: a venue we took down must never come
 # back as a new place because its OSM twin was never linked (or has a new OSM ID). Live places are
-# targets only if they came from Overture and no OSM record has joined them yet. The rest (joined
-# places, places from OSM alone) are not targets, but their phones and websites still count when the
+# targets only if they came from Overture or Foursquare and no OSM record has joined them yet (a
+# Foursquare place left out would come back from OSM as a duplicate). The rest (joined places, places
+# from OSM alone) are not targets, but their phones and websites still count when the
 # matcher asks whether a contact is unique.
 PLACES_SQL = """
 SELECT p.id::text, p.name, extensions.st_x(p.location::extensions.geometry),
        extensions.st_y(p.location::extensions.geometry), p.category, p.status, p.phone, p.website,
        b.blocked,
-       (b.blocked OR (p.source_ids ? 'overture' AND NOT EXISTS (
+       (b.blocked OR (p.source_ids ?| array['overture', 'fsq'] AND NOT EXISTS (
           SELECT 1 FROM public.place_sources s WHERE s.place_id = p.id AND s.source = 'osm'))) AS target
 FROM public.places p
 CROSS JOIN LATERAL (
   SELECT (p.listing_status = 'removed' OR private.admin_takedown_hold('places', p.id) IS NOT NULL) AS blocked
 ) b
 WHERE p.location OPERATOR(extensions.&&) extensions.st_makeenvelope(%s, %s, %s, %s, 4326)::extensions.geography
+  -- A record merged into another is hidden: new OSM data joins the record people see, and the
+  -- hidden twin's phone or website does not count as a second holder of the same contact.
+  AND NOT EXISTS (SELECT 1 FROM public.merges m
+                   WHERE m.kind = 'place' AND m.merged_id = p.id AND m.undone_at IS NULL)
 """
 
 POINT = "extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography"
@@ -465,8 +473,8 @@ def _params(p: OsmPlace, **extra) -> dict:
 
 
 def place_venues(conn, bbox: BBox) -> tuple[list[Venue], list[Venue]]:
-    """(match targets, every place) in the box. Targets: Overture places that no OSM record has joined
-    yet, plus every removed or held place. Every place: the targets and all the rest, for counting."""
+    """(match targets, every place) in the box. Targets: Overture and Foursquare places that no OSM
+    record has joined yet, plus every removed or held place. Every place: the targets and all the rest, for counting."""
     with conn.cursor() as cur:
         cur.execute(PLACES_SQL, (bbox.min_lng, bbox.min_lat, bbox.max_lng, bbox.max_lat))
         rows = cur.fetchall()

@@ -1,4 +1,4 @@
-/** New plan (screen 21): who, occasion, day, time window, pitches each, when the Huddle closes, Tilly's picks. */
+/** New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. */
 import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -6,10 +6,10 @@ import { Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession } from "@/src/shell/Shell";
-import { defaultDeadline, OCCASIONS, pitchLimitFor, sliderFor, type Occasion } from "../logic/rules";
+import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
-import { PlanHeader, Row, SectionLabel, Stepper, useBack, IconTile } from "../ui/parts";
+import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -44,7 +44,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const [moreOccasions, setMoreOccasions] = useState(false);
   const [day, setDay] = useState(today);
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
-  const [limit, setLimit] = useState<number | null>(null);
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
   const [tilly, setTilly] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -62,7 +61,6 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const myId = s.status === "signedIn" ? s.user.id : null;
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
   const people = others.length + 1;
-  const shownLimit = pitchLimitFor(people, limit);
   const slider = sliderFor(occasion);
   const startIso = isoAt(day, win[0]);
   const endIso = isoAt(day, win[1]);
@@ -94,12 +92,14 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       const { plan } = await api.call("createPlan", {
         body: {
           occasion,
+          // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
+          mode: "open",
           ...(crewId ? { crewId } : {}),
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
           planDate: day,
           proposedWindow: { start: startIso, end: endIso },
           deadline: deadline.toISOString(),
-          settings: { tillyPicks: tilly, ...(limit !== null ? { pitchLimit: limit } : {}) },
+          settings: { tillyPicks: tilly },
           ...(others.length ? { memberIds: others.map((m) => m.userId) } : {}),
         },
       });
@@ -158,12 +158,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       {startsTooSoon ? <View style={{ marginTop: 10 }}><Notice tone="warning">That starts too soon for the crew to answer. Pick a later time.</Notice></View> : null}
 
       <Card flat style={{ paddingHorizontal: 16, paddingVertical: 4, marginTop: 12 }}>
-        <View style={{ flexDirection: "row", alignItems: "center", minHeight: 52 }}>
-          <View style={{ flex: 1 }}>
-            <Text variant="label">Pitches each</Text>
-            <Text variant="caption" color="muted">{limit === null ? `Set by group size (${people} ${people === 1 ? "person" : "people"})` : "You set this"}</Text>
-          </View>
-          <Stepper value={shownLimit} min={1} max={5} onChange={setLimit} noun="pitch" testID="pitch-limit" />
+        <View style={{ justifyContent: "center", minHeight: 52, paddingVertical: 8 }}>
+          <Text variant="label">Pitches</Text>
+          <Text variant="caption" color="muted" testID="pitch-rule">The list takes 6 spots. Everyone can suggest one; you can add more.</Text>
         </View>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }}>
           <View style={{ flexDirection: "row", justifyContent: "space-between" }}>

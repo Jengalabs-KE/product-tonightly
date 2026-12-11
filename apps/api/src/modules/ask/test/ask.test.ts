@@ -298,7 +298,8 @@ describe("round 1 review: money and data rules", () => {
     expect(waNumber("0712 345 678")).toBe("254712345678");
     expect(waNumber("+254 712-345-678")).toBe("254712345678");
     expect(waNumber("254712345678")).toBe("254712345678");
-    expect(waNumber("712345678")).toBeNull();
+    expect(waNumber("712345678")).toBe("254712345678"); // the 0 left off
+    expect(waNumber("612345678")).toBeNull(); // nine digits, but no Kenyan number starts 6
     expect(waNumber("call us")).toBeNull();
     expect(waNumber(null)).toBeNull();
   });

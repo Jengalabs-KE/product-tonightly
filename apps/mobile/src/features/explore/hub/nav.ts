@@ -37,6 +37,9 @@ export function feedHref(l: FeedLink): string {
   return `/explore?${q.toString()}`;
 }
 
+/** Tomorrow's events. Not a ranked feed: the plain events list for one day. */
+export const TOMORROW_HREF = "/explore?when=tomorrow";
+
 /** Where a card goes. Returns null for a card with nowhere to go. */
 export function hrefFor(item: HubItem): string | null {
   switch (item.kind) {

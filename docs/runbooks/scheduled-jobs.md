@@ -6,7 +6,7 @@ and stays gone after the next refresh.
 
 | Job | When (server time) | What it runs | Red after |
 | --- | --- | --- | --- |
-| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass` (Overture, loaded only when its release has changed; OpenStreetMap by one Overpass request, until the founder picks a route; Wikidata. See `services/ingest/README.md`. Writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare: slot ready in `infra/jobs/job-places.sh`, not added yet (plan/19 item 2.1) | 8 days without a good run |
+| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass` (Overture, loaded only when its release has changed; OpenStreetMap by one Overpass request, until the founder picks a route; Wikidata. See `services/ingest/README.md`. Writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare open places: only from the file named by `INGEST_FSQ_PATH`, nothing is downloaded, and the source is paused until an admin turns it on | 8 days without a good run |
 | `events` | every 15 minutes | one discovery tick (`services/discovery/deploy/tick.sh`). The tick reads sources only in its night window (00:00-06:00), once a night, under its robots and opt-out rules | 2 hours without a good run, or no night report for 30 hours |
 | `trends` | 20 past every hour | a read-only watch. The API worker computes trends itself (`trending_hourly` schedule row); this job fails if that row is off, the newest hour is over 130 minutes old, or the last run failed | 130 minutes without a new hour |
 
@@ -20,6 +20,13 @@ Every job runs through `infra/jobs/run-job.sh`, which adds:
 - **Run record**: one line per run in `~/.local/state/plansy-jobs/runs.tsv` (started, job, result, tries, seconds, exit code). Logs in `~/.local/state/plansy-jobs/logs/`, kept 14 days.
 - **One alert**: after the last failed try, one FAIL alert through `infra/monitoring/alert.sh`, not again while it keeps failing, then one RECOVERED alert on the next good run.
 - **Disk guard**: places and events download data. At 80% disk use or more they do not start, and they alert. Places downloads older than 21 days (`services/ingest/data/`) are deleted after each run.
+
+## Google place IDs stay off
+
+The Google place-ID loader (`services/ingest/tonightly_ingest/google_ids.py`, command `google-ids`) is not one of these
+jobs; nothing schedules it. It stays off unless `GOOGLE_PLACES_API_KEY` **and** `INGEST_GOOGLE_IDS=on` are both set:
+with either one missing it makes no call to Google. Takedown removals of stored Google IDs still run. Turning it on is
+Nilay's decision. Details: `services/ingest/README.md`, "Google place IDs".
 
 ## You are here because
 

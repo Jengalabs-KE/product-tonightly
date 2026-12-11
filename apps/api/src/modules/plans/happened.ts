@@ -93,5 +93,7 @@ async function recordVisit(tx: Tx, planId: string, userId: string, evidence: Nig
                           where bk.plan_id = p.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
                           order by bk.updated_at desc limit 1) b on true
      where p.id = ${planId}
+       -- A visit is to a place or an event: a thing to do records none.
+       and (pi.place_id is not null or pi.event_id is not null)
        and not exists (select 1 from public.visits v where v.plan_id = p.id and v.user_id = ${userId})`;
 }

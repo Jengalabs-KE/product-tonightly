@@ -15,11 +15,11 @@ import { scoreAll, v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
-import { isOpen, loadPlanState, zoneOffset, type PlanRow, type PlanState } from "./engine";
+import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
 import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
-import { LOOP_TIMER_KINDS, scheduleNightTimers } from "./timers";
+import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
 export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
@@ -128,8 +128,9 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
   }
   const targetNames = await tx<{ id: string; name: string | null }[]>`
-    select x.id, coalesce(p.name, e.title) as name from public.pitches x
+    select x.id, coalesce(p.name, e.title, a.title) as name from public.pitches x
       left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
+      left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
      where x.plan_id = ${planId} and x.status = 'active'`;
   const pitchName = new Map(targetNames.map((t) => [t.id, t.name ?? "This place"]));
   const options: v2.Option[] = state.poolRows.map((p) => {
@@ -139,7 +140,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
       fit: f?.fit ?? 0,
       addedAt: p.createdAt.getTime(),
-      addedBy: p.byTilly || !p.pitchedBy ? "concierge" : p.pitchedBy,
+      addedBy: pitcherOf(p),
     };
     if (f && !f.eligible) o.breaksLimit = true;
     return o;
@@ -175,7 +176,9 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     shape: row.shape,
     state: loopState(row.status),
     organiserId: row.organiserId ?? "",
-    createdAt: row.createdAt.getTime(),
+    // The loop starts at the later of "made" and "moved to another day": a plan made earlier and moved
+    // to tonight still gets a cutoff in the future. K1, and K4 for shape D, read this; K5 uses sharedAt.
+    createdAt: loopStartOf(row),
     sharedAt: row.createdAt.getTime(),
     tableTime: table,
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),

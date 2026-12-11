@@ -15,7 +15,7 @@ import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "./components/Pa
 import { nav } from "@/src/features/me/nav";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, type FeedPage, type Mode } from "./hub/feeds";
-import { useHubLocation } from "./hub/location";
+import { useHubLocation, type LocationState } from "./hub/location";
 import { useLowData } from "./hub/lowData";
 import { openItem, trackFeed } from "./hub/nav";
 import { usePullRefresh, useRefresh } from "./hub/refresh";
@@ -34,7 +34,7 @@ export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: Ic
   nearby: { title: "Near you", icon: "map-pin", usesLocation: true, asksLocation: true, empty: "Nothing near you yet." },
   trending: { title: "Trending this week", icon: "star", empty: "Nothing is trending yet." },
   collections: { title: "Collections", icon: "bookmark-simple", empty: "No collections yet. Come back soon." },
-  right_now: { title: "Right now", sub: "Open for the next 90 minutes, a short trip away", icon: "timer", usesLocation: true, asksLocation: true, empty: "Nothing open near you right now." },
+  right_now: { title: "Right now", icon: "timer", usesLocation: true, asksLocation: true, empty: "Nothing open found right now." },
   events_tonight: { title: "Events tonight", icon: "ticket", usesLocation: true, empty: "Nothing on tonight yet. Check back later." },
   new_this_week: { title: "New this week", sub: "Places and events we found in the last 7 days", icon: "sparkle", empty: "Nothing new this week yet." },
   opening_soon: { title: "Opening soon", sub: "Dated openings checked by our team. Dates can change.", icon: "clock", empty: "No openings listed yet.", quietWhenEmpty: true },
@@ -43,10 +43,25 @@ export const FEED_META: Record<FeedName, { title: string; sub?: string; icon: Ic
   deals: { title: "Deals and offers", sub: "Offers, soonest to end first. Each says when we last checked it: confirm with the venue.", icon: "sparkle", empty: "No offers right now.", quietWhenEmpty: true },
 };
 
+/**
+ * Right now in words that claim no more than we know: "you" only from the phone's own location, a picked
+ * area by its name, and nothing about distance otherwise. Places with unchecked hours are in the list too.
+ */
+export function rightNowWords(where: LocationState): { sub: string; empty: string } {
+  const from = where.kind === "device" ? "you" : where.kind === "area" ? where.name : null;
+  const open = "open for the next 90 minutes, or hours not checked yet";
+  return {
+    sub: from ? `A short trip from ${from}: ${open}` : `${open.charAt(0).toUpperCase()}${open.slice(1)}`,
+    empty: from ? `Nothing open near ${from} right now.` : "Nothing open found right now.",
+  };
+}
+
 export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { feed: FeedName; occasion?: string; collectionId?: string; title?: string; onBack: () => void }) {
   const meta = FEED_META[feed];
   const src = useHubSource();
   const loc = useHubLocation();
+  const nowWords = feed === "right_now" ? rightNowWords(loc.state) : null;
+  const sub = nowWords?.sub ?? meta.sub;
   const router = useRouter();
   const analytics = useAnalytics();
   const saves = useSaves();
@@ -141,7 +156,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
       <View style={{ gap: space[2], paddingHorizontal: space.gutter }}>
         {feed === "right_now" && mode === "basic" ? (
           <Text variant="body" color="text-2">Places near you. Opening hours and space aren't checked yet: call ahead.</Text>
-        ) : meta.sub ? <Text variant="body" color="text-2">{meta.sub}</Text> : null}
+        ) : sub ? <Text variant="body" color="text-2">{sub}</Text> : null}
         {meta.usesLocation ? <WhereChip /> : null}
       </View>
       {meta.asksLocation && loc.shouldAsk ? <View style={{ paddingHorizontal: space.gutter }}><LocationAsk /></View> : null}
@@ -169,7 +184,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   ) : feed === "collections" ? (
     <Empty title="No collections yet." body="Our team is still checking places for them. Come back soon." action="Back" onAction={onBack} />
   ) : (
-    <Empty title="Nothing here right now." body={feed === "right_now" ? "Nothing open near you right now. Try another area." : "Check back later, or try Explore."} action="Back" onAction={onBack} />
+    <Empty title="Nothing here right now." body={nowWords ? `${nowWords.empty} Try another area.` : "Check back later, or try Explore."} action="Back" onAction={onBack} />
   );
 
   return (

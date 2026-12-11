@@ -178,6 +178,8 @@ class CityConfig:
             urls = list(src.options.get("listing_urls") or []) + [src.options.get("sitemap_url") or ""]
             return {(urlsplit(u).hostname or "").lower().removeprefix("www.") for u in urls if u} - {""}
 
+        from .sites import LUMA_HOSTS, permission_problem
+
         off, on = set(), set()
         for s in self.sources:
             if s.adapter == "ticketing":
@@ -190,6 +192,12 @@ class CityConfig:
         # so `enabled = false` stops its re-checks too, from `discovery recheck` and the scheduled tick.
         if not any(s.adapter == "eventbrite" and s.enabled for s in self.sources):
             off.add("eventbriteapi.com")
+        # Luma: held unless the luma source is on with a full permission (D6). Then its own feed is read;
+        # pages on Luma are still never fetched by the link check or the re-check (they skip Luma links).
+        luma_ok = any(s.adapter == "luma" and s.enabled and permission_problem(s.adapter, s.enabled, s.options) is None
+                      for s in self.sources)
+        if not luma_ok:
+            off.update(LUMA_HOSTS)
         return (off - on) | denied
 
     def source(self, source_id: str) -> SourceConfig | None:
@@ -197,8 +205,9 @@ class CityConfig:
 
     def select(self, name: str) -> list[SourceConfig]:
         """Sources matching an adapter name, a source id, or 'all'."""
-        # Search-trend counts (search_trends.py) have their own hourly job and give no events: never selected here.
-        enabled = [s for s in self.sources if s.enabled and s.adapter != "search_trends"]
+        # Reddit mention counts (reddit_counts.py) and search-trend counts (search_trends.py) have their own hourly
+        # jobs and give no events: never selected here.
+        enabled = [s for s in self.sources if s.enabled and s.adapter not in ("reddit_counts", "search_trends")]
         if name == "all":
             return enabled
         return [s for s in enabled if s.adapter == name or s.id == name]

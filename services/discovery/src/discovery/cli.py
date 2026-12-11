@@ -9,6 +9,7 @@
     discovery resolve --item evt_... --resolution approved --reviewer ops-1
     discovery sources --city nairobi
     discovery charts --city nairobi             # music charts, daily (both sources off; README "Music charts")
+    discovery events-coverage --city nairobi   # live events in the next 14 days, by area and source (counts only)
     discovery seed-probe --sites-file ../../ops/sources/event-feeds.csv --out var/seed-proposals.json   # proposals only, enables nothing
 
 With a Postgres database (DISCOVERY_DATABASE_URL or --database-url) the same commands work on the
@@ -42,6 +43,7 @@ from .freshness import run_rechecks
 from .optout import OptOutList
 from .pipeline import RunReport, load_state, run, seed_history
 from .db import connect_postgres, database_url
+from .sites import check_permissions
 from .store import Store
 
 DEFAULT_DB = PACKAGE_ROOT / "var" / "discovery.db"
@@ -61,6 +63,7 @@ def _setup(args):
     fixtures = Path(args.fixtures).resolve() if getattr(args, "fixtures", None) else None
     config_dir = fixtures / "config" if fixtures else (Path(args.config_dir) if getattr(args, "config_dir", None) else CONFIG_DIR)
     city = load_city(args.city, config_dir)
+    check_permissions(city)  # a ticket site or Luma switched on with no recorded yes is refused (plan/18 2c)
     now = _now(args, city.tz)
     if fixtures:
         optout = OptOutList.load(fixtures / "optout.json")
@@ -325,6 +328,24 @@ def cmd_undo_merge(args) -> int:
     return 0
 
 
+def cmd_events_coverage(args) -> int:
+    """Live events starting in the next 14 days, counted by area and by source (plan/19 item 2.6)."""
+    from .event_coverage import count_events, count_rows, live_events, public_event_rows, render
+
+    city = load_city(args.city, Path(args.config_dir) if getattr(args, "config_dir", None) else None)
+    store = _store(args)
+    now = _now(args, city.tz)
+    if store.db.is_pg:
+        # What people see: public.events (live listings, including published form submissions), not the
+        # discovery store. The store is the offline and fixture path only.
+        rows = public_event_rows(store.db, city.id, now, city.tz, days=args.days)
+        cov = count_rows(rows, now, city.tz, city.areas, days=args.days)
+    else:
+        cov = count_events(live_events(store), now, city.tz, city.areas, days=args.days)
+    print(json.dumps(cov.as_dict(), indent=2) if args.json else render(cov, city.name))
+    return 0
+
+
 def cmd_sources(args) -> int:
     city = load_city(args.city, Path(args.fixtures) / "config" if args.fixtures else None)
     print(f"{city.name}: {len(city.sources)} sources")
@@ -345,6 +366,7 @@ def _scheduler(args, clock=None):
     if not url:
         raise SystemExit("this command needs the database: set DISCOVERY_DATABASE_URL or pass --database-url")
     city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    check_permissions(city)
     optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
     store = Store(conn=connect_postgres(url))
     fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=args.min_interval,
@@ -499,6 +521,59 @@ def cmd_seed_probe(args) -> int:
     return 0
 
 
+# ------------------------------------------------------------------ pdrdt: Reddit mention counts (own hourly job)
+
+
+def cmd_reddit_counts(args) -> int:
+    """Count mentions of known places and live events in the configured subreddits (official API only)."""
+    from .monitor import Alert, AlertBook, Notifier
+    from .reddit_counts import RedditCounts
+    from .schedule import tick_lock
+
+    city = load_city(args.city, Path(args.config_dir) if args.config_dir else None)
+    now = _now(args, city.tz)
+    var = Path(args.var_dir) if args.var_dir else PACKAGE_ROOT / "var"
+    source_id = args.source or f"reddit:{city.id}"
+    db_path = args.db or str(DEFAULT_DB)
+    if args.dry_run and not Path(db_path).exists():
+        db_path = ":memory:"
+    url = database_url(args.database_url)
+    store = Store(conn=connect_postgres(url)) if url else Store(db_path)
+    optout = OptOutList.load(args.optout or DEFAULT_OPTOUT)
+    store.load_optouts_into(optout)
+    fetcher = PoliteFetcher(transport=urllib_transport, optout=optout, min_interval=max(args.min_interval, 1.0),
+                            held_hosts=city.held_hosts(), cooldowns=store.host_blocks(now), on_block=store.block_host)
+    stopped, ref = set(), None
+    writer = _writer(store, city)
+    if writer is not None and city.source(source_id) is not None:
+        controls = writer.ensure_sources(now) if not args.dry_run else writer.load_controls()
+        stopped = writer.stopped()
+        if source_id in controls:
+            ref = (lambda u=controls[source_id].uuid: u)
+    notifier = Notifier(log_path=var / "log" / f"reddit-counts-{city.id}-alerts.log")
+    book = AlertBook(store.db, notifier) if store.db.is_pg else None
+
+    def alert(key: str, severity: str, message: str) -> None:
+        a = Alert(key, severity, "reddit_counts", message)
+        book.raise_(a, now) if book is not None else notifier.notify(a, now)
+        store.db.commit()
+
+    def resolve_alert(key: str) -> None:
+        if book is not None:
+            book.resolve(key, set(), now)
+            store.db.commit()
+
+    with tick_lock(var / f"reddit-counts-{city.id}.lock") as got:
+        if not got:
+            print("The previous Reddit counts run is still going; this one does nothing.")
+            return 0
+        rep = RedditCounts(city, store, fetcher, optout, source_id=source_id, var_dir=None if args.dry_run else var,
+                           stopped=stopped, source_ref=ref, alert=alert,
+                           resolve_alert=resolve_alert).run(now, dry_run=args.dry_run)
+    print(json.dumps(rep.as_dict(), indent=2) if args.json else rep.render(), end="" if not args.json else "\n")
+    return 1 if rep.failed else 0
+
+
 def cmd_ig_hashtags(args) -> int:
     """Instagram hashtag counts (source ig:hashtag): the one daily command a scheduler calls. Counts only.
     Off until Meta verifies the app (enabled and app_verified in the city file); then it prints one skipped line."""
@@ -649,6 +724,25 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--now", help="pretend it is this time (ISO 8601)")
     sp.add_argument("--json", action="store_true", help="print the counts as JSON")
     sp.set_defaults(func=cmd_seed_probe)
+
+    # pdrdt: Reddit mention counts, its own hourly job (deploy/reddit-counts.sh), not part of the nightly loop.
+    rd = sub.add_parser("reddit-counts", help="count mentions of known places and live events on Reddit (official API; off by default)")
+    rd.add_argument("--source", help="the source id (default reddit:<city>)")
+    rd.add_argument("--dry-run", action="store_true", help="make the calls if every gate is open, save nothing")
+    rd.add_argument("--json", action="store_true")
+    rd.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    rd.add_argument("--optout", help=f"opt-out list (default {DEFAULT_OPTOUT})")
+    rd.add_argument("--var-dir", help="where the lock, state and alert log go (default var/)")
+    rd.add_argument("--min-interval", type=float, default=2.0, help="seconds between calls (never under 1)")
+    common(rd, fixtures=False)
+    rd.set_defaults(func=cmd_reddit_counts)
+
+    ec = sub.add_parser("events-coverage", help="count live events in the next 14 days by area and source (counts only)")
+    ec.add_argument("--days", type=int, default=14)
+    ec.add_argument("--json", action="store_true")
+    ec.add_argument("--config-dir", help="use cities/<city>.toml from this folder instead of config/")
+    common(ec, fixtures=False)
+    ec.set_defaults(func=cmd_events_coverage)
 
     ih = sub.add_parser("ig-hashtags", help="count posts per day for venue and event hashtags (official API; off by default)")
     ih.add_argument("--source", default="ig:hashtag", help="the ig_hashtag source id")

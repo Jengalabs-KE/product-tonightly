@@ -353,6 +353,49 @@ Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.
 - **Open only ports 80 and 443 in Oracle.** Docker's open ports skip the server's own firewall (ufw), so the Oracle rules are the gate.
 - **If the free name stops answering,** go back to step 7. The same name ending in `.nip.io` is the same service and shares the same kind of certificate limit, so it is no safe fallback.
 
+## Redeploy and check a guest link
+
+Use this after guest changes are merged: a guest with a shared link and no account can open the plan, vote, pitch a spot and ask Tilly. Staging must already be up (steps 1 to 5). A person runs this on the server.
+
+**1. Check the guest secret.** `infra/staging/.env.staging` should set `GUEST_GATEWAY_SECRET` (see the settings table above). Today the front door shows every visitor as one address, so on staging all guests still share one request limit.
+
+**2. Redeploy from `main`.**
+
+```bash
+git pull --ff-only
+bash infra/staging/deploy.sh deploy            # dry run: read it
+bash infra/staging/deploy.sh deploy --apply
+bash infra/staging/deploy.sh status
+```
+
+Must be seen: the migration step applies `20261212450000_ps11_01_guest_pitches.sql` (and any other new one), and `status` shows `api` as healthy and `web` as running. If a public link is up (step 7), add `COMPOSE_PROFILES=public` in front of the `deploy` lines.
+
+**3. Make a test plan.** These calls make the same kind of plan the web and phone apps make (`"mode":"open"`). A phone build made before this change still makes older plans, and a guest link to one of those says "This link has expired". The calls need `STAGING_SEED_SIGNIN=on` (sign-in, above) and `jq`. The number and plan are made up.
+
+```bash
+DOOR=http://127.0.0.1:5188
+DAY=$(TZ=Africa/Nairobi date -d tomorrow +%F)
+KEY=$(curl -s -X POST $DOOR/_api/auth/otp/verify -H 'content-type: application/json' -d '{"phone":"+254000000101","code":"123456"}' | jq -r .accessToken)
+CODE=$(curl -s -X POST $DOOR/_api/plans -H 'content-type: application/json' -H "authorization: Bearer $KEY" \
+  -d "{\"occasion\":\"dinner\",\"mode\":\"open\",\"planDate\":\"$DAY\",\"proposedWindow\":{\"start\":\"${DAY}T16:00:00Z\",\"end\":\"${DAY}T19:00:00Z\"}}" | jq -r .plan.linkCode)
+echo "$DOOR/p/$CODE"
+curl -s $DOOR/_api/guest/plans/$CODE | jq '{status, suggest, you}'
+curl -s $DOOR/_api/guest/plans/nosuchlink1 | jq .error.code
+```
+
+Must be seen: a link ending in a 10-character code (not `null`); then `"status": "gathering"`, `"suggest": "open"`, `"you": null`; then `"link_gone"`.
+
+**4. Open the link as a guest.** Use a private window with no sign-in. Over the SSH tunnel use Chrome or Firefox (the guest cookie is marked secure, and some browsers will not keep it over plain `http`). With a public link, a phone works: open `<public link>/p/<code>`.
+
+| Do this | Must be seen |
+| --- | --- |
+| Open the link | The plan, "Which places work?", and "Pitch a spot and ask Tilly". Not "This link has expired" |
+| Tap **I'm in** in that panel | "Pitch a spot" and "Ask Tilly" |
+| **Suggest a place**, type part of a name, **Find**, **Add** | "<name> is on the list", and the place appears under "Which places work?". If nothing is ever found, staging has no places yet (see "places on staging" above) |
+| Tap **In** on that place | The button stays filled and totals show |
+| Ask Tilly "somewhere for dinner" | A short answer, with places or a plain "I couldn't find that". No booking, no names of people |
+| Reload the page | Still in, same vote, "Your place is on the list" |
+
 ## Roll back
 
 | Problem | Command |

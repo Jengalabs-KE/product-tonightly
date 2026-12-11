@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Callable, Protocol
 from urllib.parse import urljoin, urlsplit
 from .robots import Robots as RobotFileParser  # RFC 9309 longest match, not first match
-from .sites import no_parser_site
+from .sites import is_luma_url, no_parser_site
 
 from .optout import OptOutList, host_of
 
@@ -58,6 +58,10 @@ SOCIAL_HOSTS = ("instagram.com", "facebook.com", "fb.com", "fb.me", "tiktok.com"
 # with no robots.txt check: robots.txt governs crawlers of public pages, not token-authenticated API calls.
 API_HOSTS = ("graph.facebook.com", "graph.instagram.com", "open.tiktokapis.com",
              "www.eventbriteapi.com")  # the Eventbrite API host only; eventbrite web pages stay refused (sites.py)
+# pdrdt (Reddit mention counts): the official API host, and the one token address on www.reddit.com. The token
+# address takes only a form-encoded POST with an Authorization header; every reddit.com page stays refused (sites.py).
+API_HOSTS += ("oauth.reddit.com",)
+TOKEN_URLS = ("https://www.reddit.com/api/v1/access_token",)
 SERVER_ERRORS_TO_REST = 3  # this many 5xx answers in a row from one host stop it for the rest of the run
 
 
@@ -139,6 +143,7 @@ _OPENER = _http_only_opener()
 
 KEEP_HEADERS = ("etag", "last-modified", "retry-after", "x-app-usage", "x-page-usage", "x-business-use-case-usage",
                 "x-ratelimit-remaining", "x-rate-limit-remaining")
+KEEP_HEADERS += ("x-ratelimit-used", "x-ratelimit-reset")  # pdrdt: Reddit's other rate-limit headers
 MAX_CRAWL_DELAY = 60.0  # seconds; a host asking for longer is skipped for the run, not waited on
 HOST_REST = timedelta(hours=24)  # a host that pushed back rests at least this long (longer if it says so)
 
@@ -262,6 +267,32 @@ class PoliteFetcher:
         finally:
             self._only = was
 
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
+    _luma_path: str | None = None
+
+    @contextmanager
+    def luma_feed(self, url: str):
+        """Inside, Luma answers this feed's path only (so lu.ma may redirect it to luma.com). The luma
+        adapter alone uses it, after its permission check (D6). Anywhere else a Luma URL is never fetched:
+        not a seed line, not a link, not a redirect from another page."""
+        was, self._luma_path = self._luma_path, urlsplit(url).path
+        try:
+            yield self
+        finally:
+            self._luma_path = was
+
     def _off_host(self, url: str) -> bool:
         return bool(self._only) and _bare(urlsplit(url).hostname or "") != self._only
 
@@ -310,15 +341,22 @@ class PoliteFetcher:
             return resp
         raise FetchError(f"{start}: more than {self.max_redirects} redirects")
 
-    def post(self, url: str, headers: dict[str, str] | None = None, json_body: dict | None = None) -> Response:
+    def post(self, url: str, headers: dict[str, str] | None = None, json_body: dict | None = None,
+             form_body: dict[str, str] | None = None) -> Response:
         """POST a JSON body under the same rules as `get`. Only the official API hosts, with a token, are
-        accepted: nothing else on the web is ever sent a POST."""
+        accepted: nothing else on the web is ever sent a POST. `form_body` (a form-encoded body) is only for
+        an exact token address in TOKEN_URLS, with an Authorization header."""
         host = urlsplit(url).hostname or ""
+        if form_body is not None:
+            if not (url in TOKEN_URLS and _has_auth(headers)):
+                raise Blocked(f"{url.split('?')[0]}: a form POST is only for an official token address, with credentials")
+            return self._api_call("POST", url, headers, None, form_body)
         if not (is_api_host(host) and _has_auth(headers)):
             raise Blocked(f"{url}: POST is only for the official API hosts, with a token")
         return self._api_call("POST", url, headers, json_body)
 
-    def _api_call(self, method: str, url: str, headers: dict[str, str] | None, json_body: dict | None) -> Response:
+    def _api_call(self, method: str, url: str, headers: dict[str, str] | None, json_body: dict | None,
+                  form_body: dict[str, str] | None = None) -> Response:
         """A token-authenticated call to an official API host (API_HOSTS). Same checks as `_get_one` (private
         address, opt-out, held host, resting host, spacing, server-error back-off) except robots.txt. Never
         cached, never redirected (the token would go with it). A 4xx answer comes back as a Response so the
@@ -345,7 +383,12 @@ class PoliteFetcher:
                 self.sleep(wait)
         sent = {"User-Agent": self.user_agent, "Accept": "application/json", **(headers or {})}
         try:
-            if method == "POST":
+            if method == "POST" and form_body is not None:
+                from urllib.parse import urlencode
+
+                sent["Content-Type"] = "application/x-www-form-urlencoded"
+                resp = self.post_transport(url, sent, urlencode(form_body).encode(), self.timeout)
+            elif method == "POST":
                 sent.setdefault("Content-Type", "application/json")
                 resp = self.post_transport(url, sent, json.dumps(json_body or {}).encode(), self.timeout)
             else:
@@ -392,6 +435,8 @@ class PoliteFetcher:
         never = no_parser_site(url, self.job)
         if never is not None:
             raise Blocked(f"{url}: {never.name} is never read ({never.why_not})")
+        if is_luma_url(url) and parts.path != self._luma_path:
+            raise Blocked(f"{url}: Luma pages are never read; only the permitted luma feed (D6)")
         if self.is_held(parts.hostname or ""):
             raise Blocked(f"{url}: this site is switched off until it is approved; never fetched")
         if self.optout.url_blocked(url):

@@ -1,0 +1,89 @@
+/**
+ * The organiser leaves ("Can't make it"): who runs the Plan now (plan/12 1.4).
+ *
+ * The role goes to the co-organiser first. If there is none, it goes to the member who joined first.
+ * People who are out come last, and a person whose join the organiser has not approved is never
+ * chosen. If nobody is left, the Plan is called off and its timers stop. The table stays: a booking
+ * is not cancelled, and the Plan keeps its status (`booked` stays `booked`).
+ *
+ * The leaver's standing approval ("book inside these limits", G4) stops with them, so nothing is
+ * booked on their limits afterwards. The new organiser sets their own. Their open desk requests (a
+ * hold, or a change to a table) are dropped, so the desk does not act for them.
+ *
+ * The name on a table is the organiser's. When the organiser changes while a booking stands, this
+ * only records that the venue has to be told (a `plan_changes` row, `what = 'booking'`, written by
+ * the system). Nothing is sent to the venue here. A later part sends the change message after the
+ * new organiser's tap.
+ *
+ * `afterMemberLeaves` (plans/fork.ts) calls this, so "Can't make it" in `removeMember` and
+ * "Leave the first plan?" follow one rule. The leaver's membership row is already deleted when this
+ * runs. This file does not import routes.ts or fork.ts.
+ */
+import type { Tx } from "../../lib/db";
+import { dropDeskRequests } from "./close";
+import type { PlanRow } from "./engine";
+import { bumpVersion } from "./lock";
+
+/** Booking states in which the venue has no table for the group any more, or was never asked. */
+const NO_TABLE_AT_VENUE = [
+  "draft", "declined", "no_reply", "expired", "send_failed", "withdrawn", "cancelled_by_user",
+  "cancelled_by_venue", "venue_opted_out", "completed", "no_show", "released",
+];
+
+/** The line on the card, and the marker a later part reads to send the change message. */
+export const TABLE_NAME_CHANGE_LINE =
+  "The organiser changed. The name on the table changes once the new organiser confirms it.";
+
+export interface HandOverResult {
+  /** The new organiser, or null when nobody was left and the Plan was called off. */
+  organiserId: string | null;
+  /** Why this person: the co-organiser, or the member who joined first. Null when nobody was left. */
+  via: "co_organiser" | "first_joined" | null;
+  /** A booking stands, so the name on the table is flagged for the venue (nothing is sent). */
+  tableNameFlagged: boolean;
+}
+
+/** Hands the organiser role on. Call it only when the organiser's membership row has just been deleted. */
+export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string): Promise<HandOverResult> {
+  const ended = await tx<{ id: string }[]>`
+    update public.booking_standing_approvals set stopped_at = now()
+     where plan_id = ${row.id} and stopped_at is null returning id`;
+  for (const a of ended) {
+    await tx`select private.log('standing_approval.stopped', 'booking_standing_approvals', ${a.id}, ${tx.json({ planId: row.id })})`;
+  }
+
+  await dropDeskRequests(tx, row.id);
+
+  const [next] = await tx<{ userId: string; role: string }[]>`
+    select user_id, role from public.plan_members
+     where plan_id = ${row.id} and join_approved and user_id <> ${leaverId}
+     order by (role = 'co_organiser') desc, (state = 'out'), created_at, user_id limit 1`;
+
+  if (!next) {
+    await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1,
+               updated_at = now() where id = ${row.id}`;
+    await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
+    return { organiserId: null, via: null, tableNameFlagged: false };
+  }
+
+  // The role first: the database clears plans.co_organiser_id when a co-organiser's role changes. Setting
+  // plans.organiser_id alone would leave the new organiser's role as "co_organiser".
+  await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
+  await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
+
+  // The version goes up so members' cards refresh. The Plan's own timers are for the same Plan as before,
+  // so they move to the new version instead of going stale (a stale deadline timer would never lock it).
+  const version = await bumpVersion(tx, row.id);
+  await tx`update public.job_timers set expected_version = ${version}, updated_at = now()
+            where target_id = ${row.id} and fired_at is null and expected_version is not null
+              and expected_version <> ${version} and expected_version >= ${row.stateVersion}`;
+
+  const [booking] = await tx<{ id: string }[]>`
+    select id from public.bookings
+     where plan_id = ${row.id} and state <> all(${NO_TABLE_AT_VENUE}::text[]) limit 1`;
+  if (booking) {
+    await tx`insert into public.plan_changes (plan_id, what, by_kind, summary)
+             values (${row.id}, 'booking', 'system', ${TABLE_NAME_CHANGE_LINE})`;
+  }
+  return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: Boolean(booking) };
+}

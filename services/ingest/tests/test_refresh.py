@@ -642,3 +642,71 @@ def test_the_command_passes_force_and_reload_apart(monkeypatch, tmp_path, flags,
     monkeypatch.setattr(refresh, "run_due", lambda **kw: seen.update(kw) or [])
     assert cli.main(["refresh", "--dry-run", *flags]) == 0
     assert (seen["force"], seen["reload"]) == expected
+
+
+# Foursquare open places ------------------------------------------------------------------------------
+
+FSQ_SAMPLE = FIXTURES / "fsq_places_sample.ndjson"
+
+
+def run_fsq(tmp_path: Path, rec: Recorder, fsq_input, when: datetime = T0, **kwargs):
+    return refresh.run_due(
+        area="nairobi", data_dir=tmp_path, sources=["fsq"], marker=rec.marker,
+        pullers=refresh.make_pullers(NAIROBI, tmp_path, fsq_input=fsq_input),
+        probes=refresh.make_probes(None, fsq_input),
+        connect=lambda: nullcontext(rec.conn), clock=Clock(when), **kwargs,
+    )[0]
+
+
+def fake_fsq_load(monkeypatch):
+    monkeypatch.setattr(refresh.fsq, "load_fsq", lambda conn, places, bbox, version: (
+        refresh.fsq.LoadReport(loaded=len(places)), None))
+
+
+def test_fsq_is_weekly_and_runs_after_osm():
+    assert refresh.SCHEDULE["fsq"].interval == timedelta(days=7)
+    assert refresh.ORDER.index("osm") < refresh.ORDER.index("fsq")
+
+
+def test_no_fsq_file_is_skipped_and_a_named_missing_file_fails(tmp_path, monkeypatch):
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    rec = Recorder()
+    out = run_fsq(tmp_path, rec, None)
+    assert out.state == "skipped" and refresh.exit_code([out]) == 0
+    assert "INGEST_FSQ_PATH" in refresh.describe(out)
+    assert RunLog(tmp_path / "refresh").records() == [] and rec.conn.commits == 0  # no record: it stays due
+    missing = run_fsq(tmp_path, rec, str(tmp_path / "not-there.parquet"))
+    assert missing.state == "error" and refresh.exit_code([missing]) == 3 and rec.conn.commits == 0
+
+
+def test_the_command_passes_without_a_fsq_file(capsys, tmp_path, monkeypatch):
+    monkeypatch.setattr(cli, "DATA_DIR", tmp_path)
+    monkeypatch.delenv("INGEST_FSQ_PATH", raising=False)
+    assert cli.main(["refresh", "--dry-run", "--source", "osm", "--source", "fsq", "--osm-input", str(OSM_OLD)]) == 0
+    assert "INGEST_FSQ_PATH" in capsys.readouterr().out
+
+
+def test_fsq_loads_only_a_changed_file_and_keeps_the_drift_stop(tmp_path, monkeypatch):
+    fake_fsq_load(monkeypatch)
+    file = tmp_path / "fsq.ndjson"
+    file.write_text(FSQ_SAMPLE.read_text())
+    rec = Recorder()
+    assert run_fsq(tmp_path, rec, str(file)).state == "ok" and rec.conn.commits == 1
+    same = run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=7, hours=1))
+    assert same.state == "unchanged" and rec.conn.commits == 1
+    file.write_text("\n".join(FSQ_SAMPLE.read_text().splitlines()[1:]) + "\n")  # one place gone: more than 5%
+    changed = run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=14, hours=2))
+    assert changed.state == "drift" and rec.conn.commits == 1
+
+
+def test_fsq_vanished_rows_go_to_a_person_as_may_have_closed(tmp_path, monkeypatch):
+    fake_fsq_load(monkeypatch)
+    row = json.loads(FSQ_SAMPLE.read_text().splitlines()[0])
+    rows = [json.dumps({**row, "fsq_place_id": f"fx-{i}", "latitude": -1.30 + i / 10000}) for i in range(40)]
+    file = tmp_path / "big.ndjson"
+    file.write_text("\n".join(rows) + "\n")
+    rec = Recorder()
+    assert run_fsq(tmp_path, rec, str(file)).state == "ok"
+    file.write_text("\n".join(rows[1:]) + "\n")  # 39 of 40: 2.5% off
+    assert run_fsq(tmp_path, rec, str(file), when=T0 + timedelta(days=8)).state == "ok"
+    assert rec.marked[-1] == ("fsq", ("fx-0",))

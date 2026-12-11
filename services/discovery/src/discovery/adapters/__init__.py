@@ -33,6 +33,10 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "eventbrite": EventbriteAdapter,  # official Eventbrite API, listed IDs only, off until the terms are read
     "ig_hashtag": IgHashtagAdapter,  # counts only, by `discovery ig-hashtags`; off until Meta verifies the app
 }
+# pdrdt: Reddit counts have their own job; this guard reads nothing if an event run ever reaches it.
+from .reddit_guard import RedditCountsGuard  # noqa: E402
+
+REGISTRY["reddit_counts"] = RedditCountsGuard
 
 # pdgtr: hourly search-trend counts have their own job; registered so a configured adapter is never missing.
 from ..search_trends import SearchTrendsAdapter  # noqa: E402

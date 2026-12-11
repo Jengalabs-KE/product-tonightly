@@ -4,11 +4,12 @@ import { EventCard, PlaceCard } from "./places";
 
 /**
  * Trending now (pltrend): new and trending events and places by city. Built hourly from real counts
- * only (saves, Takes, RSVPs, link-outs, outside mentions, new listing sources); shown only after a
- * person publishes it in the admin queue. A city with nothing published gets an empty list.
+ * only (saves, Takes, RSVPs, pitches and picks in Plans, link-outs, outside mentions, new listing
+ * sources); shown only after a person publishes it in the admin queue. A city with nothing published
+ * gets an empty list. Pitch and pick counts are counts only, and never below 3.
  */
 export const TrendingKind = z.enum(["place", "event"]);
-export const TrendingSignal = z.enum(["save", "take", "rsvp", "link_out", "buzz_mention", "new_source"]);
+export const TrendingSignal = z.enum(["save", "take", "rsvp", "link_out", "buzz_mention", "new_source", "pitch", "pick"]);
 export const TrendingReason = z.object({ signal: TrendingSignal, count: z.number().int().nonnegative() });
 
 /** The city by id or by slug ("nairobi"); with neither, the launch city. */

@@ -123,6 +123,8 @@ insert into public.sources (key, type, name, url_or_handle, licence_class, risk_
 values ('fsq', 'dataset', 'Foursquare Open Source Places', 'https://opensource.foursquare.com/os-places/',
         'open', 1, 0.75, 'weekly')
 on conflict (key) do nothing;
+-- That migration ships the source paused; switched on here, inside this rolled-back test.
+update public.sources set paused = false, opted_out = false where key = 'fsq';
 insert into public.places (id, name, category, subcategory, location, source_ids, listing_status) values
   (pg_temp.k('7'), 'Test Donut House', 'other', null, pg_temp.pt(), '{"fsq":"ps203-7"}', 'live'),
   (pg_temp.k('8'), 'Test Old Key Spot', 'other', null, pg_temp.pt(), '{"fsq":"ps203-8"}', 'live'),

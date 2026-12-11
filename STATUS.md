@@ -1,5 +1,15 @@
 # Status
 
+## 11 Dec 2026: bill split and who has paid (pt40, on `oracle/sob-pt40`, not merged)
+
+The server side was already on main. Added on top: a service charge and VAT shared in proportion on a by-item split (web and mobile); "paid in cash" for payer and collector (web and mobile); guests by link in a split (the web organiser adds them); and the guest's own share, the M-Pesa number, "I've paid" and who has paid on the plan link. Plansy only records amounts and marks. No migration, no new rights.
+
+**Not built:** reading a photographed bill (needs a paid reading service); adding guests from the mobile app, or by a bill payer who is not the organiser (the guest list route is organiser only); the guest page does not name the bill payer or app members. Not tried in a browser or on a phone.
+
+## 11 Dec 2026: booking rule fixes ready to land (on `oracle/sob-pbkfix`)
+
+A confirmed table now stands until the venue agrees a change. A party-size change of 1 is never sent; 2 or more needs the organiser's tap. A cancel or waitlist message that did not send is said so. Waitlist replies are read and a silent waitlist expires. The group hears when the table is booked, cancelled or not available. All 20 booking scripts pass. Still failing, and not from this branch: the cost-map tests flag `services/agents/eval/tilly/run.ts`. **Nilay to decide:** a waitlist table is confirmed on the venue's plain "confirmed" with no second tap, so a venue that says "confirmed" only to mean "you are on the list" would still book it.
+
 ## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
 
 Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`). Lint, typecheck and the API, ranking, contracts, agents, advisory and freshness tests pass; one ask test (`tilly-unknown-hours`, a made-up area name with a hyphen) fails the same way with main's code.

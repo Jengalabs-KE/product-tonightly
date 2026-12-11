@@ -25,7 +25,7 @@ type Trust = "verified" | "found" | "unconfirmed";
 type Source = { label: string; url: string; seenAt: string };
 
 /** An event with no end time runs this long (the Ask's catalog uses the same 3 hours). */
-const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
+export const EVENT_DEFAULT_LENGTH_MS = 3 * 3600_000;
 /** A place checked within this long ago is labelled Verified (the catalog's rule). */
 const VERIFIED_FOR_MS = 180 * 86_400_000;
 
@@ -72,7 +72,18 @@ export interface EventFacts {
   checkedAt: Date;
 }
 
-export type CardFacts = PlaceFacts | EventFacts;
+/** What the plan needs to know about a thing to do. */
+export interface ActivityFacts {
+  kind: "activity";
+  id: string;
+  name: string;
+  /** Live, with a readable source, and its venue (if it has one) live. */
+  listed: boolean;
+  bookingUrl: string | null;
+  checkedAt: Date;
+}
+
+export type CardFacts = PlaceFacts | EventFacts | ActivityFacts;
 
 /**
  * Why a card cannot be pitched, in plain words, or null when it can. "Ended" covers an event that is
@@ -80,6 +91,7 @@ export type CardFacts = PlaceFacts | EventFacts;
  */
 export function whyNotPitchable(card: CardFacts, nowMs: number): string | null {
   if (!card.listed) return `${card.name} isn't listed any more.`;
+  if (card.kind === "activity") return null;
   if (card.kind === "place") {
     if (card.status === "closed_permanently") return `${card.name} has closed.`;
     if (card.status === "closed_temporarily") return `${card.name} is closed for now.`;
@@ -94,6 +106,8 @@ export function whyNotPitchable(card: CardFacts, nowMs: number): string | null {
 /** Verified when the venue claimed the place or we checked it within 180 days; otherwise Found. An event keeps its own label. */
 export function trustOf(card: CardFacts, nowMs: number): Trust {
   if (card.kind === "event") return card.label === "verified" || card.label === "found" ? card.label : "unconfirmed";
+  // A thing to do has a source but no venue claim or check of ours that would make it Verified.
+  if (card.kind === "activity") return "found";
   const fresh = card.lastVerified !== null && nowMs - card.lastVerified.getTime() < VERIFIED_FOR_MS;
   return card.isClaimed || fresh ? "verified" : "found";
 }
@@ -101,6 +115,10 @@ export function trustOf(card: CardFacts, nowMs: number): Trust {
 /** The credit link of a card: the venue's or the ticket page when it has an https one, else our own listing page. */
 export function sourcesOf(card: CardFacts): Source[] {
   const seenAt = card.checkedAt.toISOString();
+  if (card.kind === "activity") {
+    const booking = card.bookingUrl && /^https:\/\//.test(card.bookingUrl) ? card.bookingUrl : null;
+    return [{ label: booking ? "Booking page" : "Plansy listing", url: booking ?? `/activities/${card.id}`, seenAt }];
+  }
   if (card.kind === "event") {
     const ticket = card.ticketUrl && /^https:\/\//.test(card.ticketUrl) ? card.ticketUrl : null;
     return [{ label: ticket ? "Ticket page" : "Plansy listing", url: ticket ?? `/events/${card.id}`, seenAt }];
@@ -110,8 +128,8 @@ export function sourcesOf(card: CardFacts): Source[] {
   return [{ label, url: site ?? `/places/${card.id}`, seenAt }];
 }
 
-/** The target id of a card (its place or its event). */
-export const targetOf = (c: CardInput): string => (c.placeId ?? c.eventId)!;
+/** The target id of a card (its place, its event or its thing to do). */
+export const targetOf = (c: CardInput): string => (c.placeId ?? c.eventId ?? c.activityId)!;
 
 /** What `createPlan` flattens a request into: the fields the plan row and the pitch loop already read. */
 export function flattenRequest<B extends { request?: PlanRequestInput }>(body: B): Omit<B, "request"> & {
@@ -135,6 +153,25 @@ export function flattenRequest<B extends { request?: PlanRequestInput }>(body: B
   };
 }
 
+const kindOf = (c: CardInput): CardFacts["kind"] => (c.placeId ? "place" : c.eventId ? "event" : "activity");
+
+/**
+ * Things to do from our own data. `listed` is private.activity_is_listed, the one rule for planning and
+ * showing them: the service connection (and staff under row-level security) can also read hidden rows.
+ */
+export async function readActivities(tx: Tx, ids: string[]): Promise<ActivityFacts[]> {
+  if (ids.length === 0) return [];
+  const rows = await tx<Omit<ActivityFacts, "kind">[]>`
+    select a.id, a.title as name,
+           private.activity_is_listed(a.id) as listed,
+           a.booking_url, coalesce(a.last_checked, a.updated_at) as checked_at
+      from public.activities a where a.id = any(${ids}::uuid[])`;
+  return rows.map((a) => ({ ...a, kind: "activity" as const }));
+}
+
+/** The words kept for a thing to do. Its title is never saved on the plan: it is read each time, so a hidden one is not shown. */
+const KEPT_ACTIVITY_NAME = "A thing to do";
+
 /**
  * Reads each card from our own data and refuses the plan when one is over, gone or unknown. Returns
  * the facts in the order of the request. Everything is read in one query per kind.
@@ -142,6 +179,8 @@ export function flattenRequest<B extends { request?: PlanRequestInput }>(body: B
 export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, single = false): Promise<CardFacts[]> {
   const placeIds = cards.flatMap((c) => (c.placeId ? [c.placeId] : []));
   const eventIds = cards.flatMap((c) => (c.eventId ? [c.eventId] : []));
+  const activityIds = cards.flatMap((c) => (c.activityId ? [c.activityId] : []));
+  const activities = await readActivities(tx, activityIds);
   const places = placeIds.length
     ? await tx<Omit<PlaceFacts, "kind">[]>`
         select p.id, p.name, (p.listing_status = 'live') as listed, p.status, p.website, p.is_claimed, p.last_verified,
@@ -159,13 +198,19 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
   const byId = new Map<string, CardFacts>([
     ...places.map((p) => [p.id, { ...p, kind: "place" as const }] as const),
     ...events.map((e) => [e.id, { ...e, kind: "event" as const }] as const),
+    ...activities.map((a) => [a.id, a] as const),
   ]);
   return cards.map((c, i) => {
     const facts = byId.get(targetOf(c));
-    if (!facts) throw new ApiError(404, "not_found", "One of those places or events isn't here.", undefined, [{ path: `request.cards.${i}`, message: "not found" }]);
-    const why = whyNotPitchable(facts, nowMs);
+    // The id must be of the kind it was sent as (a place id sent as an event is not found).
+    if (!facts || facts.kind !== kindOf(c)) {
+      const message = c.activityId ? "That thing to do isn't here." : "One of those places or events isn't here.";
+      throw new ApiError(404, "not_found", message, undefined, [{ path: `request.cards.${i}`, message: "not found" }]);
+    }
+    // A listing that is hidden, taken down or never published is not named: its words must not be shown.
+    const why = facts.listed ? whyNotPitchable(facts, nowMs) : c.activityId ? "That thing to do isn't listed." : "That place or event isn't listed.";
     // Adding one item to an existing plan: no card list to leave it out of, so the reason stands alone.
-    if (why) throw new ApiError(409, "conflict", single ? why : `${why} Leave it out and try again.`, undefined, [{ path: single ? (c.placeId ? "placeId" : "eventId") : `request.cards.${i}`, message: why }]);
+    if (why) throw new ApiError(409, "conflict", single ? why : `${why} Leave it out and try again.`, undefined, [{ path: single ? `${kindOf(c)}Id` : `request.cards.${i}`, message: why }]);
     return facts;
   });
 }
@@ -175,10 +220,11 @@ export function keptCard(input: CardInput, facts: CardFacts, pitchId: string, no
   return {
     placeId: input.placeId ?? null,
     eventId: input.eventId ?? null,
+    ...(input.activityId ? { activityId: input.activityId } : {}),
     pitchId,
-    name: facts.name,
+    name: input.activityId ? KEPT_ACTIVITY_NAME : facts.name,
     trust: trustOf(facts, nowMs),
-    sources: sourcesOf(facts),
+    sources: input.activityId ? [] : sourcesOf(facts),
     reason: null,
     checkedAt: facts.checkedAt.toISOString(),
   };
@@ -207,4 +253,26 @@ export function requestOut(settings: Record<string, unknown>): PlanRequest | nul
   const parsed = PlanRequest.safeParse(settings.request);
   // Older saved plans may still hold a free-text line: a shared plan never shows it.
   return parsed.success ? { ...parsed.data, cards: parsed.data.cards.map((c) => ({ ...c, reason: null })) } : null;
+}
+
+/**
+ * The request as it is shown now: each thing to do takes its title and link from the listing as it is
+ * today. One that is hidden or taken down is left out of the cards.
+ */
+export async function shownRequest(tx: Tx, settings: Record<string, unknown>): Promise<PlanRequest | null> {
+  const kept = requestOut(settings);
+  if (!kept) return null;
+  const live = new Map(
+    (await readActivities(tx, kept.cards.flatMap((c) => (c.activityId ? [c.activityId] : []))))
+      .filter((a) => a.listed)
+      .map((a) => [a.id, a] as const),
+  );
+  return {
+    ...kept,
+    cards: kept.cards.flatMap((c) => {
+      if (!c.activityId) return [c];
+      const a = live.get(c.activityId);
+      return a ? [{ ...c, name: a.name, sources: sourcesOf(a) }] : [];
+    }),
+  };
 }

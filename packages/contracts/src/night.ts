@@ -30,10 +30,35 @@ export const NightView = z.object({
   /** "Did you go?" answers, as counts only. */
   went: z.object({ yes: z.number().int(), no: z.number().int() }),
   me: z.object({ hereAt: IsoTime.nullable(), homeSafeAt: IsoTime.nullable(), went: z.boolean().nullable() }),
+  /**
+   * The last "Home safe?" ask to the crew (T42): when it went, and when the next one may go. Null when
+   * nobody has asked. Optional, so older answers without it still read.
+   */
+  ask: z.object({ lastAt: IsoTime, nextAt: IsoTime, /** You were one of the people that ask went to. */ toMe: z.boolean().optional() }).nullable().optional(),
 });
 export type NightView = z.infer<typeof NightView>;
 
 export const NightWentBody = z.strictObject({ went: z.boolean() });
+
+/**
+ * "Home safe?" to the crew (T42, docs/product/03 E5): a member who is in asks, once the Plan has
+ * started. At most one ask per Plan in this many minutes, kept by the server; two taps at once send one.
+ */
+export const HOME_SAFE_ASK_EVERY_MIN = 30;
+
+/**
+ * What an ask did. `sent`: each member still in who has not said they're home got one notification.
+ * `too_soon`: someone asked less than HOME_SAFE_ASK_EVERY_MIN minutes ago; nothing was sent.
+ * `nobody_to_ask`: everyone else still in has said they're home; nothing was sent.
+ * Words and times only: no place, no location, in or out.
+ */
+export const NightAskResult = z.object({
+  outcome: z.enum(["sent", "too_soon", "nobody_to_ask"]),
+  /** How many people were asked by this tap (0 unless `sent`). */
+  asked: z.number().int().min(0),
+  night: NightView,
+});
+export type NightAskResult = z.infer<typeof NightAskResult>;
 
 // Square up ------------------------------------------------------------------------------------------
 
@@ -185,6 +210,9 @@ export const nightRoutes = {
     response: NightView, status: 200, summary: "\"We're here\". No location is sent or kept." }),
   nightHomeSafe: r({ method: "POST", path: "/plans/:planId/night/home-safe", access: "user", limit: "write", params: PlanParams,
     response: NightView, status: 200, summary: "\"I'm home safe\". Words only, never a place." }),
+  nightAskHomeSafe: r({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "member", limit: "write", params: PlanParams,
+    response: NightAskResult, status: 200,
+    summary: "\"Home safe?\" to the crew once the Plan has started: one notification to each member still in who hasn't said they're home. One ask per Plan per 30 minutes." }),
   nightWent: r({ method: "PUT", path: "/plans/:planId/night/went", access: "user", limit: "write", params: PlanParams,
     body: NightWentBody, response: NightView, status: 200, summary: "\"Did you go?\" once the Plan has started." }),
 } as const;

@@ -1,0 +1,10 @@
+{
+  "https://www.kenyabuzz.com/robots.txt": {"file": "robots-allow.txt", "content_type": "text/plain"},
+  "https://www.kenyabuzz.com/events": {"file": "kenyabuzz-events.html", "content_type": "text/html"},
+  "https://www.kenyabuzz.com/events/sunday-food-market": {"file": "kenyabuzz-market.html", "content_type": "text/html"},
+  "https://myjijievents.com/robots.txt": {"file": "robots-myjiji.txt", "content_type": "text/plain"},
+  "https://myjijievents.com/events": {"file": "myjiji-events.html", "content_type": "text/html"},
+  "https://myjijievents.com/events/courtyard-jazz-night": {"file": "myjiji-jazz.html", "content_type": "text/html"},
+  "https://nairobinow.wordpress.com/robots.txt": {"file": "robots-wordpress.txt", "content_type": "text/plain"},
+  "https://nairobinow.wordpress.com/feed/": {"file": "nairobinow-feed.xml", "content_type": "application/rss+xml"}
+}

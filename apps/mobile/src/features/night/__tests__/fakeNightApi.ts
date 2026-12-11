@@ -8,7 +8,7 @@
  * `routed(base, as)` gives a client that answers the night and Square up routes here and sends every
  * other route on to `base` (the Plan fake). `as` is who is calling.
  */
-import { ApiCallError, routes, type Client, type RouteName } from "@tonightly/contracts";
+import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, routes, type Client, type RouteName } from "@tonightly/contracts";
 import { confirmReceived, markPaid, newShare, notReceived, recordReminder, waive, type Share } from "../logic/split";
 import { squareUp as b23 } from "../logic/b23/squareup";
 
@@ -17,18 +17,18 @@ interface Parser {
   parse(x: unknown): unknown;
 }
 
-const NIGHT_ROUTES = ["getNight", "nightHere", "nightHomeSafe", "nightWent", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp"] as const;
+const NIGHT_ROUTES = ["getNight", "nightHere", "nightHomeSafe", "nightAskHomeSafe", "nightWent", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp"] as const;
 type NightRoute = (typeof NIGHT_ROUTES)[number];
 
 interface Mark { hereAt: string | null; homeSafeAt: string | null; went: boolean | null }
 interface Su {
   id: string; collectorId: string; mode: "even" | "custom" | "by_item"; status: "open" | "settled"; payTo: string | null;
-  venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; postedAt: string | null; createdAt: string;
+  venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; paidIn: Record<string, "mpesa" | "cash">; postedAt: string | null; createdAt: string;
 }
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
 
-export function fakeNightApi(o: { members: string[]; now?: () => number }) {
+export function fakeNightApi(o: { members: string[]; now?: () => number; states?: Record<string, "in" | "maybe" | "out">; startsAt?: number; guests?: string[] }) {
   const now = o.now ?? Date.now;
   const marks = new Map<string, Mark>();
   let su: Su | null = null;
@@ -51,8 +51,14 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
       homeSafe: list((m) => m.homeSafeAt),
       went: { yes: rows.filter(([, m]) => m.went === true).length, no: rows.filter(([, m]) => m.went === false).length },
       me,
+      ask: askedAt === null ? null : { lastAt: new Date(askedAt).toISOString(), nextAt: new Date(askedAt + HOME_SAFE_ASK_EVERY_MIN * 60_000).toISOString(), toMe: lastTo.includes(as) },
     };
   }
+  // "Home safe?" asks (T42).
+  let askedAt: number | null = null;
+  const notified: string[] = [];
+  let lastTo: string[] = [];
+  const stateOf = (id: string) => o.states?.[id] ?? "in";
 
   function suView(as: string) {
     void as;
@@ -65,7 +71,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
         venueName: su.venueName, billShillings: total - su.tip, tipShillings: su.tip, totalShillings: total,
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent };
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt,
       },
@@ -90,6 +96,18 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
         marks.set(as, { ...m, homeSafeAt: m.homeSafeAt ?? iso() });
         return nightView(planId, as);
       }
+      case "nightAskHomeSafe": {
+        // As the API: only someone in, once the night has started; one ask per plan per HOME_SAFE_ASK_EVERY_MIN.
+        if (o.startsAt !== undefined && now() < o.startsAt) throw err(409, "conflict", "You can ask once the night has started.");
+        if (stateOf(as) !== "in") throw err(409, "conflict", "Only people who are in the plan can ask the crew.");
+        if (askedAt !== null && now() - askedAt < HOME_SAFE_ASK_EVERY_MIN * 60_000) return { outcome: "too_soon", asked: 0, night: nightView(planId, as) };
+        const to = o.members.filter((id) => id !== as && stateOf(id) === "in" && !(o.guests ?? []).includes(id) && !mark(id).homeSafeAt);
+        if (!to.length) return { outcome: "nobody_to_ask", asked: 0, night: nightView(planId, as) };
+        askedAt = now();
+        notified.push(...to);
+        lastTo = to;
+        return { outcome: "sent", asked: to.length, night: nightView(planId, as) };
+      }
       case "nightWent": {
         const m = mark(as);
         marks.set(as, { ...m, went: (req.body as { went: boolean }).went });
@@ -111,7 +129,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
             const s = newShare(l.memberId, l.due);
             return l.memberId === as && s.state === "owed" ? confirmReceived(s, { kind: "organiser", memberId: as }) : s;
           }),
-          postedAt: null, createdAt: iso(),
+          paidIn: {}, postedAt: null, createdAt: iso(),
         };
         return suView(as);
       }
@@ -121,12 +139,14 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
         const idx = su.shares.findIndex((s) => s.memberId === target);
         if (idx < 0) throw err(404, "not_found", "They're not in this Square up.");
         const action = (req.body as { action: string }).action;
-        if (action === "mark_paid" ? target !== as : as !== su.collectorId) throw err(403, "forbidden", action === "mark_paid" ? "Only the person who owes a share can mark it paid." : "Only the person who paid the bill can do that.");
+        const own = action === "mark_paid" || (action === "paid_cash" && as !== su.collectorId);
+        if (own ? target !== as : as !== su.collectorId) throw err(403, "forbidden", action === "mark_paid" ? "Only the person who owes a share can mark it paid." : "Only the person who paid the bill can do that.");
         const cur = su.shares[idx]!;
         const org = { kind: "organiser" as const, memberId: as };
         try {
           su.shares[idx] =
-            action === "mark_paid" ? markPaid(cur, { kind: "payer", memberId: as }) :
+            action === "mark_paid" || (action === "paid_cash" && target === as) ? markPaid(cur, { kind: "payer", memberId: as }) :
+            action === "paid_cash" ? confirmReceived(cur, org) :
             action === "confirm" ? confirmReceived(cur, org) :
             action === "not_received" ? notReceived(cur, org) :
             action === "waive" ? waive(cur, org) :
@@ -134,6 +154,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
         } catch (e) {
           throw err(409, "conflict", `That can't be done now: ${(e as Error).message}.`);
         }
+        if (action === "paid_cash" || action === "mark_paid") su.paidIn[target] = action === "paid_cash" ? "cash" : "mpesa";
         if (su.shares.every((s) => s.state === "confirmed" || s.state === "waived")) su = { ...su, status: "settled", payTo: null };
         return suView(as);
       }
@@ -180,6 +201,8 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
     },
     /** The state, for tests to look at. */
     squareUpNow: () => su,
+    /** Who got a "Home safe?" notification, once per ask. */
+    notified,
     routed(base: Client, as: string): Client {
       return {
         async call(name: RouteName, req?: never) {
@@ -187,7 +210,12 @@ export function fakeNightApi(o: { members: string[]; now?: () => number }) {
             await Promise.resolve();
             return call(as, name as NightRoute, req as never) as never;
           }
-          return base.call(name, req);
+          const out = (await base.call(name, req)) as { plan?: { members?: Array<{ userId: string; kind: string }> } };
+          // Guests with no app: the Plan fake has none, so mark them on the way through.
+          if (o.guests?.length && out?.plan?.members) {
+            out.plan.members = out.plan.members.map((m) => (o.guests!.includes(m.userId) ? { ...m, kind: "guest" } : m));
+          }
+          return out as never;
         },
       } as Client;
     },

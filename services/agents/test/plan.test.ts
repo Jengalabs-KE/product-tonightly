@@ -128,7 +128,28 @@ describe('plan manager', () => {
     expect(tools.notifier.sent.at(-1)!.text).toMatch(/have not been told/);
     await approveUpdate(plan.id);
     expect(plan.pendingVenueUpdate).toBeUndefined();
-    expect(plan.bookedPartySize).toBe(4);
+  });
+
+  it('after a refusal, the next change is measured against the size really booked', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    await approveUpdate(plan.id);
+    expect(plan.bookedPartySize).toBe(6);
+    await booking.handle(b.id, { type: 'venue_reply', text: 'Sorry no' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' });
+    expect(plan.pendingVenueUpdate?.text).toMatch(/now 3 people/);
+  });
+
+  it('drops a draft once the head count is back within 1', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    for (const m of plan.members) m.status = 'in';
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' });
+    expect(plan.pendingVenueUpdate).toBeUndefined();
   });
 
   it('tells everyone going, except the organiser, what happened to the booking', async () => {

@@ -87,6 +87,8 @@ export type PlanEvent =
 export interface VenuePort {
   /** A follow-up message inside an existing booking. */
   messageVenue(bookingId: string, text: string, change?: { partySize: number }): Promise<boolean>;
+  /** The party size the venue holds now, or undefined when unknown. */
+  bookedPartySize(bookingId: string): number | undefined;
 }
 
 /** Starts a re-plan (doc 04, step 10). The group-decision engine lives in another workstream. */
@@ -317,8 +319,13 @@ export class PlanManager {
 
   private async partySizeChanged(plan: Plan, size: number): Promise<void> {
     if (!plan.bookingId) return;
+    // Measured against what the venue has agreed, not what was last asked.
+    plan.bookedPartySize = this.d.venue.bookedPartySize(plan.bookingId) ?? plan.bookedPartySize;
     const change = Math.abs(size - plan.bookedPartySize);
-    if (change < PLAN_RULES.venueUpdateMinChange) return;
+    if (change < PLAN_RULES.venueUpdateMinChange) {
+      if (plan.pendingVenueUpdate?.partySize !== undefined) plan.pendingVenueUpdate = undefined;
+      return;
+    }
     const text = `Small change: we are now ${size} people. Please reply YES if that works.`;
     plan.pendingVenueUpdate = { text, reason: `party size changed by ${change}`, partySize: size };
     await this.d.tools.notifier.notify({ userRef: plan.organiserId, text: `Tell ${plan.venue.name} you are now ${size}?`, buttons: ['Send update'], subjectId: plan.id });
@@ -382,7 +389,6 @@ export class PlanManager {
       this.log(plan, 'system', 'plan.venue_update_failed', { reason: plan.pendingVenueUpdate.reason });
       return;
     }
-    if (partySize !== undefined) plan.bookedPartySize = partySize;
     this.log(plan, 'user', 'plan.venue_updated', { needsTap: true, reason: plan.pendingVenueUpdate.reason });
     plan.pendingVenueUpdate = undefined;
   }

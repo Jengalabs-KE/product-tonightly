@@ -375,7 +375,7 @@ Review of 30 Nov 2026 against `plan/03-ai-and-agents.md`, `docs/product/07`, `12
 - A "no" after a confirmed booking goes to alternatives, not a `cancelled_by_venue` state; state names differ from plan 03, 8.2 (`stalled` for `no_reply`, `human_help` for `human_review`, no `sent`/`delivered`/`read`).
 - The hard stop does not send the venue the "no longer needed, thank you" message.
 - No 10-minute clarify timer, no 5-minute "not delivered" check, no "keep waiting once more" option at 45 minutes.
-- A waitlist table is confirmed without a second tap, on the venue's "confirmed" or "booked", under the organiser's send and join taps. A bare "yes" or "sawa" there does not confirm.
+- A waitlist table is confirmed without a second tap, only on a plain "confirmed" about the table, under the organiser's send and join taps. "Yes", "booked" or "confirmed on the list" do not confirm.
 - A cancel that did not reach the venue is kept on the booking and can be sent again with a new tap; nothing retries it by itself.
 - After a venue says no to a party-size change, the plan still counts from the size it asked for, not the size the table kept.
 - Sandbox deposits: any member can pay with their own tap; plan 03 D4 says the organiser pays the whole deposit at V1. No 3-prompts-in-15-minutes limit (D5).

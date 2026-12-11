@@ -26,7 +26,8 @@
  * - "Confirmed" only on a venue's clear yes (confidence at least 0.9) or a partner system success.
  * - A confirmed table stands until the venue agrees to a change. A "no" to the change leaves it as it was.
  * - A cancel the venue did not get is said so, and can be sent again with a new tap.
- * - A waitlist table is confirmed only when the venue says it is confirmed or booked. A message that
+ * - A waitlist table is confirmed only on a plain "confirmed" about the table; "yes", "booked" or
+ *   "confirmed on the list" do not count, and the organiser is told what the venue said. A message that
  *   did not go out never puts the guest on a waitlist. A silent waitlist expires at the hard stop.
  * - The plan's group is told when the table is booked, cancelled or not available.
  * - At MVP Plansy moves no deposit money: the organiser pays the venue and taps "I've paid".
@@ -47,7 +48,7 @@ import type { IdMaker } from '../util/ids.js';
 import { formatKes } from '../util/text.js';
 import { fmtLocal } from '../finder/format.js';
 import { placeOpenIn } from '../finder/router.js';
-import { readReply, type VenueReply } from './reply.js';
+import { confirmsTable, readReply, type VenueReply } from './reply.js';
 
 export type BookingState =
   | 'draft'
@@ -144,6 +145,8 @@ export interface Booking {
   counter?: { start: string };
   /** A change sent to the venue and not yet agreed. `request` stays what the venue last agreed. */
   pendingChange?: { partySize: number; start: string };
+  /** A change was dropped: later replies are passed on, and never take the agreed table away. */
+  changeClosed?: boolean;
   /** A cancel message that did not reach the venue; a new cancel tap sends it again. */
   venueNotTold?: string;
   /** The last news the group got, so it is not repeated. */
@@ -376,6 +379,11 @@ export class BookingAgent {
     return true;
   }
 
+  /** The party size the booking holds now: a change counts only once the venue agrees. */
+  bookedPartySize(id: string): number | undefined {
+    return this.bookings.get(id)?.request.partySize;
+  }
+
   /** Fires timers that are due. Call on a schedule (every minute in production). */
   async tick(): Promise<void> {
     const now = this.d.clock.now().getTime();
@@ -410,7 +418,7 @@ export class BookingAgent {
           await this.tellOrganiser(b, `${b.venue.name} is still holding ${fmtLocal(b.counter!.start, this.tz)} for you. Accept?`, ['Accept', 'Try elsewhere']);
         }
         if (kind === 'stall' && b.pendingChange) {
-          await this.tellOrganiser(b, `${b.venue.name} has not answered about the change. ${this.stillStands(b)}`, ['Call them yourself']);
+          await this.keepTable(b, `${b.venue.name} has not answered about the change, so I have stopped waiting.`);
         } else if (kind === 'stall' && OPEN_REQUEST.includes(b.state)) {
           this.go(b, 'stalled', 'system', { reason: `no reply after ${BOOKING_LIMITS.stallMinutes} min` });
           await this.tellOrganiser(b, `${b.venue.name} hasn't replied yet.`, ['Call them yourself', 'Re-plan', 'Keep waiting']);
@@ -486,6 +494,12 @@ export class BookingAgent {
       this.log(b, 'venue', 'booking.reply_ignored', { state: b.state, text });
       return b;
     }
+    // A plain "confirmed" on a waitlist is decided by the words alone; no model is asked.
+    if (b.state === 'waitlisted' && confirmsTable(text, b.request.partySize)) {
+      this.log(b, 'venue', 'booking.reply', { text, kind: 'yes', confidence: 1, by: 'rules' });
+      await this.confirm(b, 'a table opened from the waitlist', true);
+      return b;
+    }
     let read: Awaited<ReturnType<typeof readReply>>;
     try {
       read = await readReply(this.d.model, text, this.modelSummary(b), {
@@ -508,8 +522,15 @@ export class BookingAgent {
   private async applyReply(b: Booking, r: VenueReply, text: string): Promise<void> {
     const sure = r.confidence >= BOOKING_LIMITS.confirmConfidence;
     if (b.pendingChange) return this.applyChangeReply(b, r);
-    if (b.state === 'waitlisted' && (r.kind === 'yes' || r.kind === 'waitlist' || r.kind === 'unclear' || (r.kind === 'counter' && !r.time))) {
-      return this.applyWaitlistReply(b, r, text);
+    const vague = r.kind === 'unclear' || (r.kind === 'counter' && !r.time);
+    if (b.state === 'waitlisted') {
+      // The first answer may only mean "you are on the list", so no reading of it books a table here.
+      if (vague || r.kind === 'yes' || r.kind === 'waitlist') {
+        return this.tellOrganiser(b, `${b.venue.name} replied: "${quote(text)}". I can't tell that a table is yours, so you are not booked yet. You are still on the waitlist.`, ['Call them yourself']);
+      }
+    }
+    if (b.state === 'confirmed' && r.kind !== 'stop' && (vague || (b.changeClosed && r.kind !== 'question'))) {
+      return this.tellOrganiser(b, `${b.venue.name} replied: "${quote(text)}". I have not changed anything. ${this.stillStands(b)}`, ['Call them yourself']);
     }
     switch (r.kind) {
       case 'stop':
@@ -576,6 +597,7 @@ export class BookingAgent {
   /** Holds a sent change open next to the agreed table until the venue answers. */
   private awaitChange(b: Booking, next: { partySize: number; start: string }): void {
     b.pendingChange = next;
+    b.changeClosed = false;
     b.counter = undefined;
     b.unclearReplies = 0;
     b.timers = [{ kind: 'stall', at: addMinutes(this.d.clock.now(), BOOKING_LIMITS.stallMinutes).toISOString() }];
@@ -618,20 +640,7 @@ export class BookingAgent {
       const sent = await this.sendService(b, `To confirm the change: ${next.partySize} people, ${fmtLocal(next.start, this.tz)}, name ${b.request.guestFirstName}. Please reply YES or NO.`);
       if (sent) return;
     }
-    await this.tellOrganiser(b, `I can't tell if ${venue} accepted the change. ${this.stillStands(b)}`, ['Call them yourself']);
-  }
-
-  /** A reply while on a waitlist. "Sawa" may only mean "added to the list", so it does not count as a table. */
-  private async applyWaitlistReply(b: Booking, r: VenueReply, text: string): Promise<void> {
-    if (r.kind === 'waitlist') return this.log(b, 'venue', 'booking.reply_noted', { reason: 'still on the waitlist' });
-    if (r.kind === 'yes' && r.confidence >= BOOKING_LIMITS.confirmConfidence && /\b(confirmed|booked)\b/i.test(text)) {
-      return this.confirm(b, 'a table opened from the waitlist', true);
-    }
-    await this.tellOrganiser(
-      b,
-      `${b.venue.name} replied, but I can't tell if a table is yours or if you are only on the list. You are not booked yet.`,
-      ['Call them yourself'],
-    );
+    await this.keepTable(b, `I can't tell if ${venue} accepted the change, so I have dropped it.`);
   }
 
   private stillStands(b: Booking): string {
@@ -641,6 +650,7 @@ export class BookingAgent {
   /** Drops an open change and leaves the table as the venue last agreed it. */
   private async keepTable(b: Booking, why: string): Promise<void> {
     b.pendingChange = undefined;
+    b.changeClosed = true;
     b.timers = [];
     if (b.state !== 'confirmed') this.go(b, 'confirmed', 'venue', { reason: 'the table stands as agreed', why });
     await this.tellOrganiser(b, `${why} ${this.stillStands(b)}`, ['Call them yourself']);
@@ -1098,9 +1108,20 @@ export class BookingAgent {
   }
 }
 
+/** A venue's words, shortened, to pass on to the organiser. */
+function quote(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  return t.length > 200 ? `${t.slice(0, 200)}...` : t;
+}
+
+
 /** Lets the plan manager send follow-ups through the booking agent. */
-export function venuePortFor(agent: BookingAgent): { messageVenue(bookingId: string, text: string, change?: { partySize: number }): Promise<boolean> } {
+export function venuePortFor(agent: BookingAgent): {
+  messageVenue(bookingId: string, text: string, change?: { partySize: number }): Promise<boolean>;
+  bookedPartySize(bookingId: string): number | undefined;
+} {
   return {
+    bookedPartySize: (bookingId) => agent.bookedPartySize(bookingId),
     messageVenue: (bookingId, text, change) => agent.followUp(bookingId, text, change),
   };
 }

@@ -2,7 +2,7 @@
 
 ## 11 Dec 2026: booking rule fixes ready to land (on `oracle/sob-pbkfix`)
 
-A confirmed table now stands until the venue agrees a change. A party-size change of 1 is never sent; 2 or more needs the organiser's tap. A cancel or waitlist message that did not send is said so. Waitlist replies are read and a silent waitlist expires. The group hears when the table is booked, cancelled or not available. All 20 booking scripts pass. Still failing, and not from this branch: the cost-map tests flag `services/agents/eval/tilly/run.ts`. **Nilay to decide:** a waitlist table is confirmed on the venue's "confirmed" with no second tap.
+A confirmed table now stands until the venue agrees a change. A party-size change of 1 is never sent; 2 or more needs the organiser's tap. A cancel or waitlist message that did not send is said so. Waitlist replies are read and a silent waitlist expires. The group hears when the table is booked, cancelled or not available. All 20 booking scripts pass. Still failing, and not from this branch: the cost-map tests flag `services/agents/eval/tilly/run.ts`. **Nilay to decide:** a waitlist table is confirmed on the venue's plain "confirmed" with no second tap, so a venue that says "confirmed" only to mean "you are on the list" would still book it.
 
 ## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
 

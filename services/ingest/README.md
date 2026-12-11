@@ -449,6 +449,12 @@ A takedown is a suppression record, so the next load cannot bring the name back.
 from every read at once. It can name one GeoNames ID (all its names), one name (on every record), or
 one name on one ID.
 
+A name is matched by one rule, `private.area_name_key` in the database, however the takedown was
+written. Capitals, spacing, invisible characters, combining or composed marks, full-width forms,
+apostrophe and dash variants, and Cyrillic or Greek look-alikes inside a Latin word do not count.
+Accents and tildes do count (`Gĩthũrai` is not `Githurai`), so take down each spelling, or the ID.
+A word spelt entirely in look-alike letters is not caught: take that record down by its ID.
+
 ```sh
 bin/run.sh geonames-takedown --geonameid 123456 --reason "takedown request ref"
 bin/run.sh geonames-takedown --name "Some Estate" --reason "takedown request ref"

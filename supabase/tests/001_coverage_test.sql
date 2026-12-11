@@ -276,6 +276,9 @@ select ok(not has_function_privilege('authenticated', 'private.area_name_takedow
   'the area-name takedown is for the service key only');
 select ok(not has_function_privilege('authenticated', 'private.area_name_key(text)', 'EXECUTE')
           and not has_function_privilege('anon', 'private.area_name_key(text)', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.area_name_takedown_key()', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.area_name_takedown_key()', 'EXECUTE')
+          and not has_function_privilege('service_role', 'private.area_name_takedown_key()', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.area_names_on_purge_started()', 'EXECUTE')
           and not has_function_privilege('service_role', 'private.area_names_on_purge_started()', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.area_names_on_purge_report()', 'EXECUTE'),

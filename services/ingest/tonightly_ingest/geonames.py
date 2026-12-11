@@ -261,7 +261,8 @@ def parse_alternates(text: str, min_rows: int = MIN_ALTERNATE_ROWS) -> dict[str,
 
 
 def name_key(name: str) -> str:
-    """The form two spellings are compared in: case and spacing do not count."""
+    """Which spellings of one record are one row: case and spacing do not count. This is not the takedown
+    rule: that is private.area_name_key in the database, so there is only one of it."""
     return " ".join(name.casefold().split())
 
 
@@ -327,26 +328,6 @@ def area_counts(rows: Iterable[NameRow], geo: Geo) -> dict[str, tuple[int, int]]
 
 def snapshot(rows: Iterable[NameRow]) -> dict[str, str]:
     return {r.key: refresh.fingerprint(asdict(r)) for r in rows}
-
-
-# Takedown: a suppression rule the next load cannot undo -------------------------------------------
-
-
-@dataclass(frozen=True)
-class Takedown:
-    geonameid: str | None = None
-    name_key: str | None = None
-
-    def covers(self, row: NameRow) -> bool:
-        if self.geonameid is None and self.name_key is None:
-            return False
-        return (self.geonameid is None or self.geonameid == row.geonameid) and (
-            self.name_key is None or self.name_key == row.name_key
-        )
-
-
-def without_taken_down(rows: Iterable[NameRow], takedowns: Sequence[Takedown]) -> list[NameRow]:
-    return [r for r in rows if not any(t.covers(r) for t in takedowns)]
 
 
 # HTTP: slow, polite, with back-off ------------------------------------------------------------------
@@ -487,10 +468,18 @@ def source_switch(conn: Any) -> SwitchState:
     return "opted_out" if opted_out else "paused" if paused else "on"
 
 
-def read_takedowns(conn: Any) -> list[Takedown]:
+# The database applies the takedown rule, the same one the read policy uses.
+TAKEN_DOWN = """
+SELECT u.i FROM unnest(%(gids)s::text[], %(names)s::text[]) WITH ORDINALITY AS u(gid, name, i)
+WHERE private.area_name_taken_down(u.gid, private.area_name_key(u.name))
+"""
+
+
+def without_taken_down(conn: Any, rows: Sequence[NameRow]) -> list[NameRow]:
     with conn.cursor() as cur:
-        cur.execute("SELECT geonameid, name_key FROM public.area_name_takedowns")
-        return [Takedown(g, k) for g, k in cur.fetchall()]
+        cur.execute(TAKEN_DOWN, {"gids": [r.geonameid for r in rows], "names": [r.name for r in rows]})
+        covered = {i for (i,) in cur.fetchall()}
+    return [r for i, r in enumerate(rows, start=1) if i not in covered]
 
 
 def take_down(conn: Any, *, geonameid: str | None, name: str | None, reason: str, by: str = "operator") -> str:
@@ -500,11 +489,7 @@ def take_down(conn: Any, *, geonameid: str | None, name: str | None, reason: str
     if not reason.strip():
         raise ValueError("a takedown needs a reason")
     with conn.cursor() as cur:
-        cur.execute(
-            "INSERT INTO public.area_name_takedowns (geonameid, name_key, reason, requested_by) "
-            "VALUES (%s, %s, %s, %s) RETURNING id::text",
-            (geonameid or None, name_key(name) if name else None, reason.strip(), by),
-        )
+        cur.execute("SELECT private.area_name_takedown(%s, %s, %s, %s)::text", (geonameid, name, reason, by))
         return cur.fetchone()[0]
 
 
@@ -552,7 +537,7 @@ def load(
     report = LoadReport()
     if source_switch(conn) != "on":
         raise RuntimeError("the 'geonames' source is stopped: nothing written")
-    keep = without_taken_down(rows, read_takedowns(conn))
+    keep = without_taken_down(conn, rows)
     report.taken_down = len(rows) - len(keep)
     with conn.cursor() as cur:
         cur.execute("SELECT id FROM public.sources WHERE key = %s", (SOURCE,))

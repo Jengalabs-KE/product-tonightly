@@ -6,10 +6,11 @@ that survives the next load. Needs the local database (skips without it); everyt
 
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import UTC, datetime
 
 import pytest
-from geonames_fixture import ALTERNATES, GEO_DIR, RECORDS, alt_text, dump_text
+from geonames_fixture import ALTERNATES, EXPECTED_NAMES, GEO_DIR, RECORDS, alt_text, dump_text
 
 from tonightly_ingest import geonames
 
@@ -81,6 +82,37 @@ def test_a_takedown_hides_at_once_and_survives_the_next_load(db_conn):
     seen = visible_as(db_conn, "anon")
     assert not any(k.startswith("100010|") or k.endswith("|alpha est") for k in seen)
     assert "100001|alpha estate" in seen
+
+
+@pytest.mark.parametrize(("taken", "dumped"), [
+    ("Alpha Mtaa", "Al\u200bpha Mtaa"),
+    ("Alpha Mtaa", "\u0410lpha Mt\u0430a"),
+    ("Alpha Mtaa", "\uff21\uff4c\uff50\uff48\uff41\u3000Mtaa"),
+    ("Ng'ando", "Ng\u2019ando"),
+    ("Alpha-Beta", "Alpha\u2013Beta"),
+    ("G\u0129th\u0169rai", "Gi\u0303thu\u0303rai"),
+    ("Al\u00adpha Mtaa", "ALPHA MTAA"),
+])
+def test_a_load_does_not_bring_a_name_back_in_other_characters(db_conn, taken, dumped):
+    set_switch(db_conn)
+    row = replace(rows()[0], geonameid="950001", name=dumped)
+    other = replace(row, geonameid="950002", name="Githurai Ngando Test")
+    geonames.take_down(db_conn, geonameid=None, name=taken, reason="test")
+    report = geonames.load(db_conn, [row, other], version="v", fetched_at=NOW)
+    assert report.taken_down == 1
+    assert {k.split("|")[0] for k in visible_as(db_conn, "anon")} == {"950002"}
+
+
+def test_a_takedown_covers_one_id_one_name_or_one_name_on_one_id(db_conn):
+    geonames.take_down(db_conn, geonameid="100001", name=None, reason="test")
+    geonames.take_down(db_conn, geonameid=None, name="  BETA   gardens ", reason="test")
+    geonames.take_down(db_conn, geonameid="100003", name="Beta East", reason="test")
+    kept = geonames.without_taken_down(db_conn, rows())
+    keys = {(r.geonameid, r.name) for r in kept}
+    assert not any(g == "100001" for g, _ in keys)
+    assert ("100002", "Beta Gardens") not in keys
+    assert ("100003", "Beta East") not in keys and ("100003", "Béta East") in keys
+    assert len(kept) == EXPECTED_NAMES - 4 - 1 - 1
 
 
 def test_a_vanished_name_is_marked_gone_and_hidden_not_deleted(db_conn):

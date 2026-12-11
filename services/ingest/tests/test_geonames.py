@@ -67,8 +67,9 @@ class FakeCursor:
             self._result = [{"on": (False, False), "paused": (True, False), "opted_out": (False, True)}[db.switch]]
         elif "SELECT id FROM public.sources" in flat:
             self._result = [("src-geonames",)]
-        elif "FROM public.area_name_takedowns" in flat:
-            self._result = [(t.geonameid, t.name_key) for t in db.takedowns]
+        elif "private.area_name_taken_down" in flat:
+            self._result = [(i,) for i, (gid, name) in enumerate(zip(params["gids"], params["names"], strict=True), 1)
+                            if db.covers(gid, name)]
         elif "FROM public.areas" in flat:
             self._result = [(s, db.area_ids[s]) for s in params["slugs"] if s in db.area_ids]
         elif flat.startswith("INSERT INTO public.area_names"):
@@ -86,8 +87,8 @@ class FakeCursor:
             newly = {k for k in db.rows if k not in keep and k not in db.gone}
             db.gone |= newly
             self.rowcount = len(newly)
-        elif flat.startswith("INSERT INTO public.area_name_takedowns"):
-            db.takedowns.append(geonames.Takedown(params[0], params[1]))
+        elif "private.area_name_takedown(" in flat:
+            db.takedowns.append((params[0], geonames.name_key(params[1]) if params[1] else None))
             self._result = [("td-1",)]
         else:
             raise AssertionError(f"unexpected SQL: {flat[:80]}")
@@ -102,7 +103,7 @@ class FakeCursor:
 class FakeDb:
     def __init__(self, switch="on"):
         self.switch = switch
-        self.takedowns: list[geonames.Takedown] = []
+        self.takedowns: list[tuple[str | None, str | None]] = []
         self.area_ids = {"alpha": "area-alpha", "beta": "area-beta", "gamma": "area-gamma"}
         self.rows: dict[str, dict] = {}
         self.gone: set[str] = set()
@@ -129,14 +130,14 @@ class FakeDb:
     def writes(self):
         return [s for s, _ in self.statements if re.match(r"\s*(INSERT|UPDATE|DELETE)", s)]
 
+    def covers(self, gid, name):
+        """A stand-in for the database's takedown rule, which test_geonames_db.py and pgTAP test."""
+        key = geonames.name_key(name)
+        return any(g in (None, gid) and k in (None, key) for g, k in self.takedowns)
+
     def visible(self):
         """What the read policy would show: current, and no takedown covers it."""
-        out = []
-        for key, row in self.rows.items():
-            fake = geonames.NameRow(row["gid"], row["name"], None, "name", "", 0, 0, None, "")
-            if key not in self.gone and not any(t.covers(fake) for t in self.takedowns):
-                out.append(key)
-        return sorted(out)
+        return sorted(k for k, r in self.rows.items() if k not in self.gone and not self.covers(r["gid"], r["name"]))
 
 
 # A fake HTTP server ---------------------------------------------------------------------------------
@@ -454,20 +455,6 @@ def test_only_https_is_fetched():
 
 
 # 5. Takedown ----------------------------------------------------------------------------------------
-
-
-def test_takedown_rule_covers_one_id_one_name_or_one_name_on_one_id(geo):
-    rows = shaped(geo)
-    by_id = geonames.Takedown(geonameid="100001")
-    by_name = geonames.Takedown(name_key=geonames.name_key("  BETA   gardens "))
-    both = geonames.Takedown(geonameid="100003", name_key=geonames.name_key("Beta East"))
-    empty = geonames.Takedown()
-    kept = geonames.without_taken_down(rows, [by_id, by_name, both, empty])
-    keys = {(r.geonameid, r.name) for r in kept}
-    assert not any(g == "100001" for g, _ in keys)
-    assert ("100002", "Beta Gardens") not in keys
-    assert ("100003", "Beta East") not in keys and ("100003", "Béta East") in keys
-    assert len(kept) == EXPECTED_NAMES - 4 - 1 - 1
 
 
 def test_a_taken_down_name_stays_hidden_after_the_next_load(tmp_path, geo):

@@ -470,7 +470,7 @@ def cmd_geonames_takedown(args: argparse.Namespace) -> int:
             takedown_id = geonames.take_down(conn, geonameid=args.geonameid, name=args.name, reason=args.reason,
                                              by=args.by)
             conn.commit()
-    except ValueError as exc:
+    except (ValueError, psycopg.DataError) as exc:
         print(str(exc), file=sys.stderr)
         return 2
     print(f"Taken down ({takedown_id}): hidden from reads now, and the next GeoNames load will not write it again.")
@@ -578,7 +578,7 @@ def main(argv: list[str] | None = None) -> int:
 
     t = sub.add_parser("geonames-takedown", help="Take down one GeoNames ID, one name, or one name on one ID")
     t.add_argument("--geonameid", help="The GeoNames ID to hide")
-    t.add_argument("--name", help="The name to hide (case and spacing do not count)")
+    t.add_argument("--name", help="The name to hide (capitals, spacing and look-alike characters do not count)")
     t.add_argument("--reason", required=True, help="Why, e.g. the takedown request reference")
     t.add_argument("--by", default="operator", help="Who asked (a role or request reference, not a person's name)")
     t.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")

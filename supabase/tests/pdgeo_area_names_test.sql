@@ -12,7 +12,7 @@ create temp table pdgeo_areas_before as
 create or replace function pg_temp.load_name(gid text, nm text, hash text) returns void language sql as $$
   insert into public.area_names (source_id, external_id, name, name_key, name_kind, feature_code, location, area_id,
                                  url, licence, credit, extract_version, fetched_at, facts_hash)
-  values ((select id from public.sources where key = 'geonames'), gid, nm, private.area_name_key(nm), 'name', 'PPLX',
+  values ((select id from public.sources where key = 'geonames'), gid, nm, lower(nm), 'name', 'PPLX',
           extensions.st_setsrid(extensions.st_makepoint(36.785, -1.29), 4326)::extensions.geography,
           (select a.id from public.areas a join public.cities c on c.id = a.city_id
             where c.slug = 'nairobi' and a.slug = 'kilimani'),
@@ -71,6 +71,84 @@ select is(pg_temp.rows('carol', $$select 1 from public.area_names where external
           'nor for a signed-in user');
 select is(pg_temp.rows('mo', $$select 1 from public.area_name_takedowns$$), 2::bigint, 'staff read the takedowns');
 select is(pg_temp.rows('carol', $$select 1 from public.area_name_takedowns$$), 0::bigint, 'others do not');
+
+-- Unusual characters ------------------------------------------------------------------------------------
+-- One case: take one spelling down, load another, and ask whether anyone can still read it.
+create or replace function pg_temp.hidden_after(gid text, taken text, loaded text) returns boolean
+language plpgsql as $$
+declare
+  hidden boolean;
+begin
+  perform pg_temp.load_name(gid, loaded, 'h1');
+  perform private.area_name_takedown(null, taken, 'test', 'variant');
+  hidden := pg_temp.rows('anon', format('select 1 from public.area_names where external_id = %L', gid)) = 0;
+  delete from public.area_name_takedowns where requested_by = 'variant';
+  delete from public.area_names where external_id = gid;
+  return hidden;
+end $$;
+
+-- The same name written another way: hidden.
+select ok(pg_temp.hidden_after(gid, taken, loaded), 'hidden: ' || what)
+from (values
+  ('920001', 'Kilima Ridge', 'KILIMA RIDGE', 'upper case'),
+  ('920002', 'Strasse Test', E'Stra\u00DFe Test', 'sharp s'),
+  ('920003', E'\u039F\u0394\u039F\u03A3', E'\u03BF\u03B4\u03BF\u03C2', 'Greek final sigma'),
+  ('920004', E'G\u0129th\u0169rai', E'Gi\u0303thu\u0303rai', 'tildes as combining marks'),
+  ('920005', E'Gi\u0303thu\u0303rai', E'G\u0128TH\u0168RAI', 'taken down decomposed, loaded composed in capitals'),
+  ('920006', 'Alpha Mtaa', E'Al\u200Bpha Mtaa', 'zero-width space'),
+  ('920007', 'Alpha Mtaa', E'Al\u200Cph\u200Da Mtaa', 'zero-width non-joiner and joiner'),
+  ('920008', 'Alpha Mtaa', E'\uFEFFAl\u00ADpha M\u2060taa', 'byte order mark, soft hyphen, word joiner'),
+  ('920009', 'Alpha Mtaa', E'Alpha\u034F Mtaa\uFE0F\U000E0041', 'grapheme joiner, variation selector, tag character'),
+  ('920010', 'Alpha Mtaa', E'\u202EAlpha Mtaa\u200F', 'direction marks'),
+  ('920011', E'Al\u200Bpha Mtaa', 'Alpha Mtaa', 'taken down with the zero-width space, loaded clean'),
+  ('920012', 'Alpha Mtaa', E'\uFF21\uFF4C\uFF50\uFF48\uFF41 \uFF2D\uFF54\uFF41\uFF41', 'full-width letters'),
+  ('920013', 'Alpha Mtaa', E'Alpha\u00A0Mtaa', 'no-break space'),
+  ('920014', 'Alpha Mtaa', E'Alpha\u2009\u202F\u3000Mtaa', 'thin and ideographic spaces'),
+  ('920015', 'Alpha Mtaa', E'\tAlpha\r\nMtaa\u00A0', 'tabs, line breaks and spaces at the ends'),
+  ('920016', 'Alpha Mtaa', E'Alpha\u2800Mtaa', 'blank braille cell as a space'),
+  ('920017', 'Ng''ando', E'Ng\u2019ando', 'curly apostrophe'),
+  ('920018', 'Ng''ando', E'Ng\u02BCando', 'letter apostrophe'),
+  ('920019', 'Ng''ando', E'Ng\u00B4ando', 'acute accent used as an apostrophe'),
+  ('920020', E'Ng\u2018ando', 'Ng`ando', 'left quote and grave accent'),
+  ('920021', 'Alpha-Beta', E'Alpha\u2013Beta', 'en dash'),
+  ('920022', 'Alpha-Beta', E'Alpha\u2011Beta', 'non-breaking hyphen'),
+  ('920023', E'Alpha\u2212Beta', E'Alpha\uFF0DBeta', 'minus sign and full-width hyphen'),
+  ('920024', 'Alpha Mtaa', E'\u0410lpha Mt\u0430a', 'Cyrillic look-alikes inside a Latin word'),
+  ('920025', 'Ruaraka Court', E'Ruaraka C\u03BFurt', 'Greek omicron inside a Latin word'),
+  ('920026', E'B\u00E9ta East', E'\u0412\u0435\u0301ta East', 'look-alikes under an accent')
+) as c(gid, taken, loaded, what);
+
+-- Truly different names: still readable.
+select ok(not pg_temp.hidden_after(gid, taken, loaded), 'kept: ' || what)
+from (values
+  ('930001', E'G\u0129th\u0169rai', 'Githurai', 'Kikuyu tildes are letters'),
+  ('930002', 'Kiambiu', E'K\u0129ambi\u0169', 'plain spelling does not take the tilde spelling'),
+  ('930003', 'Ng''ando', 'Ngando', 'Swahili ng'' is not ng'),
+  ('930004', 'Alpha Beta', 'Alphabeta', 'a space counts'),
+  ('930005', 'Alpha-Beta', 'Alpha Beta', 'a hyphen is not a space'),
+  ('930006', 'cop', E'\u0441\u043E\u0440', 'a Cyrillic word is not the Latin word it looks like'),
+  ('930007', E'\u041C\u043E\u0441\u043A\u0432\u0430', E'\u041C\u043E\u0441\u043A\u0432\u044B', 'two Cyrillic names'),
+  ('930008', E'\u043C\u043E\u0438', E'\u043C\u043E\u0439', 'Cyrillic short i'),
+  ('930009', E'\u06A9\u062A\u0627\u0628', E'\u0643\u062A\u0627\u0628', 'Persian and Arabic kaf'),
+  ('930010', E'\u30AB\u30AD', E'\u30AC\u30AD', 'Japanese voicing mark'),
+  ('930011', E'\u0915\u093F\u0932\u093E', E'\u0915\u0940\u0932\u093E', 'Hindi vowel signs'),
+  ('930012', E'\u12A0\u12F2\u1235', E'\u12A0\u12F2\u1236', 'two Ethiopic names'),
+  ('930013', E'K\u0131r\u0131m', 'Kirim', 'Turkish dotless i')
+) as c(gid, taken, loaded, what);
+
+-- The same rule however the takedown is written down, and it never widens a takedown.
+select pg_temp.load_name('940001', 'Alpha Mtaa', 'h1');
+insert into public.area_name_takedowns (name_key, reason, requested_by) values (E'  ALPHA\u00A0Mt\u200Baa ', 'test', 'variant');
+select is(pg_temp.rows('anon', $$select 1 from public.area_names where external_id = '940001'$$), 0::bigint,
+          'a takedown row written directly is matched by the same rule');
+delete from public.area_name_takedowns where requested_by = 'variant';
+delete from public.area_names where external_id = '940001';
+select is(pg_temp.try('service', $$select private.area_name_takedown('940002', E'\u200B\u2060', 'test')$$), '22023',
+          'a name of invisible characters only is refused, not widened to the whole ID');
+select throws_ok($$insert into public.area_name_takedowns (geonameid, name_key, reason) values ('940002', E'\u200B', 'x')$$,
+                 '22023', null, 'also when written directly');
+select is((select count(*) from public.area_name_takedowns where geonameid = '940002' and name_key is null), 0::bigint,
+          'no whole-ID takedown was recorded');
 
 -- Gone, not deleted ------------------------------------------------------------------------------------
 update public.area_names set gone_at = now() where external_id = '900001' and name_key = 'test estate';

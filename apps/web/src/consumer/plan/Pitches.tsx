@@ -5,7 +5,7 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
@@ -46,7 +46,9 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const open = isOpen(plan.status) && plan.myState !== "out";
   // One filled button on the page. With pitches in, an organiser's is "Lock it now" (LockPanel);
   // with none, the empty state's own "Pitch a spot" is. Otherwise it is this one.
-  const pitchIsMain = pitches.length > 0 && plan.myRole !== "organiser";
+  // With every option gone there is nothing to vote on or lock: say so, and pitching is the way on.
+  const allGone = allGoneText(plan, pitches);
+  const pitchIsMain = pitches.length > 0 && (plan.myRole !== "organiser" || allGone !== null);
 
   const vote = async (pitchId: string, value: VoteValue) => {
     setError(null);
@@ -89,7 +91,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const top = unvoted[0];
 
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
+    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
       <div className="plw-stack">
         {open ? (
           <div className="plw-between">
@@ -97,14 +99,15 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
             <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</ActionButton>
           </div>
         ) : null}
-        {pitches.length > 1 && open ? (
+        {pitches.length > 1 && open && !allGone ? (
           <SegmentedControl label="How to vote" value={mode} onChange={(v) => setMode(v as "list" | "swipe")} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
+        {allGone ? <Notice>{allGone}</Notice> : null}
 
         {!pitches.length ? (
           <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
-        ) : mode === "swipe" && open ? (
+        ) : mode === "swipe" && open && !allGone ? (
           top ? (
             <div className="plw-swipe">
               <SwipeCard

@@ -2,6 +2,7 @@
  * Plan home (screen 23): status steps, the opening message and time answers (24), private needs (25),
  * who's coming (status only, never a private answer), and the Plan chat.
  */
+import { allGoneText } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -42,6 +43,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const decided = isDecided(plan.status);
   const pitchCount = d.pitches.filter((p) => p.status === "active").length;
   const steps = planSteps(plan, pitchCount);
+  const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
   const [err, setErr] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
@@ -137,6 +139,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
           <Notice tone="plain">{alone ? "It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote." : "Nobody has answered yet. Pitch a place, then lock it."}</Notice>
         </View>
       ) : null}
+      {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>

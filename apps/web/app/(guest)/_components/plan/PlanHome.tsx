@@ -303,9 +303,11 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
 }
 
 function VotedLine({ data }: { data: PlanData }) {
-  const total = data.pitches.length;
-  const mine = data.pitches.filter((p) => data.votes[p.id]).length;
-  if (total === 0) return <Text variant="label" color="muted">No spots to vote on yet</Text>;
+  // A pitch that has gone takes no vote, so it is not counted.
+  const votable = data.pitches.filter((p) => p.target);
+  const total = votable.length;
+  const mine = votable.filter((p) => data.votes[p.id]).length;
+  if (total === 0) return <Text variant="label" color="muted">{data.pitches.length ? "No spots to vote on" : "No spots to vote on yet"}</Text>;
   return (
     <Text variant="label" color={mine === total ? "success" : "text-2"} as="span" className="g-voted" aria-live="polite">
       {mine === total ? "All voted. Saved." : `${mine} of ${total} voted · saved as you go`}

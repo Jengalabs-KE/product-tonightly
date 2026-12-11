@@ -1,6 +1,7 @@
 /** Words for the guest page: titles, lines and names, in the plan's city time (Nairobi). */
 import { formatDeadline, formatPlanDate, formatTime, DEFAULT_TIME_ZONE } from "../format";
 import { isDecidedStatus, isOpenStatus, type GuestCard, type GuestOption } from "./contract";
+import { ALL_GONE_LINE } from "@tonightly/contracts";
 
 /**
  * May the page offer "I'm coming", "I can't make it", a first tap that joins, or the name field?
@@ -58,3 +59,13 @@ export function namesLine(names: readonly string[], max = 3): string {
 }
 
 export const guestPlus = (n: number): string => (n <= 0 ? "" : n === 1 ? "+1 guest" : `+${n} guests`);
+
+/** Every option on the card has been removed or hidden. */
+export const allGone = (c: Pick<GuestCard, "options">): boolean => c.options.length > 0 && c.options.every((o) => o.gone);
+
+/** What the page says then, pointing at suggesting only when this reader can. */
+export function allGoneLine(c: Pick<GuestCard, "suggest" | "you">): string {
+  if (c.suggest === "out") return `${ALL_GONE_LINE} Say you're in to suggest another.`;
+  if (c.suggest !== "open") return ALL_GONE_LINE;
+  return c.you ? `${ALL_GONE_LINE} Suggest another place under Pitch a spot.` : `${ALL_GONE_LINE} Say you're in, then suggest another place.`;
+}

@@ -652,6 +652,28 @@ export const TABLE_STATUS_TEXT: Record<z.infer<typeof TableStatus>, string> = {
   typical_hours: "Typical hours only · table not checked",
   unknown: "Table unknown",
 };
+
+/** An open Plan whose every option has been removed or hidden: nothing takes a vote and nothing can lock. */
+export const ALL_GONE_LINE = "These options are no longer listed.";
+
+/**
+ * What a member reads then, with the one thing they can do about it, if any. A gone option comes with
+ * no target. Null while an option can still take a vote, on a Plan with none, and once it is decided.
+ */
+export function allGoneText(
+  plan: { status: string; myState: string; myRole: string; loop?: unknown; pitchAllowance: { limit: number; left: number } },
+  pitches: readonly { status: string; mine: boolean; target?: unknown }[],
+): string | null {
+  if (plan.status !== "gathering" && plan.status !== "voting") return null;
+  const on = pitches.filter((p) => p.status === "active");
+  if (on.length === 0 || on.some((p) => p.target)) return null;
+  if (plan.myState === "out") return ALL_GONE_LINE;
+  const host = plan.myRole === "organiser" || plan.myRole === "co_organiser";
+  // On a group-loop Plan anyone else has one suggestion, and a gone one still counts until it is taken back.
+  if (plan.loop && !host && plan.pitchAllowance.limit > 0 && on.some((p) => p.mine))
+    return `${ALL_GONE_LINE} Take back your own pitch first, then pitch another spot.`;
+  return plan.pitchAllowance.left > 0 ? `${ALL_GONE_LINE} Pitch another spot.` : ALL_GONE_LINE;
+}
 export const Pitch = z.object({
   id: Uuid,
   placeId: Uuid.nullable(),

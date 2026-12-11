@@ -6,7 +6,7 @@ import { checkPlace, inMemberIds, v2 } from "@tonightly/huddle-engine";
 import type { GuestSuggest } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden } from "../../lib/errors";
-import { flagsOf, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
+import { flagsOf, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { loadCards } from "../plans/from-request";
 import { askLimitChecks } from "../plans/list";
 import { suggestionsCloseAt } from "../plans/timers";
@@ -35,15 +35,17 @@ export async function guestSuggestState(tx: Tx, planId: string, guest: PitchingG
   const row = await lockPlanRow(tx, planId, false);
   if (!OPEN.includes(row.status)) return "closed";
   if (organiserOnly(row)) return "organiser";
-  const [n] = await tx<{ now: number; active: number; mine: number }[]>`
+  // As the add call: a removed or hidden option takes no room on the list, but a guest's own still
+  // counts as their one suggestion.
+  const [n] = await tx<{ now: number; listed: number; mine: number }[]>`
     select (extract(epoch from now()) * 1000)::float8 as now,
-           count(*)::int as active,
+           count(*) filter (where not ${pitchGone(tx, "pitches")})::int as listed,
            count(*) filter (where guest_id = ${guest?.id ?? null})::int as mine
       from public.pitches where plan_id = ${planId} and status = 'active'`;
   if (suggestionsClosed(row, n!.now)) return "closed";
   if (guest?.state === "out") return "out";
   if (n!.mine > 0) return "used";
-  if (n!.active >= maxPlaces(row) && !swaps(row)) return "full";
+  if (n!.listed >= maxPlaces(row) && !swaps(row)) return "full";
   return "open";
 }
 

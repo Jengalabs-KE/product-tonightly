@@ -69,16 +69,23 @@ export function requireOpen(row: PlanRow) {
 /**
  * What is left to add on a group-loop Plan, by the rules of `addLoopPitch`: the organiser and
  * co-organiser fill the list, anyone else suggests one place (none where only the organiser adds).
+ * A removed or hidden pitch takes no room on the list, but a person's own still counts as their one
+ * suggestion until they take it back. Service key only.
  */
-function loopAllowance(state: PlanState, userId: string) {
+async function loopAllowance(tx: Tx, state: PlanState, userId: string) {
   const r = state.row;
   const oneShape = r.shape === "rsvp" || r.shape === "pick_time";
   const host = userId === r.organiserId || userId === r.coOrganiserId;
   const limit = host
     ? oneShape ? 1 : r.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax
     : oneShape || (r.mode === "simple" && r.settings.suggest_another !== true) ? 0 : 1;
-  const on = host ? state.poolRows : state.poolRows.filter((p) => p.pitchedBy === userId);
-  const used = Math.min(limit, on.length);
+  let on = state.poolRows.length;
+  if (!host) {
+    const [mine] = await tx<{ n: number }[]>`
+      select count(*)::int as n from public.pitches where plan_id = ${r.id} and pitched_by = ${userId} and status = 'active'`;
+    on = mine!.n;
+  }
+  const used = Math.min(limit, on);
   return { limit, used, left: limit - used };
 }
 
@@ -102,7 +109,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
     const r = state.row;
     const me = seen.find((m) => m.userId === userId);
     if (!me) throw notFound("No such Plan.");
-    const allowance = isLoop(r) ? loopAllowance(state, userId) : pitchesLeft(state.pool, state.plan, userId);
+    const allowance = isLoop(r) ? await loopAllowance(tx, state, userId) : pitchesLeft(state.pool, state.plan, userId);
     const deadline = isOpen(r.status) ? new Date(effectiveDeadline(state.plan)) : r.deadline;
     return {
       plan: {

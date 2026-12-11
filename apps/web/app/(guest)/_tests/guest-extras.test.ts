@@ -91,6 +91,12 @@ describe("Pitch a spot: each state", () => {
     const html = suggestPanel(card(), { open: true, error: "Someone already pitched that. Vote for it instead." });
     expect(html).toMatch(/role="alert"[^>]*>Someone already pitched that/);
   });
+  it("with an option gone, does not say this guest's place is on the list", () => {
+    const one = card().options[0]!;
+    const html = suggestPanel(card({ suggest: "used", options: [one, { ...one, pitchId: "p-2", name: "No longer listed", gone: true }] }), { open: true });
+    expect(html).toContain("You've already suggested one. It's one each.");
+    expect(html).not.toContain("is on the list");
+  });
   it("has no line when a place can be suggested", () => {
     expect(suggestLine(card())).toBeNull();
   });

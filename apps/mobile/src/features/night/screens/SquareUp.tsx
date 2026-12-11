@@ -256,6 +256,8 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
               <View style={{ flexDirection: "row", gap: 8 }}>
                 <View style={{ flex: 1.4 }}><TextField label={`Item ${i + 1}`} value={it.label} placeholder="Nyama choma" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, label: t } : y)))} /></View>
                 <View style={{ flex: 1 }}><TextField label="Price (KSh)" value={it.price} keyboardType="decimal-pad" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, price: t } : y)))} testID={`item-price-${i}`} /></View>
+                <View style={{ flex: 0.8 }}><TextField label="How many" value={String(it.quantity)} keyboardType="number-pad" maxLength={3} selectTextOnFocus testID={`item-quantity-${i}`}
+                  onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, quantity: Math.min(100, Math.max(1, Math.floor(Number(t.replace(/\D/g, ""))) || 1)) } : y)))} /></View>
               </View>
               <Text variant="caption" color="muted">{it.sharedBy.length ? "Shared by" : "Shared by everyone. Tap names to pick."}</Text>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
@@ -497,7 +499,8 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
         {selected ? (
           <View style={{ gap: 10 }} testID="share-actions">
             <Text variant="body" color="text-2">
-              {selected.state === "marked_paid" ? `${name(selected.memberId)} says they've sent it. Check your M-Pesa messages first.` : "Check your M-Pesa messages for this payment."}
+              {selected.state !== "marked_paid" ? "Check your M-Pesa messages for this payment."
+                : su.paidIn?.[selected.memberId] === "cash" ? `${name(selected.memberId)} says they paid you in cash.` : `${name(selected.memberId)} says they've sent it. Check your M-Pesa messages first.`}
             </Text>
             <Button full loading={busy === `${selected.memberId}:confirm`} onPress={() => void act(selected.memberId, "confirm").then((ok) => ok && setRow(null))} testID="confirm-received">{`Got ${formatKsh(selected.amount)}`}</Button>
             <Button full variant="secondary" loading={busy === `${selected.memberId}:paid_cash`} onPress={() => void act(selected.memberId, "paid_cash").then((ok) => ok && setRow(null))} testID="got-cash">Paid me in cash</Button>
@@ -625,7 +628,7 @@ function PayBox({ card, su }: { card: NightCard; su: SquareUp }) {
 
       <Sheet open={sure !== null} title={cash ? `Paid ${amount} in cash?` : `Sent ${amount}?`} onClose={() => setSure(null)}>
         <View style={{ gap: 10 }} testID="confirm-paid">
-          <Text variant="body" color="text-2">{cash ? `Only tap this after you have handed ${amount} to ${su.collectorName}. They'll see it and confirm.` : `Only tap this after M-Pesa confirms you sent ${amount} to ${su.collectorName}. They'll see it and confirm when it arrives.`}</Text>
+          <Text variant="body" color="text-2">{cash ? `Only tap this after you have handed ${su.collectorName} ${amount} in cash. They'll see it and confirm.` : `Only tap this after M-Pesa confirms you sent ${amount} to ${su.collectorName}. They'll see it and confirm when it arrives.`}</Text>
           {err ? <Notice tone="error">{err}</Notice> : null}
           <Button full loading={busy === `${card.myId}:${sure}`} onPress={() => void markPaid()} testID="ive-paid-confirm">{err ? "Try again" : cash ? "Yes, I paid in cash" : "Yes, I've sent it"}</Button>
           <Button full variant="ghost" onPress={() => setSure(null)}>Not yet</Button>

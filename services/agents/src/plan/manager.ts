@@ -396,7 +396,9 @@ export class PlanManager {
   /** What happened to the booking, for everyone going. The organiser already hears it from the booking agent. */
   async bookingNews(bookingId: string, text: string): Promise<void> {
     for (const plan of this.plans.values()) {
-      if (plan.bookingId === bookingId && plan.state !== 'closed') await this.toGroup(plan, text, plan.organiserId);
+      if (plan.bookingId !== bookingId || plan.state === 'closed') continue;
+      plan.bookedPartySize = this.d.venue.bookedPartySize(bookingId) ?? plan.bookedPartySize;
+      await this.toGroup(plan, text, plan.organiserId);
     }
   }
 

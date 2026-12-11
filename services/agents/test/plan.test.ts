@@ -31,7 +31,7 @@ beforeEach(() => {
     [`plan.read_message:${normalise('traffic ni mbaya, nitafika kama nusu saa')}`]: { reply: { kind: 'late', minutes: 30, confidence: 0.9 } },
     [`plan.read_message:${normalise('what should I wear?')}`]: { reply: { kind: 'other', confidence: 0.95 } },
   });
-  booking = new BookingAgent({ tools, taps: taps.verifier(), audit, clock, ids, model });
+  booking = new BookingAgent({ tools, taps: taps.verifier(), audit, clock, ids, model, group: { tell: (id, text) => pm.bookingNews(id, text) } });
   replans = [];
   pm = new PlanManager({
     tools,
@@ -140,6 +140,20 @@ describe('plan manager', () => {
     await booking.handle(b.id, { type: 'venue_reply', text: 'Sorry no' });
     await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' });
     expect(plan.pendingVenueUpdate?.text).toMatch(/now 3 people/);
+  });
+
+  it('45 minutes of silence, then yes: the booking and the plan move', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    await approveUpdate(plan.id);
+    clock.advanceMinutes(45);
+    await booking.tick();
+    expect([b.state, b.request.partySize, plan.bookedPartySize]).toEqual(['confirmed', 6, 6]);
+    await booking.handle(b.id, { type: 'venue_reply', text: 'YES' });
+    expect([b.state, b.request.partySize, plan.bookedPartySize]).toEqual(['confirmed', 4, 4]);
+    expect(tools.notifier.sent.some((n) => n.userRef === 'u_m3' && /Table booked.*4 people/.test(n.text))).toBe(true);
   });
 
   it('drops a draft once the head count is back within 1', async () => {

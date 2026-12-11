@@ -25,6 +25,8 @@
  * - Each outbound message has an idempotency key; inbound replies are de-duplicated by message ID.
  * - "Confirmed" only on a venue's clear yes (confidence at least 0.9) or a partner system success.
  * - A confirmed table stands until the venue agrees to a change. A "no" to the change leaves it as it was.
+ *   Silence or an unclear answer keeps the change open (the organiser is told once), so a late yes still
+ *   applies it. While one is open nothing else is sent that a "yes" could be mistaken to answer.
  * - A cancel the venue did not get is said so, and can be sent again with a new tap.
  * - A waitlist table is confirmed only on a plain "confirmed" about the table; "yes", "booked" or
  *   "confirmed on the list" do not count, and the organiser is told what the venue said. A message that
@@ -94,7 +96,7 @@ const ALLOWED: Record<BookingState, BookingState[]> = {
   awaiting_payment: ['confirming', 'deposit_requested', 'expired', 'cancelled', 'human_help'],
   alternatives: ['sending', 'call_yourself', 'confirmed', 'counter_offer', 'waitlisted', 'human_help', 'expired', 'cancelled'],
   waitlisted: ['confirmed', 'counter_offer', 'deposit_requested', 'alternatives', 'venue_stopped', 'human_help', 'expired', 'cancelled'],
-  confirmed: ['confirming', 'counter_offer', 'deposit_requested', 'cancelled', 'human_help'],
+  confirmed: ['confirmed', 'confirming', 'counter_offer', 'deposit_requested', 'cancelled', 'human_help'],
   human_help: [],
   venue_stopped: [],
   expired: [],
@@ -145,7 +147,9 @@ export interface Booking {
   counter?: { start: string };
   /** A change sent to the venue and not yet agreed. `request` stays what the venue last agreed. */
   pendingChange?: { partySize: number; start: string };
-  /** A change was dropped: later replies are passed on, and never take the agreed table away. */
+  /** The venue's last unclear words about an open change. */
+  changeWords?: string;
+  /** The venue turned a change down: later replies are passed on, and never take the agreed table away. */
   changeClosed?: boolean;
   /** A cancel message that did not reach the venue; a new cancel tap sends it again. */
   venueNotTold?: string;
@@ -367,7 +371,9 @@ export class BookingAgent {
     const b = this.get(id);
     this.need(b, ['waiting_reply', 'followed_up', 'confirming', 'confirmed']);
     // A full message cap must not take an agreed table away: nothing is sent and the caller is told.
-    const agreed = b.state === 'confirmed' || b.pendingChange !== undefined;
+    // Any other message now could draw a "yes" that would be read as agreeing to the open change.
+    if (b.pendingChange) return false;
+    const agreed = b.state === 'confirmed';
     if (agreed && this.capped(b)) return false;
     if (!(await this.sendService(b, text))) return false;
     if (!change) return true;
@@ -375,7 +381,7 @@ export class BookingAgent {
       b.request = { ...b.request, ...change };
       return true;
     }
-    this.awaitChange(b, { partySize: change.partySize, start: b.pendingChange?.start ?? b.request.start });
+    this.awaitChange(b, { partySize: change.partySize, start: b.request.start });
     return true;
   }
 
@@ -418,7 +424,7 @@ export class BookingAgent {
           await this.tellOrganiser(b, `${b.venue.name} is still holding ${fmtLocal(b.counter!.start, this.tz)} for you. Accept?`, ['Accept', 'Try elsewhere']);
         }
         if (kind === 'stall' && b.pendingChange) {
-          await this.keepTable(b, `${b.venue.name} has not answered about the change, so I have stopped waiting.`);
+          await this.holdChange(b);
         } else if (kind === 'stall' && OPEN_REQUEST.includes(b.state)) {
           this.go(b, 'stalled', 'system', { reason: `no reply after ${BOOKING_LIMITS.stallMinutes} min` });
           await this.tellOrganiser(b, `${b.venue.name} hasn't replied yet.`, ['Call them yourself', 'Re-plan', 'Keep waiting']);
@@ -521,7 +527,7 @@ export class BookingAgent {
 
   private async applyReply(b: Booking, r: VenueReply, text: string): Promise<void> {
     const sure = r.confidence >= BOOKING_LIMITS.confirmConfidence;
-    if (b.pendingChange) return this.applyChangeReply(b, r);
+    if (b.pendingChange) return this.applyChangeReply(b, r, text);
     const vague = r.kind === 'unclear' || (r.kind === 'counter' && !r.time);
     if (b.state === 'waitlisted') {
       // The first answer may only mean "you are on the list", so no reading of it books a table here.
@@ -598,6 +604,7 @@ export class BookingAgent {
   private awaitChange(b: Booking, next: { partySize: number; start: string }): void {
     b.pendingChange = next;
     b.changeClosed = false;
+    b.changeWords = undefined;
     b.counter = undefined;
     b.unclearReplies = 0;
     b.timers = [{ kind: 'stall', at: addMinutes(this.d.clock.now(), BOOKING_LIMITS.stallMinutes).toISOString() }];
@@ -605,7 +612,7 @@ export class BookingAgent {
   }
 
   /** A reply while a change to an agreed table is open. Only a clear yes changes the table. */
-  private async applyChangeReply(b: Booking, r: VenueReply): Promise<void> {
+  private async applyChangeReply(b: Booking, r: VenueReply, text: string): Promise<void> {
     const next = b.pendingChange!;
     const venue = b.venue.name;
     switch (r.kind) {
@@ -635,16 +642,29 @@ export class BookingAgent {
         return this.tellOrganiser(b, `${venue} asked something I can't answer for you. ${this.stillStands(b)}`, ['Open chat']);
       }
     }
+    b.changeWords = quote(text);
     b.unclearReplies++;
     if (b.unclearReplies < 2 && !this.capped(b)) {
       const sent = await this.sendService(b, `To confirm the change: ${next.partySize} people, ${fmtLocal(next.start, this.tz)}, name ${b.request.guestFirstName}. Please reply YES or NO.`);
       if (sent) return;
     }
-    await this.keepTable(b, `I can't tell if ${venue} accepted the change, so I have dropped it.`);
+    await this.holdChange(b);
   }
 
   private stillStands(b: Booking): string {
     return `Your table for ${b.request.partySize}, ${fmtLocal(b.request.start, this.tz)}, still stands.`;
+  }
+
+  /**
+   * No clear answer to a change. The table stays confirmed as agreed and the change stays open, because
+   * the venue may still say yes. The organiser is told once: the move to `confirmed` marks that.
+   */
+  private async holdChange(b: Booking): Promise<void> {
+    if (b.state === 'confirmed') return;
+    b.timers = [];
+    this.go(b, 'confirmed', 'system', { reason: 'change not answered clearly; the table stands as agreed' });
+    const said = b.changeWords ? ` They said: "${b.changeWords}".` : '';
+    await this.tellOrganiser(b, `${b.venue.name} has not clearly agreed to the change.${said} ${this.stillStands(b)} If they say yes later, I will update it. Call them to be sure.`, ['Call them yourself']);
   }
 
   /** Drops an open change and leaves the table as the venue last agreed it. */
@@ -817,8 +837,13 @@ export class BookingAgent {
     this.need(b, ['confirmed', 'waiting_reply', 'followed_up', 'confirming']);
     this.consume(b, 'change_booking', ev.approvalId, b.request.organiserId, { partySize: ev.partySize, start: ev.start });
     const next = { partySize: ev.partySize ?? b.request.partySize, start: ev.start ?? b.request.start };
+    if (b.pendingChange) {
+      // A late yes to the first change could not be told apart from a yes to a second one.
+      await this.tellOrganiser(b, `${b.venue.name} has not answered your last change, so I have not sent another. Call them to sort it out. ${this.stillStands(b)}`, ['Call them yourself']);
+      return b;
+    }
     const text = `Change to our table, please: ${next.partySize} people, ${fmtLocal(next.start, this.tz)}, name ${b.request.guestFirstName}. Please reply YES if that works.`;
-    if (b.state === 'confirmed' || b.pendingChange) {
+    if (b.state === 'confirmed') {
       // The table is agreed: it stays as it is until the venue says yes to the new details.
       if (this.capped(b) || !(await this.sendService(b, text))) {
         await this.tellOrganiser(b, `I could not send the change to ${b.venue.name}, so they do not know about it. ${this.stillStands(b)}`, ['Call them yourself']);

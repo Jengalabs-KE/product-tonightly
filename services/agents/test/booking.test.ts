@@ -366,16 +366,49 @@ describe('booking agent: changes, cancels, waitlist and group news', () => {
     expect(b.state).toBe('confirmed');
   });
 
-  it('drops a change still unclear after two replies; the table stays and later words are passed on', async () => {
+  it('keeps a change open after two unclear replies, and tells the organiser once', async () => {
     const b = await confirmed();
     await changeTo(b.id, 9);
     await reply(b.id, 'hmm maybe');
     await reply(b.id, 'hmm maybe');
-    expect([b.state, b.request.partySize, b.pendingChange]).toEqual(['confirmed', 6, undefined]);
-    expect(lastTold()).toMatch(/dropped it.*still stands/);
+    expect([b.state, b.request.partySize, b.pendingChange?.partySize]).toEqual(['confirmed', 6, 9]);
+    expect(lastTold()).toMatch(/not clearly agreed.*"hmm maybe".*still stands/);
+    const told = tools.notifier.sent.length;
+    await reply(b.id, 'hmm maybe');
+    clock.advanceMinutes(60);
+    await agent.tick();
+    expect(tools.notifier.sent.length).toBe(told);
     await reply(b.id, 'Sorry no');
+    expect([b.state, b.request.partySize, b.pendingChange]).toEqual(['confirmed', 6, undefined]);
+  });
+
+  it('applies a yes that comes after 45 minutes of silence', async () => {
+    const b = await confirmed();
+    await changeTo(b.id, 9);
+    clock.advanceMinutes(45);
+    await agent.tick();
     expect([b.state, b.request.partySize]).toEqual(['confirmed', 6]);
-    expect(lastTold()).toContain('"Sorry no"');
+    await reply(b.id, 'YES');
+    expect([b.state, b.request.partySize, b.pendingChange]).toEqual(['confirmed', 9, undefined]);
+  });
+
+  it('sends no second change or other message while one is open', async () => {
+    const b = await confirmed();
+    await changeTo(b.id, 9);
+    const sent = tools.whatsapp.sent.length;
+    await changeTo(b.id, 3);
+    expect(await agent.followUp(b.id, 'Please hold the table.')).toBe(false);
+    expect(tools.whatsapp.sent.length).toBe(sent);
+    await reply(b.id, 'YES');
+    expect(b.request.partySize).toBe(9);
+  });
+
+  it('a yes after a cancel does not apply the open change', async () => {
+    const b = await confirmed();
+    await changeTo(b.id, 9);
+    await cancel(b.id);
+    await reply(b.id, 'YES');
+    expect([b.state, b.request.partySize, b.pendingChange]).toEqual(['cancelled', 6, undefined]);
   });
 
   it('confirms a waitlist table only on a clear "confirmed", and pays nothing', async () => {

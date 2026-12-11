@@ -21,6 +21,9 @@ python -m tonightly_ingest.cli google-ids
 
 And Wikidata venues (off until its robots.txt allows the query; see wikidata.py):
 python -m tonightly_ingest.cli wikidata --area nairobi --dry-run --input saved-reply.json
+
+And for things to do: python -m tonightly_ingest.cli activities --area nairobi
+It reads an OpenStreetMap extract and writes public.activities with the OSM credit.
 """
 
 from __future__ import annotations
@@ -37,9 +40,9 @@ from pathlib import Path
 import duckdb
 import psycopg
 
-from . import fsq, geofabrik, google_ids, hours, match, osm, overture, refresh, switch, wikidata
+from . import activities, fsq, geofabrik, google_ids, hours, match, osm, overture, refresh, switch, wikidata
 from .areas import AREAS
-from .categories import PLACE_CATEGORIES
+from .categories import ACTIVITY_KINDS, PLACE_CATEGORIES
 from .load import category_counts
 
 DATA_DIR = Path(os.environ.get("INGEST_DATA_DIR", Path(__file__).resolve().parent.parent / "data"))
@@ -388,6 +391,50 @@ def cmd_wikidata(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_activities(args: argparse.Namespace) -> int:
+    bbox = AREAS[args.area]
+    if args.input:
+        path = Path(args.input)
+    else:
+        why = switch.make_gate(_db_connect(args))("osm")  # before any request
+        if why:
+            print(f"OpenStreetMap skipped: {why}. Nothing was requested or written.")
+            return 0
+        path = DATA_DIR / f"osm-activities-{args.area}.json"
+        if path.exists() and not args.refresh:
+            print(f"Using cached extract {path}")
+        else:
+            print(f"Pulling OpenStreetMap things to do for {args.area} from the Overpass API (one request) ...")
+            osm.fetch_overpass(bbox, path, table=activities.DOWNLOAD_TAGS)
+            print(f"  done -> {path}")
+    elements, version = refresh.read_osm_file(path, bbox)
+    places = list(osm.shape(elements, bbox, version, table=activities.DOWNLOAD_TAGS))
+    found = [a for a in activities.select(places) if not a.hit.closed]
+    print_counts(
+        f"{len(found):,} open activity records in OpenStreetMap {version} ({args.area}), by kind",
+        {k: sum(a.hit.kind == k for a in found) for k in ACTIVITY_KINDS},
+    )
+    if args.dry_run:
+        print(f"\nDry run: nothing written to the database. Credit: {osm.ATTRIBUTION}")
+        return 0
+
+    db_url = args.db_url or os.environ.get("DATABASE_URL")
+    if not db_url:
+        print("DATABASE_URL is not set.", file=sys.stderr)
+        return 2
+    with psycopg.connect(db_url) as conn:
+        try:
+            report = activities.load_activities(conn, places, bbox, version)
+        except switch.SourceStopped as exc:  # flipped after the download: nothing written
+            conn.rollback()
+            print(f"OpenStreetMap skipped: {exc}")
+            return 0
+        conn.commit()
+    print_counts(f"Things to do load ({args.area})", report.__dict__)
+    print(f"\nEvery value is filed under the OpenStreetMap source. Credit: {osm.ATTRIBUTION}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="tonightly_ingest.cli")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -464,6 +511,14 @@ def main(argv: list[str] | None = None) -> int:
     w.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
     w.add_argument("--dry-run", action="store_true", help="Shape and count; write nothing")
     w.set_defaults(func=cmd_wikidata)
+
+    a = sub.add_parser("activities", help="Load things to do from OpenStreetMap (run after osm)")
+    a.add_argument("--area", choices=sorted(AREAS), default="nairobi")
+    a.add_argument("--input", help="Use a saved Overpass JSON file instead of pulling the area")
+    a.add_argument("--refresh", action="store_true", help="Pull again even if a cached extract exists")
+    a.add_argument("--db-url", help="Postgres URL (default: $DATABASE_URL)")
+    a.add_argument("--dry-run", action="store_true", help="Print the counts by kind, but write nothing")
+    a.set_defaults(func=cmd_activities)
 
     args = parser.parse_args(argv)
     return args.func(args)

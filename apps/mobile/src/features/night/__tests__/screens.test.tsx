@@ -911,7 +911,7 @@ describe("Square up on the routes", () => {
     env.params = { planId };
     render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
     fireEvent.click(await find("paid-cash"));
-    expect((await find("confirm-paid")).textContent).toContain("handed KSh 3,000 to Wanjiru");
+    expect((await find("confirm-paid")).textContent).toContain("Only tap this after you have handed Wanjiru KSh 3,000 in cash. They'll see it and confirm.");
     fireEvent.click(id("ive-paid-confirm"));
     await waitFor(() => expect(id(`share-${ME}`).textContent).toContain("Says paid in cash"));
     expect(night.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "paid_cash" } });
@@ -926,6 +926,41 @@ describe("Square up on the routes", () => {
     fireEvent.click(await find("got-cash"));
     await waitFor(() => expect(id(`share-${WANJIRU}`).textContent).toContain("Paid in cash"));
     expect(night.squareUpNow()!.shares.find((s) => s.memberId === WANJIRU)!.state).toBe("confirmed");
+  });
+
+  it("tells the organiser when a payer says they paid in cash, not to check M-Pesa", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(ME).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU], totalCents: 600_000 }, payToNumber: "+254000000333", shareNumber: true } });
+    night.as(WANJIRU).call("squareUpShare", { params: { planId, userId: WANJIRU }, body: { action: "paid_cash" } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find(`share-${WANJIRU}`));
+    const sheet = await find("share-actions");
+    expect(sheet.textContent).toContain("Wanjiru says they paid you in cash.");
+    expect(sheet.textContent).not.toContain("Check your M-Pesa messages first.");
+  });
+
+  it("an item can be ordered more than once: How many multiplies the price, from 1 to 100", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await screen.findByText("By item"));
+    const many = () => screen.getByLabelText("How many") as HTMLInputElement;
+    fireEvent.change(await find("item-price-0"), { target: { value: "400" } });
+    expect(many().value).toBe("1");
+    fireEvent.change(many(), { target: { value: "" } });
+    expect(many().value).toBe("1");
+    fireEvent.change(many(), { target: { value: "250" } });
+    expect(many().value).toBe("100");
+    fireEvent.change(many(), { target: { value: "3" } });
+    await waitFor(() => expect(id("split-total").textContent).toContain("Total KSh 1,200"));
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
+    fireEvent.click(id("review-split"));
+    fireEvent.click(await find("share-split"));
+    await waitFor(() => expect(night.callsTo("createSquareUp")).toHaveLength(1));
+    const body = (night.callsTo("createSquareUp")[0]!.req as { body: { split: { items: Array<{ unitPriceCents: number; quantity: number }> } } }).body;
+    expect(body.split.items.map((i) => [i.unitPriceCents, i.quantity])).toEqual([[40_000, 3]]);
   });
 
   it("when it can't be reached shows an error that retries, and never offers a second Square up on top", async () => {

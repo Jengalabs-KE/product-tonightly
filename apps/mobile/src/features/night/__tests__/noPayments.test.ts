@@ -29,6 +29,8 @@ describe("nothing in the night folder starts a payment", () => {
     for (const f of files) for (const m of text(f).matchAll(/\.call\(\s*"([A-Za-z]+)"/g)) used.add(m[1]!);
     expect([...used].sort()).toEqual(
       ["createSquareUp", "discardSquareUp", "getEvent", "getNight", "getPlace", "getSquareUp", "nightAskHomeSafe", "nightHere", "nightHomeSafe", "postMessage", "squareUpPosted", "squareUpShare",
+        // Square up: the guests who joined by the plan link (a read).
+        "listPlanGuests",
         // pt41: the shared album on a happened plan.
         "getAlbum", "startAlbumPhoto", "finishAlbumPhoto", "removeAlbumPhoto", "reportAlbumPhoto"].sort(),
     );

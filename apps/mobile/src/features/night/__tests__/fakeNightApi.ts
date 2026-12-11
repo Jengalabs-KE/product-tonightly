@@ -17,7 +17,7 @@ interface Parser {
   parse(x: unknown): unknown;
 }
 
-const NIGHT_ROUTES = ["getNight", "nightHere", "nightHomeSafe", "nightAskHomeSafe", "nightWent", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp"] as const;
+const NIGHT_ROUTES = ["getNight", "nightHere", "nightHomeSafe", "nightAskHomeSafe", "nightWent", "getSquareUp", "createSquareUp", "squareUpShare", "squareUpPosted", "discardSquareUp", "listPlanGuests"] as const;
 type NightRoute = (typeof NIGHT_ROUTES)[number];
 
 interface Mark { hereAt: string | null; homeSafeAt: string | null; went: boolean | null }
@@ -28,7 +28,11 @@ interface Su {
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
 
-export function fakeNightApi(o: { members: string[]; now?: () => number; states?: Record<string, "in" | "maybe" | "out">; startsAt?: number; guests?: string[] }) {
+export function fakeNightApi(o: { members: string[]; now?: () => number; states?: Record<string, "in" | "maybe" | "out">; startsAt?: number; guests?: string[];
+  /** Guests who came by the plan link: not members, listed to `organiser` only. */
+  linkGuests?: Array<{ guestId: string; firstName: string; state: "invited" | "in" | "out"; approved?: boolean }>;
+  organiser?: string;
+}) {
   const now = o.now ?? Date.now;
   const marks = new Map<string, Mark>();
   let su: Su | null = null;
@@ -71,7 +75,8 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         venueName: su.venueName, billShillings: total - su.tip, tipShillings: su.tip, totalShillings: total,
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null };
+          const g = o.linkGuests?.find((x) => x.guestId === id);
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt,
       },
@@ -113,6 +118,9 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         marks.set(as, { ...m, went: (req.body as { went: boolean }).went });
         return nightView(planId, as);
       }
+      case "listPlanGuests":
+        if (as !== (o.organiser ?? o.members[0])) throw err(403, "forbidden", "Only the organiser can see the guests.");
+        return { guests: (o.linkGuests ?? []).map((g) => ({ guestId: g.guestId, firstName: g.firstName, state: g.state, kind: "light", theyKnow: true, claimed: false, approved: g.approved !== false })) };
       case "getSquareUp":
         return suView(as);
       case "createSquareUp": {
@@ -120,7 +128,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         if (su?.status === "open") throw err(409, "conflict", "This Plan already has a Square up. Start over first.");
         const members = body.split.members;
         if (members[0] !== as) throw err(400, "bad_request", "The person who paid the bill comes first in the split.");
-        if (members.some((m) => !o.members.includes(m))) throw err(400, "bad_request", "Someone in the split isn't in this Plan.");
+        if (members.some((m) => !o.members.includes(m) && !o.linkGuests?.some((g) => g.guestId === m && g.approved !== false))) throw err(400, "bad_request", "Someone in the split isn't in this Plan.");
         const result = b23(toInput(body.split));
         su = {
           id: `55555555-0000-4000-8000-${String(++seq).padStart(12, "0")}`, collectorId: as, mode: body.split.mode, status: "open", payTo: body.payToNumber,

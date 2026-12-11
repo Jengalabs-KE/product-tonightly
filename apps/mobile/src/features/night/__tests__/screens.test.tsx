@@ -706,6 +706,70 @@ describe("We're here", () => {
   });
 });
 
+describe("Square up with guests who came by the plan link", () => {
+  const GUEST = "66666666-0000-4000-8000-000000000001";
+  const MAYBE = "66666666-0000-4000-8000-000000000002";
+  const LINK_GUESTS = [
+    { guestId: GUEST, firstName: "Testguest", state: "in" as const },
+    { guestId: MAYBE, firstName: "Latecomer", state: "invited" as const },
+    { guestId: "66666666-0000-4000-8000-000000000003", firstName: "Gone", state: "out" as const },
+    { guestId: "66666666-0000-4000-8000-000000000004", firstName: "Waiting", state: "in" as const, approved: false },
+  ];
+  async function withGuests() {
+    const p = await decidedPlan();
+    const night = fakeNightApi({ members: [ME, WANJIRU, OTIENO], linkGuests: LINK_GUESTS });
+    nights.set(p.h, night);
+    env.params = { planId: p.planId };
+    return { ...p, night };
+  }
+
+  it("the organiser's split starts with the guests who are in, and says how they see it", async () => {
+    const { h, planId, start, night } = await withGuests();
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "8,000" } });
+    await waitFor(() => expect(id("split-lines").textContent).toContain("Testguest (guest)"));
+    expect(screen.getByText("Who's in the split · 4")).toBeTruthy();
+    expect(screen.getByText("Latecomer (guest) isn't in the split.")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("Gone");
+    expect(document.body.textContent).not.toContain("Waiting (guest)");
+    // A guest can owe a share but cannot have paid the bill.
+    expect(screen.getByLabelText("Who paid the bill").textContent).not.toContain("Testguest");
+    expect(document.body.textContent).toContain("Guests in the split see it on the plan link.");
+    fireEvent.change(id("pay-number"), { target: { value: "0000 345 678" } });
+    fireEvent.click(screen.getByRole("switch", { name: "Post this number in the plan chat" }));
+    fireEvent.click(id("review-split"));
+    expect((await find("confirm-split")).textContent).toContain("Guests don't see the chat: send them the plan link, where they see their amount and this number.");
+    fireEvent.click(id("share-split"));
+    await waitFor(() => expect(id(`share-${GUEST}`).textContent).toContain("Testguest (guest)"));
+    expect((night.callsTo("createSquareUp")[0]!.req as { body: { split: { members: string[] } } }).body.split.members).toEqual([ME, WANJIRU, OTIENO, GUEST]);
+    const posted = h.api.writes(`/plans/${planId}/messages`);
+    expect((posted[0]!.body as { body: string }).body).toContain("Testguest KSh 2,000");
+    expect((posted[0]!.body as { body: string }).body).not.toContain("(guest)");
+  });
+
+  it("says when the guests did not load, and Reload adds them", async () => {
+    const { h, start, night } = await withGuests();
+    night.failNext("listPlanGuests");
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("guests-error")).textContent).toContain("Guests who joined by the link didn't load, so they aren't listed. That didn't work on our side. Try again in a moment. Reload this screen to add them.");
+    expect(screen.getByText("Who's in the split · 3")).toBeTruthy();
+    fireEvent.click(id("reload-guests"));
+    await waitFor(() => expect(screen.getByText("Who's in the split · 4")).toBeTruthy());
+    expect(screen.queryByTestId("guests-error")).toBeNull();
+  });
+
+  it("a payer sees which line is a guest's", async () => {
+    const { h, planId, start, night } = await withGuests();
+    night.as(WANJIRU).call("createSquareUp", {
+      params: { planId },
+      body: { split: { mode: "even", members: [WANJIRU, ME, GUEST], totalCents: 900_000 }, payToNumber: "+254000000222", shareNumber: true },
+    });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    await waitFor(() => expect(id(`share-${GUEST}`).textContent).toContain("Testguest (guest)"));
+    expect(id(`share-${WANJIRU}`).textContent).not.toContain("(guest)");
+  });
+});
+
 describe("Square up on the routes", () => {
   it("the person who paid sends one create call with the split, posts it in the plan chat, and sees a payer's I paid tick", async () => {
     const { h, planId, start, night, venue } = await decidedPlan();

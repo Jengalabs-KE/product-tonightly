@@ -11,13 +11,15 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
 import { whatsappShareUrl } from "../../plan/logic/invite";
+import { isDecided } from "../../plan/logic/rules";
+import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
 import type { NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
@@ -70,7 +72,7 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
           )}
         </Screen>
       ) : su === null ? (
-        <Setup card={card} n={n} sub={sub} onBack={goBack} now={now()} />
+        <SetupWithGuests card={card} n={n} sub={sub} onBack={goBack} now={now()} />
       ) : su.collectorId === card.myId ? (
         <Collector card={card} n={n} su={su} sub={sub} onBack={goBack} />
       ) : (
@@ -85,14 +87,57 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
 let itemSeq = 0;
 const newItem = (): DraftItem => ({ id: `i${++itemSeq}`, label: "", price: "", quantity: 1, sharedBy: [] });
 
-function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<typeof useNight>; sub: string; onBack: () => void; now: number }) {
+interface SetupProps {
+  card: NightCard;
+  n: ReturnType<typeof useNight>;
+  sub: string;
+  onBack: () => void;
+  now: number;
+}
+
+/** Reads the guests who came by the plan link before the calculator opens, so those who are in start in the split. */
+function SetupWithGuests(p: SetupProps) {
+  const api = useApi();
+  const { planId, status } = p.card;
+  // Only the organiser can list the guests who came by the link.
+  const mayList = !!p.card.people.find((x) => x.me)?.organiser && isDecided(status);
+  const [guests, setGuests] = useState<LinkGuestsLoad | undefined>(undefined);
+  const load = useCallback(async () => {
+    const r: LinkGuestsLoad = mayList ? await loadLinkGuests(api, planId) : { kind: "ok", guests: [] };
+    setGuests(r);
+    return r;
+  }, [api, planId, mayList]);
+  useEffect(() => {
+    // load sets state only after the network answers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+  }, [load]);
+  if (!guests) {
+    return (
+      <Screen testID="square-up">
+        <PlanHeader title="Square up" sub={p.sub} onBack={p.onBack} />
+        <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
+      </Screen>
+    );
+  }
+  return <Setup {...p} guests={guests} reloadGuests={load} />;
+}
+
+function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: SetupProps & { guests: LinkGuestsLoad; reloadGuests: () => Promise<LinkGuestsLoad> }) {
   const c = useTheme().colors;
   const api = useApi();
   const analytics = useAnalytics();
   const { squareUps } = useNightPorts();
-  const names = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.me ? "You" : p.name])), [card.people]);
-  const realNames = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.name])), [card.people]);
-  const candidates = card.people.filter((p) => p.state === "in" || p.state === "maybe" || p.me);
+  const guests = loaded.kind === "ok" ? loaded.guests : [];
+  // Members can have paid the bill; guests by link can only owe a share of it.
+  const payers = card.people.filter((p) => p.state === "in" || p.state === "maybe" || p.me);
+  const candidates = [
+    ...payers.map((p) => ({ id: p.id, name: p.me ? "You" : p.name, state: p.state as string, me: p.me })),
+    ...guests.map((g) => ({ id: g.id, name: `${g.name} (guest)`, state: g.state as string, me: false })),
+  ];
+  const names: Record<string, string> = Object.fromEntries([...card.people.map((p) => [p.id, p.me ? "You" : p.name]), ...candidates.map((p) => [p.id, p.name])]);
+  // Names without "(guest)", for the plan chat message.
+  const realNames: Record<string, string> = Object.fromEntries([...guests.map((g) => [g.id, g.name]), ...card.people.map((p) => [p.id, p.name])]);
   const [paidBy, setPaidBy] = useState<string>(card.myId);
   const [chosen, setChosen] = useState<string[]>(() => candidates.filter((p) => p.state === "in" || p.me).map((p) => p.id));
   const [mode, setMode] = useState<SplitMode>("even");
@@ -117,17 +162,23 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
   // them while someone else was picked as the payer never counts unseen.
   const fixedShown = useMemo(() => Object.fromEntries(Object.entries(fixed).filter(([m]) => m !== paidBy)), [fixed, paidBy]);
   const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items, service, vat };
+  const guestsIn = guests.some((g) => members.includes(g.id));
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo: PayTo | null = (() => {
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
-  const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => (p.me ? "You" : p.name));
+  const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
     if (id === paidBy) return;
     setChosen((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]));
+  };
+
+  const retryGuests = async () => {
+    const r = await reloadGuests();
+    if (r.kind === "ok") setChosen((cur) => [...cur, ...r.guests.filter((g) => g.state === "in" && !cur.includes(g.id)).map((g) => g.id)]);
   };
 
   const review = () => {
@@ -145,7 +196,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
     setBusy(true);
     setErr(null);
     try {
-      const made = await squareUps.create(card.planId, card.myId, card.people.map((p) => p.id), {
+      const made = await squareUps.create(card.planId, card.myId, [...card.people.map((p) => p.id), ...guests.map((g) => g.id)], {
         collectorName: realNames[card.myId] ?? "The organiser",
         names: realNames,
         venue: card.venue?.name ?? null,
@@ -180,7 +231,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
 
       <SectionLabel first>Who paid the bill?</SectionLabel>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} aria-label="Who paid the bill">
-        {candidates.map((p) => (
+        {payers.map((p) => (
           <Chip key={p.id} selected={paidBy === p.id} onPress={() => { setPaidBy(p.id); setChosen((cur) => (cur.includes(p.id) ? cur : [...cur, p.id])); }}>{p.me ? "I did" : p.name}</Chip>
         ))}
       </View>
@@ -231,8 +282,14 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
 
       <SectionLabel>{`Who's in the split · ${members.length}`}</SectionLabel>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onPress={() => toggle(p.id)}>{p.me ? "You" : p.name}</Chip>)}
+        {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onPress={() => toggle(p.id)}>{p.name}</Chip>)}
       </View>
+      {loaded.kind === "error" ? (
+        <View style={{ marginTop: 8, gap: 8 }} testID="guests-error">
+          <Notice tone="warning">{`Guests who joined by the link didn't load, so they aren't listed. ${loaded.message} Reload this screen to add them.`}</Notice>
+          <Button size="sm" variant="secondary" onPress={() => void retryGuests()} testID="reload-guests">Reload</Button>
+        </View>
+      ) : null}
       {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
 
       <SectionLabel>Who pays what</SectionLabel>
@@ -274,7 +331,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
             onChangeText={(t) => { setNumber(t); setNumberErr(null); }} testID="pay-number" />
           <View style={{ marginTop: 8 }}>
             <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat"
-              description="Everyone in the plan can see it there, with each person's amount, so they can send it to you." />
+              description={`Everyone in the plan can see it there, with each person's amount, so they can send it to you.${guestsIn ? " Guests in the split see it on the plan link." : ""}`} />
           </View>
         </>
       ) : null}
@@ -291,7 +348,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
             ))}
             <View style={{ height: 1, backgroundColor: c.line }} />
             <Text variant="body" color="text-2">
-              {`They send it to you on M-Pesa: ${formatPhone(payTo.number)}. We post the amounts and this number in the plan chat. Each person taps "I've paid" and you confirm when it arrives. Plansy never touches the money.`}
+              {`They send it to you on M-Pesa: ${formatPhone(payTo.number)}. We post the amounts and this number in the plan chat.${guestsIn ? " Guests don't see the chat: send them the plan link, where they see their amount and this number." : ""} Each person taps "I've paid" and you confirm when it arrives. Plansy never touches the money.`}
             </Text>
             <Button full loading={busy} onPress={() => void share()} testID="share-split">Share in the plan chat</Button>
             <Button full variant="ghost" onPress={() => setConfirm(false)}>Not yet</Button>
@@ -306,7 +363,7 @@ function Setup({ card, n, sub, onBack, now }: { card: NightCard; n: ReturnType<t
       venue: made.venue,
       collector: made.collectorName,
       payTo: formatPhone(made.payTo.number),
-      lines: made.result.lines.map((l) => ({ name: realNames[l.memberId] ?? "Friend", amount: l.due, collector: l.memberId === made.collectorId })),
+      lines: made.result.lines.map((l) => ({ name: made.names[l.memberId] ?? "Friend", amount: l.due, collector: l.memberId === made.collectorId })),
       total: made.result.totalShillings,
     });
   }
@@ -398,7 +455,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
           const body = (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <View style={{ flex: 1 }}>
-                <Text variant="label">{name(s.memberId)}</Text>
+                <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
                 <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>
                   {`${line.text}${s.state === "owed" && s.remindersSent ? ` · reminded ${s.remindersSent} of ${MAX_REMINDERS}` : ""}`}
                 </Text>
@@ -496,7 +553,7 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
           return (
             <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
               <View style={{ flex: 1 }}>
-                <Text variant="label">{name(s.memberId)}</Text>
+                <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
                 <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>{line.text}</Text>
               </View>
               <Text variant="label">{formatKsh(s.amount)}</Text>

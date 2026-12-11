@@ -93,8 +93,8 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
 async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitches: P[]): Promise<P[]> {
   const bare = pitches.filter((p) => !p.placeId && !p.eventId).map((p) => p.id);
   if (bare.length === 0) return pitches;
-  const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; currency: string | null }[]>`
-    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.currency
+  const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; priceMax: number | null; currency: string | null }[]>`
+    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency
       from public.pitches x join public.activities a on a.id = x.activity_id
      where x.id = any(${bare}::uuid[])`;
   const listed = new Set((await readActivities(tx, rows.map((r) => r.activityId))).filter((a) => a.listed).map((a) => a.id));
@@ -103,7 +103,7 @@ async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitc
     const a = byPitch.get(p.id);
     if (!a) return p;
     const target = listed.has(a.activityId)
-      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null }
+      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
       : null;
     return { ...p, activityId: a.activityId, target };
   });

@@ -4,6 +4,7 @@
  */
 import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import type { ArtKind, IconName } from "@tonightly/ui-native";
+import { pitchedThingPrice } from "../../thing/words";
 import { money } from "./rules";
 import type { MyVote, Pitch, VoteValue } from "./types";
 
@@ -72,7 +73,11 @@ export function pitchMeta(p: Pitch): string {
   const t = p.target;
   if (!t) return "No longer listed";
   const price = money(t.pricePerHeadMinor, t.currency);
-  return [categoryLabel(t.category), price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null].filter(Boolean).join(" · ");
+  // Only a thing to do sends the top of its price.
+  const words = t.priceMaxMinor !== undefined
+    ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
+    : price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null;
+  return [categoryLabel(t.category), words].filter(Boolean).join(" · ");
 }
 
 /** Lines on a swipe card: why it is here, and any hard-limit flag (in words that name nobody). */

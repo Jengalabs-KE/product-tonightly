@@ -18,6 +18,7 @@
 import { PlanRequest, type PlanRequestInput } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
+import { NON_PUBLIC_SOURCE } from "../places/public-sources";
 
 export type CardInput = PlanRequestInput["cards"][number];
 type Trust = "verified" | "found" | "unconfirmed";
@@ -184,7 +185,7 @@ export async function loadCards(tx: Tx, cards: CardInput[], nowMs: number, singl
     ? await tx<Omit<PlaceFacts, "kind">[]>`
         select p.id, p.name, (p.listing_status = 'live') as listed, p.status, p.website, p.is_claimed, p.last_verified,
                coalesce(p.last_verified, p.last_seen) as checked_at,
-               coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id), '{}') as sources
+               coalesce((select array_agg(distinct s.source) from public.place_sources s where s.place_id = p.id and s.source <> ${NON_PUBLIC_SOURCE}), '{}') as sources
           from public.places p where p.id = any(${placeIds}::uuid[])`
     : [];
   const events = eventIds.length

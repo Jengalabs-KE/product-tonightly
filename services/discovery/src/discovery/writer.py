@@ -54,6 +54,7 @@ from .models import (
 )
 from .optout import OptOutList
 from .scoring import Verdict
+from .series import sync_series
 from .store import Store, _iso
 
 # ------------------------------------------------------------------ mappings
@@ -227,6 +228,9 @@ class SyncReport:
     closed: int = 0
     decisions: int = 0
     spot_checks: int = 0
+    series_created: int = 0
+    nights_linked: int = 0
+    sessions_written: int = 0
     asked: int = 0  # sightings held back because a live listing may be the same event: a person decides
     refused: list[tuple[str, str]] = field(default_factory=list)   # (item id, why)
     errors: list[str] = field(default_factory=list)
@@ -378,6 +382,7 @@ class LiveWriter:
             self.intake_posters(now, rep)
             self.optout_sweep(now, rep, optout)
             self.sync_listings(now, rep, optout)
+            self.sync_series(now, rep)
             self.sync_queue(now, rep)
         finally:
             self.store.hold_commits = False
@@ -415,6 +420,19 @@ class LiveWriter:
                     "update discovery_items set visibility = 'off', hidden_reason = ?, updated_at = ? where id = ?",
                     (f"opt-out: {why}", _iso(now), r["id"]))
                 rep.refused.append((r["id"], why))
+
+    def sync_series(self, now: datetime, rep: SyncReport) -> None:
+        """Weekly nights into one series, festival days into sessions (series.py)."""
+        try:
+            with self.db.savepoint("series"):
+                done = sync_series(self.db, self.city_uuid, now, lambda eid: self._held("events", eid),
+                                   lambda item_id, action, detail: self.store.history(item_id, now, action, detail))
+        except Exception as e:  # noqa: BLE001 (grouping must not stop the listings)
+            rep.errors.append(f"series: {_describe(e)}")
+            return
+        rep.series_created += done.series_created
+        rep.nights_linked += done.nights_linked
+        rep.sessions_written += done.sessions_written
 
     # -------------------------------------------------------------- listings
 

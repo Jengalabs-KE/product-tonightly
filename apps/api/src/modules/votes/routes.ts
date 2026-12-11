@@ -3,7 +3,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
-import { isLoop, loadPlanState, lockPlanRow, type PlanRow } from "../plans/engine";
+import { isLoop, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
 import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
@@ -36,7 +36,7 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
   await requireVoteOpen(tx, row);
   const [pitch] = await tx<{ id: string }[]>`
     select id from public.pitches where id = ${pitchId} and plan_id = ${row.id} and status = 'active'
-       and (activity_id is null or private.activity_is_listed(activity_id))`;
+       and not ${pitchGone(tx, "pitches")}`;
   if (!pitch) throw notFound("No such place in this Plan.");
   let kind: Kind;
   if (row.mode === "simple") {
@@ -70,7 +70,7 @@ export const voteHandlers: Handlers = {
       if (m.state === "out") throw new ApiError(409, "plan_closed", "You said you can't make it. Say you're in to vote.");
       const [pitch] = await tx<{ id: string }[]>`
         select id from public.pitches where id = ${params.pitchId} and plan_id = ${row.id} and status = 'active'
-           and (activity_id is null or private.activity_is_listed(activity_id))`;
+           and not ${pitchGone(tx, "pitches")}`;
       if (!pitch) throw notFound("No such pitch in this Plan.");
       let downgraded: string | null = null;
       if (body.value === "love") {
@@ -198,12 +198,12 @@ export const voteHandlers: Handlers = {
       ).sort((a, b) => a.rank - b.rank);
       const [t] = await tx<{ name: string; gone: boolean }[]>`
         select coalesce(p.name, e.title, a.title) as name,
-               (x.activity_id is not null and not private.activity_is_listed(x.activity_id)) as gone
+               ${pitchGone(tx, "x")} as gone
           from public.pitches x
           left join public.places p on p.id = x.place_id left join public.events e on e.id = x.event_id
           left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
           where x.id = ${other}`;
-      // A thing to do taken down since the lock cannot become the winner.
+      // One taken down since the lock cannot become the winner.
       if (t?.gone) throw new ApiError(409, "conflict", "The other place isn't listed any more.");
       const v = (r.parts.scores ?? []).find((sc) => sc.pitchId === other)?.votes;
       const yes = (v?.love ?? 0) + (v?.in ?? 0);

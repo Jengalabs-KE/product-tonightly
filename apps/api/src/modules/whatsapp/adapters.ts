@@ -3,6 +3,7 @@ import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { createAccount } from "../auth/accounts";
+import { isOpen, pitchGone } from "../plans/engine";
 import { callAs, type Caller } from "./call";
 import type {
   BookingEvent,
@@ -128,6 +129,8 @@ export class DbHuddleClient implements HuddleClient {
           from public.plans p left join public.users u on u.id = p.organiser_id
          where p.id = ${planId} and p.kind = 'plan'`;
       if (!p) return null;
+      // A pitch that is gone is not offered. A decided Plan still names the one it decided on.
+      const decided = isOpen(p.status) ? null : p.winner;
       const pitches = await tx<{ pitchId: string; placeName: string; area: string | null; priceMinor: number | null; currency: string | null }[]>`
         select x.id as pitch_id, coalesce(pl.name, e.title, ac.title, 'A spot') as place_name, a.name as area,
                pl.price_per_head_minor as price_minor, coalesce(c.currency, 'KES') as currency
@@ -138,7 +141,7 @@ export class DbHuddleClient implements HuddleClient {
           left join public.areas a on a.id = coalesce(pl.area_id, ep.area_id)
           left join public.cities c on c.id = pl.city_id
           left join public.activities ac on ac.id = x.activity_id and private.activity_is_listed(ac.id)
-         where x.plan_id = ${planId} and x.status = 'active'
+         where x.plan_id = ${planId} and x.status = 'active' and (x.id = ${decided}::uuid or not ${pitchGone(tx, "x")})
          order by x.created_at, x.id`;
       const summary = pitches.map((x) => ({
         pitchId: x.pitchId,

@@ -10,7 +10,7 @@ import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
-import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, type AppVote } from "../logic/huddle";
+import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
 import { isDecided, isOpen } from "../logic/rules";
 import { deadlineText } from "../logic/time";
 import type { Pitch } from "../logic/types";
@@ -41,6 +41,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const [locking, setLocking] = useState(false);
   const pool = activePitches(d.pitches);
   const queue = swipeQueue(d.pitches, d.votes);
+  const votable = votablePitches(d.pitches);
   const voters = d.totals?.voters ?? 0;
   const inMembers = plan.members.filter((m) => m.state === "in" || m.state === "maybe").length;
   const open = isOpen(plan.status);
@@ -85,7 +86,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   };
 
   const by = (p: Pitch) => (p.byTilly ? null : p.pitchedBy ? names.get(p.pitchedBy) ?? null : null);
-  const voted = pool.filter((p) => d.votes.has(p.id)).length;
+  const voted = votable.filter((p) => d.votes.has(p.id)).length;
   const bottom = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
   ) : plan.myRole === "organiser" ? (
@@ -94,12 +95,12 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       <Button style={{ flex: 1 }} icon="check" onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
     </View>
   ) : (
-    <Button full onPress={back} testID="done-voting">{voted === pool.length && pool.length ? "Done. Votes saved" : "Done for now"}</Button>
+    <Button full onPress={back} testID="done-voting">{voted === votable.length && votable.length ? "Done. Votes saved" : "Done for now"}</Button>
   );
 
   return (
     <Screen testID="plan-vote" bottom={bottom}>
-      <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(pool.length, pool.length - queue.length + 1)} of ${pool.length}` : planTitle(plan)} onBack={back}
+      <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
         right={<IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
@@ -172,7 +173,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                     <TotalsLine t={totalsBy.get(p.id)} voters={voters} status={plan.status} />
                   </View>
                 </View>
-                {open ? (
+                {open && p.target ? (
                   <View style={{ marginTop: 12 }}>
                     <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
                   </View>

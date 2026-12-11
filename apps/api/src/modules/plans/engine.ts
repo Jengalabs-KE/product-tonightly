@@ -85,6 +85,15 @@ export async function lockPlanRow(tx: Tx, planId: string, forUpdate: boolean): P
 export const OPEN_STATUSES = ["draft", "gathering", "voting"] as const;
 export const isOpen = (status: string) => (OPEN_STATUSES as readonly string[]).includes(status);
 
+/**
+ * SQL: the pitch's place, event or thing to do has been hidden or taken down since it was added.
+ * `a` is the name `public.pitches` goes by in the query. Needs the service role.
+ */
+export const pitchGone = (tx: Tx, a: "p" | "x" | "pitches") => tx`(
+  (${tx(`${a}.place_id`)} is not null and not private.place_is_live(${tx(`${a}.place_id`)}))
+  or (${tx(`${a}.event_id`)} is not null and not private.event_is_live(${tx(`${a}.event_id`)}))
+  or (${tx(`${a}.activity_id`)} is not null and not private.activity_is_listed(${tx(`${a}.activity_id`)})))`;
+
 const ms = (d: Date) => d.getTime();
 
 /**
@@ -198,11 +207,11 @@ export async function loadPlanState(
 
   const allRows = await tx<PoolRow[]>`
     select p.id, coalesce(p.place_id, p.event_id, p.activity_id) as target_id, p.place_id, p.event_id, p.activity_id,
-           (p.activity_id is not null and not private.activity_is_listed(p.activity_id)) as gone,
+           ${pitchGone(tx, "p")} as gone,
            p.pitched_by, p.guest_id, p.by_tilly, p.source, p.reason, p.created_at
       from public.pitches p where p.plan_id = ${planId} and p.status = 'active' order by p.created_at, p.id`;
-  // A thing to do that has been taken down cannot win, nor be moved to by a re-pick. A decided plan
-  // keeps the one it locked on as history.
+  // A pitch that is gone cannot win, nor be moved to by a re-pick. With every one gone the pool is
+  // empty and nothing locks. A decided plan keeps the one it locked on as history.
   const poolRows = allRows.filter((p) => !p.gone || (!isOpen(row.status) && p.id === row.decidedPitchId));
   const pool: EnginePitch[] = poolRows.map((p) => {
     const pitch: EnginePitch = {

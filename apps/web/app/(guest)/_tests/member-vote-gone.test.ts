@@ -1,0 +1,21 @@
+// The signed-in member's vote card on the plan link: no vote is offered on a pitch that has gone.
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { VoteCard } from "../_components/plan/VoteCard";
+import type { PlanData } from "../_components/plan/PlanHome";
+
+const kept = { name: "Test Terrace", category: "food", pricePerHeadMinor: null, currency: "KES", priceBand: null, label: null };
+const pitch = (id: string, target: typeof kept | null) =>
+  ({ id, placeId: id, eventId: null, byTilly: false, mine: false, pitchedBy: null, reason: null, flags: [], status: "active", target });
+
+describe("a gone pitch on the member's vote card", () => {
+  const data = { plan: { members: [] }, pitches: [pitch("gone", null), pitch("kept", kept)], votes: {}, totals: null } as unknown as PlanData;
+  const html = renderToStaticMarkup(createElement(VoteCard, { planId: "p", data, disabled: false, track: ((p: Promise<unknown>) => p) as never, onVotes: () => undefined }));
+
+  it("is listed as gone with no vote buttons; the other pitch keeps its own", () => {
+    expect(html).toContain("No longer listed");
+    expect(html).not.toContain("Your vote for No longer listed");
+    expect(html).toContain("Your vote for Test Terrace");
+  });
+});

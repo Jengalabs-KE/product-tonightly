@@ -136,3 +136,41 @@ def test_a_three_day_festival_has_three_sessions_that_follow_the_listing(live): 
     after = writer.sync(ctx.now + timedelta(hours=2))
     assert not after.errors, after.errors
     assert one(store.db, count, (eid,))[0] == 2
+
+
+@needs_pg
+@pytest.mark.postgres
+def test_a_series_the_writer_made_earns_no_trust_and_a_persons_sessions_stay(live):  # noqa: F811
+    store, writer, ctx = live
+    ids = [publish(store, writer, ctx, f"paid{w}", "Made Up Expo Night", TUESDAY + timedelta(weeks=w))
+           for w in range(2)]
+    start = datetime(2026, 12, 11, 11, 0, tzinfo=NAIROBI)
+    fest = publish(store, writer, ctx, "fest2", "Made Up Food Festival", start, start + timedelta(days=2, hours=11))
+    sync = writer.sync(ctx.now)
+    assert not sync.errors, sync.errors
+    db = store.db
+
+    # The series is marked as the writer's, and the ranking pool does not count it.
+    sid = listing(store, ids[0])["series_id"]
+    assert sid and one(db, "select made_by_discovery from event_series where id = ?", (sid,))[0] is True
+    db.execute("reset role")
+    body = one(db, "select prosrc from pg_proc where proname = 'event_pool'")[0]
+    assert "case when es.made_by_discovery then null else e.series_id end" in body
+
+    # A person adds a session to the writer's festival: the writer leaves the programme alone from then on,
+    # and its role may not delete that session.
+    fid = listing(store, fest)["id"]
+    count = "select count(*) from event_sessions where event_id = ?"
+    assert one(db, count, (fid,))[0] == 3
+    db.execute("insert into event_sessions (event_id, starts_at, title) values (?, ?, 'Opening')",
+               (fid, start.isoformat()))
+    db.execute("set role tonightly_discovery")
+    publish(store, writer, ctx, "fest2", "Made Up Food Festival", start, start + timedelta(days=1, hours=11))
+    after = writer.sync(ctx.now + timedelta(hours=1))
+    assert not after.errors and after.sessions_written == 0
+    assert one(db, count, (fid,))[0] == 4
+    db.execute("delete from event_sessions where event_id = ?", (fid,))
+    assert one(db, count, (fid,))[0] == 1
+    with pytest.raises(Exception):  # noqa: B017 (row-level security refuses an unmarked series)
+        with db.savepoint("unmarked"):
+            db.execute("insert into event_series (title) values ('Made Up')")

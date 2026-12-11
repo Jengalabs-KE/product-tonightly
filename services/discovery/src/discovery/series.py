@@ -192,8 +192,9 @@ def _link_weekly(db: Any, city_id: str, nights: dict[str, Night], held: Callable
                     continue
                 organisers = {n.organiser for n in todo}
                 sid = str(db.execute(
-                    """insert into event_series (city_id, title, organiser_name, usual_place_id, recurrence_rule)
-                       values (?, ?, ?, ?, ?) returning id""",
+                    """insert into event_series (city_id, title, organiser_name, usual_place_id, recurrence_rule,
+                                               made_by_discovery)
+                       values (?, ?, ?, ?, ?, true) returning id""",
                     (city_id, series_title(first.title) or first.title,
                      organisers.pop() if len(organisers) == 1 else None, first.place_id, rule)).fetchone()[0])
                 out.series_created += 1
@@ -226,23 +227,25 @@ def _write_sessions(db: Any, nights: dict[str, Night], held: Callable[[str], boo
     if not nights:
         return
     marks = ", ".join("?" * len(nights))
-    have: dict[str, list[tuple[datetime, datetime | None, str | None]]] = {}
-    for r in db.execute(f"select event_id, starts_at, ends_at, title from event_sessions where event_id in ({marks})",
-                        tuple(nights)).fetchall():
+    have: dict[str, list[tuple[datetime, datetime | None, bool]]] = {}
+    for r in db.execute(
+            f"select event_id, starts_at, ends_at, made_by_discovery from event_sessions where event_id in ({marks})",
+            tuple(nights)).fetchall():
         have.setdefault(str(r["event_id"]), []).append(
             (datetime.fromisoformat(r["starts_at"]),
-             datetime.fromisoformat(r["ends_at"]) if r["ends_at"] else None, r["title"]))
+             datetime.fromisoformat(r["ends_at"]) if r["ends_at"] else None, bool(r["made_by_discovery"])))
     for eid, n in nights.items():
         old = have.get(eid, [])
-        if any(title is not None for _, _, title in old):
-            continue  # a named session is a programme someone entered: not ours to replace
+        if not all(ours for _, _, ours in old):
+            continue  # a session a person entered: the programme is theirs, not ours to replace
         want = festival_sessions(n.title, n.subcategories, n.start, n.end)
         if len(old) == len(want) and {(s, e) for s, e, _ in old} == set(want):
             continue
         if held(eid):
             continue
-        db.execute("delete from event_sessions where event_id = ?", (eid,))
+        db.execute("delete from event_sessions where event_id = ? and made_by_discovery", (eid,))
         for starts, ends in want:
-            db.execute("insert into event_sessions (event_id, starts_at, ends_at) values (?, ?, ?)",
+            db.execute("""insert into event_sessions (event_id, starts_at, ends_at, made_by_discovery)
+                          values (?, ?, ?, true)""",
                        (eid, starts.isoformat(), ends.isoformat() if ends else None))
         out.sessions_written += len(want)

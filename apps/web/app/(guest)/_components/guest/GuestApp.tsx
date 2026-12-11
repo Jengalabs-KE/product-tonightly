@@ -11,6 +11,7 @@ import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
+import { GuestSquareUpSection } from "./SquareUp";
 
 const POLL_MS = 15_000;
 
@@ -269,6 +270,8 @@ export function ItsOn({ code, card, busy, error, name, setName, onAnswer, onSave
             <NameField inPanel value={name} onChange={setName} onSave={onSaveName} saving={busy !== null} />
           </div>
         ) : null}
+        {/* pt40: this guest's part of the bill, once someone has put them in a split. */}
+        {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}
         {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
         {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
         {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}

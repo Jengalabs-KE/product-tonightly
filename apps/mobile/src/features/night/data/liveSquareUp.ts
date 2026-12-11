@@ -46,12 +46,17 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     lines: v.lines.map((l) => ({ memberId: l.userId, share: l.share, credit: 0, due: l.due })),
   };
   const created = Date.parse(v.createdAt);
+  // Guests by link aren't on the plan's member list; their first names come on their own lines.
+  const all = { ...names };
+  for (const l of v.lines) if (l.name && !all[l.userId]) all[l.userId] = l.name;
   return {
     id: v.id,
     planId: v.planId,
     collectorId: v.collectorId,
-    collectorName: names[v.collectorId] ?? "The organiser",
-    names,
+    collectorName: all[v.collectorId] ?? "The organiser",
+    names: all,
+    paidIn: Object.fromEntries(v.lines.map((l) => [l.userId, l.paidIn ?? null])),
+    guestIds: v.lines.filter((l) => l.guest).map((l) => l.userId),
     venue: v.venueName,
     // Shown only while it is open; once settled the number is gone and no screen asks for it.
     payTo: { kind: "mpesa", number: v.payTo?.number ?? "" },

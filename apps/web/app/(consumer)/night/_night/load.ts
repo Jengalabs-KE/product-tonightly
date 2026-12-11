@@ -262,9 +262,35 @@ export function createSquareUp(api: Client, planId: string, input: SquareUpInput
   );
 }
 
-export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "remind";
+export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "remind" | "paid_cash";
 
-/** The payer marks their own share paid ("I've paid"); the person who paid confirms, says not received, lets off or notes a reminder. */
+/** A guest who came by the plan link: not a member, but can be in a split. */
+export interface LinkGuest {
+  id: string;
+  name: string;
+  state: "invited" | "in";
+}
+
+export type LinkGuestsLoad = { kind: "ok"; guests: LinkGuest[] } | { kind: "error"; message: string };
+
+/**
+ * The plan's link guests, for the organiser's split. The route answers the organiser of a group plan
+ * only, so a refusal means "none to add"; a failure is said, so nobody is left out without knowing.
+ */
+export async function loadLinkGuests(api: Client, planId: string): Promise<LinkGuestsLoad> {
+  try {
+    const { guests } = await api.call("listPlanGuests", { params: { planId } });
+    return {
+      kind: "ok",
+      guests: guests.flatMap((g) => (g.approved && g.state !== "out" ? [{ id: g.guestId, name: g.firstName, state: g.state }] : [])),
+    };
+  } catch (e) {
+    if (e instanceof ApiCallError && (e.status === 400 || e.status === 403 || e.status === 404)) return { kind: "ok", guests: [] };
+    return { kind: "error", message: plainError(e) };
+  }
+}
+
+/** The payer marks their own share paid ("I've paid", or "paid in cash"); the person who paid confirms, says not received, lets off or notes a reminder. */
 export function sendShareAction(api: Client, planId: string, userId: string, action: ShareAction): Promise<SquareUpResult2> {
   return squareUpCall(() => api.call("squareUpShare", { params: { planId, userId }, body: { action } }));
 }

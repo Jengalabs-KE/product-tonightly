@@ -6,6 +6,7 @@
 #   bin/run.sh overture --area nairobi      # Overture import
 #   bin/run.sh osm --area nairobi           # OpenStreetMap venues, matched to the Overture places
 #   bin/run.sh hours --area nairobi         # opening hours from the OpenStreetMap records we hold
+#   bin/run.sh activities --area nairobi    # things to do from OpenStreetMap (run after osm)
 #   bin/run.sh refresh --area nairobi       # whatever open data is due
 #   bin/run.sh fsq --area nairobi           # Foursquare open places, from a local file
 #   bin/run.sh google-ids --dry-run         # Google place IDs (ID only; needs GOOGLE_PLACES_API_KEY and INGEST_GOOGLE_IDS=on)
@@ -49,6 +50,6 @@ case "${1:-}" in
   --pytest) shift; exec "${run[@]}" -v "$here/../../supabase/migrations:/supabase/migrations:ro" --entrypoint python "$IMAGE" -m pytest -q -p no:cacheprovider "$@" ;;
   --lint)   shift; exec "${run[@]}" --entrypoint ruff "$IMAGE" check --no-cache tonightly_ingest tests "$@" ;;
   # The image's entry point (python -m tonightly_ingest) knows only `overture`; these live in cli.py.
-  osm|hours|refresh|fsq|google-ids) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;
+  osm|hours|refresh|fsq|google-ids|activities) exec "${run[@]}" --entrypoint python "$IMAGE" -m tonightly_ingest.cli "$@" ;;
   *)        exec "${run[@]}" "$IMAGE" "$@" ;;
 esac

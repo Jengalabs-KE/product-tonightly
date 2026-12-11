@@ -49,6 +49,7 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
           const kind = req.query.kind as "event" | "place";
           return { kind, cityId: id(0), items: api.trending === "empty" ? [] : TRENDING[kind] };
         }
+        if (name === "listActivities") return { activities: [] };
         if (name !== "searchPlaces") throw new Error(`unexpected route ${name}`);
         if (api.down) throw new Error("unavailable");
         const category = req.query.category as string | undefined;
@@ -178,7 +179,7 @@ describe("/explore, the unfiltered list, shows Trending now", () => {
     expect(html).toContain('data-testid="trending-now"');
     expect(html).toContain("Test Night One");
     expect(html).toContain("#1 · New · 12 going");
-    expect(api.calls.map((c) => c.name).sort()).toEqual(["getTrending", "searchPlaces"]);
+    expect(api.calls.map((c) => c.name).sort()).toEqual(["getTrending", "listActivities", "searchPlaces"]);
     expect(api.calls.find((c) => c.name === "getTrending")?.query).toMatchObject({ city: "nairobi", kind: "event" });
   });
 

@@ -31,7 +31,7 @@ beforeEach(() => {
     [`plan.read_message:${normalise('traffic ni mbaya, nitafika kama nusu saa')}`]: { reply: { kind: 'late', minutes: 30, confidence: 0.9 } },
     [`plan.read_message:${normalise('what should I wear?')}`]: { reply: { kind: 'other', confidence: 0.95 } },
   });
-  booking = new BookingAgent({ tools, taps: taps.verifier(), audit, clock, ids, model });
+  booking = new BookingAgent({ tools, taps: taps.verifier(), audit, clock, ids, model, group: { tell: (id, text) => pm.bookingNews(id, text) } });
   replans = [];
   pm = new PlanManager({
     tools,
@@ -90,24 +90,88 @@ describe('plan manager', () => {
     expect(plan.state).toBe('on_the_night');
   });
 
-  it('a small drop-out updates the venue without a tap; a big one waits for the organiser', async () => {
+  const approveUpdate = (planId: string) =>
+    pm.handle(planId, { type: 'approve_venue_update', approvalId: taps.issue({ userId: ORG, action: 'message_venue', subjectId: planId }).id });
+
+  it('a change of 1 is never sent; 2 or more waits for the organiser\'s tap', async () => {
     const b = await confirmedBooking(6);
     const plan = await lockPlan(6, b.id);
     const sentBefore = tools.whatsapp.sent.length;
     await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
-    expect(tools.whatsapp.sent.length).toBe(sentBefore + 1);
-    expect(tools.whatsapp.sent.at(-1)!.text).toMatch(/now 5 people/);
+    expect(tools.whatsapp.sent.length).toBe(sentBefore);
+    expect(plan.pendingVenueUpdate).toBeUndefined();
     // The group hears it by alias, not by name.
     expect(tools.notifier.sent.some((n) => n.text === "Friend 2 can't make it. Now 5 going.")).toBe(true);
 
     await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
-    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' }); // 3 fewer than booked
+    expect(tools.whatsapp.sent.length).toBe(sentBefore);
     expect(plan.pendingVenueUpdate).toBeDefined();
-    const count = tools.whatsapp.sent.length;
     await expect(pm.handle(plan.id, { type: 'approve_venue_update', approvalId: 'none' })).rejects.toThrow(ApprovalError);
-    await pm.handle(plan.id, { type: 'approve_venue_update', approvalId: taps.issue({ userId: ORG, action: 'message_venue', subjectId: plan.id }).id });
-    expect(tools.whatsapp.sent.length).toBe(count + 1);
-    expect(tools.whatsapp.sent.at(-1)!.text).toMatch(/now 3 people/);
+    await approveUpdate(plan.id);
+    expect(tools.whatsapp.sent.length).toBe(sentBefore + 1);
+    expect(tools.whatsapp.sent.at(-1)!.text).toMatch(/now 4 people/);
+    // The table stays at 6 until the venue agrees.
+    expect([b.state, b.request.partySize]).toEqual(['confirming', 6]);
+    await booking.handle(b.id, { type: 'venue_reply', text: 'Sorry no' });
+    expect([b.state, b.request.partySize]).toEqual(['confirmed', 6]);
+  });
+
+  it('a venue update that did not send stays waiting and the organiser is told', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    tools.whatsapp.failNext.push('permanent');
+    await approveUpdate(plan.id);
+    expect(plan.pendingVenueUpdate).toBeDefined();
+    expect(plan.bookedPartySize).toBe(6);
+    expect(tools.notifier.sent.at(-1)!.text).toMatch(/have not been told/);
+    await approveUpdate(plan.id);
+    expect(plan.pendingVenueUpdate).toBeUndefined();
+  });
+
+  it('after a refusal, the next change is measured against the size really booked', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    await approveUpdate(plan.id);
+    expect(plan.bookedPartySize).toBe(6);
+    await booking.handle(b.id, { type: 'venue_reply', text: 'Sorry no' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' });
+    expect(plan.pendingVenueUpdate?.text).toMatch(/now 3 people/);
+  });
+
+  it('45 minutes of silence, then yes: the booking and the plan move', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    await approveUpdate(plan.id);
+    clock.advanceMinutes(45);
+    await booking.tick();
+    expect([b.state, b.request.partySize, plan.bookedPartySize]).toEqual(['confirmed', 6, 6]);
+    await booking.handle(b.id, { type: 'venue_reply', text: 'YES' });
+    expect([b.state, b.request.partySize, plan.bookedPartySize]).toEqual(['confirmed', 4, 4]);
+    expect(tools.notifier.sent.some((n) => n.userRef === 'u_m3' && /Table booked.*4 people/.test(n.text))).toBe(true);
+  });
+
+  it('drops a draft once the head count is back within 1', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await lockPlan(6, b.id);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    for (const m of plan.members) m.status = 'in';
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m3' });
+    expect(plan.pendingVenueUpdate).toBeUndefined();
+  });
+
+  it('tells everyone going, except the organiser, what happened to the booking', async () => {
+    const b = await confirmedBooking(4);
+    await lockPlan(4, b.id);
+    const before = tools.notifier.sent.length;
+    await pm.bookingNews(b.id, 'Table booked: Savanna Smoke.');
+    expect(tools.notifier.sent.slice(before).map((n) => n.userRef)).toEqual(['u_m1', 'u_m2', 'u_m3']);
   });
 
   it('running late: tells the group; over 15 min drafts a venue message for the organiser', async () => {

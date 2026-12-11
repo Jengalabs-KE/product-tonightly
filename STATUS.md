@@ -1,5 +1,9 @@
 # Status
 
+## 11 Dec 2026: booking rule fixes ready to land (on `oracle/sob-pbkfix`)
+
+A confirmed table now stands until the venue agrees a change. A party-size change of 1 is never sent; 2 or more needs the organiser's tap. A cancel or waitlist message that did not send is said so. Waitlist replies are read and a silent waitlist expires. The group hears when the table is booked, cancelled or not available. All 20 booking scripts pass. Still failing, and not from this branch: the cost-map tests flag `services/agents/eval/tilly/run.ts`. **Nilay to decide:** a waitlist table is confirmed on the venue's plain "confirmed" with no second tap, so a venue that says "confirmed" only to mean "you are on the list" would still book it.
+
 ## 10 Dec 2026: one suggestion engine ready to land (ps39, on `oracle/sob-ps39`)
 
 Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Tilly's suggest and pick, and Tilly's chat finder order through one engine (`packages/ranking/src/engine`), checked by a 50-ask set (made-up catalogue). Main has been merged in. Area advisories are the ps30 ones only (the branch's own advisory table and migration were removed), so ps39 adds no migration and no new rights. An event leaves every surface at its start time (ps25). Round 1 review: 0 blockers, 5 majors, all fixed; the minor findings stay open (`.review/`). Lint, typecheck and the API, ranking, contracts, agents, advisory and freshness tests pass; one ask test (`tilly-unknown-hours`, a made-up area name with a hyphen) fails the same way with main's code.

@@ -8,6 +8,8 @@ import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
 
 type Target = { kind: "place"; placeId: string } | { kind: "event"; eventId: string };
+/** A thing to do can be pitched but not saved. */
+type PitchTarget = Target | { kind: "activity"; activityId: string };
 
 export function SaveButton({ target, name, size = "sm" }: { target: Target; name: string; size?: "sm" | "xs" }) {
   const { state, api } = useSession();
@@ -87,7 +89,7 @@ export function ShareButton({ title, text }: { title: string; text: string }) {
 }
 
 /** Suggest to plan: shown only when you are in an open plan (docs/product/11 F-3 step 4). */
-export function SuggestToPlan({ target, name }: { target: Target; name: string }) {
+export function SuggestToPlan({ target, name }: { target: PitchTarget; name: string }) {
   const { state, api } = useSession();
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [open, setOpen] = useState(false);
@@ -106,7 +108,7 @@ export function SuggestToPlan({ target, name }: { target: Target; name: string }
     setBusy(planId);
     setMsg(null);
     try {
-      const r = await api.call("createPitch", { params: { planId }, body: { ...(target.kind === "place" ? { placeId: target.placeId } : { eventId: target.eventId }), source: "search" } });
+      const r = await api.call("createPitch", { params: { planId }, body: { ...(target.kind === "place" ? { placeId: target.placeId } : target.kind === "event" ? { eventId: target.eventId } : { activityId: target.activityId }), source: "search" } });
       setMsg(r.warning ? { tone: "warning", text: r.warning, planId } : { tone: "success", text: `Pitched ${name}. ${r.allowance.left} pitch${r.allowance.left === 1 ? "" : "es"} left.`, planId });
     } catch (e) {
       setMsg({ tone: "error", text: errorText(e) });

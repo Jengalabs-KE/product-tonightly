@@ -5,7 +5,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Illustration, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
-import { DirectionsLink, ShareButton } from "@/src/consumer/components/PlaceActions";
+import { DirectionsLink, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { artVariant, joinMeta, placeHref } from "@/src/consumer/lib/format";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
@@ -67,6 +67,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
           {checked ? <Text variant="caption" color="muted" as="p">{checked}</Text> : null}
           <div className="c-mini-actions">
             <ButtonLink href={plan} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink>
+            <SuggestToPlan target={{ kind: "activity", activityId: a.id }} name={a.title} />
             {a.location ? <DirectionsLink lat={a.location.lat} lng={a.location.lng} name={a.placeName ?? a.title} /> : null}
           </div>
           <dl className="c-facts">

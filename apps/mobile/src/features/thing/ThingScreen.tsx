@@ -7,12 +7,12 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useApi } from "@/src/shell/Shell";
+import { useApi, useSession } from "@/src/shell/Shell";
 import { Button, IconButton, Notice, Surface, Text, space, useTheme } from "@/src/ui";
 import { LoadError, Loading } from "../explore/components/Parts";
 import { useAsync } from "../explore/hub/useHub";
 import { safeTicketUrl } from "../event/EventScreen";
-import { openOut } from "../place/sheets";
+import { openOut, pitchablePlans, PitchSheet } from "../place/sheets";
 import { checkedLine, DAY_PART_WORDS, thingPrice } from "./words";
 
 export function ThingScreen() {
@@ -38,6 +38,11 @@ function ThingBody({ thing }: { thing: Activity }) {
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const [failed, setFailed] = useState(false);
+  const [pitching, setPitching] = useState(false);
+  const api = useApi();
+  const signedIn = useSession().status === "signedIn";
+  const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
+  const open = pitchablePlans(plans.data?.plans ?? []);
   const booking = safeTicketUrl(thing.bookingUrl);
   const checked = checkedLine(thing.checkedAt);
   const facts: Array<[string, string]> = [
@@ -68,9 +73,13 @@ function ThingBody({ thing }: { thing: Activity }) {
         {booking ? <Button kind="tinted" icon="ticket" onPress={() => void openOut(booking, "ticket", () => {}).then((ok) => setFailed(!ok))}>Book on their page</Button> : null}
         {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
       </ScrollView>
-      <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
-        <Button full icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?activityId=${thing.id}` as never)} testID="plan-this">Plan this</Button>
+      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        {open.length ? <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${thing.title} to a plan, or start a new plan`} onPress={() => setPitching(true)} testID="pitch">Pitch</Button> : null}
+        <View style={{ flex: 1 }}>
+          <Button full icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?activityId=${thing.id}` as never)} testID="plan-this">Plan this</Button>
+        </View>
       </View>
+      <PitchSheet open={pitching} onClose={() => setPitching(false)} plans={open} target={{ activityId: thing.id }} name={thing.title} source="search" />
     </View>
   );
 }

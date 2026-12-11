@@ -598,3 +598,14 @@ def test_a_uuid_is_not_read_as_a_phone_number():
     assert not has_phone(uid) and scrub(uid) == uid
     assert scrub(f"{uid} call 0712 345 678") == f"{uid} call [phone removed]"
     assert ticket_link(f"https://tickets.fx.test/e/{uid}")
+
+
+@pytest.mark.parametrize("text", [
+    "00000000-0000-0000-0000-254712345678",  # shaped like a UUID, but no UUID version or variant
+    "00000000-2547-1234-5678-000000000000",
+    "x00000000-0000-4000-8000-254712345678",  # the shape only appears inside a longer run
+    "call 07 12345678-0000-4000-8000-000000000000",  # the number starts before the UUID
+])
+def test_a_number_dressed_up_as_part_of_a_uuid_is_still_removed(text):
+    assert has_phone(text)
+    assert "[phone removed]" in scrub(text)

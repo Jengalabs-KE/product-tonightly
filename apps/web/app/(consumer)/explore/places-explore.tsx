@@ -16,6 +16,7 @@ import { categoryName, joinMeta, kindLabel, placeHref, priceLine } from "@/src/c
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
+import { thingsToDo, withThings } from "./ThingsToDo";
 
 // "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
@@ -60,6 +61,8 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
   const view = sp.view === "map" ? "map" : "list";
   const chips = parseChips(raw);
   const chipped = anyChip(chips);
+  // Asked for alongside the places, on the unfiltered list only.
+  const asked = !q && !category && !area && !chipped && view === "list" ? thingsToDo() : [];
   const { value, failed } = chipped
     // A chip on: the server filters every place (GET /search), not just this page of results.
     ? await orUnavailable(
@@ -74,6 +77,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
       }),
       { places: [] },
     );
+  const things = await asked;
   // The server leaves everyday places out unless Everyday is picked, so the page only hides closed-for-good places.
   const places = value.places.filter((p) => p.status !== "closed_permanently" || q.length >= 2);
   const noChips = href(sp, chipFields(NO_CHIPS));
@@ -116,9 +120,11 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
         </div>
       </div>
       {!q && !category && !area && !chipped && view === "list" ? (
-        <Suspense fallback={<TrendingLoading />}>
-          <Trending kind={trendKind(sp.trend)} hrefFor={(k) => href(sp, { trend: k === "event" ? undefined : k })} />
-        </Suspense>
+        withThings(things, (
+          <Suspense fallback={<TrendingLoading />}>
+            <Trending kind={trendKind(sp.trend)} hrefFor={(k) => href(sp, { trend: k === "event" ? undefined : k })} />
+          </Suspense>
+        ))
       ) : null}
       <div style={{ marginTop: "1rem" }}>
         <h2 className="tn-sr">Results</h2>

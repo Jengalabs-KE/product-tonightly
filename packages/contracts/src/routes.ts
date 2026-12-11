@@ -1,4 +1,5 @@
 import { z } from "zod";
+import * as Act from "./activities";
 import * as A from "./auth";
 import * as Ad from "./advisory";
 import * as Ap from "./approvals";
@@ -340,6 +341,13 @@ export const routes = {
     params: z.strictObject({ eventId: Uuid }), response: Pl.EventResponse, status: 200, summary: "A live event." }),
   listAreas: r({ method: "GET", path: "/areas", access: "public", limit: "read", query: Pl.AreaListQuery,
     response: Pl.AreaList, status: 200, summary: "The areas of a city (ps25), to narrow places, events and feeds to one." }),
+
+  // Things to do (docs/product/20-explore-and-things-to-do.md): listed ones only.
+  listActivities: r({ method: "GET", path: "/activities", access: "public", limit: "read", query: Act.ActivityListQuery,
+    response: Act.ActivityCardList, status: 200, summary: "Listed things to do in a city, newest checked first. Not ranked." }),
+  getActivity: r({ method: "GET", path: "/activities/:activityId", access: "public", limit: "read",
+    params: z.strictObject({ activityId: Uuid }), response: Act.ActivityResponse, status: 200,
+    summary: "A listed thing to do: its facts, sources, booking link and the place it belongs to." }),
 
   getPlaceBuzz: r({ method: "GET", path: "/places/:placeId/buzz", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), response: Bz.BuzzResponse, status: 200,

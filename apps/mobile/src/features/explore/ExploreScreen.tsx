@@ -26,6 +26,7 @@ import { RefreshProvider, usePullRefresh } from "./hub/refresh";
 import { saveNameOf, useSaves } from "./hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { useAsync, useHubSource, useWho } from "./hub/useHub";
+import { ThingsToDo } from "./components/ThingsToDo";
 import { TrendingNow } from "./components/TrendingNow";
 
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
@@ -164,6 +165,7 @@ function Browse() {
     <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
       <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
       <TrendingNow />
+      <ThingsToDo />
       {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
     </ScrollView>
   );

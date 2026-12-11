@@ -108,6 +108,18 @@ describe("pbp63: a plan from one item has the item as first pitch", () => {
       org.client.call("createPitch", { params: { planId: plan.id }, body: { activityId: id } as never }), 400);
   });
 
+  it("from a thing to do, as the app screens send it: open vote, no head count", async () => {
+    const org = await signIn(env);
+    const { id } = await seedActivity();
+    const { planDate, window, cards } = oneItem({ activityId: id });
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "dinner", mode: "open", request: { planDate, window, cards }, settings: { tillyPicks: false } },
+    });
+    expect(plan.proposedWindow).toEqual(window);
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    expect(pitches).toMatchObject([{ activityId: id }]);
+  });
+
   it("a hidden, removed, unsourced or hidden-venue thing to do cannot be planned, and is not named", async () => {
     const org = await signIn(env);
     const [venue] = await seedPlaces(env, 1);

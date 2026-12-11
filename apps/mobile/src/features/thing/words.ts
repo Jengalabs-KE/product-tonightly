@@ -1,0 +1,36 @@
+/**
+ * Words for a thing to do's facts (docs/product/20-explore-and-things-to-do.md), and the time a plan
+ * made from one starts with. Only what a source states is said; a missing price is never "Free".
+ */
+import type { Activity, ActivityCard } from "@tonightly/contracts";
+import { money } from "../explore/hub/words";
+
+export function thingPrice(a: Pick<ActivityCard, "priceMinMinor" | "priceMaxMinor" | "currency">): string {
+  const { priceMinMinor: min, priceMaxMinor: max, currency } = a;
+  if (min === 0 && max === 0) return "Free";
+  if (min !== null && max !== null) return min === max ? money(min, currency)! : `${money(min, currency)} to ${money(max, currency)}`;
+  if (min !== null && min > 0) return `From ${money(min, currency)}`;
+  if (max !== null && max > 0) return `Up to ${money(max, currency)}`;
+  return "Price not stated";
+}
+
+export function checkedLine(at: string | null): string | null {
+  if (!at) return null;
+  return `Checked ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(at))}`;
+}
+
+export const DAY_PART_WORDS: Record<Activity["dayParts"][number], string> = {
+  morning: "Morning", afternoon: "Afternoon", sundowner: "Sundowner", evening: "Evening", late: "Late",
+};
+
+/** Minutes after midnight on the plan's day, as the time slider counts them. */
+const PART_WINDOW: Record<Activity["dayParts"][number], [number, number]> = {
+  morning: [9 * 60, 12 * 60], afternoon: [14 * 60, 17 * 60], sundowner: [17 * 60, 19 * 60 + 30],
+  evening: [19 * 60, 22 * 60], late: [22 * 60, 25 * 60],
+};
+
+/** The window of the first part of the day this is good in. */
+export function thingWindow(dayParts: Activity["dayParts"]): [number, number] | null {
+  const first = (Object.keys(PART_WINDOW) as Activity["dayParts"]).find((p) => dayParts.includes(p));
+  return first ? PART_WINDOW[first] : null;
+}

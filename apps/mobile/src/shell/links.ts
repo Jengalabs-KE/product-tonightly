@@ -16,6 +16,7 @@ const PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [new RegExp(`^crew/${ID}/new-plan$`), (m) => `/crew/${m[1]!.toLowerCase()}/new-plan`],
   [new RegExp(`^place/${ID}$`), (m) => `/place/${m[1]!.toLowerCase()}`],
   [new RegExp(`^event/${ID}$`), (m) => `/event/${m[1]!.toLowerCase()}`],
+  [new RegExp(`^(?:thing|activities)/${ID}$`), (m) => `/thing/${m[1]!.toLowerCase()}`],
   [new RegExp(`^party/(new|${ID})$`), (m) => `/party/${m[1]!.toLowerCase()}`],
   [/^parties$/, () => "/parties"],
   [/^(tonight|explore)$/, (m) => `/${m[1]}`],

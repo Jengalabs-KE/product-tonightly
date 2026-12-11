@@ -92,6 +92,8 @@ export interface Facts {
   devices: number;
   whatsapp: { linked: boolean; optedOut: boolean };
   plan: PlanFacts | null;
+  /** A saved-place alert whose place or event has since been hidden or removed. */
+  targetGone?: boolean;
   counts: Counts;
 }
 
@@ -172,6 +174,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
   // 2. Still makes sense.
   const expires = f.expiresAt ?? new Date(f.createdAt.getTime() + def.staleAfterMin * M);
   if (f.now.getTime() > expires.getTime()) return suppress("stale", "the moment has passed");
+  if (f.targetGone) return suppress("stale", "no longer listed");
   if (def.planBound) {
     if (!f.plan) return suppress("stale", "the plan is gone");
     if (def.liveStates && !def.liveStates.includes(f.plan.status)) return suppress("stale", `the plan is now ${f.plan.status}`);

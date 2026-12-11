@@ -24,7 +24,13 @@ async function liveTarget(tx: Tx, placeId?: string, eventId?: string): Promise<b
 export const saveHandlers: Handlers = {
   listSaves: handler("listSaves", async ({ deps, user }) => {
     const rows = await deps.db.asUser(user.userId, (tx) =>
-      tx.unsafe(`select ${SAVE_COLS} from public.saves where user_id = $1 order by created_at desc limit 500`, [user.userId]) as unknown as Promise<Row[]>,
+      // A hidden or removed place or event is left out; the row stays, so it returns if relisted.
+      tx.unsafe(
+        `select ${SAVE_COLS} from public.saves where user_id = $1
+            and (place_id is null or private.place_is_live(place_id)) and (event_id is null or private.event_is_live(event_id))
+          order by created_at desc limit 500`,
+        [user.userId],
+      ) as unknown as Promise<Row[]>,
     );
     return { saves: rows.map(toSave) };
   }),

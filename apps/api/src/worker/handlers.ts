@@ -5,7 +5,7 @@ import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
 import { askStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
-import { expirePlan, rsvpPrompt, walkInOffer } from "../modules/plans/timers";
+import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
@@ -48,6 +48,9 @@ export const jobHandlers: Record<string, JobHandler> = {
 
   /** K13: walk-in places, 2 hours before the table, from `locked` or `booking`. */
   "plan.walkin_offer": (deps, job) => deps.db.service(null, (tx) => walkInOffer(tx, str(job.payload.planId))),
+  /** K12: "Did they say yes?" The timer targets a booking, so `planId` here is the booking id. */
+  "booking.selfcheck": (deps, job) =>
+    deps.db.service(null, (tx) => selfCheck(tx, str(job.payload.planId), str(job.payload.timerId), num(job.payload.expectedVersion))),
 
   /** K22: 48 hours after the table, a plan nobody closed expires (T17). */
   "plan.expire": (deps, job) => deps.db.service(null, (tx) => expirePlan(tx, str(job.payload.planId))),
@@ -151,8 +154,9 @@ export const jobHandlers: Record<string, JobHandler> = {
 };
 
 /**
- * job_timers kinds this worker fires, and the job each becomes. Booking timers belong to B29 and G4
- * (`booking_selfcheck` is G4's: no handler yet).
+ * job_timers kinds this worker fires, and the job each becomes. B29's booking timers are not here.
+ * `booking_selfcheck` is the self route's "Did they say yes?" (K12); its target is the booking, so
+ * the job's `planId` is a booking id.
  */
 export const TIMER_JOBS: Record<string, string> = {
   plan_deadline: "plan.deadline",
@@ -166,4 +170,5 @@ export const TIMER_JOBS: Record<string, string> = {
   repick_ask_lapse: "plan.repick_ask_lapse",
   // ps34 T35: "Still coming?" on a decided plan (the night timers).
   reminder: "plan.still_coming",
+  booking_selfcheck: "booking.selfcheck",
 };

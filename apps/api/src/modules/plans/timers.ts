@@ -3,6 +3,7 @@
  *
  *   K3  suggestions close   a rule checked when a friend suggests a place (no timer row)
  *   K4  RSVP by (shape D)   a prompt to the organiser: "11 are in. Give the place the final number?"
+ *   K12 self-route check    "Did <place> say yes?" to the organiser while a self booking is unanswered
  *   K13 walk-in offer       2 hours before the table, from `locked` or `booking`; at the lock if later
  *   K22 plan expires        48 hours after the table with no check-in and no answer (T17)
  *
@@ -18,7 +19,8 @@
 import { v2 } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { changeBooking, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
+import { changeBooking, COLUMNS, isSelfRoute, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
+import { queueNotification } from "../whatsapp/notify-lib";
 import { lockPlanRow, zoneOffset, type PlanRow } from "./engine";
 
 /** Every timer kind the group loop schedules on a Plan. */
@@ -151,6 +153,33 @@ export async function rsvpPrompt(tx: Tx, planId: string): Promise<Record<string,
   await tx`insert into public.notifications (user_id, type, payload)
            values (${row.organiserId}, 'plan_rsvp_prompt', ${tx.json({ planId } as never)})`;
   return { action: "prompted" };
+}
+
+/**
+ * K12: "Did they say yes?" A message to the organiser and nothing else: the booking stays
+ * `handed_off` (plan/03 8.3). The route that made the booking set both timers, so nothing is armed
+ * here. A timer for an older booking version, an answered or checked-in booking, or a table time
+ * that has passed sends nothing. One message per timer, however often the job runs.
+ */
+export async function selfCheck(tx: Tx, bookingId: string, timerId: string, expectedVersion: number | null): Promise<Record<string, unknown>> {
+  const [found] = await tx<{ planId: string }[]>`select plan_id from public.bookings where id = ${bookingId}`;
+  const row = found ? await planForTimer(tx, found.planId) : null;
+  if (!row) return { action: "gone" };
+  // Plan first, then booking: the same lock order as the routes and K22.
+  const [b] = await tx<BookingRow[]>`select ${COLUMNS(tx)} from public.bookings where id = ${bookingId} for update`;
+  if (!b) return { action: "gone" };
+  if (row.status !== "booking" || b.state !== "handed_off" || !isSelfRoute(b.route) || b.awaitingApproval || b.arrivedAt)
+    return { action: "not_applicable", status: row.status, state: b.state };
+  if (b.stateVersion !== expectedVersion) return { action: "stale" };
+  if ((await dbNow(tx)) >= b.requestedSlot.getTime()) return { action: "table_passed" };
+  if (!row.organiserId) return { action: "no_organiser" };
+  const sent = await queueNotification(tx, {
+    userId: row.organiserId,
+    type: "plan_self_check",
+    payload: { planId: row.id, placeId: b.placeId },
+    dedupeKey: `plan_self_check:${timerId}`,
+  });
+  return { action: sent ? "asked" : "already_sent" };
 }
 
 /**

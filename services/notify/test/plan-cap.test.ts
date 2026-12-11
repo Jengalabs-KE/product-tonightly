@@ -194,7 +194,7 @@ describe("what the catalogue counts", () => {
   });
   it("the organiser's capped set is the prompts, the first reply, the reminder, the booking result and a change", () => {
     expect(capTypes("organiser").counted.sort()).toEqual(
-      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt", "plan_changed"].sort(),
+      ["booking_confirmed", "booking_declined", "plan_first_reply", "plan_lock_prompt", "plan_place_changed", "plan_reminder", "plan_rsvp_prompt", "plan_self_check", "plan_changed"].sort(),
     );
   });
   it("nothing capped is also marked outside", () => {

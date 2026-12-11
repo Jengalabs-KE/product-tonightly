@@ -2,7 +2,9 @@
  * G4 self routes: record, "Did they say yes?", cancel, check-in, the booking log and the desk queue.
  * Each "Done when" line of the brief has a test here or in approvals-standing.test.ts.
  */
+import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { selfCheck } from "../../src/modules/plans/timers";
 import { signIn, testEnv, type TestEnv } from "../helpers";
 import { lockedPlan, logCount, ok, planStatus, record, refused, sentCounts, testCode } from "./bookings-self-helpers";
 
@@ -49,6 +51,45 @@ describe("record a self booking", () => {
     expect(timers.length).toBeGreaterThanOrEqual(1);
     expect(timers.length).toBeLessThanOrEqual(2);
     expect(Math.abs(timers[0]!.dueAt.getTime() - (Date.now() + 45 * 60_000))).toBeLessThan(60_000);
+  });
+
+  it("each K12 check, when due, asks the organiser once and changes nothing", async () => {
+    const c = await lockedPlan(env);
+    const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { route: "message" }), 201);
+    const sent = () => env.admin.sql<{ userId: string; placeId: string }[]>`
+      select user_id, payload ->> 'placeId' as place_id from public.notifications
+       where type = 'plan_self_check' and payload ->> 'planId' = ${c.planId}`;
+    const [checks] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.job_timers
+      where target_id = ${r.booking.id} and kind = 'booking_selfcheck' and fired_at is null`;
+    expect(checks!.n).toBe(2);
+    await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${r.booking.id}`;
+    await env.worker.tick();
+    const rows = await sent();
+    expect(rows).toEqual([1, 2].map(() => ({ userId: c.org.userId, placeId: c.placeId })));
+    // The same job again sends nothing more.
+    const [t] = await env.admin.sql<{ id: string; expectedVersion: number }[]>`
+      select id, expected_version from public.job_timers where target_id = ${r.booking.id} limit 1`;
+    const again = await env.deps.db.service(null, (tx) => selfCheck(tx, r.booking.id, t!.id, t!.expectedVersion));
+    expect(again).toEqual({ action: "already_sent" });
+    expect(await sent()).toHaveLength(2);
+    const [b] = await env.admin.sql<{ state: string }[]>`select state from public.bookings where id = ${r.booking.id}`;
+    expect(b!.state).toBe("handed_off");
+    expect(await planStatus(env, c.planId)).toBe("booking");
+  });
+
+  it("a K12 check sends nothing once the venue has answered, the table time has passed or the booking has moved on", async () => {
+    const c = await lockedPlan(env);
+    const r = await ok(c.org, "POST", `${base(c.planId)}/self`, record(c, { route: "message" }), 201);
+    const [v] = await env.admin.sql<{ stateVersion: number }[]>`select state_version from public.bookings where id = ${r.booking.id}`;
+    const run = (version = v!.stateVersion) => env.deps.db.service(null, (tx) => selfCheck(tx, r.booking.id, randomUUID(), version));
+    expect(await run(v!.stateVersion - 1)).toEqual({ action: "stale" });
+    await env.admin.sql`update public.bookings set requested_slot = now() - interval '1 minute' where id = ${r.booking.id}`;
+    expect(await run()).toEqual({ action: "table_passed" });
+    await env.admin.sql`update public.bookings set state = 'declined' where id = ${r.booking.id}`;
+    expect(await run()).toMatchObject({ action: "not_applicable" });
+    const [n] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications
+      where type = 'plan_self_check' and payload ->> 'planId' = ${c.planId}`;
+    expect(n!.n).toBe(0);
   });
 
   it("refuses a second self booking while one is live, and a booking before the plan is locked", async () => {

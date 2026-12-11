@@ -65,6 +65,7 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   plan_resize_offer: { cap: "outside", inApp: false, states: DECIDED },
   plan_running_late: { cap: "outside", inApp: false, states: DECIDED },
   plan_option_turned_down: { cap: "none", inApp: true, states: OPEN },
+  plan_self_check: { cap: { counts: ["organiser"] }, inApp: false, states: ["booking"] },
 };
 
 describe("the catalogue", () => {

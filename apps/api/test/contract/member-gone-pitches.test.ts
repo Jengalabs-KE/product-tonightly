@@ -21,7 +21,15 @@ const idOf = (t: Target) => ("placeId" in t ? t.placeId : t.eventId);
 
 const kinds = {
   place: async (): Promise<Target> => ({ placeId: (await seedPlaces(env, 1))[0]! }),
-  event: async (): Promise<Target> => ({ eventId: await seedEvent(env, (await seedPlaces(env, 1))[0]!) }),
+  event: async (): Promise<Target> => {
+    const eventId = await seedEvent(env, (await seedPlaces(env, 1))[0]!);
+    // seedEvent runs from "now", so whether it falls in the Plan's window depends on the time of day the
+    // tests run. Put it inside tomorrow evening's window, as the Plans here use.
+    const { proposedWindow: w } = tomorrowEvening();
+    const day = w.start.slice(0, 10);
+    await env.admin.sql`update public.events set starts_at = ${`${day}T17:00:00Z`}, ends_at = ${`${day}T18:30:00Z`} where id = ${eventId}`;
+    return { eventId };
+  },
 };
 
 async function hide(t: Target): Promise<void> {

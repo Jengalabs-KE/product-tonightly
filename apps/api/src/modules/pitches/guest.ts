@@ -10,7 +10,7 @@ import { flagsOf, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "..
 import { loadCards } from "../plans/from-request";
 import { askLimitChecks } from "../plans/list";
 import { suggestionsCloseAt } from "../plans/timers";
-import { makeRoomOnList } from "./room";
+import { canMakeRoom, makeRoomOnList } from "./room";
 
 export interface PitchingGuest {
   id: string;
@@ -45,7 +45,7 @@ export async function guestSuggestState(tx: Tx, planId: string, guest: PitchingG
   if (suggestionsClosed(row, n!.now)) return "closed";
   if (guest?.state === "out") return "out";
   if (n!.mine > 0) return "used";
-  if (n!.listed >= maxPlaces(row) && !swaps(row)) return "full";
+  if (n!.listed >= maxPlaces(row) && !(swaps(row) && (await canMakeRoom(tx, planId, guest?.id ?? null)))) return "full";
   return "open";
 }
 

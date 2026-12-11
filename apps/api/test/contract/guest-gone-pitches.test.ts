@@ -112,6 +112,35 @@ describe("suggesting on the guest link when pitches are gone", () => {
     expect(await guest.says()).toBe("used");
   });
 
+  it("a full open list is open only while a place can be swapped out", async () => {
+    const org = await signIn(env);
+    const at = tomorrowEvening();
+    const places = await seedPlaces(env, v2.LIMITS.openListMax);
+    const { plan } = await org.client.call("createPlan", {
+      body: {
+        occasion: "dinner", preset: "simple", mode: "open",
+        request: { planDate: at.planDate, window: at.proposedWindow, headCount: 4, cards: places.map((placeId) => ({ placeId })) },
+      },
+    });
+    const code = plan.linkCode!;
+    const guest = await join(code, "Chausiku");
+    const visitor = async () => (await caller(env).client.call("getGuestPlan", { params: { linkCode: code } })).suggest;
+    const [next] = await seedPlaces(env, 1);
+
+    // Every place is the organiser's: nothing can go, and the add call says so.
+    expect(await visitor()).toBe("full");
+    expect(await guest.says()).toBe("full");
+    await expectApiError(guest.add(next!), 409, "pool_full");
+
+    // A concierge pick with no In can go.
+    await env.admin.sql`update public.pitches set by_tilly = true, pitched_by = null, source = 'tilly'
+                         where plan_id = ${plan.id} and place_id = ${places[0]!}`;
+    expect(await visitor()).toBe("open");
+    expect(await guest.says()).toBe("open");
+    await guest.add(next!);
+    expect(await guest.says()).toBe("used");
+  });
+
   it("the guest's own suggestion that has gone is still their one", async () => {
     const { code } = await suggestable(1);
     const guest = await join(code, "Baraka");

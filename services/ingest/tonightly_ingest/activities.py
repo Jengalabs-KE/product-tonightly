@@ -2,7 +2,7 @@
 
 Reads an OpenStreetMap extract with the place loader's own tags plus a few of its own
 (DOWNLOAD_TAGS, so the one file can feed `cli osm --input` too), maps
-each tag to a kind and day parts (categories.ACTIVITY_TAGS), joins it to a place where one exists,
+each tag to a kind (categories.ACTIVITY_TAGS), joins it to a place where one exists,
 and writes public.activities.
 
 Credit: every value is filed under the "osm" source (activity_field_values, licence class "open"),
@@ -19,7 +19,10 @@ Rules:
   * A tag alone is not enough: school grounds, video halls, lecture rooms, farm plots and records
     whose name does not say what they are, are left out (not_for_the_public).
   * Day parts: from the record's opening hours, else its place's hours (the database works them out,
-    with its type rules), else what the type of venue suggests.
+    with its type rules). Never from the type of venue: with no hours the row stays hidden until a
+    person or a source fills them.
+  * A title goes live only with a strong signal (clear_title): it says what the thing is, or the
+    record has a Wikidata or Wikipedia entry. Anything else is kept hidden for a person to look at.
   * A paused or opted-out "osm" source stops the run.
   * A place merged into another is followed to the record people see.
 
@@ -58,8 +61,30 @@ SAYS_WHAT_IT_IS = {
     "leisure=garden": re.compile(r"park\b|gardens?\b|arboretum|botanic", re.IGNORECASE),
     "amenity=marketplace": re.compile(r"market|\bsoko\b|bazaar", re.IGNORECASE),
 }
-NOT_A_PARK = re.compile(r"car ?park|parking|bus ?park|proposed|hot zone", re.IGNORECASE)
+NOT_A_PARK = re.compile(r"car ?park|parking|bus ?park|proposed|planned|hot zone", re.IGNORECASE)
 FARM_NAME = re.compile(r"vegetable|shamba|sukuma|farm|['\u2019]s\b", re.IGNORECASE)  # also "Someone's garden"
+
+# Which titles may go live. The map holds people's names and nicknames, shops, churches and offices
+# under activity tags, so the rule is a list of what a good title says, not of what a bad one says.
+NOT_A_THING_TO_DO = re.compile(
+    r"\b(church|chapel|mosque|ministry|ministries|super ?market|mini ?mart|department|office|self[ -]?help|"
+    r"group|association|sacco|barber\w*|salon|beauty|nails?|kinyozi|hardware|shop|wholesalers?|car ?wash|"
+    r"clinic|hospital)\b", re.IGNORECASE)
+POSSESSIVE = re.compile(r"\w['\u2019]s\b")
+SAYS_THE_KIND = {kind: re.compile(rf"\b({words})\b", re.IGNORECASE) for kind, words in {
+    "outdoors": r"park|gardens?|forest|arboretum|trail|picnic|nature|botanic(al)?|waterfalls?",
+    "wildlife": r"zoo|orphanage|sanctuary|wildlife|aquarium|animal|giraffe|snake|reptile|elephant|national park",
+    "sights_and_culture": r"museums?|galler(y|ies)|arts?|cultur(e|al) cent(re|er)|monument|memorial|heritage",
+    "active_and_sport": r"gym(nasium)?|fitness|sports?|swimming|pool|golf|climbing|kart(ing)?|riding|equestrian|"
+                        r"squash|tennis|skating|ice rink|dojo",
+    "games_and_fun": r"arcade|bowling|lanes|billiards|pool|gaming|games|karaoke|paintball|laser|escape|golf|dance",
+    "classes_and_making": r"danc(e|ing)|cook(ing|ery)|culinary|class(es)?|studio",
+    "wellness": r"spa|sauna|yoga|massage|wellness",
+    "family_and_kids": r"play(ground| ground| park| area| cent(re|er))?|water ?park|trampoline|theme ?park|"
+                       r"fun ?park|kids?",
+    "shows_and_screens": r"cinemas?|theat(re|er)s?|imax|movies|playhouse|picture house|performing arts|music",
+    "views_and_sundowners": r"views?|view ?point|lookout|observation|sunset",
+}.items()}
 
 # Pure part ----------------------------------------------------------------------------------------
 
@@ -68,7 +93,6 @@ FARM_NAME = re.compile(r"vegetable|shamba|sukuma|farm|['\u2019]s\b", re.IGNORECA
 class TagHit:
     tag: str  # "leisure=park", or "sport=yoga" where the sport tag says more
     kind: str
-    day_parts: tuple[str, ...]
     category: str  # the place category and subcategory of the tag, for the database's type rules
     subcategory: str
     closed: bool
@@ -94,16 +118,16 @@ def activity_id(osm_id: str) -> str:
 
 def _hit(key: str, value: str, tags: dict[str, str], closed: bool) -> TagHit:
     tag = f"{key}={value}"
-    kind, day_parts = ACTIVITY_TAGS[tag]
+    kind = ACTIVITY_TAGS[tag]
     category, subcategory = DOWNLOAD_TAGS[key][value]
     if tag in ACTIVITY_SPORT_BASES:
         for sport in (tags.get("sport") or "").split(";"):
             refined = f"sport={sport.strip()}"
             if refined in ACTIVITY_SPORT_TAGS:
                 tag = refined
-                kind, day_parts = ACTIVITY_SPORT_TAGS[refined]
+                kind = ACTIVITY_SPORT_TAGS[refined]
                 break
-    return TagHit(tag, kind, day_parts, category, subcategory, closed)
+    return TagHit(tag, kind, category, subcategory, closed)
 
 
 def classify(tags: dict[str, str]) -> TagHit | None:
@@ -141,6 +165,18 @@ def not_for_the_public(tags: dict[str, str], name: str, hit: TagHit) -> bool:
     return not (needed.search(name) or "wikidata" in tags or "wikipedia" in tags)
 
 
+def clear_title(tags: dict[str, str], name: str, hit: TagHit) -> bool:
+    """True where there is a strong enough signal to show the record without a person looking."""
+    if NOT_A_THING_TO_DO.search(name):
+        return False
+    if "wikidata" in tags or "wikipedia" in tags:
+        return True
+    # A market's name cannot tell a public market from one trader's stall.
+    if hit.tag == "amenity=marketplace" or POSSESSIVE.search(name):
+        return False
+    return bool(SAYS_THE_KIND[hit.kind].search(name))
+
+
 def select(places: Iterable[osm.OsmPlace]) -> list[Activity]:
     """The records that are things to do: a mapped activity tag, a usable name, open to the public."""
     found = []
@@ -157,12 +193,13 @@ def select(places: Iterable[osm.OsmPlace]) -> list[Activity]:
 
 def drop_twins(activities: list[Activity], known: set[str]) -> tuple[list[Activity], int]:
     """One venue is often drawn twice (a point and an outline). Records with the same name and kind
-    close together count once: one already in the database first, else the lowest map ID.
+    close together count once: one already in the database first, else one with opening hours, else
+    the lowest map ID.
     Records already in the database are always kept."""
     kept: dict[tuple[str, str, bool], list[match.Venue]] = {}
     out: list[Activity] = []
     dropped = 0
-    for a in sorted(activities, key=lambda a: (a.id not in known, a.place.osm_id)):
+    for a in sorted(activities, key=lambda a: (a.id not in known, not a.place.hours, a.place.osm_id)):
         venue = osm.as_venue(a.place)
         # A closed record is never the twin of an open one: a venue may have reopened.
         near = kept.setdefault((match.normalise(a.title), a.hit.kind, a.hit.closed), [])
@@ -198,6 +235,9 @@ class ActivityReport:
     held: int = 0  # removed, hidden or under a takedown: left alone
     twins: int = 0  # the same venue drawn twice
     no_area: int = 0  # outside every area of a city: not added
+    # Of the created rows, those kept hidden. A row is counted under the first reason that fits.
+    hidden_title: int = 0  # the title is not a strong enough signal: for a person to look at
+    hidden_no_day_parts: int = 0  # no hours to work day parts from
 
 
 @dataclass(frozen=True)
@@ -294,6 +334,17 @@ FROM jsonb_each(%(fields)s::jsonb) f
 """
 RECOMPUTE = "SELECT private.activity_recompute_fields(%s::uuid, %s::text[], false)"
 
+# Held rows carry no review_reason: the database's list has no value for them.
+HIDE_LIVE = """
+UPDATE public.activities SET listing_status = 'hidden'
+WHERE id = %(id)s AND listing_status = 'live' AND (%(unclear)s OR day_parts = '{}')
+"""
+
+SHOW_FILLED = """
+UPDATE public.activities SET listing_status = 'live'
+WHERE id = %(id)s AND listing_status = 'hidden' AND review_reason IS NULL AND day_parts <> '{}'
+"""
+
 HIDE_CLOSED = """
 UPDATE public.activities SET listing_status = 'hidden', review_reason = 'not_found'
 WHERE id = %s AND listing_status = 'live'
@@ -333,7 +384,7 @@ def _places_for(cur, conn, activities: list[Activity], every_place: list[osm.Osm
 def _day_parts(cur, a: Activity, place: PlaceInfo | None, city: str) -> list[str]:
     hours = a.place.hours or (place.hours if place else None)
     if not hours:
-        return list(a.hit.day_parts)
+        return []
     cur.execute(DAY_PARTS_SQL, (json.dumps(hours), a.hit.category, a.hit.subcategory, city))
     return list(cur.fetchone()[0])
 
@@ -384,6 +435,7 @@ def load_activities(conn, places: list[osm.OsmPlace], bbox: BBox, version: str) 
                 continue
 
             day_parts = _day_parts(cur, a, place, city)
+            clear = clear_title(p.raw_facts.get("tags") or {}, p.name, a.hit)
             fields = {
                 "title": a.title,
                 "kind": a.hit.kind,
@@ -406,12 +458,15 @@ def load_activities(conn, places: list[osm.OsmPlace], bbox: BBox, version: str) 
                     **row, "city_id": city_id, "area_id": area_id, "title": a.title, "kind": a.hit.kind,
                     "place_id": fields.get("place_id"), "lng": p.lng, "lat": p.lat, "day_parts": day_parts,
                     "open_rule": fields.get("open_rule"),
-                    # A row with no day parts stays hidden until a person or a source fills them.
-                    "listing_status": "live" if day_parts else "hidden",
+                    "listing_status": "live" if clear and day_parts else "hidden",
                 })
                 cur.execute(LINK_SOURCE, row)
                 cur.execute(ADD_VALUES, row)
                 report.created += 1
+                if not clear:
+                    report.hidden_title += 1
+                elif not day_parts:
+                    report.hidden_no_day_parts += 1
                 continue
 
             cur.execute(LINK_SOURCE, row)
@@ -424,6 +479,12 @@ def load_activities(conn, places: list[osm.OsmPlace], bbox: BBox, version: str) 
                 cur.execute(ADD_VALUES, row)
                 cur.execute(RECOMPUTE, (a.id, sorted(set(current) - set(fields))))
                 report.updated += 1
+                # Hide a row renamed to an unclear title or left with no day parts. Show one that was
+                # waiting for hours only. A row a person published under its title is not re-judged.
+                unclear = current.get("title") != a.title and not clear
+                cur.execute(HIDE_LIVE, {"id": a.id, "unclear": unclear})
+                if clear and day_parts and current.get("day_parts") == []:
+                    cur.execute(SHOW_FILLED, {"id": a.id})
             if checked:
                 cur.execute(BUMP_CHECKED, row)
     return report

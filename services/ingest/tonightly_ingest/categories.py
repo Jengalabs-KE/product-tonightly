@@ -206,54 +206,46 @@ ACTIVITY_KINDS = (
     "views_and_sundowners",
 )
 
-# Day parts in city time (docs/product/20 part 2): morning 06-12, afternoon 12-17, sundowner 17-19,
-# evening 19-23, late 23-05.
-_DAY = ("morning", "afternoon")
-_DAY_TO_SUNDOWN = ("morning", "afternoon", "sundowner")
-_ALL_DAY = ("morning", "afternoon", "sundowner", "evening")
-_FROM_NOON = ("afternoon", "sundowner", "evening")
-_NIGHT = ("evening", "late")
-
-# OpenStreetMap "key=value" -> (kind, day parts). The day parts are what the type of venue suggests;
-# they are used only when neither the map record nor its place has opening hours.
+# OpenStreetMap "key=value" -> kind. A tag never gives day parts: those come from opening hours
+# only, and a row without them stays hidden (docs/product/20 part 1).
 # Every tag here is one the things-to-do download asks for (osm.TAGS plus ACTIVITY_ONLY_TYPES).
 # Left out on purpose, as not a thing to do: lodging, resorts and camp sites, libraries, casinos,
 # stadiums, halls for hire, conference, exhibition and coworking venues, and places to eat or drink.
 # Nightclubs are left out too: docs/product/20 files them under "Bars and clubs", a kind the database
 # does not have yet, and no other kind fits them.
-ACTIVITY_TAGS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "leisure=park": ("outdoors", _DAY_TO_SUNDOWN),
-    "leisure=garden": ("outdoors", _DAY),
-    "leisure=nature_reserve": ("outdoors", _DAY),
-    "tourism=zoo": ("wildlife", _DAY),
-    "tourism=aquarium": ("wildlife", _DAY),
-    "tourism=museum": ("sights_and_culture", _DAY),
-    "tourism=gallery": ("sights_and_culture", _DAY),
-    "tourism=attraction": ("sights_and_culture", _DAY),
-    "amenity=arts_centre": ("sights_and_culture", _ALL_DAY),
-    "amenity=marketplace": ("sights_and_culture", _DAY),
-    "leisure=sports_centre": ("active_and_sport", _ALL_DAY),
-    "leisure=fitness_centre": ("active_and_sport", _ALL_DAY),
-    "leisure=golf_course": ("active_and_sport", _DAY),
-    "leisure=ice_rink": ("active_and_sport", _FROM_NOON),
-    "leisure=amusement_arcade": ("games_and_fun", _FROM_NOON),
-    "leisure=bowling_alley": ("games_and_fun", _FROM_NOON),
-    "leisure=escape_game": ("games_and_fun", _FROM_NOON),
-    "leisure=miniature_golf": ("games_and_fun", ("afternoon", "sundowner")),
-    "leisure=dance": ("games_and_fun", _NIGHT),
-    "amenity=karaoke_box": ("games_and_fun", _NIGHT),
-    "leisure=spa": ("wellness", _DAY_TO_SUNDOWN),
-    "leisure=sauna": ("wellness", _ALL_DAY),
-    "leisure=playground": ("family_and_kids", _DAY),
-    "leisure=water_park": ("family_and_kids", _DAY),
-    "leisure=trampoline_park": ("family_and_kids", _DAY_TO_SUNDOWN),
-    "tourism=theme_park": ("family_and_kids", _DAY),
-    "amenity=cinema": ("shows_and_screens", _FROM_NOON),
-    "amenity=theatre": ("shows_and_screens", ("sundowner", "evening")),
-    "amenity=music_venue": ("shows_and_screens", _NIGHT),
-    "amenity=dancing_school": ("classes_and_making", _ALL_DAY),
-    "amenity=cooking_school": ("classes_and_making", _DAY_TO_SUNDOWN),
-    "tourism=viewpoint": ("views_and_sundowners", ("morning", "afternoon", "sundowner")),
+ACTIVITY_TAGS: dict[str, str] = {
+    "leisure=park": "outdoors",
+    "leisure=garden": "outdoors",
+    "leisure=nature_reserve": "outdoors",
+    "tourism=zoo": "wildlife",
+    "tourism=aquarium": "wildlife",
+    "tourism=museum": "sights_and_culture",
+    "tourism=gallery": "sights_and_culture",
+    "tourism=attraction": "sights_and_culture",
+    "amenity=arts_centre": "sights_and_culture",
+    "amenity=marketplace": "sights_and_culture",
+    "leisure=sports_centre": "active_and_sport",
+    "leisure=fitness_centre": "active_and_sport",
+    "leisure=golf_course": "active_and_sport",
+    "leisure=ice_rink": "active_and_sport",
+    "leisure=amusement_arcade": "games_and_fun",
+    "leisure=bowling_alley": "games_and_fun",
+    "leisure=escape_game": "games_and_fun",
+    "leisure=miniature_golf": "games_and_fun",
+    "leisure=dance": "games_and_fun",
+    "amenity=karaoke_box": "games_and_fun",
+    "leisure=spa": "wellness",
+    "leisure=sauna": "wellness",
+    "leisure=playground": "family_and_kids",
+    "leisure=water_park": "family_and_kids",
+    "leisure=trampoline_park": "family_and_kids",
+    "tourism=theme_park": "family_and_kids",
+    "amenity=cinema": "shows_and_screens",
+    "amenity=theatre": "shows_and_screens",
+    "amenity=music_venue": "shows_and_screens",
+    "amenity=dancing_school": "classes_and_making",
+    "amenity=cooking_school": "classes_and_making",
+    "tourism=viewpoint": "views_and_sundowners",
 }
 
 # Tags the things-to-do download asks for on top of the place download (osm.TAGS), with the place
@@ -269,16 +261,16 @@ ACTIVITY_ONLY_TYPES: dict[str, dict[str, tuple[str, str]]] = {
 # A "sport" tag says more than "sports centre" or "gym" does. It is read only on those two (the
 # download does not ask for sport alone).
 ACTIVITY_SPORT_BASES = ("leisure=sports_centre", "leisure=fitness_centre")
-ACTIVITY_SPORT_TAGS: dict[str, tuple[str, tuple[str, ...]]] = {
-    "sport=yoga": ("wellness", _DAY_TO_SUNDOWN),
-    "sport=10pin": ("games_and_fun", _FROM_NOON),
-    "sport=billiards": ("games_and_fun", _FROM_NOON),
-    "sport=paintball": ("games_and_fun", _DAY),
-    "sport=laser_tag": ("games_and_fun", _FROM_NOON),
-    "sport=swimming": ("active_and_sport", _DAY_TO_SUNDOWN),
-    "sport=climbing": ("active_and_sport", _ALL_DAY),
-    "sport=karting": ("active_and_sport", _DAY_TO_SUNDOWN),
-    "sport=equestrian": ("active_and_sport", _DAY),
+ACTIVITY_SPORT_TAGS: dict[str, str] = {
+    "sport=yoga": "wellness",
+    "sport=10pin": "games_and_fun",
+    "sport=billiards": "games_and_fun",
+    "sport=paintball": "games_and_fun",
+    "sport=laser_tag": "games_and_fun",
+    "sport=swimming": "active_and_sport",
+    "sport=climbing": "active_and_sport",
+    "sport=karting": "active_and_sport",
+    "sport=equestrian": "active_and_sport",
 }
 
 

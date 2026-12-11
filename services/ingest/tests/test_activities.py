@@ -25,7 +25,6 @@ REACHED = {
     "outdoors", "wildlife", "sights_and_culture", "active_and_sport", "games_and_fun", "wellness",
     "family_and_kids", "shows_and_screens", "classes_and_making", "views_and_sundowners",
 }
-PARTS = ("morning", "afternoon", "sundowner", "evening", "late")
 
 
 def sample():
@@ -55,82 +54,75 @@ def count(cur, title):
 
 # The tag map -------------------------------------------------------------------------------------
 
-DAY = ("morning", "afternoon")
-TO_SUNDOWN = ("morning", "afternoon", "sundowner")
-ALL_DAY = ("morning", "afternoon", "sundowner", "evening")
-FROM_NOON = ("afternoon", "sundowner", "evening")
-NIGHT = ("evening", "late")
-
 TABLE = [
-    ("leisure=park", "outdoors", TO_SUNDOWN),
-    ("leisure=garden", "outdoors", DAY),
-    ("leisure=nature_reserve", "outdoors", DAY),
-    ("tourism=zoo", "wildlife", DAY),
-    ("tourism=aquarium", "wildlife", DAY),
-    ("tourism=museum", "sights_and_culture", DAY),
-    ("tourism=gallery", "sights_and_culture", DAY),
-    ("tourism=attraction", "sights_and_culture", DAY),
-    ("amenity=arts_centre", "sights_and_culture", ALL_DAY),
-    ("amenity=marketplace", "sights_and_culture", DAY),
-    ("leisure=sports_centre", "active_and_sport", ALL_DAY),
-    ("leisure=fitness_centre", "active_and_sport", ALL_DAY),
-    ("leisure=golf_course", "active_and_sport", DAY),
-    ("leisure=ice_rink", "active_and_sport", FROM_NOON),
-    ("leisure=amusement_arcade", "games_and_fun", FROM_NOON),
-    ("leisure=bowling_alley", "games_and_fun", FROM_NOON),
-    ("leisure=escape_game", "games_and_fun", FROM_NOON),
-    ("leisure=miniature_golf", "games_and_fun", ("afternoon", "sundowner")),
-    ("leisure=dance", "games_and_fun", NIGHT),
-    ("amenity=karaoke_box", "games_and_fun", NIGHT),
-    ("leisure=spa", "wellness", TO_SUNDOWN),
-    ("leisure=sauna", "wellness", ALL_DAY),
-    ("leisure=playground", "family_and_kids", DAY),
-    ("leisure=water_park", "family_and_kids", DAY),
-    ("leisure=trampoline_park", "family_and_kids", TO_SUNDOWN),
-    ("tourism=theme_park", "family_and_kids", DAY),
-    ("amenity=cinema", "shows_and_screens", FROM_NOON),
-    ("amenity=theatre", "shows_and_screens", ("sundowner", "evening")),
-    ("amenity=music_venue", "shows_and_screens", NIGHT),
-    ("amenity=dancing_school", "classes_and_making", ALL_DAY),
-    ("amenity=cooking_school", "classes_and_making", TO_SUNDOWN),
-    ("tourism=viewpoint", "views_and_sundowners", TO_SUNDOWN),
+    ("leisure=park", "outdoors"),
+    ("leisure=garden", "outdoors"),
+    ("leisure=nature_reserve", "outdoors"),
+    ("tourism=zoo", "wildlife"),
+    ("tourism=aquarium", "wildlife"),
+    ("tourism=museum", "sights_and_culture"),
+    ("tourism=gallery", "sights_and_culture"),
+    ("tourism=attraction", "sights_and_culture"),
+    ("amenity=arts_centre", "sights_and_culture"),
+    ("amenity=marketplace", "sights_and_culture"),
+    ("leisure=sports_centre", "active_and_sport"),
+    ("leisure=fitness_centre", "active_and_sport"),
+    ("leisure=golf_course", "active_and_sport"),
+    ("leisure=ice_rink", "active_and_sport"),
+    ("leisure=amusement_arcade", "games_and_fun"),
+    ("leisure=bowling_alley", "games_and_fun"),
+    ("leisure=escape_game", "games_and_fun"),
+    ("leisure=miniature_golf", "games_and_fun"),
+    ("leisure=dance", "games_and_fun"),
+    ("amenity=karaoke_box", "games_and_fun"),
+    ("leisure=spa", "wellness"),
+    ("leisure=sauna", "wellness"),
+    ("leisure=playground", "family_and_kids"),
+    ("leisure=water_park", "family_and_kids"),
+    ("leisure=trampoline_park", "family_and_kids"),
+    ("tourism=theme_park", "family_and_kids"),
+    ("amenity=cinema", "shows_and_screens"),
+    ("amenity=theatre", "shows_and_screens"),
+    ("amenity=music_venue", "shows_and_screens"),
+    ("amenity=dancing_school", "classes_and_making"),
+    ("amenity=cooking_school", "classes_and_making"),
+    ("tourism=viewpoint", "views_and_sundowners"),
 ]
 SPORT_TABLE = [
-    ("sport=yoga", "wellness", TO_SUNDOWN),
-    ("sport=10pin", "games_and_fun", FROM_NOON),
-    ("sport=billiards", "games_and_fun", FROM_NOON),
-    ("sport=paintball", "games_and_fun", DAY),
-    ("sport=laser_tag", "games_and_fun", FROM_NOON),
-    ("sport=swimming", "active_and_sport", TO_SUNDOWN),
-    ("sport=climbing", "active_and_sport", ALL_DAY),
-    ("sport=karting", "active_and_sport", TO_SUNDOWN),
-    ("sport=equestrian", "active_and_sport", DAY),
+    ("sport=yoga", "wellness"),
+    ("sport=10pin", "games_and_fun"),
+    ("sport=billiards", "games_and_fun"),
+    ("sport=paintball", "games_and_fun"),
+    ("sport=laser_tag", "games_and_fun"),
+    ("sport=swimming", "active_and_sport"),
+    ("sport=climbing", "active_and_sport"),
+    ("sport=karting", "active_and_sport"),
+    ("sport=equestrian", "active_and_sport"),
 ]
 
 
 def test_the_table_covers_the_whole_tag_map():
-    assert {t for t, _, _ in TABLE} == set(ACTIVITY_TAGS)
-    assert {t for t, _, _ in SPORT_TABLE} == set(ACTIVITY_SPORT_TAGS)
+    assert {t for t, _ in TABLE} == set(ACTIVITY_TAGS)
+    assert {t for t, _ in SPORT_TABLE} == set(ACTIVITY_SPORT_TAGS)
 
 
-@pytest.mark.parametrize(("tag", "kind", "day_parts"), TABLE, ids=[t for t, _, _ in TABLE])
-def test_each_tag_maps_to_one_kind_and_its_day_parts(tag, kind, day_parts):
+@pytest.mark.parametrize(("tag", "kind"), TABLE, ids=[t for t, _ in TABLE])
+def test_each_tag_maps_to_one_kind(tag, kind):
     key, value = tag.split("=")
     assert value in activities.DOWNLOAD_TAGS[key]  # the download asks for it
     assert f'["{key}"~' in osm.overpass_query(NAIROBI, table=activities.DOWNLOAD_TAGS)
     hit = activities.classify({key: value})
-    assert (hit.tag, hit.kind, hit.day_parts, hit.closed) == (tag, kind, day_parts, False)
+    assert (hit.tag, hit.kind, hit.closed) == (tag, kind, False)
     assert kind in ACTIVITY_KINDS
-    assert list(day_parts) == [p for p in PARTS if p in day_parts]
 
 
-@pytest.mark.parametrize(("tag", "kind", "day_parts"), SPORT_TABLE, ids=[t for t, _, _ in SPORT_TABLE])
-def test_a_sport_tag_refines_a_sports_centre_or_gym_only(tag, kind, day_parts):
+@pytest.mark.parametrize(("tag", "kind"), SPORT_TABLE, ids=[t for t, _ in SPORT_TABLE])
+def test_a_sport_tag_refines_a_sports_centre_or_gym_only(tag, kind):
     sport = tag.split("=")[1]
     for base in ACTIVITY_SPORT_BASES:
         key, value = base.split("=")
         hit = activities.classify({key: value, "sport": f"unknown_game;{sport}"})
-        assert (hit.tag, hit.kind, hit.day_parts) == (tag, kind, day_parts)
+        assert (hit.tag, hit.kind) == (tag, kind)
     assert activities.classify({"leisure": "park", "sport": sport}).kind == "outdoors"
     assert activities.classify({"sport": sport}) is None
 
@@ -183,11 +175,11 @@ def test_select_leaves_out_private_places_and_counts_a_venue_drawn_twice_once():
     assert "Fixture Private Garden" not in {a.title for a in found}
     kept, dropped = activities.drop_twins(found, set())
     parks = [a.place.osm_id for a in kept if a.title == "Fixture Central Park"]
-    assert (parks, dropped) == (["node/5002"], 1)
+    assert (parks, dropped) == (["way/5001"], 1)  # the one with opening hours
     # The one already in the database stays the one.
-    way = activities.activity_id("way/5001")
-    kept, _ = activities.drop_twins(found, {way})
-    assert [a.place.osm_id for a in kept if a.title == "Fixture Central Park"] == ["way/5001"]
+    node = activities.activity_id("node/5002")
+    kept, _ = activities.drop_twins(found, {node})
+    assert [a.place.osm_id for a in kept if a.title == "Fixture Central Park"] == ["node/5002"]
 
 
 def test_a_closed_record_is_not_the_twin_of_an_open_one():
@@ -207,7 +199,7 @@ def test_the_kinds_are_the_database_ten(db_conn):
 
 
 def test_sample_gives_every_kind_the_download_reaches_with_the_openstreetmap_credit(db_conn):
-    assert {kind for kind, _ in ACTIVITY_TAGS.values()} == REACHED
+    assert set(ACTIVITY_TAGS.values()) == REACHED
     report = load(db_conn)
     assert (report.read, report.created, report.twins, report.closed, report.no_area) == (17, 14, 1, 1, 1)
     with db_conn.cursor() as cur:
@@ -231,7 +223,7 @@ def test_sample_gives_every_kind_the_download_reaches_with_the_openstreetmap_cre
         assert cur.fetchone()[0] == 0
         # The search document is built for what the public sees.
         cur.execute("SELECT count(*) FROM ranking.activity_docs")
-        assert cur.fetchone()[0] == 14
+        assert cur.fetchone()[0] == 12
         assert count(cur, "Fixture Old Cinema") == 0
         assert count(cur, "Fixture Far Museum") == 0
 
@@ -288,15 +280,77 @@ def test_a_second_run_changes_nothing(db_conn):
         assert snapshot(cur) == before
 
 
-def test_day_parts_come_from_hours_where_mapped_else_from_the_type(db_conn):
-    load(db_conn)
+def test_day_parts_come_from_hours_only_and_a_row_without_them_stays_hidden(db_conn):
+    report = load(db_conn)
+    assert (report.hidden_title, report.hidden_no_day_parts) == (1, 1)
     with db_conn.cursor() as cur:
         assert row(cur, "Fixture Picture House")[1] == ["sundowner", "evening"]  # 18:00-23:00
         # Open all hours, but a museum is never "late" (the database's type rules).
         assert row(cur, "Fixture History Museum")[1] == ["morning", "afternoon", "sundowner", "evening"]
-        assert row(cur, "Fixture Playhouse")[1] == ["sundowner", "evening"]  # no hours: the type
-        assert row(cur, "Fixture Night Floor")[1] == ["evening", "late"]
+        assert row(cur, "Fixture Playhouse")[1] == []  # no hours: nothing is made up from the type
+        assert row(cur, "Fixture Playhouse")[4:] == ("hidden", None)
+        assert row(cur, "Fixture Craft Market")[4:] == ("hidden", None)  # a market with no entry
         assert row(cur, "Fixture Yoga Room")[0] == "wellness"
+
+
+@pytest.mark.parametrize(("tags", "name"), [
+    ({"leisure": "sports_centre"}, "Fixture Person"),
+    ({"tourism": "attraction"}, "Fixture Seat"),
+    ({"amenity": "theatre"}, "Fixture Film Department"),
+    ({"amenity": "theatre"}, "fixture baptised church"),
+    ({"amenity": "marketplace"}, "Fixture Supermarket"),
+    ({"amenity": "marketplace"}, "Mama Fixture market"),
+    ({"amenity": "marketplace"}, "Fixture's market"),
+    ({"leisure": "spa"}, "Fixture barber & spa"),
+    ({"leisure": "spa"}, "Fixture salon and spa"),
+    ({"tourism": "attraction"}, "Fixture self help group office"),
+    ({"tourism": "attraction", "wikidata": "Q1"}, "Fixture Museum Office"),
+    ({"leisure": "fitness_centre"}, "Fixture's Gym"),
+    ({"leisure": "spa"}, "Fixture Space"),
+])
+def test_an_unclear_title_is_held(tags, name):
+    assert not activities.clear_title(tags, name, activities.classify(tags))
+
+
+@pytest.mark.parametrize(("tags", "name"), [
+    ({"tourism": "museum"}, "Fixture Museum"),
+    ({"amenity": "marketplace", "wikidata": "Q1"}, "Fixture Market"),
+    ({"tourism": "attraction", "wikipedia": "en:Fixture"}, "Fixture Hill"),
+    ({"leisure": "fitness_centre"}, "Fixture Gym"),
+    ({"leisure": "spa"}, "Fixture Day Spa"),
+])
+def test_a_title_with_a_strong_signal_may_go_live(tags, name):
+    assert activities.clear_title(tags, name, activities.classify(tags))
+
+
+def test_a_hidden_row_is_shown_when_its_hours_arrive_and_hidden_when_they_go(db_conn):
+    [spa] = one("node/5008")
+    bare = replace(spa, hours=None)
+    load(db_conn, [bare])
+    with db_conn.cursor() as cur:
+        assert row(cur, "Fixture Quiet Spa")[4] == "hidden"
+        load(db_conn, [spa], LATER)
+        assert row(cur, "Fixture Quiet Spa")[4] == "live"
+        load(db_conn, [bare], LATER)
+        assert row(cur, "Fixture Quiet Spa")[1::3] == ([], "hidden")
+
+
+def test_a_rename_to_an_unclear_title_hides_the_row(db_conn):
+    [spa] = one("node/5008")
+    load(db_conn, [spa])
+    load(db_conn, [replace(spa, name="Fixture Person")], LATER)
+    with db_conn.cursor() as cur:
+        assert row(cur, "Fixture Person")[4] == "hidden"
+
+
+def test_a_held_row_a_person_published_stays_published(db_conn):
+    [spa] = one("node/5008")
+    held = replace(spa, name="Fixture Person")
+    load(db_conn, [held])
+    with db_conn.cursor() as cur:
+        cur.execute("UPDATE activities SET listing_status = 'live' WHERE title = 'Fixture Person'")
+        assert load(db_conn, [replace(held, hours={"0": ["09:00-13:00"]})], LATER).updated == 1
+        assert row(cur, "Fixture Person")[4] == "live"
 
 
 def test_an_activity_is_joined_to_its_place_and_kept_with_none_otherwise(db_conn):
@@ -393,7 +447,7 @@ def test_a_changed_record_updates_its_row_and_a_closed_one_is_hidden(db_conn):
     closed = replace(club, status="closed_permanently", raw_facts={**club.raw_facts, "tags": tags})
     assert load(db_conn, [closed], LATER).closed == 1
     with db_conn.cursor() as cur:
-        assert row(cur, "Fixture Night Floor")[4:] == ("hidden", "not_found")
+        assert row(cur, "Fixture Karaoke Floor")[4:] == ("hidden", "not_found")
 
 
 def test_a_removed_thing_to_do_does_not_come_back_even_under_a_new_map_id(db_conn):

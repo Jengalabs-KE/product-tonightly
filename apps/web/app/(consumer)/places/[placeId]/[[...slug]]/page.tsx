@@ -183,7 +183,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
             {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
-            <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
+            <ButtonLink href={`/takes/new?placeId=${place.id}`} variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
           </div>
 
           <PlaceVibes vibes={place.vibes} />

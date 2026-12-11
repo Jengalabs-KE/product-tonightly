@@ -95,7 +95,7 @@ def run(
         if src is None:
             store.close()
             return Result("stopped", ["STOP: no google_maps_web row in public.sources "
-                                      "(apply migration 20261212360000).", NOTHING_DONE])
+                                      "(apply migration 20261212700000).", NOTHING_DONE])
         if src.paused or src.opted_out:
             store.close()
             why = "opted out" if src.opted_out else "paused (kill switch)"

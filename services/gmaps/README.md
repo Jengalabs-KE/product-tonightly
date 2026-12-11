@@ -111,7 +111,7 @@ dependency group. Tests use fakes and install no browser.
 
 ## Off and on (kill switch)
 
-Migration `20261212360000_pdgmp_google_maps_web.sql` adds the `google_maps_web` row to
+Migration `20261212700000_pdgmp_google_maps_web.sql` adds the `google_maps_web` row to
 `public.sources`, **paused**. Paused or opted out: the run is skipped (not an error), with no request
 and no write. The database also refuses any new row from a paused source (error 55000, B08 part 17).
 

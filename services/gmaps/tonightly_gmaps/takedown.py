@@ -4,7 +4,7 @@ A takedown is kept as a `Block` (database table public.gmaps_web_takedowns). A r
 its Google place ID is listed, if it matches one of our places that is listed, or if it has the same
 name within 150 metres of a listed place: Google sometimes gives a place a new ID, and a new ID must
 not bring a removed place back. The database refuses this source's rows for a listed place as well
-(the trigger in migration 20261212360000), so the rule holds even if this code is bypassed.
+(the trigger in migration 20261212700000), so the rule holds even if this code is bypassed.
 """
 
 from __future__ import annotations

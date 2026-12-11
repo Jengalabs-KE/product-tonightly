@@ -826,6 +826,44 @@ describe("Square up on the routes", () => {
     expect(night.squareUpNow()!.shares.reduce((a, s) => a + s.amount, 0)).toBe(1601);
   });
 
+  it("shares a service charge and VAT in proportion to what each person had", async () => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await screen.findByText("By item"));
+    fireEvent.change(await find("item-price-0"), { target: { value: "3,000" } });
+    fireEvent.change(id("service-charge"), { target: { value: "300" } });
+    fireEvent.change(id("vat"), { target: { value: "480" } });
+    await waitFor(() => expect(id("split-total").textContent).toContain("Total KSh 3,780"));
+    const parts = [ME, WANJIRU, OTIENO].map((m) => Number(id(`line-${m}`).textContent!.replace(/[^0-9]/g, "")));
+    expect(parts).toEqual([1260, 1260, 1260]);
+    fireEvent.change(id("vat"), { target: { value: "lots" } });
+    await waitFor(() => expect(id("split-problem").textContent).toBe("Type the VAT as an amount, like 450."));
+  });
+
+  it("a payer can say they paid in cash", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find("paid-cash"));
+    expect((await find("confirm-paid")).textContent).toContain("handed KSh 3,000 to Wanjiru");
+    fireEvent.click(id("ive-paid-confirm"));
+    await waitFor(() => expect(id(`share-${ME}`).textContent).toContain("Says paid in cash"));
+    expect(night.callsTo("squareUpShare")[0]!.req).toEqual({ params: { planId, userId: ME }, body: { action: "paid_cash" } });
+  });
+
+  it("the organiser can say a share was handed to them in cash", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.as(ME).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [ME, WANJIRU], totalCents: 600_000 }, payToNumber: "+254000000333", shareNumber: true } });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.click(await find(`share-${WANJIRU}`));
+    fireEvent.click(await find("got-cash"));
+    await waitFor(() => expect(id(`share-${WANJIRU}`).textContent).toContain("Paid in cash"));
+    expect(night.squareUpNow()!.shares.find((s) => s.memberId === WANJIRU)!.state).toBe("confirmed");
+  });
+
   it("when it can't be reached shows an error that retries, and never offers a second Square up on top", async () => {
     const { h, planId, start, night } = await decidedPlan();
     night.as(WANJIRU).call("createSquareUp", { params: { planId }, body: { split: { mode: "even", members: [WANJIRU, ME], totalCents: 600_000 }, payToNumber: "+254000000222", shareNumber: true } });

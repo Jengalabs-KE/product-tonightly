@@ -7,7 +7,7 @@ import type { SquareUpView } from "@tonightly/contracts";
 import { useSession } from "@/src/consumer/session/SessionProvider";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { isDecidedStatus, type NightCard } from "./card";
-import { createSquareUp, discardSquareUp, loadNight, loadSquareUp, notePosted, postToChat, sendShareAction, type ShareAction } from "./load";
+import { createSquareUp, discardSquareUp, loadLinkGuests, loadNight, loadSquareUp, notePosted, postToChat, sendShareAction, type LinkGuestsLoad, type ShareAction } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import type { SquareUpInput } from "./split";
 import { CollectorView, PayerView, SetupView, messageFromView } from "./SquareUpView";
@@ -17,7 +17,7 @@ type State =
   | { status: "loading" }
   | { status: "no_access" }
   | { status: "error"; offline: boolean; message: string }
-  | { status: "ready"; card: NightCard; su: SquareUpView | null };
+  | { status: "ready"; card: NightCard; su: SquareUpView | null; guests: LinkGuestsLoad };
 
 export function SquareUpPage({ planId }: { planId: string }) {
   const { api, state: session } = useSession();
@@ -38,7 +38,9 @@ export function SquareUpPage({ planId }: { planId: string }) {
     if (night.kind === "no_access" || sq.kind === "no_access") return setState({ status: "no_access" });
     if (night.kind === "error") return setState({ status: "error", offline: night.offline, message: night.message });
     if (sq.kind === "error") return setState({ status: "error", offline: sq.offline, message: sq.message });
-    setState({ status: "ready", card: night.card, su: sq.squareUp });
+    // Only the organiser can list the guests who came by the link.
+    const guests: LinkGuestsLoad = night.card.myRole === "organiser" && isDecidedStatus(night.card.status) ? await loadLinkGuests(api, planId) : { kind: "ok", guests: [] };
+    setState({ status: "ready", card: night.card, su: sq.squareUp, guests });
   }, [api, planId, myId]);
 
   useEffect(() => {
@@ -69,7 +71,7 @@ export function SquareUpPage({ planId }: { planId: string }) {
   if (state.status === "loading") return <LoadingState label="Opening Square up…" />;
   if (state.status === "no_access") return <NoAccess />;
   if (state.status === "error") return <ProblemBlock offline={state.offline} message={state.message} onRetry={() => { setState({ status: "loading" }); void load(); }} />;
-  const { card, su } = state;
+  const { card, su, guests } = state;
   if (!isDecidedStatus(card.status)) {
     return <EmptyBlock title="Square up opens once the plan is on" body="When the crew has decided, you can split the bill here." action={<ButtonLink href={`/plans/${planId}`}>Back to the plan</ButtonLink>} />;
   }
@@ -146,13 +148,15 @@ export function SquareUpPage({ planId }: { planId: string }) {
     }
   };
 
-  if (su === null) return <SetupView card={card} busy={sharing} error={error} onShare={(i, p) => void create(i, p)} />;
+  if (su === null) {
+    return <SetupView card={card} guests={guests.kind === "ok" ? guests.guests : []} guestsError={guests.kind === "error" ? guests.message : null} busy={sharing} error={error} onShare={(i, p) => void create(i, p)} />;
+  }
   if (su.collectorId === card.myId) {
     return (
       <CollectorView card={card} su={su} names={names} busy={busy} error={error} postBusy={postBusy} postError={postError} restartError={restartError}
         onAct={(u, a) => void act(u, a)} onPostAgain={() => void postAgain()} onRestart={() => void restart()} />
     );
   }
-  return <PayerView card={card} su={su} names={names} busy={busy !== null} error={error} onCopy={copy} onMarkPaid={() => void act(card.myId, "mark_paid")} />;
+  return <PayerView card={card} su={su} names={names} busy={busy !== null} error={error} onCopy={copy} onMarkPaid={() => void act(card.myId, "mark_paid")} onPaidCash={() => void act(card.myId, "paid_cash")} />;
 }
 

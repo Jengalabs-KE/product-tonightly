@@ -76,16 +76,18 @@ export function SimpleOptions({ options, busy, onVote, out = false }: OptionsPro
             {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
             <CountLine o={o} simple />
           </div>
-          <button
-            type="button"
-            className={o.picked ? "pg-btn pg-btn--sm pg-btn--done" : "pg-btn pg-btn--sm pg-btn--tinted"}
-            aria-pressed={o.picked}
-            aria-label={o.picked ? `Your pick: ${o.name}` : `I'm in, ${o.name}`}
-            disabled={busy !== null}
-            onClick={() => (o.picked ? undefined : onVote(o.pitchId, "in"))}
-          >
-            {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
-          </button>
+          {o.gone ? null : (
+            <button
+              type="button"
+              className={o.picked ? "pg-btn pg-btn--sm pg-btn--done" : "pg-btn pg-btn--sm pg-btn--tinted"}
+              aria-pressed={o.picked}
+              aria-label={o.picked ? `Your pick: ${o.name}` : `I'm in, ${o.name}`}
+              disabled={busy !== null}
+              onClick={() => (o.picked ? undefined : onVote(o.pitchId, "in"))}
+            >
+              {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
+            </button>
+          )}
         </li>
         );
       })}
@@ -107,22 +109,24 @@ export function VoteOptions({ options, busy, onVote }: OptionsProps) {
             {o.meta ? <p className="pg-opt-meta">{o.meta}</p> : null}
             <CountLine o={o} simple={false} />
           </div>
-          <div className="pg-votes" role="group" aria-label={`Your vote on ${o.name}`}>
-            {(["in", "maybe", "pass"] as const).map((v) => (
-              <button
-                key={v}
-                type="button"
-                className="pg-vote"
-                data-v={v}
-                aria-pressed={o.mine === v}
-                aria-label={`${VOTE_LABEL[v]} on ${o.name}`}
-                disabled={busy !== null}
-                onClick={() => (o.mine === v ? undefined : onVote(o.pitchId, v))}
-              >
-                {VOTE_LABEL[v]}
-              </button>
-            ))}
-          </div>
+          {o.gone ? null : (
+            <div className="pg-votes" role="group" aria-label={`Your vote on ${o.name}`}>
+              {(["in", "maybe", "pass"] as const).map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  className="pg-vote"
+                  data-v={v}
+                  aria-pressed={o.mine === v}
+                  aria-label={`${VOTE_LABEL[v]} on ${o.name}`}
+                  disabled={busy !== null}
+                  onClick={() => (o.mine === v ? undefined : onVote(o.pitchId, v))}
+                >
+                  {VOTE_LABEL[v]}
+                </button>
+              ))}
+            </div>
+          )}
         </li>
       ))}
     </ul>

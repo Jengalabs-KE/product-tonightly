@@ -9,6 +9,7 @@ import { ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
+import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
@@ -19,10 +20,13 @@ type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
 type SearchMsg = { tone: "success" | "warning" | "error"; text: string };
 export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hits?: PlaceHit[]; msg?: SearchMsg };
 
-function pitchMeta(p: Pitch): string {
+export function pitchMeta(p: Pitch): string {
   const t = p.target;
   if (!t) return "No longer listed";
-  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), money(t.pricePerHeadMinor, t.currency) ? `${money(t.pricePerHeadMinor, t.currency)} a head` : null]);
+  const each = money(t.pricePerHeadMinor, t.currency);
+  // Only a thing to do sends the top of its price.
+  const price = t.priceMaxMinor !== undefined ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency) : each ? `${each} a head` : null;
+  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), price]);
 }
 
 /** A thing to do that was hidden or taken down. The API refuses votes on it, so none are offered. */

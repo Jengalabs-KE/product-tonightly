@@ -14,6 +14,14 @@ export function thingPrice(a: Pick<ActivityCard, "priceMinMinor" | "priceMaxMino
   return "Price not stated";
 }
 
+/** The price on a pitched thing to do, per head, in its page's words. Null when none is stated. */
+export function pitchedThingPrice(min: number | null, max: number | null, currency: string | null): string | null {
+  if (min !== null && max !== null && min !== max) return min > 0 ? `From ${money(min, currency)} a head` : `Up to ${money(max, currency)} a head`;
+  const words = thingPrice({ priceMinMinor: min, priceMaxMinor: max, currency: currency ?? "KES" });
+  if (words === "Price not stated") return null;
+  return words === "Free" ? words : `${words} a head`;
+}
+
 export function checkedLine(at: string | null): string | null {
   if (!at) return null;
   return `Checked ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(at))}`;

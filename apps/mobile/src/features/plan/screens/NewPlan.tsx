@@ -52,19 +52,29 @@ function eventItem(e: { title: string; startsAt: string; endsAt: string | null; 
   return { title: e.title, fixed: { day, window: [minutesOf(start, day, tz), minutesOf(end, day, tz)], start, end } };
 }
 
+/** "Start a plan with these 3": `place:<id>,event:<id>`. Anything else in the list is ignored. */
+function cardList(v?: string) {
+  return [...new Set((v ?? "").split(","))].flatMap((entry): { placeId?: string; eventId?: string }[] => {
+    const [kind, id = ""] = entry.split(":");
+    if (!UUID.test(id)) return [];
+    return kind === "place" ? [{ placeId: id }] : kind === "event" ? [{ eventId: id }] : [];
+  }).slice(0, 3);
+}
+
 export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const api = useApi();
   const router = useRouter();
   const s = useSession();
   const c = useTheme().colors;
   const back = useBack("/plans");
-  const params = useLocalSearchParams<{ crewId?: string; activityId?: string; placeId?: string; eventId?: string }>();
-  // "Plan this": the plan is made with that one item as the first suggestion.
+  const params = useLocalSearchParams<{ crewId?: string; activityId?: string; placeId?: string; eventId?: string; cards?: string }>();
+  // "Plan this": the plan is made with that one item as the first suggestion, or with an Ask's list.
   const uuid = (v?: string) => (v && UUID.test(v) ? v : null);
   const activityId = uuid(params.activityId);
   const placeId = activityId ? null : uuid(params.placeId);
   const eventId = activityId || placeId ? null : uuid(params.eventId);
-  const card = activityId ? { activityId } : placeId ? { placeId } : eventId ? { eventId } : null;
+  const one = activityId ? { activityId } : placeId ? { placeId } : eventId ? { eventId } : null;
+  const cards = one ? [one] : cardList(params.cards);
   const [item, setItem] = useState<Item | null>(null);
   const [now] = useState(() => nowProp ?? new Date());
   const today = dayOf(now);
@@ -176,8 +186,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           ...(crewId ? { crewId } : {}),
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
           // Only its ID is sent, never its name: a takedown must be able to remove it from the plan.
-          ...(card
-            ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards: [card] } }
+          ...(cards.length
+            ? { request: { planDate: day, window: { start: startIso, end: endIso }, cards } }
             : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
           settings: { tillyPicks: tilly },
@@ -197,6 +207,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad || (!!eventId && !item)} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="New plan" onBack={back} close />
       {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
+      {!one && cards.length ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${cards.length} ${cards.length === 1 ? "pitch" : "pitches"} from your Ask. Your crew can add more.`}</Notice></View> : null}
       <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}

@@ -105,6 +105,19 @@ describe("a thing to do", () => {
     expect(body).not.toHaveProperty("planDate");
   });
 
+  it("an Ask's list starts a plan with each of its places and events", async () => {
+    const h = await planHarness();
+    const placeId = "0190c000-0000-7000-8000-000000000001";
+    env.params = { crewId: "pick", cards: `place:${placeId},event:${EVENT.id},live:nope` };
+    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T03:00:00Z")} />));
+    await screen.findByText(/Starting with 2 pitches from your Ask/);
+    fireEvent.click(screen.getByTestId("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
+    expect(body).toMatchObject({ request: { planDate: "2027-02-05", cards: [{ placeId }, { eventId: EVENT.id }] } });
+    expect(body).not.toHaveProperty("planDate");
+  });
+
   it("never reads a missing price as free", () => {
     expect(thingPrice({ priceMinMinor: null, priceMaxMinor: null, currency: null })).toBe("Price not stated");
     expect(thingPrice({ priceMinMinor: 0, priceMaxMinor: 0, currency: "KES" })).toBe("Free");

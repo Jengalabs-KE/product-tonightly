@@ -1,5 +1,9 @@
 # Status
 
+## 11 Dec 2026: "Plan this" on the phone from an Ask answer (on `oracle/sob-askplan`, not merged)
+
+"Plan this" on an Ask card now opens New plan with that place or event, and "Start a plan with these" opens it with up to three as the first pitches. With several, the organiser picks the day and time. Mobile lint, typecheck and tests pass. Not tried on a phone.
+
 ## 11 Dec 2026: "Plan this" on the phone for places and events (on `oracle/sob-planthis`, not merged)
 
 "Plan this" on a place or event page, and "Start a new plan with this", now open New plan with that item as the first pitch. An event that lasts 18 hours or less sets the day and time. Mobile lint, typecheck and tests pass. Not tried on a phone. **Still open:** "Plan this" from an Ask answer still goes to the Plans tab, which ignores it.

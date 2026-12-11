@@ -113,7 +113,7 @@ describe("the five feeds, each on its own screen", () => {
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Events tonight");
-    await screen.findByText("Right now");
+    await screen.findByRole("heading", { name: "Right now" });
     await screen.findByText("New this week");
     await waitFor(() => {
       for (const f of ["events_tonight", "right_now", "new_this_week"]) expect(feedHits(s, f).length).toBeGreaterThan(0);

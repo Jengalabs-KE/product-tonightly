@@ -15,6 +15,7 @@ import { EVENT_TILE_WIDTH, ItemRow, ItemTile, TILE_WIDTH } from "./components/It
 import { WhereChip } from "./components/LocationParts";
 import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
+import { TomorrowScreen } from "./TomorrowScreen";
 import type { HubItem } from "./hub/cards";
 import { loadFeed, search, type Filters } from "./hub/feeds";
 import { HubLocationProvider, useHubLocation } from "./hub/location";
@@ -40,7 +41,7 @@ export function ExploreScreen() {
 }
 
 function ExploreRouter() {
-  const p = useLocalSearchParams<{ feed?: string; occasion?: string; collectionId?: string; title?: string }>();
+  const p = useLocalSearchParams<{ feed?: string; occasion?: string; collectionId?: string; title?: string; when?: string }>();
   const router = useRouter();
   const who = useWho();
   const feed = typeof p.feed === "string" && (FEED_NAMES as readonly string[]).includes(p.feed) ? (p.feed as FeedName) : null;
@@ -55,6 +56,9 @@ function ExploreRouter() {
         onBack={() => (router.canGoBack() ? router.back() : router.setParams({ feed: undefined, occasion: undefined, collectionId: undefined, title: undefined }))}
       />
     );
+  }
+  if (p.when === "tomorrow") {
+    return <TomorrowScreen onBack={() => (router.canGoBack() ? router.back() : router.setParams({ when: undefined }))} />;
   }
   // A new person on this phone starts from an empty search: no words, filters or results of the last one.
   return <ExploreHome key={who} />;

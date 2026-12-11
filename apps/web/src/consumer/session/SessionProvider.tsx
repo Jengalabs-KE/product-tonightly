@@ -73,6 +73,8 @@ export type SessionState =
 type Ctx = {
   state: SessionState;
   api: Client;
+  /** The current access token (refreshed when near its end), for calls the shared client cannot make yet. */
+  getToken: () => Promise<string | null>;
   /** After a successful otpVerify. */
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
@@ -217,7 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
 
-  const value = useMemo(() => ({ state, api, signedIn, signOut, setMe }), [state, api, signedIn, signOut, setMe]);
+  const value = useMemo(() => ({ state, api, getToken, signedIn, signOut, setMe }), [state, api, getToken, signedIn, signOut, setMe]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 

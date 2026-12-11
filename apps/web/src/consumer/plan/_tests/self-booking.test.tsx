@@ -1,0 +1,92 @@
+// The organiser's self-booking screen and its calls. Made-up plan, place and booking; the API is a
+// stand-in fetch. The screen is drawn on the server and checked as HTML, like the other plan views.
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { ApiCallError, Booking } from "@tonightly/contracts";
+import { PlanTheme } from "../kit";
+import { SelfBookingScreen, suggestedSlot, type SelfBookingInitial } from "../SelfBooking";
+import { callSelf, phaseOf } from "../selfBooking";
+import { makePlan, PLACE_A, PLAN } from "./world";
+import "./views";
+
+const BOOKING_ID = "77777777-7777-4777-8777-777777777771";
+const booking = (over: Record<string, unknown> = {}): Booking =>
+  Booking.parse({
+    id: BOOKING_ID, planId: PLAN, placeId: PLACE_A, route: "message", state: "handed_off", label: "Not confirmed yet", code: "TNL-4F2K",
+    slot: "2026-12-05T16:00:00.000Z", confirmedSlot: null, partySize: 3, spendPerHeadMinor: null, approvalNeeded: null, insideStandingApproval: false,
+    arrivedAt: null, createdAt: "2026-12-04T12:00:00.000Z", ...over,
+  });
+
+const draw = (initial: Partial<SelfBookingInitial>) =>
+  renderToStaticMarkup(<PlanTheme><SelfBookingScreen planId={PLAN} initial={{ plan: makePlan({ status: "locked" }), placeId: PLACE_A, placeName: "Saffron Yard", booking: null, ...initial }} /></PlanTheme>);
+
+describe("self booking: which part shows", () => {
+  it("starts on a locked plan with no live booking", () => {
+    expect(phaseOf("locked", null)).toBe("start");
+    expect(phaseOf("locked", booking({ state: "declined" }))).toBe("start");
+    expect(phaseOf("voting", null)).toBe("none");
+  });
+  it("asks while the booking is handed off, shows the result once it is confirmed", () => {
+    expect(phaseOf("booking", booking())).toBe("ask");
+    expect(phaseOf("booked", booking({ state: "confirmed", label: "Confirmed by you" }))).toBe("done");
+    expect(phaseOf("booking", booking({ state: "draft", approvalNeeded: { reasons: ["party_size"] } }))).toBe("waiting_ok");
+  });
+  it("suggests the agreed time, else the asked-for window", () => {
+    expect(suggestedSlot(makePlan())).toBe("2026-12-05T16:00:00.000Z");
+  });
+});
+
+describe("self booking: the screen", () => {
+  it("lets the organiser start a booking by message, call or walk-in", () => {
+    const html = draw({});
+    for (const t of ["Message the venue", "Call the venue", "Walk in", "Table time", "How many"]) expect(html).toContain(t);
+    expect(html).not.toContain("say yes?");
+  });
+  it("asks \"Did <place> say yes?\" with Yes, No and Another time", () => {
+    const html = draw({ plan: makePlan({ status: "booking" }), booking: booking() });
+    expect(html).toContain("Did Saffron Yard say yes?");
+    for (const t of [">Yes<", ">No<", ">Another time<", "TNL-4F2K"]) expect(html).toContain(t);
+    expect(html).not.toContain("Message the venue");
+  });
+  it("says \"Confirmed by you\" once they said yes", () => {
+    const html = draw({ plan: makePlan({ status: "booked" }), booking: booking({ state: "confirmed", label: "Confirmed by you", confirmedSlot: "2026-12-05T16:00:00.000Z" }) });
+    expect(html).toContain("Confirmed by you");
+    expect(html).not.toContain(">Yes<");
+  });
+});
+
+describe("self booking: the calls", () => {
+  const fake = (status: number, body: unknown) => {
+    const seen: Array<{ url: string; init: RequestInit }> = [];
+    const f = (async (url: string, init: RequestInit) => { seen.push({ url, init }); return new Response(JSON.stringify(body), { status }); }) as unknown as typeof fetch;
+    return { f, seen };
+  };
+  const base = { getToken: async () => "tok", baseUrl: "http://api.test/" };
+
+  it("records a booking with the organiser's token", async () => {
+    const { f, seen } = fake(201, { booking: booking(), withdrewBookingId: null });
+    await callSelf({ ...base, fetch: f }, "recordSelfBooking", { params: { planId: PLAN }, body: { route: "call", placeId: PLACE_A, slot: "2026-12-05T16:00:00.000Z", partySize: 3, saidYes: false } });
+    expect(seen[0]!.url).toBe(`http://api.test/plans/${PLAN}/bookings/self`);
+    expect(seen[0]!.init.method).toBe("POST");
+    expect((seen[0]!.init.headers as Record<string, string>).authorization).toBe("Bearer tok");
+    expect(JSON.parse(String(seen[0]!.init.body))).toMatchObject({ route: "call", partySize: 3, saidYes: false });
+  });
+  it("answers on the booking's own path", async () => {
+    const { f, seen } = fake(200, { booking: booking({ state: "confirmed", label: "Confirmed by you" }) });
+    await callSelf({ ...base, fetch: f }, "answerSelfBooking", { params: { planId: PLAN, bookingId: BOOKING_ID }, body: { answer: "no" } });
+    expect(seen[0]!.url).toBe(`http://api.test/plans/${PLAN}/bookings/${BOOKING_ID}/answer`);
+    expect(JSON.parse(String(seen[0]!.init.body))).toEqual({ answer: "no" });
+  });
+  it("turns the API's refusal into an ApiCallError", async () => {
+    const { f } = fake(403, { error: { code: "forbidden", message: "Only the organiser can do that." } });
+    await expect(callSelf({ ...base, fetch: f }, "planBooking", { params: { planId: PLAN } })).rejects.toMatchObject({ status: 403, code: "forbidden" } satisfies Partial<ApiCallError>);
+  });
+});
+
+describe("self booking: the page", () => {
+  it("lives at /plans/<id>/booking, where the worker's question links", () => {
+    expect(existsSync(resolve(import.meta.dirname, "../../../../app/(consumer)/plans/[planId]/booking/page.tsx"))).toBe(true);
+  });
+});

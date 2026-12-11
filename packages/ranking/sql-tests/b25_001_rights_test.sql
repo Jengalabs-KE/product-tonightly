@@ -81,6 +81,7 @@ select set_eq(
         'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
         'plan_topic_member',  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
         -- ps209: the two row-rule helpers for own imported sources (market switch, review text switch).
+        -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
         'own_row_market_on', 'source_review_text_on'
       ],
   'B25 adds nothing the app roles can call in public or private');

@@ -77,7 +77,9 @@ select set_eq(
         'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live',
         'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
         'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
-        'plan_topic_member'  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
+        'plan_topic_member',  -- added by B09 (live Plan totals on Realtime); approved by Nilay 30 Nov 2026, DECISIONS.md #1
+        -- pdgeo: the row-rule helper on area_names (is this name taken down).
+        'area_name_taken_down'
       ],
   'B25 adds nothing the app roles can call in public or private');
 

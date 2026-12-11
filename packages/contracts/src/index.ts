@@ -22,3 +22,4 @@ export * from "./image-meta";
 export * from "./routes";
 export * from "./client";
 export * from "./phone";
+export * from "./bookings";

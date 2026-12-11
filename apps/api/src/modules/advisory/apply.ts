@@ -148,6 +148,27 @@ export async function adviseEvents<E extends { id: string; startsAt: string }>(d
   };
 }
 
+// Things to do -----------------------------------------------------------------------------------
+
+/**
+ * Rows that carry their own area (things to do): hidden areas' rows go, warned ones get `advisory`.
+ * The area id is used here and not sent on.
+ */
+export async function adviseByArea<T extends { areaId: string | null }>(deps: Deps, where: string, items: T[], at: Date = new Date()) {
+  let advisories: Advisory[];
+  try {
+    advisories = await readAdvisories(deps, { fromDay: addDays(nairobiDay(at), -1) });
+  } catch (e) {
+    deps.log.error("advisory.read_failed", { where, error: e instanceof Error ? e.message : String(e) });
+    advisories = [];
+  }
+  return items.flatMap((item) => {
+    const d = decide(advisories, item.areaId, at);
+    if (d.action === "hide") return [];
+    return [{ item, note: d.action === "warn" ? toNote(d.advisory) : undefined }];
+  });
+}
+
 // Tilly (Ask, Tilly's picks, Let Tilly pick) -----------------------------------------------------
 
 /** How far ahead a record the person named (a venue, a re-read card) is warned about: today and the next 7 days. */

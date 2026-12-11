@@ -1,5 +1,11 @@
 # Status
 
+## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
+
+Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.
+
+**Not built:** saving things to do (`public.saves` has no `activity_id`; needs a migration, a contract change and a listed check in the saves routes); things to do inside `GET /search` (needs a migration on `ranking.search`); `GET /explore` and the Explore screens (pex35, pex40 to pex42); pins for things on the phone map.
+
 ## 11 Dec 2026: "Plan this" on the phone from an Ask answer (on `oracle/sob-askplan`, not merged)
 
 "Plan this" on an Ask card now opens New plan with that place or event, and "Start a plan with these" opens it with up to three as the first pitches. With several, the organiser picks the day and time. Mobile lint, typecheck and tests pass. Not tried on a phone.

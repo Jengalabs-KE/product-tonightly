@@ -89,7 +89,7 @@ describe('the runner reports a failure', () => {
 
   it('as not supported, never a pass, when the group is not told about the booking', async () => {
     const [ask, send, yes] = base.steps;
-    const [v] = await runScripts([{ ...base, steps: [ask!, { do: 'lock_group', expect: {} }, send!, { ...yes!, expect: { group: /confirmed/i } }] }]);
+    const [v] = await runScripts([{ ...base, steps: [ask!, { do: 'lock_group', expect: {} }, send!, { ...yes!, expect: { group: /never said/ } }] }]);
     expect(v!.status).toBe('not_supported');
     expect(totals([v!]).pass).toBe(0);
   });

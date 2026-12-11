@@ -292,7 +292,7 @@ describe('review: Square up never pushes money to a person (plan 03, 9.1 and 9.2
     Array.from({ length: n }, (_, i) => ({ id: i === 0 ? ORG : `u_m${i}`, alias: `Friend ${i + 1}`, status: 'in' as const }));
 
   it('members pay in their own M-Pesa and tap "I\'ve paid"; the payer confirms; no STK push', async () => {
-    const pm = new PlanManager({ tools, taps: taps.verifier(), audit, clock, ids, model: new FixtureProvider({}), venue: { messageVenue: async () => undefined }, replan: { startReplan: async () => undefined } });
+    const pm = new PlanManager({ tools, taps: taps.verifier(), audit, clock, ids, model: new FixtureProvider({}), venue: { messageVenue: async () => true }, replan: { startReplan: async () => undefined } });
     const plan = await pm.lock({ organiserId: ORG, title: 'Friday', venue: { id: 'pl_009', name: 'Savanna Smoke', area: 'Karen' }, start: '2026-12-04T17:00:00Z', end: '2026-12-04T20:00:00Z', members: members(3) });
     await pm.handle(plan.id, { type: 'square_up', totalKes: 3000, paidById: ORG, payToRef: 'payee:org', split: 'even' });
     expect(tools.notifier.sent.at(-1)!.text).toMatch(/own M-Pesa/);

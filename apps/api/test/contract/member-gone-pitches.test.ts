@@ -1,7 +1,8 @@
 /**
  * A pitch whose place or event has been hidden or taken down since it was added: a member's vote on
  * it is refused, and it cannot become a Plan's place, whoever or whatever locks the Plan. A Plan
- * already decided keeps what it decided on. Things to do are in guest-gone-pitches.test.ts and the
+ * already decided keeps what it decided on. What a member is told they may still pitch follows what
+ * the add call does. Things to do are in guest-gone-pitches.test.ts and the
  * thing-to-do tests. Needs the test database. Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -195,6 +196,37 @@ describe("a taken-down place or event cannot win", () => {
       expect((await p.org.client.call("getResult", { params: { planId: p.planId } })).result.winningPitchId).toBe(p.pitch(won));
     });
   }
+});
+
+describe("what a member may still pitch", () => {
+  for (const flow of ["simple", "open"] as const) {
+    it(`${flow}: their own gone pitch still counts until they take it back`, async () => {
+      const [a, own, next] = [await kinds.place(), await kinds.place(), await kinds.place()];
+      const p = await planWith(flow, [a], 1);
+      await env.admin.sql`update public.plans set settings = settings || '{"suggest_another": true}' where id = ${p.planId}`;
+      const friend = p.others[0]!;
+      const params = { planId: p.planId };
+      const allowance = async () => (await friend.client.call("getPlan", { params })).plan.pitchAllowance;
+      const { pitch } = await friend.client.call("createPitch", { params, body: own });
+      await hide(own);
+
+      expect(await allowance()).toEqual({ limit: 1, used: 1, left: 0 });
+      await expectApiError(friend.client.call("createPitch", { params, body: next }), 409, "pitch_limit");
+
+      await friend.client.call("withdrawPitch", { params: { ...params, pitchId: pitch.id } });
+      expect(await allowance()).toEqual({ limit: 1, used: 0, left: 1 });
+      await friend.client.call("createPitch", { params, body: next });
+    });
+  }
+
+  it("the organiser has the room a gone pitch left", async () => {
+    const targets = [await kinds.place(), await kinds.place(), await kinds.place()];
+    const p = await planWith("simple", targets, 0);
+    for (const t of targets) await hide(t);
+    const { plan } = await p.org.client.call("getPlan", { params: { planId: p.planId } });
+    expect(plan.pitchAllowance).toEqual({ limit: 3, used: 0, left: 3 });
+    await p.org.client.call("createPitch", { params: { planId: p.planId }, body: await kinds.place() });
+  });
 });
 
 describe("the WhatsApp card", () => {

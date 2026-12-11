@@ -1,9 +1,11 @@
 /**
  * A pitch whose place, event or thing to do has since been hidden or taken down: the guest card says
- * so and gives nothing else about it, and no guest vote is taken on it. Also what a pitched thing to
- * do tells a member about its price. Needs the test database. Every name and place here is made up.
+ * so and gives nothing else about it, and no guest vote is taken on it. What the card says about
+ * suggesting follows what the add call does. Also what a pitched thing to do tells a member about its
+ * price. Needs the test database. Every name and place here is made up.
  */
 import { randomUUID } from "node:crypto";
+import { v2 } from "@tonightly/huddle-engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -78,6 +80,47 @@ describe("a taken-down pitch on the guest link", () => {
       await who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: kept, value: "in" } });
     });
   }
+});
+
+describe("suggesting on the guest link when pitches are gone", () => {
+  /** A Simple plan that takes suggestions, with `count` places on its list. */
+  async function suggestable(count: number) {
+    const places = await seedPlaces(env, count);
+    const p = await planWith(places.map((placeId) => ({ placeId })));
+    await env.admin.sql`update public.plans set settings = settings || '{"suggest_another": true}' where id = ${p.plan.id}`;
+    return { ...p, places };
+  }
+  async function join(code: string, firstName: string) {
+    const { token } = await caller(env).client.call("joinGuestPlan", { params: { linkCode: code }, body: { firstName } });
+    const who = caller(env, { headers: { "x-guest-token": token } });
+    return {
+      says: async () => (await who.client.call("getGuestPlan", { params: { linkCode: code } })).suggest,
+      add: (placeId: string) => who.client.call("pitchGuestPlan", { params: { linkCode: code }, body: { placeId } }),
+    };
+  }
+
+  it("a full list is full; with every option gone it is open and takes another", async () => {
+    const { code, places } = await suggestable(v2.LIMITS.simpleOptionsMax);
+    const guest = await join(code, "Amani");
+    const [next] = await seedPlaces(env, 1);
+    expect(await guest.says()).toBe("full");
+    await expectApiError(guest.add(next!), 409, "pool_full");
+
+    for (const id of places) await kinds.place.hide(id);
+    expect(await guest.says()).toBe("open");
+    await guest.add(next!);
+    expect(await guest.says()).toBe("used");
+  });
+
+  it("the guest's own suggestion that has gone is still their one", async () => {
+    const { code } = await suggestable(1);
+    const guest = await join(code, "Baraka");
+    const [own, next] = await seedPlaces(env, 2);
+    await guest.add(own!);
+    await kinds.place.hide(own!);
+    expect(await guest.says()).toBe("used");
+    await expectApiError(guest.add(next!), 409, "pitch_limit");
+  });
 });
 
 describe("a pitched thing to do's price", () => {

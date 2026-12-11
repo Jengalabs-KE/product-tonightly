@@ -1,5 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+// One test file at a time: the files share a database. `fileParallelism: false` alone is not enough,
+// because a VITEST_MAX_WORKERS set in the shell (our test queue sets it) overrides it.
+process.env.VITEST_MAX_WORKERS = "1";
+
 /**
  * B22's tests, on their own database (tonightly_b22, built by apps/api/scripts/test-db.sh).
  * Run from apps/api: pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts

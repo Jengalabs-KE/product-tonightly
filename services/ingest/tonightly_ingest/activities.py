@@ -16,6 +16,8 @@ Rules:
   * Never bring back what was taken down: a removed or held thing to do, or venue, is left alone,
     also when the map record has since been redrawn under a new ID.
   * Names and tags only: no description, photo or review is copied.
+  * A tag alone is not enough: school grounds, video halls, lecture rooms, farm plots and records
+    whose name does not say what they are, are left out (not_for_the_public).
   * Day parts: from the record's opening hours, else its place's hours (the database works them out,
     with its type rules), else what the type of venue suggests.
   * A paused or opted-out "osm" source stops the run.
@@ -27,6 +29,7 @@ Run it after the place loader (cli osm), so most records already know their plac
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -41,6 +44,22 @@ SAME_VENUE_M = 150  # two records of one name and kind this close are one venue 
 PRIVATE_ACCESS = ("private", "no")
 CLOSED = "closed_permanently"
 DOWNLOAD_TAGS = {key: {**values, **ACTIVITY_ONLY_TYPES.get(key, {})} for key, values in osm.TAGS.items()}
+
+# What the Nairobi map files under an activity tag but is not one. Each rule only leaves records out.
+SCHOOL_AMENITIES = ("school", "kindergarten", "college", "university", "childcare")
+SCHOOL_NAME = re.compile(r"\b(school|academy|primary|secondary|kindergarten|ecde|lecture|"
+                         r"(education(al)?|learning) cent(re|er))s?\b", re.IGNORECASE)
+# Shacks that show television or videos, and rooms that are not a theatre anyone can go to.
+NOT_A_SCREEN = re.compile(r"v[ie]d[ie]o|dstv|\bshow\b|stadium|photo|\bstudio\b|auditorium|\bhall\b", re.IGNORECASE)
+# Parks, gardens and markets are often a plot, a stall or a person's name: the name must say what it
+# is, unless the record has a Wikidata or Wikipedia entry.
+SAYS_WHAT_IT_IS = {
+    "leisure=park": re.compile(r"park\b|gardens?\b|forest|arboretum|grounds?\b|trail|picnic", re.IGNORECASE),
+    "leisure=garden": re.compile(r"park\b|gardens?\b|arboretum|botanic", re.IGNORECASE),
+    "amenity=marketplace": re.compile(r"market|\bsoko\b|bazaar", re.IGNORECASE),
+}
+NOT_A_PARK = re.compile(r"car ?park|parking|bus ?park|proposed|hot zone", re.IGNORECASE)
+FARM_NAME = re.compile(r"vegetable|shamba|sukuma|farm|['\u2019]s\b", re.IGNORECASE)  # also "Someone's garden"
 
 # Pure part ----------------------------------------------------------------------------------------
 
@@ -101,6 +120,27 @@ def classify(tags: dict[str, str]) -> TagHit | None:
     return None
 
 
+def not_for_the_public(tags: dict[str, str], name: str, hit: TagHit) -> bool:
+    """True where the record carries an activity tag but is not something to go and do."""
+    if tags.get("amenity") in SCHOOL_AMENITIES or any(k.startswith("education:") for k in tags):
+        return True
+    if hit.kind not in ("classes_and_making", "wellness") and SCHOOL_NAME.search(name):
+        return True
+    if hit.kind == "shows_and_screens":
+        return tags.get("shop") == "video" or bool(NOT_A_SCREEN.search(name))
+    needed = SAYS_WHAT_IT_IS.get(hit.tag)
+    if needed is None:
+        return False
+    if NOT_A_PARK.search(name):
+        return True
+    if hit.tag == "leisure=garden" and (
+        tags.get("watsan:urban_agriculture") == "yes" or tags.get("garden:type") in ("residential", "community")
+        or FARM_NAME.search(name)
+    ):
+        return True
+    return not (needed.search(name) or "wikidata" in tags or "wikipedia" in tags)
+
+
 def select(places: Iterable[osm.OsmPlace]) -> list[Activity]:
     """The records that are things to do: a mapped activity tag, a usable name, open to the public."""
     found = []
@@ -108,6 +148,8 @@ def select(places: Iterable[osm.OsmPlace]) -> list[Activity]:
         tags = p.raw_facts.get("tags") or {}
         hit = classify(tags)
         if hit is None or tags.get("access") in PRIVATE_ACCESS or len(p.name[:TITLE_MAX].strip()) < 2:
+            continue
+        if not_for_the_public(tags, p.name, hit):
             continue
         found.append(Activity(p, hit))
     return found

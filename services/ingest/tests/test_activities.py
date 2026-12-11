@@ -135,8 +135,43 @@ def test_a_sport_tag_refines_a_sports_centre_or_gym_only(tag, kind, day_parts):
     assert activities.classify({"sport": sport}) is None
 
 
+@pytest.mark.parametrize(("tags", "name"), [
+    ({"leisure": "playground", "amenity": "school"}, "Fixture Hope Centre"),
+    ({"leisure": "playground", "education:type": "primary"}, "Fixture Hope Centre"),
+    ({"leisure": "playground"}, "Fixture Primary School"),
+    ({"amenity": "cinema"}, "Fixture Video Show"),
+    ({"amenity": "cinema", "shop": "video"}, "Fixture Corner"),
+    ({"amenity": "theatre"}, "Fixture Lecture Theatre 1"),
+    ({"amenity": "theatre"}, "Fixture Photo Studio"),
+    ({"leisure": "park"}, "Fixture Lion"),
+    ({"leisure": "park"}, "Fixture Car Park"),
+    ({"leisure": "garden"}, "Fixture Vegetable Garden"),
+    ({"leisure": "garden", "watsan:urban_agriculture": "yes"}, "Fixture Green Garden"),
+    ({"leisure": "garden"}, "Fixture's Garden"),
+    ({"amenity": "marketplace"}, "Fixture Light Pole"),
+])
+def test_a_tagged_record_that_is_not_a_thing_to_do_is_left_out(tags, name):
+    hit = activities.classify(tags)
+    assert hit is not None and activities.not_for_the_public(tags, name, hit)
+
+
+@pytest.mark.parametrize(("tags", "name"), [
+    ({"leisure": "playground"}, "Fixture Playground"),
+    ({"amenity": "cinema"}, "Fixture Cinemas"),
+    ({"amenity": "theatre"}, "Fixture National Theatre"),
+    ({"leisure": "park"}, "Fixture City Park"),
+    ({"leisure": "park", "wikidata": "Q1"}, "Fixture Hill"),
+    ({"leisure": "garden"}, "Fixture Botanic Gardens"),
+    ({"amenity": "marketplace"}, "Fixture Soko"),
+    ({"amenity": "dancing_school"}, "Fixture Dance School"),
+])
+def test_a_real_thing_to_do_passes_the_name_rules(tags, name):
+    assert not activities.not_for_the_public(tags, name, activities.classify(tags))
+
+
 def test_places_to_eat_or_stay_are_not_things_to_do():
-    for tags in ({"amenity": "restaurant"}, {"amenity": "bar"}, {"amenity": "nightclub"}, {"tourism": "hotel"}, {"shop": "hardware"}):
+    for tags in ({"amenity": "restaurant"}, {"amenity": "bar"}, {"amenity": "nightclub"}, {"tourism": "hotel"},
+                 {"shop": "hardware"}):
         assert activities.classify(tags) is None
     # A live tag that is not an activity does not hide an activity tag on the same record.
     assert activities.classify({"amenity": "cafe", "tourism": "museum"}).kind == "sights_and_culture"
@@ -279,7 +314,8 @@ def test_an_activity_is_joined_to_its_place_and_kept_with_none_otherwise(db_conn
         museum = cur.fetchone()[0]
         assert row(cur, "Fixture History Museum")[2:4] == (museum, "place_hours")
         cur.execute("SELECT id::text FROM places WHERE source_ids ->> 'overture' = 'fixture-act-1'")
-        assert row(cur, "Fixture Lanes")[2:4] == (cur.fetchone()[0], None)  # that place has no hours
+        lanes = cur.fetchone()[0]
+        assert row(cur, "Fixture Lanes")[2:4] == (lanes, None)  # that place has no hours
         assert row(cur, "Fixture Quiet Spa")[2:4] == (None, None)
         assert row(cur, "Fixture Quiet Spa")[4] == "live"
 

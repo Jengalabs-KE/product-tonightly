@@ -52,13 +52,17 @@ export function SettingsHome() {
             </View>
           </Section>
           <Section title="Privacy">
+            <Row icon="hand-palm" label="Consents and permissions" detail="Contacts, location, microphone, suggestions. Each one turns off in a tap" onPress={go("permissions")} testID="settings-permissions" />
             <Row icon="eyes" label="Who sees what" detail="Your visits, Takes and plans" onPress={go("privacy")} testID="settings-privacy" />
-            <Row icon="hand-palm" label="Permissions" detail="Location, contacts, microphone and more" onPress={go("permissions")} testID="settings-permissions" />
             <Row icon="fork-knife" label="Allergies, diet and faith" detail="Only used to filter places" onPress={go("food")} testID="settings-food" />
-            <Row icon="x" label="Blocked people" onPress={go("blocked")} />
-            <Row icon="arrow-clockwise" label="Download my data" onPress={go("data")} testID="settings-data" />
+            <Row icon="x" label="Blocked people" onPress={go("blocked")} last />
+          </Section>
+          <Section title="Security">
+            <Row icon="device-mobile" label="Signed-in phones" detail="Sign out one, or everywhere" onPress={go("sessions")} last testID="settings-sessions" />
+          </Section>
+          <Section title="Your data">
+            <Row icon="arrow-clockwise" label="Download my data" detail="A copy of everything we hold about you" onPress={go("data")} testID="settings-data" />
             <Row icon="pencil-simple-line" label="Correct my details" detail="Your name and profile" onPress={go("account")} />
-            <Row icon="device-mobile" label="Signed-in phones" detail="Sign out one, or everywhere" onPress={go("sessions")} testID="settings-sessions" />
             <Row icon="warning-circle" label="Delete my account" danger onPress={go("delete")} last testID="settings-delete" />
           </Section>
 

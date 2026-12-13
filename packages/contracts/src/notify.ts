@@ -165,3 +165,47 @@ export const notifyRoutes = {
     summary: "What one person would get over a week. Nothing is sent and nothing changes. Logged with the reason.",
   },
 } as const satisfies Record<string, RouteDef>;
+
+/** The settings screens' groups, in the order the phone and the web show them. */
+export const NOTIFY_GROUPS = ["plans", "reminders", "bookings", "money", "safety", "ideas"] as const;
+export type NotifyGroup = (typeof NOTIFY_GROUPS)[number];
+
+/** Our own quiet hours, on top of the person's: 23:00 to 09:00 (minutes after local midnight). */
+export const OUR_QUIET_HOURS = { from: 23 * 60, to: 9 * 60 } as const;
+
+/**
+ * What the notification settings say about each group: its title and its limit, in plain words.
+ * One copy for the app and the web (pb7). The rules are services/notify's policy (policy.ts):
+ * decision #11 (alerts and ideas 1 a day and 5 a week; other messages up to 3 a day unless the
+ * plan is tonight) and decision #13 (a venue's reply that needs your answer waits for quiet hours
+ * and counts toward the daily limit). Change the words here when the policy changes.
+ */
+export const NOTIFY_GROUP_WORDS: Record<NotifyGroup, { title: string; limit: string }> = {
+  plans: { title: "Plans", limit: "Up to 3 a day. On the day of your plan, updates come as they happen." },
+  reminders: { title: "Reminders", limit: "Counted with plan updates: up to 3 a day, unless the plan is tonight." },
+  bookings: { title: "Bookings", limit: "A venue reply that needs your answer waits for quiet hours to end and counts toward the 3 a day. A table that falls through tells you at once." },
+  money: { title: "Money", limit: "Square up reminders: at most 2 for each plan." },
+  safety: { title: "Getting home", limit: "Getting-home checks for a plan you're in always come through." },
+  ideas: { title: "Ideas and alerts", limit: "At most 1 a day and 5 a week. Never in quiet hours." },
+};
+
+/** Messages nobody can switch off on their own (they still stop when every notification is off). */
+export const NOTIFY_ALWAYS: ReadonlyArray<{ label: string; why: string }> = [
+  { label: "Sign-in codes", why: "By text message, only when you ask for one." },
+  { label: "A venue's reply that needs your answer", why: "Declined, or another time offered. It still waits for quiet hours." },
+  { label: "A table that falls through", why: "Straight away, even in quiet hours, so you can find another." },
+  { label: "Home safe check", why: "After a night out, if you asked us to check." },
+];
+
+/** "11pm", "9:30am": a minute of the day as the brand writes times. */
+export function minuteLabel(m: number): string {
+  const h = Math.floor(m / 60) % 24;
+  const min = m % 60;
+  return `${h % 12 === 0 ? 12 : h % 12}${min ? `:${String(min).padStart(2, "0")}` : ""}${h < 12 ? "am" : "pm"}`;
+}
+
+/** The quiet hours that apply, in words: ours alone, or the person's added to ours. */
+export function quietWords(own: { from: number; to: number } | null): string {
+  if (!own) return `Quiet from ${minuteLabel(OUR_QUIET_HOURS.from)} to ${minuteLabel(OUR_QUIET_HOURS.to)}.`;
+  return `Quiet from ${minuteLabel(own.from)} to ${minuteLabel(own.to)}, plus our own ${minuteLabel(OUR_QUIET_HOURS.from)} to ${minuteLabel(OUR_QUIET_HOURS.to)}.`;
+}

@@ -518,6 +518,16 @@ describe("Settings and privacy", () => {
     await waitFor(() => expect(h.world.settings.all).toMatchObject({ push: true, whatsapp: true }));
   });
 
+  it("each group says its limit (decisions #11 and #13), quiet hours say the times, and what is always sent is listed", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="notifications" />));
+    expect(await screen.findByText("Up to 3 a day. On the day of your plan, updates come as they happen.")).toBeTruthy();
+    expect(screen.getByTestId("settings-notifications-page").textContent).toContain("Quiet from 11pm to 9am.");
+    expect(screen.getByTestId("notify-always-0").textContent).toContain("Sign-in codes");
+    press(screen.getByText("From 9pm"));
+    await waitFor(() => expect(screen.getByTestId("settings-notifications-page").textContent).toContain("Quiet from 9pm to 9am, plus our own 11pm to 9am."));
+  });
+
   it("deleting the account needs the word DELETE, gives the date and 7 days to come back, then signs the phone out", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="delete" />));
@@ -682,7 +692,9 @@ describe("Settings and privacy", () => {
     expect(screen.getByText("Sign out one, or everywhere")).toBeTruthy();
     expect(tid("settings-data")).toBeTruthy();
     expect(tid("settings-delete")).toBeTruthy();
-    expect(screen.getByText("Location, contacts, microphone and more")).toBeTruthy();
+    expect(screen.getByText("Contacts, location, microphone, suggestions. Each one turns off in a tap")).toBeTruthy();
+    // pb7: grouped as Privacy, Security and Your data.
+    for (const t of ["Privacy", "Security", "Your data"]) expect(screen.getByText(t)).toBeTruthy();
     void h;
   });
 

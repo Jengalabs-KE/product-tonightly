@@ -439,15 +439,15 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
         bg=rgb(255,255,255)
   role=heading ink=rgb(158,162,170) "Privacy"
   bg=rgb(42,44,50)
+    role=button id=settings-permissions name="Consents and permissions, Contacts, location, microphone, suggestions. Each one turns off in a tap"
+      id=phosphor-react-native-hand-palm-regular
+      ink=rgb(243,244,246) "Consents and permissions"
+      ink=rgb(158,162,170) "Contacts, location, microphone, suggestions. Each one turns off in a tap"
+      id=phosphor-react-native-caret-right-regular
     role=button id=settings-privacy name="Who sees what, Your visits, Takes and plans"
       id=phosphor-react-native-eyes-regular
       ink=rgb(243,244,246) "Who sees what"
       ink=rgb(158,162,170) "Your visits, Takes and plans"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=settings-permissions name="Permissions, Location, contacts, microphone and more"
-      id=phosphor-react-native-hand-palm-regular
-      ink=rgb(243,244,246) "Permissions"
-      ink=rgb(158,162,170) "Location, contacts, microphone and more"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-food name="Allergies, diet and faith, Only used to filter places"
       id=phosphor-react-native-fork-knife-regular
@@ -458,19 +458,24 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
       id=phosphor-react-native-x-regular
       ink=rgb(243,244,246) "Blocked people"
       id=phosphor-react-native-caret-right-regular
-    role=button id=settings-data name="Download my data"
+  role=heading ink=rgb(158,162,170) "Security"
+  bg=rgb(42,44,50)
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(243,244,246) "Signed-in phones"
+      ink=rgb(158,162,170) "Sign out one, or everywhere"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "Your data"
+  bg=rgb(42,44,50)
+    role=button id=settings-data name="Download my data, A copy of everything we hold about you"
       id=phosphor-react-native-arrow-clockwise-regular
       ink=rgb(243,244,246) "Download my data"
+      ink=rgb(158,162,170) "A copy of everything we hold about you"
       id=phosphor-react-native-caret-right-regular
     role=button name="Correct my details, Your name and profile"
       id=phosphor-react-native-pencil-simple-line-regular
       ink=rgb(243,244,246) "Correct my details"
       ink=rgb(158,162,170) "Your name and profile"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
-      id=phosphor-react-native-device-mobile-regular
-      ink=rgb(243,244,246) "Signed-in phones"
-      ink=rgb(158,162,170) "Sign out one, or everywhere"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-delete name="Delete my account"
       id=phosphor-react-native-warning-circle-regular
@@ -517,15 +522,15 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
         bg=rgb(255,255,255)
   role=heading ink=rgb(103,106,114) "Privacy"
   bg=rgb(255,255,255)
+    role=button id=settings-permissions name="Consents and permissions, Contacts, location, microphone, suggestions. Each one turns off in a tap"
+      id=phosphor-react-native-hand-palm-regular
+      ink=rgb(23,24,28) "Consents and permissions"
+      ink=rgb(103,106,114) "Contacts, location, microphone, suggestions. Each one turns off in a tap"
+      id=phosphor-react-native-caret-right-regular
     role=button id=settings-privacy name="Who sees what, Your visits, Takes and plans"
       id=phosphor-react-native-eyes-regular
       ink=rgb(23,24,28) "Who sees what"
       ink=rgb(103,106,114) "Your visits, Takes and plans"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=settings-permissions name="Permissions, Location, contacts, microphone and more"
-      id=phosphor-react-native-hand-palm-regular
-      ink=rgb(23,24,28) "Permissions"
-      ink=rgb(103,106,114) "Location, contacts, microphone and more"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-food name="Allergies, diet and faith, Only used to filter places"
       id=phosphor-react-native-fork-knife-regular
@@ -536,19 +541,24 @@ exports[`each screen renders in light and dark > Settings: a snapshot in each th
       id=phosphor-react-native-x-regular
       ink=rgb(23,24,28) "Blocked people"
       id=phosphor-react-native-caret-right-regular
-    role=button id=settings-data name="Download my data"
+  role=heading ink=rgb(103,106,114) "Security"
+  bg=rgb(255,255,255)
+    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
+      id=phosphor-react-native-device-mobile-regular
+      ink=rgb(23,24,28) "Signed-in phones"
+      ink=rgb(103,106,114) "Sign out one, or everywhere"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "Your data"
+  bg=rgb(255,255,255)
+    role=button id=settings-data name="Download my data, A copy of everything we hold about you"
       id=phosphor-react-native-arrow-clockwise-regular
       ink=rgb(23,24,28) "Download my data"
+      ink=rgb(103,106,114) "A copy of everything we hold about you"
       id=phosphor-react-native-caret-right-regular
     role=button name="Correct my details, Your name and profile"
       id=phosphor-react-native-pencil-simple-line-regular
       ink=rgb(23,24,28) "Correct my details"
       ink=rgb(103,106,114) "Your name and profile"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=settings-sessions name="Signed-in phones, Sign out one, or everywhere"
-      id=phosphor-react-native-device-mobile-regular
-      ink=rgb(23,24,28) "Signed-in phones"
-      ink=rgb(103,106,114) "Sign out one, or everywhere"
       id=phosphor-react-native-caret-right-regular
     role=button id=settings-delete name="Delete my account"
       id=phosphor-react-native-warning-circle-regular
@@ -686,20 +696,36 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
       role=button selected=false
         bg=rgba(243,244,246,0.06)
           ink=rgb(243,244,246) "From 8pm"
-  ink=rgb(158,162,170) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
+  ink=rgb(158,162,170) "Quiet from 11pm to 9am. Messages about tonight's plan still come, from 3 hours before it until it's over."
   role=heading ink=rgb(158,162,170) "Plans"
   bg=rgb(42,44,50)
     role=switch name="Invites to a plan" checked=true
       ink=rgb(243,244,246) "Invites to a plan"
       bg=rgb(76,212,131)
         bg=rgb(255,255,255)
+  ink=rgb(158,162,170) "Up to 3 a day. On the day of your plan, updates come as they happen."
   role=heading ink=rgb(158,162,170) "Ideas and alerts"
   bg=rgb(42,44,50)
     role=switch name="Thursday weekend ideas" checked=true
       ink=rgb(243,244,246) "Thursday weekend ideas"
       bg=rgb(76,212,131)
         bg=rgb(255,255,255)
-  ink=rgb(158,162,170) "At most one a day and five a week."
+  ink=rgb(158,162,170) "At most 1 a day and 5 a week. Never in quiet hours."
+  role=heading ink=rgb(158,162,170) "Always sent"
+  bg=rgb(42,44,50)
+    id=notify-always-0
+      ink=rgb(243,244,246) "Sign-in codes"
+      ink=rgb(158,162,170) "By text message, only when you ask for one."
+    id=notify-always-1
+      ink=rgb(243,244,246) "A venue's reply that needs your answer"
+      ink=rgb(158,162,170) "Declined, or another time offered. It still waits for quiet hours."
+    id=notify-always-2
+      ink=rgb(243,244,246) "A table that falls through"
+      ink=rgb(158,162,170) "Straight away, even in quiet hours, so you can find another."
+    id=notify-always-3
+      ink=rgb(243,244,246) "Home safe check"
+      ink=rgb(158,162,170) "After a night out, if you asked us to check."
+  ink=rgb(158,162,170) "These still stop if you turn notifications off above, except sign-in codes."
   ink=rgb(158,162,170) "WhatsApp reminders go only to plans where you said yes to them.""
 `;
 
@@ -729,20 +755,36 @@ exports[`each screen renders in light and dark > Settings: notifications: a snap
       role=button selected=false
         bg=rgba(23,24,28,0.06)
           ink=rgb(23,24,28) "From 8pm"
-  ink=rgb(103,106,114) "We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through."
+  ink=rgb(103,106,114) "Quiet from 11pm to 9am. Messages about tonight's plan still come, from 3 hours before it until it's over."
   role=heading ink=rgb(103,106,114) "Plans"
   bg=rgb(255,255,255)
     role=switch name="Invites to a plan" checked=true
       ink=rgb(23,24,28) "Invites to a plan"
       bg=rgb(26,127,70)
         bg=rgb(255,255,255)
+  ink=rgb(103,106,114) "Up to 3 a day. On the day of your plan, updates come as they happen."
   role=heading ink=rgb(103,106,114) "Ideas and alerts"
   bg=rgb(255,255,255)
     role=switch name="Thursday weekend ideas" checked=true
       ink=rgb(23,24,28) "Thursday weekend ideas"
       bg=rgb(26,127,70)
         bg=rgb(255,255,255)
-  ink=rgb(103,106,114) "At most one a day and five a week."
+  ink=rgb(103,106,114) "At most 1 a day and 5 a week. Never in quiet hours."
+  role=heading ink=rgb(103,106,114) "Always sent"
+  bg=rgb(255,255,255)
+    id=notify-always-0
+      ink=rgb(23,24,28) "Sign-in codes"
+      ink=rgb(103,106,114) "By text message, only when you ask for one."
+    id=notify-always-1
+      ink=rgb(23,24,28) "A venue's reply that needs your answer"
+      ink=rgb(103,106,114) "Declined, or another time offered. It still waits for quiet hours."
+    id=notify-always-2
+      ink=rgb(23,24,28) "A table that falls through"
+      ink=rgb(103,106,114) "Straight away, even in quiet hours, so you can find another."
+    id=notify-always-3
+      ink=rgb(23,24,28) "Home safe check"
+      ink=rgb(103,106,114) "After a night out, if you asked us to check."
+  ink=rgb(103,106,114) "These still stop if you turn notifications off above, except sign-in codes."
   ink=rgb(103,106,114) "WhatsApp reminders go only to plans where you said yes to them.""
 `;
 

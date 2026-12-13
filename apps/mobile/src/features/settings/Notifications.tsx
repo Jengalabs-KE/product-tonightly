@@ -1,6 +1,7 @@
 /**
  * Notifications per type (docs/product/11 screen 44; B24's routes): a master switch, quiet hours on
- * top of our own 23:00 to 09:00, and one switch per type, grouped. A switch off means off on every
+ * top of our own 23:00 to 09:00, and one switch per type, grouped, each group with its limit
+ * (decisions #11 and #13, pb7), then what is always sent. A switch off means off on every
  * channel (B24's rule). Some messages can't be switched off on their own (sign-in codes, a venue
  * that needs your answer); B24 lists only the ones that can.
  */
@@ -12,16 +13,11 @@ import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
 import { useLoad } from "../me/data/load";
 import type { NotificationSettings, UpdateNotificationSettingBody } from "../me/data/types";
-import { LoadError, Loading, OpensSoon, PageHeader, Section } from "../me/ui";
+import { LoadError, Loading, OpensSoon, PageHeader, Row, Section } from "../me/ui";
+import { NOTIFY_ALWAYS, NOTIFY_GROUP_WORDS, NOTIFY_GROUPS, quietWords } from "@tonightly/contracts";
 
-const GROUPS: Array<{ key: NotificationSettings["types"][number]["group"]; title: string; note?: string }> = [
-  { key: "plans", title: "Plans" },
-  { key: "reminders", title: "Reminders" },
-  { key: "bookings", title: "Bookings" },
-  { key: "money", title: "Money" },
-  { key: "safety", title: "Getting home" },
-  { key: "ideas", title: "Ideas and alerts", note: "At most one a day and five a week." },
-];
+/** Each group with its limit, in the words the web uses too (contracts: decisions #11 and #13). */
+const GROUPS: Array<{ key: NotificationSettings["types"][number]["group"]; title: string; note: string }> = NOTIFY_GROUPS.map((key) => ({ key, ...NOTIFY_GROUP_WORDS[key], note: NOTIFY_GROUP_WORDS[key].limit }));
 
 /** Quiet hours the person may add (minutes after midnight), on top of 23:00 to 09:00. */
 export const QUIET: Array<{ label: string; value: { from: number; to: number } | null }> = [
@@ -64,7 +60,7 @@ export function NotificationsPage() {
                 label="Notifications" description={data.all.push ? "On. Choose below what you get." : "Off. We won't send you plan updates, reminders or ideas. Sign-in codes still come by text message."} />
             </View>
           </Section>
-          <Section title="Quiet hours" footer="We never send ideas or alerts between 11pm and 9am. Plan updates for tonight still come through.">
+          <Section title="Quiet hours" footer={`${quietWords(data.all.quietHours)} Messages about tonight's plan still come, from 3 hours before it until it's over.`}>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], paddingVertical: space[3] }} role="radiogroup" aria-label="Quiet hours">
               {QUIET.map((q) => {
                 const on = JSON.stringify(q.value) === JSON.stringify(data.all.quietHours);
@@ -85,6 +81,10 @@ export function NotificationsPage() {
               </Section>
             );
           }) : null}
+          {/* What nobody switches off on its own (B24 lists only switchable types). */}
+          <Section title="Always sent" footer="These still stop if you turn notifications off above, except sign-in codes.">
+            {NOTIFY_ALWAYS.map((a, i) => <Row key={a.label} label={a.label} detail={a.why} last={i === NOTIFY_ALWAYS.length - 1} testID={`notify-always-${i}`} />)}
+          </Section>
           {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
           <Text variant="caption" color="muted" style={{ marginTop: space[4] }}>WhatsApp reminders go only to plans where you said yes to them.</Text>
         </View>

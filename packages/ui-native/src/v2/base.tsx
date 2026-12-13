@@ -103,9 +103,9 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
   const off = disabled || loading;
   // Filled is Cobalt with white text in light AND dark (the fill roles), never the pastel dark `primary`.
   const bg = disabled ? (kind === "plain" ? "transparent" : c["surface-2"])
-    : kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.secondary) : onPhoto ? tokens.color.neutral.white : c["primary-fill"];
+    : kind === "plain" ? "transparent" : kind === "tinted" ? (onPhoto ? "#FFFFFF38" : c.fill) : onPhoto ? tokens.color.neutral.white : c["primary-fill"];
   const fg = disabled ? c["text-muted"]
-    : kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c["on-secondary"]) : onPhoto ? tokens.color.neutral.ink : c["on-primary-fill"];
+    : kind === "plain" ? c["primary-text"] : kind === "tinted" ? (onPhoto ? c["on-photo"] : c.text) : onPhoto ? tokens.color.neutral.ink : c["on-primary-fill"];
   const height = kind === "plain" ? 44 : size === "sm" ? 36 : 50;
   const feel = haptic === "none" ? undefined : haptic ?? (kind === "filled" ? "light" : undefined);
   return (
@@ -161,7 +161,7 @@ export function Tag({ children, kind = "neutral" }: { children: string; kind?: T
     : kind === "tilly" ? [c["accent-soft"], c["accent-text"]]
     : [c.fill, c["text-2"]];
   return (
-    <View style={{ flexDirection: "row", alignItems: "center", gap: 5, height: 24, paddingHorizontal: 9, borderRadius: tokens.radius.pill, backgroundColor: bg, alignSelf: "flex-start" }}>
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: tokens.radius.pill, backgroundColor: bg, alignSelf: "flex-start" }}>
       {kind === "live" ? <View aria-hidden style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: fg }} /> : null}
       <RNText style={{ fontSize: 12, lineHeight: 14, fontWeight: "600", color: fg }}>{children}</RNText>
     </View>
@@ -228,6 +228,11 @@ export function Photo({ uri, width = "100%", height, radius = tokens.radius.lg, 
 /* ---------------- avatars: photos; initials only as a fallback on grey ---------------- */
 
 
+/** Up to two initials, "Amani K" gives "AK" (prototype v3: people are initials on grey, no portraits). */
+export function initials(name: string): string {
+  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, 2) || "?";
+}
+
 export function Avatar({ person, size = 32, ring }: { person: Person; size?: number; ring?: string }) {
   const theme = useTheme();
   const c = theme.colors;
@@ -238,7 +243,7 @@ export function Avatar({ person, size = 32, ring }: { person: Person; size?: num
       {person.photo ? (
         <Image source={{ uri: person.photo }} style={{ width: size, height: size }} />
       ) : (
-        <RNText style={{ fontSize: Math.round(size * 0.4), fontWeight: "600", color: c["text-2"] }}>{person.name.slice(0, 1)}</RNText>
+        <RNText style={{ fontSize: Math.round(size * 0.4), fontWeight: "600", color: c["text-2"] }}>{initials(person.name)}</RNText>
       )}
     </View>
   );

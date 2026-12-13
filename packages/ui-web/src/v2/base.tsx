@@ -11,6 +11,7 @@ import {
   CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
+import type { kitV3 } from "./kitV3";
 import type { tokens } from "./tokens";
 
 /* ---------------- icons: Phosphor, as in prototype v2 ---------------- */
@@ -40,7 +41,8 @@ export function Icon({ name, size = 20, fill, color }: { name: IconName; size?: 
 
 /* ---------------- text: Apple text styles from the tokens ---------------- */
 
-export type TypeStyle = keyof typeof tokens.typography;
+/** Brand v2's text styles plus the four kit v3 adds (footnote-em, caption-em, tab, num). */
+export type TypeStyle = keyof typeof tokens.typography | keyof typeof kitV3.typography;
 export type TextColor = "text" | "muted" | "2" | "primary" | "on-photo" | "on-photo-2";
 export type TextProps = {
   children: ReactNode;
@@ -133,10 +135,15 @@ export function Photo({ uri, width = "100%", height, radius, scrim, alt, quiet, 
 
 /* ---------------- avatars ---------------- */
 
+/** Up to two initials, "Amani K" gives "AK" (prototype v3: people are initials on grey, no portraits). */
+export function initials(name: string): string {
+  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, 2) || "?";
+}
+
 export function Avatar({ person, size = 32 }: { person: Person; size?: number }) {
   return (
     <span className={person.out ? "av out" : "av"} aria-hidden style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {person.photo ? <img src={person.photo} alt="" /> : person.name.slice(0, 1)}
+      {person.photo ? <img src={person.photo} alt="" /> : initials(person.name)}
     </span>
   );
 }

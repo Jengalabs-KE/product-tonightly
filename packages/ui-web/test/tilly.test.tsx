@@ -10,6 +10,7 @@ import {
 } from "../src/v2";
 import { StoryFrame, TILLY_STORY_PROMPTS, stories } from "../src/v2/stories";
 import { passesAA } from "../src/a11y/contrast";
+import { kitV3 } from "../src/v2/kitV3";
 
 const pkg = resolve(import.meta.dirname, "..");
 const css = readFileSync(resolve(pkg, "src/v2/v2.css"), "utf8");
@@ -584,22 +585,25 @@ describe("Tilly panel: kit tokens only", () => {
 });
 
 describe("Tilly panel: contrast (AA) in light and dark", () => {
-  // The kit's derived roles this panel draws on, as v2.css defines them.
-  it("the derived roles are still the ones these pairs assume", () => {
-    expect(css).toContain("--fill: color-mix(in srgb, var(--text) 6%, transparent);");
-    expect(css).toContain("--fill-2: color-mix(in srgb, var(--text) 10%, transparent);");
-    expect(css).toContain("--glass: color-mix(in srgb, var(--surface) 72%, transparent);");
-    expect(css).toMatch(/\.p2 \{[^}]*--sheet: var\(--surface\);/);
-    expect(css).toMatch(/\.p2\.p2-dark \{[^}]*--sheet: var\(--color-neutral-grey-900\);/);
+  // The kit v3 roles this panel draws on (prototype v3, in tokens.css), and the v2.css edge it mixes itself.
+  it("the kit v3 roles are still the ones these pairs assume", () => {
+    const tokensCss = readFileSync(resolve(import.meta.dirname, "../src/v2/tokens.css"), "utf8");
+    for (const theme of ["light", "dark"] as const) {
+      const k = kitV3.theme[theme];
+      const scope = theme === "light" ? "\n.p2 {" : "\n.p2.p2-dark {";
+      const block = tokensCss.slice(tokensCss.lastIndexOf(scope), tokensCss.indexOf("}", tokensCss.lastIndexOf(scope)));
+      for (const r of ["fill", "fill-2", "glass", "sheet"] as const) expect(block).toContain(`--${r}: ${k[r]};`);
+    }
+    expect(css).not.toMatch(/--(fill|fill-2|glass|sheet):/);
     expect(rule(".p2 .tl-field")).toContain("box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 50%, transparent)");
   });
 
   const alpha = (pct: number) => Math.round((pct / 100) * 255).toString(16).padStart(2, "0");
   for (const theme of ["light", "dark"] as const) {
     const t = tokens.theme[theme];
-    const sheet = theme === "light" ? t.surface : tokens.color.neutral["grey-900"];
-    const fill = `${t.text}${alpha(6)}`;
-    const fill2 = `${t.text}${alpha(10)}`;
+    const sheet = kitV3.theme[theme].sheet;
+    const fill = kitV3.theme[theme].fill;
+    const fill2 = kitV3.theme[theme]["fill-2"];
     const edge = `${t.text}${alpha(50)}`;
     // [what, selector, the declaration that sets it, foreground, background, what is under the background, level]
     const pairs: Array<[string, string, string, string, string, string, "text" | "ui"]> = [
@@ -616,7 +620,7 @@ describe("Tilly panel: contrast (AA) in light and dark", () => {
       ["prompt label", ".p2 .tl-prompt", "background: var(--fill); color: var(--text)", t.text, fill, sheet, "text"],
       ["prompt label on hover", ".p2 .tl-prompt:hover:not([disabled])", "background: var(--fill-2)", t.text, fill2, sheet, "text"],
       ["field text", ".p2 .tl-field", "background: var(--fill); color: var(--text)", t.text, fill, sheet, "text"],
-      ["field placeholder", ".p2 .tl-field::placeholder", "color: var(--text-muted); opacity: 1", t["text-muted"], fill, sheet, "text"],
+      ["field placeholder (text-2: muted falls under 4.5:1 on the v3 light sheet)", ".p2 .tl-field::placeholder", "color: var(--text-2); opacity: 1", t["text-2"], fill, sheet, "text"],
       ["mic and photo glyph", ".p2 .tl-cb", "background: var(--fill); color: var(--text)", t.text, fill, sheet, "ui"],
       ["mic and photo glyph on hover", ".p2 .tl-cb:hover:not([disabled])", "background: var(--fill-2)", t.text, fill2, sheet, "ui"],
       ["mic while listening", '.p2 .tl-cb[aria-pressed="true"]', "background: var(--primary-soft); color: var(--primary-text)", t["primary-text"], t["primary-soft"], sheet, "ui"],

@@ -210,15 +210,19 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
 // T37: the pinned note and change alerts
 // ---------------------------------------------------------------------------
 
-/** Tell the people Going and Maybe (members) about a note or a change, never the one who made it. */
+/**
+ * Tell the people Going and Maybe (members) about a note or a change, never the one who made it.
+ * Returns how many were told now (people with the same alert still waiting are not counted).
+ */
 export async function alertChange(
   tx: Tx, planId: string, kind: v2.ChangeKind, by: string | null, extra: Record<string, unknown> = {},
   type: "plan_changed" | "plan_note_updated" = "plan_changed",
 ): Promise<number> {
   const people = await attendees(tx, planId);
   const who = v2.alertAudience(people, by).filter((id) => people.find((p) => p.id === id)?.kind === "member");
-  await notify(tx, await notWaiting(tx, planId, who, kind, type), type, { planId, change: kind, ...extra });
-  return who.length;
+  const to = await notWaiting(tx, planId, who, kind, type);
+  await notify(tx, to, type, { planId, change: kind, ...extra });
+  return to.length;
 }
 
 /**

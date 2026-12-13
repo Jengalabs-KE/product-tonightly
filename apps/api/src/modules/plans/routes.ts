@@ -282,8 +282,9 @@ export const planHandlers: Handlers = {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
-      // T37: a new time reaches the people Going and Maybe (not the organiser who changed it).
-      if (body.proposedWindow && timeMoved(row.wStart, row.wEnd, body.proposedWindow)) {
+      // T37: a new time reaches the people Going and Maybe (not the organiser who changed it). Once a
+      // time is agreed that is the time people see, so the change is measured against it.
+      if (body.proposedWindow && timeMoved(row.aStart ?? row.wStart, row.aEnd ?? row.wEnd, body.proposedWindow)) {
         await alertChange(tx, row.id, "time", user.userId);
       }
       if (body.mode === "open" && !body.pitchUntil) await openVote(tx, row.id, user.userId);

@@ -101,6 +101,19 @@ describe("Popular here", () => {
     const takeTarget = env.admin.sql.json([{ table: "takes", id: t[0]!.take.id }] as never);
     await env.admin.sql`insert into public.takedown_requests (channel, scope, targets, details) values ('listing_button', 'item', ${takeTarget}, 'Made-up request.')`;
     expect(await popular(place)).toEqual([{ name: "Samaki wa kupaka", takes: 2 }]);
+    // The console names one Take as a text target "item:take:<id>": that holds it out too.
+    const itemTarget = env.admin.sql.json([`item:take:${t[1]!.take.id}`] as never);
+    const [item] = await env.admin.sql<{ id: string }[]>`
+      insert into public.takedown_requests (channel, scope, targets, details) values ('listing_button', 'item', ${itemTarget}, 'Made-up request.') returning id`;
+    // One Take left, one person: under the two-people line.
+    expect(await popular(place)).toEqual([]);
+    await env.admin.sql`delete from public.takedown_requests where id = ${item!.id}`;
+    // A takedown of the Take empties its dishes.
+    await env.admin.sql`select private.take_takedown(${t[1]!.take.id}::uuid)`;
+    const [gone] = await env.admin.sql<{ dishes: string[] }[]>`select dishes from public.takes where id = ${t[1]!.take.id}`;
+    expect(gone!.dishes).toEqual([]);
+    await takeWith(place, ["Samaki wa kupaka"]);
+    expect(await popular(place)).toEqual([{ name: "Samaki wa kupaka", takes: 2 }]);
 
     const placeTarget = env.admin.sql.json([{ table: "places", id: place }] as never);
     const [req] = await env.admin.sql<{ id: string }[]>`

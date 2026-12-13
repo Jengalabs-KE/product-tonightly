@@ -21,10 +21,25 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 DRY=0; [ "${1:-}" = --dry-run ] && DRY=1
 
-refresh_step() { bash "$ROOT/services/ingest/bin/run.sh" refresh --area nairobi --force --osm-fetch overpass; }
+# --require-load: exit 4 when no source loaded or was confirmed current (all paused, skipped): a silent stop must alert.
+# The command prints one "RESULT <source> <state>" line per source. A source that was loaded or confirmed current
+# gets its own mark places-<source>.last_ok, so the health check judges each source, not just the group.
+refresh_step() {
+  local out rc=0 src state now
+  out=$(mktemp); trap 'rm -f "$out"' RETURN
+  if bash "$ROOT/services/ingest/bin/run.sh" refresh --area nairobi --force --osm-fetch overpass --require-load 2>&1 | tee "$out"; then rc=0
+  else rc=${PIPESTATUS[0]}; fi
+  now=$(date +%s)
+  if [ -n "${JOBS_STATE_DIR:-}" ] && [ -d "$JOBS_STATE_DIR" ]; then
+    while read -r _ src state; do
+      case "$state" in ok|accepted|unchanged) printf '%s\t%s\n' "$now" "$(date -Iseconds)" >"$JOBS_STATE_DIR/places-$src.last_ok" ;; esac
+    done < <(grep -E '^RESULT [a-z0-9_]+ [a-z_]+$' "$out")
+  fi
+  return "$rc"
+}
 
 if [ "$DRY" = 1 ]; then
-  echo "  places steps: 1) bash services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass (drift stop exit 1, source failure exit 3; Foursquare only with INGEST_FSQ_PATH and its source on)"
+  echo "  places steps: 1) bash services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass --require-load (drift stop exit 1, source failure exit 3, nothing loaded exit 4; Foursquare only with INGEST_FSQ_PATH and its source on)"
   if [ -n "${INGEST_DATABASE_URL:-}" ]; then echo "  database:  the one named by INGEST_DATABASE_URL (set)"
   else echo "  database:  INGEST_DATABASE_URL is NOT set: a real run would refuse to start"; fi
   exit 0

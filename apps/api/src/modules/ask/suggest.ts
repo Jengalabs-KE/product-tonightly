@@ -45,7 +45,7 @@ export function groupChecks(deps: Deps, byUserId: string, planId: string, ids: s
     const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: ids });
     const placeById = new Map((state.places ?? []).map((p) => [p.id, p]));
     const pitches: EnginePitch[] = ids.filter((id) => placeById.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-    return scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
+    return scoreAll({ plan: state.plan, members: state.profiles ?? [], limitOnly: state.guestLimits, places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now }).scores;
   });
 }
 
@@ -152,11 +152,11 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
           if (p.kind !== "place") continue;
           const pitch: EnginePitch = { id: `tilly-new-${i}`, placeId: p.id, by: CONCIERGE, source: "concierge", at: state.now, reason: p.reason };
           const place = state.places?.find((x) => x.id === p.id);
-          const r = addPitch(pool, pitch, { plan: state.plan, check: () => (place ? checkPlace(place, { members, window }) : { failures: [] }) });
+          const r = addPitch(pool, pitch, { plan: state.plan, check: () => (place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [] }) });
           // Tilly never pushes a pitch out of a full pool to make room for its own.
           if (!r.ok || r.replaced) continue;
           pool = r.pool;
-          const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+          const filter = place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [], unknowns: [] };
           const flags = [...flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []), ...(warned.has(p.id) ? [warned.get(p.id)!] : [])];
           const [row] = await tx<{ id: string }[]>`
             insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)

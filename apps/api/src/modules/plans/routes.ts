@@ -533,6 +533,12 @@ export const planHandlers: Handlers = {
       if (!consent?.granted)
         throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
     }
+    if ((body.diet && body.diet.length) || (body.allergies && body.allergies.length)) {
+      // Food needs and allergies are sensitive data: kept only with the person's say (Kenya Data Protection Act 2019).
+      const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "sensitive_profile"));
+      if (!consent?.granted)
+        throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
+    }
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, false);
       await requireMember(tx, row.id, user.userId);
@@ -542,8 +548,9 @@ export const planHandlers: Handlers = {
     const needs = await deps.db.service(user.userId, async (tx) => {
       // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
       await lockPlanRow(tx, params.planId, true);
-      const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
-        select budget_cap_minor, currency, not_tonight, start_area_id,
+      const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
+                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null; limitsSet: boolean }[]>`
+        select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas, limits_set,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
           from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
       const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
@@ -552,23 +559,32 @@ export const planHandlers: Handlers = {
         currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
         notTonight: body.notTonight ?? cur?.notTonight ?? [],
         startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
+        diet: body.diet ?? cur?.diet ?? [],
+        allergies: body.allergies ?? cur?.allergies ?? [],
+        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? [],
+        // Once the person has said anything about their limits for this Plan, their saved profile no longer fills in.
+        limitsSet: Boolean(cur?.limitsSet) || body.diet !== undefined || body.allergies !== undefined || body.cantTravelAreaIds !== undefined || body.budgetCapMinor !== undefined,
       };
-      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point)
+      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
+                                                      diet, allergies, cant_travel_areas, limits_set)
                values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
-                       ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
+                       ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
+                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.limitsSet})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
-                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
+                 diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
+                 limits_set = excluded.limits_set, updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;
     });
     void needs;
-    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId), prefill: await readPrefill(deps, user.userId) };
   }),
 
   getNeeds: handler("getNeeds", async ({ deps, user, params }) => {
     await deps.db.service(user.userId, (tx) => requireMember(tx, params.planId, user.userId));
-    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId), prefill: await readPrefill(deps, user.userId) };
   }),
 
   deleteNeeds: handler("deleteNeeds", async ({ deps, user, params }) => {
@@ -717,11 +733,30 @@ async function setSlots(tx: Tx, row: PlanRow, slots: string[], nowMs: number): P
   await syncSlots(tx, row.id, times);
 }
 
+/** The caller's saved taste profile as a starting point for the three limits. Own row only, and only with the consent. */
+async function readPrefill(deps: Deps, userId: string) {
+  return deps.db.asUser(userId, async (tx) => {
+    const [s] = await tx<{ diet: string[]; allergies: string[]; maxSpendMinor: number | null; currency: string | null; cantTravelAreaIds: string[] }[]>`
+      select diet, allergies, max_spend_minor, currency, cant_travel_areas as cant_travel_area_ids
+        from public.user_sensitive where user_id = ${userId}`;
+    if (!s) return null;
+    const consent = await latestConsent(tx, userId, "sensitive_profile");
+    return {
+      diet: consent?.granted ? s.diet : [],
+      allergies: consent?.granted ? s.allergies : [],
+      maxSpendMinor: s.maxSpendMinor,
+      currency: s.currency,
+      cantTravelAreaIds: s.cantTravelAreaIds,
+    };
+  });
+}
+
 /** Only ever the caller's own row: read as the caller, under the owner-only policy. */
 async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
   const [n] = await deps.db.asUser(userId, (tx) => tx<
-    { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]
-  >`select budget_cap_minor, currency, not_tonight, start_area_id,
+    { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
+      diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]
+  >`select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
            extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
       from public.plan_private_needs where plan_id = ${planId} and user_id = ${userId}`);
   if (!n) return null;
@@ -730,6 +765,9 @@ async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
     currency: n.currency,
     notTonight: n.notTonight,
     startAreaId: n.startAreaId,
+    diet: n.diet ?? [],
+    allergies: n.allergies ?? [],
+    cantTravelAreaIds: n.cantTravelAreas ?? [],
     startPoint: n.lat != null && n.lng != null ? { lat: n.lat, lng: n.lng } : null,
   };
 }

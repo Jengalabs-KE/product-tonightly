@@ -106,7 +106,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
       return deps.db.service(byUserId, async (tx) => {
         const state = await loadPlanState(tx, planId, { withProfiles: true });
         const ins = new Set(inMemberIds(state.plan));
-        return groupLimitsOf((state.profiles ?? []).filter((m) => ins.has(m.id)));
+        return groupLimitsOf([...(state.profiles ?? []).filter((m) => ins.has(m.id)), ...(state.guestLimits ?? [])]);
       });
     },
 
@@ -127,7 +127,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
         const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: liveIds });
         const known = new Set((state.places ?? []).map((p) => p.id));
         const pitches: EnginePitch[] = liveIds.filter((id) => known.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-        const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
+        const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], limitOnly: state.guestLimits, places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
         const card = new Map(places.map((c) => [c.id, c]));
         return scored.scores.map((s): RankedCandidate => {
           const c = card.get(s.placeId);

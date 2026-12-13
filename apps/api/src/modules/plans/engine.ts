@@ -174,6 +174,11 @@ export interface PlanState {
   now: number;
   /** Only when loaded with `withProfiles`. Server only. */
   profiles?: Member[];
+  /**
+   * pt38: limits of approved guests who are not out and have saved some. They count on every path
+   * like a member's, but are never scored. Server only; no name goes with a need.
+   */
+  guestLimits?: Member[];
   places?: EnginePlace[];
   credits?: Record<string, number>;
   /** Start points (area centre or a point rounded to about 500 m). Server only, for travel times. */
@@ -236,6 +241,7 @@ export async function loadPlanState(
     const loaded = await loadProfiles(tx, planId, members);
     state.profiles = loaded.profiles;
     state.starts = loaded.starts;
+    state.guestLimits = await loadGuestLimits(tx, planId);
     if (row.crewId) {
       const cr = await tx<{ userId: string; fairnessCredit: number }[]>`
         select user_id, fairness_credit from public.crew_members where crew_id = ${row.crewId}`;
@@ -268,12 +274,22 @@ async function loadProfiles(
     declared18Plus: boolean;
     capMinor: number | null;
     notTonight: string[] | null;
+    cantTravelAreas: string[] | null;
     startAreaId: string | null;
     lat: number | null;
     lng: number | null;
   }[]>`
-    select m.user_id, s.allergies, s.intolerances, s.diet, s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
-           n.budget_cap_minor as cap_minor, n.not_tonight,
+    -- pt38: a person's own answer for this plan (limits_set) wins over their profile, so a cleared
+    -- list stays cleared. Faith rules and intolerances always stay: they are never dropped silently.
+    select m.user_id,
+           case when n.limits_set then case when sc.granted then n.allergies end else s.allergies end as allergies,
+           s.intolerances,
+           case when n.limits_set then case when sc.granted then n.diet end else s.diet end as diet,
+           s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
+           case when n.limits_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, s.max_spend_minor) end as cap_minor,
+           n.not_tonight,
+           case when n.limits_set then n.cant_travel_areas
+                else array(select distinct x from unnest(coalesce(n.cant_travel_areas, '{}') || coalesce(s.cant_travel_areas, '{}')) x) end as cant_travel_areas,
            coalesce(n.start_area_id, s.usual_start_areas[1]) as start_area_id,
            coalesce(extensions.st_y(n.start_point::extensions.geometry),
                     extensions.st_y(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lat,
@@ -301,6 +317,7 @@ async function loadProfiles(
       taste: {},
       is18Plus: r?.declared18Plus ?? false,
       notTonight: r?.notTonight ?? [],
+      cantTravelTo: r?.cantTravelAreas ?? [],
     };
     const budget: { usual?: number; cap?: number } = {};
     if (r?.usualSpendMinor != null) budget.usual = r.usualSpendMinor / 100;
@@ -311,6 +328,30 @@ async function loadProfiles(
     return member;
   });
   return { profiles, starts };
+}
+
+/**
+ * pt38: the limits of guests who count. A guest who is out ("Can't go") no longer constrains, like a
+ * member who is out; a guest the organiser has not approved is not in the plan. The guest's id is the
+ * engine id; it never leaves the server and no name goes with a need.
+ */
+export async function loadGuestLimits(tx: Tx, planId: string): Promise<Member[]> {
+  const rows = await tx<{ guestId: string; createdAt: Date; diet: string[]; allergies: string[]; maxSpendMinor: number | null; cantTravelAreas: string[] }[]>`
+    select g.id as guest_id, g.created_at, l.diet, l.allergies, l.max_spend_minor, l.cant_travel_areas
+      from public.plan_guests g join public.plan_guest_limits l on l.guest_id = g.id and l.plan_id = g.plan_id
+     where g.plan_id = ${planId} and g.join_approved and g.state <> 'out' order by g.created_at, g.id`;
+  return rows.map((r) => {
+    const m: Member = {
+      id: r.guestId,
+      joinedAt: ms(r.createdAt),
+      diets: r.diet as Member["diets"],
+      allergies: r.allergies,
+      taste: {},
+      cantTravelTo: r.cantTravelAreas,
+    };
+    if (r.maxSpendMinor != null) m.budget = { cap: r.maxSpendMinor / 100 };
+    return m;
+  });
 }
 
 /** Offset of a time zone from UTC at an instant, in ms. */
@@ -365,9 +406,9 @@ async function loadPlaces(
     id: string; name: string; category: string; subcategory: string | null; priceMinor: number | null;
     hours: unknown; groupCapacity: number | null; ageLimit: number | null; bookingMethod: string | null;
     lat: number; lng: number; lastChecked: Date | null; rating: number | null; takeCount: number | null;
-    timeZone: string | null; tags: string[] | null; dietTags: string[] | null;
+    timeZone: string | null; tags: string[] | null; dietTags: string[] | null; areaId: string | null;
   }[]>`
-    select p.id, p.name, p.category, p.subcategory, p.price_per_head_minor as price_minor, p.hours, p.group_capacity,
+    select p.id, p.area_id, p.name, p.category, p.subcategory, p.price_per_head_minor as price_minor, p.hours, p.group_capacity,
            p.age_limit, p.booking_method, extensions.st_y(p.location::extensions.geometry) as lat,
            extensions.st_x(p.location::extensions.geometry) as lng, coalesce(p.last_verified, p.last_seen) as last_checked,
            s.tonightly_rating::float8 as rating,
@@ -383,8 +424,9 @@ async function loadPlaces(
   const eventRows = await tx<{
     id: string; title: string; category: string; priceMinor: number | null; startsAt: Date; endsAt: Date | null;
     ageLimit: number | null; lat: number | null; lng: number | null; lastChecked: Date | null; subcategories: string[];
+    areaId: string | null;
   }[]>`
-    select e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
+    select p.area_id, e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
            coalesce(extensions.st_y(e.venue_location::extensions.geometry), extensions.st_y(p.location::extensions.geometry)) as lat,
            coalesce(extensions.st_x(e.venue_location::extensions.geometry), extensions.st_x(p.location::extensions.geometry)) as lng,
            e.last_checked, e.subcategories
@@ -416,6 +458,7 @@ async function loadPlaces(
       bookability: BOOKABILITY[p.bookingMethod ?? ""] ?? "unknown",
       travelMinutes: travel(p.lat, p.lng),
     };
+    if (p.areaId) place.areaId = p.areaId;
     if (p.priceMinor != null) place.pricePerHead = p.priceMinor / 100;
     const opening = openingAround(p.hours, p.timeZone ?? "Africa/Nairobi", window);
     if (opening) place.opening = opening;
@@ -449,6 +492,7 @@ async function loadPlaces(
       opening: [overlaps ? { start: Math.min(start, window.start), end: Math.max(end, window.end) } : { start, end }],
       travelMinutes: travel(e.lat, e.lng),
     };
+    if (e.areaId) place.areaId = e.areaId;
     if (e.priceMinor != null) place.pricePerHead = e.priceMinor / 100;
     if (e.ageLimit != null) place.adultsOnly = e.ageLimit >= 18;
     if (e.lastChecked) place.lastCheckedAt = ms(e.lastChecked);
@@ -468,7 +512,7 @@ export function flagsOf(
   unknowns: { kind: string; publicText: string }[] = [],
 ): string[] {
   // A budget failure comes from someone's private cap, so it is personal too.
-  const personal = new Set(["diet", "allergy", "not_tonight", "age", "budget"]);
+  const personal = new Set(["diet", "allergy", "not_tonight", "age", "budget", "area"]);
   const out = [
     ...failures.map((f) => (personal.has(f.kind) ? "doesn't fit everyone's needs" : f.publicText)),
     ...unknowns.map((u) => (personal.has(u.kind) ? "needs not confirmed for everyone" : u.publicText)),
@@ -499,7 +543,7 @@ export function groupHelp(result: Result): string {
   if (result.status === "all_vetoed") return "Every place got too many Passes. Pitch other places and vote again.";
   const words: string[] = [];
   const kinds = new Set(result.blockers ?? []);
-  if ([...kinds].some((k) => ["diet", "allergy", "not_tonight", "age", "budget"].includes(k))) words.push("everyone's needs");
+  if ([...kinds].some((k) => ["diet", "allergy", "not_tonight", "age", "budget", "area"].includes(k))) words.push("everyone's needs");
   if (kinds.has("hours")) words.push("the opening hours");
   if (kinds.has("capacity")) words.push("the group size");
   const why = words.length ? ` (${words.join(" and ")})` : "";

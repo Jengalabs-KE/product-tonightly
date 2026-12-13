@@ -273,7 +273,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
             <View style={{ flex: 1 }}><TextField label="Service charge (KSh)" value={service} onChangeText={setService} keyboardType="decimal-pad" testID="service-charge" /></View>
             <View style={{ flex: 1 }}><TextField label="VAT (KSh)" value={vat} onChangeText={setVat} keyboardType="decimal-pad" testID="vat" /></View>
           </View>
-          <Text variant="caption" color="muted">Only what isn't already in the prices. It is shared in proportion to what each person had.</Text>
+          <Text variant="caption" color="muted">Fill these in only if they are not already in the prices. Each person pays them in proportion to what they had.</Text>
         </View>
       )}
 

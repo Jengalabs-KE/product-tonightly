@@ -28,7 +28,7 @@ type Phase =
   | { kind: "joining" }
   | { kind: "waiting" }
   | { kind: "home"; planId: string }
-  | { kind: "blocked"; title: string; body: string; canRetry?: boolean }
+  | { kind: "blocked"; title: string; body: string; canRetry?: boolean; home?: boolean }
   /** No preview and not a member: the link has ended for this person. */
   | { kind: "gone" }
   /** Signed in from an earlier plan: one tap to join this one. */
@@ -65,7 +65,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
       } else if (c === "plan_full") {
         setPhase({ kind: "blocked", title: "This plan is full", body: `${errorText(e)} Ask ${organiser} if there's room.` });
       } else if (c === "not_found") {
-        setPhase({ kind: "blocked", title: "This link has expired", body: "Links stop working when the plan ends. Ask for a new one." });
+        setPhase({ kind: "blocked", title: "This link has expired.", body: "Ask whoever sent it for a new one.", home: true });
       } else if (c === "forbidden") {
         setPhase({ kind: "blocked", title: "You can't join with this link", body: errorText(e) });
       } else {
@@ -160,6 +160,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
         <section className="g-card" role="alert">
           <Text variant="title-3" as="h2">{phase.title}</Text>
           <Text as="p" color="text-2" className="g-gap-xs">{phase.body}</Text>
+          {phase.home ? <div className="g-gap-md"><a className="tn-btn" href="/">See what&apos;s on in Nairobi</a></div> : null}
           {phase.canRetry ? (
             <div className="g-gap-md"><Button variant="secondary" onClick={() => { setPhase({ kind: "joining" }); void join(); }}>Try again</Button></div>
           ) : null}

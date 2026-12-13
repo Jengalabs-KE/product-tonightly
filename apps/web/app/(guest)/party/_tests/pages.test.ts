@@ -56,7 +56,7 @@ describe("/party/<code>", () => {
     vi.stubGlobal("fetch", vi.fn(async () => json(404, { error: { code: "not_found", message: "This link has expired." } })));
     const gone = await generateMetadata({ params: Promise.resolve({ code: "GONE1234" }) });
     expect(gone.title).toBe("Plansy");
-    expect(gone.description).toBe("This link has expired. Ask for a new one.");
+    expect(gone.description).toBe("This link has expired. Ask whoever sent it for a new one.");
     vi.stubGlobal("fetch", vi.fn(async () => json(503, { error: { code: "unavailable", message: "Down." } })));
     const down = await generateMetadata({ params: Promise.resolve({ code: "DOWN1234" }) });
     expect(down.title).toBe("Plansy");

@@ -93,7 +93,11 @@ export function scoreAll(input: DecideInput): {
       });
     }
     filters.push(filter);
-    return scorePlace(place, {
+    const guestOver = (input.limitOnly ?? []).some((g) => {
+      const cap = g.budget?.cap;
+      return cap !== undefined && Number.isFinite(cap) && place.pricePerHead !== undefined && place.pricePerHead > cap;
+    });
+    const scored = scorePlace(place, {
       members: inMembers,
       votes,
       ...(input.credits ? { credits: input.credits } : {}),
@@ -103,6 +107,7 @@ export function scoreAll(input: DecideInput): {
       now: input.now,
       config,
     });
+    return guestOver ? { ...scored, guestOverBudget: true as const } : scored;
   });
   return { scores, filters, inMembers, missingProfileIds };
 }
@@ -207,7 +212,7 @@ export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string
   }
   if (anyVotes && winner.votes.no === 0) reasons.push("nobody said no");
   if (winner.members.length > 1 && winner.parts.fairnessTravel >= 0.4) reasons.push("fair travel for all");
-  if (winner.members.every((m) => m.B >= 0.9)) reasons.push("fits everyone's budget");
+  if (winner.members.every((m) => m.B >= 0.9) && !winner.guestOverBudget) reasons.push("fits everyone's budget");
   if (winner.parts.bookability >= 0.85) reasons.push("easy to book");
   if (!anyVotes) reasons.unshift("Best fit for the group's taste");
   if (reasons.length === 0) reasons.push("Best overall fit for the group");

@@ -14,6 +14,7 @@ import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handler, type Handlers } from "../../lib/http";
 import { GUEST, GUEST_LINK_MISSES, ipKey, type Limit } from "../../lib/limits";
 import type { Deps } from "../../deps";
+import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
@@ -321,6 +322,8 @@ async function readGuestLimits(tx: Tx, guestId: string) {
  * need needs their yes (consent: true); clearing never does. Nothing left means no row is kept.
  */
 async function saveGuestLimits(tx: Tx, p: PlanRow, guestId: string, body: LimitsBody): Promise<void> {
+  // One edit at a time per guest, so two quick saves cannot lose one (the first save has no limits row to lock).
+  await tx`select 1 from public.plan_guests where id = ${guestId} for update`;
   const [cur] = await tx<LimitsRow[]>`
     select diet, allergies, max_spend_minor, currency, cant_travel_areas from public.plan_guest_limits where guest_id = ${guestId}`;
   const next = {
@@ -342,7 +345,8 @@ async function saveGuestLimits(tx: Tx, p: PlanRow, guestId: string, body: Limits
     insert into public.plan_guest_limits (guest_id, plan_id, diet, allergies, max_spend_minor, currency, cant_travel_areas, consented_at)
     values (${guestId}, ${p.id}, ${next.diet}, ${next.allergies}, ${next.maxSpendMinor}, ${next.currency}, ${next.cantTravelAreas}, now())
     on conflict (guest_id) do update set diet = excluded.diet, allergies = excluded.allergies, max_spend_minor = excluded.max_spend_minor,
-      currency = excluded.currency, cant_travel_areas = excluded.cant_travel_areas, updated_at = now()`;
+      currency = excluded.currency, cant_travel_areas = excluded.cant_travel_areas, updated_at = now(),
+      consented_at = case when ${body.consent === true}::boolean then now() else public.plan_guest_limits.consented_at end`;
 }
 
 const linkHandlers = {
@@ -356,6 +360,8 @@ const linkHandlers = {
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
       await saveGuestLimits(tx, p, g.id, body);
+      // A new need may rule out a place already on the list: ask about it, like a member's change does.
+      await askLimitChecks(tx, p.id);
       return { limits: await readGuestLimits(tx, g.id) };
     })),
 

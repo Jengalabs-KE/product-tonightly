@@ -527,18 +527,6 @@ export const planHandlers: Handlers = {
   // Private needs: owner only, read and written as the owner -----------------------------------------
 
   putNeeds: handler("putNeeds", async ({ deps, user, params, body }) => {
-    if (body.startPoint) {
-      // A point is location data: it needs the location consent (Kenya Data Protection Act 2019).
-      const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "location"));
-      if (!consent?.granted)
-        throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
-    }
-    if ((body.diet && body.diet.length) || (body.allergies && body.allergies.length)) {
-      // Food needs and allergies are sensitive data: kept only with the person's say (Kenya Data Protection Act 2019).
-      const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "sensitive_profile"));
-      if (!consent?.granted)
-        throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
-    }
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, false);
       await requireMember(tx, row.id, user.userId);
@@ -548,6 +536,19 @@ export const planHandlers: Handlers = {
     const needs = await deps.db.service(user.userId, async (tx) => {
       // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
       await lockPlanRow(tx, params.planId, true);
+      // The consent is read in the write's own transaction, so a withdrawal in between cannot slip past.
+      if (body.startPoint) {
+        // A point is location data: it needs the location consent (Kenya Data Protection Act 2019).
+        const consent = await latestConsent(tx, user.userId, "location");
+        if (!consent?.granted)
+          throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
+      }
+      if ((body.diet && body.diet.length) || (body.allergies && body.allergies.length)) {
+        // Food needs and allergies are sensitive data: kept only with the person's say (Kenya Data Protection Act 2019).
+        const consent = await latestConsent(tx, user.userId, "sensitive_profile");
+        if (!consent?.granted)
+            throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
+        }
       const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
                                diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null; limitsSet: boolean }[]>`
         select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas, limits_set,

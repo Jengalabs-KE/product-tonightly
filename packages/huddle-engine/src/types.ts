@@ -313,6 +313,8 @@ export interface PlaceScore {
   unknowns: Constraint[];
   /** Who pitched it (for tie-break 5). */
   pitchedBy: PitcherId[];
+  /** A limit-only guest's cap is below the price (the place may still pass within the margin). Never says whose. */
+  guestOverBudget?: true;
 }
 
 export type TieBreakStep =

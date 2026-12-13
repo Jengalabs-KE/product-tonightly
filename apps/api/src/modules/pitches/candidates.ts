@@ -145,7 +145,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
             score: s.score,
             // Group level only: a limit is said as its effect ("doesn't fit everyone's needs"), never whose it is.
             publicFlags: flagsOf(s.failures, s.unknowns),
-            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
+            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9) && !s.guestOverBudget,
             longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
           };
         });

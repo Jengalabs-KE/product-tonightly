@@ -2,6 +2,8 @@
 import { Badge, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { ButtonLink } from "@/src/consumer/components/links";
+import type { Take } from "../takes/_lib/takes";
+import { FriendsRatingValue, PlaceTakesLive } from "../takes/_components/PlaceTakesLive";
 import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, ratingsLink, stars, type OutsideCard, type RatingsCard, type TakeCard } from "./takes";
 
 const VERIFIED: Record<TakeCard["verification"]["level"], string | null> = {
@@ -11,7 +13,7 @@ const VERIFIED: Record<TakeCard["verification"]["level"], string | null> = {
   v3: "Receipt checked",
 };
 
-export function TakesPanel({ takes, failed, outside }: { takes: TakeCard[]; failed: boolean; outside?: OutsideCard | null }) {
+export function TakesPanel({ takes, full, placeId, failed, outside }: { takes: TakeCard[]; full?: Take[]; placeId?: string; failed: boolean; outside?: OutsideCard | null }) {
   const extra = outside?.excerpts.length ? <OutsideExcerpts outside={outside} /> : null;
   if (failed) {
     return (
@@ -24,14 +26,14 @@ export function TakesPanel({ takes, failed, outside }: { takes: TakeCard[]; fail
   if (takes.length === 0) {
     return (
       <>
-        <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. Write one here or in the app." />
+        <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. A Take takes 20 seconds." />
         {extra}
       </>
     );
   }
   return (
     <>
-      <TakesList takes={takes} />
+      {placeId && full && full.length ? <PlaceTakesLive placeId={placeId} initial={full} /> : <TakesList takes={takes} />}
       {extra}
     </>
   );
@@ -82,7 +84,7 @@ function TakesList({ takes }: { takes: TakeCard[] }) {
   );
 }
 
-export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; failed: boolean }) {
+export function RatingsRows({ ratings, failed, placeId }: { ratings: RatingsCard | null; failed: boolean; placeId?: string }) {
   const t = ratings?.tonightly;
   const o = ratings?.outside ?? null;
   const link = ratingsLink(ratings);
@@ -91,7 +93,7 @@ export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; 
       <div className="c-ratings" style={{ marginTop: "0.75rem" }}>
         <div className="c-rating">
           <Text variant="caption" color="muted" as="p">Friends</Text>
-          <Text variant="label" as="p">{ratings?.friends ? `${stars(ratings.friends.rating)} from ${ratings.friends.count}` : "See friends' ratings in the app"}</Text>
+          <Text variant="label" as="p">{ratings?.friends ? `${stars(ratings.friends.rating)} from ${ratings.friends.count}` : placeId ? <FriendsRatingValue placeId={placeId} /> : "Sign in to see friends' ratings"}</Text>
         </div>
         <div className="c-rating">
           <Text variant="caption" color="muted" as="p">Plansy</Text>

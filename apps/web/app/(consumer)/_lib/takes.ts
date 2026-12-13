@@ -2,6 +2,7 @@
 // GET /places/:placeId/takes and GET /places/:placeId/ratings. They are not in packages/contracts
 // yet, so the typed client cannot call them; this file reads them by hand and checks the shape.
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import type { Take } from "../takes/_lib/takes";
 
 export type TakeCard = {
   id: string;
@@ -132,6 +133,45 @@ export function toTake(v: unknown): TakeCard | null {
   };
 }
 
+/**
+ * The whole Take for a v3 card (photos, dish, reactions, target). Fields an older API leaves out
+ * get safe defaults; a Take that is not even a TakeCard is dropped.
+ */
+export function toFullTake(v: unknown): Take | null {
+  const c = toTake(v);
+  const o = v as Record<string, unknown> | null;
+  const target = o?.target as Record<string, unknown> | undefined;
+  if (!c || !o || !target || !((target.kind === "place" && str(target.placeId)) || (target.kind === "event" && str(target.eventId)))) return null;
+  const reactions = o.reactions as { counts?: unknown; mine?: unknown } | undefined;
+  const counts: Record<string, number> = {};
+  if (reactions && reactions.counts && typeof reactions.counts === "object") {
+    for (const [k, n] of Object.entries(reactions.counts as Record<string, unknown>)) if (num(n) && n >= 0) counts[k] = n;
+  }
+  return {
+    id: c.id,
+    target: target.kind === "place" ? { kind: "place", placeId: target.placeId as string } : { kind: "event", eventId: target.eventId as string },
+    author: c.author ? { ...c.author, photoPath: null } : null,
+    formerUser: c.formerUser,
+    mine: o.mine === true,
+    overall: c.overall,
+    criteria: {},
+    text: c.text,
+    tags: c.tags,
+    customTags: Array.isArray(o.customTags) ? o.customTags.filter(str) : [],
+    photos: (Array.isArray(o.photos) ? o.photos : []).flatMap((p) => {
+      const x = p as Record<string, unknown> | null;
+      return x && str(x.id) && str(x.path) ? [{ id: x.id, path: x.path, url: str(x.url) ? x.url : null, dishTag: str(x.dishTag) ? x.dishTag : null }] : [];
+    }),
+    verification: c.verification,
+    status: o.status === "hidden_pending" || o.status === "removed" ? o.status : "live",
+    isSafetyReport: o.isSafetyReport === true,
+    reactions: { counts, mine: Array.isArray(reactions?.mine) ? (reactions.mine as unknown[]).filter(str) : [] },
+    reply: null,
+    createdAt: c.createdAt,
+    editedAt: c.editedAt,
+  };
+}
+
 export function toRatings(v: unknown): RatingsCard | null {
   const o = v as Record<string, unknown> | null;
   const t = o?.tonightly as Record<string, unknown> | undefined;
@@ -154,13 +194,17 @@ async function getJson(path: string, revalidate: number): Promise<unknown> {
 }
 
 /** The newest Takes on a place, or `failed` when the API cannot answer (the page says so). */
-export async function placeTakes(placeId: string, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
+export async function placeTakes(placeId: string, revalidate = 300): Promise<{ takes: TakeCard[]; full: Take[]; failed: boolean }> {
   try {
     const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, revalidate)) as { takes?: unknown };
-    if (!Array.isArray(j.takes)) return { takes: [], failed: true };
-    return { takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null), failed: false };
+    if (!Array.isArray(j.takes)) return { takes: [], full: [], failed: true };
+    return {
+      takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null),
+      full: j.takes.map(toFullTake).filter((t): t is Take => t !== null),
+      failed: false,
+    };
   } catch {
-    return { takes: [], failed: true };
+    return { takes: [], full: [], failed: true };
   }
 }
 

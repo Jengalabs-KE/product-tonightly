@@ -27,6 +27,8 @@ export type Take = {
   photos: { id: Uuid; path: string; url?: string | null; dishTag: string | null }[];
   verification: { level: VerificationLevel; badge: string | null };
   status: "live" | "hidden_pending" | "removed";
+  /** Marked by its author as a safety report (kept live, checked first by the team). */
+  isSafetyReport?: boolean;
   reactions: { counts: Record<string, number>; mine: string[] };
   reply: { body: string; createdAt: IsoTime } | null;
   createdAt: IsoTime;

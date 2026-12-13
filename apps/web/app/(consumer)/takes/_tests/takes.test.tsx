@@ -6,6 +6,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as contract from "../../../../../api/src/modules/takes/contract";
 import { DidYouGoView, type View } from "../_components/DidYouGo";
+
+// The Take page's reactions read the session; here nobody is signed in.
+vi.mock("@/src/consumer/session/SessionProvider", () => ({
+  useSession: () => ({ state: { status: "signed-out" }, getToken: async () => null }),
+  deviceId: () => "test-device",
+}));
 import { askLine, didYouGoCalls, loadPhoto, loadTake, MAX_PHOTO_BYTES, photoHref, takePageRoutes, takeView, type DidYouGoAsk, type Take } from "../_lib/takes";
 
 const TAKE_ID = "11111111-1111-4111-8111-111111111111";
@@ -151,6 +157,14 @@ describe("the Take page", () => {
     expect(html).not.toContain(P3);
     expect(html).toContain("Grilled tilapia, worth the wait.");
     expect(html).toContain("Tilapia");
+    expect(html).toContain('data-testid="take-reactions"');
+    expect(html).toContain("Yummy 2");
+    expect(html).not.toContain("Your Take is up");
+
+    // Straight after posting (v3 `take-posted`): the Take says it is up, and links to all yours.
+    const posted = renderToStaticMarkup(await TakePage({ params: Promise.resolve({ takeId: TAKE_ID }), searchParams: Promise.resolve({ posted: "1" }) }));
+    expect(posted).toContain("Your Take is up.");
+    expect(posted).toContain('href="/takes?tab=yours"');
 
     vi.stubGlobal("fetch", (async () => json(503, {})) as never);
     const down = renderToStaticMarkup(await TakePage({ params: Promise.resolve({ takeId: TAKE_ID }) }));

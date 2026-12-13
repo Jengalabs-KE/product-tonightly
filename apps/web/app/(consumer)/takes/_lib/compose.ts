@@ -30,9 +30,16 @@ export interface Draft {
   isSafetyReport: boolean;
   /** "I may share these photos, and anyone who can be recognised in them agreed." Off by default. */
   photoConsent: boolean;
+  /** "Tag a dish" (v3 `take-dish`): what is in your first photo, so the place's popular dishes build up. */
+  dish?: string;
 }
 
 export const EMPTY: Draft = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false };
+
+/** A dish name as the API takes it: one space, at most 60 characters; empty means none. */
+export function cleanDish(raw: string | undefined): string {
+  return (raw ?? "").replace(/\s+/g, " ").trim().slice(0, 60);
+}
 
 export function overallLabel(v: number | null): string {
   if (v === null) return "Tap the stars";
@@ -78,7 +85,9 @@ export function withAddedPhoto(d: Draft, p: Photo): Draft {
 /** The body for POST /takes. Photos that failed to upload are left out. */
 export function createBody(d: Draft, target: Target, planId?: string) {
   const text = d.text.trim();
-  const photos = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => ({ path: p.path! }));
+  const dish = cleanDish(d.dish);
+  // The dish goes on the first photo (the API keeps dish tags on photos).
+  const photos = d.photos.filter((p) => p.state === "ready" && p.path).map((p, i) => (i === 0 && dish ? { path: p.path!, dishTag: dish } : { path: p.path! }));
   return {
     ...(target.kind === "place" ? { placeId: target.id } : { eventId: target.id }),
     overall: d.overall!,

@@ -35,9 +35,14 @@ vi.mock("@/src/consumer/components/PlaceActions", () => {
   const none = () => null;
   return { DirectionsLink: none, ReportProblem: none, SaveButton: none, ShareButton: none, SuggestToPlan: none };
 });
+// The live Takes parts read the session too; here nobody is signed in.
+vi.mock("@/src/consumer/session/SessionProvider", () => ({
+  useSession: () => ({ state: { status: "signed-out" }, getToken: async () => null }),
+  deviceId: () => "test-device",
+}));
 vi.mock("../../../_lib/takes", async (original) => {
   const real = await original<typeof import("../../../_lib/takes")>();
-  return { ...real, placeTakes: async () => ({ takes: [], failed: false }), placeRatings: async () => ({ ratings: null, failed: false }) };
+  return { ...real, placeTakes: async () => ({ takes: [], full: [], failed: false }), placeRatings: async () => ({ ratings: null, failed: false }) };
 });
 
 const { default: PlacePage } = await import("./page");

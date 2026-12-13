@@ -13,7 +13,9 @@ import {
   photoProblem, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, withAddedPhoto,
   type Criteria, type CriterionKey, type Draft, type Photo, type TagGroups, type Target,
 } from "../_lib/compose";
+import { recentTakeOn, type RecentTake } from "../_lib/feed";
 import { MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
+import { useTakesCalls } from "./useTakesCalls";
 
 const SESSION_KEY = "tn.session.v1";
 function storedToken(): string | null {
@@ -64,6 +66,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     return storedToken();
   }, [api]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
+  const { calls: feed } = useTakesCalls();
+  const [recent, setRecent] = useState<RecentTake | null>(null);
 
   const [d, setD] = useState<Draft>(EMPTY);
   const [name, setName] = useState<string | null>(null);
@@ -84,6 +88,12 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     void calls.criteria(target).then(setCriteria, () => setCriteria("error"));
     void calls.tags().then(setTags, () => setTags("error"));
   }, [calls, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // One Take per place (or event) per 30 days (#28): say so before any writing, not after Post.
+  useEffect(() => {
+    let gone = false;
+    feed.mine().then((r) => !gone && setRecent(recentTakeOn(r.takes, target)), () => undefined);
+    return () => { gone = true; };
+  }, [feed, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Photo previews are dropped when the page closes.
   useEffect(() => {
     const set = previews.current;
@@ -100,7 +110,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     return m;
   }, [groups]);
   const quick = useMemo(() => quickTagSlugs(groups, d.tags), [groups, d.tags]);
-  const why = blocker(d);
+  const why = recent ? `You can write a new Take here from ${recent.nextFrom}.` : blocker(d);
 
   const pick = async (e: ChangeEvent<HTMLInputElement>) => {
     const picked = [...(e.target.files ?? [])].slice(0, MAX_PHOTOS - d.photos.length);
@@ -134,7 +144,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     setError(null);
     try {
       const { take } = await calls.createTake(createBody(d, target, planId));
-      router.replace(`/takes/${take.id}`);
+      router.replace(`/takes/${take.id}?posted=1`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work on our side. Try again in a moment.");
     } finally {
@@ -147,7 +157,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   const crit = criteria && criteria !== "error" ? criteria : null;
   return (
     <ComposerView
-      view={{ name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS }}
+      view={{ recent, name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS }}
       on={{
         stars: (v) => setD((x) => ({ ...x, overall: v })),
         tag: (slug) => setD((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) })),
@@ -168,6 +178,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
         addPhotos: () => files.current?.click(),
         removePhoto: (id) => setD((x) => ({ ...x, photos: x.photos.filter((p) => p.id !== id) })),
         consent: (v) => setD((x) => ({ ...x, photoConsent: v })),
+        dish: (t) => setD((x) => ({ ...x, dish: t })),
         safety: (v) => setD((x) => ({ ...x, isSafetyReport: v })),
         toggleDetails: () => setShowDetails((s) => !s),
         toggleTags: () => setShowTags((s) => !s),
@@ -182,6 +193,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
 }
 
 export type ComposerViewState = {
+  /** Your own Take on this place or event from the last 30 days (#28), if any. */
+  recent?: RecentTake | null;
   name: string; from: string; d: Draft; quick: string[]; tagLabel: Map<string, string>; groups: TagGroups["groups"]; tagsFailed: boolean;
   crit: Criteria | null; critFailed: boolean; showDetails: boolean; showTags: boolean; customTag: string; posting: boolean;
   error: string | null; why: string | null; discardAsk: boolean; photosFull: boolean;
@@ -189,7 +202,7 @@ export type ComposerViewState = {
 export type ComposerActions = {
   stars: (v: number) => void; tag: (slug: string) => void; removeCustom: (t: string) => void; addCustom: () => void; customTag: (s: string) => void;
   criterion: (k: CriterionKey, v: number | undefined) => void; text: (t: string) => void; addPhotos: () => void; removePhoto: (id: string) => void;
-  consent: (v: boolean) => void; safety: (v: boolean) => void; toggleDetails: () => void; toggleTags: () => void; post: () => void;
+  consent: (v: boolean) => void; dish?: (t: string) => void; safety: (v: boolean) => void; toggleDetails: () => void; toggleTags: () => void; post: () => void;
   close: () => void; keep: () => void; drop: () => void;
 };
 
@@ -217,6 +230,14 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
         <Text variant="title-3" as="h2">{`How was ${v.name}?`}</Text>
         <Text variant="caption" color="muted" as="p">{v.from}</Text>
       </div>
+
+      {v.recent ? (
+        <Notice tone="dusk" icon="clock">
+          <Text variant="label" as="p" data-testid="take-recent">{`You wrote a Take here on ${v.recent.on}.`}</Text>
+          <Text variant="body" color="text-2" as="p">{`One Take per place every 30 days, so ratings stay fair. Edit that one in the app, or write a new one from ${v.recent.nextFrom}.`}</Text>
+          <div className="c-wrap-row"><ButtonLink href={`/takes/${v.recent.take.id}`} variant="secondary" size="sm">See your Take</ButtonLink></div>
+        </Notice>
+      ) : null}
 
       <Stars value={d.overall} onChange={on.stars} />
 
@@ -277,7 +298,11 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
             </div>
           ))}
         </div>
-        {!v.photosFull ? <div><Button variant="secondary" size="sm" icon="plus" onClick={on.addPhotos}>{d.photos.length ? "Add more photos" : "Add photos"}</Button></div> : null}
+        {!v.photosFull ? <div><Button variant="secondary" size="sm" icon="plus" onClick={on.addPhotos}>{d.photos.length ? "Add more photos" : "Add a photo"}</Button></div> : null}
+        {!d.photos.length ? <Text variant="caption" color="muted" as="p">Optional. No faces without their yes.</Text> : null}
+        {d.photos.length && on.dish ? (
+          <TextField label="Tag a dish (optional)" hint="What's in your first photo. Popular dishes show on the place page." value={d.dish ?? ""} maxLength={60} placeholder="Like “Mbuzi choma”" onChange={(e) => on.dish?.(e.target.value)} />
+        ) : null}
         {fileInput}
         {d.photos.some((p) => p.state === "failed") ? <Notice tone="warning">Some photos didn&apos;t upload. Remove them or post without them.</Notice> : null}
         <Text variant="caption" color="muted" as="p">We remove location and camera details from photos before they leave your device.</Text>
@@ -290,7 +315,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
       <Toggle checked={d.isSafetyReport} onChange={on.safety} label="This is a safety report" description="Food safety or harassment. Our team checks these first." />
 
       {v.error ? <Notice tone="error">{v.error}</Notice> : null}
-      {v.why && d.overall !== null ? <Text variant="caption" color="muted" as="p">{v.why}</Text> : null}
+      {v.why && (d.overall !== null || v.recent) ? <Text variant="caption" color="muted" as="p">{v.why}</Text> : null}
       <Button loading={v.posting} disabled={!!v.why || v.posting} onClick={on.post}>Post Take</Button>
     </div>
   );

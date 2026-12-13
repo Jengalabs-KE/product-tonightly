@@ -183,14 +183,14 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
             {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
-            <ButtonLink href={`/takes/new?placeId=${place.id}`} variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
+            <ButtonLink href={`/takes/new?placeId=${place.id}`} variant="ghost" size="sm" icon="pencil-simple-line">Leave a Take</ButtonLink>
           </div>
 
           <PlaceVibes vibes={place.vibes} />
 
           <section aria-labelledby="ratings-h">
             <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>
-            <RatingsRows ratings={ratings.ratings} failed={ratings.failed} />
+            <RatingsRows ratings={ratings.ratings} failed={ratings.failed} placeId={place.id} />
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We show each source on its own, never blended.</Text>
           </section>
 
@@ -199,7 +199,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             tabs={[
               { key: "overview", label: "Overview", panel: overview },
               { key: "menu", label: "Menu", panel: <EmptyState kind="no-results" title="No menu yet." body="Menus and allergy info appear when the venue adds them or our team checks them. We never guess allergens." /> },
-              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} failed={takes.failed} outside={ratings.ratings?.outside} /> },
+              { key: "reviews", label: `Takes${takes.takes.length ? ` (${takes.takes.length})` : ""}`, panel: <TakesPanel takes={takes.takes} full={takes.full} placeId={place.id} failed={takes.failed} outside={ratings.ratings?.outside} /> },
               {
                 key: "events",
                 label: `Events${ev.events.length ? ` (${ev.events.length})` : ""}`,

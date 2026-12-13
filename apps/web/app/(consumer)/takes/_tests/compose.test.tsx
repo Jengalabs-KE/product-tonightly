@@ -138,7 +138,7 @@ describe("the form", () => {
     expect(h).toContain("Rate the details (optional)");
     expect(h).toContain("A few words (optional)");
     expect(h).toContain("What did you have?");
-    expect(h).toContain("Add photos");
+    expect(h).toContain("Add a photo");
     expect(h).toContain("This is a safety report");
     expect(h).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]*>)*[^<]*Post Take/);
     expect(h).not.toContain("Pick your stars first.");

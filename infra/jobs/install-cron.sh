@@ -10,6 +10,10 @@
 #   places  weekly, Monday 02:40          bash infra/jobs/run-job.sh places
 #   events  every 15 minutes               bash infra/jobs/run-job.sh events   (the discovery tick decides the night window)
 #   trends  hourly, at 20 past             bash infra/jobs/run-job.sh trends   (the worker computes trends; this watches them)
+# Data sources (infra/jobs/sources.conf: Instagram trends, TikTok, YouTube, Wikipedia views, Commons, venue crawl, ...):
+# ALL OFF. A source gets a cron line only when it is named in JOBS_SOURCES_ON (jobs.env or the environment), for example
+#   JOBS_SOURCES_ON="tiktok youtube"
+# With the setting empty or missing, the block is exactly the three lines above. Which sources go on is Nilay's decision.
 # The old discovery-only block (services/discovery/deploy/install-cron.sh) would run the tick twice: take it out first.
 set -euo pipefail
 MODE="${1:-}"
@@ -19,11 +23,25 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 BEGIN="# >>> plansy-jobs >>>"
 END="# <<< plansy-jobs <<<"
 LOGF='"$HOME/.local/state/plansy-jobs/cron.log"'
+ENV_FILE="${JOBS_ENV_FILE:-$ROOT/infra/jobs/jobs.env}"
+ON="${JOBS_SOURCES_ON-}"
+if [[ -z "$ON" && -f "$ENV_FILE" ]]; then   # read the one setting; the file is not run
+  ON="$(sed -n 's/^JOBS_SOURCES_ON=//p' "$ENV_FILE" | tail -1 | tr -d "\"'")"
+fi
+SRC_LINES=""
+for src in $ON; do
+  entry="$(grep -v '^#' "$ROOT/infra/jobs/sources.conf" | awk -F'|' -v n="$src" '$1==n {print; exit}')"
+  [[ -n "$entry" ]] || { echo "JOBS_SOURCES_ON names $src, which is not in infra/jobs/sources.conf. Nothing changed." >&2; exit 2; }
+  IFS='|' read -r _ cron _ _ _ _ cmd <<<"$entry"
+  if [[ "$cron" == "-" || -z "$cmd" ]]; then echo "JOBS_SOURCES_ON names $src, which has no schedule (by hand only). Nothing changed." >&2; exit 2; fi
+  SRC_LINES+="$cron mkdir -p \"\$HOME/.local/state/plansy-jobs\" && bash $ROOT/infra/jobs/run-job.sh src-$src >>$LOGF 2>&1
+"
+done
 BLOCK="$BEGIN
 40 2 * * 1 mkdir -p \"\$HOME/.local/state/plansy-jobs\" && bash $ROOT/infra/jobs/run-job.sh places >>$LOGF 2>&1
 */15 * * * * mkdir -p \"\$HOME/.local/state/plansy-jobs\" && bash $ROOT/infra/jobs/run-job.sh events >>$LOGF 2>&1
 20 * * * * mkdir -p \"\$HOME/.local/state/plansy-jobs\" && bash $ROOT/infra/jobs/run-job.sh trends >>$LOGF 2>&1
-$END"
+${SRC_LINES}$END"
 if [[ "$MODE" == "--print" ]]; then echo "$BLOCK"; exit 0; fi
 
 # Read the current crontab. "No crontab yet" is fine; any other failure stops here, so a crontab that
@@ -66,4 +84,4 @@ if [[ -n "$CLEAN" ]]; then
 else
   printf '%s\n' "$BLOCK" | crontab -
 fi
-echo "Installed: places weekly (Mon 02:40), events every 15 min (night window inside), trends watch hourly (:20)."
+echo "Installed: places weekly (Mon 02:40), events every 15 min (night window inside), trends watch hourly (:20); sources on: ${ON:-none}."

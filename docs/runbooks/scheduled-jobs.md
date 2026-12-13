@@ -6,8 +6,8 @@ and stays gone after the next refresh.
 
 | Job | When (server time) | What it runs | Red after |
 | --- | --- | --- | --- |
-| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass` (Overture, loaded only when its release has changed; OpenStreetMap by one Overpass request, until the founder picks a route; Wikidata. See `services/ingest/README.md`. Writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare open places: only from the file named by `INGEST_FSQ_PATH`, nothing is downloaded, and the source is paused until an admin turns it on | 8 days without a good run |
-| `events` | every 15 minutes | one discovery tick (`services/discovery/deploy/tick.sh`). The tick reads sources only in its night window (00:00-06:00), once a night, under its robots and opt-out rules | 2 hours without a good run, or no night report for 30 hours |
+| `places` | Monday 02:40, weekly | `services/ingest/bin/run.sh refresh --area nairobi --force --osm-fetch overpass` (Overture, loaded only when its release has changed; OpenStreetMap by one Overpass request, until the founder picks a route; Wikidata. See `services/ingest/README.md`. Writes a run record; flags places that left the extract as "may have closed"; loads nothing if a count is more than 5% off the last run). Foursquare open places: only from the file named by `INGEST_FSQ_PATH`, nothing is downloaded, and the source is paused until an admin turns it on | 8 days without a good run, or one source that loaded before not loaded or confirmed current for 8 days. A run in which no source loads (all paused, skipped or not due) exits 4 and alerts |
+| `events` | every 15 minutes | one discovery tick (`services/discovery/deploy/tick.sh`). The tick reads sources only in its night window (00:00-06:00), once a night, under its robots and opt-out rules | 7 hours without a good run (the tick may hold the lock for 6 hours), or no night report for 30 hours |
 | `trends` | 20 past every hour | a read-only watch. The API worker computes trends itself (`trending_hourly` schedule row); this job fails if that row is off, the newest hour is over 130 minutes old, or the last run failed | 130 minutes without a new hour |
 
 Every job runs through `infra/jobs/run-job.sh`, which adds:
@@ -59,6 +59,44 @@ Only Nilay decides when. Do these on the server, in the repo checkout that stagi
 
 5. Set `JOBS_EXPECTED=1` in `infra/monitoring/monitoring.env` if the health check runs as another user. (It also sees the
    installed block in the crontab by itself.)
+
+## Data sources: wired, all off
+
+Every other data source has a job line, a retry rule, an alert and a freshness check, in `infra/jobs/sources.conf`.
+**None is scheduled.** The default install adds only the three jobs above, and `run-job.sh src-<name>` does nothing
+for a source that is not named in `JOBS_SOURCES_ON`. Which sources go on is the founder's decision.
+
+| Source (`src-<name>`) | Schedule when on | Red after | Kill switch (`public.sources` key) |
+| --- | --- | --- | --- |
+| `igtrends` | hourly | 3 hours | `ig:trends` (and the discovery config) |
+| `tiktok` | daily 03:30 | 50 hours | `tiktok_creative_center` |
+| `youtube` | daily 03:45 | 50 hours | `youtube_data_api` |
+| `wikiviews` | daily 04:15 | 50 hours | `wikipedia_pageviews` |
+| `commons` | Tuesday 04:20 | 8 days | `wikimedia_commons` |
+| `venuecrawl` | Wednesday 04:30 | 8 days | `venue_site` (per site) |
+| `listings` | Thursday 05:00 | 8 days | per-site keys |
+| `reddit`, `searchtrends` | hourly | 3 hours | per-site keys |
+| `ownimport`, `meetup`, `venueevents`, `allevents` | none: no scheduled command exists | | |
+
+Switch one on, with one line in `infra/jobs/jobs.env` (server only, mode 600; the runner refuses a file others can read):
+
+    JOBS_SOURCES_ON="tiktok youtube"
+
+then run `bash infra/jobs/install-cron.sh` again. Switch one off by taking its name out and installing again.
+Run one by hand even when it is off: `JOB_FORCE=1 bash infra/jobs/run-job.sh src-tiktok`.
+See what a source would do: `bash infra/jobs/run-job.sh src-tiktok --dry-run`.
+
+Each source has a source tag in its rows and its own kill switch; a source that is on here but paused in
+`public.sources` shows as WARN `src_<name>_switch`. Public pages only, no CAPTCHA solving, no paid proxies, and no
+reviewer or poster names, handles or photos are stored.
+
+**Instagram trends** (`igtrends`): the job passes its exit code on. 2 (no usable session) and 3 (halted by a
+challenge) are deliberate stops: not retried, one alert. Nilay logs in himself with `instaloader --login <user>`;
+no script handles a password. To stop Instagram completely, pause both Instaloader routes: `ig:trends` and the
+discovery Instagram source, in `public.sources`.
+
+**Alerts, not pauses**: after 3 failed tries the runner alerts once and keeps the schedule. It does not pause the
+source. A person decides whether to pause it in `public.sources`.
 
 ## Switch the jobs off
 

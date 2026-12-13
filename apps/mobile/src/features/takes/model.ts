@@ -185,3 +185,26 @@ export function suggestionsFrom(d: TakeDraftState): { overall: number | null; ta
     tags: s.tags.filter((t) => !d.tags.includes(t)).slice(0, 5),
   };
 }
+
+// One Take per place per 30 days (#28) -------------------------------------------------------------
+
+export const TAKE_WINDOW_DAYS = 30;
+const DAY = 86_400_000;
+
+export type RecentTake = { take: Take; on: string; nextFrom: string };
+
+/**
+ * Your own Take on this place (or this event: an event at a venue counts on its own, #28) from the
+ * last 30 days, so the composer can say so before you write. The server still decides (it also
+ * counts Takes you deleted); this only saves a wasted Take.
+ */
+export function recentTakeOn(mine: Take[], target: { kind: "place" | "event"; id: string }, now = Date.now()): RecentTake | null {
+  const hit = mine
+    .filter((t) => (target.kind === "place" ? t.target.kind === "place" && t.target.placeId === target.id : t.target.kind === "event" && t.target.eventId === target.id))
+    .filter((t) => now - Date.parse(t.createdAt) < TAKE_WINDOW_DAYS * DAY)
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
+  if (!hit) return null;
+  const fmt = (ms: number) => new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" });
+  const at = Date.parse(hit.createdAt);
+  return { take: hit, on: fmt(at), nextFrom: fmt(at + TAKE_WINDOW_DAYS * DAY) };
+}

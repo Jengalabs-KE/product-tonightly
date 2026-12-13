@@ -22,7 +22,7 @@ import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
-  blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
+  blocker, createBody, EMPTY, fromTake, recentTakeOn, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
   cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
@@ -61,6 +61,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const criteria = useLoad(() => b17.call("getCriteria", { query }), `criteria:${target.id}`);
   const tags = useLoad(() => b17.call("listTags"), "tags");
   const editing = useLoad(() => b17.call("getTake", { params: { takeId: editId! } }), `edit:${editId}`, !!editId);
+  // One Take per place (or event) per 30 days (#28): say so before any writing, not after Post.
+  const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 50 } }), "my-takes", !editId && !!userId);
+  const recent = !editId && mine.data ? recentTakeOn(mine.data.takes, target) : null;
   // Fill the draft once from the Take being edited (state set during render, not in an effect).
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
   if (editing.data && filledFrom !== editing.data.take.id) {
@@ -312,7 +315,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   });
 
   // Post -------------------------------------------------------------------------------------------
-  const why = blocker(d);
+  const why = recent ? `You can write a new Take here from ${recent.nextFrom}.` : blocker(d);
   const postingRef = useRef(false);
   const post = async () => {
     // A ref, not state: two taps in one frame must not post twice.
@@ -331,7 +334,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         return;
       }
       const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
-      router.replace(nav.take(take.id) as never);
+      router.replace(nav.take(take.id, { posted: true }) as never);
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
@@ -371,7 +374,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       testID="take-composer"
       bottom={
         <View style={{ gap: space[2] }}>
-          {why && d.overall !== null ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
+          {why && (d.overall !== null || recent) ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
           <Button full loading={posting} disabled={!!why || posting} onPress={() => void post()} testID="post-take">
             {editId ? "Save changes" : "Post Take"}
           </Button>
@@ -395,6 +398,16 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
           <Text variant="caption" color="muted">{planId ? "From your plan" : target.kind === "event" ? "Event" : "Place"}</Text>
         </View>
       </View>
+
+      {recent ? (
+        <View style={{ marginTop: space[4], gap: space[2] }} testID="take-recent">
+          <Notice tone="dusk" icon="clock">{`You wrote a Take here on ${recent.on}. One Take per place every 30 days, so ratings stay fair. Edit that one, or write a new one from ${recent.nextFrom}.`}</Notice>
+          <View style={{ flexDirection: "row", gap: space[2] }}>
+            <Button size="sm" variant="secondary" onPress={() => router.replace(nav.edit(recent.take) as never)}>Edit your Take</Button>
+            <Button size="sm" variant="ghost" onPress={() => router.push(nav.take(recent.take.id) as never)}>See it</Button>
+          </View>
+        </View>
+      ) : null}
 
       <View style={{ marginTop: space[5] }}>
         <StarInput value={d.overall} onChange={(v) => change((x) => ({ ...x, overall: v }))} />

@@ -7,7 +7,7 @@ import { useLocalSearchParams } from "expo-router";
 import { CrewsScreen, PeopleScreen, UserScreen } from "../me";
 import { param } from "../me/nav";
 import { NewTakeScreen, PlaceTakesScreen, TakeScreen } from "../takes";
-import { SeenFeedScreen } from "./Feed";
+import { SeenFeedScreen, tabOf } from "./Feed";
 import { FindFriendsScreen } from "./FindFriends";
 import { InviteScreen } from "./Invite";
 
@@ -37,6 +37,6 @@ export function SeenScreen() {
     case "invite":
       return <InviteScreen token={param(params.token) ?? ""} />;
     default:
-      return <SeenFeedScreen />;
+      return <SeenFeedScreen tab={tabOf(param(params.tab))} />;
   }
 }

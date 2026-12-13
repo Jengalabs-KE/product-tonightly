@@ -1,15 +1,17 @@
 /**
- * Seen (prototype "Seen feed"; docs/product/05 Friends feed; plan/13 V13): Takes and shared visits
- * from people you follow or share a crew with, newest first. Nobody else: follow nobody and share no
- * crew yet, and it offers Find friends (crews and an invite link), never strangers. No contacts read.
+ * Takes (prototype v3 `takes`, `profile-takes`; was "Seen"; docs/product/05 Friends feed; plan/13 V13):
+ * Friends first, Takes and shared visits from people you follow or share a crew with, newest first.
+ * Nobody else: follow nobody and share no crew yet, and it offers Find friends (crews and an invite
+ * link), never strangers. No contacts read. "Yours" (`?tab=yours`) lists your own Takes in any state;
+ * only you see the hidden or removed ones, and each says so.
  */
-import { Avatar, Button, Card, EmptyState, IconButton, Notice, space, TAP, Text, Thumb } from "../me/kit";
+import { Avatar, Button, Card, EmptyState, IconButton, Notice, SegmentedControl, space, TAP, Text, Thumb } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useSession } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useFollows } from "../me/data/social";
@@ -24,14 +26,21 @@ function whyOf(i: SeenItem): string | null {
   return (i as { why?: string | null }).why ?? null;
 }
 
-export function SeenFeedScreen() {
+const TABS = [{ value: "friends", label: "Friends" }, { value: "yours", label: "Yours" }];
+
+/** Friends first (v3); `?tab=yours` opens your own. */
+export function tabOf(v: string | undefined): "friends" | "yours" {
+  return v === "yours" ? "yours" : "friends";
+}
+
+export function SeenFeedScreen({ tab = "friends" }: { tab?: "friends" | "yours" } = {}) {
   const router = useRouter();
   const b17 = useB17();
   const analytics = useAnalytics();
   const session = useSession();
   const follows = useFollows();
   const signedIn = session.status === "signedIn";
-  const feed = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn, { onFocus: true });
+  const feed = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn && tab === "friends", { onFocus: true });
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -94,7 +103,7 @@ export function SeenFeedScreen() {
   if (!signedIn) {
     return (
       <Screen testID="seen">
-        <PageHeader title="Seen" />
+        <PageHeader title="Takes" />
         <EmptyState kind="quiet-feed" title="See where friends go." body="Sign in to follow friends and see their Takes and nights out." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
@@ -103,13 +112,16 @@ export function SeenFeedScreen() {
   const items = feed.data?.items ?? [];
   return (
     <Screen testID="seen">
-      <PageHeader title="Seen" sub="Where your people have been" right={
+      <PageHeader title="Takes" sub="Where your people have been" right={
         <View style={{ flexDirection: "row", gap: space[2] }}>
           <IconButton icon="plus" label="Find friends" onPress={() => router.push(seenLinks.findFriends() as never)} />
           <IconButton icon="users" label="People you follow" onPress={() => router.push(nav.people("following") as never)} />
         </View>
       } />
-      {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Seen" still="Your own Takes are on your profile." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> : (
+      <View style={{ marginBottom: space[4] }}>
+        <SegmentedControl label="Whose Takes" value={tab} options={TABS} onChange={(v) => router.replace(nav.takesFeed(v === "yours" ? "yours" : undefined) as never)} />
+      </View>
+      {tab === "yours" ? <YourTakes /> : feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Seen" still="Your own Takes are on your profile." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> : (
         <View style={{ gap: space[4] }}>
           {feed.data?.coldStart ? (
             <View testID="seen-cold-start">
@@ -123,5 +135,44 @@ export function SeenFeedScreen() {
         </View>
       )}
     </Screen>
+  );
+}
+
+/** Your own Takes, newest first, with the place's name; tap one to open, edit or delete it. */
+function YourTakes() {
+  const router = useRouter();
+  const b17 = useB17();
+  const api = useApi();
+  const list = useLoad(async () => {
+    const r = await b17.call("listMyTakes", { query: { limit: 50 } });
+    // Your Takes come without names: look each place or event up once (a page holds at most 50).
+    const names = new Map<string, string | null>();
+    await Promise.all([...new Set(r.takes.map((t) => (t.target.kind === "place" ? `p:${t.target.placeId}` : `e:${t.target.eventId}`)))].map(async (k) => {
+      const id = k.slice(2);
+      try {
+        names.set(k, k.startsWith("p:") ? (await api.call("getPlace", { params: { placeId: id } })).place.name : (await api.call("getEvent", { params: { eventId: id } })).event.title);
+      } catch {
+        names.set(k, null); // gone or hidden: the card shows no name
+      }
+    }));
+    return r.takes.map((take) => ({ take, where: names.get(take.target.kind === "place" ? `p:${take.target.placeId}` : `e:${take.target.eventId}`) ?? null }));
+  }, "my-takes-feed", true, { onFocus: true });
+  if (list.loading) return <Loading />;
+  if (list.notServed) return <OpensSoon what="Your Takes" still="Your Takes also show on your profile." />;
+  if (list.error) return <LoadError message={list.error} onRetry={() => void list.reload()} />;
+  const items = list.data ?? [];
+  if (!items.length) {
+    return (
+      <View testID="takes-yours-empty">
+        <EmptyState kind="quiet-feed" title="You haven't written a Take yet" body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Find a place" onAction={() => router.push("/search")} />
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: space[4] }} testID="takes-yours">
+      {items.map(({ take, where }) => (
+        <TakeBlock key={take.id} take={take} where={where} testID={`mine-${take.id}`} onOpen={() => router.push(nav.take(take.id) as never)} />
+      ))}
+    </View>
   );
 }

@@ -17,7 +17,7 @@ import { SeenFeedScreen } from "../../seen/Feed";
 import { nav } from "../nav";
 import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
-import { CREW_A, CREW_B, FRIEND, MY_TAKE, NOTICE, PLACE, PLAN, TAKE, take } from "./b17Fake";
+import { CREW_A, CREW_B, FRIEND, MY_PLACE, MY_TAKE, NOTICE, PLACE, PLAN, TAKE, take } from "./b17Fake";
 import { PlanTake } from "../../takes/PlanTake";
 import { b17Harness } from "./harness";
 
@@ -64,8 +64,29 @@ describe("Take composer", () => {
     press(tid("post-take"));
     await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(1));
     expect(h.world.callsTo("POST", "/takes")[0]!.body).toEqual({ placeId: PLACE, overall: 4, criteria: { food: 5 }, text: "Lamb chops were unreal.", tags: ["delicious"] });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/)));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=.+&posted=1$/)));
     expect(await h.events()).toContainEqual(["review_started", { mode: "text" }]);
+  });
+
+  it("one Take per place per 30 days (#28): says so before writing, keeps Post off, offers your Take", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: MY_PLACE }} />));
+    expect(await screen.findByTestId("take-recent")).toBeTruthy();
+    expect(byText(/You wrote a Take here on .+\. One Take per place every 30 days/)).toBeTruthy();
+    press(tid("star-4"));
+    expect(disabled(tid("post-take"))).toBe(true);
+    expect(byText(/You can write a new Take here from /)).toBeTruthy();
+    press(byText("Edit your Take"));
+    expect(router.replace).toHaveBeenCalledWith(nav.edit({ id: MY_TAKE, target: { kind: "place", placeId: MY_PLACE } }));
+    expect(h.world.callsTo("POST", "/takes")).toHaveLength(0);
+  });
+
+  it("an event at the venue counts on its own (#28): no notice for a new place or event", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    await waitFor(() => expect(h.world.callsTo("GET", "/me/takes").length).toBeGreaterThan(0));
+    expect(screen.queryByTestId("take-recent")).toBeNull();
   });
 
   it("asks C-MIC before the phone's microphone pop-up; Type instead never triggers it", async () => {
@@ -334,6 +355,47 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByText(/Saffron Yard · /)).toBeTruthy();
     expect(byText("Booked with Plansy")).toBeTruthy();
     expect(screen.queryByText(/Tonightly/)).toBeNull();
+  });
+
+  it("Takes (v3): Friends first; Yours lists your own Takes with the place, and the switch moves between them", async () => {
+    const h = await b17Harness();
+    const { unmount } = render(h.wrap(<SeenFeedScreen />));
+    expect(await screen.findByRole("tab", { name: "Friends" })).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Friends" }).getAttribute("aria-selected")).toBe("true");
+    press(screen.getByRole("tab", { name: "Yours" }));
+    expect(router.replace).toHaveBeenCalledWith("/seen?tab=yours");
+    unmount();
+    render(h.wrap(<SeenFeedScreen tab="yours" />));
+    expect(await screen.findByTestId(`mine-${MY_TAKE}`)).toBeTruthy();
+    await waitFor(() => expect(tid(`mine-${MY_TAKE}`).textContent).toContain("Saffron Yard"));
+    expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(1);
+    press(tid(`take-open-${MY_TAKE}`));
+    expect(router.push).toHaveBeenCalledWith(nav.take(MY_TAKE));
+  });
+
+  it("Takes, Yours, empty: a short reason to write the first one (v3 `takes-empty`)", async () => {
+    const h = await b17Harness();
+    h.world.takes.delete(MY_TAKE);
+    render(h.wrap(<SeenFeedScreen tab="yours" />));
+    expect(await screen.findByText("You haven't written a Take yet")).toBeTruthy();
+  });
+
+  it("straight after posting, the Take says it is up and links to the place and all your Takes", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={MY_TAKE} posted />));
+    expect(await screen.findByTestId("take-posted")).toBeTruthy();
+    expect(byText("Your Take is up. Friends see it in Takes.")).toBeTruthy();
+    press(byText("All your Takes"));
+    expect(router.push).toHaveBeenCalledWith("/seen?tab=yours");
+    press(byText("See the place"));
+    expect(router.push).toHaveBeenCalledWith(nav.place(MY_PLACE));
+  });
+
+  it("someone else's Take never shows the posted line", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakeView takeId={TAKE} posted />));
+    await screen.findByTestId("take-view");
+    expect(screen.queryByTestId("take-posted")).toBeNull();
   });
 
   it("Seen says it opens soon when the feed route is not there", async () => {

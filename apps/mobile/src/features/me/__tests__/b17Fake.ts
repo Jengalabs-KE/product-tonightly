@@ -11,6 +11,8 @@ export const FRIEND = "96d06c21-7050-5976-a9af-ce397f19d5fd";
 export const PLACE = "8aae4e99-d26a-5382-8c56-7474b0ac7af4";
 export const TAKE = "c92f13e5-b18c-552b-993d-5f8804c69ada";
 export const MY_TAKE = "d54ec9ce-7154-5dc0-a3ce-23cdbc73061f";
+/** Where your own Take is: another place, so writing one on PLACE is allowed (one per place per 30 days, #28). */
+export const MY_PLACE = "8aae4e99-d26a-5382-8c56-000000000002";
 export const NOTICE = "11111111-2222-4333-8444-000000000001";
 export const PLAN = "77777777-7777-4777-8777-000000000001";
 export const PITCH = "77777777-7777-4777-8777-000000000002";
@@ -35,7 +37,7 @@ export function take(o: Partial<Take> & { id: string }): Take {
 export function b17World() {
   const takes = new Map<string, Take>([
     [TAKE, take({ id: TAKE })],
-    [MY_TAKE, take({ id: MY_TAKE, mine: true, author: { id: ME, handle: null, firstName: "Asha", photoPath: null }, verification: { level: "v0", badge: null }, commentCount: 1 })],
+    [MY_TAKE, take({ id: MY_TAKE, mine: true, target: { kind: "place", placeId: MY_PLACE }, author: { id: ME, handle: null, firstName: "Asha", photoPath: null }, verification: { level: "v0", badge: null }, commentCount: 1 })],
   ]);
   const comments = new Map<string, Comment[]>([
     [TAKE, [{ id: uuid(), takeId: TAKE, parentId: null, author: { id: ME, handle: null, firstName: "Asha", photoPath: null }, byTakeAuthor: false, body: "Did you book?", up: 1, down: 0, myVote: 0, status: "live", createdAt: iso(30) }]],

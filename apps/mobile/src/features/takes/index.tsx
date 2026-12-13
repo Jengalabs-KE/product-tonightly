@@ -34,8 +34,9 @@ export function NewTakeScreen({ params: given }: { params?: P } = {}) {
 /** One Take: `id`. */
 export function TakeScreen({ params: given }: { params?: P } = {}) {
   const local = useLocalSearchParams<P>();
-  const id = param((given ?? local).id);
-  return isUuid(id) ? <TakeView takeId={id} /> : <NotFound />;
+  const p = given ?? local;
+  const id = param(p.id);
+  return isUuid(id) ? <TakeView takeId={id} posted={param(p.posted) === "1"} /> : <NotFound />;
 }
 
 /** Takes on a place or event: `kind`, `id`, optional `name`. */

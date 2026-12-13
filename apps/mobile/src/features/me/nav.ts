@@ -36,7 +36,9 @@ const q = (o: Record<string, string | undefined>) =>
 
 export const nav = {
   seen: () => "/seen",
-  take: (takeId: string) => `/seen?${q({ view: "take", id: takeId })}`,
+  take: (takeId: string, o: { posted?: boolean } = {}) => `/seen?${q({ view: "take", id: takeId, posted: o.posted ? "1" : undefined })}`,
+  /** The Takes feed (v3 `takes`): Friends, or your own with `tab: "yours"`. */
+  takesFeed: (tab?: "yours") => (tab ? "/seen?tab=yours" : "/seen"),
   write: (t: TakeTarget, o: { planId?: string; takeId?: string } = {}) =>
     `/seen?${q({ view: "write", kind: t.kind, id: t.id, name: t.name, plan: o.planId, edit: o.takeId })}`,
   edit: (take: { id: string; target: { kind: "place"; placeId: string } | { kind: "event"; eventId: string } }) =>

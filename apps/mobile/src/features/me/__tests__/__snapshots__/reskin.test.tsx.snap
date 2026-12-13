@@ -314,8 +314,13 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
     id=phosphor-react-native-plus-regular
   role=button name="People you follow" bg=rgba(32,34,39,0.7)
     id=phosphor-react-native-users-regular
-  role=heading ink=rgb(243,244,246) "Seen"
+  role=heading ink=rgb(243,244,246) "Takes"
   ink=rgb(158,162,170) "Where your people have been"
+  role=tablist name="Whose Takes" bg=rgba(243,244,246,0.06)
+    role=tab name="Friends" selected=true bg=rgb(32,34,39)
+      ink=rgb(243,244,246) "Friends"
+    role=tab name="Yours" selected=false bg=rgba(0,0,0,0)
+      ink=rgb(211,214,220) "Yours"
   id=seen-<id>
     bg=rgb(42,44,50)
       role=link name="Open Wanjiru's profile"
@@ -363,8 +368,13 @@ exports[`each screen renders in light and dark > Seen: a snapshot in each theme,
     id=phosphor-react-native-plus-regular
   role=button name="People you follow" bg=rgba(255,255,255,0.72)
     id=phosphor-react-native-users-regular
-  role=heading ink=rgb(23,24,28) "Seen"
+  role=heading ink=rgb(23,24,28) "Takes"
   ink=rgb(103,106,114) "Where your people have been"
+  role=tablist name="Whose Takes" bg=rgba(23,24,28,0.06)
+    role=tab name="Friends" selected=true bg=rgb(255,255,255)
+      ink=rgb(23,24,28) "Friends"
+    role=tab name="Yours" selected=false bg=rgba(0,0,0,0)
+      ink=rgb(71,74,81) "Yours"
   id=seen-<id>
     bg=rgb(255,255,255)
       role=link name="Open Wanjiru's profile"

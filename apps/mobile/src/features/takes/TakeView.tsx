@@ -20,7 +20,7 @@ import { ago, artFor, LoadError, Loading, nameOf, OpensSoon, PageHeader, Row } f
 import { ReportSheet } from "./Report";
 import { TakeBlock } from "./TakeBlock";
 
-export function TakeView({ takeId }: { takeId: string }) {
+export function TakeView({ takeId, posted = false }: { takeId: string; posted?: boolean }) {
   const router = useRouter();
   const api = useApi();
   const b17 = useB17();
@@ -199,6 +199,16 @@ export function TakeView({ takeId }: { takeId: string }) {
     >
       <PageHeader title={where.data?.name ?? "Take"} sub={t.target.kind === "event" ? "Event" : undefined}
         right={<IconButton icon="list-bullets" label="More" onPress={() => setMenu(true)} />} />
+
+      {posted && t.mine ? (
+        <View testID="take-posted" style={{ marginBottom: space[3], gap: space[2] }}>
+          <Notice tone="success" icon="check">Your Take is up. Friends see it in Takes.</Notice>
+          <View style={{ flexDirection: "row", gap: space[2] }}>
+            <Button size="sm" variant="secondary" onPress={() => router.push((t.target.kind === "place" ? nav.place(t.target.placeId) : nav.event(t.target.eventId)) as never)}>{t.target.kind === "place" ? "See the place" : "See the event"}</Button>
+            <Button size="sm" variant="ghost" onPress={() => router.push(nav.takesFeed("yours") as never)}>All your Takes</Button>
+          </View>
+        </View>
+      ) : null}
 
       <TakeBlock take={t} art={where.data?.art} onReact={(k, on) => void react(k, on)} mutual={follows.isMutual(t.author?.id)}
         onAuthor={t.author && !t.mine ? () => router.push(nav.user(t.author!.id) as never) : undefined} />

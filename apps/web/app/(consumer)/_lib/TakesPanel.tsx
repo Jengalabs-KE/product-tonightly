@@ -77,7 +77,7 @@ function TakesList({ takes }: { takes: TakeCard[] }) {
             {t.text ? <Text variant="body" as="p" style={{ marginTop: 6, whiteSpace: "pre-line" }}>{t.text}</Text> : null}
             {t.dishes.length ? <Text variant="caption" as="p" style={{ marginTop: 4 }} data-testid="take-dishes">Had: {t.dishes.join(" · ")}</Text> : null}
             {t.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: 4 }}>{t.tags.join(" · ")}</Text> : null}
-            <QuickReactions takeId={t.id} counts={t.reactions} />
+            <QuickReactions takeId={t.id} authorId={t.author?.id ?? null} counts={t.reactions} />
           </li>
         );
       })}

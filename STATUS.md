@@ -1,5 +1,13 @@
 # Status
 
+## 13 Dec 2026: the organiser's note and change alerts (T37), dishes and quick reactions (T31) (on `oracle/sob-pt37-pt31`, not merged)
+
+**T37:** the organiser pins, changes or removes a note of up to 280 characters on the plan (web and phone). Going and Maybe hear when the note, time, place or booking changes; the person who made the change is not told. The alert says what changed but not the details. A person gets no second alert of the same kind while one is still waiting, and many note edits leave one unread note. Quiet hours and the daily limit still apply. Nothing is sent by WhatsApp.
+
+**T31:** a Take tags up to 3 dishes or drinks (web and phone). The place page shows "Popular here": dishes ranked by how many Takes name them. A dish shows only once two different people name it, and never with anyone's name. Hidden or taken-down places and Takes, and friends-only Takes, never count. Quick reactions (Yummy, Helpful, Found it) are on each Take on the web place page and the phone's Takes tab.
+
+One migration, `20261213100000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`. API, web, phone and notify lint, typecheck and tests pass. Not tried in a browser or on a phone.
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

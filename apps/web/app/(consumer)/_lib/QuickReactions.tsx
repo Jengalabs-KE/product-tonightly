@@ -18,13 +18,15 @@ function storedToken(): string | null {
   }
 }
 
-export function QuickReactions({ takeId, counts: initial }: { takeId: string; counts: Record<string, number> }) {
+export function QuickReactions({ takeId, authorId, counts: initial }: { takeId: string; authorId: string | null; counts: Record<string, number> }) {
   const { state, api } = useSession();
   const [counts, setCounts] = useState(initial);
   const [mine, setMine] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const signedIn = state.status === "signed-in";
+  // Your own Take: nothing to react to (the API refuses it too).
+  const own = signedIn && !!authorId && state.me.id === authorId;
 
   const tap = async (kind: string) => {
     if (busy) return;
@@ -56,6 +58,7 @@ export function QuickReactions({ takeId, counts: initial }: { takeId: string; co
     }
   };
 
+  if (own) return null;
   return (
     <div className="c-stack" style={{ gap: 4, marginTop: 6 }}>
       <div className="c-wrap-row" role="group" aria-label="React to this Take">

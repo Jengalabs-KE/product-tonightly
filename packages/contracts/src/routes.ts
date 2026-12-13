@@ -20,6 +20,8 @@ import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
 // ps29 editorial lane
 import { editorialRoutes } from "./editorial";
+// pt28 table and ticket alerts
+import { freedAlertRoutes } from "./alerts";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -398,6 +400,8 @@ export const routes = {
   // pt41: the shared album on a happened Plan (members, and joined guests by their own token)
   ...albumRoutes,
   ...guestAlbumRoutes,
+  // pt28: "tell me if a table or ticket frees up" (packages/contracts/src/alerts.ts)
+  ...freedAlertRoutes,
 } as const;
 
 export type Routes = typeof routes;

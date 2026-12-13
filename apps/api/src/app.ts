@@ -16,6 +16,7 @@ import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { freedAlertHandlers } from "./modules/alerts/routes";
 import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { albumHandlers } from "./modules/night/album";
@@ -77,6 +78,7 @@ export const allHandlers: Handlers = {
 
   ...editorialHandlers, // ps29 editorial lane: GET /editorial
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
+  ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
 };
 
 /**

@@ -17,6 +17,7 @@ export * from "./submissions";
 export * from "./notify";
 export * from "./night";
 export * from "./editorial"; // ps29
+export * from "./alerts"; // pt28
 export * from "./album";
 export * from "./image-meta";
 export * from "./routes";

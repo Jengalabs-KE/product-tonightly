@@ -274,6 +274,22 @@ const RENDER: Record<string, Renderer> = {
   deal_alert: (c) => fit("A deal at a place you saved", `${clean(c.place?.name) || "A place you saved"} has an offer this week.`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://explore"),
   group_memory: (c) => fit("Back again?", `Back to ${clean(c.place?.name) || "that great night"}${c.crew ? ` with ${clean(c.crew.name, 30)}` : ""}?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight"),
   win_back: (c) => fit("Tonight, sorted", `${clean(c.place?.name) || "Something good"} is on tonight. Take a look?`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://tonight"),
+  // pt28. Alerts only: the words say nothing is held, and never who cancelled. The party size is the
+  // person's own ask.
+  freed_up: (c) => {
+    if (c.payload.kind === "ticket") {
+      const e = c.event;
+      if (!e) return fit("Tickets are back", "An event you asked about is on sale again. Tickets aren't held for you.", "tonightly://explore");
+      return fit("Tickets are back", `${clean(e.title)} is on sale again. Tickets aren't held for you.`, `tonightly://event/${e.id}`);
+    }
+    const p = c.place;
+    const at = typeof c.payload.when === "string" ? new Date(c.payload.when) : null;
+    const n = typeof c.payload.partySize === "number" && Number.isInteger(c.payload.partySize) ? c.payload.partySize : null;
+    const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, c.tz)} at ${clockLabel(at, c.tz)}` : "";
+    const name = clean(p?.name) || "A place you asked about";
+    const what = [n ? `a table for ${n}` : "a table", slot].filter(Boolean).join(", ");
+    return fit("A table freed up", `${name} has ${what}. It isn't held for you.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
+  },
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
 

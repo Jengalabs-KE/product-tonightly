@@ -1,10 +1,10 @@
-# 21. P3b architecture note (plan/19 round R1, fix round 1)
+# 21. P3b architecture note (plan/19 round R1, fix round 2)
 
-This note answers the solution architect review in `.review/pr1-r1.md` (1 blocker, 17 majors). The P3b builds follow it. It changes no code. It is written in rounds: this is the first fix. A fresh reviewer checks it next.
+This note answers the solution architect review in `.review/pr1-r1.md` (1 blocker, 17 majors). The P3b builds follow it. It changes no code. It is written in rounds: fix round 1 answered `.review/pr1-r1.md`; fix round 2 answers `.review/pr1-r2.md` (1 blocker, 2 majors, 8 minors) and records DECISIONS #51.
 
 How to read it: each area says what exists, the design the builds follow, and what is still risky. Facts about code come from the review, or from my own read of the named file. Where I have not checked, the text says "not checked".
 
-Nothing here is bought, signed up for or switched on. Decisions are Nilay's. DECISIONS #46 and repo rule 1 are not changed.
+Nothing here is bought, signed up for or switched on. Decisions are Nilay's. DECISIONS #46 and repo rule 1 are not changed. DECISIONS #51 (13 Dec) records that Nilay accepts the Instagram session risk with no extra protection (section 10).
 
 ## 1. Data pipeline (plan/19 2.1 to 2.13)
 
@@ -18,15 +18,17 @@ Nothing here is bought, signed up for or switched on. Decisions are Nilay's. DEC
   - The provenance writer.
 - Discovery's TOML `enabled` stays only as a build default. The database row is the switch.
 - One matcher decides "same place": the `services/ingest` matcher, used by every Python job through `sourcekit` (review finding 22).
-- One owner for `private.recompute_place_fields` and the field-winner order: the 2.2 part. Other parts only add data (a column value or a `sources` row). They never `create or replace` that function. At merge time a check fails if two open part branches touch the same `create or replace function` (finding 9).
-- Every table that holds source data is listed in a registry, `private.source_tables(table, source_column, takedown_action)`. `purge_source` loops over the registry, not a fixed list. A pgTAP test fails when any table with a `source_id` column is missing from the registry (finding 8). The 2.13 takedown drill removes one item per registered table.
+- One owner for `private.recompute_place_fields` and the field-winner order: the 2.2 part. Other parts only add data (a column value or a `sources` row). They never `create or replace` that function. At merge time a check fails if two open part branches touch the same `create or replace function` (finding 9). The merge seat owns that check. The change already on `origin/oracle/pdwkd` (`20261209112000_pdwkd_wikidata_source.sql`, gap-fill sort key) moves into the 2.2 part and is not merged on its own (round 2 finding 10).
+- Every table that holds source data is listed in a registry, `private.source_tables(table, source_column, takedown_action)`. `purge_source` loops over the registry, not a fixed list. A pgTAP test fails when a table is missing from the registry that has a foreign key to `public.sources(id)` or a column named `source_id`, `source`, `source_key`, `source_ref` or `system` (as `place_sources.source` and `place_external_ids.system` already are), unless it is on an explicit exempt list (finding 8; round 2 finding 5). The 2.13 takedown drill removes one item per registered table.
 - Free photos (2.4) are links plus credit. Commons photos show only after a curator approves each one, until a face check exists (review finding 19).
 
 **Open risks.** The "events for the next 14 days" check depends on the discovery answers in plan/18. Area counts are not measured yet. Storage-object deletion on purge (photos in the storage bucket) was not traced by the review.
 
 ## 2. Scraper jobs in 2.14 against DECISIONS #46
 
-**Design.** One source policy table (finding 3). It lives in `public.sources.policy` (jsonb) and is mirrored in plan/18. `sourcekit` refuses any request the row does not allow. The shared discovery fetcher keeps refusing Google Maps and every social host, unchanged. The Google Maps, TikTok Creative Center and Instagram jobs get their own host list in their own job and are reachable from nowhere else.
+**Design.** One source policy table (finding 3). It lives in `public.sources.policy` (jsonb) and is mirrored in plan/18. `sourcekit` refuses any request the row does not allow. The shared discovery fetcher keeps refusing Google Maps and every social host, unchanged. The Google Maps, TikTok Creative Center and Instagram jobs get their own host list in their own job and are reachable from nowhere else. Jobs that bring their own client (Instaloader, Playwright) call `sourcekit.gate()` before the start and between targets, and keep their own host allow-list and stop-signal check, as pdig's `guard.py:76-138` does. The 2.12 part moves the jobs already built (pdig, pdgeo, pdwkd, pdwmc, discovery) onto `sourcekit`; until then pdwmc checks the pause at start only (`commons.py:83`) (round 2 finding 4).
+
+For the 2.14 jobs, this table and DECISIONS #46 and #51 win over `docs/product/08-places-data-plan.md` ("we never collect from logged-in or private pages") until plan/19 row 0.4 updates docs/product/08. Row 0.4 lands before the P3b briefs go out (round 2 finding 9).
 
 Stop signals for every job, handled by `sourcekit`: 401, 403, 429, a CAPTCHA or bot-check page, a login redirect, an Instagram challenge or checkpoint. Each one stops that source for the run, writes `stop_reason` in `source_runs`, alerts, and is never retried around. No stealth, fingerprint or impersonation package goes in a lock file. Google Maps and TikTok pages use plain Playwright.
 
@@ -48,8 +50,8 @@ Fields: `allowed` (yes, off, blocked), `named_in_46`, `robots` (`obey` for web p
 | pdmtp Meetup | off | no | api_policy | may need a paid plan (not checked) | account | not checked | not checked | event facts |
 | pdebr Eventbrite API | off | no | api_policy | public search closed in 2019 (plan/18 line 110); organisers who connect their own account only | account | not checked | not checked | event facts |
 | pdmap Mapillary | off until Q1 | no (free) | blocked by robots today (`Disallow: /`) | CC BY-SA | account or key (not checked) | not checked | not checked | image links (people may be blurred; not checked) |
-| pdwmc Commons photos | yes | no (free) | api_policy | licence allow-list | none | Commons hosts | 2 s, maxlag | photo links and credit, shown after curator approval |
-| pdig Instagram (Instaloader) | off until custody rule is built | yes, Nilay's own personal account only | not applicable (own session, library) | Instagram terms, risk accepted by #46 | Nilay's own session, he logs in himself | `instagram.com` only, own list | daily cap, waits 30 s or more (pdig build) | counts per venue, hashtag, area and day; no handles, captions, photos |
+| pdwmc Commons photos | off until Q1 | no (free) | blocked by robots today (commons.wikimedia.org robots.txt has `Disallow: /w/` for every agent, which covers `/w/api.php`; the built job stops on it, `commons_fetch.py:57`, `:175`) | licence allow-list | none | Commons hosts | 2 s, maxlag | photo links and credit, shown after curator approval |
+| pdig Instagram (Instaloader) | off until Nilay logs in himself; custody rule (b) is not met, accepted under #51 | yes, Nilay's own personal account only | not applicable (own session, library) | Instagram terms, risk accepted by #46 | Nilay's own session, he logs in himself | `instagram.com` only, own list | daily cap, waits 30 s or more (pdig build) | counts per venue, hashtag, area and day; no handles, captions, photos |
 | pdttc TikTok Creative Center | off until checked | yes | obey | TikTok terms, risk accepted by #46 | none (if a login wall exists the job is not built) | own list, TikTok trend pages | not set | trend counts |
 | pdmeta Meta hashtag API | off | no | api_policy | Meta terms; waits for Meta verification | official API | Meta API hosts | 30 hashtags per 7 days | counts |
 | pdrdt Reddit counts | off | no | api_policy | commercial use needs an agreement | account | not checked | not checked | counts |
@@ -123,7 +125,7 @@ All 22 job names from the review's job-by-guardrail table are in the table above
 
 **Design (3b.4).** Review findings 1, 25 and 26 first, before any new secret lands on the server: the custody rule (section 10), `.env.staging` mode 600, and a second marker for the staging sign-in switch plus a refusal when `TONIGHTLY_ENV` is unset. Findings 27 (staff two-factor enrolment before beta), 28 (per-IP guest join limit) and 31 (contact-match consent check) follow. The DPIA gets a section for the 2.14 jobs (done in this round).
 
-**Open risks.** Every agent session on `jenga-cloud` can read what the job user can read. The custody rule is the only thing between agents and Nilay's Instagram login.
+**Open risks.** Every agent session on `jenga-cloud` can reach Nilay's Instagram session: agent users run Docker (root by another name) and can edit the job's code. The custody rule does not stop this (rule (b) is not met). Nilay accepted this risk under DECISIONS #51.
 
 ## 9. Free AI setup (FA1 to FA5)
 
@@ -141,15 +143,16 @@ All 22 job names from the review's job-by-guardrail table are in the table above
 A saved Instaloader session is a live login cookie. Whoever reads the file can act as Nilay on Instagram. Agents and build sessions share the server. So, before Nilay logs in:
 
 - **(a) Own personal account only.** The account is Nilay's own personal account, nothing else. The task line's old wording about a saved "business" login is dropped everywhere.
-- **(b) Separate owner.** The session file lives outside every repo and container mount, owned by a separate Unix user (for example `plansy-ig`) with mode 600. The job runs as that user through one fixed wrapper that agent users can start but cannot read.
-- **(c) No agent touches it.** Agents never `cat`, copy, log or mount the file. The review checks for any such step.
+- **(b) Separate owner. NOT MET.** The rule asked that agent users cannot read the session. They can: agent users are in the docker group (repo rule 11 sends them to Docker for database tests; `apps/api/scripts/test-db.sh:24`), and Docker is root by another name, so a container can mount the job user's home and read a mode 600 file. The job code also sits in a checkout agents edit, and pdig runs a command from the environment as the job user (`job.py:270-276`). Only a separate machine, or taking agents off Docker and sudo, would meet (b). **Nilay chose neither and accepted the risk under DECISIONS #51 (13 Dec).** So (b) stays not met and must not be described as met.
+- **(b) No-cost measures that stay.** The session file is owned by the job user (for example `plansy-ig`), mode 600, readable only by that user, outside every repo and container mount. It is never committed and never printed in logs. The job refuses to start if the file is not mode 600 and owned by the job user. These keep the file away from casual reads; they do not stop an agent with Docker.
+- **(c) No agent touches it.** Agents never `cat`, copy, log or mount the file. The review checks for any such step. This is a rule agents follow, not a control that stops them.
 - **(d) A challenge stops everything.** An Instagram "challenge" or "checkpoint" answer stops the job, pauses the source and alerts Nilay. The job never answers it.
 
-**Nilay does not log in until (b) is built and checked.** The Instaloader login in "Nilay's own items" waits for this.
+**Logging in stays Nilay's own step.** He logs in himself on the server, as the job user, when he chooses. Under #51 his login does not wait for (b). The no-cost measures in (b) and the start check should be built first, so the file is never readable by other users.
 
 ### Library rule and empty-folder test (finding 2)
 
-The brief for pdig names the library route only: `Instaloader(download_pictures=False, download_videos=False, download_video_thumbnails=False, download_geotags=False, download_comments=False, save_metadata=False, compress_json=False)`, posts iterated in memory. Counts per venue and hour are computed in memory. Distinct posters become a keyed hash at once (as `ranking.buzz_observations.voice_key`). A test asserts the job's working folder is empty after a run. A keyed hash of a handle is still pseudonymous personal data under the Kenya DPA (see the DPIA section).
+The brief for pdig names the library route only: `Instaloader(download_pictures=False, download_videos=False, download_video_thumbnails=False, download_geotags=False, download_comments=False, save_metadata=False, compress_json=False)`, posts iterated in memory. Counts per venue and hour are computed in memory. Distinct posters are counted in memory and only the count is stored; a keyed hash only if a count across runs needs it, after the advocate's view (round 2 finding 6). A test asserts the job's working folder is empty after a run. A keyed hash of a handle would still be pseudonymous personal data under the Kenya DPA (see the DPIA section).
 
 ### pdig check against findings 1 and 2
 
@@ -157,17 +160,17 @@ Read from `origin/oracle/pdig` (read only, nothing merged or copied). Paths are 
 
 | Rule | Met, with file and line |
 | --- | --- |
-| 1a own personal account, no "business" | Cannot be told from the code. The job reads whatever session file exists. Its own wording says "Nilay's own session" (`config.py:27`, `client.py:10`). The word "business" in the code is about the venue accounts it reads (`client.py:219-228`, `job.py:227`), not Nilay's login. |
-| 1b separate Unix user, mode 600, outside mounts | **Not met.** The file is read from the running user's home, `~/.config/instaloader/session-<user>` (`client.py:68-69`). No owner or mode check was found (grep for `stat` and `chmod` in `client.py` finds none; `state.py` uses 0o600 only for its own lock file). `login_hint` says Nilay logs in "as the user that runs this job" (`client.py:10`). |
+| 1a own personal account, no "business" | Cannot be told from the code. The job reads whatever session file exists. Its own wording says "Nilay's own session" (`config.py:27`, `client.py:72-74`). The word "business" in the code is about the venue accounts it reads (`client.py:219-228`, `job.py:227`), not Nilay's login. |
+| 1b separate Unix user, mode 600, outside mounts | **Not met.** The file is read from the running user's home, `~/.config/instaloader/session-<user>` (`client.py:68-69`). No owner or mode check was found (grep for `stat` and `chmod` in `client.py` finds none; `state.py` uses 0o600 only for its own lock file). `login_hint` says Nilay logs in "as the user that runs this job" (`client.py:72-74`). Under #51 (b) is accepted as not met (agents can still reach the file through Docker); the owner-and-mode start check is still to build. |
 | 1c agents never read it | Partly. The job reads the file with an unpickler that refuses every object but a cookie dict (`client.py:77-108`) and never prints a cookie (`client.py:15-17`). Nothing stops an agent user reading the file. |
-| 1d challenge stops, pauses, alerts, never answered | Met for stop and alert: a challenge writes a halt file, raises one alert, and later runs refuse until a person clears it (`job.py:184-185`, `guard.py:160-165`). **Pausing the source in `public.sources`: cannot be told** from the lines read. |
+| 1d challenge stops, pauses, alerts, never answered | Met for stop and alert: a challenge writes a halt file, raises one alert, and later runs refuse until a person clears it (`job.py:184-185`, `guard.py:160-165`). **Pausing the source in `public.sources`: not met.** `halt()` (`job.py:241-262`) writes a halt file and alerts but never sets `public.sources.paused`. |
 | 2 library mode, no downloads | Met. `Instaloader(...)` with every download and metadata flag off, no retries, no sleeps (`client.py:176-180`). |
 | 2 counts in memory, distinct posters | Partly. Poster is in memory only and only counted (`client.py:39`, `store.py:133-136`); `voice_key` is the fixed string `"*"` (`store.py:148`, `:175`), so there is **no keyed hash**: the count of different posters goes in a column. Whether that fits the `buzz_observations` rule is a build-brief question, not a defect. |
 | 2 empty working folder test | **Not met as worded.** `test_no_personal_data_anywhere` lists every file under the test folder (`tests/test_trends.py:373-392`), and a check at `:364-366` skips the session and config folders. There is no test that the job's own working folder is empty. No `dirname_pattern` is set, so the library's default folder is the current directory (not checked). |
 
 ### Gaps to send to the pdig brief
 
-Add a separate-user check (1b), an owner-and-mode check on the session file at start (refuse if not mode 600 or not owned by the job user), a test that a challenge also sets `paused` on the `public.sources` row, and the empty-folder test (2).
+Add an owner-and-mode check on the session file at start (refuse if not mode 600 or not owned by the job user), a check that the session is never printed in logs, a test that a challenge also sets `paused` on the `public.sources` row, and the empty-folder test (2). Deliver through the import route (section 3): pdig today writes straight into `discovery_trend_*` and `ranking.buzz_observations` (`store.py:121`, `:198`) and must move to a delivery into the inbox (round 2 finding 7).
 
 ## 11. Findings 1 to 18
 
@@ -175,7 +178,7 @@ States: "rule written" (this note holds the rule; code is still to build unless 
 
 | # | Rule that answers it | plan/19 row that owns the build | Test that proves the build | State |
 | --- | --- | --- | --- | --- |
-| 1 Instagram custody | Section 10 (a to d) | 2.14, Nilay's own items | Session file owner and mode check at start; agents' check; challenge sets pause | rule written; code still to build; Nilay's login waits |
+| 1 Instagram custody | Section 10 (a to d) | 2.14, Nilay's own items | Session file owner and mode check at start; no session in logs; challenge sets pause | rule (b) NOT met, accepted by Nilay under #51; no-cost measures and start check still to build; login is Nilay's own step |
 | 2 Instaloader library mode | Section 10 | 2.14 | Empty working folder after a run; no handles stored | rule written; code still to build (pdig partly meets it, section 10) |
 | 3 One source policy | Section 2 table; shared fetcher refusals unchanged | 2.5 | A job without a policy row is refused by `gate` | rule written; code still to build |
 | 4 robots on APIs and dumps | Open question 1 | Nilay's own items; 2.12 | Policy `robots` value read by `sourcekit` | waits for Nilay |
@@ -201,10 +204,10 @@ The minor findings (19 to 33) are not part of this fix. Most are named in the se
 None of these is decided. Each ships in its safe state until Nilay answers.
 
 **Q1 (finding 4). Does robots.txt govern documented APIs and data dumps, or only crawling of web pages?**
-- Option A: robots.txt governs crawling of web pages only. Documented dumps and APIs follow their own published API policy (user agent, rate, licence). GeoNames, Wikidata and Mapillary can then collect.
+- Option A: robots.txt governs crawling of web pages only. Documented dumps and APIs follow their own published API policy (user agent, rate, licence). GeoNames, Wikidata, Mapillary and Commons can then collect.
 - Option B: robots.txt governs everything we fetch. Those three jobs stay stopped, and the "All the data" must-have rests on fewer sources.
 - Recommendation: A, recorded per source in the policy table. It is what most data users do, and each source's own API policy still applies.
-- Safe state until he answers: pdgeo, pdwkd and pdmap ship paused, as built, and make no live request. Briefs name the robots-allowed route where one exists (Wikidata `Special:EntityData` for ids we already hold through OSM `wikidata=` tags; the Wikidata JSON dump).
+- Safe state until he answers: pdgeo, pdwkd, pdmap and pdwmc ship paused, as built, and make no live request. Briefs name the robots-allowed route where one exists (Wikidata `Special:EntityData` for ids we already hold through OSM `wikidata=` tags; the Wikidata JSON dump).
 
 **Q2 (finding 5). Google Places API (pdgpl) or Google Maps public pages (pdgmp)?**
 - Both cannot run under the repo's guards. Google's platform terms bar using Google Maps content obtained outside its services while a key is held, and the repo already refuses the pair (`guard_google_key`, plan/20 S12). #46 names Maps pages, so neither is dropped here.
@@ -222,9 +225,9 @@ None of these is decided. Each ships in its safe state until Nilay answers.
 
 Add these sentences. The task lines and part briefs live with the orchestrator.
 
-- **pdig:** "The account is Nilay's own personal account, nothing else. The session file lives outside every repo and container mount, owned by a separate Unix user (for example `plansy-ig`) with mode 600; the job runs as that user through one fixed wrapper that agent users can start but not read. Agents never cat, copy, log or mount it. The job refuses to start if the file is not mode 600 and owned by that user. An Instagram challenge or checkpoint stops the job, pauses the source and alerts Nilay; the job never answers it. Nilay logs in only after this is built and checked."
-- **pdig:** "Use the library route only: `Instaloader(download_pictures=False, download_videos=False, download_video_thumbnails=False, download_geotags=False, download_comments=False, save_metadata=False, compress_json=False)`, posts iterated in memory. Distinct posters become a keyed hash at once. A test asserts the job's working folder is empty after a run."
-- **pdgeo, pdwkd, pdmap:** "Ships paused. Do not make a live request until Nilay answers open question 1 in plan/21. Use the robots-allowed route where one exists."
+- **pdig:** "The account is Nilay's own personal account, nothing else. Custody rule (b) is not met: agents can reach the session through Docker, and Nilay accepted that under DECISIONS #51. Still build the no-cost measures: the session file lives outside every repo and container mount, owned by the job user (for example `plansy-ig`) with mode 600; it is never committed and never printed in logs; the job refuses to start if the file is not mode 600 and owned by that user. Agents never cat, copy, log or mount it. An Instagram challenge or checkpoint stops the job, pauses the source and alerts Nilay; the job never answers it. Logging in is Nilay's own step. Deliver counts through the import route inbox."
+- **pdig:** "Use the library route only: `Instaloader(download_pictures=False, download_videos=False, download_video_thumbnails=False, download_geotags=False, download_comments=False, save_metadata=False, compress_json=False)`, posts iterated in memory. Distinct posters are counted in memory and only the count is stored. A test asserts the job's working folder is empty after a run."
+- **pdgeo, pdwkd, pdmap, pdwmc:** "Ships paused. Do not make a live request until Nilay answers open question 1 in plan/21. Use the robots-allowed route where one exists."
 - **pdgpl, pdgmp:** "Do not run both. Nilay picks one Google route (plan/21, open question 2). The other brief stays parked."
 - **pdall, pdgtr, pdrdt, pdmtp:** "Ships off, with no live request, until Nilay names it in #46 or a terms read clears it. The first step is the terms read, recorded in the policy table."
 - **pdttc:** "First step: check that Kenya is listed and which trend pages need a login. If Kenya is not listed or the data sits behind a login, do not build the job; record the gap in plan/19."

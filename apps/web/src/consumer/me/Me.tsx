@@ -30,6 +30,14 @@ function applyTheme(t: Theme) {
   else document.documentElement.setAttribute("data-theme", t);
 }
 
+/** Me > Settings on the web (pb7): the same three places the phone groups as privacy, security and your data. */
+export const SETTINGS_LINKS: ReadonlyArray<{ href: string; label: string; detail: string }> = [
+  { href: "/me/notifications", label: "Notifications", detail: "What we send, and when. Quiet hours and limits." },
+  { href: "/me/privacy#consents", label: "Consents and who sees what", detail: "Contacts, location, suggestions. Each turns off in one click." },
+  { href: "/me/privacy#devices", label: "Security: sign out everywhere", detail: "Lost a phone? Sign out every phone and browser at once." },
+  { href: "/me/privacy#rights", label: "Your data", detail: "Download a copy, or delete your account." },
+];
+
 export function Me() {
   const { state, api, signOut, setMe } = useSession();
   const me = state.status === "signed-in" ? state.me : null;
@@ -114,8 +122,17 @@ export function Me() {
           ))}
         </ul>
       </Card>
-      <div className="c-wrap-row" style={{ justifyContent: "space-between" }}>
-        <Link href="/me/privacy" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Privacy and your data</Link>
+      <Card id="settings" title="Settings" note="Every privacy right is here: consents, a copy of your data, and deleting your account.">
+        <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.25rem" }}>
+          {SETTINGS_LINKS.map((l) => (
+            <li key={l.href}>
+              <Link href={l.href} className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>{l.label}</Link>
+              <Text variant="caption" color="muted" as="span" style={{ display: "block" }}>{l.detail}</Text>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <div className="c-wrap-row" style={{ justifyContent: "flex-end" }}>
         <Button variant="ghost" size="sm" onClick={async () => { await signOut(); window.location.assign("/"); }}>Sign out</Button>
       </div>
     </div>

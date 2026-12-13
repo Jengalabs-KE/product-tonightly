@@ -10,6 +10,7 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
+import { LiveLine } from "./LiveLine";
 import { Pitches, type PitchesInitial } from "./Pitches";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, Invite, PendingJoins, PrivateNeeds, TimeAnswer, type PrivateNeedsInitial, type TimeAnswerInitial } from "./PlanSections";
@@ -127,6 +128,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   return (
     <div className="plw-page plw-wide">
       <PlanHeader plan={plan} pitchCount={data.pitches.length} onChange={() => void reload()} />
+      {open || live.offline || (!!live.error && !!live.data) ? <LiveLine offline={live.offline} stale={!!live.error && !!live.data} at={live.updatedAt} onRetry={() => void reload()} /> : null}
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>

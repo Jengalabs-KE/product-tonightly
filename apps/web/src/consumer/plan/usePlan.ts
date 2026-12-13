@@ -1,10 +1,11 @@
 "use client";
 // Loads a Plan and everything the plan home shows, and keeps it fresh while the page is open.
 // Live totals: polling every 15 s while the tab is visible (the Realtime channel is a follow-up,
-// STATUS.md; polling keeps the page light and works behind any proxy).
+// STATUS.md; polling keeps the page light and works behind any proxy). `updatedAt` and `offline`
+// feed the live line (LiveLine.tsx, pb7).
 import type { ResponseOf } from "@tonightly/contracts";
 import { ApiCallError } from "@tonightly/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useSession } from "../session/SessionProvider";
 import { isOpen, type Plan } from "./words";
 
@@ -23,10 +24,20 @@ export type PlanData = {
   tick: number;
 };
 
+function subscribeOnline(cb: () => void): () => void {
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
 export function usePlan(planId: string) {
   const { api } = useSession();
   const [data, setData] = useState<PlanData | null>(null);
   const [error, setError] = useState<ApiCallError | Error | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const loading = useRef(false);
   const again = useRef(false);
   const ticks = useRef(0);
@@ -57,6 +68,7 @@ export function usePlan(planId: string) {
         result: r?.result ?? null,
         tick: ++ticks.current,
       });
+      setUpdatedAt(Date.now());
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e : new Error("failed"));
@@ -81,8 +93,16 @@ export function usePlan(planId: string) {
     };
   }, [reload]);
 
+  // The browser's own online flag: the live line says "offline" at once, and a reload runs on return.
+  const offline = useSyncExternalStore(subscribeOnline, () => navigator.onLine === false, () => false);
+  const wasOffline = useRef(offline);
+  useEffect(() => {
+    if (wasOffline.current && !offline) void self.current();
+    wasOffline.current = offline;
+  }, [offline]);
+
   /** Apply a local change at once (a vote), then confirm with the server. */
   const patch = useCallback((fn: (d: PlanData) => PlanData) => setData((d) => (d ? fn(d) : d)), []);
 
-  return { data, error, reload, patch };
+  return { data, error, reload, patch, updatedAt, offline };
 }

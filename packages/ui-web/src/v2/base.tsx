@@ -135,15 +135,18 @@ export function Photo({ uri, width = "100%", height, radius, scrim, alt, quiet, 
 
 /* ---------------- avatars ---------------- */
 
-/** Up to two initials, "Amani K" gives "AK" (prototype v3: people are initials on grey, no portraits). */
-export function initials(name: string): string {
-  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, 2) || "?";
+/**
+ * Initials, "Amani K" gives "AK" (prototype v3: people are initials on grey, no portraits).
+ * Avatars under 32 show one letter, so the next avatar in a stack never covers the second.
+ */
+export function initials(name: string, max: 1 | 2 = 2): string {
+  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, max) || "?";
 }
 
 export function Avatar({ person, size = 32 }: { person: Person; size?: number }) {
   return (
     <span className={person.out ? "av out" : "av"} aria-hidden style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {person.photo ? <img src={person.photo} alt="" /> : initials(person.name)}
+      {person.photo ? <img src={person.photo} alt="" /> : initials(person.name, size < 32 ? 1 : 2)}
     </span>
   );
 }

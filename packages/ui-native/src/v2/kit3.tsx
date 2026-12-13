@@ -193,13 +193,39 @@ export type ListRowProps = {
   lead?: ReactNode;
   /** Right side: a chevron (goes somewhere), a tick (chosen), or any control (a Switch). */
   accessory?: "chevron" | "tick" | ReactNode;
+  /** The row is one switch: tap anywhere on it. Its title is the switch's name, its subtitle the description. */
+  toggle?: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean };
   danger?: boolean;
   onPress?: () => void;
 };
 
-/** One row of a ListGroup, at least 48 pt tall. */
-export function ListRow({ title, subtitle, value, lead, accessory, danger, onPress }: ListRowProps) {
+/** The 51 by 31 switch track and knob, drawn for a ListRow toggle (off has a 3:1 edge, as the kit Switch). */
+function SwitchMark({ on, disabled }: { on: boolean; disabled?: boolean }) {
   const c = useTheme().colors;
+  return (
+    <View aria-hidden style={{ width: 51, height: 31, borderRadius: 16, padding: 2, backgroundColor: on ? c["switch-on"] : c["fill-2"], borderWidth: on ? 0 : 1, borderColor: c["control-edge"], alignItems: on ? "flex-end" : "flex-start", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}>
+      <View style={{ width: 27, height: 27, borderRadius: 14, backgroundColor: c.knob, boxShadow: kitV3.shadow.knob.replace(/\.5px/g, "0.5px") }} />
+    </View>
+  );
+}
+
+/** One row of a ListGroup, at least 48 pt tall. */
+export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onPress }: ListRowProps) {
+  const c = useTheme().colors;
+  if (toggle) {
+    return (
+      <Pressable role="switch" aria-checked={toggle.checked} aria-label={subtitle ? `${title}, ${subtitle}` : title} disabled={toggle.disabled}
+        onPress={() => toggle.onChange?.(!toggle.checked)}
+        style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 8, paddingHorizontal: 16 }}>
+        {lead}
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text variant="body-lg">{title}</Text>
+          {subtitle ? <Text variant="footnote" color="text-muted">{subtitle}</Text> : null}
+        </View>
+        <SwitchMark on={toggle.checked} disabled={toggle.disabled} />
+      </Pressable>
+    );
+  }
   const right = accessory === "chevron" ? <Icon name="caret-right" size={17} color={c["control-edge"]} />
     : accessory === "tick" ? <Icon name="check" size={20} color={c["primary-text"]} />
     : accessory;

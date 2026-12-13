@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import {
   ART_NAMES, ART_SVG, ART_USE, Art, ArtCard, ArtEmptyState, Check, Dock, ICON_TILE, IconTile, ListGroup, ListRow, MatchScore, NavBar, Radio, Reason,
-  Switch, ThemeProvider, initials, kitV3, passesAA, tokens,
+  Avatar, ThemeProvider, initials, kitV3, passesAA, tokens,
 } from "../src/v2";
 import { contrast } from "../src/a11y/contrast";
 import { allRules, decl, native, pkg, px, read } from "./pui04Helpers";
@@ -64,13 +64,24 @@ describe("inset grouped list", () => {
     inKit(
       <ListGroup header="Settings" footer="System follows the phone." lead>
         <ListRow title="Appearance" value="System" accessory="chevron" lead={<IconTile icon="moon-stars" />} onClick={noop} />
-        <ListRow title="Low data" accessory={<Switch checked={false} onChange={noop} label="Low data" />} />
+        <ListRow title="Low data" subtitle="No photos until you tap" toggle={{ checked: false, onChange: noop }} />
       </ListGroup>,
     );
     expect(screen.getByText("Settings")).toBeTruthy();
     expect(screen.getByText("System follows the phone.")).toBeTruthy();
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
     expect(screen.getByRole("button", { name: /Appearance/ }).textContent).toContain("System");
+  });
+
+  it("a toggle row is one switch named by its title, described by its subtitle", () => {
+    const onChange = vi.fn();
+    inKit(<ListRow title="Low data" subtitle="No photos until you tap" toggle={{ checked: false, onChange }} lead={<IconTile icon="wifi-slash" />} />);
+    const sw = screen.getByRole("switch", { name: "Low data" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    expect(document.getElementById(sw.getAttribute("aria-describedby")!)!.textContent).toBe("No photos until you tap");
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenCalledWith(true);
+    expect(screen.getAllByText("Low data")).toHaveLength(1);
   });
 
   it("a ticked row says it is chosen; a danger row is red", () => {
@@ -119,11 +130,17 @@ describe("nav bar, dock, empty state", () => {
 });
 
 describe("avatars are initials (no portraits)", () => {
+  it("two letters from 32 px up, one below so a stack never covers the second", () => {
+    const { container } = inKit(<><Avatar person={{ name: "Amani K" }} size={44} /><Avatar person={{ name: "Amani K" }} size={28} /></>);
+    expect([...container.querySelectorAll(".av")].map((a) => a.textContent)).toEqual(["AK", "A"]);
+  });
+
   it("takes up to two initials", () => {
     expect(initials("Amani K")).toBe("AK");
     expect(initials("Zawadi")).toBe("Z");
     expect(initials("  wanjiku  mwangi  njeri ")).toBe("WM");
     expect(initials("")).toBe("?");
+    expect(initials("Amani K", 1)).toBe("A");
   });
 });
 

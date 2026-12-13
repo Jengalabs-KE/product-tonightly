@@ -48,13 +48,13 @@ exports[`each shell part renders in light and dark > Consent (asking): a snapsho
 
 exports[`each shell part renders in light and dark > Error: a snapshot in each theme, and the two differ only in colour > dark 1`] = `
 "id=error-boundary bg=rgb(23,24,28)
-  bg=rgb(63,55,43)
+  bg=rgb(61,46,20)
     id=phosphor-react-native-warning-circle-regular
   role=alert
     role=heading ink=rgb(243,244,246) "Something went wrong on this screen."
     ink=rgb(211,214,220) "Your plans and votes are safe."
   role=button name="Try again"
-    bg=rgb(42,44,50)
+    bg=rgba(243,244,246,0.09)
       ink=rgb(243,244,246) "Try again"
   role=button name="Go to Today"
     bg=rgba(0,0,0,0)
@@ -63,13 +63,13 @@ exports[`each shell part renders in light and dark > Error: a snapshot in each t
 
 exports[`each shell part renders in light and dark > Error: a snapshot in each theme, and the two differ only in colour > light 1`] = `
 "id=error-boundary bg=rgb(245,246,248)
-  bg=rgb(243,231,219)
+  bg=rgb(255,240,217)
     id=phosphor-react-native-warning-circle-regular
   role=alert
     role=heading ink=rgb(23,24,28) "Something went wrong on this screen."
     ink=rgb(71,74,81) "Your plans and votes are safe."
   role=button name="Try again"
-    bg=rgb(236,237,241)
+    bg=rgba(23,24,28,0.07)
       ink=rgb(23,24,28) "Try again"
   role=button name="Go to Today"
     bg=rgba(0,0,0,0)
@@ -100,7 +100,7 @@ exports[`each shell part renders in light and dark > Not found: a snapshot in ea
 
 exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
 "id=offline-banner
-  role=status bg=rgba(243,244,246,0.06)
+  role=status bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-wifi-slash-regular
     ink=rgb(211,214,220) "You're offline. Showing what was saved."
     role=button name="Retry"
@@ -109,7 +109,7 @@ exports[`each shell part renders in light and dark > Offline (no saved time): a 
 
 exports[`each shell part renders in light and dark > Offline (no saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
 "id=offline-banner
-  role=status bg=rgba(23,24,28,0.06)
+  role=status bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-wifi-slash-regular
     ink=rgb(71,74,81) "You're offline. Showing what was saved."
     role=button name="Retry"
@@ -118,7 +118,7 @@ exports[`each shell part renders in light and dark > Offline (no saved time): a 
 
 exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > dark 1`] = `
 "id=offline-banner
-  role=status bg=rgba(243,244,246,0.06)
+  role=status bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-wifi-slash-regular
     ink=rgb(211,214,220) "You're offline. Showing what was saved at 6:12pm."
     role=button name="Retry"
@@ -127,7 +127,7 @@ exports[`each shell part renders in light and dark > Offline (saved time): a sna
 
 exports[`each shell part renders in light and dark > Offline (saved time): a snapshot in each theme, and the two differ only in colour > light 1`] = `
 "id=offline-banner
-  role=status bg=rgba(23,24,28,0.06)
+  role=status bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-wifi-slash-regular
     ink=rgb(71,74,81) "You're offline. Showing what was saved at 6:12pm."
     role=button name="Retry"
@@ -139,11 +139,11 @@ exports[`each shell part renders in light and dark > Screen with header: a snaps
   role=heading ink=rgb(243,244,246) "Plans"
   "Body"
   id=screen-header
-    bg=rgba(32,34,39,0.7)
+    bg=rgba(32,34,39,0.8)
     ink=rgb(243,244,246) "Plans"
-    role=button name="New plan" bg=rgba(32,34,39,0.7)
+    role=button name="New plan" bg=rgba(32,34,39,0.8)
       id=phosphor-react-native-plus-regular
-    role=button name="Search" bg=rgba(32,34,39,0.7)
+    role=button name="Search" bg=rgba(32,34,39,0.8)
       id=phosphor-react-native-magnifying-glass-regular"
 `;
 
@@ -152,11 +152,11 @@ exports[`each shell part renders in light and dark > Screen with header: a snaps
   role=heading ink=rgb(23,24,28) "Plans"
   "Body"
   id=screen-header
-    bg=rgba(255,255,255,0.72)
+    bg=rgba(255,255,255,0.78)
     ink=rgb(23,24,28) "Plans"
-    role=button name="New plan" bg=rgba(255,255,255,0.72)
+    role=button name="New plan" bg=rgba(255,255,255,0.78)
       id=phosphor-react-native-plus-regular
-    role=button name="Search" bg=rgba(255,255,255,0.72)
+    role=button name="Search" bg=rgba(255,255,255,0.78)
       id=phosphor-react-native-magnifying-glass-regular"
 `;
 
@@ -167,7 +167,7 @@ exports[`each shell part renders in light and dark > Stub: a snapshot in each th
     id=phosphor-react-native-hourglass-medium-regular
   role=heading ink=rgb(243,244,246) "Coming soon"
   ink=rgb(211,214,220) "Coming soon"
-  bg=rgba(243,244,246,0.06)
+  bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-info-regular
     ink=rgb(211,214,220) "Built in made-up owner."
   role=button name="Go back"
@@ -182,7 +182,7 @@ exports[`each shell part renders in light and dark > Stub: a snapshot in each th
     id=phosphor-react-native-hourglass-medium-regular
   role=heading ink=rgb(23,24,28) "Coming soon"
   ink=rgb(71,74,81) "Coming soon"
-  bg=rgba(23,24,28,0.06)
+  bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-info-regular
     ink=rgb(71,74,81) "Built in made-up owner."
   role=button name="Go back"

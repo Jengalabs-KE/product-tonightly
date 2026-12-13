@@ -9,6 +9,7 @@ import { ButtonLink } from "@/src/consumer/components/links";
 import { friendsTakes, listState, TABS, tabFrom, targetKey, uniqueTargets, withReaction, type FeedTake, type ReactionKind, type TakesTab } from "../_lib/feed";
 import type { Take } from "../_lib/takes";
 import { TakeFeedCard } from "./TakeFeedCard";
+import { useLowData } from "@/src/consumer/me/look";
 import { useTakesCalls } from "./useTakesCalls";
 
 type Page = { items: FeedTake[]; next: number | string | null; coldStart: boolean };
@@ -18,6 +19,7 @@ export function TakesFeed() {
   const router = useRouter();
   const tab = tabFrom(q.get("tab"));
   const { calls, signedIn } = useTakesCalls();
+  const lowData = useLowData();
   const [pages, setPages] = useState<Record<TakesTab, Page | null>>({ friends: null, yours: null });
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -102,7 +104,7 @@ export function TakesFeed() {
       ) : (
         <>
           {view.items.map((i) => (
-            <TakeFeedCard key={i.id} take={i.take} where={i.where} why={i.why} signedIn={signedIn} onReact={(k, on) => void react(i.take, k, on)} />
+            <TakeFeedCard key={i.id} lowData={lowData} take={i.take} where={i.where} why={i.why} signedIn={signedIn} onReact={(k, on) => void react(i.take, k, on)} />
           ))}
           {view.more ? <div><Button variant="secondary" loading={more} onClick={() => void loadMore()}>Show more</Button></div> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}

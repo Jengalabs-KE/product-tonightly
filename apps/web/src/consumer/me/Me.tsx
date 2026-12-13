@@ -3,32 +3,38 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { Avatar, Button, CrewArt, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { MeTakes } from "@/app/(consumer)/takes/_components/MeTakes";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
+import { ButtonLink } from "../components/links";
 import { errorText, useSession } from "../session/SessionProvider";
+import { LookCard } from "./look";
 
 type Sess = ResponseOf<"listSessions">["sessions"][number];
-type Theme = "system" | "light" | "dark";
-
-function readTheme(): Theme {
-  try {
-    const t = localStorage.getItem("tn.theme");
-    return t === "light" || t === "dark" ? t : "system";
-  } catch {
-    return "system";
-  }
+/**
+ * Me without an account (team review 11.2): the look and low data still work on this browser,
+ * with the reason to make an account. Never a dead end.
+ */
+export function MeSignedOut() {
+  return (
+    <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }} data-testid="me-signed-out">
+      <div className="c-stack" style={{ alignItems: "center", textAlign: "center" }}>
+        <CrewArt width={150} />
+        <Text variant="title-2" as="h1">Make an account to keep your nights</Text>
+        <Text variant="body" color="text-2" as="p">Your plans, saves, Takes and friends live with your account. It takes a phone number and a code.</Text>
+        <ButtonLink href="/sign-in?next=%2Fme">Sign in or make an account</ButtonLink>
+      </div>
+      <LookCard />
+    </div>
+  );
 }
-function applyTheme(t: Theme) {
-  try {
-    if (t === "system") localStorage.removeItem("tn.theme");
-    else localStorage.setItem("tn.theme", t);
-  } catch {
-    // storage off: the choice lasts this page
-  }
-  if (t === "system") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", t);
+
+/** Me for everyone: your profile when signed in, the look and a way in when not. */
+export function MePage() {
+  const { state } = useSession();
+  if (state.status === "loading") return <div className="c-wrap" style={{ paddingTop: "3rem" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
+  return state.status === "signed-in" ? <Me /> : <MeSignedOut />;
 }
 
 export function Me() {
@@ -38,8 +44,6 @@ export function Me() {
   const [handle, setHandle] = useState(me?.handle ?? "");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ tone: "success" | "error"; text: string } | null>(null);
-  // Me renders only in the browser (after the session loads), so reading storage here is safe.
-  const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
   const [sessions, setSessions] = useState<Sess[]>([]);
 
   useEffect(() => {
@@ -100,9 +104,7 @@ export function Me() {
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
       </Card>
-      <Card id="look" title="Look">
-        <SegmentedControl label="Theme" value={theme} onChange={(v) => { setTheme(v as Theme); applyTheme(v as Theme); }} options={[{ value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
-      </Card>
+      <LookCard />
       <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">
         <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>
           {sessions.map((s) => (

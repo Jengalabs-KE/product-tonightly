@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Me } from "@/src/consumer/me/Me";
-import { RequireSignIn } from "@/src/consumer/session/RequireSignIn";
+import { MePage as MeOrSignIn } from "@/src/consumer/me/Me";
 
 export const metadata: Metadata = { title: "Me", robots: { index: false } };
 
+// Me works without an account too (team review 11.2): the look and low data, and a way in.
 export default function MePage() {
-  return <RequireSignIn title="Sign in to see your profile" body="Your plans, saves and settings live with your account."><Me /></RequireSignIn>;
+  return <MeOrSignIn />;
 }

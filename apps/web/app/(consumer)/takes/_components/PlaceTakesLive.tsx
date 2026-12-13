@@ -8,10 +8,12 @@ import { Notice, Text } from "@tonightly/ui-web";
 import { friendsOnPlace, withReaction, type FriendsRow, type ReactionKind } from "../_lib/feed";
 import type { Take } from "../_lib/takes";
 import { TakeFeedCard } from "./TakeFeedCard";
+import { useLowData } from "@/src/consumer/me/look";
 import { useTakesCalls } from "./useTakesCalls";
 
 export function PlaceTakesLive({ placeId, initial }: { placeId: string; initial: Take[] }) {
   const { calls, signedIn } = useTakesCalls();
+  const lowData = useLowData();
   const [all, setAll] = useState<Take[]>(initial);
   const [friends, setFriends] = useState<Take[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -42,7 +44,7 @@ export function PlaceTakesLive({ placeId, initial }: { placeId: string; initial:
   const friendIds = new Set(friends.map((t) => t.id));
   // Your own Take first, as v3 shows it after posting; then everyone else's, newest first.
   const rest = [...all.filter((t) => t.mine), ...all.filter((t) => !t.mine && !friendIds.has(t.id))];
-  const card = (t: Take) => <TakeFeedCard key={t.id} take={t} signedIn={signedIn} onReact={signedIn ? (k, on) => void react(t, k, on) : undefined} />;
+  const card = (t: Take) => <TakeFeedCard key={t.id} lowData={lowData} take={t} signedIn={signedIn} onReact={signedIn ? (k, on) => void react(t, k, on) : undefined} />;
   return (
     <div className="c-stack" data-testid="place-takes">
       {friends.length ? (

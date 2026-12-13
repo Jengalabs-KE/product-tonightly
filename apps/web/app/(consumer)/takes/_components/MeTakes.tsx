@@ -34,6 +34,7 @@ export function MeTakes() {
       <div className="c-wrap-row">
         <ButtonLink href="/takes?tab=yours" variant="secondary" size="sm">See your Takes</ButtonLink>
         <ButtonLink href="/takes" variant="ghost" size="sm" icon="users">Friends&apos; Takes</ButtonLink>
+        <Link href="/seen/find" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Find friends</Link>
         <Link href="/seen" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Seen</Link>
       </div>
     </section>

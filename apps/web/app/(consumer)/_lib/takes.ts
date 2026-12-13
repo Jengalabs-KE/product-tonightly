@@ -13,7 +13,43 @@ export type TakeCard = {
   verification: { level: "v0" | "v1" | "v2" | "v3"; badge: string | null };
   createdAt: string;
   editedAt: string | null;
+  /** T31: dishes the author tagged. */
+  dishes: string[];
+  /** Reaction counts by kind ("mine" is never known on a public page). */
+  reactions: Record<string, number>;
 };
+
+/** T31: one dish in "Popular here": its name and how many Takes name it. Never who. */
+export type DishCard = { name: string; takes: number };
+
+/** T31: the quick reactions anyone can give (the others need a mutual follow). Order as shown. */
+export const QUICK_REACTIONS = [
+  { kind: "yummy", label: "Yummy" },
+  { kind: "helpful", label: "Helpful" },
+  { kind: "found_it", label: "Found it" },
+] as const;
+export type QuickKind = (typeof QUICK_REACTIONS)[number]["kind"];
+
+/** The reaction state after a tap: on adds one, off takes one away (never below 0). */
+export function tapReaction(counts: Record<string, number>, mine: readonly string[], kind: string): { counts: Record<string, number>; mine: string[]; on: boolean } {
+  const on = !mine.includes(kind);
+  const n = Math.max(0, (counts[kind] ?? 0) + (on ? 1 : -1));
+  return { counts: { ...counts, [kind]: n }, mine: on ? [...mine, kind] : mine.filter((k) => k !== kind), on };
+}
+
+/** "Popular here" from the API's answer; anything malformed is dropped. */
+export function toDishes(v: unknown): DishCard[] {
+  const list = (v as { dishes?: unknown } | null)?.dishes;
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((d) => d as Record<string, unknown>)
+    .filter((d) => d && str(d.name) && d.name.trim() && num(d.takes) && d.takes > 0)
+    .map((d) => ({ name: (d.name as string).trim(), takes: Math.floor(d.takes as number) }))
+    .slice(0, 10);
+}
+
+/** "22 Takes" */
+export const takesCount = (n: number) => `${n} ${n === 1 ? "Take" : "Takes"}`;
 
 /** A short outside excerpt. The author is the fixed credit line ("A Google Maps reviewer"), never a name. */
 export type ExcerptCard = { author: string; text: string; rating: number | null; date: string | null };
@@ -129,7 +165,15 @@ export function toTake(v: unknown): TakeCard | null {
     verification: { level, badge: ver && str(ver.badge) ? ver.badge : null },
     createdAt: o.createdAt,
     editedAt: str(o.editedAt) ? o.editedAt : null,
+    dishes: Array.isArray(o.dishes) ? o.dishes.filter(str).slice(0, 3) : [],
+    reactions: countsOf(o.reactions),
   };
+}
+
+function countsOf(v: unknown): Record<string, number> {
+  const c = (v as { counts?: unknown } | null)?.counts;
+  if (!c || typeof c !== "object") return {};
+  return Object.fromEntries(Object.entries(c as Record<string, unknown>).filter(([, n]) => num(n) && n >= 0).map(([k, n]) => [k, Math.floor(n as number)]));
 }
 
 export function toRatings(v: unknown): RatingsCard | null {
@@ -161,6 +205,15 @@ export async function placeTakes(placeId: string, revalidate = 300): Promise<{ t
     return { takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null), failed: false };
   } catch {
     return { takes: [], failed: true };
+  }
+}
+
+/** T31: "Popular here" for a place, or an empty list when the API cannot answer (the strip hides). */
+export async function placeDishes(placeId: string, revalidate = 300): Promise<DishCard[]> {
+  try {
+    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, revalidate));
+  } catch {
+    return [];
   }
 }
 

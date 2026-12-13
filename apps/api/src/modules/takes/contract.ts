@@ -30,6 +30,10 @@ const PhotoInput = z.strictObject({
   dishTag: z.string().trim().min(1).max(60).optional(),
 });
 const Language = z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/);
+/** T31: what the author had, up to 3 dishes or drinks ("Mbuzi choma"). Cleaned and checked by the API. */
+const DishName = z.string().trim().min(1).max(60);
+export const MAX_DISHES = 3;
+const Dishes = z.array(DishName).max(MAX_DISHES);
 
 export const Author = z.object({
   id: Uuid,
@@ -75,6 +79,8 @@ export const Take = z.object({
   tags: z.array(z.string()),
   /** Typed tags not on the shared list yet. */
   customTags: z.array(z.string()),
+  /** T31: the dishes or drinks the author tagged (up to 3). Optional for older clients. */
+  dishes: z.array(z.string()).optional(),
   /** `url` is a short-lived signed read link (the bucket is private); null when Storage is not set up. */
   photos: z.array(z.object({ id: Uuid, path: z.string(), url: z.string().nullable().optional(), dishTag: z.string().nullable() })),
   /** ps204, the author only: the photos may show on the place page. Missing for everyone else. */
@@ -93,6 +99,11 @@ export const Take = z.object({
 });
 export type Take = z.infer<typeof Take>;
 export const TakeResponse = z.object({ take: Take });
+/** T31: "Popular here": dishes the place's Takes name most. Names and counts only, never who. */
+export const PopularDishes = z.object({
+  placeId: Uuid,
+  dishes: z.array(z.object({ name: z.string(), takes: z.number().int().positive() })),
+});
 export const TakeList = z.object({ takes: z.array(Take), nextBefore: Uuid.nullable() });
 
 // Requests ----------------------------------------------------------------------------------------------
@@ -107,6 +118,7 @@ export const CreateTakeBody = z
     language: Language.optional(),
     tags: z.array(TagSlug).max(15).optional(),
     customTags: z.array(z.string().max(60)).max(5).optional(),
+    dishes: Dishes.optional(),
     photos: z.array(PhotoInput).max(6).optional(),
     /**
      * ps204: "I may share these photos, and the people who can be recognised in them agreed."
@@ -130,6 +142,7 @@ export const UpdateTakeBody = z
     language: Language.optional(),
     tags: z.array(TagSlug).max(15).optional(),
     customTags: z.array(z.string().max(60)).max(5).optional(),
+    dishes: Dishes.optional(),
     photos: z.array(PhotoInput).max(6).optional(),
     /**
      * ps204: give or withdraw consent for this Take's photos on the place page. Sent, it covers every
@@ -434,6 +447,10 @@ export const takeRoutes = {
   listPlaceTakes: r({ method: "GET", path: "/places/:placeId/takes", access: "public", limit: "read",
     params: z.strictObject({ placeId: Uuid }), query: ListTakesQuery, response: TakeList, status: 200,
     summary: "Takes on a place, newest first; `view=network` for people you follow." }),
+  getPopularDishes: r({ method: "GET", path: "/places/:placeId/dishes", access: "public", limit: "read",
+    params: z.strictObject({ placeId: Uuid }), query: z.strictObject({ limit: z.coerce.number().int().min(1).max(20).optional() }),
+    response: PopularDishes, status: 200,
+    summary: "T31 \"Popular here\": dishes named in two or more people's live Takes, most first. Empty for a hidden place." }),
   listEventTakes: r({ method: "GET", path: "/events/:eventId/takes", access: "public", limit: "read",
     params: z.strictObject({ eventId: Uuid }), query: ListTakesQuery, response: TakeList, status: 200,
     summary: "Takes on an event, newest first." }),

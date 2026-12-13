@@ -1,5 +1,16 @@
 # Status
 
+## 13 Dec 2026: pb7 privacy, notifications, live updates and tab states (on `oracle/sob-pb7`, not merged)
+
+Built to prototype v3, at screen level so it merges beside pb1's kit rework.
+
+- **Tab states (phone):** one set of empty, loading, offline and error states for Today, Explore, Plans, Activity and Me (`apps/mobile/src/features/states`). A list on screen stays when a refresh fails, with one line saying so. Offline no longer shows the kit's "your vote is saved" line off the Plan screens.
+- **Live updates:** a live line on the phone's plan home, vote and result screens (Live, checking every 15 seconds, offline, or "didn't update" with Try again), and on the web plan page (polling, offline, didn't update).
+- **Notifications:** each class says its limit (decisions #11 and #13), quiet hours in words, and what is always sent; on the phone and on a new web page, `/me/notifications`. The words live once in `packages/contracts/src/notify.ts`.
+- **Privacy and security:** phone settings grouped as Privacy, Security and Your data; web Me links to notifications, consents, sign out everywhere and download or delete.
+
+Mobile (82 files), web, web plan and contracts tests, lint and typecheck pass. Not tried on a phone or in a browser. **Not built:** web tab states beyond the plan page (Today, Explore and Plans on the web keep their own); Realtime on the web (still polling).
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

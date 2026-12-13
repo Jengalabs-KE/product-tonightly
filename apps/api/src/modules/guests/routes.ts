@@ -19,7 +19,7 @@ import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
-import { goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
+import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -229,10 +229,10 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
 
 /** T36: "Most people" on the guest page: counts and this guest's own place in line, never who. */
 async function guestSeats(tx: Tx, planId: string, g: GuestRow | null): Promise<GuestCard["seats"] | null> {
-  const [s] = await tx<{ seatLimit: number | null; waiting: number }[]>`
-    select p.seat_limit, (select count(*)::int from public.plan_seat_line l where l.plan_id = p.id) as waiting
+  const [s] = await tx<{ seatLimit: number | null; waiting: number; status: string }[]>`
+    select p.seat_limit, p.status, (select count(*)::int from public.plan_seat_line l where l.plan_id = p.id) as waiting
       from public.plans p where p.id = ${planId}`;
-  if (!s || (s.seatLimit === null && s.waiting === 0)) return null;
+  if (!s || CLOSED_STATUSES.includes(s.status) || (s.seatLimit === null && s.waiting === 0)) return null;
   return {
     limit: s.seatLimit,
     going: await goingCount(tx, planId),

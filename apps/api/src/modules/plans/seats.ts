@@ -18,7 +18,7 @@ import { enqueue } from "../../worker/queue";
 
 export type Seater = { userId: string; guestId?: undefined } | { guestId: string; userId?: undefined };
 
-const CLOSED = ["cancelled", "expired", "happened"];
+export const CLOSED_STATUSES = ["cancelled", "expired", "happened"];
 
 /** The seat guard's error: the plan has its most people going. */
 export function isSeatsFull(e: unknown): boolean {
@@ -101,7 +101,7 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
   const [p] = await tx<{ status: string; seatLimit: number | null }[]>`
     select status, seat_limit from public.plans where id = ${planId} for update`;
   if (!p) return { offered: 0, lapsed: 0 };
-  if (CLOSED.includes(p.status)) {
+  if (CLOSED_STATUSES.includes(p.status)) {
     await tx`delete from public.plan_seat_line where plan_id = ${planId}`;
     return { offered: 0, lapsed: 0 };
   }
@@ -139,7 +139,9 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
  * gets the counts and their own place. Null when there is no limit and nobody waits.
  */
 export async function seatsView(tx: Tx, planId: string, callerId: string, organiserId: string | null): Promise<PlanSeats | null> {
-  const [p] = await tx<{ seatLimit: number | null }[]>`select seat_limit from public.plans where id = ${planId}`;
+  const [p] = await tx<{ seatLimit: number | null; status: string }[]>`
+    select seat_limit, status from public.plans where id = ${planId}`;
+  if (!p || CLOSED_STATUSES.includes(p.status)) return null;
   const line = await tx<{ kind: "member" | "guest"; id: string; firstName: string | null; until: Date | null }[]>`
     select case when l.user_id is not null then 'member' else 'guest' end as kind, coalesce(l.user_id, l.guest_id) as id,
            coalesce(u.first_name, g.first_name) as first_name,
@@ -148,7 +150,7 @@ export async function seatsView(tx: Tx, planId: string, callerId: string, organi
       left join public.users u on u.id = l.user_id
       left join public.plan_guests g on g.id = l.guest_id
      where l.plan_id = ${planId} order by l.created_at, l.id`;
-  if (!p || (p.seatLimit === null && line.length === 0)) return null;
+  if (p.seatLimit === null && line.length === 0) return null;
   const entries = line.map((l, i) => ({ kind: l.kind, id: l.id, firstName: l.firstName, position: i + 1, offerUntil: iso(l.until) }));
   const mine = entries.find((e) => e.kind === "member" && e.id === callerId);
   return {
@@ -165,11 +167,19 @@ export async function seatsView(tx: Tx, planId: string, callerId: string, organi
  * bumped). More room offers the free seats to the line at once.
  */
 export async function setSeatLimit(tx: Tx, planId: string, limit: number | null, maxMembers: number): Promise<void> {
+  // Same lock as the seat guard, so nobody takes a seat between the count and the change.
+  await tx`select 1 from public.plans where id = ${planId} for update`;
   if (limit !== null) {
     if (limit > maxMembers) throw new ApiError(400, "bad_request", `A plan has at most ${maxMembers} people.`);
     const going = await goingCount(tx, planId);
-    if (limit < going)
-      throw new ApiError(409, "conflict", `${going} people are already going. Set ${going} or more.`);
+    const [o] = await tx<{ offers: number }[]>`
+      select count(*)::int as offers from public.plan_seat_line
+       where plan_id = ${planId} and offer_expires_at > now()`;
+    const held = going + o!.offers;
+    if (limit < held) {
+      const why = o!.offers > 0 ? `${going} people are going and ${o!.offers} seats are offered.` : `${going} people are already going.`;
+      throw new ApiError(409, "conflict", `${why} Set ${held} or more.`);
+    }
   }
   await tx`update public.plans set seat_limit = ${limit}, updated_at = now() where id = ${planId}`;
   await settleSeats(tx, planId);

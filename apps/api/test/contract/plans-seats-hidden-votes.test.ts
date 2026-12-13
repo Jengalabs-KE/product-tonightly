@@ -163,10 +163,23 @@ describe("T36: most people and the line", () => {
     await expectApiError(a.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 5 } }), 403);
     await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 3 } });
     expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.you!.offerUntil).not.toBeNull();
+    // Two going and one seat offered: 2 would take the offered seat back.
+    await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 2 } }), 409, "conflict");
     expect((await b.client.call("takePlanSeat", { params: { planId: plan.id } })).plan.seats).toMatchObject({ going: 3, waiting: 0 });
     // Taking the limit off: no seats view when nobody waits.
     const off = await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: null } });
     expect(off.plan.seats).toBeNull();
+  });
+
+  it("a closed plan shows no seats or place in line", async () => {
+    const { org, plan, code } = await newPlan();
+    await member(code, "Amani");
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 2 } });
+    const b = await member(code, "Baraka");
+    expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.you).toMatchObject({ position: 1 });
+    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${plan.id}`;
+    expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats).toBeNull();
+    expect((await org.client.call("getPlan", { params: { planId: plan.id } })).plan.seats).toBeNull();
   });
 
   it("the last seat: two people saying in at once, only one gets it", async () => {

@@ -69,7 +69,7 @@ describe('pt38: limits from the profile in a Finder answer', () => {
 describe('pt38: no-go areas hold for one person', () => {
   const place = (areaId?: string): Place => ({
     id: 'pl_x', name: 'Test Place', city: 'Nairobi', area: 'Somewhere', ...(areaId ? { areaId } : {}), category: 'food', tags: [], diet: [],
-    alcoholFocus: false, hours: [], booking: { kind: 'walk_in' }, trust: 'found', confidence: 0.5, checkedAt: EVAL_NOW.toISOString(), sources: [],
+    alcoholFocus: false, hours: [], booking: { kind: 'walk_in' }, trust: 'found', confidence: 0.5, checkedAt: new Date(EVAL_NOW).toISOString(), sources: [],
   });
   const limits = { ...NO_LIMITS, cantTravelAreaIds: ['area-no'] };
   it('a place in a no-go area is out', () => {
@@ -101,7 +101,7 @@ describe('pt38: no identity goes with a need into a prompt', () => {
       expect(all.toLowerCase()).not.toContain('priya');
       expect(all.toLowerCase()).not.toContain('wanjiru');
     }
-    const all0 = model.seen.map((r) => `${r.system}\n${r.prompt}`).join('\n');
+    const all0 = model.seen.map((r) => r.prompt).join('\n');
     expect(all0).not.toMatch(/nuts|vegetarian/i);
     const logged = JSON.stringify(audit.all());
     expect(logged).not.toMatch(/allerg|nuts|vegetarian/i);

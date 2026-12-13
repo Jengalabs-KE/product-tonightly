@@ -35,12 +35,16 @@ export interface Reading {
   clarify?: boolean;
 }
 
-/** What each ask means. Written before the first run. */
+/**
+ * What each ask means. Written before the first run. Fixed after review (13 Dec): S01 and S02 first also
+ * expected a part of the day, but "leo usiku" and "usiku huu" mean "tonight", which the date check already
+ * holds, so that was an error in the expectation (a double count), not a miss by Tilly.
+ */
 export const READINGS: Record<string, Reading> = {
   // "I want to eat nyama choma tonight, Westlands"
-  S01: { area: 'Westlands', categories: ['food'], tags: ['nyama_choma'], whenKind: ['today', 'tonight'], partOfDay: ['evening', 'night', 'late'] },
+  S01: { area: 'Westlands', categories: ['food'], tags: ['nyama_choma'], whenKind: ['today', 'tonight'] },
   // "there are four of us, we want a party tonight"
-  S02: { partySize: 4, tags: ['party'], whenKind: ['today', 'tonight'], partOfDay: ['evening', 'night', 'late'] },
+  S02: { partySize: 4, tags: ['party'], whenKind: ['today', 'tonight'] },
   // "good-value food, in town" (tao = town; no number is said)
   S03: { area: 'CBD', categories: ['food'], tags: ['cheap_eats'] },
   // "where can I find karaoke in Westlands"

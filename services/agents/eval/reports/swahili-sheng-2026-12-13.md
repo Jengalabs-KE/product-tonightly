@@ -2,7 +2,7 @@
 
 ## In plain words
 
-Of the 15 Swahili, Sheng and mixed asks, Tilly gave good picks for 12 and missed 3: a **20% failure rate on picks**. The 35 English asks missed 2: **5.7%**. Looking at what Tilly understood, field by field, it got only 8 of the 15 fully right: a **46.7% failure rate on reading**. Several asks still got good picks because the place and the kind of food were understood and only the time or the cheapness was lost.
+Of the 15 Swahili, Sheng and mixed asks, Tilly gave good picks for 12 and missed 3: a **20% failure rate on picks**. The 35 English asks missed 2: **5.7%**. Looking at what Tilly understood, field by field, it got only 10 of the 15 fully right: a **33.3% failure rate on reading**. Several asks still got good picks because the place and the kind of food were understood and only the time or the cheapness was lost.
 
 The small sets move the rate a lot (one ask is 6.7 points). Treat it as a pointer to what to fix, not a final rate.
 
@@ -20,10 +20,10 @@ Run it again (no key, offline): `pnpm --filter @tonightly/agents eval:swahili`. 
 | Kind | Asks | Good picks | Pick failure rate | Read right | Reading failure rate |
 | --- | --- | --- | --- | --- | --- |
 | English | 35 | 33 | 5.7% | not measured | not measured |
-| Swahili | 5 | 5 | 0% | 4 | 20% |
+| Swahili | 5 | 5 | 0% | 5 | 0% |
 | Sheng | 3 | 2 | 33.3% | 1 | 66.7% |
-| Mixed (Swahili and English) | 7 | 5 | 28.6% | 3 | 57.1% |
-| **Swahili, Sheng and mixed together** | **15** | **12** | **20%** | **8** | **46.7%** |
+| Mixed (Swahili and English) | 7 | 5 | 28.6% | 4 | 42.9% |
+| **Swahili, Sheng and mixed together** | **15** | **12** | **20%** | **10** | **33.3%** |
 
 ## Every failed ask
 
@@ -33,23 +33,21 @@ Picks (3 of 15):
 - **S10** (mixed) "sio rooftop, nataka bar ya kawaida Westlands": the only pick is a rooftop. "Not a rooftop" was read as "a rooftop".
 - **S13** (mixed) "kahawa na wifi Westlands mchana": the first pick is a coworking desk, not a coffee place.
 
-Reading (7 of 15; what was expected, what Tilly understood):
+Reading (5 of 15; what was expected, what Tilly understood):
 
 | Ask | Field | Expected | Understood |
 | --- | --- | --- | --- |
-| S01 "nataka kula nyama choma leo usiku Westlands" | time | evening or night | nothing ("usiku" not read) |
-| S02 "tuko wanne, tunataka sherehe usiku huu" | time | evening or night | nothing ("usiku" not read); the four people were read |
 | S03 "chakula cha bei poa tao" | cheap food | cheap eats | nothing ("bei poa" not read) |
 | S07 "niko na budget ya 1000, wapi naeza kula Kili" | budget | 1000 | nothing ("budget ya 1000" not read) |
-| S08 "rooftop ya kunywa jioni hii Upperhill" | date and time | today, evening | nothing ("jioni hii" not read) |
+| S08 "rooftop ya kunywa jioni hii Upperhill" | date and time | today, evening | nothing (a part of the day with no day word gives no time) |
 | S10 "sio rooftop, nataka bar ya kawaida Westlands" | not this | no rooftop | rooftop |
-| S13 "kahawa na wifi Westlands mchana" | time | afternoon | nothing ("mchana" not read) |
+| S13 "kahawa na wifi Westlands mchana" | time | afternoon | nothing (same cause) |
 
 The missing-key ask (S12 "tupange kitu poa kesho") passed: Tilly asks a question and shows no picks.
 
 ## Commonest causes, and what to fix first
 
-1. **Time words are missing (4 asks: usiku, jioni hii, mchana).** Add "usiku", "usiku huu", "jioni", "jioni hii", "mchana", "asubuhi" to the part-of-day rules. Cheapest fix, most asks.
+1. **A part of the day with no day word gives no time (2 asks: S08 "jioni hii", S13 "mchana").** Tilly knows the words (usiku, jioni, mchana, asubuhi) but `whenFromText` (`rules.ts`) returns nothing unless a day word comes with them. Fix there: a part of the day alone means today. Cheapest fix.
 2. **Money phrases (2 asks).** "budget ya 1000" and "bei poa" are not read. Add "budget ya N" to the budget rules and "bei poa", "bei nafuu" to cheap eats.
 3. **"Not this" is not understood (1 ask).** "sio X", "bila X", "si X" must remove X, not add it. Tilly needs one rule for negation in English and Swahili ("not a rooftop" too).
 4. **Coffee and wifi (1 ask, also English A15).** A coworking desk beats a coffee place. Fix in ranking, once the read sets "coffee".
@@ -64,6 +62,8 @@ The set stays at exactly 50. Two Swahili, Sheng and mixed asks were replaced bec
 | --- | --- | --- |
 | S10 | "mziki wa live leo usiku" (live music tonight), Swahili | "sio rooftop, nataka bar ya kawaida Westlands" (not a rooftop, I want an ordinary bar in Westlands), marked mixed |
 | S12 | "sherehe ya amapiano Thika Road weekendi" (an amapiano party on Thika Road at the weekend), mixed | "tupange kitu poa kesho" (let's plan something nice tomorrow), Swahili; the right answer is one question and no picks |
+
+Note on a fix: S01 and S02 first expected a part of the day as well as "tonight". A review showed that "leo usiku" and "usiku huu" already mean tonight and are read, so that second expectation was wrong, not a Tilly miss. It was removed from those two before this report; no other expectation changed after the first run.
 
 Please check both for natural wording, and that the language kind on each is right. Live music and a party on Thika Road are still covered by other asks (S02, S11 and the English asks).
 

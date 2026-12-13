@@ -64,7 +64,7 @@ describe("a member's plan limits", () => {
     expect((await a.client.call("getNeeds", { params })).needs).toBeNull();
     // Another person cannot read it.
     const b = await signIn(env);
-    await expectApiError(b.client.call("getNeeds", { params }), 403);
+    await expectApiError(b.client.call("getNeeds", { params }), 404);
   });
   it("keep the profile's allergies, diet and areas when only a budget cap is set", async () => {
     const { a, p } = await plan();

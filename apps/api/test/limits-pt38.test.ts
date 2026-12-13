@@ -60,8 +60,9 @@ describe("a limit is never traced to a person or named", () => {
 
   it("the search's first cut keeps no guest or member in it", () => {
     const l = groupLimitsOf([member("m", { budget: { cap: 800 } }), member(SECRET_ID, { allergies: ["peanut"], diets: ["vegetarian"], cantTravelTo: ["ar-secret-area"] })]);
-    expect(Object.keys(l).sort()).toEqual(["allergies", "budgetMaxKes", "diet", "noAlcohol"]);
+    expect(Object.keys(l).sort()).toEqual(["allergies", "budgetMaxKes", "cantTravelAreaIds", "diet", "noAlcohol"]);
     expect(JSON.stringify(l)).not.toContain(SECRET_ID);
-    expect(JSON.stringify(l)).not.toContain("ar-secret-area");
+    // The no-go area now travels as a bare id in the set (no person attached), so Finder can drop those places.
+    expect(l.cantTravelAreaIds).toEqual(["ar-secret-area"]);
   });
 });

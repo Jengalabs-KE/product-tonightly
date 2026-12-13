@@ -93,7 +93,9 @@ select set_eq(
         -- pt41: the shared album on a happened Plan is API-only (the API checks member or guest token).
         'plan_album_photos',
         -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
-        'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares'],
+        'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares',
+        -- pt38: a guest's limits are API-only.
+        'plan_guest_limits'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

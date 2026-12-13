@@ -45,11 +45,11 @@ describe("groupLimitsOf", () => {
     const a = groupLimitsOf([person("amani-id", { diets: ["halal"] }), person("brian-id")]);
     const b = groupLimitsOf([person("brian-id"), person("chebet-id", { diets: ["halal"] })]);
     expect(a).toEqual(b);
-    expect(Object.keys(a).sort()).toEqual(["allergies", "diet", "noAlcohol"]);
+    expect(Object.keys(a).sort()).toEqual(["allergies", "cantTravelAreaIds", "diet", "noAlcohol"]);
     expect(JSON.stringify(a)).not.toMatch(/amani|brian|chebet|-id/);
   });
 
   it("is empty for a plan with nobody in yet", () => {
-    expect(groupLimitsOf([])).toEqual({ diet: [], allergies: [], noAlcohol: false });
+    expect(groupLimitsOf([])).toEqual({ diet: [], allergies: [], cantTravelAreaIds: [], noAlcohol: false });
   });
 });

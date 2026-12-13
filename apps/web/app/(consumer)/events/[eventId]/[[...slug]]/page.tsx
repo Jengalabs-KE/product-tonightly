@@ -81,7 +81,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([venue?.name ?? e.venueText, area, price])}</Text>
         </div>
         <div className="c-mini-actions">
-          <ShareButton title={e.title} text={`${e.title} on Tonightly`} />
+          <ShareButton title={e.title} text={`${e.title} on Plansy`} />
           <SaveButton target={target} name={e.title} />
         </div>
       </div>
@@ -121,7 +121,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
               {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" icon="users-three" full>Plan this with friends</ButtonLink> : null}
               {!past && tickets && e.status !== "cancelled" ? <ButtonLink href={tickets} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
             </div>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>Tickets are sold by the organiser, not Tonightly.</Text>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>Tickets are sold by the organiser, not Plansy.</Text>
           </div>
         </aside>
       </div>

@@ -54,7 +54,7 @@ const props = {
 function Board() {
   const t = useTheme();
   return (
-    <View testID="board" style={{ backgroundColor: t.colors.bg, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, minHeight: "100vh" }}>
+    <View testID="board" style={{ backgroundColor: t.colors.bg, paddingTop: 12, paddingBottom: 24, minHeight: "100vh" }}>
       <Text variant="footnote" color="text-muted">{${JSON.stringify("")} + state}</Text>
       <TillyPicksView now={now} where={{ label: "Near you", near: true }} cards={FIXTURE_CARDS} onSeeMore={() => undefined} {...props} />
     </View>

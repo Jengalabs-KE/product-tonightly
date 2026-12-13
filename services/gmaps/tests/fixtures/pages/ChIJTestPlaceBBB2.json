@@ -1,0 +1,13 @@
+{
+  "place_id": "ChIJTestPlaceBBB2",
+  "name": "Test Garden Grill",
+  "address": "Contact grill.test@example.com for directions",
+  "lat": -1.2833,
+  "lng": 36.8167,
+  "category": "Grill",
+  "price": "KES 1,000–2,000",
+  "rating": 4.1,
+  "rating_count": 88,
+  "status": "closed_temporarily",
+  "website": "https://maps.google.com/?cid=123"
+}

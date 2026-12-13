@@ -1,0 +1,28 @@
+[project]
+name = "scrape-allevents"
+version = "0.1.0"
+description = "Allevents.in (Nairobi) source job for the discovery pipeline. Stopped: the site's terms forbid crawling."
+readme = "README.md"
+requires-python = ">=3.12"
+# Only the discovery package (its store, kill switch and takedown). No crawler, no browser, no HTTP client.
+dependencies = ["tonightly-discovery"]
+
+[project.scripts]
+scrape-allevents = "scrape_allevents.job:main"
+
+[tool.uv.sources]
+tonightly-discovery = { path = "../../discovery", editable = true }
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[build-system]
+requires = ["uv_build>=0.8.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "scrape_allevents"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"

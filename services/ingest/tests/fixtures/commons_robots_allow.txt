@@ -1,0 +1,4 @@
+# Made-up robots.txt that allows the API path, for tests of what happens after the robots check.
+User-agent: *
+Disallow: /trap/
+Disallow: /wiki/Special:

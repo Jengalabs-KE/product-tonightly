@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestCard, GuestJoinBody, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, guestRoutes, PutAvailabilityBody, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
+import { AddNamedGuestBody, FeedQuery, guestAdminRoutes, GuestAnswerBody, GuestAskBody, GuestCard, GuestJoinBody, GuestPitchBody, GuestSpotsQuery, GuestLinkParams, GuestNameBody, GuestSlotsBody, GuestVoteBody, guestRoutes, PutAvailabilityBody, ResetPlanLinkQuery, routes, SearchQuery } from "../src";
 
 describe("pointFrom marker (pex31)", () => {
   it("accepts device, area and map_pick, and a missing marker, on search and feeds", () => {
@@ -24,13 +24,24 @@ describe("pointFrom marker (pex31)", () => {
 });
 
 describe("guest routes", () => {
-  it("are eight public routes in the contract (plg3i adds We're here), none with a user token", () => {
+  it("are eleven public routes in the contract (ps11 adds spots, pitch and ask), none with a user token", () => {
     const names = Object.keys(guestRoutes);
-    expect(names).toHaveLength(8);
+    expect(names).toHaveLength(11);
     for (const n of names) {
       expect(routes[n as keyof typeof routes].path.startsWith("/guest/plans/:linkCode")).toBe(true);
       expect(routes[n as keyof typeof routes].access).toBe("public");
     }
+  });
+  it("a guest pitches one listed thing and asks a short question, nothing more", () => {
+    const id = "00000000-0000-4000-8000-000000000000";
+    expect(GuestPitchBody.safeParse({ placeId: id }).success).toBe(true);
+    expect(GuestPitchBody.safeParse({ eventId: id }).success).toBe(true);
+    for (const body of [{}, { placeId: id, eventId: id }, { placeId: id, note: "hi" }]) {
+      expect(GuestPitchBody.safeParse(body).success).toBe(false);
+    }
+    expect(GuestAskBody.safeParse({ question: "rooftop?" }).success).toBe(true);
+    expect(GuestAskBody.safeParse({ question: "x".repeat(201) }).success).toBe(false);
+    expect(GuestSpotsQuery.safeParse({ q: "a" }).success).toBe(false);
   });
   it("check link codes, names, votes and answers", () => {
     expect(GuestLinkParams.safeParse({ linkCode: "abc" }).success).toBe(false);

@@ -3,6 +3,7 @@ import { QueueBench } from "@/src/components/QueueBench.tsx";
 import { queueItem } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { parseEvidence } from "@/src/lib/queue.ts";
+import { brandWords } from "@/src/lib/brandWords.ts";
 
 export const metadata = { title: "Queue item" };
 
@@ -41,7 +42,7 @@ export default async function QueueItemPage({ params }: { params: Promise<{ id: 
         assigned_to: item.assigned_to,
         fetched_at: item.fetched_at,
         source: {
-          name: item.source_name,
+          name: item.source_name && brandWords(item.source_name),
           type: item.source_type,
           url: item.source_url,
           risk_tier: item.source_risk_tier,

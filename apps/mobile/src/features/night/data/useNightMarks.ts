@@ -7,7 +7,7 @@
  * - `imHere()` sends the route call once per tap: a second tap while one is on its way does nothing.
  *   If the call fails, `hereError` says so and the same button tries again.
  */
-import { ApiCallError, type NightView } from "@tonightly/contracts";
+import { ApiCallError, type NightAskResult, type NightView } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { messageFor } from "@/src/shell/api";
 import { useApi } from "@/src/shell/Shell";
@@ -19,6 +19,10 @@ export interface UseNightMarks {
   hereBusy: boolean;
   hereError: string | null;
   imHere(): Promise<boolean>;
+  /** "Home safe?" to the crew (T42). Null when it failed (see `askError`) or one is already on its way. */
+  askCrew(): Promise<NightAskResult | null>;
+  askBusy: boolean;
+  askError: string | null;
   reload(): void;
 }
 
@@ -30,6 +34,9 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
   const [hereError, setHereError] = useState<string | null>(null);
   const [n, setN] = useState(0);
   const sending = useRef(false);
+  const [askBusy, setAskBusy] = useState(false);
+  const [askError, setAskError] = useState<string | null>(null);
+  const asking = useRef(false);
 
   useEffect(() => {
     if (!enabled) return;
@@ -71,5 +78,24 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
     }
   }, [api, planId]);
 
-  return { view, error, hereBusy, hereError, imHere, reload: () => setN((x) => x + 1) };
+  /** "Home safe?" to the crew (T42): one route call per tap; the server keeps the 30-minute limit. */
+  const askCrew = useCallback(async (): Promise<NightAskResult | null> => {
+    if (asking.current) return null;
+    asking.current = true;
+    setAskBusy(true);
+    setAskError(null);
+    try {
+      const r = await api.call("nightAskHomeSafe", { params: { planId } });
+      setView(r.night);
+      return r;
+    } catch (e) {
+      setAskError(messageFor(e));
+      return null;
+    } finally {
+      asking.current = false;
+      setAskBusy(false);
+    }
+  }, [api, planId]);
+
+  return { view, error, hereBusy, hereError, imHere, askBusy, askError, askCrew, reload: () => setN((x) => x + 1) };
 }

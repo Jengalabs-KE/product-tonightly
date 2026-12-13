@@ -7,7 +7,7 @@
 export const PROMISES: Array<{ title: string; body: string }> = [
   {
     title: "Ads and payments never change reviews.",
-    body: "Paying Tonightly, buying promoted spots or taking bookings through us never changes your reviews, ratings, place in group votes, Trending or collections. We do not remove true negative reviews because a venue asks.",
+    body: "Paying Plansy, buying promoted spots or taking bookings through us never changes your reviews, ratings, place in group votes, Trending or collections. We do not remove true negative reviews because a venue asks.",
   },
   {
     title: "No paying for reviews.",
@@ -34,7 +34,7 @@ export const TERMS_SUMMARY: Array<{ title: string; points: string[] }> = [
     points: [
       "Your edits publish at once and are logged. We may correct listings that are wrong, misleading or unsafe, and tell you.",
       "Only you can mark a dish's allergens or diet. Keep them current. You remain responsible for what you serve and for telling guests.",
-      "You let Tonightly show and adapt (crop, resize, shorten) what you upload while your listing is active.",
+      "You let Plansy show and adapt (crop, resize, shorten) what you upload while your listing is active.",
       "Facts from other sources stay, each with its source. You can ask us to correct them.",
     ],
   },
@@ -50,19 +50,19 @@ export const TERMS_SUMMARY: Array<{ title: string; points: string[] }> = [
     points: [
       "For each booking you get only what you need: name for the booking, party size, time and any note.",
       "Use it only for that booking and delete it after 90 days unless the guest opted in to your own list (Kenya Data Protection Act 2019).",
-      "Tell us within 48 hours if guest data you got from Tonightly is lost or leaked.",
+      "Tell us within 48 hours if guest data you got from Plansy is lost or leaked.",
     ],
   },
   {
     title: "Booking requests and fees",
     points: [
       "If you say yes to booking requests, please reply within 15 minutes during opening hours. A booking is confirmed only when you confirm it.",
-      "From V1 (July 2027), Tonightly charges KES 100 per seated booking from Tonightly; free until then. Guests' deposits go to your own till; Tonightly does not hold guests' money.",
+      "From V1 (July 2027), Plansy charges KES 100 per seated booking from Plansy; free until then. Guests' deposits go to your own till; Plansy does not hold guests' money.",
     ],
   },
   {
     title: "What you must not do",
-    points: ["Pretend to be another venue, post false information or fake offers, message guests for marketing without their consent, or copy Tonightly data, reviews or user lists."],
+    points: ["Pretend to be another venue, post false information or fake offers, message guests for marketing without their consent, or copy Plansy data, reviews or user lists."],
   },
   {
     title: "Ending and general",
@@ -76,7 +76,7 @@ export const TERMS_SUMMARY: Array<{ title: string; points: string[] }> = [
 
 /** V-OPT v1 (docs/legal/07): a consent of the business, asked on its own screen, never inside the terms. */
 export const OPTIN = {
-  question: (number: string) => `May Tonightly send booking requests to this WhatsApp number: ${number}?`,
+  question: (number: string) => `May Plansy send booking requests to this WhatsApp number: ${number}?`,
   body: "Each request comes from a guest who tapped \"Request a table\". You reply yes, no or another time. No marketing. Reply STOP any time.",
   yes: "Yes, send booking requests",
   no: "No, not now",

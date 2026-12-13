@@ -4,7 +4,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as time from "../lib/time";
-import { WINDOW_SETTINGS, cityDay, dayHalves, windowLabel, windowRange, type WindowSettings } from "../lib/windows";
+import { WINDOW_SETTINGS, browseRange, cityDay, dayHalves, windowLabel, windowRange, type WindowSettings } from "../lib/windows";
 
 /** A Nairobi wall-clock time in December 2026 as an instant. 1 Dec 2026 is a Tuesday. */
 const at = (day: number, hh: number, mm = 0) => new Date(Date.UTC(2026, 11, day, hh - 3, mm));
@@ -104,6 +104,10 @@ describe("the edges of each window", () => {
     expect(windowLabel("day", tuesday1000, { date: "2026-12-05" })).toBe("Sat 5 Dec, 05:00 to 05:00");
     expect(windowLabel("today", wednesday1800)).toBe("Today's daytime is over");
   });
+
+  it("Now names the city day, which starts at 05:00 (spec: at 02:00 on Sunday it is still Saturday)", () => {
+    expect(windowLabel("now", at(6, 2))).toBe("Now, Sat 5 Dec, 02:00 to 04:00");
+  });
 });
 
 describe("every value comes from the one settings object", () => {
@@ -158,5 +162,27 @@ describe("the web's own ranges are gone", () => {
     };
     walk(web);
     expect(hits).toEqual([]);
+  });
+});
+
+describe("browse ranges never send a from at or before now (ps25)", () => {
+  const at = (day: number, hh: number, mm = 0) => new Date(Date.UTC(2026, 11, day, hh - 3, mm));
+  const z = (day: number, hh: number, mm = 0) => at(day, hh, mm).toISOString();
+
+  it("Tonight keeps its from before 17:00 and drops it once the night has begun, always keeping to", () => {
+    expect(browseRange("tonight", at(4, 12))).toEqual({ from: z(4, 17), to: z(5, 5) });
+    expect(browseRange("tonight", at(4, 17))).toEqual({ to: z(5, 5) });
+    expect(browseRange("tonight", at(4, 21, 3))).toEqual({ to: z(5, 5) });
+    expect(browseRange("tonight", at(5, 2))).toEqual({ to: z(5, 5) });
+  });
+
+  it("the weekend keeps its from on Tuesday and drops it from Friday 17:00", () => {
+    expect(browseRange("weekend", at(1, 10))).toEqual({ from: z(4, 17), to: z(7, 5) });
+    expect(browseRange("weekend", at(4, 17, 1))).toEqual({ to: z(7, 5) });
+    expect(browseRange("weekend", at(5, 15))).toEqual({ to: z(7, 5) });
+  });
+
+  it("the next seven days has no from", () => {
+    expect(time.weekRange(at(1, 10))).toEqual({ to: z(9, 5) });
   });
 });

@@ -22,6 +22,20 @@ def now() -> datetime:
     return NOW
 
 
+@pytest.fixture
+def fixture_links_checked(monkeypatch):
+    """For writer tests, which need the fixture party to publish: its made-up Luma link counts as checked.
+    The rule that Luma pages are never read is tested in test_ps206_event_sources.py."""
+    from discovery.pipeline import PageLinkChecker
+
+    real = PageLinkChecker.__call__
+
+    def checked(self, url, item):
+        return True if url.startswith("https://luma.com/fx") else real(self, url, item)
+
+    monkeypatch.setattr(PageLinkChecker, "__call__", checked)
+
+
 # ---------------------------------------------------------------- one store, two databases
 #
 # Store tests run on SQLite always, and on Postgres when DISCOVERY_TEST_DATABASE_URL names a test

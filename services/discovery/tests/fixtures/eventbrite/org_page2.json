@@ -1,0 +1,20 @@
+{
+  "pagination": {"object_count": 4, "page_number": 2, "page_size": 3, "page_count": 2, "has_more_items": false},
+  "events": [
+    {
+      "id": "900000000004",
+      "name": {"text": "Fixture Comedy Evening Kilimani"},
+      "description": {"text": "PLANTED-DESCRIPTION-2"},
+      "url": "https://www.eventbrite.co.ke/e/fixture-comedy-evening-kilimani-tickets-900000000004",
+      "start": {"utc": "2026-12-15T16:30:00Z"},
+      "end": {"utc": "2026-12-15T19:00:00Z"},
+      "status": "canceled",
+      "online_event": false,
+      "is_free": true,
+      "venue": {"name": "Fixture Theatre Kilimani", "latitude": "-1.2900", "longitude": "36.7850",
+                "address": {"address_1": "2 Fixture Lane", "city": "Nairobi", "country": "KE"}},
+      "category": {"name": "Comedy", "short_name": "Comedy"},
+      "organizer": {"name": "Jane Fixture"}
+    }
+  ]
+}

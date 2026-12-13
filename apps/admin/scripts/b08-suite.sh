@@ -14,11 +14,14 @@ WORK="/tmp/b21-suite-$$"
 
 docker exec "$CONTAINER" mkdir -p "$WORK"
 docker cp supabase/tests/. "$CONTAINER:$WORK/tests"
-docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrations/*_b21_*.sql)
+docker exec -i "$CONTAINER" sh -c "cat > $WORK/b21.sql" < <(cat supabase/migrations/*_b21_*.sql supabase/migrations/*_ps2011_*.sql)
 # "Without b21" must really be without it, even when db-apply.sh has put it on the shared database:
 # its views, functions and the local second-factor row are dropped inside the rolled-back transaction.
 docker exec -i "$CONTAINER" sh -c "cat > $WORK/drop-b21.sql" <<'SQL'
 drop view if exists public.admin_queue, public.admin_quality_by_area, public.admin_spend_daily, public.admin_source_stats;
+drop view if exists public.admin_quality_coverage, public.admin_quality_area_categories, public.admin_quality_area_sources;
+drop view if exists private.quality_event_area, private.quality_drawable, private.quality_place_area, private.quality_area_rows;
+drop table if exists public.hand_check_items, public.hand_check_runs;
 drop trigger if exists places_keep_removed on public.places;
 drop trigger if exists events_keep_removed on public.events;
 drop trigger if exists place_sources_keep_removed on public.place_sources;

@@ -88,10 +88,14 @@ describe("feeds (GET /feeds/:feed)", () => {
     const near = await caller(env).client.call("getFeed", { params: { feed: "nearby" }, query: { ...HERE, radiusKm: 1, pageSize: 50 } });
     expect(near.items.map((i) => i.id)).toContain(placeId);
     const eventId = await seedEvent(env, placeId);
-    // Live now, not "in an hour": "tonight" ends at 05:00 Nairobi, so an event an hour from now falls outside it from 04:00 to 05:00.
-    await env.admin.sql`update public.events set starts_at = now() - interval '10 minutes', ends_at = now() + interval '4 hours' where id = ${eventId}`;
+    // An event leaves feeds the moment it starts (ps25), so it starts shortly, not already. Two minutes, not an hour:
+    // "tonight" ends at 05:00 Nairobi, so only a run from 04:58 to 05:00 falls outside it.
+    await env.admin.sql`update public.events set starts_at = now() + interval '2 minutes', ends_at = now() + interval '4 hours' where id = ${eventId}`;
     const tonight = await caller(env).client.call("getFeed", { params: { feed: "events_tonight" }, query: { ...HERE, pageSize: 50 } });
     expect(tonight.items.map((i) => i.id)).toContain(eventId);
+    await env.admin.sql`update public.events set starts_at = now() - interval '10 minutes' where id = ${eventId}`;
+    const later = await caller(env).client.call("getFeed", { params: { feed: "events_tonight" }, query: { ...HERE, pageSize: 50 } });
+    expect(later.items.map((i) => i.id)).not.toContain(eventId);
   });
 
   it("refuses an unknown feed or a bad query with 400; a Plan feed needs a member", async () => {

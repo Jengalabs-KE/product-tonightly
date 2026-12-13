@@ -18,7 +18,16 @@ Build profiles are in `apps/mobile/eas.json`:
 
 Submit profile `production` sends the Android build to the internal test track as a draft, so nobody gets it by accident. The iPhone side sends to App Store Connect (TestFlight first).
 
-The profiles hold no address, key, password or account id. The test `src/shell/__tests__/plansy-build.test.tsx` fails if one is added.
+The profiles hold no address, key, password or account id. The one value in them is the store-build marker below. The test `src/shell/__tests__/plansy-build.test.tsx` fails if anything else is added.
+
+## Demo reviews are staging only
+
+Made-up reviews, ratings, places, posters and pages are for staging, preview, dev and test builds. The store build never shows them. Nilay decided this at the launch review ("Staging only").
+
+- The `production` profile in `eas.json` sets `EXPO_PUBLIC_STORE_BUILD=1`. No other profile sets it.
+- With the marker on, the app ignores every made-up-data switch: `EXPO_PUBLIC_PICKS_FIXTURE`, `EXPO_PUBLIC_TILLY=fixture`, and the dev-build rule. Tilly is always live. The picks shelf draws only from a real source. Pasted links get the one plain "can't read this page" line. Posters go to the real submission route; if that route is missing, the "Send us an event" sheet says it is not switched on yet. It never fills in a made-up event.
+- Setting those variables in the EAS `production` environment cannot bring made-up data back. The marker is in git, so it cannot be left off by mistake.
+- No seed of made-up Takes is ever run against the production database. The seed tools (`seedDemo` in `features/me/dev/seed.ts`, `packages/fixtures` seed) are for a private preview or staging database only.
 
 ## What changed in `app.json` for the stores
 

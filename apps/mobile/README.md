@@ -181,6 +181,7 @@ pnpm --filter @tonightly/mobile lint
 pnpm --filter @tonightly/mobile typecheck     # app (tsc) + the node-only integration test
 pnpm --filter @tonightly/mobile test          # 72 unit and screen tests (react-native-web in jsdom)
 pnpm --filter @tonightly/mobile test:api      # 3 tests against the real API on its own database (needs the local stack)
+# another local stack: set SUPABASE_DB_CONTAINER and TEST_DB_PORT (default 54422) together
 ```
 
 Bundle check without a simulator:

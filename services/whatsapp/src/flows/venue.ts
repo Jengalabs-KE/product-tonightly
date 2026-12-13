@@ -328,7 +328,7 @@ function bookingButtonMessage(body: string, bookingId: string): OutboundMessage 
 export function deepLink(input: Pick<BookingRequestInput, 'venuePublicPhone' | 'partySize' | 'slot' | 'windowStart' | 'windowEnd' | 'guestFirstName'>, tz = 'Africa/Nairobi'): { url: string; text: string } {
   const text =
     `Hi, I'd like to book a table for ${input.partySize} on ${formatDay(input.slot, tz)} at ${formatTime(input.slot, tz)} ` +
-    `(${formatTime(input.windowStart, tz)} to ${formatTime(input.windowEnd, tz)} also works). Name: ${input.guestFirstName}. Found you on Tonightly.`;
+    `(${formatTime(input.windowStart, tz)} to ${formatTime(input.windowEnd, tz)} also works). Name: ${input.guestFirstName}. Found you on Plansy.`;
   return { url: `https://wa.me/${normalisePhone(input.venuePublicPhone ?? '')}?text=${encodeURIComponent(text)}`, text };
 }
 

@@ -1,10 +1,11 @@
 /**
  * Invite and booking messages, in plain words. The app name people see is Plansy (founder, 30 Nov
- * 2026); code names stay "tonightly" until the rename pass.
+ * 2026); code names (packages, scheme, storage keys) keep the old working name.
  */
 import { formatClock } from "@tonightly/ui-native";
 import { longDay, windowText, dayText, minutesOf, type Window } from "./time";
 import { occasionLabel, type Occasion } from "./rules";
+import type { PlanStatus } from "./types";
 
 export const APP_NAME = "Plansy";
 
@@ -28,6 +29,18 @@ export function inviteMessage(p: { organiser: string | null; occasion: Occasion;
   const link = p.linkCode ? ` Say if you're in and vote: ${planLink(p.linkCode)}` : "";
   const code = p.keycode ? ` Or open ${APP_NAME} and enter the code ${p.keycode}.` : "";
   return `${who}: ${what}.${link}${code}`;
+}
+
+/** Votes can still come in: people are answering the time or voting on spots. Not a draft, not decided. */
+export const voteIsOpen = (status: PlanStatus): boolean => status === "gathering" || status === "voting";
+
+/**
+ * A nudge for friends who have not voted yet, sent by the organiser from their own WhatsApp
+ * (plan/17 T33). It names no one and holds no number: the organiser picks the chat.
+ */
+export function voteReminderMessage(p: { occasion: Occasion; planDate: string | null; window: Window | null; linkCode: string }): string {
+  const when = p.planDate ? ` on ${longDay(p.planDate)}${p.window ? ` ${windowText(p.window, p.planDate)}` : ""}` : "";
+  return `Quick reminder: we still need your vote for ${occasionLabel(p.occasion)}${when}. It takes a minute: ${planLink(p.linkCode)}`;
 }
 
 /** The automatic opening message on Plan home, as in 2020: "Hey, does Dinner on Friday 7:30 – 10pm work for you?" */

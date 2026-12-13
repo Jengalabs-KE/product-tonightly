@@ -202,8 +202,8 @@ select is(pg_temp.try('service', $$insert into public.good_for_levels (kind, ite
   '23514', 'an activity is not a kind yet (pbp119 adds it)');
 
 -- 4. Rights on evidence, samples, reports and the functions ----------------------------------------------------
-select pg_temp.write(jsonb_build_array(pg_temp.ev('late_night', 4, jsonb_build_object('source_id', pg_temp.g('51'),
-  'fact', 'Open till 03:00 on Fridays', 'link', 'https://www.openstreetmap.org/node/1'))));
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('late_night', 4, jsonb_build_object('source_id', pg_temp.g('51'),
+  'fact', 'Open till 03:00 on Fridays', 'link', 'https://www.openstreetmap.org/node/1')))), 'ok', 'setup: the evidence batch is written');
 select is(pg_temp.n_ev(), 1::bigint, 'one evidence row exists for the rights checks');
 select is(pg_temp.rows('anon', 'select 1 from public.good_for_evidence'), -1::bigint, 'signed out cannot read evidence');
 select is(pg_temp.rows('carol', 'select 1 from public.good_for_evidence'), -1::bigint, 'signed in cannot read evidence');
@@ -405,8 +405,8 @@ update public.good_for_tags set enabled = true where key = 'big_groups';
 
 -- 7. A purge of a source ---------------------------------------------------------------------------------------
 select pg_temp.lv(pg_temp.id('P1'), 'quiet_talk', 'fact', 'shown');
-select pg_temp.write(jsonb_build_array(
-  pg_temp.ev('quiet_talk', 4, jsonb_build_object('source_id', pg_temp.g('51'), 'fact', 'Quiet corner in the garden', 'link', 'https://www.openstreetmap.org/node/3'))));
+select is(pg_temp.write(jsonb_build_array(
+  pg_temp.ev('quiet_talk', 4, jsonb_build_object('source_id', pg_temp.g('51'), 'fact', 'Quiet corner in the garden', 'link', 'https://www.openstreetmap.org/node/3')))), 'ok', 'setup: the evidence batch is written');
 select is(pg_temp.vis('anon', 'quiet_talk', pg_temp.id('P1')), 1::bigint, 'before the purge a Fact resting on the open source is shown');
 select is(pg_temp.vis('anon', 'big_groups', pg_temp.id('P1')), 1::bigint, '...and a Strong resting partly on it');
 select cmp_ok(pg_temp.n_ev('source_id = ''' || pg_temp.g('51') || ''''), '>=', 2::bigint, '...the source has evidence rows');
@@ -426,11 +426,11 @@ select is(pg_temp.try('service', format($$select ranking.goodfor_evidence_write(
   'the purged source cannot write again');
 
 -- 8. Removing an item or a venue ---------------------------------------------------------------------------------
-select pg_temp.write(jsonb_build_array(
+select is(pg_temp.write(jsonb_build_array(
   jsonb_build_object('kind', 'place', 'item_id', pg_temp.g('3'), 'tag', 'outdoor', 'family', 8, 'source_id', pg_temp.g('52'), 'voice_fp', pg_temp.fp('o1'),
                      'link', 'https://guide.example/gardens', 'observed_at', now() - interval '1 day'),
   jsonb_build_object('kind', 'event', 'item_id', pg_temp.g('e2'), 'tag', 'outdoor', 'family', 4, 'source_id', pg_temp.g('52'),
-                     'fact', 'Outdoor market', 'observed_at', now() - interval '1 day')));
+                     'fact', 'Outdoor market', 'observed_at', now() - interval '1 day'))), 'ok', 'setup: the evidence batch is written');
 select pg_temp.lv(pg_temp.g('3'), 'outdoor', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('e2'), 'outdoor', 'fact', 'shown', 1, 'event');
 insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values
@@ -454,8 +454,8 @@ select is(pg_temp.write(jsonb_build_array(jsonb_build_object('kind', 'place', 'i
   'fact', 'Outdoor seating', 'observed_at', now() - interval '1 day'))), 'ok', 'a removed place takes no new evidence (skipped)');
 select is(pg_temp.n_ev('item_id = ''' || pg_temp.g('3') || ''''), 0::bigint, '...none written');
 -- A takedown request that removes the place goes the same way: the listing becomes removed.
-select pg_temp.write(jsonb_build_array(jsonb_build_object('kind', 'place', 'item_id', pg_temp.g('4'), 'tag', 'outdoor', 'family', 4, 'source_id', pg_temp.g('52'),
-  'fact', 'Outdoor seating', 'observed_at', now() - interval '1 day')));
+select is(pg_temp.write(jsonb_build_array(jsonb_build_object('kind', 'place', 'item_id', pg_temp.g('4'), 'tag', 'outdoor', 'family', 4, 'source_id', pg_temp.g('52'),
+  'fact', 'Outdoor seating', 'observed_at', now() - interval '1 day'))), 'ok', 'setup: the evidence batch is written');
 insert into public.good_for_reports (reporter_id, kind, item_id, tag_key) values (pg_temp.uid('bob'), 'place', pg_temp.g('4'), 'outdoor');
 select is((select count(*)::int from public.good_for_evidence where item_id = pg_temp.g('4')), 1, 'a second place has evidence');
 delete from public.places where id = pg_temp.g('4');
@@ -463,11 +463,11 @@ select is((select count(*)::int from public.good_for_evidence where item_id = pg
           + (select count(*)::int from public.good_for_levels where item_id = pg_temp.g('4')), 0, 'deleting a place outright takes all of it too');
 
 -- 9. Takes ----------------------------------------------------------------------------------------------------
-select pg_temp.write(jsonb_build_array(
+select is(pg_temp.write(jsonb_build_array(
   pg_temp.ev('date_night', 1, jsonb_build_object('voice_fp', pg_temp.fp('bob'), 'take_id', pg_temp.g('7001'))),
   pg_temp.ev('date_night', 1, jsonb_build_object('voice_fp', pg_temp.fp('dave'), 'take_id', pg_temp.g('7002'))),
   pg_temp.ev('outdoor', 1, jsonb_build_object('voice_fp', pg_temp.fp('dave'), 'take_id', pg_temp.g('7003'))),
-  pg_temp.ev('big_groups', 2, jsonb_build_object('voice_fp', pg_temp.fp('bob'), 'take_id', pg_temp.g('7001')))));
+  pg_temp.ev('big_groups', 2, jsonb_build_object('voice_fp', pg_temp.fp('bob'), 'take_id', pg_temp.g('7001'))))), 'ok', 'setup: the evidence batch is written');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7001') || ''''), 3::bigint, 'a Take has its picks and its text reading (date night and big groups picks, big groups text)');
 update public.takes set tags = array['big-groups'] where id = pg_temp.g('7001');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7001') || ''' and family = 1 and tag_key = ''date_night'''), 0::bigint, 'a tag taken off a Take takes its pick evidence');
@@ -479,7 +479,7 @@ update public.takes set status = 'hidden_pending' where id = pg_temp.g('7002');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7002') || ''''), 0::bigint, 'a Take that is no longer live gives no evidence');
 update public.takes set deleted_at = now() where id = pg_temp.g('7003');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7003') || ''''), 0::bigint, 'a Take that is deleted takes its evidence at once');
-select pg_temp.write(jsonb_build_array(pg_temp.ev('date_night', 1, jsonb_build_object('voice_fp', pg_temp.fp('bob2'), 'take_id', pg_temp.g('7001')))));
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('date_night', 1, jsonb_build_object('voice_fp', pg_temp.fp('bob2'), 'take_id', pg_temp.g('7001'))))), 'ok', 'setup: the evidence batch is written');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7001') || ''''), 3::bigint, 'a Take with evidence');
 select private.hard_delete_takes(array[pg_temp.g('7001')]);
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7001') || ''''), 0::bigint, 'a Take deleted for good cascades to its evidence');
@@ -487,7 +487,7 @@ select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7001') || ''''), 0::bigint, 
 insert into public.takes (id, place_id, author_id, overall, body, status, tags) values
   (pg_temp.g('7004'), pg_temp.id('P1'), pg_temp.uid('dave'), 4.0, 'Test take dave 3', 'live', array['outdoor']);
 insert into public.user_profiles (user_id, privacy) values (pg_temp.uid('dave'), '{"takes":"everyone","visits":"friends","plans":"friends","hide_from_search":false}');
-select pg_temp.write(jsonb_build_array(pg_temp.ev('outdoor', 1, jsonb_build_object('voice_fp', pg_temp.fp('dave'), 'take_id', pg_temp.g('7004')))));
+select is(pg_temp.write(jsonb_build_array(pg_temp.ev('outdoor', 1, jsonb_build_object('voice_fp', pg_temp.fp('dave'), 'take_id', pg_temp.g('7004'))))), 'ok', 'setup: the evidence batch is written');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7004') || ''''), 1::bigint, 'a public Take gives evidence');
 update public.user_profiles set privacy = privacy || '{"takes":"friends"}' where user_id = pg_temp.uid('dave');
 select is(pg_temp.n_ev('take_id = ''' || pg_temp.g('7004') || ''''), 0::bigint, 'when its author shows Takes to friends only, the evidence goes');
@@ -819,11 +819,11 @@ create or replace function pg_temp.glink(p_item text, p_tag text) returns bigint
 -- (1) A page typed with www. and no scheme, and a default port.
 select pg_temp.lv(pg_temp.g('61'), 'cheap_eats', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('61'), 'quiet_talk', 'strong', 'shown');
-select pg_temp.addev('61', 'cheap_eats', 'w1', 'https://www.press2.example/best');
-select pg_temp.addev('61', 'cheap_eats', 'w2', 'https://press2.example:443/best/');
-select pg_temp.addev('61', 'cheap_eats', 'w3', 'http://press2.example:80/best?utm_source=x#top');
-select pg_temp.addev('61', 'quiet_talk', 'w4', 'https://press2.example/best2');
-select pg_temp.addev('61', 'quiet_talk', 'w5', 'https://press2.example:8443/best');
+select is(pg_temp.addev('61', 'cheap_eats', 'w1', 'https://www.press2.example/best'), 'ok', 'setup: evidence w1 (cheap_eats, item 61) is written');
+select is(pg_temp.addev('61', 'cheap_eats', 'w2', 'https://press2.example:443/best/'), 'ok', 'setup: evidence w2 (cheap_eats, item 61) is written');
+select is(pg_temp.addev('61', 'cheap_eats', 'w3', 'http://press2.example:80/best?utm_source=x#top'), 'ok', 'setup: evidence w3 (cheap_eats, item 61) is written');
+select is(pg_temp.addev('61', 'quiet_talk', 'w4', 'https://press2.example/best2'), 'ok', 'setup: evidence w4 (quiet_talk, item 61) is written');
+select is(pg_temp.addev('61', 'quiet_talk', 'w5', 'https://press2.example:8443/best'), 'ok', 'setup: evidence w5 (quiet_talk, item 61) is written');
 select isnt(private.admin_add_optout('www.press2.example/best', 'url', null), null, 'fix2: a URL typed with www. and no scheme is opted out');
 select is(pg_temp.glink('61', 'cheap_eats'), 0::bigint, 'fix2: the https://www. link, the :443 link and the :80 link are all gone');
 select is(pg_temp.glink('61', 'quiet_talk'), 2::bigint, 'fix2: another page and another port (8443) on the host stay');
@@ -834,7 +834,7 @@ select is(pg_temp.wlink('61', 'w7', 'https://press2.example:443/best'), '55000',
 select is(pg_temp.wlink('61', 'w8', 'http://PRESS2.example:80/best/'), '55000', 'fix2: a new :80 link to that page is refused (55000)');
 select is(pg_temp.wlink('61', 'w9', 'https://press2.example/best3'), 'ok', 'fix2: another page is accepted');
 -- A pattern typed with a port matches the link without it.
-select pg_temp.addev('61', 'work_drinks', 'w10', 'https://press3.example/page');
+select is(pg_temp.addev('61', 'work_drinks', 'w10', 'https://press3.example/page'), 'ok', 'setup: evidence w10 (work_drinks, item 61) is written');
 select isnt(private.admin_add_optout('https://press3.example:443/page', 'url', null), null, 'fix2: a URL typed with :443 is opted out');
 select is(pg_temp.glink('61', 'work_drinks'), 0::bigint, 'fix2: the link without the port is gone');
 
@@ -842,13 +842,13 @@ select is(pg_temp.glink('61', 'work_drinks'), 0::bigint, 'fix2: the link without
 select pg_temp.lv(pg_temp.g('62'), 'cheap_eats', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('62'), 'quiet_talk', 'strong', 'shown');
 select pg_temp.lv(pg_temp.g('62'), 'outdoor', 'strong', 'shown');
-select pg_temp.addev('62', 'cheap_eats', 'q1', 'https://blog.example/?p=1');
-select pg_temp.addev('62', 'cheap_eats', 'q2', 'https://www.blog.example/?utm_source=a&p=1&gclid=z#frag');
-select pg_temp.addev('62', 'quiet_talk', 'q3', 'https://blog.example/?p=2');
-select pg_temp.addev('62', 'quiet_talk', 'q4', 'https://blog.example/article.php?id=5');
-select pg_temp.addev('62', 'quiet_talk', 'q5', 'https://blog.example/article.php?id=6');
-select pg_temp.addev('62', 'outdoor', 'q6', 'https://blog.example/list?a=1&b=2');
-select pg_temp.addev('62', 'outdoor', 'q7', 'https://blog.example/list?b=2&a=1&fbclid=y');
+select is(pg_temp.addev('62', 'cheap_eats', 'q1', 'https://blog.example/?p=1'), 'ok', 'setup: evidence q1 (cheap_eats, item 62) is written');
+select is(pg_temp.addev('62', 'cheap_eats', 'q2', 'https://www.blog.example/?utm_source=a&p=1&gclid=z#frag'), 'ok', 'setup: evidence q2 (cheap_eats, item 62) is written');
+select is(pg_temp.addev('62', 'quiet_talk', 'q3', 'https://blog.example/?p=2'), 'ok', 'setup: evidence q3 (quiet_talk, item 62) is written');
+select is(pg_temp.addev('62', 'quiet_talk', 'q4', 'https://blog.example/article.php?id=5'), 'ok', 'setup: evidence q4 (quiet_talk, item 62) is written');
+select is(pg_temp.addev('62', 'quiet_talk', 'q5', 'https://blog.example/article.php?id=6'), 'ok', 'setup: evidence q5 (quiet_talk, item 62) is written');
+select is(pg_temp.addev('62', 'outdoor', 'q6', 'https://blog.example/list?a=1&b=2'), 'ok', 'setup: evidence q6 (outdoor, item 62) is written');
+select is(pg_temp.addev('62', 'outdoor', 'q7', 'https://blog.example/list?b=2&a=1&fbclid=y'), 'ok', 'setup: evidence q7 (outdoor, item 62) is written');
 select isnt(private.admin_add_optout('https://blog.example/?p=1', 'url', null), null, 'fix2: ?p=1 is opted out');
 select is(pg_temp.glink('62', 'cheap_eats'), 0::bigint, 'fix2: ?p=1 goes, also with tracking parameters, www. and a fragment around it');
 select is(pg_temp.glink('62', 'quiet_talk'), 3::bigint, 'fix2: ?p=2 and the article.php pages stay');
@@ -864,11 +864,11 @@ select isnt(private.admin_add_optout('https://blog.example/list?a=1&b=2', 'url',
 select is(pg_temp.glink('62', 'outdoor'), 0::bigint, 'fix2: the same parameters in another order, with a tracking parameter, go too');
 -- A page with no query: tracking parameters and the fragment do not hide it.
 select pg_temp.lv(pg_temp.g('63'), 'date_night', 'strong', 'shown');
-select pg_temp.addev('63', 'date_night', 'r1', 'https://news2.example/story?utm_source=x');
-select pg_temp.addev('63', 'date_night', 'r2', 'https://news2.example/story?fbclid=y');
-select pg_temp.addev('63', 'date_night', 'r3', 'https://news2.example/story#z');
-select pg_temp.addev('63', 'date_night', 'r4', 'https://news2.example/story?utm_medium=m&gclid=g#z');
-select pg_temp.addev('63', 'date_night', 'r5', 'https://news2.example/story?id=7');
+select is(pg_temp.addev('63', 'date_night', 'r1', 'https://news2.example/story?utm_source=x'), 'ok', 'setup: evidence r1 (date_night, item 63) is written');
+select is(pg_temp.addev('63', 'date_night', 'r2', 'https://news2.example/story?fbclid=y'), 'ok', 'setup: evidence r2 (date_night, item 63) is written');
+select is(pg_temp.addev('63', 'date_night', 'r3', 'https://news2.example/story#z'), 'ok', 'setup: evidence r3 (date_night, item 63) is written');
+select is(pg_temp.addev('63', 'date_night', 'r4', 'https://news2.example/story?utm_medium=m&gclid=g#z'), 'ok', 'setup: evidence r4 (date_night, item 63) is written');
+select is(pg_temp.addev('63', 'date_night', 'r5', 'https://news2.example/story?id=7'), 'ok', 'setup: evidence r5 (date_night, item 63) is written');
 select isnt(private.admin_add_optout('https://news2.example/story', 'url', null), null, 'fix2: a page with no query is opted out');
 select is(pg_temp.glink('63', 'date_night'), 1::bigint, 'fix2: utm_*, fbclid, gclid and the fragment match; a real parameter (?id=7) is another page');
 select is(pg_temp.wlink('63', 'r6', 'https://news2.example/story?utm_source=x&fbclid=y'), '55000', 'fix2: a new link with only tracking parameters is refused (55000)');

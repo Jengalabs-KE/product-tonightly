@@ -7,7 +7,7 @@ import { renderTemplate, TEMPLATES, type TemplateDef, type TemplateName, templat
  * the person did not ask for. Meta can re-classify; the cost meter re-prices from status webhooks.
  */
 export const WHY: Record<TemplateName, string> = {
-  plan_invite: 'Utility: goes only to an app member who turned on WhatsApp updates and is already in this plan (joined, or added by a crew friend and accepted in the app). It is about that one plan. First invites to people not on Tonightly go from the organiser\'s own WhatsApp, not this template.',
+  plan_invite: 'Utility: goes only to an app member who turned on WhatsApp updates and is already in this plan (joined, or added by a crew friend and accepted in the app). It is about that one plan. First invites to people not on Plansy go from the organiser\'s own WhatsApp, not this template.',
   vote_reminder: 'Utility: an update on a plan the person joined (votes close soon). Only to members who have not voted.',
   its_on: 'Utility: the result of a plan the person voted in.',
   venue_booking_request: 'Utility: a booking request to a venue that opted in to receive them (venue page or recorded call). Says it is from an AI assistant.',

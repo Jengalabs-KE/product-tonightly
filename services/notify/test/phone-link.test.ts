@@ -26,4 +26,23 @@ describe("the phone opens what the template links to", () => {
     });
     expect(pathFromLink(url)).toBe(`/plan/${PLAN_ID}/directions`);
   });
+
+  it("a friend asking 'Home safe?' opens the home-safe screen, where 'I'm home' is one tap", () => {
+    const { url } = render({
+      type: "night_home_safe_ask",
+      payload: { firstName: "Baraka" },
+      now: zoned("2027-02-06", "00:40", "Africa/Nairobi"),
+      tz: "Africa/Nairobi",
+      recipientIsOrganiser: false,
+      place: null,
+      event: null,
+      crew: null,
+      personFirstName: null,
+      plan: {
+        id: PLAN_ID, kind: "plan", title: null, occasion: "dinner", start: null, deadline: null,
+        placeName: null, organiserFirstName: null, inCount: 2, votedCount: 0, partySize: null,
+      },
+    });
+    expect(pathFromLink(url)).toBe(`/plan/${PLAN_ID}/home-safe`);
+  });
 });

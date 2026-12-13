@@ -44,6 +44,8 @@ export class MeteredProvider implements ModelProvider {
     private readonly inner: ModelProvider,
     private readonly maxUsd = Infinity,
     private readonly now: () => number = () => performance.now(),
+    /** Total time the run has spent waiting on purpose (free-tier pacing). It is taken off each call's time, so speed is the host's own. */
+    private readonly waitedMs: () => number = () => 0,
   ) {
     this.name = inner.name;
   }
@@ -52,18 +54,20 @@ export class MeteredProvider implements ModelProvider {
     if (this.spentUsd >= this.maxUsd) throw new ModelError(`Bake-off spend cap of $${this.maxUsd} reached`, 'budget');
     this.calls.push(req);
     const t0 = this.now();
+    const w0 = this.waitedMs();
+    const elapsed = () => Math.max(0, this.now() - t0 - (this.waitedMs() - w0));
     let res: ModelResponse;
     try {
       res = await this.inner.complete(req);
     } catch (e) {
-      this.records.push({ task: req.task, tier: req.tier, ms: this.now() - t0, costUsd: 0, inputTokens: 0, outputTokens: 0, error: (e as Error).message, ...(req.json ? { jsonParsed: false, schemaOk: false } : {}) });
+      this.records.push({ task: req.task, tier: req.tier, ms: elapsed(), costUsd: 0, inputTokens: 0, outputTokens: 0, error: (e as Error).message, ...(req.json ? { jsonParsed: false, schemaOk: false } : {}) });
       throw e;
     }
     const rec: CallRecord = {
       task: req.task,
       tier: req.tier,
       model: res.model,
-      ms: this.now() - t0,
+      ms: elapsed(),
       costUsd: res.costUsd,
       inputTokens: res.usage.inputTokens,
       outputTokens: res.usage.outputTokens,

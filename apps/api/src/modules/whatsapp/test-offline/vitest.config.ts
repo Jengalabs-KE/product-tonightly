@@ -1,5 +1,9 @@
 import { defineConfig } from "vitest/config";
 
+// One test file at a time: the files share a database. `fileParallelism: false` alone is not enough,
+// because a VITEST_MAX_WORKERS set in the shell (our test queue sets it) overrides it.
+process.env.VITEST_MAX_WORKERS = "1";
+
 /**
  * The 1:1 plan flow's API pieces that need no database: persistence of plans as rows, the hand-off row, the
  * organiser's command job, the on/off switch. Run from apps/api:

@@ -487,6 +487,9 @@ export function decideOpen(input: OpenInput): Decision {
     };
   }
 
+  // The runner-up is the best other place still in; when the guard stopped every other place, the
+  // best of those (ps34 simulation: a result must name its runner-up whenever another place exists).
+  const runner = second ?? rest[0];
   let why: Why;
   if (plainTop !== first && guarded(plainTop)) {
     why = {
@@ -494,11 +497,11 @@ export function decideOpen(input: OpenInput): Decision {
       line: `${plainTop.name} had the most In, but more than half of those who voted on it passed. ${first.name} won.`,
       winner: first,
       guarded: plainTop,
-      ...(second ? { runnerUp: second } : {}),
+      ...(runner ? { runnerUp: runner } : {}),
     };
   } else {
     const step: Step = second ? compareOpen(first, second, ctx).step ?? "fit_score" : "most_in";
-    why = openLine(step, first, second, total);
+    why = openLine(step, first, runner, total);
   }
   return {
     ...base,

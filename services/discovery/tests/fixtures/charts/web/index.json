@@ -1,0 +1,4 @@
+{
+  "https://rss.marketingtools.apple.com/robots.txt": {"text": "# allow all\n", "content_type": "text/plain"},
+  "https://rss.marketingtools.apple.com/api/v2/ke/music/most-played/100/songs.json": {"file": "apple_ke_songs.json", "etag": "\"chart-1\""}
+}

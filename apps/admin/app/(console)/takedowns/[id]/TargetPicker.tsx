@@ -5,7 +5,7 @@ import { useState, useTransition } from "react";
 import { runAdminAction } from "@/src/server/actions.ts";
 
 export interface Pick {
-  table: "places" | "events" | "activities";
+  table: "places" | "events" | "activities" | "plan_album_photos";
   id: string;
   label: string;
 }
@@ -38,7 +38,7 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
         <label key={`${p.table}:${p.id}`} className="row" style={{ color: "inherit", fontSize: 14 }}>
           <input type="checkbox" checked={has(p)} onChange={() => toggle(p)} disabled={props.closed} aria-label={`Covers ${p.label}`} />
           <span>
-            {p.label} <span className="badge">{p.table === "places" ? "place" : p.table === "events" ? "event" : "thing to do"}</span>
+            {p.label} <span className="badge">{p.table === "places" ? "place" : p.table === "events" ? "event" : p.table === "plan_album_photos" ? "album photo" : "thing to do"}</span>
           </span>
         </label>
       ))}

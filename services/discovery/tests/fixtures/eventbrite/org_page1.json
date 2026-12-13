@@ -1,0 +1,59 @@
+{
+  "pagination": {"object_count": 4, "page_number": 1, "page_size": 3, "page_count": 2, "has_more_items": true,
+                 "continuation": "FAKECONT2"},
+  "events": [
+    {
+      "id": "900000000001",
+      "name": {"text": "Fixture Jazz Night Westlands", "html": "Fixture Jazz Night Westlands"},
+      "description": {"text": "PLANTED-DESCRIPTION Call Jane Fixture on 0712 345 678 or jane.fixture@example.com",
+                      "html": "<p>PLANTED-DESCRIPTION</p>"},
+      "summary": "PLANTED-SUMMARY by Jane Fixture",
+      "url": "https://www.eventbrite.com/e/fixture-jazz-night-westlands-tickets-900000000001",
+      "start": {"timezone": "Africa/Nairobi", "local": "2026-12-12T19:00:00", "utc": "2026-12-12T16:00:00Z"},
+      "end": {"timezone": "Africa/Nairobi", "local": "2026-12-12T23:00:00", "utc": "2026-12-12T20:00:00Z"},
+      "status": "live",
+      "currency": "KES",
+      "online_event": false,
+      "is_free": false,
+      "logo_id": "111",
+      "logo": {"url": "https://img.evbuc.com/PLANTED-IMAGE.jpg"},
+      "venue": {
+        "id": "700000000001",
+        "name": "Fixture Lounge",
+        "latitude": "-1.2650",
+        "longitude": "36.8030",
+        "address": {"address_1": "1 Fixture Road", "address_2": "", "city": "Nairobi", "country": "KE",
+                    "localized_address_display": "1 Fixture Road, Westlands, Nairobi"}
+      },
+      "category": {"id": "103", "name": "Music", "short_name": "Music"},
+      "organizer": {"id": "500000000001", "name": "Fixture Sounds Collective",
+                    "description": {"text": "PLANTED-ORG-DESCRIPTION"}, "logo": {"url": "https://img.evbuc.com/PLANTED-ORG-IMAGE.jpg"}},
+      "ticket_availability": {"has_available_tickets": true, "is_sold_out": false,
+                              "minimum_ticket_price": {"currency": "KES", "major_value": "1500.00", "value": 150000, "display": "1,500.00 KES"},
+                              "maximum_ticket_price": {"currency": "KES", "major_value": "3000.00", "value": 300000, "display": "3,000.00 KES"}},
+      "attendees": [{"profile": {"name": "PLANTED-ATTENDEE", "email": "attendee@example.com", "cell_phone": "+254 722 000 111"}}],
+      "orders": [{"name": "PLANTED-BUYER", "email": "buyer@example.com"}]
+    },
+    {
+      "id": "900000000002",
+      "name": {"text": "Fixture Online Workshop"},
+      "url": "https://www.eventbrite.com/e/fixture-online-workshop-tickets-900000000002",
+      "start": {"utc": "2026-12-13T07:00:00Z"},
+      "end": {"utc": "2026-12-13T09:00:00Z"},
+      "status": "live",
+      "online_event": true,
+      "is_free": true
+    },
+    {
+      "id": "900000000003",
+      "name": {"text": "Fixture Mombasa Beach Party"},
+      "url": "https://www.eventbrite.com/e/fixture-mombasa-beach-party-tickets-900000000003",
+      "start": {"utc": "2026-12-19T15:00:00Z"},
+      "status": "live",
+      "online_event": false,
+      "is_free": true,
+      "venue": {"name": "Fixture Beach Club", "latitude": "-4.0435", "longitude": "39.6682",
+                "address": {"city": "Mombasa", "country": "KE"}}
+    }
+  ]
+}

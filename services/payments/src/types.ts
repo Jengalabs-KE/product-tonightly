@@ -3,20 +3,20 @@ import type { RefundReason, VenueRefundRule } from "./refund-policy.js";
 
 export type Purpose = "deposit" | "bill_share" | "chip_in" | "venue_subscription";
 
-/** Purposes where the money belongs to a customer. Tonightly must never receive it (rule D1). */
+/** Purposes where the money belongs to a customer. Plansy must never receive it (rule D1). */
 export const CUSTOMER_MONEY: ReadonlySet<Purpose> = new Set<Purpose>(["deposit", "bill_share", "chip_in"]);
 
 /**
  * Who receives the money. There is deliberately no "person" or "organiser"
  * payee: STK Push pays a business till, and paying a person back would mean
- * Tonightly holding the money.
+ * Plansy holding the money.
  */
 export type Payee =
   /** A venue or host signed up as a sub-merchant of a licensed partner, settled to them directly. */
   | { type: "partner_sub_merchant"; partner: string; merchantRef: string; ownerId: string; registeredName: string }
   /** A venue's own Daraja till or paybill, with credentials tied to that till. */
   | { type: "venue_own_till"; shortcode: string; ownerId: string; registeredName: string }
-  /** Tonightly's own till. Only for venue subscriptions, our own income. */
+  /** Plansy's own till. Only for venue subscriptions, our own income. */
   | { type: "tonightly_own_till"; shortcode: string; registeredName: string };
 
 export type IntentState =
@@ -82,7 +82,7 @@ export interface PaymentIntent {
   booking: BookingDetails;
   refundRule: VenueRefundRule;
   refundRuleText: string;
-  /** Tonightly's fee, charged to the venue, never added to the payer's amount (rule D11). */
+  /** Plansy's fee, charged to the venue, never added to the payer's amount (rule D11). */
   venueFeeShillings: number;
   payerFeeShillings: number;
   state: IntentState;

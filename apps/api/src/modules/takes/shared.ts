@@ -7,10 +7,14 @@ import { ipKey } from "../../lib/limits";
 // services/trust is B30's pure rules package. Imported by path until apps/api lists
 // "@tonightly/trust" as a dependency (one line for B09, README "Hand-over").
 import {
+  AUTO_HOLD_REASONS,
   CATEGORY_OF,
   DUE_HOURS,
   FIRST_LOOK_HOURS,
   TAKE_RULES,
+  hasAbusiveText,
+  hasPhoneNumber,
+  type AutoHoldReason,
   type ModerationCategory,
   type ReportReason,
   type SystemReason,
@@ -128,39 +132,70 @@ export async function systemReport(
   return row?.id ?? null;
 }
 
+/** The automatic holds a text calls for: a phone number, abusive or sexual words, or both. */
+export function autoHoldsFor(text: string | null | undefined): AutoHoldReason[] {
+  const hit: Record<AutoHoldReason, boolean> = { auto_phone_number: hasPhoneNumber(text), auto_abusive_text: hasAbusiveText(text) };
+  return AUTO_HOLD_REASONS.filter((r) => hit[r]);
+}
+
+/** What the report's detail says was found: the kind only, never the text or the words. */
+const FOUND: Record<AutoHoldReason, string> = { auto_phone_number: "phone_number", auto_abusive_text: "listed_words" };
+
 /**
- * Hides an item that seems to hold a phone number, until a person checks it (the one automatic
- * hide; plan/03 section 3). Files the report and tells the author at once.
+ * Hides an item until a person checks it: one that seems to hold a phone number, or abusive or
+ * sexual words (the automatic hides; plan/03 section 3, Apple 1.2). Files the report and tells the
+ * author at once, with the true reason. Each reason has its own report and notice.
  */
-export async function autoHide(tx: Tx, r: { table: "takes" | "take_comments"; id: string; authorId: string | null }): Promise<void> {
+export async function autoHide(
+  tx: Tx,
+  r: { table: "takes" | "take_comments"; id: string; authorId: string | null; reason?: AutoHoldReason },
+): Promise<void> {
+  const reason = r.reason ?? "auto_phone_number";
   const hid = await tx.unsafe(`update public.${r.table} set status = 'hidden_pending' where id = $1 and status = 'live' returning id`, [r.id]);
-  const reportId = await systemReport(tx, { table: r.table, id: r.id, reason: "auto_phone_number", source: "auto", detail: { found: "phone_number" } });
-  // Already hidden by a moderator: "edit the number out and it comes back" would not be true.
-  if (!r.authorId || hid.length === 0) return;
-  const [open] = await tx`select 1 from public.moderation_notices
-    where target_table = ${r.table} and target_id = ${r.id} and auto and appeal_state in ('none', 'requested')`;
+  const reportId = await systemReport(tx, { table: r.table, id: r.id, reason, source: "auto", detail: { found: FOUND[reason] } });
+  if (!r.authorId) return;
+  if (hid.length === 0) {
+    // Not live: tell the author only when another automatic hold hid it (a phone number and listed
+    // words together). Held by a moderator, or removed: "edit it and it comes back" would not be true.
+    const [s] = (await tx.unsafe(`select status from public.${r.table} where id = $1`, [r.id])) as unknown as { status: string }[];
+    if (s?.status !== "hidden_pending") return;
+    const [h] = await tx<{ held: boolean }[]>`select private.b30_held(${r.table}, ${r.id}::uuid) as held`;
+    if (h!.held) return;
+  }
+  const [open] = await tx`select 1 from public.moderation_notices n join public.reports p on p.id = n.report_id
+    where n.target_table = ${r.table} and n.target_id = ${r.id} and n.auto and n.appeal_state in ('none', 'requested')
+      and p.reason = ${reason}`;
   if (open) return;
   const [n] = await tx<{ id: string }[]>`
     insert into public.moderation_notices (user_id, target_table, target_id, action, category, auto, message, report_id, appeal_until)
     values (${r.authorId}, ${r.table}, ${r.id}, 'hide', 'harm', true,
-            private.b30_notice_text(${r.table}, 'hide', 'harm', true), ${reportId}, now() + interval '30 days')
+            private.pp46_auto_notice_text(${r.table}, ${reason}), ${reportId}, now() + interval '30 days')
     returning id`;
   await tx`insert into public.notifications (user_id, type, payload, channel)
            values (${r.authorId}, 'moderation_notice', ${tx.json({ notice_id: n!.id })}, 'in_app')`;
 }
 
 /**
- * The author took the number out: the item comes back at once, the automatic report closes and
- * its notice needs no appeal. An item a moderator hid stays hidden.
+ * The author took the number (or the words) out: that automatic report closes and its notice needs
+ * no appeal. The item comes back at once unless something else still holds it: the other automatic
+ * hold, another open harm report, or a moderator's hide. Only an automatic report that is still
+ * open and has no moderator decision is released: a report a moderator picked up or decided stays.
  */
-export async function releaseAutoHide(tx: Tx, table: "takes" | "take_comments", id: string): Promise<void> {
+export async function releaseAutoHide(
+  tx: Tx,
+  table: "takes" | "take_comments",
+  id: string,
+  reason: AutoHoldReason = "auto_phone_number",
+): Promise<void> {
   const reports = await tx<{ id: string }[]>`
     update public.reports set status = 'dismissed', decision = 'author_edited'
-     where target_table = ${table} and target_id = ${id} and reason = 'auto_phone_number' and status in ('open', 'reviewing')
+     where target_table = ${table} and target_id = ${id} and reason = ${reason} and status = 'open' and decided_by is null
     returning id`;
   if (reports.length === 0) return;
-  await tx`update public.moderation_notices set appeal_state = 'closed'
-            where target_table = ${table} and target_id = ${id} and auto and appeal_state in ('none', 'requested')`;
+  await tx`update public.moderation_notices n set appeal_state = 'closed'
+            from public.reports p
+           where p.id = n.report_id and p.reason = ${reason}
+             and n.target_table = ${table} and n.target_id = ${id} and n.auto and n.appeal_state in ('none', 'requested')`;
   const [other] = await tx`select 1 from public.reports
     where target_table = ${table} and target_id = ${id} and status in ('open', 'reviewing') and category = 'harm'`;
   // Held by a moderator (a hide under review, or one decided in the console and not undone).

@@ -138,7 +138,7 @@ describe("feed rules", () => {
       `select e.id from public.events e
         where e.listing_status = 'live' and e.status <> 'cancelled'
           and e.starts_at < ranking.tonight_end($1::timestamptz, 'Africa/Nairobi')
-          and coalesce(e.ends_at, e.starts_at + interval '3 hours') > $1::timestamptz
+          and e.starts_at >= $1::timestamptz
           and (e.place_id is null or exists (select 1 from public.places p where p.id = e.place_id and p.listing_status = 'live'))`, [AT])).rows.map((x) => x.id);
     expect(res.items.map((i) => i.id).sort()).toEqual(expected.sort());
     const soldIdx = res.items.findIndex((i) => i.mix.sold_out);

@@ -1,7 +1,8 @@
 // Everything the night page and Square up read and send, through the shared typed client. No React
 // here, so every state (loading data, nothing yet, offline, error, no access) can be tested with a
 // fake client. A tap sends one call: nothing here retries by itself.
-import { ApiCallError, type Client, type NightView, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { ApiCallError, type Client, type NightAskResult, type NightView, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { clock } from "@/src/consumer/lib/format";
 import { buildCard, isDecidedStatus, winningPitch, type NightCard, type Place } from "./card";
 import type { SquareUpInput } from "./split";
 
@@ -79,6 +80,53 @@ export async function sendHomeSafe(api: Client, planId: string): Promise<MarkRes
   } catch (e) {
     return { ok: false, message: plainError(e) };
   }
+}
+
+export type AskResult = { ok: true; view: NightView; note: string; sent: boolean } | { ok: false; message: string };
+
+/**
+ * "Home safe?" to the crew (T42). One call per tap; the server keeps the 30-minute limit and says why
+ * nothing went. Words only: nothing about where anyone is goes either way.
+ */
+export async function askCrewHomeSafe(api: Client, planId: string, tz: string): Promise<AskResult> {
+  try {
+    const r = await api.call("nightAskHomeSafe", { params: { planId } });
+    return { ok: true, view: r.night, note: askNote(r, tz), sent: r.outcome === "sent" };
+  } catch (e) {
+    return { ok: false, message: plainError(e) };
+  }
+}
+
+export type AskOffer = { kind: "hidden" } | { kind: "ready"; notHome: number; guests: number } | { kind: "guests"; guests: number } | { kind: "wait"; lastAt: number; nextAt: number };
+
+/**
+ * Whether to offer "Home safe?" to this person now, from what the page already has. Only someone who is
+ * in, and only while someone else still in hasn't said they're home: when everyone is home it is not
+ * offered. Inside the 30 minutes after the last ask, it says when the next one can go. The server
+ * checks all of this again.
+ */
+export function askOffer(people: Pick<NightCard["people"][number], "id" | "state" | "me" | "guest">[], marks: NightView | null, now: number): AskOffer {
+  if (!marks) return { kind: "hidden" };
+  const me = people.find((p) => p.me);
+  if (me?.state !== "in" || me.guest) return { kind: "hidden" }; // a web guest cannot ask
+  const home = new Set(marks.homeSafe.map((h) => h.userId));
+  const left = people.filter((p) => p.state === "in" && !p.me && !home.has(p.id));
+  const guests = left.filter((p) => p.guest).length;
+  const notHome = left.length - guests;
+  if (notHome === 0) return guests ? { kind: "guests", guests } : { kind: "hidden" };
+  const a = marks.ask;
+  if (a && now < Date.parse(a.nextAt)) return { kind: "wait", lastAt: Date.parse(a.lastAt), nextAt: Date.parse(a.nextAt) };
+  return { kind: "ready", notHome, guests };
+}
+
+/** What an ask did, in words. */
+export function askNote(r: NightAskResult, tz: string): string {
+  if (r.outcome === "sent") return `Sent to ${r.asked} friend${r.asked === 1 ? "" : "s"} with the Plansy app. It reaches them only if their Plansy notifications are on. Guests without the app aren't asked: message them yourself.`;
+  if (r.outcome === "nobody_to_ask") return "Nobody with the Plansy app is left to ask. Guests without the app aren't asked: message them yourself.";
+  const a = r.night.ask;
+  return a
+    ? `Your crew was asked at ${clock(Date.parse(a.lastAt), tz)}. Nothing more was sent. You can ask again at ${clock(Date.parse(a.nextAt), tz)}.`
+    : "Your crew was asked a moment ago. Nothing more was sent.";
 }
 
 // Saved copy, for when there is no connection -------------------------------------------------------
@@ -214,9 +262,35 @@ export function createSquareUp(api: Client, planId: string, input: SquareUpInput
   );
 }
 
-export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "remind";
+export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "remind" | "paid_cash";
 
-/** The payer marks their own share paid ("I've paid"); the person who paid confirms, says not received, lets off or notes a reminder. */
+/** A guest who came by the plan link: not a member, but can be in a split. */
+export interface LinkGuest {
+  id: string;
+  name: string;
+  state: "invited" | "in";
+}
+
+export type LinkGuestsLoad = { kind: "ok"; guests: LinkGuest[] } | { kind: "error"; message: string };
+
+/**
+ * The plan's link guests, for the organiser's split. The route answers the organiser of a group plan
+ * only, so a refusal means "none to add"; a failure is said, so nobody is left out without knowing.
+ */
+export async function loadLinkGuests(api: Client, planId: string): Promise<LinkGuestsLoad> {
+  try {
+    const { guests } = await api.call("listPlanGuests", { params: { planId } });
+    return {
+      kind: "ok",
+      guests: guests.flatMap((g) => (g.approved && g.state !== "out" ? [{ id: g.guestId, name: g.firstName, state: g.state }] : [])),
+    };
+  } catch (e) {
+    if (e instanceof ApiCallError && (e.status === 400 || e.status === 403 || e.status === 404)) return { kind: "ok", guests: [] };
+    return { kind: "error", message: plainError(e) };
+  }
+}
+
+/** The payer marks their own share paid ("I've paid", or "paid in cash"); the person who paid confirms, says not received, lets off or notes a reminder. */
 export function sendShareAction(api: Client, planId: string, userId: string, action: ShareAction): Promise<SquareUpResult2> {
   return squareUpCall(() => api.call("squareUpShare", { params: { planId, userId }, body: { action } }));
 }

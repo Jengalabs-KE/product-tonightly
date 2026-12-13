@@ -1,10 +1,13 @@
 /**
  * The link-out contract (plan/13 row LO): the redirect that counts a tap, and the two staff reads.
  *
- * Same shape as the route tables in `packages/contracts`, so the integrator can move this file there
- * unchanged. One difference: `linkOut` answers with a redirect, not JSON, so it names no response
- * schema (`redirect: true`, status 302). It imports only zod and the shared pieces of the contract,
- * never API code. The handlers are in `index.ts` (`mountLinkouts`); this table says what they do.
+ * Same shape as the route tables in `packages/contracts`, but not the same type: `linkOut` answers
+ * with a redirect, not JSON, so it names no response schema (`redirect: true`, status 302), and
+ * `mountRoutes` (apps/api/src/lib/http.ts) needs a `response` on every route. It cannot take this
+ * table as it is; `linkouts` is mounted by `mountLinkouts` in `index.ts`, which holds the handlers.
+ * This file imports only zod and the shared pieces of the contract, never API code.
+ * An id that is not a UUID answers 404 on every route here, not 400 (the `params` schemas say what
+ * a good id looks like; the handlers answer 404 for the rest).
  */
 import { StaffRole, Uuid, type RouteDef } from "@tonightly/contracts";
 import { z } from "zod";
@@ -21,8 +24,12 @@ export const LinkoutRide = z.enum(["uber"]);
 /** A kind, target or id that is not one of these answers 404 "No such link", not 400. */
 export const LinkOutParams = z.strictObject({ kind: LinkoutKind, id: Uuid, target: LinkoutTargetName });
 
-/** There is no `to`: a request that sends one (even empty) answers 400, because the destination is never the caller's. */
+/**
+ * There is no `to`: a request that sends one (even empty) answers 400, because the destination is never the caller's.
+ * The object is not strict on purpose: shared links pick up `utm_*` and `fbclid`, and those must keep working.
+ */
 export const LinkOutQuery = z.object({
+  to: z.undefined().optional(),
   map: LinkoutMap.optional(),
   ride: LinkoutRide.optional(),
   /** A visitor token the API signed for the app, so one person counts once. A bad one never blocks the link. */
@@ -63,7 +70,7 @@ const ANY_STAFF: readonly StaffRole[] = StaffRole.options;
 export const linkoutRoutes = {
   linkOut: r({ method: "GET", path: "/out/:kind/:id/:target", access: "public", limit: "read", params: LinkOutParams,
     query: LinkOutQuery, redirect: true, status: 302,
-    summary: "Count the tap, then send the person to the link held on the place or event (ticket, venue site, directions, ride)." }),
+    summary: "Count a person's tap (not previews, crawlers, prefetch or HEAD), then send on to the link held on the place or event (ticket, venue site, directions, ride)." }),
   getPlaceLinkouts: r({ method: "GET", path: "/places/:placeId/linkouts", access: "staff", staffRoles: ANY_STAFF, limit: "read",
     params: z.strictObject({ placeId: Uuid }), query: LinkoutCountsQuery, response: LinkoutCounts, status: 200,
     summary: "Daily link-out counts for a live place, by target. Staff only." }),

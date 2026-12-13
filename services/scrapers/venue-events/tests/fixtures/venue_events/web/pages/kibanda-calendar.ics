@@ -1,0 +1,14 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Kibanda Hall fictional//EN
+BEGIN:VEVENT
+UID:kibanda-quiz-20261210@kibanda-hall.example
+DTSTART;TZID=Africa/Nairobi:20261210T190000
+DTEND;TZID=Africa/Nairobi:20261210T220000
+SUMMARY:Kibanda Pub Quiz
+LOCATION:Kibanda Hall, 1 Fictional Lane, Westlands
+ORGANIZER;CN=Juma Madeup:mailto:juma.madeup@mail.example
+DESCRIPTION:Teams of four. Questions to juma.madeup@mail.example or 0722 111 222.
+URL:https://kibanda-hall.example/events/pub-quiz
+END:VEVENT
+END:VCALENDAR

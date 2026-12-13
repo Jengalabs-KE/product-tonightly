@@ -6,6 +6,7 @@ import { Button, EmptyState, ErrorState, Notice, Text } from "@tonightly/ui-web"
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
+import { composeHref } from "../_lib/compose";
 import { askLine, didYouGoCalls, type DidYouGoAsk } from "../_lib/takes";
 
 /** The session provider's stored session (SessionProvider.tsx `KEY`). It keeps the token fresh. */
@@ -107,9 +108,9 @@ export function DidYouGoView({ view, busy, error, onRetry, onAnswer }: {
     return (
       <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem" }} data-testid="dyg-yes">
         <Text variant="title-2" as="h1">Glad you went</Text>
-        <Text variant="body" color="text-2" as="p">Takes are written in the Plansy app: stars, a few words and photos, in about 20 seconds.</Text>
+        <Text variant="body" color="text-2" as="p">A Take ststars, a few words and photos, in about 20 seconds.</Text>
         <div className="c-wrap-row">
-          <ButtonLink href="/get-the-app#takes">Write a Take in the app</ButtonLink>
+          <ButtonLink href={t ? composeHref({ kind: t.kind, id: t.id }, view.ask.planId) : "/get-the-app#takes"}>{t ? "Write a Take" : "Write a Take in the app"}</ButtonLink>
           {t?.kind === "place" ? <ButtonLink href={`/places/${t.id}`} variant="secondary">See {t.name}</ButtonLink> : null}
           {t?.kind === "event" ? <ButtonLink href={`/events/${t.id}`} variant="secondary">See {t.name}</ButtonLink> : null}
         </div>

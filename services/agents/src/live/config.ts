@@ -15,8 +15,9 @@
  *
  * Keys are read here and passed to their adapter only. `describeLive` shows what is set up without them.
  */
-import { chainFromEnv, chainNames, providerFromEnv } from '../model/config.js';
+import { chainFromEnv, chainNames, providerFromEnv, providerName } from '../model/config.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
+import { withRedaction } from '../model/redact.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
 import { PoliteReader } from './page-reader.js';
 import { CompatSpeechToText, FixtureSpeechToText, type SpeechToText } from './stt.js';
@@ -36,8 +37,7 @@ export interface LiveSetup {
 }
 
 function mode(v: string | undefined, live: string[], name: string): Mode {
-  // An empty string means unset: compose passes "" for names the founder has not set.
-  const k = (v?.trim() || 'fixture').toLowerCase();
+  const k = providerName(v);
   if (k === 'fixture') return 'fixture';
   if (k === 'off') return 'off';
   if (live.includes(k)) return 'live';
@@ -52,7 +52,8 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
   const pagesMode = mode(env.TILLY_READER, ['own'], 'TILLY_READER');
   const sttMode = mode(env.TILLY_STT_PROVIDER, ['compat'], 'TILLY_STT_PROVIDER');
 
-  const model = providerFromEnv(env);
+  // Wrapped here too, so a caller that uses `LiveSetup.model` directly (not through createTilly) is covered.
+  const model = withRedaction(providerFromEnv(env));
 
   let web: WebSearch | undefined;
   if (searchMode === 'live') {
@@ -93,7 +94,7 @@ export function liveFromEnv(env: NodeJS.ProcessEnv = process.env, opts: { isOpte
 }
 
 function isCompat(env: NodeJS.ProcessEnv): boolean {
-  return (env.TILLY_MODEL_PROVIDER ?? '').toLowerCase() === 'openai-compat';
+  return providerName(env.TILLY_MODEL_PROVIDER) === 'openai-compat';
 }
 
 function num(v: string | undefined, d: number): number {
@@ -120,7 +121,7 @@ export function describeLive(env: NodeJS.ProcessEnv = process.env): Record<strin
     chain.bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS }).join(', ') || 'none (rules or a person)';
   }
   return {
-    model: `${env.TILLY_MODEL_PROVIDER || 'fixture'}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,
+    model: `${providerName(env.TILLY_MODEL_PROVIDER)}${env.TILLY_MODEL_BASE_URL ? ` @ ${host(env.TILLY_MODEL_BASE_URL)}` : ''}`,
     ...chain,
     tierS: env.TILLY_MODEL_SMALL ? 'set' : 'unset',
     tierL: env.TILLY_MODEL_LARGE ?? env.TILLY_MODEL_MEDIUM ? 'set' : 'falls back to S',

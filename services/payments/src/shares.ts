@@ -2,7 +2,7 @@
  * Square up shares at MVP: "pay the organiser".
  *
  * The app shows each person their amount and the organiser's number to copy.
- * The payer sends it from their own M-Pesa, outside Tonightly, and taps
+ * The payer sends it from their own M-Pesa, outside Plansy, and taps
  * "I've paid". The organiser confirms. No payment API is called here.
  *
  * States (data model `square_up_shares.state`): owed, marked_paid, confirmed, waived.

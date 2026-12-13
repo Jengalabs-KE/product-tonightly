@@ -98,7 +98,10 @@ describe("Ask screen", () => {
     expect(screen.getByTestId("quota-line").textContent).toBe("4 of 5 live web searches left today.");
 
     fireEvent.click(screen.getByTestId("plan-all"));
-    expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plans\?from=ask&startWith=place%3A[0-9a-f-]{36}(%2Cplace%3A[0-9a-f-]{36}){1,2}$/));
+    expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/crew\/pick\/new-plan\?cards=place%3A[0-9a-f-]{36}(%2Cplace%3A[0-9a-f-]{36}){1,2}$/));
+
+    fireEvent.click(screen.getAllByTestId("plan-this")[0]!);
+    expect(router.push).toHaveBeenLastCalledWith(expect.stringMatching(/^\/crew\/pick\/new-plan\?placeId=[0-9a-f-]{36}$/));
 
     await analytics.flush();
     const events = transport.sent;

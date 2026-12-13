@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hand-written, fictional venues in the shape of a Geofabrik extract (OSM XML; the reader takes .osm.pbf
+     the same way). The same venues as osm_overpass_sample.json. user, uid and changeset are made up and
+     must never reach a stored record, nor must the note, fixme or contact-person tags. -->
+<osm version="0.6" generator="fixture" timestamp="2026-12-01T00:00:00Z">
+  <bounds minlat="-4.1" minlon="36.6" maxlat="-1.1" maxlon="39.7"/>
+  <node id="1001" lat="-1.28" lon="36.82" version="3" user="fixture-mapper" uid="999" changeset="777">
+    <tag k="amenity" v="bar"/>
+    <tag k="name" v="Fixture Rooftop Bar"/>
+    <tag k="opening_hours" v="Mo-Th 16:00-23:00; Fr,Sa 16:00-02:00; Su off"/>
+    <tag k="contact:phone" v="+254 20 000 0001"/>
+    <tag k="contact:instagram" v="fixture_rooftop"/>
+    <tag k="note" v="asked the owner, Jane, in person"/>
+    <tag k="contact:person" v="Fixture Person"/>
+  </node>
+  <node id="5001" lat="-1.2700" lon="36.8000" user="fixture-mapper" uid="999" changeset="777"/>
+  <node id="5002" lat="-1.2702" lon="36.8004" user="fixture-mapper" uid="999" changeset="777"/>
+  <node id="5003" lat="-1.2702" lon="36.8000" user="fixture-mapper" uid="999" changeset="777"/>
+  <node id="1003" lat="-1.278" lon="36.79"><tag k="amenity" v="nightclub"/><tag k="name" v="Fixture Dance Club"/></node>
+  <node id="1004" lat="-1.29" lon="36.8125"><tag k="tourism" v="hotel"/><tag k="name" v="Fixture City Hotel"/></node>
+  <node id="1005" lat="-1.285" lon="36.83">
+    <tag k="disused:amenity" v="cinema"/><tag k="name" v="Fixture Old Cinema"/><tag k="fixme" v="check if still closed"/>
+  </node>
+  <node id="1006" lat="-1.4" lon="36.7"><tag k="disused:leisure" v="resort"/><tag k="name" v="Fixture Hills Resort"/></node>
+  <node id="1007" lat="-1.281" lon="36.821"><tag k="amenity" v="cafe"/></node>
+  <node id="1008" lat="-1.282" lon="36.822"><tag k="shop" v="hardware"/><tag k="name" v="Fixture Bolts and Nuts"/></node>
+  <node id="1009" lat="-4.04" lon="39.66"><tag k="amenity" v="bar"/><tag k="name" v="Fixture Beach Bar"/></node>
+  <node id="1010" lat="-1.31" lon="36.86">
+    <tag k="amenity" v="cafe"/><tag k="name" v="Fixture Garden Cafe"/><tag k="opening_hours" v="24/7"/>
+    <tag k="website" v="https://example.com/garden"/>
+  </node>
+  <way id="2002" user="fixture-mapper" uid="999" changeset="778">
+    <nd ref="5001"/><nd ref="5002"/><nd ref="5003"/><nd ref="5001"/>
+    <tag k="amenity" v="restaurant"/>
+    <tag k="name" v="The Fixture Grill House Restaurant"/>
+    <tag k="addr:street" v="Example Road"/>
+    <tag k="addr:housenumber" v="2"/>
+    <tag k="addr:city" v="Nairobi"/>
+  </way>
+  <!-- Its nodes are not in the extract, so it has no centre and is dropped, like the Overpass way 2011. -->
+  <way id="2011"><nd ref="9001"/><nd ref="9002"/><tag k="amenity" v="pub"/><tag k="name" v="Fixture Pub Without A Point"/></way>
+  <relation id="3001"><member type="way" ref="2002" role="outer"/><tag k="amenity" v="theatre"/><tag k="name" v="Fixture Relation Theatre"/></relation>
+</osm>

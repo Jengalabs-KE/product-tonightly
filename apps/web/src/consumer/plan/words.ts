@@ -1,6 +1,7 @@
 // Plan words shared by the plan screens (brand/BRAND.md: Plan, Pitch, Huddle, It's on).
 import type { ResponseOf } from "@tonightly/contracts";
-import { clock, dayLabel } from "../lib/format";
+import { cityParts, clock, dayLabel } from "../lib/format";
+import { cityDate } from "../lib/time";
 
 export type Plan = ResponseOf<"getPlan">["plan"];
 export type PlanSummary = ResponseOf<"listPlans">["plans"][number];
@@ -51,6 +52,37 @@ export const STATUS_TEXT: Record<Plan["status"], string> = {
 
 export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
 export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
+
+/**
+ * True when a decided plan's night is here: all of the plan's date in the city, and until 6am the
+ * next morning. Then the plan's cards open the night screen.
+ */
+export function onTheNight(p: { status: Plan["status"]; planDate: string | null }, now = new Date()): boolean {
+  if (p.status !== "locked" && p.status !== "booking" && p.status !== "booked" && p.status !== "happened") return false;
+  if (!p.planDate) return false;
+  return p.planDate === cityDate(now) || (cityParts(now).hh < 6 && p.planDate === cityDate(now, -1));
+}
+
+/** Where a plan's card goes: the night screen on the night, the plan page otherwise. */
+export const planHref = (p: { id: string; status: Plan["status"]; planDate: string | null }) => (onTheNight(p) ? `/night/${p.id}` : `/plans/${p.id}`);
+
+/** Nobody but the organiser is in (F19). The API's rule: then the organiser decides without quorum. */
+export const organiserAlone = (p: Pick<Plan, "members" | "organiserId">) =>
+  !p.members.some((m) => m.joinApproved && m.state !== "out" && m.userId !== p.organiserId);
+
+/** Nobody else has answered yet. The API's rule: the organiser can still decide without quorum. */
+export const nobodyAnswered = (p: Pick<Plan, "members" | "organiserId">) =>
+  p.members.every((m) => m.userId === p.organiserId || !m.joinApproved || m.state === "out" || (m.state === "invited" && !m.answered));
+
+/** The voting time and its 30 more minutes are over and the plan is still open: it was waiting for a place. */
+export const voteTimeUp = (p: Pick<Plan, "extended" | "deadline">, now = Date.now()) =>
+  p.extended && !!p.deadline && Date.parse(p.deadline) < now;
+
+/** The organiser can bring a called-off plan back until a minute before its time (F17). */
+export function canBringBack(p: Pick<Plan, "status" | "myRole" | "agreedWindow" | "proposedWindow">, now = Date.now()): boolean {
+  const start = Date.parse((p.agreedWindow ?? p.proposedWindow)?.start ?? "");
+  return p.status === "cancelled" && p.myRole === "organiser" && start > now + 60_000;
+}
 
 /** Where a plan's share link opens: the guest page (B19's route group). */
 export const planLinkPath = (linkCode: string) => `/p/${encodeURIComponent(linkCode)}`;

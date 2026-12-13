@@ -1,13 +1,13 @@
 # Store listing: Plansy (App Store and Google Play)
 
-Status: draft for Nilay, 3 Dec 2026. Nothing here has been submitted, uploaded or signed up for.
+Status: draft for Nilay, 3 Dec 2026; updated 8 Dec 2026 with the seller, contact email, site pages and AI providers. Nothing here has been submitted, uploaded or signed up for.
 This page holds copy you can paste into App Store Connect and Google Play Console. It describes only what the app does today (section 1).
 
 How to read it:
 
 - Each copy field has a heading like `#### [apple.name]` and a code block under it. The code block is the exact text to paste. `tests/unit/store-listing.test.ts` reads these blocks and checks the limits.
 - `TO CONFIRM: ...` means only Nilay can give that value. Nothing is invented.
-- `<site>` means the public website address. It is not decided (domain still open, decision 25).
+- `<site>` means the public website address. It is not decided (domain still open, decision 25). The pages themselves are built in `apps/site/` and use relative links, so only the domain is missing.
 
 ## 1. What the app really does today
 
@@ -36,14 +36,14 @@ Read from `apps/mobile/app/`, `apps/mobile/src/features/`, `apps/mobile/src/shel
 | F19 | Block a person | opens soon | no | `apps/mobile/src/features/me/People.tsx`, `apps/mobile/src/features/me/data/routes.ts` |
 | F20 | Report a person, Take or comment | works | no | `apps/mobile/src/features/takes/Report.tsx`, `apps/api/src/modules/takes/moderation.ts` |
 | F21 | Report a place or event | opens soon | no | `apps/mobile/src/features/place/sheets.tsx` |
-| F22 | Delete account from the app, download my data | opens soon | no | `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts` |
+| F22 | Delete account from the app, download my data | works | no | `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts` |
 | F23 | Sign in with Google or Apple | opens soon | no | `apps/mobile/src/features/onboarding/__tests__/screens.test.tsx` |
 | F24 | Kiswahili | opens soon | no | `apps/mobile/src/features/settings/Account.tsx` |
 
 Notes on the table:
 
 - F08: the Ask routes run, but with no model keys set the API answers from a fixture. Real answers need the production model keys (a Nilay decision).
-- F22: the app calls `POST /me/delete`, `GET /me/data-requests` and `POST /me/data-requests/export` (`apps/mobile/src/features/me/data/routes.ts`, marked `pending`). The API serves different paths: `/me/account-deletion` and `/me/data-export` (`apps/api/src/modules/privacy/contract.ts`). So the screen says "Deleting from the app opens soon". This is a blocker for both stores.
+- F22: the app calls `/me/account-deletion` and `/me/data-export`. "Download my data" needs a new native build.
 - F19: `PUT /users/:userId/block` and `GET /me/blocks` are not served by the API (no route in `packages/contracts` or `apps/api/src`). Apple 1.2 needs blocking.
 - F15: the release build has no booking routes (`apps/api/src/modules/bookings/self/` is not mounted in `apps/api/src/app.ts`). The copy does not promise booking.
 - F16: the Seen module is not mounted in the API (`apps/api/src/modules/seen/mount.ts` says so).
@@ -53,13 +53,13 @@ Notes on the table:
 
 | Value | Where used | State |
 | --- | --- | --- |
-| Legal company name | Both stores' seller name | TO CONFIRM: company name (terms and privacy notice still say `[Company name]`) |
-| Public website and domain | Marketing, privacy, deletion, support URLs | TO CONFIRM: domain (decision 25 open) |
-| Support email | Google contact email, Apple support | TO CONFIRM: support email (terms say `support@[domain]`) |
-| Support URL | Apple | TO CONFIRM: a support page. `<site>/takedown/` is for venues and rights holders, not for users, so it does not fit as support |
+| Seller and developer name | Apple seller, Google developer name | Decided (8 Dec 2026): **Nucleus Cloud Limited**, company number PVT-AJUX26XK, trading as Jenga Labs. Registered address: TO CONFIRM |
+| Public website and domain | Marketing, privacy, deletion, support URLs | TO CONFIRM: domain (decision 25 open). Paths are fixed: `/`, `/support/`, `/privacy/app/`, `/delete-account/`, `/child-safety/`, `/terms/` |
+| Support email | Google contact email, Apple support | Decided: **support@nucleus.business** (one address for support, privacy and child safety) |
+| Support URL | Apple | Decided: `<site>/support/` (built in `apps/site/src/pages/support/`) |
 | Name "Plansy" cleared | Both stores | TO CONFIRM: trademark search and domain (decision 25) |
-| Permanent app ID | Both stores | Decided: `com.jengalabs.plansy`. `apps/mobile/app.json` still has `app.tonightly.dev` (another part owns the change) |
-| AI provider name | In-app consent, privacy notice, store privacy forms | TO CONFIRM: provider (privacy notice says `[provider]`) |
+| Permanent app ID | Both stores | Done: `com.jengalabs.plansy`, set in `apps/mobile/app.json` |
+| AI providers | In-app consent, privacy notice, store privacy forms | Decided: Groq, Inc., Cerebras Systems Inc. and Google LLC (Gemini API), all USA, tried in that order (Plan 19 rows 1.10 to 1.11). Today none receives data: no model key is set. Paid tier or no-training contract: TO CONFIRM (Nilay and the advocate) |
 
 ## 3. Apple App Store copy
 
@@ -150,13 +150,13 @@ Primary: Lifestyle. Secondary: Food & Drink.
 #### [apple.support_url]
 
 ```
-TO CONFIRM: support page (a page for users; the takedown page is for venues and rights holders)
+<site>/support/
 ```
 
 #### [apple.marketing_url]
 
 ```
-TO CONFIRM: marketing page (the site home, <site>/, once the domain is decided)
+<site>/
 ```
 
 #### [apple.privacy_url]
@@ -228,19 +228,19 @@ Welcome to Plansy, the first version. Start a plan, share a link, suggest places
 #### [google.category]
 
 ```
-Lifestyle (tags: Events, Food & drink if offered). Do not pick Social: the Social category adds Google's child-safety page rule.
+Lifestyle (tags: Events, Food & drink if offered). If Google treats the app as social because of user posts, the child safety standards page is ready: <site>/child-safety/ (contact support@nucleus.business).
 ```
 
 #### [google.contact_email]
 
 ```
-TO CONFIRM: support email
+support@nucleus.business
 ```
 
 #### [google.website]
 
 ```
-TO CONFIRM: website (the site home, <site>/, once the domain is decided)
+<site>/
 ```
 
 #### [google.privacy_url]
@@ -255,7 +255,7 @@ TO CONFIRM: website (the site home, <site>/, once the domain is decided)
 <site>/delete-account
 ```
 
-The deletion page does not exist yet (blocker, section 7).
+The page is built (`apps/site/src/pages/delete-account/`). It names Plansy and Nucleus Cloud Limited, gives the in-app steps, an email route that works without the app, and what is deleted and kept. Google's form takes the address with or without the final `/`.
 
 ## 5. Age rating answers
 
@@ -292,7 +292,7 @@ How the stores' pages were read: on 3 Dec 2026 the Apple page "Age ratings value
 | Simulated gambling | None | None. |
 | Contests | None | None. |
 | Loot boxes | None | None. |
-| AI chat | Yes (say so in review notes) | Ask Tilly sends typed text to a third-party AI service. Apple has no row for it on the definitions page read. State it in review notes. The in-app consent (5.1.2(i)) and a line in the Ask screen saying Tilly is an AI are not built yet (checklist 5). |
+| AI chat | Yes (say so in review notes) | Ask Tilly is built to send typed text to Groq, Cerebras or Google (Gemini API), in the USA. Today no model key is set, so nothing is sent. Apple has no row for it on the definitions page read. State it in review notes. The in-app consent screen (wording `c-ai-1`, Apple 5.1.2(i)) is being added (checklist 5). |
 | In-app purchases | None | `apps/mobile` has no purchase code (searched `purchase`, `billing`, `storekit`, `stripe`, `revenuecat`). |
 
 Calculated rating will likely be 16+ or 18+ because of frequent alcohol references and user content.
@@ -340,33 +340,63 @@ Plansy takes no payments in this version. Bookings, tickets and prices are with 
 Back end: TO CONFIRM: the live API address the build talks to, which must be running during review.
 ```
 
+The block above is what the build of 3 Dec 2026 supports, and `tests/unit/store-listing.test.ts` holds it to that. Paste the next version below instead once the build you submit has the AI consent screen (`c-ai-1`), working in-app deletion and the reviewer sign-in set on the server. When it does, move this text into the `[review.notes]` block and update the test's allow list and its two reviewer-notes checks in the same change.
+
+#### Reviewer notes, next version (not checked by the copy test)
+
+```
+Plansy helps a group decide what to do tonight. Friends start a plan, suggest places, vote and chat. People can also explore places and events, read and write short reviews called Takes, ask an AI helper called Tilly for ideas, and on the night tap "We're here" and "Home safe" and square up the bill.
+
+Sign-in is by a code sent by SMS to a phone number. There is no password and no Google or Apple sign-in in this version.
+
+Reviewer login: Sign in with the reviewer phone number and code given in App Review Information. No SMS is sent to that number.
+
+Account deletion: In the app, open Me, then Settings, then Delete my account (under Privacy). Without the app: <site>/delete-account/.
+
+Tilly: Tilly is an AI. Before the first question is sent, the app asks permission and names the AI providers: Groq, Cerebras and Google (Gemini API), in the USA. In this build no model key is set, so Tilly answers from prepared answers and no question is sent to them.
+
+User content: people can report a Take, a comment or a person from the app. Child safety standards: <site>/child-safety/. Contact for support and reports: support@nucleus.business.
+
+Seller: Nucleus Cloud Limited, Kenya (trading as Jenga Labs).
+
+Plansy takes no payments in this version. Bookings, tickets and prices are with the venue.
+
+Back end: TO CONFIRM: the live API address the build talks to, which must be running during review.
+```
+
+Notes for Nilay (not for pasting):
+
+- The reviewer number and code are typed only into App Review Information (Apple) and App access (Google). They are never written in git.
+- If live AI answers are switched on for the review build, change the Tilly paragraph: say the question is sent to the providers after the person says yes.
+- Check the deletion path against the build you submit: the code on 8 Dec 2026 has "Delete my account" in Settings, in the Privacy section.
+
 ## 7. Rejection checklist
 
 Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 
 | # | Rule (store, section) | Status | Evidence |
 | --- | --- | --- | --- |
-| 1 | Account deletion inside the app (Apple 5.1.1(v); Google) | not ready | App calls `POST /me/delete`, API serves `/me/account-deletion`: `apps/mobile/src/features/settings/Data.tsx:104`, `apps/api/src/modules/privacy/contract.ts:55` |
-| 2 | Account deletion web page that works without the app (Google; phone sign-up counts as an account) | not ready | `<site>/delete-account` does not exist: no page in `apps/site/src/pages/` |
+| 1 | Account deletion inside the app (Apple 5.1.1(v); Google) | check | Built: `apps/mobile/src/features/settings/Data.tsx`, `apps/api/src/modules/privacy/contract.ts`. Try it on the build you submit |
+| 2 | Account deletion web page that works without the app (Google; phone sign-up counts as an account) | check | Built 8 Dec 2026: `apps/site/src/pages/delete-account/index.astro` (email route; works without the app). Needs the domain |
 | 3 | User content: filter before posting, report, block, published contact (Apple 1.2) | not ready | Report a person, Take or comment works (`apps/mobile/src/features/takes/Report.tsx`). Block not served (`apps/mobile/src/features/me/data/routes.ts:90`). Report a place or event says "open soon" (`apps/mobile/src/features/place/sheets.tsx:208`). Contact not decided. Pre-post filter: check `apps/api/src/modules/takes/moderation.ts` |
 | 4 | Google: accept terms before posting, banned content defined, moderate | not ready | Community rules draft: `docs/legal/04-community-rules.md`. Nothing in `apps/mobile/src/features/onboarding` or `apps/mobile/src/features/takes/Composer.tsx` asks anyone to accept terms or community rules before posting a Take, comment or chat message |
-| 5 | AI chat: name the third-party AI, ask permission before the first send (Apple 5.1.2(i)), and say in the Ask screen that Tilly is an AI | not ready | Privacy notice says `[provider]` (`docs/legal/01-privacy-notice.md:100`). `ask()` in `apps/mobile/src/features/ask/AskScreen.tsx` sends at once and the example chips send on one tap; the only consent in Ask is for the microphone (`apps/mobile/src/features/ask/voice/VoiceSheet.tsx`). The Ask screen never calls Tilly an AI or says it can be wrong |
+| 5 | AI chat: name the third-party AI, ask permission before the first send (Apple 5.1.2(i)), and say in the Ask screen that Tilly is an AI | not ready | Providers now named in the privacy notice (`docs/legal/01-privacy-notice.md` s.4) and on `/privacy/app/`. Consent screen `c-ai-1` is being added in `apps/mobile/src/features/ask/` (check it before submission). Before that change: `ask()` in `apps/mobile/src/features/ask/AskScreen.tsx` sends at once and the example chips send on one tap; the only consent in Ask is for the microphone (`apps/mobile/src/features/ask/voice/VoiceSheet.tsx`). The Ask screen never calls Tilly an AI or says it can be wrong |
 | 6 | Google: AI output must not be offensive or deceptive | check | Tilly rules live in `services/agents`; no store-specific review done |
 | 7 | Sign in with Apple needed if Google sign-in is offered on iOS (Apple 4.8) | not ready | Google and Apple buttons exist but say "not switched on yet" (`apps/mobile/src/features/onboarding/__tests__/screens.test.tsx:65`). Hide them in the first release: they are also placeholders (row 17) |
 | 8 | Permission purpose texts (Apple); declare in Data safety (Google) | check | Texts exist in `apps/mobile/app.json` for contacts, location, microphone and photos. The microphone and contacts matching are not live (F13, F18), so remove those permissions or confirm the use before submission |
 | 9 | Apple App Privacy labels and Google Data safety form match what the app sends | not ready | Not drafted. Record of processing: `docs/legal/08-record-of-processing.md` |
 | 10 | Age rating answered honestly (both) | check | Section 5. Questionnaire wording unverified |
 | 11 | Icon and screenshots suit all ages (Apple) | check | No screenshots made yet. Icon: `apps/mobile/assets/icon.png` |
-| 12 | Google Social category needs a public child-safety standards page, in-app feedback and a named contact | check | Copy picks Lifestyle (section 4). Google may treat the app as social because of user posts |
-| 13 | Reviewer login: working demo account and live back end (Apple 2.1); reusable login or code bypass (Google) | not ready | SMS provider is a mock (`apps/api/src/config.ts:84`); no reviewer bypass in `apps/api/src`. No live API address |
+| 12 | Google Social category needs a public child-safety standards page, in-app feedback and a named contact | check | Copy picks Lifestyle (section 4). Page built anyway: `apps/site/src/pages/child-safety/index.astro`, contact support@nucleus.business, Nucleus Cloud Limited |
+| 13 | Reviewer login: working demo account and live back end (Apple 2.1); reusable login or code bypass (Google) | check | A fixed reviewer number and code that gets no SMS is in `apps/api/src/config.ts` and `apps/api/src/modules/auth/otp.ts` (set on the server, never in git). No live API address yet |
 | 14 | Build tools: Xcode 26 and iOS 26 SDK; Android 16 (API 36) | check | App uses Expo `~58.1.0` (`apps/mobile/package.json`). Confirm the target SDK on the first real build |
 | 15 | No stubs, placeholders or "coming soon" in the app (Apple 2.1) | not ready | Screens still show "coming soon" or "opens soon": F13 to F24 in section 1, for example `apps/mobile/src/features/settings/Account.tsx:148` |
 | 16 | Payments: digital features need in-app purchase; real-world tables and tickets use outside payment | ok | No purchase or payment code in `apps/mobile/src`; the copy promises no booking or payment |
 | 17 | Copy describes only what works | check | Section 1: every "yes" row has status `works`. A test in `tests/unit/store-listing.test.ts` is a guard against known bad phrases: it matches each whole copy sentence to an exact, listed sentence tied to `works` rows, and bans phrases such as booking, payments and reserving. It is not proof. A person reads each sentence against the app before submission, and again after any copy change |
-| 18 | Permanent app ID before first upload | not ready | `apps/mobile/app.json` still has `app.tonightly.dev`; decided: `com.jengalabs.plansy` |
-| 19 | Privacy policy URL works and covers the app | not ready | `<site>/privacy/app/` is being built by another part. The notice itself is a draft with blanks (`docs/legal/01-privacy-notice.md`) |
+| 18 | Permanent app ID before first upload | ok | `apps/mobile/app.json` has `com.jengalabs.plansy` for iOS and Android |
+| 19 | Privacy policy URL works and covers the app | check | `apps/site/src/pages/privacy/app.astro` is built, with the company, email and AI providers filled (8 Dec 2026). Still a draft: address, DPO, ODPC number, hosting, SMS and backups are open. Needs the domain |
 | 20 | Name not already taken or infringing | check | Plansy trademark search open (decision 25) |
-| 21 | Old names ("Tonightly", "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
+| 21 | Old names (our working name and "Respia") out of store copy and screens | ok | Test checks the copy. App name in `apps/mobile/app.json` is "Plansy" |
 | 22 | Date of birth: the privacy notice says we ask for it at sign-up | not ready | No screen asks (searched `apps/mobile/src`). Change the notice or add the screen |
 | 23 | EU markets: trader status needed | check | First release: Kenya and other non-EU countries only |
 
@@ -374,15 +404,15 @@ Status: `ok`, `not ready` or `check`. Evidence is a file or a reason.
 
 Blockers (the stores would reject the app today):
 
-1. Make in-app account deletion and data download work: the app and API use different paths (checklist 1, F22).
-2. Build and publish `<site>/delete-account`, a page that works without the app (checklist 2).
+1. Try in-app account deletion and data download on the native build you submit (checklist 1, F22).
+2. Publish `<site>/delete-account/` once the domain is set (page built; checklist 2).
 3. Serve "block a person", and make reports about places and events work (checklist 3, F19, F21).
-4. Name the AI provider, ask permission before the first Ask is sent, and say in the Ask screen that Tilly is an AI (checklist 5).
+4. Ask permission before the first Ask is sent (consent `c-ai-1`, being added) and say in the Ask screen that Tilly is an AI (checklist 5). Providers are named (Groq, Cerebras, Google Gemini API).
 5. Switch on or hide Google and Apple sign-in buttons (checklist 7).
 6. Remove every "coming soon" and "opens soon" the user can see, or hide those screens (checklist 15).
 7. Give reviewers a fixed phone number and code, and a live API (checklist 13).
 8. Change the app ID to `com.jengalabs.plansy` before the first upload (checklist 18).
-9. Finish and publish the privacy notice and `<site>/privacy/app/` (checklist 19).
+9. Fill the open items in the privacy notice and publish `<site>/privacy/app/` (checklist 19).
 10. Fill App Privacy labels and Data safety (checklist 9).
 11. Fix the date-of-birth mismatch (checklist 22).
 12. Ask people to accept the terms and community rules before they post a Take, comment or chat message (checklist 4).
@@ -390,10 +420,10 @@ Blockers (the stores would reject the app today):
 
 Values only Nilay can give:
 
-- Legal company name and address.
-- The domain, then the support email, support page, marketing page and website.
+- Registered office address (the company is Nucleus Cloud Limited; support email is support@nucleus.business).
+- The domain. The support, marketing, privacy, deletion and child safety pages are built and wait only for it.
 - Clear the "Plansy" name (trademark search, domain; decision 25).
-- AI provider to name in the consent and the privacy notice.
+- Whether to use a paid AI tier or a provider contract with no training (free tiers may keep prompts; Google's free tier may use them).
 - Production model keys, so Tilly answers for real (F08).
 - A real SMS provider for production (the mock is refused in production).
 - Apple Developer and Google Play accounts, and which countries to launch in.

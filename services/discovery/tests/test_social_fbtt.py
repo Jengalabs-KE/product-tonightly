@@ -282,6 +282,29 @@ def test_personal_accounts_are_never_read(now):
     assert adapter.collect().items == [] and adapter.not_reachable == ["kilele"]
 
 
+def test_a_venue_meta_does_not_return_stays_flagged_across_runs(now):
+    pages = PageStates(Store())
+    env = {"PLANSY_FB_TOKEN_KILELE": TOKEN}
+    first = FakeFetcher({"?fields=posts.limit(1)": (saved("fb_error_not_reachable.json"), 400, {})})
+    a1 = FbPageConnectedAdapter(fb_source(), ctx_for(now, first, pages=pages), env=env)
+    assert a1.collect().items == [] and a1.not_reachable == ["kilele"] and len(first.calls) == 1
+    second = FakeFetcher(fb_routes())
+    a2 = FbPageConnectedAdapter(fb_source(), ctx_for(now, second, pages=pages), env=env)
+    assert a2.collect().items == [] and second.calls == []  # never called again
+    assert a2.not_reachable == ["kilele"] and "not reachable" in a2.skipped["kilele"]
+
+
+def test_a_secret_inside_a_venue_entry_is_refused(now):
+    fetcher = FakeFetcher(fb_routes())
+    for key in ("token", "access_token", "Secret"):
+        bad = [venue("kilele", "100000000000001", "PLANSY_FB_TOKEN_KILELE", **{key: TOKEN})]
+        a = FbPageConnectedAdapter(fb_source(bad), ctx_for(now, fetcher), env={"PLANSY_FB_TOKEN_KILELE": TOKEN})
+        res = a.collect()
+        assert res.items == [] and "secret in config" in a.skipped["kilele"]
+        assert TOKEN not in " ".join(res.errors)
+    assert fetcher.calls == []
+
+
 def test_tiktok_needs_a_fetcher_that_can_post(now):
     fetcher = FakeFetcher(tt_routes(), post=False)
     adapter = TikTokConnectedAdapter(tt_source(), ctx_for(now, fetcher), env={"PLANSY_TIKTOK_TOKEN_KILELE": TOKEN})

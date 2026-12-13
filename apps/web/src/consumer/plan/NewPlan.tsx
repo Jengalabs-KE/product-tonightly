@@ -1,10 +1,12 @@
 "use client";
 // New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
-// Coming from a place or event page, that spot is pitched as the first suggestion.
+// Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ApiCallError } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
+import { planWhen, thingWindow } from "../lib/things";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, TimeRangeSlider, Toggle } from "./kit";
@@ -22,6 +24,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const sp = useSearchParams();
   const placeId = sp.get("placeId");
   const eventId = sp.get("eventId");
+  const activityId = placeId || eventId ? null : sp.get("activityId");
   const now = useMemo(() => new Date(), []);
   const lateNow = cityParts(now).hh >= 21;
 
@@ -37,6 +40,8 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
   const [deadline, setDeadline] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A thing that is not there (hidden, taken down, a bad link) must not block starting a plan.
+  const [noThing, setNoThing] = useState(false);
 
   useEffect(() => {
     let gone = false;
@@ -64,8 +69,21 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         const a = Math.min(Math.max(6 * 60, start - 60), 26 * 60 - 60);
         setWindow([a, Math.min(26 * 60, Math.max(a + 60, start + 120))]);
       }, () => undefined);
+    if (activityId)
+      api.call("getActivity", { params: { activityId } }).then((r) => {
+        if (gone) return;
+        setTarget({ name: r.activity.title, category: r.activity.kind });
+        const w = thingWindow(r.activity.dayParts);
+        if (!w) return;
+        setWindow(w);
+        if (Date.parse(wallToIso(cityDate(now), w[0])) < now.getTime()) setDay("tomorrow");
+      }, (e) => {
+        if (gone) return;
+        if (e instanceof ApiCallError && (e.status === 404 || e.status === 400)) setNoThing(true);
+        else setError(errorText(e));
+      });
     return () => { gone = true; };
-  }, [api, placeId, eventId, now]);
+  }, [api, placeId, eventId, activityId, now]);
 
   const planDate = day === "today" ? cityDate(now) : day === "tomorrow" ? cityDate(now, 1) : otherDate;
   const startIso = wallToIso(planDate, window[0]);
@@ -81,9 +99,11 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
       const { plan } = await api.call("createPlan", {
         body: {
           occasion,
+          // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
+          mode: "open",
+          // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
           title: title.trim() || undefined,
-          planDate,
-          proposedWindow: { start: startIso, end: wallToIso(planDate, window[1]) },
+          ...planWhen(noThing ? null : activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
           crewId: crewId || undefined,
           deadline: picked ? deadlineChoices(startIso).find((c) => c.label === picked.label)?.iso : undefined,
           // Tilly's picks arrive with the finder (B28); until then plans start without them.
@@ -137,6 +157,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
         </fieldset>
         <TimeRangeSlider min={6 * 60} max={26 * 60} step={15} value={window} onChange={(v) => setWindow(v[1] - v[0] > 18 * 60 ? (v[0] !== window[0] ? [v[1] - 18 * 60, v[1]] : [v[0], v[0] + 18 * 60]) : v)} label={`Time window, ${dayLabel(`${planDate}T12:00:00+03:00`)}`} />
       </div>
+      {noThing ? <Notice tone="warning">That thing to do isn&apos;t listed. You can still start the plan and pitch something else.</Notice> : null}
       {startsInPast ? <Notice tone="warning">That start time has passed. Move it later or pick another day.</Notice> : null}
       <div className="plw-card plw-stack">
         <TextField label="Name it (optional)" placeholder="Friday dinner" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} />
@@ -156,7 +177,7 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
             <option value="">We&apos;ll pick a fair time (recommended)</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
-          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock early once enough people have voted.</Text>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
         </div>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}

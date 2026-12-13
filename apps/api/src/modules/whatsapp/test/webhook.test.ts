@@ -59,7 +59,7 @@ describe("Meta webhook: signature and replay protection", () => {
     expect(jobs!.n).toBe(1);
 
     await e.drain();
-    expect(e.lastTo(from)?.text).toContain("Tonightly");
+    expect(e.lastTo(from)?.text).toContain("Plansy");
     const replies = e.graph.to(from).length;
     const [after] = await e.admin.sql<{ handledAt: Date | null; sealed: Buffer | null; outcome: string }[]>`
       select handled_at, sealed, outcome from public.whatsapp_inbound where event_key = ${`m:${m.id}`}`;

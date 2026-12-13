@@ -1,7 +1,7 @@
 /** Invite-link tokens (no database). */
 import { describe, expect, it } from "vitest";
 import { makeInviteToken, readInviteToken } from "../invite-token";
-import { INVITE_DAYS, INVITE_TOKEN } from "../seen-contract";
+import { INVITE_DAYS, INVITE_TOKEN } from "../contract";
 
 const KEY = "test-only-key-that-is-long-enough-for-hmac-32";
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";

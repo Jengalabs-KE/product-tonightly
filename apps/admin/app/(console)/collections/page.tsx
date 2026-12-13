@@ -4,7 +4,7 @@ import { requireStaff } from "@/src/server/session.ts";
 import { formatDay } from "@/src/lib/format.ts";
 import { CollectionForm } from "@/src/collections/CollectionForm.tsx";
 import { canUseCollections } from "@/src/collections/contract.ts";
-import { collectionRows, fileDefs, loadedDefs, memberIds, venuesByIds } from "@/src/collections/data.ts";
+import { collectionRows, eventMemberIds, fileDefs, loadedDefs, memberIds, venuesByIds } from "@/src/collections/data.ts";
 import { sameRules } from "@/src/collections/defs.ts";
 import { readiness } from "@/src/collections/rules.ts";
 
@@ -19,6 +19,8 @@ export default async function Collections() {
   const venues = await venuesByIds(staff, [...new Set(rows.flatMap((r) => memberIds(r.items)))]);
   const venueById = new Map(venues.map((v) => [v.id, v]));
   const order = file && file.ok ? file.defs.map((d) => d.slug) : [];
+  // Stand-ins written by the staging seed: shown to people, but picked by rule, not checked by anyone.
+  const demos = rows.filter((r) => r.published && r.slug?.startsWith("demo-"));
   const sorted = [...defs].sort((a, b) => (order.indexOf(a.slug) + 1 || 99) - (order.indexOf(b.slug) + 1 || 99) || a.slug.localeCompare(b.slug));
   const fileMoved =
     file && file.ok && (file.defs.length !== defs.length || file.defs.some((f) => { const d = defs.find((x) => x.slug === f.slug); return !d || !sameRules(d, f); }));
@@ -35,6 +37,13 @@ export default async function Collections() {
         The twelve hand-picked lists the Explore tab shows. A collection holds only venues a person has checked inside its re-check days, keeps its
         &ldquo;never&rdquo; rules, and goes live only when it is full enough. Every change is in the activity log.
       </p>
+
+      {demos.length > 0 ? (
+        <div className="msg bad" role="alert" data-testid="demo-note">
+          Demo collections are live ({demos.map((r) => r.title).join(", ")}). Nobody has checked their venues. Publishing the real collection takes its
+          demo down.
+        </div>
+      ) : null}
 
       {unreadable.length > 0 ? (
         <div className="msg bad" role="alert">
@@ -77,7 +86,7 @@ export default async function Collections() {
           <tr>
             <th>Collection</th>
             <th>Kind</th>
-            <th className="num">Venues</th>
+            <th className="num">Items</th>
             <th>State</th>
             <th>Checks</th>
             <th>Live by</th>
@@ -95,18 +104,18 @@ export default async function Collections() {
             sorted.map((d) => {
               const row = bySlug.get(d.slug);
               const members = row ? memberIds(row.items).flatMap((id) => (venueById.has(id) ? [venueById.get(id)!] : [])) : [];
-              const r = row ? readiness(d, members, row.city_id) : null;
+              // Events pass by themselves, so their checks are on the collection's own screen.
+              const r = row && d.kind === "places" ? readiness(d, members, row.city_id) : null;
+              const count = !row ? 0 : d.kind === "events" ? eventMemberIds(row.items).length : memberIds(row.items).length;
               return (
                 <tr key={d.slug} data-testid="collection-row" data-slug={d.slug}>
                   <td>{row ? <Link href={`/collections/${row.id}`}>{d.title}</Link> : d.title}</td>
                   <td>{d.kind === "events" ? "Events" : "Places"}</td>
                   <td className="num">
-                    {row ? memberIds(row.items).length : 0} <span className="muted">of {d.min_items}–{d.max_items}</span>
+                    {count} <span className="muted">of {d.min_items}–{d.max_items}</span>
                   </td>
                   <td>
-                    {d.kind === "events" ? (
-                      <span className="badge">From the events feed</span>
-                    ) : !row ? (
+                    {!row ? (
                       <span className="badge">Not started</span>
                     ) : row.published ? (
                       <span className="badge ok">Live since {formatDay(row.published_at)}</span>
@@ -129,11 +138,11 @@ export default async function Collections() {
                   </td>
                   <td>{d.publish_by ? formatDay(d.publish_by) : "—"}</td>
                   <td>
-                    {d.kind === "places" && !row ? (
+                    {!row ? (
                       <CollectionForm action="collection.start" fixed={{ slug: d.slug }} submit="Start" variant="plain" />
-                    ) : row ? (
+                    ) : (
                       <Link href={`/collections/${row.id}`}>Open →</Link>
-                    ) : null}
+                    )}
                   </td>
                 </tr>
               );
@@ -142,7 +151,7 @@ export default async function Collections() {
         </tbody>
       </table>
       <p className="muted small">
-        Live music and the big dates of 2027 are filled from the events feed, so they have no venues to pick here. Titles and rules come from{" "}
+        Live music and the big dates of 2027 hold events, picked from the events hub. Titles and rules come from{" "}
         <code>ops/collections/collections.toml</code>; changing them needs the founder&apos;s yes.
       </p>
     </>

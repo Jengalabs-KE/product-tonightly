@@ -25,10 +25,15 @@ afterAll(async () => {
   await env.close();
 });
 
+/**
+ * Areas are reference data (added by migrations) and the Ask runtime keeps its list of them, so it
+ * is rebuilt, as a restart would, or the routes would not know the new area.
+ */
 async function newArea(): Promise<{ id: string; name: string }> {
   const slug = `made-up-${randomUUID().slice(0, 8)}`;
   const [a] = await env.admin.sql<{ id: string; name: string }[]>`
     insert into public.areas (city_id, slug, name) values (${await nairobi(env)}, ${slug}, ${slug}) returning id, name`;
+  await env.rebuild();
   return a!;
 }
 

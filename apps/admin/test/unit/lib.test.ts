@@ -47,6 +47,11 @@ describe("evidence highlighting (F-11 step 2)", () => {
     });
     expect(parseEvidence(null).fields).toEqual({});
   });
+
+  it("keeps the two places of a duplicate question", () => {
+    const ev = parseEvidence({ text: "Possible duplicate", keep_id: "a", hide_id: "b", next_step: "Merge or reject", dedupe_pair: "a|b" });
+    expect([ev.keep_id, ev.hide_id, ev.next_step]).toEqual(["a", "b", "Merge or reject"]);
+  });
 });
 
 describe("edits typed by a curator", () => {

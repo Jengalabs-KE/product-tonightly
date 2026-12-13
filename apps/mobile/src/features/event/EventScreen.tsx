@@ -14,6 +14,7 @@ import { LoadError, Loading } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
 import type { ViewFrom } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
+import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, DAY_SHORT, MONTH_SHORT, whenText } from "../explore/hub/time";
 import { useAsync } from "../explore/hub/useHub";
 import { brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
@@ -121,7 +122,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   };
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
-      <ScrollView contentContainerStyle={{ paddingBottom: space[6] }}>
+      <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: space[6] }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {/* No poster in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
         {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
           <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
@@ -132,7 +133,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             <TillyHeaderButton context={contextFor("event", { name: event.title, id: event.id })} />
             <IconButton icon="share-fat" onPhoto label="Share" onPress={() => void share()} />
             <IconButton icon="heart" onPhoto selected={saved} label={saved ? `Saved: ${event.title}. Tap to unsave` : `Save ${event.title}`}
-              onPress={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))} />
+              onPress={() => (saves.canSave ? void saves.toggle(target, event.title) : router.push("/welcome"))} />
           </View>
         </View>
         <View style={{ paddingHorizontal: space.gutter, marginTop: lowData ? 0 : -space[10], gap: space[3] }}>
@@ -200,7 +201,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         {ended || ["cancelled", "postponed", "moved"].includes(event.status) ? null : open.length ? (
           <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${event.title} to a plan, or start a new plan`} onPress={() => setSheet("pitch")} testID="pitch">Pitch</Button>
         ) : (
-          <Button kind="plain" icon="users-three" onPress={() => router.push(`/plans?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
+          <Button kind="plain" icon="users-three" onPress={() => router.push(`/crew/pick/new-plan?eventId=${event.id}` as never)} testID="plan-this">Plan this</Button>
         )}
         <View style={{ flex: 1 }}>
           <Button full icon="ticket" disabled={!ticket || event.status === "cancelled" || ended} onPress={() => void getTickets()} testID="get-tickets">

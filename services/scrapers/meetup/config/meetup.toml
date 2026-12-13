@@ -1,0 +1,31 @@
+# Meetup scraper job: public Nairobi event pages. Ships switched off (DECISIONS 46, repo rule 1).
+# A live request is made only when every gate condition holds (src/scrape_meetup/gate.py, README "Switch on").
+
+[source]
+id = "scrape:meetup"
+licence = "public-page-facts"      # venue facts only: title, time, place, price, status, link
+source_type = "structured_markup"  # schema.org Event markup on the event's own page
+enabled = false                    # the job's own switch; it opens nothing on its own (see gate.py)
+
+[crawl]
+# Public event pages (https://www.meetup.com/<group>/events/<number>/) or a group's own event list
+# (https://www.meetup.com/<group>/events/). Empty until Nilay says yes; never a search, feed or API URL.
+pages = []
+max_requests = 30          # event-page requests per run, robots.txt not counted; hard ceiling 100
+gap_seconds = 15           # seconds between requests to meetup.com; at least 10 (robots Crawl-delay wins if longer)
+
+[terms]
+# Checked by the pdmtp build on 8 Dec 2026, logged out, with the honest user agent, once each.
+verdict = "not checked"    # allowed | forbidden | not checked
+checked_on = "2026-12-08"
+robots_url = "https://www.meetup.com/robots.txt"
+terms_url = "https://www.meetup.com/terms/"
+robots = "User-agent: * disallows /files/, /fb/, /preview/, /n/*, the calendar, events, rsvps and newest feeds (atom, rss, xml), the APIs (/api, /meetup_api, /mu_api, /gql), /intl/*, /_next/data/* and search filters (?location=, ?keywords= and others); GPTBot is barred. Event pages /<group>/events/<number>/ are allowed."
+terms = "Not readable logged out: /terms/ answered 308 to help.meetup.com/hc/en-us/articles/360027447252, which answered 403 with a bot check page (\"Just a moment... Enable JavaScript and cookies to continue\"). Not retried."
+
+[permission]
+# Needed while the terms verdict is "not checked": who agreed to reading Meetup's public pages, when, and where
+# that agreement is kept. Never opens a "forbidden" verdict. Empty: no permission.
+who = ""
+date = ""
+where = ""

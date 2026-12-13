@@ -16,6 +16,9 @@ export const CATEGORIES: Array<{ key: string; label: string }> = [
   { key: "culture", label: "Culture" },
 ];
 
+/** Shops, offices, clinics: left out of every list unless picked here. */
+const EVERYDAY = { key: "other", label: "Everyday" };
+
 const PRICES: Array<{ max: number; label: string }> = [
   { max: 100_000, label: "Under KSh 1,000" },
   { max: 250_000, label: "Under KSh 2,500" },
@@ -41,7 +44,8 @@ const toggleAll = (list: string[] | undefined, keys: string[]) => {
 /** How many filters are on (for the button's count). */
 export function filterCount(f: Filters): number {
   return (f.kinds?.length ? 1 : 0) + (f.categories?.length ?? 0) + (f.openNow ? 1 : 0) + (f.maxPriceMinor ? 1 : 0) + (f.diets?.length ?? 0)
-    + (f.allergenFree?.length ? 1 : 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0);
+    + (f.allergenFree?.length ? 1 : 0) + (f.bookable ? 1 : 0) + (f.minRating ? 1 : 0) + (f.areas?.length ?? 0)
+    + (f.radiusKm ? 1 : 0) + (f.vibes?.length ?? 0);
 }
 
 const toggle = (list: string[] | undefined, key: string) => (list?.includes(key) ? list.filter((x) => x !== key) : [...(list ?? []), key]);
@@ -71,7 +75,7 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
         </Group>
         <Group title="Kind of night">
           <ChipRow label="Kind of night">
-            {CATEGORIES.filter((c) => c.key !== "events").map((c) => <Chip key={c.key} selected={!!f.categories?.includes(c.key)} onPress={() => setF({ ...f, categories: toggle(f.categories, c.key) })}>{c.label}</Chip>)}
+            {[...CATEGORIES.filter((c) => c.key !== "events"), EVERYDAY].map((c) => <Chip key={c.key} selected={!!f.categories?.includes(c.key)} onPress={() => setF({ ...f, categories: toggle(f.categories, c.key) })}>{c.label}</Chip>)}
           </ChipRow>
         </Group>
         <Group title="Area">

@@ -1,0 +1,22 @@
+# Allevents.in (Nairobi): one source job of the discovery pipeline (repo rule 1, DECISIONS 46).
+# The job is STOPPED. The site's terms forbid crawling, so nothing is ever fetched from it.
+# Turning `enabled` on does not open it: the terms verdict below stops the job first.
+
+[source]
+id = "scrape:allevents"
+site = "allevents.in"
+city = "nairobi"
+# Licence class: we hold no licence. The only lawful route is the site's paid data and API licence.
+licence = "none-terms-forbid"
+enabled = false
+
+[terms]
+verdict = "forbidden"            # forbidden | allowed. Anything but "allowed" stops the job.
+checked = 2026-12-08
+pages = [
+    "https://allevents.in/robots.txt",
+    "https://allevents.in/conditions",
+]
+barred = "The terms bar any 'crawl', 'scrape' or 'spider' of the site."
+robots = "robots.txt does not bar /nairobi; the terms still forbid crawling."
+route_in = "Paid data and API licence (https://allevents.in/pages/events-api), no price shown: Nilay's decision."

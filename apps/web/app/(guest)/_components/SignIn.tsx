@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
 import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
-import { looksLikePhone, maskPhone } from "../_lib/format";
+import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
 
 export type SignInResult = { remindersConsent: boolean; isNewAccount: boolean };
 
@@ -70,11 +70,11 @@ export function SignIn({
     setError(null);
     try {
       const { callPublic } = await import("../_lib/api");
-      const r = await callPublic("otpStart", { body: { phone: number.trim(), deviceId: deviceId() } });
+      const r = await callPublic("otpStart", { body: { phone: phoneForApi(number), deviceId: deviceId() } });
       const now = Date.now();
       setStep({
         kind: "code",
-        phone: number.trim(),
+        phone: phoneForApi(number),
         firstName: name.trim(),
         reminders: wantReminders,
         sentAt: now,

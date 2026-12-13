@@ -20,10 +20,10 @@ export function VenueHome() {
       <TopBar />
       <main className="v-narrow" id="main">
         <div className="v-hero">
-          <Text variant="overline" color="accent" as="p">Tonightly for venues</Text>
+          <Text variant="overline" color="accent" as="p">Plansy for venues</Text>
           <Text variant="display" as="h1">Keep your page right</Text>
           <Text variant="body-lg" color="text-2" as="p">
-            Claim your listing free. Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Tonightly sends you.
+            Claim your listing free. Fix hours, menu, photos and allergy info, reply to Takes, and see the bookings Plansy sends you.
           </Text>
         </div>
         {state.status === "loading" ? <Loading /> : state.status === "signed-out" ? (
@@ -133,7 +133,8 @@ function FindVenue() {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.call("searchPlaces", { query: { q: q.trim(), near: NAIROBI, radiusM: 50_000, limit: 10 } as never });
+      // Every place, not only going-out ones: an owner must find their own to claim it.
+      const r = await api.call("searchPlaces", { query: { q: q.trim(), scope: "all", near: NAIROBI, radiusM: 50_000, limit: 10 } as never });
       setResults(r.places);
     } catch (err) {
       setError(errorText(err));
@@ -165,7 +166,7 @@ function FindVenue() {
             ))}
           </ul>
         ) : (
-          <Text variant="body" color="text-2" as="p">Nothing by that name yet. Check the spelling, or add your venue from the Tonightly app (Send us a place).</Text>
+          <Text variant="body" color="text-2" as="p">Nothing by that name yet. Check the spelling, or add your venue from the Plansy app (Send us a place).</Text>
         )
       ) : null}
     </section>

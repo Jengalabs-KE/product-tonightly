@@ -29,9 +29,33 @@ Full rules (must, prefer, never, spread, re-check days, publish date) are in `co
    python3 ops/tools/opscheck.py collections ops/venues/top500-checklist.csv
    ```
 
-   It counts tagged venues that are checked and fresh (inside `recheck_days`) and says how many more each place collection needs. Event collections are filled from the events feed.
-4. In the console, build the collection: title and occasion from `collections.toml`, items in the order the `prefer` rules give. Publish when it reaches `min_items`.
-5. Re-check members on the `recheck_days` cycle. Drop any member that closes, opts out or fails a check, the same day.
+   It counts tagged venues that are checked and fresh (inside `recheck_days`) and says how many more each place collection needs.
+4. In the console (Collections), the founder loads the rules once. Then, for each collection: Start it, add venues in the order the `prefer` rules give, and Publish when it reaches `min_items`. The two event collections work the same way, with events picked from the events hub.
+5. Re-check members on the `recheck_days` cycle. Drop any member that closes, opts out or fails a check, the same day. An event that is over drops out of the app by itself.
+
+## What people see
+
+A published collection shows in the phone app's Explore tab and on the web home page, and opens with its places and events. While none is published, the web home shows up to six occasions (date nights, big groups, brunch, live music, rooftops, business), each only when it has something in it.
+
+## Demo collections on staging
+
+`infra/staging/seed-demo-collections.sh` fills the 12 from open data, for looking at screens before anyone has checked venues. It is a dry run unless `--apply` is given, and `--undo --apply` removes what it made. It is never part of a deploy: **running it is the founder's yes**, because no person has checked those venues. Every title ends in "(demo)", it never touches a collection a person built, and publishing the real collection takes its demo down.
+
+It follows each `must` and `never` rule as far as our data can show it:
+
+| Collection | What a venue or event needs | With open data |
+| --- | --- | --- |
+| `after-work` | Bar near CBD, Upper Hill or Westlands; open at 17:00 every weekday | Possible once opening hours are loaded |
+| `family-saturday` | Park or garden; open Saturday midday | Possible once opening hours are loaded |
+| `sunday-brunch` | Brunch place; open Sunday morning | Possible once opening hours are loaded; there may be too few |
+| `friday-westlands`, `big-table` | A stated group size | No |
+| `rooftops` | A rooftop the venue confirmed | No |
+| `under-1500` | A price checked in the last 90 days | No |
+| `new-this-month` | An opening a person checked | No |
+| `birthday-night` | Cake or celebration set-up | No |
+| `day-pass` | A live hotel offer | No |
+| `live-music-week` | Verified music events in the next 7 days | No, until events are loaded and verified |
+| `big-events-2027` | Dates confirmed for 2027 | No |
 
 ## Why these 12
 

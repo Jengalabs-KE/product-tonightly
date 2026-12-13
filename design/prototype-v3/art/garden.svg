@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 240" role="img" aria-label="A garden restaurant under trees with lanterns">
+<rect width="320" height="240" fill="#1F3A2A"/>
+<rect y="0" width="320" height="90" fill="#182F78"/>
+<circle cx="260" cy="34" r="14" fill="#F3F4F6"/>
+<g fill="#1A7F46"><circle cx="40" cy="70" r="46"/><circle cx="100" cy="50" r="40"/><circle cx="160" cy="76" r="38"/><circle cx="220" cy="62" r="44"/><circle cx="296" cy="80" r="40"/></g>
+<g fill="#4CD483" opacity=".5"><circle cx="86" cy="40" r="14"/><circle cx="212" cy="50" r="16"/><circle cx="30" cy="58" r="12"/></g>
+<g fill="#6B3600"><rect x="36" y="100" width="10" height="70"/><rect x="214" y="96" width="10" height="74"/></g>
+<path d="M40 112Q130 146 218 112" fill="none" stroke="#F3F4F6" stroke-opacity=".5" stroke-width="1.2"/>
+<g fill="#FFB547"><rect x="66" y="120" width="10" height="14" rx="3"/><rect x="104" y="128" width="10" height="14" rx="3"/><rect x="144" y="128" width="10" height="14" rx="3"/><rect x="182" y="120" width="10" height="14" rx="3"/></g>
+<rect y="170" width="320" height="70" fill="#2A2C32"/>
+<ellipse cx="120" cy="190" rx="58" ry="12" fill="#F3F4F6"/><rect x="116" y="190" width="8" height="40" fill="#9EA2AA"/>
+<g fill="#D585F5"><circle cx="98" cy="184" r="5"/></g><g fill="#FFB547"><circle cx="136" cy="184" r="5"/></g><rect x="117" y="176" width="6" height="10" rx="2" fill="#2457F5"/>
+<g fill="#9B3CD9"><rect x="44" y="188" width="22" height="30" rx="6"/><rect x="176" y="188" width="22" height="30" rx="6"/></g>
+<g fill="#1A7F46"><ellipse cx="274" cy="176" rx="10" ry="22"/><ellipse cx="292" cy="180" rx="9" ry="18"/></g><rect x="262" y="196" width="40" height="30" rx="4" fill="#383B42"/>
+</svg>

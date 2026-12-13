@@ -2,7 +2,7 @@
 python3 "apps/web/app/(venue)/_e2e/gen-terms.py" """
 import json, re
 src = open("docs/legal/03-venue-terms.md").read()
-body = src.split("## Tonightly venue terms", 1)[1].split("---\n\n## Notes for the advocate", 1)[0]
+body = src.split("## Plansy venue terms", 1)[1].split("---\n\n## Notes for the advocate", 1)[0]
 sections, cur, intro = [], None, []
 for line in body.strip().splitlines():
     if line.startswith("### "):

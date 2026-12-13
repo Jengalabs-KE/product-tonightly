@@ -2,10 +2,17 @@ import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as Engin
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { flagsOf, isLoop, isOpen, loadPlanState } from "../plans/engine";
-import { askLimitChecks, makeRoom } from "../plans/list";
+import { flagsOf, isLoop, isOpen, loadPlanState, lockPlanRow } from "../plans/engine";
+import { loadCards, readActivities, targetOf } from "../plans/from-request";
+import { advisePlanPlaces, hiddenAreas } from "../advisory/apply";
+import { askRuntime } from "../ask/runtime";
+import { groupChecks, searchOpenFirst } from "../ask/suggest";
+import { pitchIdeasFrom } from "../places/picks";
+import { askLimitChecks } from "../plans/list";
+import { makeRoomOnList } from "./room";
 import { requireMember, requireOpen } from "../plans/read";
 import { suggestionsCloseAt } from "../plans/timers";
+import { withTableStatus } from "./table-status";
 import { queueLockCheck } from "../plans/routes";
 
 interface PitchRow {
@@ -19,6 +26,7 @@ interface PitchRow {
   hardLimitFlags: { flags?: unknown };
   status: "active" | "replaced" | "withdrawn";
   pitchedBy: string | null;
+  guestFirstName: string | null;
   createdAt: Date;
   tName: string | null;
   tCategory: string | null;
@@ -34,6 +42,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
   id: r.id,
   placeId: r.placeId,
   eventId: r.eventId,
+  activityId: null as string | null,
   byTilly: r.byTilly,
   note: r.note,
   source: r.source,
@@ -53,6 +62,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
       }
     : null,
   pitchedBy: r.pitchedBy,
+  guestName: r.guestFirstName,
   mine: mine.has(r.id),
   createdAt: isoReq(r.createdAt),
 });
@@ -64,7 +74,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
 async function readPitches(tx: Tx, planId: string, ids?: string[]) {
   return tx<PitchRow[]>`
     select x.id, x.place_id, x.event_id, x.by_tilly, x.note, x.source, x.reason, x.hard_limit_flags, x.status, x.pitched_by,
-           x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
+           x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
            e.starts_at as t_starts_at, e.label as t_label
@@ -73,6 +83,30 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
       left join public.events e on e.id = x.event_id
      where x.plan_id = ${planId} ${ids ? tx`and x.id = any(${ids}::uuid[])` : tx`and x.status = 'active'`}
      order by x.created_at, x.id`;
+}
+
+/**
+ * Fills in the pitches that hold a thing to do. The app roles cannot read pitches.activity_id, so this
+ * runs on the service connection, on pitches the caller has already read through plan_pitches. A hidden
+ * or taken-down one keeps a null target.
+ */
+async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitches: P[]): Promise<P[]> {
+  const bare = pitches.filter((p) => !p.placeId && !p.eventId).map((p) => p.id);
+  if (bare.length === 0) return pitches;
+  const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; priceMax: number | null; currency: string | null }[]>`
+    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency
+      from public.pitches x join public.activities a on a.id = x.activity_id
+     where x.id = any(${bare}::uuid[])`;
+  const listed = new Set((await readActivities(tx, rows.map((r) => r.activityId))).filter((a) => a.listed).map((a) => a.id));
+  const byPitch = new Map(rows.map((r) => [r.id, r] as const));
+  return pitches.map((p) => {
+    const a = byPitch.get(p.id);
+    if (!a) return p;
+    const target = listed.has(a.activityId)
+      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
+      : null;
+    return { ...p, activityId: a.activityId, target };
+  });
 }
 
 /** Which of the Plan's pitches are the caller's own (their own data; never other people's). */
@@ -90,8 +124,21 @@ const REJECTIONS: Record<string, ApiError> = {
   bad_source: new ApiError(400, "bad_request", "That pitch source is not allowed."),
 };
 
+/** Only what is listed can be pitched. Service key only. */
+async function requireListed(tx: Tx, body: { placeId?: string; eventId?: string; activityId?: string }): Promise<void> {
+  // A thing to do is checked by loadCards alone (live, with a source).
+  if (!body.activityId) {
+    const [live] = body.placeId
+      ? await tx<{ ok: boolean }[]>`select private.place_is_live(${body.placeId}::uuid) as ok`
+      : await tx<{ ok: boolean }[]>`select private.event_is_live(${body.eventId!}::uuid) as ok`;
+    if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  }
+  // Same rule as a plan made from an Ask: an ended or cancelled event or a closed place cannot be pitched (409, no row).
+  await loadCards(tx, [body.activityId ? { activityId: body.activityId } : body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! }], Date.now(), true);
+}
+
 /**
- * Adds a place or event to a group-loop Plan (plan/12 1.0, 04 step 5). Simple mode: the organiser
+ * Adds a place, event or thing to do to a group-loop Plan (plan/12 1.0, 04 step 5). Simple mode: the organiser
  * or co-organiser offers 2 or 3 options (members only when "Suggest another" is on, one each). The
  * open vote: up to 6 places; members suggest 1 each, the organiser fills the rest. Shapes B and D
  * have one place. New places join the list and earlier votes stay. Service key only.
@@ -100,13 +147,10 @@ export async function addLoopPitch(
   tx: Tx,
   planId: string,
   userId: string,
-  body: { placeId?: string; eventId?: string; source: "search" | "feed" | "saved" | "right_now" | "link_paste"; note?: string },
+  body: { placeId?: string; eventId?: string; activityId?: string; source: "search" | "feed" | "saved" | "right_now" | "link_paste"; note?: string },
 ): Promise<{ id: string; replacedPitchId: string | null; allowance: { limit: number; used: number; left: number } }> {
-  const target = body.placeId ?? body.eventId!;
-  const [live] = body.placeId
-    ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
-    : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
-  if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+  const target = targetOf(body);
+  await requireListed(tx, body);
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
   const m = await requireMember(tx, planId, userId);
   const row = state.row;
@@ -137,7 +181,7 @@ export async function addLoopPitch(
     if (row.mode !== "open" || max !== v2.LIMITS.openListMax) throw full;
     // A 7th place takes the room of the lowest concierge pick with no In, else the person's own
     // oldest. With neither the organiser is asked: nothing is withdrawn, and the suggester hears so.
-    const room = await makeRoom(tx, planId, userId);
+    const room = await makeRoomOnList(tx, planId, { userId });
     if (room.how === "ask_organiser") {
       if (host) throw full;
       // TODO(plg3n2): tell the organiser a place is waiting for room. plg3n1's table has no type for
@@ -152,8 +196,8 @@ export async function addLoopPitch(
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
   const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
   const [created] = await tx<{ id: string }[]>`
-    insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, note, source, hard_limit_flags)
-    values (${planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${userId}, false, ${body.note ?? null},
+    insert into public.pitches (plan_id, place_id, event_id, activity_id, pitched_by, by_tilly, note, source, hard_limit_flags)
+    values (${planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.activityId ?? null}, ${userId}, false, ${body.note ?? null},
             ${body.source}, ${tx.json({ flags: flagsOf(filter.failures, filter.unknowns) })})
     returning id`;
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
@@ -171,14 +215,12 @@ export const pitchHandlers: Handlers = {
     if (loopRow[0] && isLoop(loopRow[0])) {
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
-      return { pitch: toPitch(p!, new Set([added.id])), warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
+      const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([added.id]))])));
+      return { pitch: pitch!, warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
-      const target = body.placeId ?? body.eventId!;
-      const [live] = body.placeId
-        ? await tx<{ ok: boolean }[]>`select private.place_is_live(${target}::uuid) as ok`
-        : await tx<{ ok: boolean }[]>`select private.event_is_live(${target}::uuid) as ok`;
-      if (!live?.ok) throw new ApiError(404, "not_listed", "That place or event isn't listed.");
+      const target = targetOf(body);
+      await requireListed(tx, body);
 
       const state = await loadPlanState(tx, params.planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
       await requireMember(tx, params.planId, user.userId);
@@ -203,14 +245,14 @@ export const pitchHandlers: Handlers = {
 
       // A pitch of this place by someone who said "can't make it" no longer counts; it gives way.
       await tx`update public.pitches set status = 'replaced', updated_at = now()
-                where plan_id = ${params.planId} and status = 'active' and coalesce(place_id, event_id) = ${target}`;
+                where plan_id = ${params.planId} and status = 'active' and coalesce(place_id, event_id, activity_id) = ${target}`;
       if (r.replaced) {
         await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
       }
       const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
       const [row] = await tx<{ id: string }[]>`
-        insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, note, source, hard_limit_flags)
-        values (${params.planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${user.userId}, false, ${body.note ?? null},
+        insert into public.pitches (plan_id, place_id, event_id, activity_id, pitched_by, by_tilly, note, source, hard_limit_flags)
+        values (${params.planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.activityId ?? null}, ${user.userId}, false, ${body.note ?? null},
                 ${body.source}, ${tx.json({ flags: flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []) })})
         returning id`;
       if (state.row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${params.planId}`;
@@ -218,7 +260,8 @@ export const pitchHandlers: Handlers = {
       return { id: row!.id, warning: r.warning ?? null, replacedPitchId: r.replaced?.id ?? null, allowance: pitchesLeft(after.pool, after.plan, user.userId) };
     });
     const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [out.id]));
-    return { pitch: toPitch(p!, new Set([out.id])), warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
+    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([out.id]))])));
+    return { pitch: pitch!, warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
   }),
 
   listPitches: handler("listPitches", async ({ deps, user, params }) => {
@@ -229,8 +272,54 @@ export const pitchHandlers: Handlers = {
     });
     // Every active pitch is listed, also one whose pitcher later said "can't make it": hiding it the
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
-    const mine = await deps.db.service(user.userId, (tx) => myPitchIds(tx, params.planId, user.userId));
-    return { pitches: rows.map((r) => toPitch(r, mine)) };
+    const pitches = await deps.db.service(user.userId, async (tx) => {
+      const mine = await myPitchIds(tx, params.planId, user.userId);
+      return withTableStatus(tx, params.planId, user.userId, await withActivities(tx, rows.map((r) => toPitch(r, mine))));
+    });
+    return { pitches };
+  }),
+
+  /**
+   * "Pitch a spot" ideas (plan/19 3b.2): the Plan's area and time, every in member's hard limits
+   * (the ranking SQL with the Plan as context), ordered by the one engine, without what is already
+   * pitched. Group-level flags only, and no counts of what was left out (they could hint at
+   * someone's need).
+   */
+  pitchIdeas: handler("pitchIdeas", async ({ deps, user, params }) => {
+    const plan = await deps.db.service(user.userId, async (tx) => {
+      await requireMember(tx, params.planId, user.userId);
+      const row = await lockPlanRow(tx, params.planId, false);
+      const [area] = row.areaId ? await tx<{ name: string }[]>`select name from public.areas where id = ${row.areaId}` : [];
+      const pitched = await tx<{ id: string }[]>`
+        select coalesce(place_id, event_id) as id from public.pitches where plan_id = ${params.planId} and status = 'active'`;
+      return { row, areaName: area?.name, pitched: pitched.map((r) => r.id) };
+    });
+    const { row } = plan;
+    const start = row.aStart && row.aEnd ? row.aStart : row.wStart && row.wEnd ? row.wStart : undefined;
+    const end = row.aStart && row.aEnd ? row.aEnd : row.wStart && row.wEnd ? row.wEnd : undefined;
+    const city = row.citySlug ?? "nairobi";
+    const rt = await askRuntime(deps);
+    const searched = await searchOpenFirst(
+      rt.catalog,
+      user.userId,
+      { city, planId: params.planId, kinds: ["place"], filters: { areaIds: row.areaId ? [row.areaId] : undefined }, limit: 30 },
+      start,
+    );
+    const now = new Date();
+    const window = start && end && end > now ? { start: start > now ? start : now, end } : undefined;
+    // ps30: area advisories on the outing's day (agreed time, else suggested, else now): a hidden
+    // area's places go, and a warned one's idea carries the staff message.
+    const outing = row.aStart ?? row.wStart ?? now;
+    const { rows, warn } = await advisePlanPlaces(deps, "pitch_ideas", searched, outing);
+    const hidden = row.areaId ? await hiddenAreas(deps, "pitch_ideas", [row.areaId], outing) : undefined;
+    // The Huddle check gives each place's hours for the Plan's window: a place it finds closed is
+    // never an idea; one it cannot tell stays flagged "hours not confirmed".
+    const checks = await groupChecks(deps, user.userId, params.planId, rows.map((r) => r.id));
+    const { ideas } = pitchIdeasFrom(rows, { at: now, ...(window ? { window } : {}), ...(plan.areaName ? { areas: [plan.areaName] } : {}) }, plan.pitched, plan.areaName ? { neighbours: { [plan.areaName]: await rt.catalog.nearAreas(plan.areaName, city) } } : {}, checks);
+    return {
+      ideas: ideas.map((i) => (warn.has(i.id) ? { ...i, flags: [...i.flags, warn.get(i.id)!] } : i)),
+      advisories: [...new Set([...(hidden ? [hidden.sentence] : []), ...ideas.flatMap((i) => warn.get(i.id) ?? [])])],
+    };
   }),
 
   withdrawPitch: handler("withdrawPitch", async ({ deps, user, params }) => {

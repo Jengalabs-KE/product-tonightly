@@ -12,6 +12,14 @@ describe("Trending now words", () => {
     expect(trendingWords([{ signal: "save", count: 1 }, { signal: "new_source", count: 1 }])).toBe("1 save · listed on 1 site");
     expect(trendingWords([{ signal: "buzz_mention", count: 7 }, { signal: "link_out", count: 3 }])).toBe("7 talking about it · 3 checked tickets or the menu");
   });
+  it("words Plan pitches and picks as counts, never names", () => {
+    expect(trendingWords([{ signal: "pick", count: 4 }, { signal: "pitch", count: 3 }])).toBe("picked by 4 groups · suggested in 3 plans");
+    expect(trendingWords([{ signal: "pick", count: 1 }, { signal: "pitch", count: 1 }])).toBe("picked by 1 group · suggested in 1 plan");
+  });
+  it("leaves out a signal it has no words for", () => {
+    const later = { signal: "later_signal", count: 9 } as unknown as Parameters<typeof trendingWords>[0][number];
+    expect(trendingWords([later, { signal: "save", count: 2 }])).toBe("2 saves");
+  });
   it("never invents a count", () => {
     expect(trendingWords([])).toBe("");
     expect(trendingWords([{ signal: "save", count: 0 }])).toBe("");

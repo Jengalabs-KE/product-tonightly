@@ -161,7 +161,15 @@ export const ExploreReplySchema = z
     /** How many things were left out, by reason ("no_source", "over_budget"). Counts only. */
     leftOut: z.record(slug, z.number().int().min(0)),
     /** Only with no cards: the closest things and the sentence to show. */
-    empty: z.object({ closest: z.array(ExploreCardSchema), sentence: z.string().max(200) }).strict().optional(),
+    empty: z
+      .object({
+        closest: z.array(ExploreCardSchema),
+        sentence: z.string().max(200),
+        /** Set when the named area is left out by staff (an area advisory): the router then goes no further, web included. */
+        reason: z.literal('area_advisory').optional(),
+      })
+      .strict()
+      .optional(),
     nextCursor: z.string().optional(),
   })
   .strict();

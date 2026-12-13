@@ -7,7 +7,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
 import { landingUrl } from "../_lib/config";
 import { errorCode, errorText, GUEST_ACCOUNT } from "../_lib/errors";
-import { looksLikePhone, maskPhone } from "../_lib/format";
+import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
 import { deviceId, useVenueSession } from "../_lib/session";
 
 type Step = { kind: "phone" } | { kind: "code"; phone: string; sentAt: number; resendAt: number; expiresAt: number };
@@ -33,9 +33,9 @@ export function SignIn({ title, intro }: { title: string; intro: string }) {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.call("otpStart", { body: { phone: number.trim(), deviceId: deviceId() } });
+      const r = await api.call("otpStart", { body: { phone: phoneForApi(number), deviceId: deviceId() } });
       const t = Date.now();
-      setStep({ kind: "code", phone: number.trim(), sentAt: t, resendAt: t + r.resendAfterSeconds * 1000, expiresAt: t + r.expiresInSeconds * 1000 });
+      setStep({ kind: "code", phone: phoneForApi(number), sentAt: t, resendAt: t + r.resendAfterSeconds * 1000, expiresAt: t + r.expiresInSeconds * 1000 });
       setCode("");
       sent.current = "";
     } catch (e) {
@@ -106,7 +106,7 @@ export function SignIn({ title, intro }: { title: string; intro: string }) {
           onChange={(e) => setPhone(e.target.value)} error={error ?? undefined} hint="Your own number, for a one-time code. It can differ from the venue's." />
         <Button type="submit" full loading={busy}>Send code</Button>
         <Text variant="caption" color="muted" as="p">
-          This signs you in to your Tonightly account, the same one as in the app; the privacy notice says how we use your number. Under the Kenya Data Protection Act you can see, fix or delete what we hold.{" "}
+          This signs you in to your Plansy account, the same one as in the app; the privacy notice says how we use your number. Under the Kenya Data Protection Act you can see, fix or delete what we hold.{" "}
           <a href={landingUrl("/privacy")} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>

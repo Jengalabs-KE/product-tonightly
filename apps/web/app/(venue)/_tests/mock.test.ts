@@ -27,7 +27,7 @@ beforeEach(() => {
 describe("venue mock: who may do what", () => {
   it("refuses a member who is not on the team, for every pending venue route", async () => {
     const perVenue = (Object.entries(venueRoutes) as [VenueRouteName, { backend: string; path: string }][]).filter(([, d]) => d.backend === "pending" && d.path.includes(":placeId"));
-    expect(perVenue.length).toBe(14);
+    expect(perVenue.length).toBe(11); // the three listing routes are live (ps2010)
     for (const [n] of perVenue) expect((await call(n, member, {}, { placeId: PLACE, photoId: "x", draftId: "x" })).status, n).toBe(403);
   });
   it("lets a host read but not change", async () => {

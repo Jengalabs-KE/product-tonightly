@@ -5,7 +5,7 @@ export function icsFile(e: { uid: string; title: string; start: string; end: str
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//Tonightly//Guest plan//EN",
+    "PRODID:-//Plansy//Guest plan//EN",
     "CALSCALE:GREGORIAN",
     "METHOD:PUBLISH",
     "BEGIN:VEVENT",

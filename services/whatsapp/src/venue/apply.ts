@@ -29,7 +29,7 @@ export const MAX_MESSAGES_PER_BOOKING = 6;
 /** At most 2 rounds of questions answered from the approved details, then a person (plan 03, 8.5). */
 export const MAX_ANSWER_ROUNDS = 2;
 
-const AI = "Tilly (Tonightly's AI booking assistant)";
+const AI = "Tilly (Plansy's AI booking assistant)";
 
 export type BookingUpdate =
   | { kind: 'confirmed'; slot: Date; code: string }
@@ -140,7 +140,7 @@ export function deskSummary(r: VenueReading): DeskItem['reading'] {
 
 /** What we say from the approved details only: size, day, time and the guest's first name. */
 function detailsAnswer(b: BookingRequest, tz: string): string {
-  return `${AI}: the table is for ${b.partySize} on ${formatDay(b.slot, tz)} at ${formatTime(b.slot, tz)}, guest name ${b.guestFirstName}. Anything else, a Tonightly team member will pick up.`;
+  return `${AI}: the table is for ${b.partySize} on ${formatDay(b.slot, tz)} at ${formatTime(b.slot, tz)}, guest name ${b.guestFirstName}. Anything else, a Plansy team member will pick up.`;
 }
 
 export function applyVenueReply(booking: BookingRequest, reading: VenueReading, opts: ApplyOptions): VenueOutcome {

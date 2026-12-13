@@ -82,7 +82,7 @@ function Intro({ place }: { place: ClaimPlace }) {
       <Text variant="overline" color="accent" as="p">Claim your listing</Text>
       <Text variant="display" as="h1">Is this your place?</Text>
       <Text variant="body-lg" color="text-2" as="p">
-        Claim {place.name} free to fix your hours, menu, photos and allergy info, and to see bookings from Tonightly.
+        Claim {place.name} free to fix your hours, menu, photos and allergy info, and to see bookings from Plansy.
       </Text>
       <NotYours />
     </div>
@@ -257,7 +257,7 @@ function Steps({ place }: { place: ClaimPlace }) {
         <section className="v-card" aria-labelledby="v-start">
           <Text variant="overline" color="accent" as="p">Claim your listing</Text>
           <Text variant="title-1" as="h1" id="v-start">Is this your place?</Text>
-          <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Tonightly. It takes about 10 minutes.</Text>
+          <Text variant="body" color="text-2" as="p">Claim it free to fix your hours, menu, photos and allergy info, and to see bookings from Plansy. It takes about 10 minutes.</Text>
           {rejected ? <Notice tone="plain">Your last claim for {place.name} was not approved. If you run it, try again{mockOn ? ": documents work best" : " with a link from your website or Instagram"}.</Notice> : null}
           {place.isClaimed ? (
             <Notice tone="warning">Someone has already claimed {place.name}. If you run it now, go on: our team checks your claim, and the earlier one ends if yours is right.</Notice>
@@ -276,13 +276,13 @@ function Steps({ place }: { place: ClaimPlace }) {
             <Option on={method === "code"} disabled={!place.whatsapp} onPick={() => setMethod("code")} icon="whatsapp-logo" title="A code by WhatsApp (fastest)"
               body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
-              body="A page on your own site or your Instagram bio that links to your Tonightly page. Our team checks it, usually within 1 working day." />
+              body="A page on your own site or your Instagram bio that links to your Plansy page. Our team checks it, usually within 1 working day." />
             <Option on={method === "documents"} disabled={!mockOn} onPick={() => setMethod("documents")} icon="storefront" title="Documents"
               body={mockOn ? "A business permit or liquor licence with the venue's name. Our team checks it, usually within 1 working day." : "Document upload opens soon. Use the WhatsApp code or a link for now."} />
           </div>
           {method === "site_link" ? (
             <TextField label="Link to the page" type="url" inputMode="url" placeholder="https://saffronyard.co.ke/about" value={siteLink} outline
-              onChange={(e) => setSiteLink(e.target.value)} hint="Add a link to your Tonightly page on it first, then paste the page here." />
+              onChange={(e) => setSiteLink(e.target.value)} hint="Add a link to your Plansy page on it first, then paste the page here." />
           ) : null}
           {method === "documents" ? <DocumentPicker files={files} setFiles={setFiles} /> : null}
           <fieldset className="v-fieldset">
@@ -312,7 +312,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "terms" ? (
         <section className="v-card" aria-labelledby="v-terms">
           <Text variant="title-2" as="h1" id="v-terms">Venue terms</Text>
-          <Text variant="body" color="text-2" as="p">Three promises first. They hold for every venue on Tonightly.</Text>
+          <Text variant="body" color="text-2" as="p">Three promises first. They hold for every venue on Plansy.</Text>
           <ol className="v-promises">
             {PROMISES.map((p) => (
               <li key={p.title}><Text variant="label" as="p">{p.title}</Text><Text variant="caption" color="text-2" as="p">{p.body}</Text></li>
@@ -359,7 +359,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             <Text variant="title-2" as="h1" id="v-send">Send the code from the venue&apos;s WhatsApp</Text>
             {code ? (
               <>
-                <Text variant="body" color="text-2" as="p">Open WhatsApp on the phone with the number ending in {code.numberEndsWith}, and send this message to Tonightly:</Text>
+                <Text variant="body" color="text-2" as="p">Open WhatsApp on the phone with the number ending in {code.numberEndsWith}, and send this message to Plansy:</Text>
                 <p className="v-code" aria-label={`Message: CLAIM ${code.code.split("").join(" ")}`}>CLAIM {code.code}</p>
                 <ButtonLink href={code.link} variant="whatsapp" icon="whatsapp-logo" external full>Open WhatsApp</ButtonLink>
                 <Text variant="caption" color="muted" as="p">The code works until {new Date(code.expiresAt).toLocaleTimeString("en-GB", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Nairobi" })}. It only works from that number.</Text>
@@ -381,7 +381,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             ) : null}
             {place.isClaimed ? (
               <Text variant="caption" color="muted" as="p">
-                {place.name} already has an owner on Tonightly, so after your message our team checks your claim, usually within 1 working day. This page won&apos;t change by itself until then.
+                {place.name} already has an owner on Plansy, so after your message our team checks your claim, usually within 1 working day. This page won&apos;t change by itself until then.
               </Text>
             ) : null}
             <div className="v-actions">

@@ -28,7 +28,7 @@ function names(d: Demo): Map<string, string> {
     [PEOPLE.brian.phone, 'Brian'],
     [VENUES.saffron.phone, 'Saffron Yard'],
     [VENUES.mercato.phone, 'Mercato Verde'],
-    [d.cfg.displayNumber, 'Tonightly'],
+    [d.cfg.displayNumber, 'Plansy'],
   ]);
 }
 
@@ -179,7 +179,7 @@ export async function runFullPlan(): Promise<SimResult> {
   rec.step('8. Reminder 2 hours before the plan (utility template: free while the person wrote to us in the last 24 hours, about KES 0.52 otherwise).');
   const booked = d.gw.ctx.bookings.get('bk_demo')!;
   d.clock.set(new Date(booked.slot.getTime() - 2 * 60 * MINUTE));
-  await d.gw.sendPlanReminder(PLAN.planId, VENUES.saffron.name, booked.slot, 'https://tonightly.example/d/saffron-yard');
+  await d.gw.sendPlanReminder(PLAN.planId, VENUES.saffron.name, booked.slot, 'https://plansy.example/d/saffron-yard');
   rec.flush();
   d.clock.advance(70 * MINUTE);
   await tap(A, `v1:late:${PLAN.planId}`, 'Running late', true);
@@ -198,7 +198,7 @@ export async function runFullPlan(): Promise<SimResult> {
   const sentToVenue = d.graph.to(V);
   const checks = {
     everyoneJoined: (await Promise.all([W, A, B].map((p) => d.huddle.isMember(PLAN.planId, d.ref(p))))).every(Boolean),
-    offTopicRefused: d.graph.to(A).some((s) => describe(s.body).startsWith('I can only help with your Tonightly plans')),
+    offTopicRefused: d.graph.to(A).some((s) => describe(s.body).startsWith('I can only help with your Plansy plans')),
     votesRecorded: Object.keys(await d.huddle.memberVotes(PLAN.planId, d.ref(B))).length === 2,
     itsOnSent: d.graph.sent.some((s) => describe(s.body).startsWith("It's on")),
     venueToldItIsAI: sentToVenue.every((s) => /\bAI\b/.test(describe(s.body))),
@@ -215,7 +215,7 @@ export async function runFullPlan(): Promise<SimResult> {
 export async function runFallback(): Promise<SimResult> {
   const d = createDemo();
   const rec = new Recorder(d, names(d));
-  rec.step('Fallback. Mercato Verde has not opted in, so Tonightly sends it nothing. Wanjiru gets a wa.me link with the request written for her to send herself.');
+  rec.step('Fallback. Mercato Verde has not opted in, so Plansy sends it nothing. Wanjiru gets a wa.me link with the request written for her to send herself.');
   const r = await d.gw.requestBooking({
     bookingId: 'bk_fallback',
     planId: PLAN.planId,

@@ -87,6 +87,7 @@ def test_tick_lock_lets_one_tick_in(tmp_path):
 
 
 @pg
+@pytest.mark.usefixtures("fixture_links_checked")
 def test_a_night_runs_each_due_source_once_and_writes_the_report(sched):
     s, clock, var = sched
     out = s.tick()

@@ -1,0 +1,32 @@
+{
+  "source": "google_maps_web",
+  "checked_on": "2026-12-08",
+  "checked_by": "pdgmp-build-a1, logged out, from the jenga-cloud server",
+  "robots": {
+    "verdict": "allows",
+    "url": "https://www.google.com/robots.txt",
+    "lines": [
+      "User-agent: *",
+      "Disallow: /maps/",
+      "Allow: /maps/place/",
+      "Allow: /maps/search/"
+    ],
+    "note": "Our crawler falls in the User-agent: * group, which allows /maps/place/. The AI-crawler group further down disallows /maps; our product token is not named there."
+  },
+  "terms": {
+    "verdict": "forbids",
+    "urls": [
+      "https://maps.google.com/help/terms_maps/?hl=en",
+      "https://policies.google.com/terms?hl=en"
+    ],
+    "lines": [
+      "Google Maps Additional Terms (Last Modified: January 27, 2026), Prohibited Conduct: you may not \"mass download or create bulk feeds of the content (or let anyone else do so)\"",
+      "Same section: you may not \"use Google Maps to create or augment any other mapping-related dataset (including a mapping or navigation dataset, business listings database, mailing list, or telemarketing list) for use in a service that is a substitute for, or a substantially similar service to, Google Maps\"",
+      "Same section: you may not \"copy the content (unless you are otherwise permitted to do so by the Using Google Maps, Google Earth, and Street View permissions page or applicable intellectual property law, including 'fair use')\"",
+      "Google Terms of Service (effective July 30, 2026), suspension grounds: \"scraping content that doesn’t belong to you\""
+    ],
+    "note": "Collecting place names, hours and ratings page by page into our places database is building or augmenting a business listings database from Google Maps content. The terms forbid it."
+  },
+  "allowed": false,
+  "expires_after_days": 30
+}

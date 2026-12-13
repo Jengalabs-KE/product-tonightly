@@ -5,9 +5,12 @@ import type { GuestCard } from "./contract";
 export const json = (body: unknown, status = 200): Response =>
   Response.json(body, { status, headers: { "cache-control": "no-store" } });
 
-export function cardResponse(o: Outcome<GuestCard>): Response {
-  return o.ok ? json({ card: o.value }) : json({ error: { code: CODE_OF[o.reason], message: o.message } }, STATUS_OF[o.reason]);
+/** An outcome as this site's answer: `wrap` shapes a good one, a failure is always `{ error }`. */
+export function outcomeResponse<T>(o: Outcome<T>, wrap: (v: T) => unknown): Response {
+  return o.ok ? json(wrap(o.value)) : json({ error: { code: CODE_OF[o.reason], message: o.message } }, STATUS_OF[o.reason]);
 }
+
+export const cardResponse = (o: Outcome<GuestCard>): Response => outcomeResponse(o, (card) => ({ card }));
 
 /** The most a body may be: a name, a vote or an answer is far smaller. */
 export const MAX_BODY = 2048;

@@ -157,12 +157,17 @@ async function lastWinnerPlace(tx: Tx, source: SourcePlan): Promise<string | nul
   return r?.placeId ?? null;
 }
 
-/** The Crew to keep: it must still exist and the caller must still be in it. */
+/**
+ * The Crew to keep: it must still exist and the caller must still be in it. Someone who joined by the
+ * Crew link (and does not own the Crew) may not start a Plan for the whole Crew, so for them the Crew is
+ * not kept: the repeat falls back to the old Plan's people, each through `canInvite`.
+ */
 async function keptCrew(tx: Tx, crewId: string | null, by: string): Promise<string | null> {
   if (!crewId) return null;
   const [c] = await tx<{ id: string }[]>`
     select c.id from public.crews c join public.crew_members m on m.crew_id = c.id and m.user_id = ${by}
-     where c.id = ${crewId} and c.deleted_at is null`;
+     where c.id = ${crewId} and c.deleted_at is null
+       and (m.joined_via is distinct from 'link' or m.role = 'owner')`;
   return c?.id ?? null;
 }
 

@@ -2,8 +2,9 @@
  * A made-up `GET /search` for tests: a small Nairobi set (no real places or people) and the same
  * filters the ranking SQL applies, so a test can see each chip and filter narrow the results.
  */
-import type { SearchLoader, SearchResponse } from "../SearchScreen";
-import type { SearchQueryIn } from "../model";
+import type { ActivityCard } from "@tonightly/contracts";
+import type { SearchLoader, SearchResponse, ThingsLoader } from "../SearchScreen";
+import type { SearchQueryIn, ThingsQueryIn } from "../model";
 
 type Row = {
   id: string; kind: "place" | "event"; name: string; category: string; tags: string[]; openNow: boolean; band: number; rating: number | null;
@@ -66,6 +67,27 @@ export function fakeLoader(o: { fail?: () => boolean } = {}): SearchLoader & { c
     if (o.fail?.()) throw Object.assign(new Error("Search is down for a moment."), { status: 503, code: "unavailable" });
     return toResponse(applyQuery(q), q);
   }) as SearchLoader & { calls: SearchQueryIn[] };
+  fn.calls = calls;
+  return fn;
+}
+
+const thing = (n: number, title: string, kind: string, price: number | null): ActivityCard => ({
+  id: id(100 + n), title, kind, kindName: kind, areaName: "Westlands", placeName: null, location: null,
+  priceMinMinor: price, priceMaxMinor: price, currency: "KES", checkedAt: null,
+});
+
+export const THINGS: ActivityCard[] = [thing(1, "Test pottery class", "classes_and_making", 150000), thing(2, "Test forest walk", "outdoors", 0)];
+
+/** A made-up `GET /activities` for tests: words and kinds narrow it; it records each query. */
+export function fakeThings(o: { fail?: () => boolean } = {}): ThingsLoader & { calls: ThingsQueryIn[] } {
+  const calls: ThingsQueryIn[] = [];
+  const fn = (async (q: ThingsQueryIn) => {
+    calls.push(q);
+    if (o.fail?.()) throw Object.assign(new Error("Things are down for a moment."), { status: 503, code: "unavailable" });
+    const words = typeof q.q === "string" ? q.q.toLowerCase() : "";
+    const kinds = list(q.categories);
+    return { activities: THINGS.filter((t) => (!words || t.title.toLowerCase().includes(words)) && (!kinds.length || kinds.includes(t.kind))) };
+  }) as ThingsLoader & { calls: ThingsQueryIn[] };
   fn.calls = calls;
   return fn;
 }

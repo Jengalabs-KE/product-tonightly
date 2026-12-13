@@ -1,10 +1,10 @@
 import type { Deps } from "../../deps";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { bad, conflict, forbidden, notFound } from "../../lib/errors";
-import { TAKE_RULES, findPhoneNumbers, hasPhoneNumber, findEmails, offersForChangedReview } from "../../../../../services/trust/src";
+import { TAKE_RULES, findPhoneNumbers, findEmails, offersForChangedReview } from "../../../../../services/trust/src";
 import { takeHandler, type TakeHandlers } from "./binder";
 import { MUTUAL_REACTIONS, type ReactionKind } from "./contract";
-import { autoHide, configValue } from "./shared";
+import { autoHide, autoHoldsFor, configValue } from "./shared";
 import { reactionSummary, visibleTake } from "./views";
 
 interface CommentRow {
@@ -135,8 +135,10 @@ export const takeSocialHandlers: TakeHandlers = {
       const [c] = await tx<{ id: string }[]>`
         insert into public.take_comments (take_id, author_id, parent_id, body)
         values (${params.takeId}, ${user.userId}, ${body.parentId ?? null}, ${body.body}) returning id`;
-      if (hasPhoneNumber(body.body)) {
-        await autoHide(tx, { table: "take_comments", id: c!.id, authorId: user.userId });
+      // A phone number or listed words: hidden until checked, and nobody else is told about it.
+      const holds = autoHoldsFor(body.body);
+      if (holds.length) {
+        for (const reason of holds) await autoHide(tx, { table: "take_comments", id: c!.id, authorId: user.userId, reason });
       } else {
         if (body.parentId) await notify(tx, parentAuthor !== user.userId ? parentAuthor : null, "take_comment_reply", { take_id: params.takeId, comment_id: c!.id });
         else if (take.authorId !== user.userId) await notify(tx, take.authorId, "take_comment", { take_id: params.takeId, comment_id: c!.id });

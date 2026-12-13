@@ -1,0 +1,46 @@
+# Clearance list for the test fixtures: made-up hosts only, cleared so the fetcher's own rules
+# (robots.txt, bot-check stop, opt-outs) are still what the older tests exercise.
+
+[[site]]
+name = "Fixture ticket site"
+host = "tickets.example-ke.test"
+allowed_paths = ["/"]
+robots = "fixture: disallows /account/"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests"
+
+[[site]]
+name = "Jiko (fixture)"
+host = "jiko.example"
+allowed_paths = ["/"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests"
+
+[[site]]
+name = "Guarded (fixture)"
+host = "guarded.example"
+allowed_paths = ["/"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests: serves a bot check"
+
+[[site]]
+name = "Opted out (fixture)"
+host = "optedout.example"
+allowed_paths = ["/"]
+robots = "fixture"
+terms = "fixture"
+checked = "2026-12-03"
+where = "tests/fixtures"
+cleared = "yes"
+reason = "made-up host for tests: on the opt-out list"

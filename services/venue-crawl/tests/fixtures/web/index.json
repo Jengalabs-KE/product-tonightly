@@ -1,0 +1,9 @@
+{
+  "https://jiko.example/robots.txt": {"text": "User-agent: *\nDisallow: /menu/private\n", "content_type": "text/plain"},
+  "https://jiko.example/menu": {"file": "jiko-menu.html", "etag": "\"jiko-menu-1\""},
+  "https://jiko.example/hours": "jiko-hours.html",
+  "https://rooftop.example/robots.txt": {"text": "User-agent: *\nAllow: /\n", "content_type": "text/plain"},
+  "https://rooftop.example/drinks": "rooftop-drinks.html",
+  "https://guarded.example/robots.txt": {"text": "User-agent: *\nAllow: /\n", "content_type": "text/plain"},
+  "https://guarded.example/menu": {"file": "guarded.html", "status": 200}
+}

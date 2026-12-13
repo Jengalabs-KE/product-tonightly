@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
 import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
-import { shownVote, swipeQueue, voteMap } from "../logic/huddle";
+import { pitchReasons, shownVote, swipeQueue, votablePitches, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
-import { defaultDeadline, memberLine, pitchLimitFor, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
+import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 
@@ -34,11 +34,6 @@ describe("time", () => {
 });
 
 describe("rules", () => {
-  it("pitch limit follows group size; the organiser may set 1 to 5", () => {
-    expect([2, 4, 5, 8, 9].map((n) => pitchLimitFor(n, null))).toEqual([3, 3, 2, 2, 1]);
-    expect(pitchLimitFor(9, 5)).toBe(5);
-    expect(pitchLimitFor(3, 9)).toBe(5);
-  });
   it("default deadline is the earlier of 2h before the start and 3h after creation", () => {
     const created = new Date("2027-02-05T06:00:00Z");
     expect(defaultDeadline(win.start, created).toISOString()).toBe("2027-02-05T09:00:00.000Z");
@@ -101,15 +96,48 @@ describe("contacts", () => {
 });
 
 describe("huddle", () => {
-  const pitch = (id: string, flags: string[] = [], at = 0): Pitch => ({ id, placeId: id, eventId: null, byTilly: false, note: null, source: "search", reason: null, flags, status: "active", target: null, pitchedBy: null, mine: false, createdAt: new Date(at).toISOString() });
+  const listed = { name: "Test Terrace", category: "food", areaId: null, startsAt: null, priceBand: null, pricePerHeadMinor: null, currency: "KES", label: "verified" as const };
+  const pitch = (id: string, flags: string[] = [], at = 0): Pitch => ({ id, placeId: id, eventId: null, byTilly: false, note: null, source: "search", reason: null, flags, status: "active", target: listed, pitchedBy: null, mine: false, createdAt: new Date(at).toISOString() });
   it("swipe stack holds only places I haven't voted on; flagged ones last", () => {
     const votes = voteMap([{ pitchId: "b", value: "love", via: "list", castAt: new Date().toISOString() }]);
     expect(votes.get("b")).toBe("in");
     expect(swipeQueue([pitch("c", ["Closed then"], 1), pitch("a", [], 2), pitch("b", [], 3)], votes).map((p) => p.id)).toEqual(["a", "c"]);
   });
+  it("a pitch whose place or event has gone is not on the swipe stack and takes no vote", () => {
+    const gone = { ...pitch("a"), target: null };
+    expect(swipeQueue([gone, pitch("b")], new Map()).map((p) => p.id)).toEqual(["b"]);
+    expect(votablePitches([gone, pitch("b")]).map((p) => p.id)).toEqual(["b"]);
+  });
+  it("a card says the table status it was given, and nothing when it has none", () => {
+    expect(pitchReasons({ ...pitch("a"), tableStatus: "typical_hours" }).map((r) => r.text)).toEqual(["Pitched by your crew", "Typical hours only · table not checked"]);
+    expect(pitchReasons(pitch("a")).map((r) => r.text)).toEqual(["Pitched by your crew"]);
+  });
   it("histogram counts who is free per half hour", () => {
     const list = { answers: [{ userId: "1", answer: "works" as const, ranges: [] }, { userId: "2", answer: "other_time" as const, ranges: [{ start: isoAt(DAY, 21 * 60), end: isoAt(DAY, 22 * 60) }] }, { userId: "3", answer: "cant" as const, ranges: [] }], options: [] };
     const h = histogram(list, win, DAY, 19 * 60, 23 * 60);
     expect(h.map((x) => Math.round(x * 3))).toEqual([0, 1, 1, 1, 2, 2, 0, 0]);
+  });
+});
+
+describe("alone and bring it back (F19, F17)", () => {
+  const m = (userId: string, state: "in" | "out" | "invited", joinApproved = true) => ({ userId, state, joinApproved });
+  it("the organiser is alone when nobody else is let in and not out", () => {
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in")] } as never)).toBe(true);
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "out"), m("g", "in", false)] } as never)).toBe(true);
+    expect(organiserAlone({ organiserId: "o", members: [m("o", "in"), m("f", "invited")] } as never)).toBe(false);
+  });
+  it("nobody has answered while every other invite is still open", () => {
+    const quiet = { ...m("f", "invited"), answered: false };
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), quiet, m("g", "out")] } as never)).toBe(true);
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), quiet, m("g", "in")] } as never)).toBe(false);
+    expect(nobodyAnswered({ organiserId: "o", members: [m("o", "in"), { ...quiet, answered: true }] } as never)).toBe(false);
+  });
+  it("only the organiser, only a called-off plan, only before its time", () => {
+    const now = Date.parse(win.start) - 3600_000;
+    const p = { status: "cancelled" as const, myRole: "organiser" as const, agreedWindow: null, proposedWindow: win };
+    expect(canBringBack(p, now)).toBe(true);
+    expect(canBringBack({ ...p, myRole: "member" }, now)).toBe(false);
+    expect(canBringBack({ ...p, status: "expired" }, now)).toBe(false);
+    expect(canBringBack(p, Date.parse(win.start))).toBe(false);
   });
 });

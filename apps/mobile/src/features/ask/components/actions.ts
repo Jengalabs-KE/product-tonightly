@@ -1,7 +1,7 @@
 /**
  * What a tap on a card does. Records open their own pages (B13); a live find opens its source. "Plan
- * this" hands the records to the Plan flow (B14) on the Plan tab; a live find cannot start a Plan
- * until it is a record (it has no ID yet).
+ * this" opens New plan with the records; a live find cannot start a Plan until it is a record (it has
+ * no ID yet).
  */
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
@@ -23,10 +23,14 @@ export function openLink(url: string | undefined): void {
   if (u) void Linking.openURL(u).catch(() => undefined);
 }
 
-/** `/plans?startWith=place:<id>,event:<id>&from=ask`: B14 reads it to open New plan with these pitched. */
+/** New plan with these pitched: one record as `placeId` or `eventId`, several as `cards=place:<id>,event:<id>`. */
 export function planHref(options: AskOption[]): string {
-  const ids = options.filter((o) => o.origin === "database").slice(0, 3).map((o) => `${o.kind}:${o.refId}`);
-  return `/plans?from=ask&startWith=${encodeURIComponent(ids.join(","))}`;
+  const records = options.filter((o) => o.origin === "database").slice(0, 3);
+  const [first] = records;
+  const query = records.length === 1 && first
+    ? `${first.kind}Id=${encodeURIComponent(first.refId)}`
+    : `cards=${encodeURIComponent(records.map((o) => `${o.kind}:${o.refId}`).join(","))}`;
+  return `/crew/pick/new-plan?${query}`;
 }
 
 export function openOption(d: { nav: Nav; analytics: Analytics }, o: AskOption, position: number, runId: string | undefined): void {

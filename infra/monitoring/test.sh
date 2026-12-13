@@ -44,13 +44,27 @@ bash "$HERE/healthcheck.sh" --fixture "$HERE/fixtures/healthy" --alert >"$T/fa.o
 cp -r "$HERE/fixtures/healthy" "$T/fx"; echo "unreadable 3" >"$T/fx/backup.age_hours"; echo notrun >"$T/fx/drill.age_days"; printf '30\n95\n' >"$T/fx/disk.pct"
 out=$(bash "$HERE/healthcheck.sh" --fixture "$T/fx" 2>&1 || true)
 has "$out" "FAIL  backup" && has "$out" "WARN  drill" && has "$out" "FAIL  disk" && pass "healthcheck: unreadable backup = FAIL, notrun drill = WARN, full Docker disk = FAIL" || fail "healthcheck: new states" "$out"
+# scheduled jobs (infra/jobs): one line per job kind; a stale last good run turns that line red
+grep -q '^  OK    places_job ' "$T/h.out" && grep -q '^  OK    events_job ' "$T/h.out" && grep -q '^  OK    trends ' "$T/h.out" \
+  && pass "healthcheck: healthy fixture has places_job, events_job and trends OK" || fail "healthcheck: job lines in the healthy fixture" "$(cat "$T/h.out")"
+grep -q '^  FAIL  places_job ' "$T/b.out" && grep -q '^  FAIL  events_job ' "$T/b.out" && grep -q '^  FAIL  trends ' "$T/b.out" \
+  && pass "healthcheck: broken fixture has places_job, events_job and trends FAIL" || fail "healthcheck: job lines in the broken fixture" "$(cat "$T/b.out")"
+jobfx() { rm -rf "$T/jf"; cp -r "$HERE/fixtures/healthy" "$T/jf"; printf '%s\n' "$2" >"$T/jf/$1"; bash "$HERE/healthcheck.sh" --fixture "$T/jf" 2>&1 || true; }
+out=$(jobfx job-places.age_hours 193); has "$out" "FAIL  places_job" && ! has "$out" "FAIL  events_job" && pass "healthcheck: places 193h after its last good run = FAIL (weekly + 1 day)" || fail "healthcheck: stale places" "$out"
+out=$(jobfx job-places.age_hours 191); has "$out" "OK    places_job" && pass "healthcheck: places 191h = OK" || fail "healthcheck: places 191h" "$out"
+out=$(jobfx job-events.age_hours 3); has "$out" "FAIL  events_job" && pass "healthcheck: events job 3h without a good run = FAIL" || fail "healthcheck: stale events job" "$out"
+out=$(jobfx events-night.age_hours 31); has "$out" "FAIL  events_job" && has "$out" "night report is 31h old" && pass "healthcheck: newest night report 31h old = FAIL (events refresh daily)" || fail "healthcheck: stale night report" "$out"
+out=$(jobfx trends.age_minutes 131); has "$out" "FAIL  trends" && pass "healthcheck: trends 131 min old = FAIL (hourly)" || fail "healthcheck: stale trends" "$out"
+out=$(jobfx job-places.age_hours none); has "$out" "OK    places_job  not switched on" && pass "healthcheck: a job never run and not installed = OK (not switched on)" || fail "healthcheck: job not switched on" "$out"
+out=$(jobfx job-places.age_hours "none expected"); has "$out" "FAIL  places_job" && pass "healthcheck: a job installed but never run = FAIL" || fail "healthcheck: job installed, never ran" "$out"
+out=$(jobfx job-events.age_hours none); has "$out" "OK    events_job" && pass "healthcheck: events not switched on ignores the night report" || fail "healthcheck: events not switched on" "$out"
 
 # --- shims: docker and curl fail loudly and leave a mark if they are ever called
 mkdir -p "$T/shim"
 printf '#!/bin/sh\necho "docker $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/docker"; chmod +x "$T/shim/docker"
 printf '#!/bin/sh\necho "curl $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/curl"; chmod +x "$T/shim/curl"
 out=$(PATH="$T/shim:$PATH" HEARTBEAT_PING_URL=http://x.invalid/ ALERT_ROUTES=ntfy NTFY_TOPIC=t bash "$HERE/healthcheck.sh" --dry-run --alert 2>&1); rc=$?
-[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "12 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
+[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "15 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
 out=$(PATH="$T/shim:$PATH" bash "$HERE/backup-drill.sh" 2>&1); rc=$?
 [ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "nothing touched" && pass "drill: dry run touches nothing" || fail "drill: dry run" "$out"
 out=$(PATH="$T/shim:$PATH" STAGING_BACKUPS="$T/bk" bash "$HERE/nightly-backup.sh" 2>&1); rc=$?

@@ -5,13 +5,13 @@
  */
 export const FULL_TERMS_INTRO: string[] = [
   "Last updated: [date]. Version: [VT-1].",
-  "These terms are between [Company name] (\"Tonightly\") and the business that claims a listing (\"you\", \"the venue\")."
+  "These terms are between [Company name] (\"Plansy\") and the business that claims a listing (\"you\", \"the venue\")."
 ];
 export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
   {
     "title": "The three promises (shown on the claim screen)",
     "items": [
-      "Ads and payments never change reviews. Paying Tonightly, buying promoted spots or taking bookings through us never changes your reviews, ratings, place in group votes, Trending or collections. We do not remove true negative reviews because a venue asks.",
+      "Ads and payments never change reviews. Paying Plansy, buying promoted spots or taking bookings through us never changes your reviews, ratings, place in group votes, Trending or collections. We do not remove true negative reviews because a venue asks.",
       "No paying for reviews. You must not pay, reward or pressure anyone to review you, or to change or remove a review, and you must not review yourself or a competitor.",
       "Your listing must be true. Hours, prices, menus, allergens and photos you add must be accurate and yours to share."
     ]
@@ -28,10 +28,10 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
     "title": "2. Your listing",
     "items": [
       "Your edits publish at once and are logged. We may correct listings that are wrong, misleading or unsafe, and tell you.",
-      "Allergens and diet: only you can mark a dish's allergens or diet. Keep them current. Tonightly shows them as \"from the venue\". You remain responsible for what you serve and for telling guests.",
-      "You give Tonightly a non-exclusive, royalty-free licence to show and adapt (crop, resize, shorten) what you upload, inside Tonightly and in shared links, while your listing is active.",
+      "Allergens and diet: only you can mark a dish's allergens or diet. Keep them current. Plansy shows them as \"from the venue\". You remain responsible for what you serve and for telling guests.",
+      "You give Plansy a non-exclusive, royalty-free licence to show and adapt (crop, resize, shorten) what you upload, inside Plansy and in shared links, while your listing is active.",
       "Listings also include facts from other sources (open data, public pages, data we buy, user reports). Each shows its source. You can ask us to correct them (05 takedown policy).",
-      "Unclaimed listings stay on Tonightly. Claiming lets you correct them; it does not let you hide true information or reviews."
+      "Unclaimed listings stay on Plansy. Claiming lets you correct them; it does not let you hide true information or reviews."
     ]
   },
   {
@@ -39,19 +39,19 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
     "items": [
       "You may reply to reviews publicly, once per review, politely, without sharing the guest's personal details.",
       "You may report a review that breaks the community rules. Our moderators decide. We do not remove a review because it is negative.",
-      "Ratings from other services shown on your page are labelled with their source and never blended into the Tonightly rating."
+      "Ratings from other services shown on your page are labelled with their source and never blended into the Plansy rating."
     ]
   },
   {
     "title": "4. Booking requests by WhatsApp (the opt-in)",
     "items": [
-      "The claim flow asks: \"May Tonightly send booking requests to this WhatsApp number?\" with Yes and No.",
-      "If you say yes, Tonightly's booking assistant may send booking requests from guests to that number: date, time, party size, name for the booking and any note. You reply yes, no or another time. We record when and how you agreed.",
+      "The claim flow asks: \"May Plansy send booking requests to this WhatsApp number?\" with Yes and No.",
+      "If you say yes, Plansy's booking assistant may send booking requests from guests to that number: date, time, party size, name for the booking and any note. You reply yes, no or another time. We record when and how you agreed.",
       "We only message you about bookings for guests, and service messages about your listing. No marketing unless you agree separately.",
-      "Every request is started by a guest's tap. Tonightly never sends a request on its own.",
+      "Every request is started by a guest's tap. Plansy never sends a request on its own.",
       "You can stop at any time: reply STOP, or switch it off in your venue page. We stop within 24 hours. We keep the record of your opt-in and opt-out for [7 years] as proof [advocate to confirm].",
       "A booking is confirmed only when you confirm it. Please reply within [15 minutes] during opening hours; slow replies make your venue less likely to be suggested.",
-      "If you cannot honour a confirmed booking, tell the guest through Tonightly as soon as you can.",
+      "If you cannot honour a confirmed booking, tell the guest through Plansy as soon as you can.",
       "Booking messages run on the official WhatsApp Business Platform."
     ]
   },
@@ -61,7 +61,7 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
       "For each booking you receive only what you need: the name for the booking, party size, time, any note the guest adds, and, if the guest allows, a contact number.",
       "You are a separate data controller for the guest data you receive, under the Kenya Data Protection Act 2019. You must keep it secure, use it only for that booking, and delete it after 90 days unless the guest has opted in to your own list.",
       "You must not add guests to marketing lists without their consent.",
-      "Tell us within 48 hours if guest data you got from Tonightly is lost or leaked."
+      "Tell us within 48 hours if guest data you got from Plansy is lost or leaked."
     ]
   },
   {
@@ -75,8 +75,8 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
   {
     "title": "7. Deposits and fees",
     "items": [
-      "From V1: Tonightly charges KES [100] per seated booking from Tonightly (free until [date]). Pro and Premium are monthly. Fees are invoiced through KRA eTIMS.",
-      "Deposits from guests go to your own till or paybill, or through [licensed payment partner]. Tonightly does not hold guests' money.",
+      "From V1: Plansy charges KES [100] per seated booking from Plansy (free until [date]). Pro and Premium are monthly. Fees are invoiced through KRA eTIMS.",
+      "Deposits from guests go to your own till or paybill, or through [licensed payment partner]. Plansy does not hold guests' money.",
       "Your refund rules are shown to guests before they pay. Where you are at fault (closed, overbooked), the guest gets a full refund."
     ]
   },
@@ -85,8 +85,8 @@ export const FULL_TERMS: Array<{ title: string; items: string[] }> = [
     "items": [
       "Pretend to be another venue, or claim a venue you do not run.",
       "Post false information, fake offers, or prices that are not honoured.",
-      "Message guests you met through Tonightly for marketing without their consent.",
-      "Copy Tonightly data, reviews or user lists."
+      "Message guests you met through Plansy for marketing without their consent.",
+      "Copy Plansy data, reviews or user lists."
     ]
   },
   {

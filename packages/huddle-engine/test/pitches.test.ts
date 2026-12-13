@@ -74,6 +74,19 @@ describe("adding pitches", () => {
     expect(addPitch([], pitch("w", "concierge"), { plan: off })).toMatchObject({ reason: "concierge_off" });
   });
 
+  it("a guest's pitch counts with Tilly's picks off, and does not use up Tilly's picks", () => {
+    const guest: Pitch = { ...pitch("g", "guest:g1"), guest: true };
+    const off = { ...p, conciergePicks: false };
+    expect(pooledPlaceIds([guest, pitch("t", "concierge")], off)).toEqual(["g"]);
+    expect(addPitch([guest], pitch("g", "a"), { plan: off })).toMatchObject({ ok: false, reason: "duplicate" });
+    let pool: Pitch[] = [guest];
+    for (const id of ["x", "y", "z"]) {
+      const r = addPitch(pool, pitch(id, "concierge"), { plan: p });
+      if (r.ok) pool = r.pool;
+    }
+    expect(pool).toHaveLength(4);
+  });
+
   it("a full pool of 12 replaces the suggester's own oldest pitch", () => {
     const ids = Array.from({ length: 12 }, (_, i) => `m${i}`);
     // 12 people: base limit 1, the organiser raised it to 5.

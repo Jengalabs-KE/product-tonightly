@@ -17,6 +17,7 @@ import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueue } from "../../worker/queue";
 import { isLoop, isOpen, lockPlanRow, type PlanRow } from "./engine";
+import { handOverOrganiser } from "./handover";
 import { bumpVersion } from "./lock";
 import { settleLoop } from "./loop";
 import { membership, readPlanView, requireMember } from "./read";
@@ -43,7 +44,7 @@ async function freshKeycode(tx: Tx): Promise<string> {
  *  - a "when?" plan (shape B or C) keeps its time slots that are still in the future (up to 3); if none
  *    are left it becomes a "pick a place" plan, because a "when?" plan needs at least one slot.
  * The crew is kept only when the maker is in it (a person who came by the link must not put a Plan
- * under a Crew they are not in). The fork's link is on and approval is off; the rest of the settings
+ * under a Crew they are not in). Someone who joined the Crew by its link keeps it only as its owner. The fork's link is on and approval is off; the rest of the settings
  * (who pitched, open voting, "Suggest another", pitch limit, concierge picks) are the first Plan's.
  */
 export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promise<string> {
@@ -63,7 +64,8 @@ export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promis
   if (src.crewId) {
     const [inCrew] = await tx`
       select 1 from public.crew_members m join public.crews c on c.id = m.crew_id
-       where m.crew_id = ${src.crewId} and m.user_id = ${userId} and c.deleted_at is null`;
+       where m.crew_id = ${src.crewId} and m.user_id = ${userId} and c.deleted_at is null
+         and (m.joined_via is distinct from 'link' or m.role = 'owner')`;
     if (inCrew) crewId = src.crewId;
   }
 
@@ -108,8 +110,8 @@ export async function forkPlan(tx: Tx, userId: string, sourceId: string): Promis
 /**
  * What happens after a person's membership row is gone from a Plan (they left it, or the organiser
  * removed them): while the Plan is open their pitches are withdrawn, an organiser who left hands over
- * to the member who joined first (or the Plan is called off if nobody is left), and the lock is
- * checked again. `removeMember` and "Leave the first plan?" both use this, so the rules are in one place.
+ * to the co-organiser, else the member who joined first (or the Plan is called off if nobody is left;
+ * the rule is in handover.ts), and the lock is checked again. `removeMember` and "Leave the first plan?" both use this, so the rules are in one place.
  */
 export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string): Promise<void> {
   // After the lock the pitches stay: the winner must not disappear when its pitcher leaves.
@@ -117,18 +119,16 @@ export async function afterMemberLeaves(tx: Tx, row: PlanRow, leaverId: string):
     await tx`update public.pitches set status = 'withdrawn', updated_at = now()
               where plan_id = ${row.id} and pitched_by = ${leaverId} and status = 'active'`;
   }
-  if (row.organiserId === leaverId) {
-    // The organiser left: the member who joined first takes over (docs/product/04 edge cases).
-    const [next] = await tx<{ userId: string }[]>`
-      select user_id from public.plan_members where plan_id = ${row.id} and join_approved
-       order by (state = 'out'), created_at, user_id limit 1`;
-    if (next) {
-      await tx`update public.plan_members set role = 'organiser', updated_at = now() where plan_id = ${row.id} and user_id = ${next.userId}`;
-      await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
-    } else {
-      await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
-      await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
-    }
+  // The organiser left: the co-organiser takes over, else the member who joined first (plans/handover.ts).
+  if (row.organiserId === leaverId) await handOverOrganiser(tx, row, leaverId);
+  // The database bumps the version when a co-organiser leaves. The Plan's open timers are for the same Plan,
+  // so they follow it (a stale deadline timer would never lock it). A timer already stale before the leave
+  // (version below the one read under the lock) stays stale.
+  const [now] = await tx<{ stateVersion: number }[]>`select state_version from public.plans where id = ${row.id}`;
+  if (now && now.stateVersion !== row.stateVersion) {
+    await tx`update public.job_timers set expected_version = ${now.stateVersion}, updated_at = now()
+              where target_id = ${row.id} and fired_at is null and expected_version is not null
+                and expected_version <> ${now.stateVersion} and expected_version >= ${row.stateVersion}`;
   }
   if (isOpen(row.status)) await enqueue(tx, "plan.check_lock", { planId: row.id }, { dedupeKey: `plan.check_lock:${row.id}`, priority: 1 });
 }

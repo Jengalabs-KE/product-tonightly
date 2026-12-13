@@ -20,6 +20,9 @@
     "production": {
       "distribution": "store",
       "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_STORE_BUILD": "1"
+      },
       "android": {
         "buildType": "app-bundle"
       }

@@ -1,0 +1,25 @@
+---
+// A readable column of text under a PageIntro: used by the support, terms, deletion and child safety pages.
+---
+<section class="section prose-section">
+  <div class="container prose">
+    <slot />
+  </div>
+</section>
+
+<style>
+  .prose-section { padding-top: clamp(40px, 6vw, 72px); }
+  .prose { max-width: 760px; overflow-wrap: break-word; }
+  .prose :global(h2) { font-family: var(--font-display); font-size: clamp(1.375rem, 2.4vw, 1.75rem); line-height: 1.2; letter-spacing: -0.015em; margin: 44px 0 14px; scroll-margin-top: 90px; }
+  .prose :global(h2:first-child) { margin-top: 0; }
+  .prose :global(h3) { font-size: 1.125rem; margin: 28px 0 10px; }
+  .prose :global(p), .prose :global(li) { color: var(--text-2); font-size: 1.0625rem; }
+  .prose :global(ul), .prose :global(ol) { padding-left: 1.25em; display: grid; gap: 8px; margin-bottom: 1em; }
+  .prose :global(.draft) { border: 2px solid var(--line); background: var(--surface-2); border-radius: var(--radius-lg); padding: 16px 20px; margin: 0 0 32px; }
+  .prose :global(.draft p) { margin: 0; color: var(--text); font-size: 1rem; }
+  .prose :global(.tbc) { background: var(--surface-2); border-radius: 4px; padding: 0 4px; font-weight: 600; color: var(--text); }
+  .prose :global(.draft .tbc) { background: var(--surface); }
+  .prose :global(.callout) { padding: 18px 20px; border-radius: var(--radius-lg); background: var(--primary-soft); color: var(--text); margin: 0 0 1.25em; }
+  .prose :global(.callout p) { color: var(--text); }
+  .prose :global(.links) { list-style: none; padding-left: 0; }
+</style>

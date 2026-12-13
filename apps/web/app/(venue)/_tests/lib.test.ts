@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checklist, checklistDone } from "../_lib/checklist";
-import { ago, dueIn, maskPhone, money, parseShillings, slotText } from "../_lib/format";
+import { ago, dueIn, looksLikePhone, maskPhone, money, parseShillings, phoneForApi, slotText } from "../_lib/format";
 import { checkHours, checkSpecialDays, clock, fromEdit, summarise, toEdit } from "../_lib/hours";
 import { bookingNeedsYou, bookingStatus } from "../_lib/labels";
 import { checkListing } from "../_lib/rules";
@@ -104,5 +104,19 @@ describe("format and labels", () => {
     expect(bookingStatus("sent").text).toBe("New request");
     expect(bookingNeedsYou({ state: "waiting" } as never)).toBe(true);
     expect(bookingNeedsYou({ state: "confirmed" } as never)).toBe(false);
+  });
+});
+
+describe("venue phone check", () => {
+  it("accepts pasted forms and dots, refuses a cut-off 254 number", () => {
+    for (const ok of ["0712 000 000", "0712.000.000", "0712 000 000", "+254 712 000 000", "‪+254 712 000 000‬", "0712\t000\t000", "‎0712 000 000", "0712​000000"]) {
+      expect(looksLikePhone(ok), ok).toBe(true);
+    }
+    expect(looksLikePhone("254712345")).toBe(false);
+    expect(looksLikePhone("07x2 345 678")).toBe(false);
+  });
+  it("sends the plain number to the API", () => {
+    expect(phoneForApi("0712.000.000")).toBe("+254712000000");
+    expect(phoneForApi(" hello ")).toBe("hello");
   });
 });

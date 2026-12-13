@@ -25,7 +25,7 @@ describe('join a plan from a link', () => {
     expect(d.tilly.memberEvents.at(-1)).toMatchObject({ type: 'joined', memberRef: d.ref(A) });
   });
   it('a pasted plan link works too', async () => {
-    await d.say(A, `https://tonightly.example/p/${PLAN.code}`);
+    await d.say(A, `https://plansy.example/p/${PLAN.code}`);
     expect(await d.huddle.isMember(PLAN.planId, d.ref(A))).toBe(true);
   });
   it('joining twice says you are already in', async () => {
@@ -144,12 +144,12 @@ describe('STOP and START', () => {
 describe('scope guard replies', () => {
   it('off-topic gets a pointer to the app and nothing else', async () => {
     await d.say(A, 'who won the match last night?');
-    expect(lastText(d, A)).toBe('I can only help with your Tonightly plans here: votes, bookings, reminders and posters. For anything else, open the app: https://tonightly.example/app Reply STOP to stop messages.');
+    expect(lastText(d, A)).toBe('I can only help with your Plansy plans here: votes, bookings, reminders and posters. For anything else, open the app: https://plansy.example/app Reply STOP to stop messages.');
     expect(d.graph.to(A)).toHaveLength(1);
   });
   it('a going-out request points to Tilly in the app, with no answer on WhatsApp', async () => {
     await d.say(A, 'any rooftop bars in Westlands tonight?');
-    expect(lastText(d, A)).toBe('Tilly can find that for you in the app: https://tonightly.example/app/ask');
+    expect(lastText(d, A)).toBe('Tilly can find that for you in the app: https://plansy.example/app/ask');
   });
   it('the off-topic text is not logged', async () => {
     await d.say(A, 'write my CV for a banking job');

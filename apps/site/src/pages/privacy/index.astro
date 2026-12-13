@@ -2,7 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import PageIntro from '../../components/PageIntro.astro';
 import { CONSENT_VERSION } from '../../lib/forms/schema.ts';
-const email = import.meta.env.PUBLIC_CONTACT_EMAIL as string | undefined;
+import { CONTACT_EMAIL as email, COMPANY } from '../../lib/company.ts';
 const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 ---
 <Base title="Privacy on the Plansy website" description="What the Plansy website collects, why, how long we keep it, and your rights under Kenya's Data Protection Act 2019, in plain words.">
@@ -19,6 +19,12 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
         <li>We don't sell it, we don't use it for ads, and this site has no cookies and no trackers.</li>
         <li>You can see it, fix it or have it deleted at any time.</li>
       </ul>
+
+      <h2>Who we are</h2>
+      <p>
+        Plansy is run by {COMPANY.name}, a private limited company registered in Kenya (company number {COMPANY.number}),
+        trading as {COMPANY.tradingAs}. Contact: <a href={`mailto:${email}`}>{email}</a>.
+      </p>
 
       <h2>What we collect and why</h2>
       <div class="table-wrap" tabindex="0" role="region" aria-label="What we collect and why">
@@ -64,7 +70,7 @@ const updated = new Date(`${CONSENT_VERSION}T12:00:00Z`).toLocaleDateString('en-
       </ul>
       <p>
         To use any of these, send a request through our <a href="/takedown/">removal page</a> (choose "Remove my waitlist details" or
-        "Something else"){email && <>, or email <a href={`mailto:${email}`}>{email}</a></>}. Use the same phone number or email you gave us,
+        "Something else"), or email <a href={`mailto:${email}`}>{email}</a>. Use the same phone number or email you gave us,
         so we can find your details.
       </p>
       <p>

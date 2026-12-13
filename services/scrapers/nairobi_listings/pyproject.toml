@@ -1,0 +1,39 @@
+[project]
+name = "scrape-listings"
+version = "0.1.0"
+description = "Plansy: one job for Nairobi listing sites (KenyaBuzz, Nairobi Now, Myjiji). Every site ships switched off."
+readme = "README.md"
+requires-python = ">=3.12"
+# Crawlee is only the queue and run loop (BasicCrawler). Every request goes through discovery's PoliteFetcher.
+# Crawlee pulls in browserforge and impit, so this job keeps its own lock file, away from discovery's.
+dependencies = [
+    "tonightly-discovery",
+    "crawlee==1.11.5",
+]
+
+[project.scripts]
+scrape-listings = "scrape_listings.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv.sources]
+tonightly-discovery = { path = "../../discovery", editable = true }
+
+[build-system]
+requires = ["uv_build>=0.8.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "scrape_listings"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "I"]

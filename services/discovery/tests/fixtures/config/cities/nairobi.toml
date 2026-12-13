@@ -40,6 +40,8 @@ risk_tier = "low"
 onboarded = false
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
+# Test fixture only: a made-up record so the offline tests can read the saved feed. Not a real permission.
+permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests/fixtures" }
 horizon_days = 60
 
 [[sources]]
@@ -51,6 +53,7 @@ risk_tier = "low"
 onboarded = false
 # Venue and organiser .ics feeds. Add public feed URLs here as ops finds them.
 urls = ["https://mtaasocial.example/events.ics"]
+cleared = [{ url = "https://mtaasocial.example/events.ics", note = "test fixture" }]
 
 [[sources]]
 id = "rss:organisers"
@@ -60,6 +63,7 @@ licence = "public-feed-facts"
 risk_tier = "low"
 onboarded = false
 urls = ["https://comedy.example/feed.rss"]
+cleared = [{ url = "https://comedy.example/feed.rss", note = "test fixture" }]
 
 [[sources]]
 id = "jsonld:seeds"

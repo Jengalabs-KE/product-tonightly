@@ -63,7 +63,7 @@ describe("D2: the screen before the tap", () => {
     expect(sheet.refundRuleText).toContain("Cancel 4 hours to 24 hours before: half back.");
     expect(sheet.refundRuleText).toContain("no refund");
     expect(sheet.refundRuleText).toContain("If the venue cancels or can't seat you within 30 minutes: all KSh 3,000 back.");
-    expect(sheet.feeText).toBe("No fee for you. The venue pays Tonightly's fee.");
+    expect(sheet.feeText).toBe("No fee for you. The venue pays Plansy's fee.");
     expect(sheet.payerFeeShillings).toBe(0);
     expect(sheet.phoneMasked).toBe("+254 7•• ••• 001");
   });

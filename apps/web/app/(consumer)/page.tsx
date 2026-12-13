@@ -1,4 +1,4 @@
-// Home: the Ask bar, events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
+// Home: the Ask bar, time chips (plan/17 T24), events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
 import type { Metadata } from "next";
 import { Illustration, Mark, Notice } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
@@ -8,11 +8,12 @@ import { Section } from "@/src/consumer/components/Section";
 import { MyPlansStrip } from "@/src/consumer/plan/MyPlansStrip";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { ASK_EXAMPLES } from "@/src/consumer/lib/ask";
+import { homeTiles } from "@/src/consumer/lib/collections";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
-import { windowRange } from "@/src/consumer/lib/windows";
+import { browseRange } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 import Link from "next/link";
 
@@ -26,20 +27,20 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-const COLLECTIONS: Array<{ title: string; href: string; art: Parameters<typeof Illustration>[0]["kind"]; v: number }> = [
-  { title: "Date nights", href: "/ask?q=dinner%20for%202", art: "dinner", v: 0 },
-  { title: "Big groups", href: "/ask?q=dinner%20for%2010", art: "grill", v: 0 },
-  { title: "Sunday brunch", href: "/ask?q=brunch", art: "brunch", v: 0 },
-  { title: "Live music", href: "/ask?q=live%20music%20tonight", art: "music", v: 1 },
-  { title: "Rooftops", href: "/ask?q=rooftop", art: "rooftop", v: 0 },
-  { title: "Business this month", href: "/explore?category=business", art: "expo", v: 0 },
+/** Each chip opens the list for that time. Right now is the search for places open now, which says from where. */
+const TIMES = [
+  { label: "Right now", href: "/search?now=1" },
+  { label: "Tonight", href: "/events" },
+  { label: "Tomorrow", href: "/events?when=tomorrow" },
+  { label: "This weekend", href: "/events?when=weekend" },
 ];
 
 export default async function HomePage() {
   const now = new Date();
   const api = serverApi(300);
-  const [tonight, week, places] = await Promise.all([
-    orUnavailable(api.call("listEvents", { query: { ...windowRange("tonight", now, { includeStarted: true }), limit: 8 } }), { events: [] }),
+  const [tiles, tonight, week, places] = await Promise.all([
+    homeTiles(api),
+    orUnavailable(api.call("listEvents", { query: { ...browseRange("tonight", now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("listEvents", { query: { ...weekRange(now), limit: 8 } }), { events: [] }),
     orUnavailable(api.call("searchPlaces", { query: { category: "drinks", near: `${DEFAULT_CITY.centre.lat},${DEFAULT_CITY.centre.lng}`, radiusM: 8000, limit: 8 } }), { places: [] }),
   ]);
@@ -53,11 +54,14 @@ export default async function HomePage() {
   return (
     <>
       <section className="c-hero" aria-labelledby="hero-h">
-        <span className="c-hero-moon" aria-hidden><Mark size={360} disc="#C7B4FF" discOpacity={0.18} label={null} /></span>
+        <span className="c-hero-moon" aria-hidden><Mark size={360} dark label={null} /></span>
         <div className="c-wrap c-hero-in">
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>
           <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source. Decide with your crew, no app needed.</p>
+          <nav className="c-hero-chips" aria-label="When">
+            {TIMES.map((t) => <ChipLink key={t.href} href={t.href} size="sm" prefetch={false}>{t.label}</ChipLink>)}
+          </nav>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
             {ASK_EXAMPLES.map((q) => (
@@ -86,16 +90,18 @@ export default async function HomePage() {
           )}
         </Section>
 
-        <Section id="collections" title="Collections for every occasion">
-          <div className="c-collections">
-            {COLLECTIONS.map((c) => (
-              <Link key={c.title} href={c.href} className="c-collection" prefetch={false}>
-                <Illustration kind={c.art} variant={c.v} />
-                <span className="c-collection-label">{c.title}</span>
-              </Link>
-            ))}
-          </div>
-        </Section>
+        {tiles.length ? (
+          <Section id="collections" title="Collections for every occasion">
+            <div className="c-collections">
+              {tiles.map((c) => (
+                <Link key={c.key} href={c.href} className="c-collection" prefetch={false}>
+                  <Illustration kind={c.art} variant={c.variant} />
+                  <span className="c-collection-label">{c.title}</span>
+                </Link>
+              ))}
+            </div>
+          </Section>
+        ) : null}
 
         {places.value.places.length ? (
           <Section id="drinks" title="Drinks around town" icon="moon-stars" more={{ href: "/explore?category=drinks", label: "See more" }}>

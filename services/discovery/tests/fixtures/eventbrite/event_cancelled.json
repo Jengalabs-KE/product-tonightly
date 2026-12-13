@@ -1,0 +1,12 @@
+{
+  "id": "900000000001",
+  "name": {"text": "Fixture Jazz Night Westlands"},
+  "url": "https://www.eventbrite.com/e/fixture-jazz-night-westlands-tickets-900000000001",
+  "start": {"utc": "2026-12-12T16:00:00Z"},
+  "end": {"utc": "2026-12-12T20:00:00Z"},
+  "status": "canceled",
+  "online_event": false,
+  "venue": {"name": "Fixture Lounge", "latitude": "-1.2650", "longitude": "36.8030",
+            "address": {"city": "Nairobi", "country": "KE"}},
+  "ticket_availability": {"is_sold_out": false}
+}

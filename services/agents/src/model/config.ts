@@ -33,8 +33,7 @@ import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type Ti
  * TILLY_MODEL_CHAIN is set. See `chainFromEnv`.
  */
 export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProvider {
-  // An empty string means unset: compose passes "" for names the founder has not set.
-  const kind = (env.TILLY_MODEL_PROVIDER?.trim() || 'fixture').toLowerCase();
+  const kind = providerName(env.TILLY_MODEL_PROVIDER);
   const prices = parsePrices(env.TILLY_MODEL_PRICES);
 
   if (kind === 'fixture') {
@@ -72,6 +71,19 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProv
   }
 
   throw new ModelError(`Unknown TILLY_MODEL_PROVIDER "${kind}"`, 'config');
+}
+
+/**
+ * A provider-style setting: trimmed and lowercased; blank or unset means "fixture". Compose passes ""
+ * for names the founder has not set, and a stray space must not change the answer.
+ */
+export function providerName(v: string | undefined): string {
+  return (v?.trim() || 'fixture').toLowerCase();
+}
+
+/** A setting's value, trimmed; blank counts as unset. */
+function setting(env: NodeJS.ProcessEnv, name: string): string | undefined {
+  return env[name]?.trim() || undefined;
 }
 
 function required(env: NodeJS.ProcessEnv, name: string): string {
@@ -201,8 +213,8 @@ export function chainFromEnv(
     if (!known) throw new ModelError(`TILLY_MODEL_CHAIN names an unknown host "${name}" (known: ${Object.keys(CHAIN_HOSTS).join(', ')})`, 'config');
     if (hosts.some((h) => h.name === name)) continue;
     const H = name.toUpperCase();
-    const apiKey = env[known.keyVar];
-    const model = env[`TILLY_${H}_MODEL`];
+    const apiKey = setting(env, known.keyVar);
+    const model = setting(env, `TILLY_${H}_MODEL`);
     if (!apiKey) {
       skipped.push({ host: name, why: `${known.keyVar} is not set` });
       continue;
@@ -212,7 +224,7 @@ export function chainFromEnv(
       continue;
     }
     const ep: CompatEndpoint = {
-      baseUrl: env[`TILLY_${H}_BASE_URL`] || known.baseUrl,
+      baseUrl: setting(env, `TILLY_${H}_BASE_URL`) ?? known.baseUrl,
       model,
       apiKey,
       price: FREE_PRICE,

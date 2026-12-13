@@ -2,7 +2,9 @@
  * Huddle helpers: the three votes the app shows (founder decision 17: In, Maybe, Pass; "love" is
  * stored for later and shown as In), the swipe queue and the card lines.
  */
+import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import type { ArtKind, IconName } from "@tonightly/ui-native";
+import { pitchedThingPrice } from "../../thing/words";
 import { money } from "./rules";
 import type { MyVote, Pitch, VoteValue } from "./types";
 
@@ -31,9 +33,17 @@ export function activePitches(pitches: readonly Pitch[]): Pitch[] {
     .sort((a, b) => (a.flags.length ? 1 : 0) - (b.flags.length ? 1 : 0) || Date.parse(a.createdAt) - Date.parse(b.createdAt));
 }
 
+/**
+ * The pitches a vote is offered on. One whose place, event or thing to do has gone comes with no
+ * target: it stays in the list, and the API refuses votes on it.
+ */
+export function votablePitches(pitches: readonly Pitch[]): Pitch[] {
+  return activePitches(pitches).filter((p) => p.target);
+}
+
 /** The swipe stack: pitches I have not voted on yet, oldest first; new pitches join at the end. */
 export function swipeQueue(pitches: readonly Pitch[], mine: ReadonlyMap<string, AppVote>): Pitch[] {
-  return activePitches(pitches).filter((p) => !mine.has(p.id));
+  return votablePitches(pitches).filter((p) => !mine.has(p.id));
 }
 
 const CATEGORY_ART: Record<string, ArtKind> = {
@@ -71,7 +81,11 @@ export function pitchMeta(p: Pitch): string {
   const t = p.target;
   if (!t) return "No longer listed";
   const price = money(t.pricePerHeadMinor, t.currency);
-  return [categoryLabel(t.category), price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null].filter(Boolean).join(" · ");
+  // Only a thing to do sends the top of its price.
+  const words = t.priceMaxMinor !== undefined
+    ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
+    : price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null;
+  return [categoryLabel(t.category), words].filter(Boolean).join(" · ");
 }
 
 /** Lines on a swipe card: why it is here, and any hard-limit flag (in words that name nobody). */
@@ -82,5 +96,6 @@ export function pitchReasons(p: Pitch): Array<{ icon: IconName; text: string; to
   if (p.target?.label === "unconfirmed") out.push({ icon: "warning", text: "Details not confirmed yet", tone: "warning" });
   if (p.note) out.push({ icon: "check-circle", text: p.note, tone: "success" });
   if (!out.length) out.push({ icon: "check-circle", text: "Pitched by your crew", tone: "success" });
+  if (p.tableStatus) out.push({ icon: "clock", text: TABLE_STATUS_TEXT[p.tableStatus], tone: "primary" });
   return out;
 }

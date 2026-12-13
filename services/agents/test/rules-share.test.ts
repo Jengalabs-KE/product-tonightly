@@ -57,8 +57,9 @@ describe('rules share (pbp09)', () => {
     await finder.ask(user, 'biryani in Parklands tonight', { rulesOnly: true });
     expect(model.calls).toBe(0);
     expect(outsideCalls(tools)).toBe(0);
-    // Without rulesOnly the finder does call the model, and the spy sees it.
-    await finder.ask(user, 'pizza in Kileleshwa');
+    // Without rulesOnly the finder does call the model, and the spy sees it. (A plain Ask like "pizza in
+    // Kileleshwa" is read by the rules first and skips the model; "cosy" is not something they understand.)
+    await finder.ask(user, 'a cosy pizza place in Kileleshwa');
     expect(model.calls).toBe(1);
     expect(model.seen[0]?.task).toBe('finder.classify');
   });

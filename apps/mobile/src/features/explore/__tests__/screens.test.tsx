@@ -36,6 +36,7 @@ vi.mock("expo-location", () => ({
 }));
 
 const { TonightScreen } = await import("../../tonight/TonightScreen");
+const { rightNowWords } = await import("../FeedScreen");
 const { ExploreScreen } = await import("../ExploreScreen");
 const { PlaceScreen } = await import("../../place/PlaceScreen");
 const { EventScreen } = await import("../../event/EventScreen");
@@ -96,7 +97,7 @@ describe("Tonight", () => {
     await screen.findByText("Friday dinner");
     expect(screen.getByText("Huddle open")).toBeTruthy();
     await screen.findByText("Events tonight");
-    await screen.findByText("Right now");
+    await screen.findByRole("heading", { name: "Right now" });
     await waitFor(() => expect(screen.getAllByText(/^· /).length).toBeGreaterThan(3));
     expect(screen.getAllByText(/^Checked /).length).toBeGreaterThan(3);
     // The Ask bar and Tilly chips open Ask (B15's screen) with the question.
@@ -222,6 +223,39 @@ describe("Trending now (pltrend)", () => {
     render(s.wrap(<ExploreScreen />));
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
+  });
+});
+
+describe("Time chips (T24)", () => {
+  it("Today's chips open the list for that time", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<TonightScreen />));
+    const chips = await screen.findByTestId("time-chips");
+    for (const label of ["Right now", "Tonight", "Tomorrow", "This weekend"]) fireEvent.click(within(chips).getByText(label));
+    expect(router.push.mock.calls.map((c) => c[0])).toEqual(["/explore?feed=right_now", "/explore?feed=events_tonight", "/explore?when=tomorrow", "/explore?feed=this_weekend"]);
+  });
+
+  it("Tomorrow lists the events of tomorrow's city day", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { when: "tomorrow" };
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByText("Events tomorrow");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /events?"))).toBe(true));
+    const q = new URLSearchParams(s.api.hits.find((h) => h.startsWith("GET /events?"))!.split("?")[1]);
+    // 5am to 5am in Nairobi (02:00 UTC), one day long.
+    expect(q.get("from")).toMatch(/T02:00:00/);
+    expect(Date.parse(q.get("to")!) - Date.parse(q.get("from")!)).toBe(24 * 3600_000);
+  });
+
+  it("Right now says near you only for the phone's own location", () => {
+    expect(rightNowWords({ kind: "device", lat: 0, lng: 0 }).empty).toBe("Nothing open near you right now.");
+    expect(rightNowWords({ kind: "area", name: "Karen", lat: 0, lng: 0 }).sub).toMatch(/^A short trip from Karen:/);
+    for (const state of [{ kind: "ask" }, { kind: "none", reason: "declined" }] as const) {
+      const w = rightNowWords(state);
+      expect(`${w.sub} ${w.empty}`).not.toMatch(/near|trip/);
+    }
   });
 });
 
@@ -356,6 +390,54 @@ describe("Explore", () => {
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("allergenFree=peanut%2Ctree_nut"))).toBe(true));
   });
 
+  it("quick chips (pt26) filter on the server, combine, show as selected, and clear in one tap", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    const chip = (name: string) => chips().getByRole("button", { name });
+    fireEvent.click(chip("Chill"));
+    expect(chip("Chill").getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("vibes=chill"))).toBe(true));
+    // Only the place whose (fake) live Takes say chill.
+    await waitFor(() => expect(screen.getAllByTestId(/^result-/).length).toBe(1));
+    fireEvent.click(chip("Open now"));
+    fireEvent.click(chip("Date night"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("openNow=true")
+      && h.includes("vibes=good-for-dates%2Cchill"))).toBe(true));
+    // A vibe no place carries: nothing matches, and one tap clears it all.
+    fireEvent.click(chip("With friends"));
+    await screen.findByText("Nothing matches all of that.");
+    fireEvent.click(screen.getByText("Clear search and filters"));
+    await waitFor(() => expect(chip("Chill").getAttribute("aria-pressed")).toBe("false"));
+    expect(chips().queryByRole("button", { name: "Clear filters" })).toBeNull();
+  });
+
+  it("the Clear filters chip takes every quick chip off", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    const chips = () => within(screen.getByLabelText("Quick filters"));
+    fireEvent.click(chips().getByRole("button", { name: "Within 2 km" }));
+    fireEvent.click(chips().getByRole("button", { name: "Rated 4+" }));
+    expect(screen.getByLabelText("Filters, 2 on")).toBeTruthy();
+    fireEvent.click(chips().getByRole("button", { name: "Clear filters" }));
+    expect(chips().getByRole("button", { name: "Within 2 km" }).getAttribute("aria-pressed")).toBe("false");
+    expect(screen.getByLabelText("Filters")).toBeTruthy();
+  });
+
+  it("Everyday is a filter of its own: asked for only when picked", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    expect(s.api.hits.some((h) => h.includes("categories=other") || h.includes("category=other"))).toBe(false);
+    fireEvent.click(screen.getByLabelText("Filters"));
+    fireEvent.click(await screen.findByText("Everyday"));
+    fireEvent.click(screen.getByTestId("filters-apply"));
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /search") && h.includes("categories=other"))).toBe(true));
+  });
+
   it("a sign-out clears the search: the next person never sees the last one's results", async () => {
     const s = await setup();
     restore = s.restore;
@@ -403,6 +485,17 @@ describe("Explore", () => {
 });
 
 describe("Place page", () => {
+  it("Plan this opens New plan with it", async () => {
+    // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    const item = s.api.places[0]!;
+    params.value = { placeId: item.id };
+    render(s.wrap(<PlaceScreen />));
+    fireEvent.click(await screen.findByTestId("plan-this"));
+    expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?placeId=${item.id}`);
+  });
+
   it("shows ratings by source, freshness, sources and the allergy notice from venue-confirmed dishes", async () => {
     const s = await setup();
     restore = s.restore;
@@ -413,7 +506,7 @@ describe("Place page", () => {
     params.value = { placeId: p.id, from: "feed" };
     render(s.wrap(<PlaceScreen />));
     await screen.findAllByText(p.name);
-    expect(screen.getByText(/^Details checked 3 days ago/)).toBeTruthy();
+    expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
     expect(screen.getByText("Sources: Made-up data (fixture)")).toBeTruthy();
     await screen.findByText("4.6 ★");
     expect(screen.getByText("4.4 ★")).toBeTruthy();
@@ -426,6 +519,79 @@ describe("Place page", () => {
     fireEvent.click(screen.getByText("See safe dishes"));
     await screen.findByText("Pilau");
     expect(screen.queryByText("Groundnut stew")).toBeNull();
+  });
+
+  // plan/19 row 2.7: the outside rating has its own tile and credit; never mixed with ours.
+  const OUTSIDE = {
+    source: "fixture-vendor", label: "Google", via: "third-party data", rating: 4.1, count: 1210, checkedOn: "2026-11-12",
+    moreUrl: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJabcdefghijklmnop",
+    excerpts: [{ author: "A Google Maps reviewer", text: "Lovely terrace, slow bar.", rating: 4, date: "2026-11-07" }],
+  };
+  const LINK = { text: "Read reviews on Google Maps", url: "https://www.google.com/maps/search/?api=1&query=P&query_place_id=ChIJzyxwvutsrqponmlk", source: "Google Maps" };
+
+  it("an older ratings answer without the outside fields still renders: no outside tile, no link", async () => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
+  });
+
+  it("shows the outside tile with its source, count, via and date, its link, and credited excerpts on Reviews", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: OUTSIDE, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const tile = await screen.findByTestId("rating-tile-Google");
+    expect(within(tile).getByText("4.1 ★")).toBeTruthy();
+    expect(within(tile).getByText("1,210 ratings · via third-party data, checked 12 Nov")).toBeTruthy();
+    // Each source keeps its own number: ours and Friends are unchanged.
+    expect(screen.getByText("4.4 ★")).toBeTruthy();
+    expect(screen.getByText("4.6 ★")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByText("See on Google"));
+    });
+    expect(opened).toHaveBeenCalledWith(OUTSIDE.moreUrl);
+    expect(screen.queryByText("Read reviews on Google Maps")).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /^Ratings by source/ }));
+    });
+    const box = await screen.findByTestId("outside-excerpts");
+    expect(within(box).getByText("From Google")).toBeTruthy();
+    expect(within(box).getByText("A Google Maps reviewer · 4 ★ · 7 Nov")).toBeTruthy();
+    expect(within(box).getByText("Lovely terrace, slow bar.")).toBeTruthy();
+    opened.mockRestore();
+  });
+
+  it("with the switches off it shows Read reviews on Google Maps and no outside number", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: LINK });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("rating-tile-Google")).toBeNull();
+    await act(async () => {
+      fireEvent.click(await screen.findByText("Read reviews on Google Maps"));
+    });
+    expect(opened).toHaveBeenCalledWith(LINK.url);
+    opened.mockRestore();
+  });
+
+  it("drops a link that is not https", async () => {
+    const s = await setup();
+    restore = s.restore;
+    Object.assign(s.api.ratingsExtra, { outside: null, reviewsLink: { ...LINK, url: "javascript:alert(1)" } });
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByText("4.6 ★");
+    expect(screen.queryByTestId("ratings-link")).toBeNull();
   });
 
   it("says so when the person's allergies can't be loaded, instead of dropping the check", async () => {
@@ -477,6 +643,22 @@ describe("Place page", () => {
     expect(screen.queryByText(/^Open now/)).toBeNull();
   });
 
+  it("shows the vibe tags its live Takes carry (pt26), and nothing when there are none", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.vibes.set(s.api.places[0]!.id, ["chill", "good-for-dates"]);
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    const box = await screen.findByTestId("place-vibes");
+    expect(within(box).getByText("Chill")).toBeTruthy();
+    expect(within(box).getByText("Date night")).toBeTruthy();
+    cleanup();
+    params.value = { placeId: s.api.places[1]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[1]!.name);
+    expect(screen.queryByTestId("place-vibes")).toBeNull();
+  });
+
   it("a place that is gone says so", async () => {
     const s = await setup();
     restore = s.restore;
@@ -499,6 +681,19 @@ describe("Place page", () => {
 });
 
 describe("Event page", () => {
+  it("Plan this opens New plan with it", async () => {
+    // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    const item = s.api.events[0]!;
+    // An event that is over has no "Plan this", so give it a time that is still to come.
+    Object.assign(item, { starts_at: new Date(Date.now() + 86_400_000).toISOString(), ends_at: null });
+    params.value = { eventId: item.id };
+    render(s.wrap(<EventScreen />));
+    fireEvent.click(await screen.findByTestId("plan-this"));
+    expect(router.push).toHaveBeenCalledWith(`/crew/pick/new-plan?eventId=${item.id}`);
+  });
+
   it("shows trust, source and checked time, and Get tickets opens the organiser's page", async () => {
     const s = await setup();
     restore = s.restore;

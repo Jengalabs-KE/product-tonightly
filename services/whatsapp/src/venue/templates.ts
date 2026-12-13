@@ -19,7 +19,7 @@ export type VenueTemplateDef = Omit<TemplateDef, 'name'> & { name: VenueTemplate
 /** The three templates this part adds. The request template is already in `meta/templates.json`. */
 export const NEW_VENUE_TEMPLATE_NAMES = ['venue_booking_reminder', 'venue_booking_change', 'venue_booking_cancel'] as const;
 
-const INTRO = "Hello, this is Tilly, Tonightly's booking assistant (AI).";
+const INTRO = "Hello, this is Tilly, Plansy's booking assistant (AI).";
 const STOP_FOOTER = 'Reply STOP to stop booking requests.';
 
 export const VENUE_TEMPLATES: Record<VenueTemplateName, VenueTemplateDef> = {

@@ -29,7 +29,7 @@ const TAKE: Take = {
     // Storage not set up: no link, nothing to show.
     { id: P3, path: `${PLAN}/c.jpg`, url: null, dishTag: null },
   ],
-  verification: { level: "v2", badge: "Booked with Tonightly" }, status: "live",
+  verification: { level: "v2", badge: "Booked with Plansy" }, status: "live",
   reactions: { counts: { yummy: 2, helpful: 1 }, mine: [] }, reply: null, createdAt: T, editedAt: null,
 };
 const ASK: DidYouGoAsk = { planId: PLAN, title: "Friday dinner", occasion: "dinner", startedAt: T, target: { kind: "place", id: PLACE, name: "Saffron Yard" } };
@@ -86,7 +86,7 @@ describe("what the Take page shows", () => {
     ]);
     expect(v.who).toBe("Wanjiru");
     expect(v.criteria).toBe("Food 5 · Service 4");
-    expect(v.badge).toBe("Booked with Tonightly");
+    expect(v.badge).toBe("Booked with Plansy");
     expect(v.reactions).toBe(3);
     expect(v.placeHref).toBe(`/places/${PLACE}`);
     expect(v.tags).toEqual(["live music"]);
@@ -195,7 +195,8 @@ describe("Did you go? on the web", () => {
     expect(saving.match(/disabled=""/g)?.length).toBe(2);
     expect(draw({ kind: "ask", ask: ASK }, { error: "We couldn't save that." })).toContain("We couldn&#x27;t save that.");
     const yes = draw({ kind: "yes", ask: ASK });
-    expect(yes).toContain('href="/get-the-app#takes"');
+    expect(yes).toContain(`href="/takes/new?placeId=${PLACE}&amp;planId=${PLAN}"`);
+    expect(draw({ kind: "yes", ask: { ...ASK, target: null } })).toContain('href="/get-the-app#takes"');
     expect(yes).toContain(`href="/places/${PLACE}"`);
     expect(draw({ kind: "no" })).toContain("we won&#x27;t ask about this one again");
     expect(askLine({ target: null, title: null })).toBe("Did you go?");

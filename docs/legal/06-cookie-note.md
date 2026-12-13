@@ -1,6 +1,6 @@
 # 06. Cookie note
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 8 Dec 2026 (contact email filled in).
 
 Kenya's Act has no cookie-specific section. The consent and notice rules (ss.25, 29, 30, 32) apply to anything that reads or stores data on a person's device, and the ODPC's 2026 Guidance Notes for Data Protection Policies include a "Cookies Policy" section (`00` G2). Our plan: **only strictly necessary cookies at MVP**, so no banner is needed in Kenya; a consent banner appears the day we add anything else, and always in the EU and UK (`18`).
 
@@ -35,7 +35,7 @@ Strictly necessary cookies cannot be turned off, because the site would not work
 
 If we ever add analytics or other non-essential cookies, we will ask first with a clear Yes and No, and list them here.
 
-Questions: privacy@[domain].
+Questions: support@nucleus.business.
 
 ---
 

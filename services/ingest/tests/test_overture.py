@@ -35,7 +35,7 @@ def test_licence_and_attribution_recorded_per_row(src_con):
     assert grill.licence == "Apache-2.0, CDLA-Permissive-2.0"
     assert "Foursquare" in grill.attribution
     assert by_id["fixture-07"].licence == "CC0-1.0"
-    assert by_id["fixture-01"].attribution == "Overture Maps Foundation"
+    assert by_id["fixture-01"].attribution == "Overture Maps Foundation, overturemaps.org"
     assert grill.raw_facts["release"] == "fixture-release"
     assert {s["dataset"] for s in grill.raw_facts["sources"]} == {"meta", "Foursquare"}
 

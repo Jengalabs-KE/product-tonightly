@@ -1,5 +1,6 @@
 import { ApiCallError, type Client, type Me, type ResponseOf, type Session } from "@tonightly/contracts";
 import type { AppPlatform } from "./config";
+import { removeExportFiles } from "../features/settings/rights";
 import type { Kv } from "./kv";
 
 export type SessionState =
@@ -31,6 +32,8 @@ export interface SessionStoreOptions {
   onSignedOut?: (userId: string) => Promise<void>;
   /** Runs first when the person signs out, while the session still works (e.g. send queued events). */
   beforeSignOut?: () => Promise<unknown>;
+  /** Deletes downloaded data exports from the phone. Defaults to the settings feature's cleaner. */
+  removeExports?: () => Promise<void>;
 }
 
 /**
@@ -223,6 +226,8 @@ export class SessionStore {
     this.access = null;
     this.stored = null;
     await this.opts.kv.remove(KEY).catch(() => undefined);
+    // Every way the session ends comes here: no downloaded copy of the account stays on the phone.
+    await (this.opts.removeExports ?? removeExportFiles)().catch(() => undefined);
     if (userId) await this.opts.onSignedOut?.(userId).catch(() => undefined);
     this.set({ status: "signedOut" });
   }

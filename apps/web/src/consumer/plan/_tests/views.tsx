@@ -40,6 +40,14 @@ export const VIEWS: Record<string, View> = {
   "plan-itson-confirm": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", canPickOther: true, needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace({ whatsapp: null }) } }) },
   "plan-no-winner": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ status: "nothing_passes", winningPitchId: null, runnerUpIds: [], reasons: [], summary: null, help: "Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again." }) }) }) },
   "plan-cancelled": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null } }) }) },
+  // F17: right after calling it off, Undo; a friend sees no way back; the time has passed; back on after a booking.
+  "plan-cancelled-undo": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null } }), undo: true }) },
+  "plan-cancelled-member": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, planOver: { status: "cancelled", deadline: null } }) }) },
+  "plan-cancelled-past": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null, proposedWindow: { start: "2026-12-04T10:00:00.000Z", end: "2026-12-04T13:00:00.000Z" } } }) }) },
+  "plan-restored-booked": { el: () => home({ data: makeData({ planOver: locked, result: makeResult() }), decided: { place: makePlace() }, restored: { from: "booked", to: "locked", bookingStaysCancelled: true } }) },
+  // F19: the organiser alone, with no place yet, and with places.
+  "plan-alone-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", members: [member(ME)], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "plan-alone": { el: () => home({ data: makeData({ planOver: { members: [member(ME), member(WANJIRU, { state: "out" })] } }) }) },
   "plan-leave": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU }), confirm: "leave" }) },
   "plan-call-off": { el: () => home({ data: makeData(), confirm: "cancel" }) },
   "plan-loading": { el: () => <PlanHome planId={PLAN} /> },
@@ -50,6 +58,10 @@ export const VIEWS: Record<string, View> = {
   "square-up-shares": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: makeShares() }} /> },
   "square-up-problem": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: { ok: false, message: "Enter the bill total in shillings." } }} /> },
   "square-up-loading": { el: () => <SquareUp planId={PLAN} /> },
+  // F19: invites nobody answered. Last in the list, so earlier snapshots keep their ids.
+  "plan-unanswered": { el: () => home({ data: makeData({ planOver: { members: [member(ME), member(NJERI, { answered: false, state: "invited" })] } }) }) },
+  "plan-unanswered-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", members: [member(ME), member(NJERI, { answered: false, state: "invited" })], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "plan-time-up": { el: () => home({ data: makeData({ planOver: { extended: true, deadline: "2026-01-01T00:00:00.000Z" } }) }) },
 };
 
 export type ViewName = keyof typeof VIEWS;

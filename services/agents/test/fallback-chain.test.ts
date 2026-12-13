@@ -14,6 +14,7 @@ import { Finder } from '../src/finder/router.js';
 import { describeLive, liveFromEnv } from '../src/live/config.js';
 import { CHAIN_HOSTS, chainFromEnv, providerFromEnv } from '../src/model/config.js';
 import { FallbackProvider } from '../src/model/fallback-provider.js';
+import { RedactingModel } from '../src/model/redact.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
 import { ModelError, type ModelRequest } from '../src/model/provider.js';
 import { createMockTools } from '../src/tools/mocks/index.js';
@@ -33,6 +34,9 @@ const FULL_ENV: NodeJS.ProcessEnv = {
   TILLY_CEREBRAS_MODEL: 'cerebras-test-model',
   TILLY_GEMINI_MODEL: 'gemini-test-model',
 };
+
+/** liveFromEnv wraps the model in the redactor; the tests look at what is inside. */
+const unwrap = (m: unknown) => (m instanceof RedactingModel ? m.inner : m);
 
 type Reply = Response | 'network' | 'hang' | ((init: RequestInit) => Response);
 const HOST_OF: Record<string, keyof typeof KEYS> = {
@@ -134,7 +138,7 @@ describe('free-host chain: order and moving on', () => {
     const ids = new CounterIds();
     const finder = new Finder({ model: provider, tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock) });
     const user: UserContext = { userId: 'u1', city: 'Nairobi', channel: 'app', limits: NO_LIMITS, signedIn: true, phoneVerified: false };
-    const answer = await finder.ask(user, 'rooftop bar in Westlands tonight');
+    const answer = await finder.ask(user, 'somewhere to go with friends, nothing too loud, not too pricey');
     expect(answer.kind).not.toBe('error');
     expect(['options', 'clarify', 'no_results']).toContain(answer.kind);
     expect(calls.length).toBeGreaterThan(0);
@@ -190,7 +194,7 @@ describe('free-host chain: settings', () => {
     expect(chainFromEnv(env).provider).toBeUndefined();
     const live = liveFromEnv(env);
     expect(live.modes.model).toBe('off');
-    expect(live.model).toBeInstanceOf(FixtureProvider);
+    expect(unwrap(live.model)).toBeInstanceOf(FixtureProvider);
   });
 
   it('no settings at all behaves as today (fixtures)', () => {
@@ -215,7 +219,7 @@ describe('free-host chain: settings', () => {
   it('every compose name set to "" behaves as unset (fixtures, no throw)', () => {
     const live = liveFromEnv(COMPOSE_EMPTY);
     expect(live.modes.model).toBe('fixture');
-    expect(live.model).toBeInstanceOf(FixtureProvider);
+    expect(unwrap(live.model)).toBeInstanceOf(FixtureProvider);
     expect(providerFromEnv(COMPOSE_EMPTY)).toBeInstanceOf(FixtureProvider);
     expect(describeLive(COMPOSE_EMPTY).model).toBe('fixture');
   });
@@ -244,7 +248,7 @@ describe('free-host chain: settings', () => {
   it('a full chain starts and counts as live', () => {
     const live = liveFromEnv(FULL_ENV);
     expect(live.modes.model).toBe('live');
-    expect(live.model).toBeInstanceOf(FallbackProvider);
+    expect(unwrap(live.model)).toBeInstanceOf(FallbackProvider);
     expect(live.model.name).toBe('chain(groq,cerebras,gemini)');
   });
 

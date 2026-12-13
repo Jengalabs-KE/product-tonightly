@@ -10,8 +10,8 @@ vi.mock("expo-router", async () => {
 });
 
 const { SearchView } = await import("../SearchScreen");
-const { ROWS, applyQuery, fakeLoader } = await import("./fakeSearch");
-const { EMPTY, toQuery } = await import("../model");
+const { ROWS, THINGS, applyQuery, fakeLoader, fakeThings } = await import("./fakeSearch");
+const { EMPTY, forKinds, toQuery, toThingsQuery } = await import("../model");
 
 const wrap = (ui: ReactNode) => (
   <SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 393, height: 852 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}>
@@ -139,5 +139,66 @@ describe("Search screen on GET /search", () => {
     await typeWords("skyline");
     fireEvent.click(screen.getByTestId(`result-${ROWS[0]!.id}`));
     expect(opened).toEqual([`${ROWS[0]!.id}@0`]);
+  });
+});
+
+describe("things to do in search, on GET /activities", () => {
+  const thingIds = () => resultIds("search-thing-");
+
+  it("every thing filter reaches the query; place chips leave things out", () => {
+    const state = { ...EMPTY, kinds: ["activity" as const], thingKinds: ["outdoors", "wellness"], free: true, maxHead: 1000, group: 4, kids: true, age: 8, setting: "outdoor" as const, bookable: true };
+    expect(toThingsQuery(state)).toMatchObject({ city: "nairobi", categories: "outdoors,wellness", free: "true", maxPriceMinor: 100000, groupSize: 4, kids: "true", minAge: 8, setting: "outdoor", bookable: "true" });
+    expect(toThingsQuery({ ...EMPTY, q: "pottery" })).toMatchObject({ q: "pottery" });
+    expect(toThingsQuery(EMPTY)).toBeNull();
+    expect(toThingsQuery({ ...EMPTY, q: "pottery", kinds: ["place"] })).toBeNull();
+    expect(toThingsQuery({ ...EMPTY, q: "pottery", tags: ["rooftop"] })).toBeNull();
+    expect(toThingsQuery({ ...EMPTY, q: "pottery", rightNow: true })).toBeNull();
+    // Moving to the other side drops the chips that cannot apply there.
+    expect(forKinds({ ...EMPTY, q: "x", rightNow: true, tags: ["rooftop"] }, ["activity"])).toEqual({ ...EMPTY, q: "x", kinds: ["activity"] });
+    expect(forKinds({ ...state, q: "x" }, ["place"])).toEqual({ ...EMPTY, q: "x", kinds: ["place"], bookable: true });
+  });
+
+  it("the Things to do chip shows only things, narrows by kind, and opens one", async () => {
+    const load = fakeLoader();
+    const things = fakeThings();
+    const opened: string[] = [];
+    render(wrap(<SearchView load={load} loadThings={things} onOpen={() => {}} onOpenThing={(x) => opened.push(x)} />));
+    fireEvent.click(chip("Things to do"));
+    await waitFor(() => expect(thingIds()).toHaveLength(2));
+    expect(load.calls).toHaveLength(0);
+    expect(screen.queryByRole("button", { name: /^Rooftop/ })).toBeNull();
+    fireEvent.click(chip("Outdoors"));
+    await waitFor(() => expect(thingIds()).toEqual([THINGS[1]!.id]));
+    expect(things.calls.at(-1)).toMatchObject({ categories: "outdoors" });
+    fireEvent.click(screen.getByTestId(`search-thing-${THINGS[1]!.id}`));
+    expect(opened).toEqual([THINGS[1]!.id]);
+  });
+
+  it("words find things beside places and events, even when nothing else matches", async () => {
+    const load = fakeLoader();
+    render(wrap(<SearchView load={load} loadThings={fakeThings()} onOpen={() => {}} />));
+    await typeWords("pottery");
+    await waitFor(() => expect(thingIds()).toEqual([THINGS[0]!.id]));
+    expect(screen.queryByText("Nothing matches yet")).toBeNull();
+    expect(load.calls.at(-1)).toMatchObject({ q: "pottery" });
+  });
+
+  it("if things cannot be read beside places, the places still show", async () => {
+    render(wrap(<SearchView load={fakeLoader()} loadThings={fakeThings({ fail: () => true })} onOpen={() => {}} />));
+    await typeWords("skyline");
+    expect(resultIds()).toHaveLength(1);
+    expect(thingIds()).toHaveLength(0);
+  });
+
+  it("thing filters are in the sheet", async () => {
+    const things = fakeThings();
+    render(wrap(<SearchView load={fakeLoader()} loadThings={things} initial={{ kinds: ["activity"] }} onOpen={() => {}} />));
+    await waitFor(() => expect(thingIds()).toHaveLength(2));
+    fireEvent.click(screen.getByTestId("open-filters"));
+    fireEvent.click(screen.getByRole("switch", { name: /Good with kids/ }));
+    fireEvent.change(screen.getByTestId("youngest-input"), { target: { value: "8" } });
+    fireEvent.click(chip("Indoor"));
+    fireEvent.click(screen.getByTestId("apply-filters"));
+    await waitFor(() => expect(things.calls.at(-1)).toMatchObject({ kids: "true", minAge: 8, setting: "indoor" }));
   });
 });

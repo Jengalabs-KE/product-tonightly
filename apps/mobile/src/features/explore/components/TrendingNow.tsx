@@ -11,7 +11,7 @@ import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { isMissingRoute } from "../hub/call";
 import { useLowData } from "../hub/lowData";
 import { openItem } from "../hub/nav";
-import { useSaves } from "../hub/saves";
+import { saveNameOf, useSaves } from "../hub/saves";
 import { loadTrending, type TrendingKind } from "../hub/trending";
 import { useAsync } from "../hub/useHub";
 import { ItemRow } from "./ItemCard";
@@ -71,7 +71,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
                 <ItemRow key={r.item.key} item={r.item} lowData={lowData} testID={`${testID}-${i}`}
                   onPress={() => openItem(router, analytics, r.item, "trending", i)}
                   saved={saves.isSaved(target)}
-                  onSave={() => (saves.canSave ? void saves.toggle(target) : router.push("/welcome"))}
+                  onSave={() => (saves.canSave ? void saves.toggle(target, saveNameOf(r.item)) : router.push("/welcome"))}
                   extra={<Text variant="footnote" color="text-muted">{`#${r.rank}${r.isNew ? " · New" : ""}${r.words ? ` · ${r.words}` : ""}`}</Text>} />
               );
             })}

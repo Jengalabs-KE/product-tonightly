@@ -15,9 +15,9 @@ import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
   MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
-  shareLine, splitMessage, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
+  shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
 } from "./split";
-import type { ShareAction } from "./load";
+import type { LinkGuest, ShareAction } from "./load";
 
 const toneClass = (t: "success" | "warning" | "muted") => (t === "success" ? "success" : t === "warning" ? "warning" : "muted");
 
@@ -33,7 +33,8 @@ export function SquareHead({ card, planId }: { card: NightCard; planId: string }
 }
 
 /** What the message in the plan chat says, from the route's answer. */
-export function messageFromView(su: View, names: Record<string, string>): string {
+export function messageFromView(su: View, memberNames: Record<string, string>): string {
+  const names = withGuestNames(memberNames, su.lines);
   return splitMessage({
     venue: su.venueName,
     collector: names[su.collectorId] ?? "The organiser",
@@ -50,6 +51,10 @@ const newItem = (): DraftItem => ({ id: `i${++itemSeq}`, label: "", price: "", q
 
 export interface SetupProps {
   card: NightCard;
+  /** Guests who came by the plan link. Only the organiser has them. */
+  guests?: LinkGuest[];
+  /** Why the guest list did not load, if it did not. */
+  guestsError?: string | null;
   busy: boolean;
   /** A refused or failed share, in words. */
   error: string | null;
@@ -57,9 +62,14 @@ export interface SetupProps {
   onShare: (input: SquareUpInput, payToNumber: string) => void;
 }
 
-export function SetupView({ card, busy, error, onShare }: SetupProps) {
-  const names = useMemo(() => Object.fromEntries(card.people.map((p) => [p.id, p.me ? "You" : p.name])), [card.people]);
-  const candidates = card.people.filter((p) => p.state === "in" || p.state === "maybe" || p.me);
+export function SetupView({ card, guests = [], guestsError = null, busy, error, onShare }: SetupProps) {
+  // Members can have paid the bill; guests by link can only owe a share of it.
+  const payers = card.people.filter((p) => p.state === "in" || p.state === "maybe" || p.me);
+  const candidates = [
+    ...payers.map((p) => ({ id: p.id, name: p.me ? "You" : p.name, state: p.state as string, me: p.me })),
+    ...guests.map((g) => ({ id: g.id, name: `${g.name} (guest)`, state: g.state as string, me: false })),
+  ];
+  const names: Record<string, string> = Object.fromEntries([...card.people.map((p) => [p.id, p.me ? "You" : p.name]), ...candidates.map((c) => [c.id, c.name])]);
   const [paidBy, setPaidBy] = useState<string>(card.myId);
   const [chosen, setChosen] = useState<string[]>(() => candidates.filter((p) => p.state === "in" || p.me).map((p) => p.id));
   const [mode, setMode] = useState<SplitMode>("even");
@@ -67,6 +77,8 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
   const [tip, setTip] = useState<TipPercent>(0);
   const [fixed, setFixed] = useState<Record<string, string>>({});
   const [items, setItems] = useState<DraftItem[]>(() => [newItem()]);
+  const [service, setService] = useState("");
+  const [vat, setVat] = useState("");
   const [number, setNumber] = useState("");
   const [numberErr, setNumberErr] = useState<string | null>(null);
   const [showNumber, setShowNumber] = useState(false);
@@ -81,11 +93,12 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
   // The person who paid has no fixed-amount field (they share what is left), so an amount typed for
   // them while someone else was picked as the payer never counts unseen.
   const fixedShown = useMemo(() => Object.fromEntries(Object.entries(fixed).filter(([m]) => m !== paidBy)), [fixed, paidBy]);
-  const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items };
+  const draft: SplitDraft = { mode, total, tip, members, fixed: fixedShown, items, service, vat };
+  const guestsIn = guests.some((g) => members.includes(g.id));
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo = normalisePhone(number);
-  const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => (p.me ? "You" : p.name));
+  const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
     if (id === paidBy) return;
@@ -114,7 +127,7 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
         <div className="nt-col">
           <Section id={`${uid}-paid`} title="Who paid the bill?">
             <ChipRow label="Who paid the bill">
-              {candidates.map((p) => (
+              {payers.map((p) => (
                 <Chip key={p.id} selected={paidBy === p.id} onClick={() => { setPaidBy(p.id); setChosen((cur) => (cur.includes(p.id) ? cur : [...cur, p.id])); }}>{p.me ? "I did" : p.name}</Chip>
               ))}
             </ChipRow>
@@ -149,7 +162,11 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
                     </div>
                   ))}
                   <div><Button size="sm" variant="secondary" icon="plus" onClick={() => setItems((x) => [...x, newItem()])}>Add an item</Button></div>
-                  <Text variant="caption" color="muted" as="p">Service charge or VAT not in the prices? Add it as an item shared by everyone.</Text>
+                  <div className="nt-item">
+                    <TextField label="Service charge (KSh)" inputMode="decimal" outline value={service} onChange={(e) => setService(e.target.value)} maxLength={12} />
+                    <TextField label="VAT (KSh)" inputMode="decimal" outline value={vat} onChange={(e) => setVat(e.target.value)} maxLength={12} />
+                  </div>
+                  <Text variant="caption" color="muted" as="p">Fill these in only if they are not already in the prices. Each person pays them in proportion to what they had.</Text>
                 </div>
               )}
               <fieldset className="c-fieldset">
@@ -163,8 +180,9 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
 
           <Section id={`${uid}-in`} title={`Who's in the split · ${members.length}`}>
             <ChipRow label="Who's in the split">
-              {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onClick={() => toggle(p.id)}>{p.me ? "You" : p.name}</Chip>)}
+              {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onClick={() => toggle(p.id)}>{p.name}</Chip>)}
             </ChipRow>
+            {guestsError ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning">Guests who joined by the link didn&apos;t load, so they aren&apos;t listed. {guestsError} Reload this page to add them.</Notice></div> : null}
             {removed.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{removed.join(", ")} {removed.length === 1 ? "isn't" : "aren't"} in the split.</Text> : null}
           </Section>
         </div>
@@ -210,7 +228,7 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
               <div className="c-stack">
                 <TextField label="Your M-Pesa number" inputMode="tel" placeholder="0712 345 678" outline value={number} error={numberErr ?? undefined}
                   onChange={(e) => { setNumber(e.target.value); setNumberErr(null); }} maxLength={20} />
-                <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat" description="Everyone in the plan can see it there, with each person's amount, so they can send it to you." />
+                <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat" description={`Everyone in the plan can see it there, with each person's amount, so they can send it to you.${guestsIn ? " Guests in the split see it on the plan link." : ""}`} />
                 {problem ? <Notice tone="error">{problem}</Notice> : null}
                 {error && !confirm ? <Notice tone="error">{error}</Notice> : null}
                 <Button full disabled={!answer.ok} onClick={review}>Share the split</Button>
@@ -228,7 +246,7 @@ export function SetupView({ card, busy, error, onShare }: SetupProps) {
                   ))}
                 </ul>
                 <Text variant="body" color="text-2" as="p">
-                  They send it to you on M-Pesa: {formatPhone(payTo)}. We post the amounts and this number in the plan chat. Each person taps &quot;I&apos;ve paid&quot; and you confirm when it arrives. Plansy never touches the money.
+                  They send it to you on M-Pesa: {formatPhone(payTo)}. We post the amounts and this number in the plan chat.{guestsIn ? " Guests don't see the chat: send them the plan link, where they see their amount and this number." : ""} Each person taps &quot;I&apos;ve paid&quot; and you confirm when it arrives. Plansy never touches the money.
                 </Text>
                 {error ? <Notice tone="error">{error}</Notice> : null}
                 <Button full loading={busy} onClick={share}>{error ? "Try again" : "Share in the plan chat"}</Button>
@@ -265,7 +283,8 @@ export function CollectorView(p: CollectorProps) {
   const [waiving, setWaiving] = useState(false);
   const [restart, setRestart] = useState(false);
   const owed = outstanding(su);
-  const name = (id: string) => (id === card.myId ? "You" : p.names[id] ?? "Friend");
+  const names = withGuestNames(p.names, su.lines);
+  const name = (id: string) => (id === card.myId ? "You" : names[id] ?? "Friend");
   const payTo = su.payTo ? formatPhone(su.payTo.number) : "their M-Pesa";
   const selected = su.lines.find((l) => l.userId === row) ?? null;
   const settled = su.status === "settled";
@@ -284,12 +303,12 @@ export function CollectorView(p: CollectorProps) {
             <ul className="nt-list" data-testid="shares">
               {su.lines.map((l) => {
                 const isCollector = l.userId === su.collectorId;
-                const line = shareLine(l.state, { collector: isCollector, me: l.userId === card.myId, collectorName: "you" });
+                const line = shareLine(l.state, { collector: isCollector, me: l.userId === card.myId, collectorName: "you", paidIn: l.paidIn });
                 const tappable = !isCollector && l.state !== "confirmed" && l.state !== "waived" && !settled;
                 return (
                   <li key={l.userId} className="nt-row" data-testid={`share-${l.userId}`}>
                     <span>
-                      <Text variant="label" as="p">{name(l.userId)}</Text>
+                      <Text variant="label" as="p">{name(l.userId)}{l.guest ? " (guest)" : ""}</Text>
                       <Text variant="caption" color={toneClass(line.tone)} as="p">{line.text}{l.state === "owed" && l.remindersSent ? ` · reminded ${l.remindersSent} of ${MAX_REMINDERS}` : ""}</Text>
                     </span>
                     <span className="c-wrap-row">
@@ -318,15 +337,17 @@ export function CollectorView(p: CollectorProps) {
             <Section id="sq-check" title={`${name(selected.userId)} · ${formatKsh(selected.due)}`}>
               <div className="c-stack" data-testid="share-actions">
                 <Text variant="body" color="text-2" as="p">
-                  {selected.state === "marked_paid" ? `${name(selected.userId)} says they've sent it. Check your M-Pesa messages first.` : "Check your M-Pesa messages for this payment."}
+                  {selected.state !== "marked_paid" ? "Check your M-Pesa messages for this payment."
+                    : selected.paidIn === "cash" ? `${name(selected.userId)} says they paid you in cash.` : `${name(selected.userId)} says they've sent it. Check your M-Pesa messages first.`}
                 </Text>
                 <Button full loading={p.busy === `${selected.userId}:confirm`} onClick={() => { p.onAct(selected.userId, "confirm"); setRow(null); }}>Got {formatKsh(selected.due)}</Button>
+                <Button full variant="secondary" loading={p.busy === `${selected.userId}:paid_cash`} onClick={() => { p.onAct(selected.userId, "paid_cash"); setRow(null); }}>Paid me in cash</Button>
                 {selected.state === "marked_paid" ? <Button full variant="secondary" onClick={() => { p.onAct(selected.userId, "not_received"); setRow(null); }}>It hasn&apos;t arrived</Button> : null}
-                {selected.state === "owed" ? (
+                {selected.state === "owed" && !selected.guest ? (
                   canRemind(selected) ? (
                     // A plain link to the person's own WhatsApp (Plansy has no one's number). The tap also notes the reminder.
                     <a className="tn-btn tn-btn-secondary tn-btn-full" target="_blank" rel="noopener noreferrer"
-                      href={whatsappShareUrl(reminderMessage({ name: p.names[selected.userId] ?? "", amount: selected.due, collector: p.names[su.collectorId] ?? "me", payTo, venue: su.venueName }))}
+                      href={whatsappShareUrl(reminderMessage({ name: names[selected.userId] ?? "", amount: selected.due, collector: names[su.collectorId] ?? "me", payTo, venue: su.venueName }))}
                       onClick={() => p.onAct(selected.userId, "remind")}>
                       <span>Send a reminder ({MAX_REMINDERS - selected.remindersSent} left)</span><span className="tn-sr"> (opens in a new tab)</span>
                     </a>
@@ -379,15 +400,18 @@ export interface PayerProps {
   /** Copy text where the browser allows it; false when it did not work (the number and amount stay on screen to select). */
   onCopy: (text: string) => Promise<boolean>;
   onMarkPaid: () => void;
+  /** "I paid in cash": the person who paid the bill still confirms it. */
+  onPaidCash: () => void;
 }
 
 export function PayerView(p: PayerProps) {
   const { su, card } = p;
-  const [sure, setSure] = useState(false);
+  const [sure, setSure] = useState<"mpesa" | "cash" | null>(null);
   const [copied, setCopied] = useState<"number" | "amount" | "failed" | null>(null);
   const mine = su.lines.find((l) => l.userId === card.myId);
-  const collector = p.names[su.collectorId] ?? "The organiser";
-  const name = (id: string) => (id === card.myId ? "You" : p.names[id] ?? "Friend");
+  const names = withGuestNames(p.names, su.lines);
+  const collector = names[su.collectorId] ?? "The organiser";
+  const name = (id: string) => (id === card.myId ? "You" : names[id] ?? "Friend");
   const amount = mine ? formatKsh(mine.due) : "";
   const number = su.payTo?.number ?? "";
 
@@ -402,7 +426,7 @@ export function PayerView(p: PayerProps) {
     : mine.due <= 0 && mine.state !== "waived" ? { over: "Nothing to pay", big: formatKsh(0), line: "Your part is already covered." }
     : mine.state === "confirmed" ? { over: "All squared up", big: "Paid", line: `${collector} confirmed your ${amount}.` }
     : mine.state === "waived" ? { over: `${collector} let you off`, big: "Nothing to pay", line: "No need to send anything." }
-    : mine.state === "marked_paid" ? { over: `Waiting for ${collector}`, big: amount, line: `You said you've sent it. ${collector} confirms when it arrives.` }
+    : mine.state === "marked_paid" ? { over: `Waiting for ${collector}`, big: amount, line: mine.paidIn === "cash" ? `You said you paid in cash. ${collector} confirms it.` : `You said you've sent it. ${collector} confirms when it arrives.` }
     : { over: `You pay ${collector}`, big: amount, line: modeLine({ mode: su.mode, billCents: su.billShillings * 100, billShillings: su.billShillings, tipShillings: su.tipShillings, totalShillings: su.totalShillings, creditShillings: 0, toCollectShillings: su.totalShillings, lines: [] }, su.lines.length).replace("Your share of", "Bill").replace("What you had of", "Bill") };
 
   return (
@@ -425,14 +449,21 @@ export function PayerView(p: PayerProps) {
                   {copied === "failed" ? <Notice tone="warning">Your browser wouldn&apos;t copy. Select the number and amount above instead.</Notice> : null}
                   <Text variant="caption" color="muted" as="p">In M-Pesa: Send money, this number, {amount}. Then come back and tap below. {collector} confirms when it arrives. Plansy never touches the money and never asks for your PIN.</Text>
                   {sure ? (
-                    <div className="c-stack" data-testid="confirm-paid" role="group" aria-label={`Sent ${amount}?`}>
-                      <Text variant="body" color="text-2" as="p">Only tap this after M-Pesa confirms you sent {amount} to {collector}. They&apos;ll see it and confirm when it arrives.</Text>
+                    <div className="c-stack" data-testid="confirm-paid" role="group" aria-label={sure === "cash" ? `Paid ${amount} in cash?` : `Sent ${amount}?`}>
+                      <Text variant="body" color="text-2" as="p">
+                        {sure === "cash"
+                          ? `Only tap this after you have handed ${collector} ${amount} in cash. They'll see it and confirm.`
+                          : `Only tap this after M-Pesa confirms you sent ${amount} to ${collector}. They'll see it and confirm when it arrives.`}
+                      </Text>
                       {p.error ? <Notice tone="error">{p.error}</Notice> : null}
-                      <Button full loading={p.busy} onClick={p.onMarkPaid}>{p.error ? "Try again" : "Yes, I've sent it"}</Button>
-                      <Button full variant="ghost" onClick={() => setSure(false)}>Not yet</Button>
+                      <Button full loading={p.busy} onClick={sure === "cash" ? p.onPaidCash : p.onMarkPaid}>{p.error ? "Try again" : sure === "cash" ? "Yes, I paid in cash" : "Yes, I've sent it"}</Button>
+                      <Button full variant="ghost" onClick={() => setSure(null)}>Not yet</Button>
                     </div>
                   ) : (
-                    <Button full onClick={() => setSure(true)}>I&apos;ve paid {amount}</Button>
+                    <>
+                      <Button full onClick={() => setSure("mpesa")}>I&apos;ve paid {amount}</Button>
+                      <Button full variant="ghost" onClick={() => setSure("cash")}>I paid in cash</Button>
+                    </>
                   )}
                 </div>
               ) : null}
@@ -446,10 +477,10 @@ export function PayerView(p: PayerProps) {
           <Section id="sq-shares" title="Who pays what">
             <ul className="nt-list" data-testid="shares">
               {su.lines.map((l) => {
-                const line = shareLine(l.state, { collector: l.userId === su.collectorId, me: false, collectorName: collector });
+                const line = shareLine(l.state, { collector: l.userId === su.collectorId, me: false, collectorName: collector, paidIn: l.paidIn });
                 return (
                   <li key={l.userId} className="nt-row" data-testid={`share-${l.userId}`}>
-                    <span><Text variant="label" as="p">{name(l.userId)}</Text><Text variant="caption" color={toneClass(line.tone)} as="p">{line.text}</Text></span>
+                    <span><Text variant="label" as="p">{name(l.userId)}{l.guest ? " (guest)" : ""}</Text><Text variant="caption" color={toneClass(line.tone)} as="p">{line.text}</Text></span>
                     <Text variant="label" as="span" className="nt-num">{formatKsh(l.due)}</Text>
                   </li>
                 );

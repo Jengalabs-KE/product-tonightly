@@ -131,6 +131,37 @@ export const PlanBookingResponse = z.object({
   log: z.array(BookingLogEntry),
 });
 
+// ps34 T45: who may book, and the venue's reply record ------------------------------------------------------
+
+export const BookingTrustQuery = z.strictObject({ placeId: Uuid.optional() });
+
+export const VenueReplyRecord = z.object({
+  placeId: Uuid,
+  asked: z.number().int(),
+  replied: z.number().int(),
+  replyRate: z.number().nullable(),
+  medianReplyMin: z.number().int().nullable(),
+  /** Fewer than 3 requests so far. */
+  isNew: z.boolean(),
+  /** Plansy may ask this venue for a table; otherwise "Call them yourself". */
+  bookable: z.boolean(),
+  /** The line under the place. */
+  line: z.string(),
+});
+
+export const BookingTrustResponse = z.object({
+  /** May the organiser record a held table now (a walk-in may still be allowed when this is false). */
+  canBook: z.boolean(),
+  canWalkIn: z.boolean(),
+  refusal: z.enum(["too_many_open", "no_shows_walk_in_only", "no_shows_blocked"]).nullable(),
+  message: z.string().nullable(),
+  /** Tables the organiser holds on their other plans. */
+  openBookings: z.number().int(),
+  /** No-shows reported in the last 90 days. */
+  noShows: z.number().int(),
+  venue: VenueReplyRecord.nullable(),
+});
+
 // Standing approvals with limits -------------------------------------------------------------------------
 
 export const StandingApprovalBody = z
@@ -209,6 +240,12 @@ export const selfBookingRoutes = {
   cancelSelfBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/cancel", access: "member", limit: "write",
     params: BookingParams, response: CancelResponse, status: 200,
     summary: "Cancel a self booking. Gives the text to send; sends nothing." }),
+  bookingTrust: r({ method: "GET", path: "/plans/:planId/bookings/trust", access: "member", limit: "read",
+    params: PlanParams, query: BookingTrustQuery, response: BookingTrustResponse, status: 200,
+    summary: "The organiser's booking record (open tables, no-shows) and a venue's reply record (ps34 T45)." }),
+  undoSelfBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/undo", access: "member", limit: "write",
+    params: BookingParams, response: BookingResponse, status: 200,
+    summary: "Wrong booking, undo: takes back a booking recorded by mistake. Sends nothing to the venue (ps34 T43)." }),
   checkInBooking: r({ method: "POST", path: "/plans/:planId/bookings/:bookingId/check-in", access: "member", limit: "write",
     params: BookingParams, response: BookingResponse, status: 200,
     summary: "We're here: marks the booking arrived, once." }),

@@ -45,6 +45,15 @@ export interface Config {
    * It does nothing outside staging, and the API refuses to start with it set in production.
    */
   stagingSeedSignIn: boolean;
+  /**
+   * STORE_REVIEW_PHONE and STORE_REVIEW_CODE (app store review): one fixed number in the reserved
+   * +254 000 range signs in with one fixed 6-digit code and no SMS, so Apple and Google reviewers can
+   * sign in from anywhere. Off unless both are set. Works in every environment, production included,
+   * because store review runs against the live app. Never in git or seed data: the values live only in
+   * the server's settings and in the store consoles' reviewer notes. STORE_REVIEW_UNTIL (a date, required
+   * with them) switches it off at the end of that day (UTC), so a forgotten setting does not stay open.
+   */
+  storeReview: { phone: string; code: string; until: Date } | null;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -65,6 +74,32 @@ export const SEED_SIGNIN_IN_PRODUCTION =
   "refusing to start: STAGING_SEED_SIGNIN is set but TONIGHTLY_ENV is production. " +
   "That switch lets any phone number sign in with no code and is for staging only. Remove it from the production settings.";
 
+export const STORE_REVIEW_BAD =
+  "refusing to start: STORE_REVIEW_PHONE and STORE_REVIEW_CODE must be set together, the phone must be in the " +
+  "reserved +254 000 range (+254000 and six digits), the code must be 6 digits that are not all the same or a run like 123456, " +
+  "and STORE_REVIEW_UNTIL must be a real date (YYYY-MM-DD), today or later and at most 90 days ahead, when the reviewer sign-in stops working.";
+
+/** The reviewer sign-in may be set up at most this many days ahead. */
+export const STORE_REVIEW_MAX_DAYS = 90;
+
+/** Reads the reviewer sign-in pair; null when both are empty, an error when only one is set or either is unsafe. */
+export function storeReviewFrom(e: NodeJS.ProcessEnv): { phone: string; code: string; until: Date } | null {
+  const phone = (e.STORE_REVIEW_PHONE ?? "").trim();
+  const code = (e.STORE_REVIEW_CODE ?? "").trim();
+  const untilRaw = (e.STORE_REVIEW_UNTIL ?? "").trim();
+  if (!phone && !code && !untilRaw) return null;
+  const until = /^\d{4}-\d{2}-\d{2}$/.test(untilRaw) ? new Date(`${untilRaw}T23:59:59.999Z`) : null;
+  // The day must be real (2026-02-30 would roll over), not past, and at most 90 days ahead.
+  const realDay = until !== null && !Number.isNaN(until.getTime()) && until.toISOString().slice(0, 10) === untilRaw;
+  const now = Date.now();
+  if (!/^\+254000\d{6}$/.test(phone) || !/^\d{6}$/.test(code) || /^(\d)\1{5}$/.test(code) ||
+      "0123456789".includes(code) || "9876543210".includes(code) || !until || !realDay ||
+      until.getTime() < now || untilRaw > new Date(now + STORE_REVIEW_MAX_DAYS * 86_400_000).toISOString().slice(0, 10)) {
+    throw new Error(STORE_REVIEW_BAD);
+  }
+  return { phone, code, until };
+}
+
 export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
   const env = (e.TONIGHTLY_ENV ?? "local") as Env;
   if (!["local", "test", "staging", "production"].includes(env)) throw new Error(`TONIGHTLY_ENV ${env} is not known`);
@@ -84,7 +119,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     hashKey: e.API_HASH_KEY ?? LOCAL_HASH_KEY,
     sms: {
       provider: (e.SMS_PROVIDER ?? "mock") as "mock" | "none",
-      senderName: e.SMS_SENDER_NAME ?? "Tonightly",
+      senderName: e.SMS_SENDER_NAME ?? "Plansy",
       countries: list(e.SMS_COUNTRIES ?? "254"),
       maxPerHour: int(e.SMS_MAX_PER_HOUR, 300),
       maxPerDay: int(e.SMS_MAX_PER_DAY, 2000),
@@ -100,9 +135,23 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     workerId: e.WORKER_ID ?? `worker-${process.pid}`,
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
+    storeReview: storeReviewFrom(e),
   };
   checkConfig(cfg);
   return cfg;
+}
+
+/** True when `e164` is the configured store-review number and its end date has not passed. */
+export function isStoreReviewPhone(cfg: Config, e164: string, now: Date = new Date()): boolean {
+  return cfg.storeReview !== null && cfg.storeReview.phone === e164 && now <= cfg.storeReview.until;
+}
+
+/** Things that are allowed but should be loud in the log at start (staging only). */
+export function configWarnings(cfg: Config): string[] {
+  const out: string[] = [];
+  if (cfg.env === "staging" && !cfg.guestGatewaySecret)
+    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one rate-limit bucket");
+  return out;
 }
 
 /** True when the staging seeded sign-in is in force: the switch is on and this is staging. */
@@ -119,6 +168,11 @@ export function checkConfig(cfg: Config): void {
     if (cfg.hashKey === LOCAL_HASH_KEY || cfg.hashKey.length < 32) problems.push("API_HASH_KEY");
     if (cfg.env === "production" && cfg.sms.provider === "mock") problems.push("SMS_PROVIDER (mock in production)");
     if (cfg.env === "production" && !cfg.staffGatewaySecret) problems.push("STAFF_GATEWAY_SECRET");
+    // The guest site tells the API each guest's address only with this shared secret. Without it in
+    // production every guest shares one rate-limit bucket; a short one could be guessed, letting a
+    // caller choose the address they are counted under. Staging may run without it (a warning).
+    if (cfg.env === "production" && !cfg.guestGatewaySecret) problems.push("GUEST_GATEWAY_SECRET");
+    if (cfg.guestGatewaySecret && cfg.guestGatewaySecret.length < 32) problems.push("GUEST_GATEWAY_SECRET (32+ characters)");
     if (problems.length) throw new Error(`refusing to start: set ${problems.join(", ")}`);
   }
   if (cfg.accessTokenSeconds < 60 || cfg.accessTokenSeconds > 3600) throw new Error("ACCESS_TOKEN_SECONDS must be 60-3600");

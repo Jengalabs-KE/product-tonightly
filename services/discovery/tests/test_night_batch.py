@@ -623,7 +623,7 @@ def test_a_stop_for_load_and_a_restart_read_every_page_exactly_once(store, tmp_p
     assert first.numbers == [0, 1] and second.numbers == [2, 3] and s.sent == 2
 
 
-def test_a_crash_in_the_middle_of_a_page_does_not_send_that_page_again(store, tmp_path):
+def test_a_page_a_crash_cut_off_is_put_back_and_read_after_the_others(store, tmp_path):
     queue(store, 5)
     clock = Clock(EVENING)
     first = FakeModel(clock, crash_at=2)
@@ -635,9 +635,8 @@ def test_a_crash_in_the_middle_of_a_page_does_not_send_that_page_again(store, tm
     clock.t += timedelta(minutes=5)
     second = FakeModel(clock)
     s = worker(store, second, clock, tmp_path).run()
-    assert second.numbers == [2, 3, 4] and 1 not in second.numbers and s.sent == 3
-    gone = status_of(store, 1)
-    assert gone["status"] == "failed" and "stopped before an answer" in gone["error"] and gone["input"] is None
+    assert second.numbers == [2, 3, 4, 1] and s.sent == 4        # kept, not lost: it goes last, once
+    assert status_of(store, 1)["status"] == "done" and count(store, "done") == 5
     third = FakeModel(clock)
     assert worker(store, third, clock, tmp_path).run().sent == 0 and third.calls == []
 
@@ -706,7 +705,9 @@ def test_the_cap_counts_a_page_a_crash_cut_off(store, tmp_path):
         worker(store, first, clock, tmp_path, cap=3).run()    # one answered, one cut off: two places used
     second = FakeModel(clock)
     s = worker(store, second, clock, tmp_path, cap=3).run()
-    assert second.numbers == [2] and s.sent == 1               # one place was left
+    assert second.numbers == [2, 1] and s.sent == 2            # one place was left; the cut-off page keeps its own
+    assert s.stopped.startswith("cap") and local_pages_sent(store.db, window_start(clock)) == 3
+    assert count(store, "done") == 3 and count(store, "pending") == 7
 
 
 def test_the_cap_starts_again_the_next_night(store, tmp_path):

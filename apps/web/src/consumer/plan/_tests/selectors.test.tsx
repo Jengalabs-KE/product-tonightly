@@ -1,6 +1,7 @@
 // Everything the end-to-end test of the group plan (src/consumer/e2e/specs/f04-group-plan.spec.ts)
 // looks for is still on the page after the re-skin: one case per thing it finds, in its order.
 // Also here: what a person keeps private stays out of everyone else's page.
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { block, draw, inner, tags, text } from "./views";
 
@@ -149,10 +150,10 @@ describe("It's on", () => {
   });
   it("heading The plan for the night", () => expect(heading(html, 2, "The plan for the night")).toHaveLength(1));
   it("the people's names", () => expect(text(html)).toMatch(/Amani|Wanjiru/));
-  it("one link Square up, to the plan's square-up page", () => {
+  it("one link Square up, to the square up that saves the split", () => {
     const l = links(html, "Square up");
     expect(l).toHaveLength(1);
-    expect(attr(l[0]!.open, "href")).toBe("/plans/44444444-4444-4444-8444-444444444444/square-up");
+    expect(attr(l[0]!.open, "href")).toBe("/night/44444444-4444-4444-8444-444444444444/square-up");
   });
   it("the friend sees #itson-h too", () => expect(view("plan-itson-member")).toMatch(/<h2 id="itson-h"/));
   it("directions keep their address and their name for screen readers", () => {
@@ -213,5 +214,13 @@ describe("what is private stays private", () => {
     const tallies = all(view("plan-voting"), "p").filter((p) => attr(p.open, "class")?.includes("plw-tally")).map((p) => p.words);
     expect(tallies.length).toBeGreaterThan(0);
     for (const t of tallies) expect(t).not.toMatch(/Amani|Wanjiru|Otieno/);
+  });
+});
+
+describe("a plan made on the web", () => {
+  // A shared link opens only a group-loop plan, and the web's buttons are In, Maybe and Pass.
+  it("asks for the open vote", () => {
+    const source = readFileSync(new URL("../NewPlan.tsx", import.meta.url), "utf8");
+    expect(source).toMatch(/call\("createPlan",[\s\S]{0,300}mode: "open"/);
   });
 });

@@ -19,12 +19,15 @@ const WORDS: Record<Reason["signal"], (n: number) => string> = {
   link_out: (n) => `${n} checked tickets or the menu`,
   buzz_mention: (n) => `${n} talking about it`,
   new_source: (n) => `listed on ${n} ${n === 1 ? "site" : "sites"}`,
+  pitch: (n) => `suggested in ${n} ${n === 1 ? "plan" : "plans"}`,
+  pick: (n) => `picked by ${n} ${n === 1 ? "group" : "groups"}`,
 };
 
 /** "12 going · 5 saves", the top two real counts. */
 export function trendingWords(reasons: readonly Reason[]): string {
   return reasons
-    .filter((r) => r.count > 0)
+    // A newer API may send a signal this build has no words for: leave it out.
+    .filter((r) => r.count > 0 && r.signal in WORDS)
     .slice(0, 2)
     .map((r) => WORDS[r.signal](r.count))
     .join(" · ");

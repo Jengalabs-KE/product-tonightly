@@ -84,7 +84,7 @@ describe("start my own plan from this one (T14)", () => {
     // The cutoff and timers are the fork's own.
     expect(fork.loop!.cutoff).not.toBeNull();
     const timers = await env.admin.sql<{ kind: string }[]>`select kind from public.job_timers where target_id = ${fork.id} and fired_at is null order by kind`;
-    expect(timers.map((t) => t.kind)).toEqual(["plan_deadline", "plan_lock_confirm"]);
+    expect(timers.map((t) => t.kind).filter((k) => k !== "plan_nudge")).toEqual(["plan_deadline", "plan_lock_confirm"]);
   });
 
   it("a person who came by the link, not in the crew, forks without the crew", async () => {

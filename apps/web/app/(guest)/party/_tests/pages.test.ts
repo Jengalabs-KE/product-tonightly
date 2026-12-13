@@ -40,7 +40,27 @@ describe("/party/<code>", () => {
     expect(html).toContain("18+");
     expect(html).toContain("RSVP with your number");
     const meta = await generateMetadata({ params: Promise.resolve({ code: "PARTY7AB" }) });
-    expect(meta.title).toBe("Amani invited you: Amani's 30th");
+    // A host-typed title stays as typed; the host's own first name is never added.
+    expect(meta.title).toBe("A friend invited you: Amani's 30th");
+  });
+
+  it("the link card never carries the host's first name (title without the name in it)", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(200, { ...preview, title: "Garden party" })));
+    const meta = await generateMetadata({ params: Promise.resolve({ code: "PARTY7AB" }) });
+    expect(meta.title).toBe("A friend invited you: Garden party");
+    expect(JSON.stringify(meta)).not.toContain("Amani");
+    expect(JSON.stringify(meta)).toContain("A friend invited you: Garden party");
+  });
+
+  it("an expired or unreachable party link keeps its earlier link card", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => json(404, { error: { code: "not_found", message: "This link has expired." } })));
+    const gone = await generateMetadata({ params: Promise.resolve({ code: "GONE1234" }) });
+    expect(gone.title).toBe("Plansy");
+    expect(gone.description).toBe("This link has expired. Ask for a new one.");
+    vi.stubGlobal("fetch", vi.fn(async () => json(503, { error: { code: "unavailable", message: "Down." } })));
+    const down = await generateMetadata({ params: Promise.resolve({ code: "DOWN1234" }) });
+    expect(down.title).toBe("Plansy");
+    expect(down.description).toBe("Party invite.");
   });
 
   it("a called-off party says so and asks for nothing", async () => {

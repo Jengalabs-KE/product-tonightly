@@ -4,6 +4,7 @@
  * (edit or delete all at once); blocked people; signed-in phones.
  */
 import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -11,7 +12,7 @@ import { PLATFORM } from "@/src/shell/config";
 import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import { Screen } from "@/src/shell/Screen";
-import { useAnalytics, useApi } from "@/src/shell/Shell";
+import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { ALLERGENS, DIETS, sensitiveBody, toggle } from "../onboarding/model";
 import { AllergenTile, Checkbox } from "../onboarding/parts";
 import { isNotServed, useB17 } from "../me/data/client";
@@ -300,9 +301,28 @@ const PLATFORM_NAME: Record<string, string> = { ios: "iPhone", android: "Android
 
 export function SessionsPage() {
   const api = useApi();
+  const router = useRouter();
+  const { session } = useShell();
   const list = useLoad(() => api.call("listSessions"), "sessions");
   const [error, setError] = useState<string | null>(null);
   const [working, setWorking] = useState<string | null>(null);
+  const [sure, setSure] = useState(false);
+  /** Ends every session, this phone's too (POST /auth/sign-out/everywhere), then clears this phone. */
+  const everywhere = async () => {
+    if (working) return;
+    setWorking("all");
+    setError(null);
+    try {
+      await api.call("signOutEverywhere");
+      setSure(false);
+      await session.signOut();
+      router.replace("/tonight");
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setWorking(null);
+    }
+  };
   const end = async (id: string) => {
     if (working) return;
     setWorking(id);
@@ -329,7 +349,15 @@ export function SessionsPage() {
           ))}
         </Section>
       )}
+      <Button variant="danger" full onPress={() => setSure(true)} style={{ marginTop: space[4] }} testID="sign-out-everywhere">Sign out everywhere</Button>
       {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+      <Sheet open={sure} title="Sign out everywhere?" onClose={() => setSure(false)}>
+        <View style={{ gap: space[3] }}>
+          <Text variant="body" color="text-2">Every phone and browser signed in to your account is signed out now, this one too. Sign in again with your number.</Text>
+          <Button variant="danger" full loading={working === "all"} onPress={() => void everywhere()} testID="sign-out-everywhere-confirm">Sign out everywhere</Button>
+          <Button variant="ghost" full onPress={() => setSure(false)}>Cancel</Button>
+        </View>
+      </Sheet>
     </Screen>
   );
 }

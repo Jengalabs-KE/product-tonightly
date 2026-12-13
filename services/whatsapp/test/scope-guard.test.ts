@@ -31,7 +31,7 @@ describe('scope guard', () => {
     expect(classifyText(text).kind).toBe(kind);
   });
   it('reads the plan code from a pasted link', () => {
-    expect(classifyText('https://tonightly.example/p/K7Q2XD')).toEqual({ kind: 'join', code: 'K7Q2XD' });
+    expect(classifyText('https://plansy.example/p/K7Q2XD')).toEqual({ kind: 'join', code: 'K7Q2XD' });
   });
   it('"stop" inside a sentence is not an opt-out', () => {
     expect(classifyText("don't stop the music, any clubs tonight?").kind).toBe('find');

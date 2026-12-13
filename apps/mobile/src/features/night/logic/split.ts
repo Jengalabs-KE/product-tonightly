@@ -59,6 +59,9 @@ export interface SplitDraft {
   /** Custom: fixed amounts as typed, by member. Blank means "shares what is left". */
   fixed: Record<string, string>;
   items: DraftItem[];
+  /** By item: a service charge and VAT that are not in the item prices, as typed. Blank means none. */
+  service?: string;
+  vat?: string;
 }
 
 /** "11,680", "KSh 11 680", "11680.5" → cents. Null when it is not an amount. */
@@ -95,7 +98,18 @@ export function computeSplit(d: SplitDraft): SplitAnswer {
       items.push({ id: it.id, label: it.label.trim() || undefined, unitPriceCents: cents, quantity: Math.max(1, Math.floor(it.quantity) || 1), sharedBy });
     }
     if (items.length === 0) return { ok: false, message: "Add what you ordered, with prices.", empty: true };
-    input = { mode: "by_item", members: d.members, items, tip, tipSplit: "proportional", extrasSplit: "proportional" };
+    // Charges on top of the prices are shared in proportion to what each person had.
+    const extras: { label: string; amountCents: number }[] = [];
+    for (const [label, raw] of [["Service charge", d.service], ["VAT", d.vat]] as const) {
+      if (!raw?.trim()) continue;
+      const cents = parseAmount(raw);
+      if (cents === null) return { ok: false, message: `Type the ${label === "VAT" ? label : label.toLowerCase()} as an amount, like 450.` };
+      if (cents > 0) extras.push({ label, amountCents: cents });
+    }
+    if (items.reduce((s, i) => s + i.unitPriceCents * i.quantity, 0) + extras.reduce((s, e) => s + e.amountCents, 0) > MAX_BILL_CENTS) {
+      return { ok: false, message: "That bill looks too big. Check the prices." };
+    }
+    input = { mode: "by_item", members: d.members, items, tip, tipSplit: "proportional", extrasSplit: "proportional", ...(extras.length ? { extras } : {}) };
   } else {
     if (!d.total.trim()) return { ok: false, message: "Type the bill total.", empty: true };
     const cents = parseAmount(d.total);
@@ -159,13 +173,14 @@ export function reminderMessage(p: { name: string; amount: number; collector: st
 }
 
 /** How each share reads on the list. */
-export function shareLine(s: Pick<Share, "state">, who: { collector: boolean; me: boolean; collectorName: string }): { text: string; tone: "success" | "warning" | "muted" } {
+export function shareLine(s: Pick<Share, "state">, who: { collector: boolean; me: boolean; collectorName: string; paidIn?: "mpesa" | "cash" | null }): { text: string; tone: "success" | "warning" | "muted" } {
   if (who.collector) return { text: "Paid the bill", tone: "muted" };
+  const cash = who.paidIn === "cash" ? " in cash" : "";
   switch (s.state) {
     case "confirmed":
-      return { text: `Paid · ${who.me ? "confirmed" : `${who.collectorName} confirmed`}`, tone: "success" };
+      return { text: `Paid${cash} · ${who.me ? "confirmed" : `${who.collectorName} confirmed`}`, tone: "success" };
     case "marked_paid":
-      return { text: `Says paid · waiting for ${who.collectorName} to confirm`, tone: "warning" };
+      return { text: `Says paid${cash} · waiting for ${who.collectorName} to confirm`, tone: "warning" };
     case "waived":
       return { text: "Let off", tone: "muted" };
     default:

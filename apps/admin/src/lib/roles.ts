@@ -11,12 +11,18 @@ export const SCREENS = {
   queue: { path: "/queue", title: "Verification queue", code: "X1", roles: ["curator", "ops", "founder"] },
   // Trending now (pltrend): new and rising items wait here for a one-tap publish.
   trending: { path: "/trending", title: "Trending now", roles: ["curator", "ops", "founder"] },
+  // Editorial lane (ps29): 10 to 20 hand-picked places per area each month, each with a reason.
+  editorial: { path: "/editorial", title: "Editorial picks", roles: ["curator", "founder"] },
+  // Plansy kinds (ps203): places the sorting job could not be sure about wait here for a person.
+  categories: { path: "/categories", title: "Categories", roles: ["curator", "ops", "founder"] },
   places: { path: "/places", title: "Places", code: "X2", roles: ["curator", "ops", "founder"] },
   events: { path: "/events", title: "Events", code: "X3", roles: ["curator", "ops", "founder"] },
   claims: { path: "/claims", title: "Claims", code: "X4", roles: ["curator", "ops", "founder"] },
   moderation: { path: "/moderation", title: "Moderation", code: "X5", roles: ["moderator", "founder"] },
   takedowns: { path: "/takedowns", title: "Takedowns", code: "X6", roles: ["curator", "ops", "founder"] },
   agents: { path: "/agents", title: "Agents", code: "X7", roles: ["ops", "founder"] },
+  // Area advisories (ps30): warn or hide an area on given days.
+  advisories: { path: "/advisories", title: "Area advisories", roles: ["ops", "founder"] },
   bookings: { path: "/bookings", title: "Bookings desk", code: "X8", roles: ["ops", "founder"] },
   quality: { path: "/quality", title: "Data quality", code: "X9", roles: ["curator", "ops", "founder"] },
   cost: { path: "/cost", title: "Cost", code: "X10", roles: ["ops", "founder"] },

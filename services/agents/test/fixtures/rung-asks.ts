@@ -59,16 +59,21 @@ function finder(recordings: RecordingSet, liveWeb: boolean): Finder {
   return new Finder({ model: new FixtureProvider(recordings), tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), breaker, liveWeb });
 }
 
-const combos = (things: string[], n: number): { text: string; thing: string; area: string }[] =>
-  things.flatMap((thing) => AREAS.map((area) => ({ text: `${thing} in ${area}`, thing, area }))).slice(0, n);
+/**
+ * The words of each Ask. Rules first (ps114): a plain "biryani in Westlands" is read by the rules and the
+ * model is not asked, so the Asks built to reach the model say something the rules do not understand ("cosy").
+ */
+const combos = (things: string[], n: number, say: (thing: string, area: string) => string = (t, a) => `${t} in ${a}`): { text: string; thing: string; area: string }[] =>
+  things.flatMap((thing) => AREAS.map((area) => ({ text: say(thing, area), thing, area }))).slice(0, n);
+const cosy = (thing: string, area: string) => `a cosy ${thing} spot in ${area}`;
 
 export async function runFixtureAsks(): Promise<FixtureAsk[]> {
   const out: FixtureAsk[] = [];
   const add = async (f: Finder, want: RungBucket, text: string, u: UserContext, rulesOnly = false) => {
     out.push({ text, want, answer: await f.ask(u, text, rulesOnly ? { rulesOnly: true } : {}) });
   };
-  const modelAsks = combos(MODEL_THINGS, FIXTURE_MIX.model);
-  const liveAsks = combos(LIVE_THINGS, FIXTURE_MIX.live_web);
+  const modelAsks = combos(MODEL_THINGS, FIXTURE_MIX.model, cosy);
+  const liveAsks = combos(LIVE_THINGS, FIXTURE_MIX.live_web, cosy);
   const recordings: RecordingSet = {};
   for (const a of [...modelAsks, ...liveAsks]) recordings[classifyKey(a.text)] = recordingFor(a.text, a.thing, a.area);
 

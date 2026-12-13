@@ -30,10 +30,35 @@ export const NightView = z.object({
   /** "Did you go?" answers, as counts only. */
   went: z.object({ yes: z.number().int(), no: z.number().int() }),
   me: z.object({ hereAt: IsoTime.nullable(), homeSafeAt: IsoTime.nullable(), went: z.boolean().nullable() }),
+  /**
+   * The last "Home safe?" ask to the crew (T42): when it went, and when the next one may go. Null when
+   * nobody has asked. Optional, so older answers without it still read.
+   */
+  ask: z.object({ lastAt: IsoTime, nextAt: IsoTime, /** You were one of the people that ask went to. */ toMe: z.boolean().optional() }).nullable().optional(),
 });
 export type NightView = z.infer<typeof NightView>;
 
 export const NightWentBody = z.strictObject({ went: z.boolean() });
+
+/**
+ * "Home safe?" to the crew (T42, docs/product/03 E5): a member who is in asks, once the Plan has
+ * started. At most one ask per Plan in this many minutes, kept by the server; two taps at once send one.
+ */
+export const HOME_SAFE_ASK_EVERY_MIN = 30;
+
+/**
+ * What an ask did. `sent`: each member still in who has not said they're home got one notification.
+ * `too_soon`: someone asked less than HOME_SAFE_ASK_EVERY_MIN minutes ago; nothing was sent.
+ * `nobody_to_ask`: everyone else still in has said they're home; nothing was sent.
+ * Words and times only: no place, no location, in or out.
+ */
+export const NightAskResult = z.object({
+  outcome: z.enum(["sent", "too_soon", "nobody_to_ask"]),
+  /** How many people were asked by this tap (0 unless `sent`). */
+  asked: z.number().int().min(0),
+  night: NightView,
+});
+export type NightAskResult = z.infer<typeof NightAskResult>;
 
 // Square up ------------------------------------------------------------------------------------------
 
@@ -84,7 +109,13 @@ export const CreateSquareUpBody = z.strictObject({
 });
 
 export const ShareState = z.enum(["owed", "marked_paid", "confirmed", "waived"]);
-export const ShareAction = z.enum(["mark_paid", "confirm", "not_received", "waive", "remind"]);
+/**
+ * ps34 T40: "paid_cash" is "Paid in cash". Said by the person who owes, it marks their share paid; said by the
+ * collector (who paid the bill), it confirms the share at once.
+ */
+export const ShareAction = z.enum(["mark_paid", "confirm", "not_received", "waive", "remind", "paid_cash"]);
+/** How a share was paid back: by M-Pesa to the collector, or in cash. Plansy never holds the money. */
+export const PaidIn = z.enum(["mpesa", "cash"]);
 
 export const SquareUpLine = z.object({
   userId: Uuid,
@@ -94,6 +125,15 @@ export const SquareUpLine = z.object({
   due: z.number().int(),
   state: ShareState,
   remindersSent: z.number().int().min(0).max(2),
+  /**
+   * ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id, or, once they are
+   * removed from the Plan, the share's own id: the collector can still confirm it or let them off.
+   */
+  guest: z.boolean().optional(),
+  /** The guest's first name; null for members (the app has their profile). */
+  name: z.string().nullable().optional(),
+  /** How it was paid, once it was. */
+  paidIn: PaidIn.nullable().optional(),
 });
 
 export const SquareUpView = z.object({
@@ -116,6 +156,17 @@ export const SquareUpView = z.object({
 export type SquareUpView = z.infer<typeof SquareUpView>;
 
 export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
+
+/** ps34 T40: what a guest by link sees. No member ids and no collector id: `you` marks their own line. */
+export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, name: true, share: true, due: true, state: true, paidIn: true })
+  .extend({ you: z.boolean() });
+export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({ lines: z.array(GuestSquareUpLine) });
+export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;
+export const GuestSquareUpResponse = z.object({ squareUp: GuestSquareUpView.nullable() });
+
+/** ps34 T40: a guest marks their own share paid from the plan link, by M-Pesa or in cash. */
+export const GuestPaidBody = z.strictObject({ paidIn: PaidIn });
+const SquareUpLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });
 
 // Upload links ---------------------------------------------------------------------------------------
 
@@ -159,6 +210,9 @@ export const nightRoutes = {
     response: NightView, status: 200, summary: "\"We're here\". No location is sent or kept." }),
   nightHomeSafe: r({ method: "POST", path: "/plans/:planId/night/home-safe", access: "user", limit: "write", params: PlanParams,
     response: NightView, status: 200, summary: "\"I'm home safe\". Words only, never a place." }),
+  nightAskHomeSafe: r({ method: "POST", path: "/plans/:planId/night/ask-home-safe", access: "member", limit: "write", params: PlanParams,
+    response: NightAskResult, status: 200,
+    summary: "\"Home safe?\" to the crew once the Plan has started: one notification to each member still in who hasn't said they're home. One ask per Plan per 30 minutes." }),
   nightWent: r({ method: "PUT", path: "/plans/:planId/night/went", access: "user", limit: "write", params: PlanParams,
     body: NightWentBody, response: NightView, status: 200, summary: "\"Did you go?\" once the Plan has started." }),
 } as const;
@@ -177,6 +231,12 @@ export const squareUpRoutes = {
     response: SquareUpResponse, status: 200, summary: "The collector's split reached the plan chat." }),
   discardSquareUp: r({ method: "DELETE", path: "/plans/:planId/square-up", access: "user", limit: "write", params: PlanParams,
     response: Ok, status: 200, summary: "The collector starts over, only while nobody else has paid." }),
+  getGuestSquareUp: r({ method: "GET", path: "/guest/plans/:linkCode/square-up", access: "public", limit: "read",
+    params: SquareUpLinkParams, response: GuestSquareUpResponse, status: 200,
+    summary: "A guest (x-guest-token) sees the Square up: who has paid and the collector's M-Pesa number (ps34 T40)." }),
+  guestPaidSquareUp: r({ method: "POST", path: "/guest/plans/:linkCode/square-up/paid", access: "public", limit: "write",
+    params: SquareUpLinkParams, body: GuestPaidBody, response: GuestSquareUpResponse, status: 200,
+    summary: "A guest marks their own share paid, by M-Pesa or in cash (ps34 T40)." }),
 } as const;
 
 export const uploadRoutes = {

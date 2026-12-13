@@ -193,7 +193,7 @@ describe("the switch", () => {
     const a = simGateway({ WA_PEOPLE_FLOW: "0" });
     await a.say(ORGANISER, "start our planning session for dinner Friday at 8");
     expect(a.gw.people.store.all()).toHaveLength(0);
-    expect(JSON.stringify(a.graph.sent[0]!.body)).toContain("https://tonightly.example/app"); // the gateway's own pointer to the app
+    expect(JSON.stringify(a.graph.sent[0]!.body)).toContain("https://plansy.example/app"); // the gateway's own pointer to the app
   });
 
   it("on: the same message starts a plan", async () => {

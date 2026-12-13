@@ -319,6 +319,8 @@ export const PASS_THROUGH_FILES: readonly string[] = [
   'services/agents/src/model/fixture-provider.ts',
   'services/agents/src/model/redact.ts',
   'services/agents/src/live/spend-cap.ts',
+  // The free-host chain: hands each request to one openai-compat host after another (plan/19 row 1.11).
+  'services/agents/src/model/fallback-provider.ts',
   'services/agents/eval/run.ts',
   'services/agents/eval/suites/rules-first.ts',
   'services/agents/eval/bakeoff/metered.ts',
@@ -337,6 +339,7 @@ export const FREE_NETWORK_FILES: Record<string, string> = {
   'services/whatsapp/src/server/http.ts': 'Receives Meta webhooks: a server, it makes no outbound call',
   // Our own Supabase Storage (REST with the service key). They take `fetch` as a default argument.
   'services/agents/src/model/http-cassette.ts': 'Records or replays exchanges for the eval: it wraps the fetch it is given and adds no call of its own',
+  'services/agents/src/model/config.ts': 'Builds the free-host chain: passes a test fetch to the openai-compat adapter (listed above) and makes no call of its own; the chain hosts are priced at 0',
   'services/agents/eval/bakeoff/pacing.ts': 'Wraps the fetch it is given to pace the free-host bake-off and wait out 429s: adds no call of its own and never runs in the app',
   'services/agents/eval/bakeoff/compare.ts': 'Hands the bake-off adapter a paced fetch for each free host (priced at zero, spend cap kept): eval only, never runs in the app',
   'apps/api/src/lib/providers.ts': 'Deletes objects in our own Supabase Storage: no fee per call',

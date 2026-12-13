@@ -221,6 +221,12 @@ describe("web icon and metadata", () => {
     expect(read("app", "(consumer)", "get-the-app", "page.tsx")).toMatch(/title: "Get the app", description: "Plansy for iPhone/);
     expect(read("app", "(venue)", "layout.tsx")).toContain('title: { default: "Plansy for venues", template: "%s · Plansy for venues" }');
   });
+  it("get the app says Takes can be written on the web, with a link", () => {
+    const s = read("app", "(consumer)", "get-the-app", "page.tsx");
+    expect(s).toContain("write a Take (a short review) on the web or in the app");
+    expect(s).toContain('href="/takes/new"');
+    expect(s).not.toContain("are written in the app");
+  });
   it("the invite alt texts say Plansy", () => {
     expect(read("app", "(guest)", "p", "[code]", "opengraph-image.tsx")).toContain('alt = "A Plansy plan invite"');
     expect(read("app", "(guest)", "party", "[code]", "opengraph-image.tsx")).toContain('alt = "A Plansy party invite"');

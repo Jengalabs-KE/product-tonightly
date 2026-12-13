@@ -243,6 +243,16 @@ describe("Square up", () => {
     expect(id(`share-${WANJIRU}`).textContent).toContain("Paid");
   });
 
+  it("by item: the service charge and VAT note reads the same as on the web", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    await find("bill-total");
+    fireEvent.click(screen.getByText("By item"));
+    expect(await screen.findByText("Fill these in only if they are not already in the prices. Each person pays them in proportion to what they had.")).toBeTruthy();
+  });
+
   it("custom: an amount typed for someone who is then picked as the payer never counts unseen", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv });

@@ -4,8 +4,10 @@
  */
 import { useRouter } from "expo-router";
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Button, Card, Icon, IconButton, Notice, Text, space, useTheme, TAP, type IconName } from "./kit";
+import { Pressable, View } from "react-native";
+import { TabError, TabLoading } from "../states";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { Card, Icon, IconButton, Notice, Text, space, useTheme, TAP, type IconName } from "./kit";
 
 export { ago, artFor, nameOf, variantFor } from "./format";
 
@@ -82,24 +84,17 @@ export function OpensSoon({ what, still, plural }: { what: string; still?: strin
   );
 }
 
+/** Loading: the tabs' shared skeleton rows (features/states), read out with the label. */
 export function Loading({ label = "Loading" }: { label?: string }) {
-  const c = useTheme().colors;
-  return (
-    <View style={{ paddingVertical: space[6], alignItems: "center" }} accessibilityLabel={label} role="progressbar">
-      <ActivityIndicator color={c["primary-text"]} />
-    </View>
-  );
+  return <TabLoading tab="me" label={label} rows={2} testID="page-loading" />;
 }
 
 /**
- * A failed load: the API's own sentence (or the offline one), with Try again. Not the kit's network
- * ErrorState: its fixed words promise "your vote is saved", which is not true here.
+ * A failed load: the tabs' shared error state (features/states) with the API's own sentence, or the
+ * offline words when the phone has no internet. Not the kit's network ErrorState copy: its fixed
+ * words promise "your vote is saved", which is not true here.
  */
 export function LoadError({ message, onRetry }: { message: string; onRetry: () => void }) {
-  return (
-    <View style={{ gap: space[3], marginTop: space[2] }}>
-      <Notice tone="error">{message}</Notice>
-      <Button variant="secondary" size="sm" onPress={onRetry} style={{ alignSelf: "flex-start" }}>Try again</Button>
-    </View>
-  );
+  const offline = useOffline();
+  return <TabError tab="me" offline={offline} message={message} onRetry={onRetry} testID="load-error" />;
 }

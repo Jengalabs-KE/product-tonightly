@@ -1,7 +1,8 @@
 import { useCallback, type ReactElement, type ReactNode } from "react";
 import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
-import { Button, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { Button, EmptyCopy, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { TabError, type TabKey } from "../../states";
 import type { HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";
@@ -64,9 +65,12 @@ export function Loading({ label = "Loading", height = 120 }: { label?: string; h
   );
 }
 
-/** A failed load: offline gets the offline words, anything else says what happened, one action. */
-export function LoadError({ error, onRetry }: { error: unknown; onRetry: () => void }) {
-  if (isNetworkError(error)) return <ErrorState kind="network" actions={["Try again"]} onAction={onRetry} />;
+/**
+ * A failed load: offline gets the tabs' shared offline words (features/states; never the kit's
+ * "your vote is saved", which is not true here), anything else says what happened, one action.
+ */
+export function LoadError({ error, onRetry, tab = "explore" }: { error: unknown; onRetry: () => void; tab?: TabKey }) {
+  if (isNetworkError(error)) return <TabError tab={tab} offline onRetry={onRetry} />;
   return (
     <View style={{ gap: space[3], paddingHorizontal: space.gutter }}>
       <Notice tone="error" icon="warning-circle">{brandWords(messageFor(error))}</Notice>

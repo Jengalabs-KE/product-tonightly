@@ -18,6 +18,8 @@ import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
 import { TrendingNow } from "../explore/components/TrendingNow";
 import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
+import { TabStale } from "../states";
+import { isNetworkError } from "@/src/shell/api";
 import { nav } from "@/src/features/me/nav";
 import { FeedRow } from "../explore/ExploreScreen";
 import { rightNowWords } from "../explore/FeedScreen";
@@ -150,6 +152,11 @@ function LivePlan() {
   );
 }
 
+/** A refresh that failed over a list we kept: the list stays, one line says so (features/states). */
+function Stale({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  return <View style={{ paddingHorizontal: space.gutter }}><TabStale tab="today" offline={isNetworkError(error)} onRetry={onRetry} /></View>;
+}
+
 /** Right now: three places you can walk into within the hour, then "See all". */
 function RightNow() {
   const src = useHubSource();
@@ -168,13 +175,14 @@ function RightNow() {
     <View testID="tonight-right-now">
       <SectionHead title="Right now" action="See all" onAction={() => router.push(feedHref({ feed: "right_now" }) as never)} />
       {data.status === "error" && !data.data ? (
-        <LoadError error={data.error} onRetry={data.reload} />
+        <LoadError tab="today" error={data.error} onRetry={data.reload} />
       ) : !data.data ? (
         <Loading label="Loading Right now" height={200} />
       ) : nothing ? (
         <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : rightNowWords(loc.state).empty} />
       ) : (
         <View style={{ gap: space[3] }}>
+          {data.refreshError ? <Stale error={data.refreshError} onRetry={data.reload} /> : null}
           {items.map((item, i) => (
             <ItemRow key={item.key} item={item} lowData={lowData} testID={`right-now-${i}`} onPress={() => openItem(router, analytics, item, "right_now", i)}
               saved={item.kind === "place" ? saves.isSaved({ placeId: item.id }) : undefined}
@@ -201,12 +209,13 @@ function ForYou() {
   useEffect(() => {
     analytics.track("feed_viewed", { feed: "for_you" });
   }, [analytics]);
-  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError tab="today" error={data.error} onRetry={data.reload} /></View>;
   if (!data.data) return <Loading label="Loading For you" height={240} />;
   const items = data.data.items;
   if (!items.length) return <Empty title="Nothing for you yet." body="Save a few places or vote in a plan and this fills up." action="Explore" onAction={() => router.push("/explore")} />;
   return (
     <View style={{ gap: space[3], marginTop: space[4] }} testID="for-you">
+      {data.refreshError ? <Stale error={data.refreshError} onRetry={data.reload} /> : null}
       {data.data.coldStart === "new_user" ? <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: space.gutter }}>Popular in Nairobi for now. Save, vote and book, and this learns what you like.</Text> : null}
       {items.map((item, i) => {
         const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
@@ -236,7 +245,7 @@ function Seen() {
   if (session.status !== "signedIn") {
     return <Empty kind="quiet-feed" title="See where friends went." body="Sign in and follow friends to see their Takes here." action="Sign in" onAction={() => router.push("/welcome")} />;
   }
-  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError error={data.error} onRetry={data.reload} /></View>;
+  if (data.status === "error" && !data.data) return <View style={{ marginTop: space[4] }}><LoadError tab="today" error={data.error} onRetry={data.reload} /></View>;
   if (!data.data) return <Loading label="Loading Seen" height={240} />;
   if (data.data.mode === "none") return <Empty kind="quiet-feed" title="Seen is coming soon." body="Friends' Takes show here once our new feeds are switched on." />;
   const items = data.data.items;
@@ -249,7 +258,7 @@ function Seen() {
         <ItemRow key={item.key} item={item} onPress={() => openItem(router, analytics, item, "friends", i)} />
       ))}
       {!items.length && !noFollows ? <Empty kind="quiet-feed" title="Your feed is quiet." body="Your crew hasn't posted yet. Check back after the weekend." /> : null}
-      {data.refreshError ? <Text variant="caption" color="text-muted" style={{ paddingHorizontal: space.gutter }}>Couldn't refresh. This is the list we had.</Text> : null}
+      {data.refreshError ? <Stale error={data.refreshError} onRetry={data.reload} /> : null}
       {data.data.hasMore ? <View style={{ paddingHorizontal: space.gutter }}><Button kind="tinted" full onPress={() => router.push(feedHref({ feed: "friends" }) as never)}>See more</Button></View> : null}
     </View>
   );

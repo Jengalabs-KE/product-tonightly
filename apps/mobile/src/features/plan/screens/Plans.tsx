@@ -1,9 +1,11 @@
 /** The Plan tab: plans happening and past, your Crews, start a plan, join with a code. */
-import { Button, Card, Countdown, EmptyState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
+import { Button, Card, Countdown, EmptyState, Icon, SegmentedControl, Sheet, Text, TextField, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useRouter } from "expo-router";
 import { useCallback, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { messageFor } from "@/src/shell/api";
+import { Pressable, View } from "react-native";
+import { isNetworkError, messageFor } from "@/src/shell/api";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { TabEmpty, TabError, TabLoading, TabStale } from "../../states";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { isOpen, occasionLabel, statusBadge, ENDED } from "../logic/rules";
@@ -50,7 +52,9 @@ export function PlansScreen() {
   const [tab, setTab] = useState<"plans" | "crews">("plans");
   const [plans, setPlans] = useState<PlanSummary[] | null>(null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<{ text: string; network: boolean } | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const offline = useOffline();
   const [joinOpen, setJoinOpen] = useState(false);
   const [code, setCode] = useState("");
   const [joinErr, setJoinErr] = useState<string | null>(null);
@@ -60,7 +64,8 @@ export function PlansScreen() {
   const load = useCallback(() => {
     if (!signedIn) return;
     setError(null);
-    void Promise.all([api.call("listPlans", {}).then((r) => setPlans(r.plans)), api.call("listCrews").then((r) => setCrews(r.crews))]).catch((e) => setError(messageFor(e)));
+    void Promise.all([api.call("listPlans", {}).then((r) => setPlans(r.plans)), api.call("listCrews").then((r) => setCrews(r.crews))])
+      .then(() => setSavedAt(Date.now()), (e) => setError({ text: messageFor(e), network: isNetworkError(e) }));
   }, [api, signedIn]);
   useFocusEffect(load);
 
@@ -105,15 +110,20 @@ export function PlansScreen() {
       <View style={{ marginTop: 14 }}>
         <SegmentedControl label="Show" value={tab} onChange={(v) => setTab(v as "plans" | "crews")} options={[{ value: "plans", label: "Plans" }, { value: "crews", label: "Crews" }]} />
       </View>
-      {error ? <View style={{ marginTop: 14 }}><Notice tone="error">{error}</Notice></View> : null}
+      {/* The shared tab states (features/states): a list we kept says it is old; with no list, one error. */}
+      {(error || offline) && (plans !== null || crews !== null) ? (
+        <View style={{ marginTop: 14 }}><TabStale tab="plans" offline={offline || !!error?.network} savedAt={savedAt} onRetry={load} /></View>
+      ) : null}
       {tab === "plans" ? (
-        plans === null && !error ? (
-          <View style={{ paddingTop: 40, alignItems: "center" }}><ActivityIndicator /></View>
+        plans === null && error ? (
+          <View style={{ marginTop: 18 }}><TabError tab="plans" offline={offline || error.network} message={error.text} onRetry={load} /></View>
+        ) : plans === null ? (
+          <View style={{ marginTop: 18 }}><TabLoading tab="plans" rows={3} /></View>
         ) : (
           <>
             {happening.length === 0 ? (
               <View style={{ marginTop: 18 }}>
-                <EmptyState kind="no-plans" onAction={() => router.push(NEW_PLAN_PATH as never)} />
+                <TabEmpty tab="plans" onAction={() => router.push(NEW_PLAN_PATH as never)} />
               </View>
             ) : (
               <>
@@ -139,6 +149,7 @@ export function PlansScreen() {
       ) : (
         <>
           <SectionLabel>Your crews</SectionLabel>
+          {crews === null ? (error ? <TabError tab="plans" offline={offline || error.network} message={error.text} onRetry={load} /> : <TabLoading tab="plans" label="Loading your crews" rows={2} />) : null}
           {crews && crews.length === 0 ? (
             <Text variant="body" color="text-2">No crews yet. Start a plan with a few friends and save them as a crew later.</Text>
           ) : null}

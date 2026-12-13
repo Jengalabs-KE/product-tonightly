@@ -17,7 +17,10 @@ import { useLoad } from "../me/data/load";
 import { useOnce } from "../me/data/once";
 import type { ActivityItem, Notice as ModNotice } from "../me/data/types";
 import { isUuid, nav } from "../me/nav";
-import { ago, LoadError, Loading, OpensSoon } from "../me/ui";
+import { ago, OpensSoon } from "../me/ui";
+import { TabEmpty, TabError, TabLoading, TabStale, tabState } from "../states";
+import { useOffline } from "@/src/shell/OfflineBanner";
+import { useSavedAt } from "@/src/shell/savedAt";
 
 const ICONS: Array<[RegExp, IconName]> = [
   [/^take_|^review/, "pencil-simple-line"],
@@ -72,6 +75,8 @@ export function ActivityScreen() {
   const [sending, setSending] = useState(false);
   const [appealError, setAppealError] = useState<string | null>(null);
   const once = useOnce();
+  const offline = useOffline();
+  const savedAt = useSavedAt();
 
   const open = async (item: ActivityItem) => {
     const href = hrefFor(item.url);
@@ -133,6 +138,7 @@ export function ActivityScreen() {
     else groups.push([b, [it]]);
   }
   const unread = items.filter((i) => !i.opened);
+  const state = tabState({ loading: feed.loading, hasData: !!feed.data, empty: items.length === 0, error: !!feed.error, offline });
   const markAll = async () => {
     const done = new Set<string>();
     await Promise.all(unread.map((i) => api.call("markNotificationOpened", { params: { notificationId: i.id } }).then(() => done.add(i.id), () => undefined)));
@@ -170,10 +176,16 @@ export function ActivityScreen() {
       ) : null}
 
       <View style={{ marginTop: space[4] }}>
-        {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
-          items.length === 0 ? (
-            <EmptyState kind="no-plans" title="All quiet." body="Votes, plan updates and replies to your Takes show up here." action="Start a plan" onAction={() => router.push("/plans")} />
-          ) : groups.map(([label, rows]) => (
+        {/* The shared tab states (features/states): a list on screen stays, with one line when it is old. */}
+        {feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> :
+          state === "loading" ? <TabLoading tab="activity" /> :
+          state === "offline" || state === "error" ? <TabError tab="activity" offline={offline} message={feed.error} onRetry={() => void feed.reload()} /> :
+          state === "empty" || (state === "stale" && items.length === 0) ? (
+            <>
+              {state === "stale" ? <TabStale tab="activity" offline={offline} savedAt={offline ? savedAt : null} onRetry={() => void feed.reload()} /> : null}
+              <TabEmpty tab="activity" onAction={() => router.push("/plans")} />
+            </>
+          ) : [state === "stale" ? <View key="stale" style={{ marginBottom: space[2] }}><TabStale tab="activity" offline={offline} savedAt={offline ? savedAt : null} onRetry={() => void feed.reload()} /></View> : null, ...groups.map(([label, rows]) => (
             <View key={label} style={{ marginBottom: space[2] }}>
               <Text variant="footnote" color="muted" weight={600} heading style={{ marginTop: space[3], marginBottom: space[2], marginHorizontal: space[1] }}>{label}</Text>
               <Card flat style={{ paddingHorizontal: space[4] }}>
@@ -193,7 +205,7 @@ export function ActivityScreen() {
               ))}
               </Card>
             </View>
-          ))}
+          ))]}
         {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: space[2] }}>Show more</Button> : null}
         {notices.error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
         {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}

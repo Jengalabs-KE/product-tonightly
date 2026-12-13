@@ -94,6 +94,25 @@ describe("T36: most people and the line", () => {
     expect(took.plan.seats).toMatchObject({ going: 2, waiting: 1, you: null });
   });
 
+  it("a guest from the plan link takes an offered seat, and another leaves the line", async () => {
+    const { org, plan, code } = await newPlan();
+    const a = await member(code, "Amani");
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 2 } });
+    const g = await guest(code, "Chiku");
+    const h = await guest(code, "Hawi");
+    await expectApiError(g.who.client.call("takeGuestSeat", { params: { linkCode: code } }), 409, "conflict");
+    await a.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    const offered = await g.who.client.call("getGuestPlan", { params: { linkCode: code } });
+    expect(offered.seats?.you?.offerUntil).toBeTruthy();
+    const took = await g.who.client.call("takeGuestSeat", { params: { linkCode: code } });
+    expect(took.you?.state).toBe("in");
+    expect(took.seats).toMatchObject({ going: 2, waiting: 1, you: null });
+    const left = await h.who.client.call("leaveGuestLine", { params: { linkCode: code } });
+    expect(left.seats?.you ?? null).toBeNull();
+    expect(left.seats?.waiting).toBe(0);
+    await expectApiError(h.who.client.call("leaveGuestLine", { params: { linkCode: code } }), 404);
+  });
+
   it("an offer that runs out goes to the next in line; turning one down does too", async () => {
     const { org, plan, code } = await newPlan();
     const a = await member(code, "Amani");

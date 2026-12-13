@@ -1,5 +1,13 @@
 # Status
 
+## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
+
+Phone app and web now follow v3: Create account (number, unticked terms box, 18+) or Sign in ("Welcome back"), a six-digit code with real help when it fails (codes last 5 minutes), then for a new account a first name, the taste pick (six tiles, usual spend, areas, C-PER) and three quick taps (food needs, most I'll spend, areas I avoid). Food needs are saved only after the C-SEN tick, with the exact docs/legal/07 words. The taste tiles go to the new `PUT /me/taste`, which sets the suggestion engine's starting taste (used only after a C-PER yes; never replaces a learned profile). Without an account people can look around and save; saves stay on the phone or in the browser and move to the account at sign-in, and a stop names what moved. Me without an account shows "On this phone only" (web: "In this browser only"). Pages that need an account ask "Create account" or "Sign in" and come back.
+
+Tests: mobile 1465 passed, web 967 passed, ranking and contracts passed; lint and typecheck clean on both apps. **Not run here (no Docker):** the API database test for `PUT /me/taste` and the mobile API integration test. Run them on the server before landing.
+
+**Not built:** the "Welcome back" note on Today (Today is pb3); keeping a no-account organiser's plan on the phone (needs a guest-organiser API, pb4); the v3 art (icon stand-ins until pb1's art set lands); v3's shorter health-consent words (need a new C-SEN version in docs/legal/07 first).
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

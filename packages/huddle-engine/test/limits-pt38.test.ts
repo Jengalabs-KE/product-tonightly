@@ -1,7 +1,7 @@
 // Made-up test data only. No real people, phone numbers or locations.
 // pt38: food needs, allergies, max spend and "can't travel to" areas are hard filters on every path.
 import { describe, expect, it } from "vitest";
-import { checkPlace, explainBlockers, scoreAll, v2 } from "../src/index.js";
+import { checkPlace, explainBlockers, hasUnconfirmedNeeds, scoreAll, v2 } from "../src/index.js";
 import type { Member, Place } from "../src/index.js";
 import { input, member, place, plan, T0, H } from "./fixtures.js";
 import { at, opt, person, plan as plan2, vote } from "./v2/helpers.js";
@@ -79,6 +79,18 @@ describe("lowest max spend and every can't-travel-to area hold", () => {
     const r = checkPlace(place("x"), { members: [member("org", { cantTravelTo: ["ar-1"] })], window });
     expect(r.eligible).toBe(true);
     expect(r.unknowns.map((u) => u.kind)).toContain("area");
+  });
+  it("an unknown area costs the not-confirmed penalty, so it ranks below a confirmed one", () => {
+    const r = checkPlace(place("x"), { members: [member("org", { cantTravelTo: ["ar-1"] })], window });
+    expect(hasUnconfirmedNeeds(r)).toBe(true);
+  });
+  it("a guest's lower cap stops the fits-everyone's-budget claim, and says nothing of whose it is", () => {
+    const members = [member("org", { budget: { cap: 5000 } })];
+    const s = scoreAll({ ...input(members, [alsoVeg]), limitOnly: [member("guest1", { budget: { cap: 1000 } })] });
+    expect(s.scores[0]!.guestOverBudget).toBe(true);
+    expect(JSON.stringify(s.scores[0]!.guestOverBudget)).not.toContain("guest1");
+    const ok = scoreAll({ ...input(members, [alsoVeg]), limitOnly: [member("guest1", { budget: { cap: 2000 } })] });
+    expect(ok.scores[0]!.guestOverBudget).toBeUndefined();
   });
   it("Tilly's engine call (scoreAll) applies the guest's limits", () => {
     const s = scoreAll({ ...input([org], places), limitOnly: [member("guest1", { allergies: ["peanut"] })] });

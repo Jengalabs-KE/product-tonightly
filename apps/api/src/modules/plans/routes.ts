@@ -547,8 +547,8 @@ export const planHandlers: Handlers = {
         // Food needs and allergies are sensitive data: kept only with the person's say (Kenya Data Protection Act 2019).
         const consent = await latestConsent(tx, user.userId, "sensitive_profile");
         if (!consent?.granted)
-            throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
-        }
+          throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
+      }
       const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
                                diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null; limitsSet: boolean }[]>`
         select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas, limits_set,

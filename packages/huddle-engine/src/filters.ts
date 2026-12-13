@@ -179,9 +179,9 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
   return { eligible: failures.length === 0, failures, unknowns };
 }
 
-/** True when an unknown should cost the "not confirmed" penalty (diet, faith, allergy data). */
+/** True when an unknown should cost the "not confirmed" penalty (diet, faith, allergy data, and an area not known). */
 export function hasUnconfirmedNeeds(r: FilterResult): boolean {
-  return r.unknowns.some((u) => u.kind === "diet" || u.kind === "allergy");
+  return r.unknowns.some((u) => u.kind === "diet" || u.kind === "allergy" || u.kind === "area");
 }
 
 /**

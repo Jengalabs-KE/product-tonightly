@@ -78,5 +78,6 @@ export function mergeGroupLimits(members: HardLimits[]): HardLimits {
     noAlcohol: members.some((m) => m.noAlcohol),
     ageYears: ages.length ? Math.min(...ages) : undefined,
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
+    cantTravelAreaIds: [...new Set(members.flatMap((m) => m.cantTravelAreaIds ?? []))],
   };
 }

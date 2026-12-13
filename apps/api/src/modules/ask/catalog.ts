@@ -97,6 +97,7 @@ interface PlaceRow {
   category: string;
   subcategory: string | null;
   area: string | null;
+  areaId: string | null;
   pricePerHeadMinor: number | null;
   ageLimit: number | null;
   groupCapacity: number | null;
@@ -289,7 +290,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
   private async placesByIds(ids: string[], results: SearchResult[] = [], at?: When): Promise<Place[]> {
     if (!ids.length) return [];
     const rows = await this.deps.db.service(null, (tx) => tx<PlaceRow[]>`
-      select p.id, p.name, p.category, p.subcategory, a.name as area, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
+      select p.id, p.name, p.category, p.subcategory, a.name as area, p.area_id, p.price_per_head_minor, p.age_limit, p.group_capacity, p.hours,
              p.booking_method, p.confidence, coalesce(p.last_verified, p.last_seen) as checked_at, p.is_claimed, p.last_verified, p.website, p.whatsapp, p.status,
              private.is_going_out(p.category, p.subcategory) as going_out,
              exists (select 1 from public.venue_messaging_optins o where o.place_id = p.id and o.opted_out_at is null and not o.paused) as opted_in,
@@ -321,6 +322,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       name: r.name,
       city: "Nairobi",
       area: r.area ?? "",
+      ...(r.areaId ? { areaId: r.areaId } : {}),
       category,
       subcategory: r.subcategory ?? undefined,
       ...(r.goingOut ? {} : { everyday: true }),

@@ -45,6 +45,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
   const diet = new Set<Diet>();
   const allergies = new Set<string>();
   let noAlcohol = false;
+  const noGoAreas = new Set<string>();
   let cap: number | undefined;
   for (const m of members) {
     for (const d of m.diets) {
@@ -54,6 +55,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     }
     for (const a of m.allergies) allergies.add(String(a).replace(/_/g, " "));
     if ((m.notTonight ?? []).some((t) => t === "alcohol" || t === "drinks")) noAlcohol = true;
+    for (const a of m.cantTravelTo ?? []) noGoAreas.add(a);
     const c = m.budget?.cap;
     if (c !== undefined && Number.isFinite(c)) cap = cap === undefined ? c : Math.min(cap, c);
   }
@@ -64,6 +66,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     diet: [...diet].sort(),
     allergies: [...allergies].sort(),
     noAlcohol,
+    cantTravelAreaIds: [...noGoAreas].sort(),
     ...(cap !== undefined ? { budgetMaxKes: Math.round(cap) } : {}),
   };
 }

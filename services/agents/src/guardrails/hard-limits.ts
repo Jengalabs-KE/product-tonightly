@@ -31,6 +31,11 @@ export function checkPlace(p: Place, l: HardLimits): LimitCheck {
   if (l.ageYears !== undefined && l.ageYears < 18 && p.ageMin === undefined && p.alcoholFocus) reasons.push('18+ likely');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes !== undefined && p.avgSpendKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes === undefined) cautions.push('Price not listed.');
+  const noGo = l.cantTravelAreaIds ?? [];
+  if (noGo.length > 0) {
+    if (p.areaId === undefined) cautions.push('Area not confirmed. Check it is somewhere you can get to.');
+    else if (noGo.includes(p.areaId)) reasons.push('in an area you can\'t travel to');
+  }
   return { ok: reasons.length === 0, reasons, cautions };
 }
 
@@ -48,5 +53,5 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
 }
 
 export function hasLimits(l: HardLimits): boolean {
-  return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined;
+  return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined || (l.cantTravelAreaIds ?? []).length > 0;
 }

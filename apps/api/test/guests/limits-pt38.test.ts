@@ -3,6 +3,7 @@
  * `pnpm --filter api test:db` on the batched server gate, with SUPABASE_DB_CONTAINER set to your own stack.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { limitsOf } from "../../src/modules/ask/runtime";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -75,5 +76,14 @@ describe("a member's plan limits", () => {
     // Only a field sent explicitly, even empty, overrides.
     const cleared = await a.client.call("putNeeds", { params, body: { diet: [] } });
     expect(cleared.needs).toMatchObject({ diet: [], allergies: ["peanut"], budgetCapMinor: 100000 });
+  });
+  it("send the profile's no-go areas to Tilly and Finder, and only with the consent", async () => {
+    const a = await signIn(env);
+    const [area] = await env.admin.sql<{ id: string }[]>`select id from public.areas limit 1`;
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "test" } });
+    await a.client.call("putMySensitive", { body: { cantTravelAreaIds: [area!.id] } });
+    expect((await limitsOf(env.deps, a.userId)).limits.cantTravelAreaIds).toEqual([area!.id]);
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: false, wordingVersion: "v1", surface: "test" } });
+    expect((await limitsOf(env.deps, a.userId)).limits.cantTravelAreaIds).toEqual([]);
   });
 });

@@ -9,11 +9,13 @@ import { describe, expect, it } from 'vitest';
 import { buildRecordings } from '../eval/run.js';
 import { EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
+import { checkPlace } from '../src/guardrails/hard-limits.js';
+import { mergeGroupLimits } from '../src/guardrails/pii.js';
 import { Finder } from '../src/finder/router.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
 import type { ModelProvider, ModelRequest, ModelResponse } from '../src/model/provider.js';
 import { createMockTools } from '../src/tools/mocks/index.js';
-import { NO_LIMITS, type UserContext } from '../src/types.js';
+import { NO_LIMITS, type Place, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
 import { CounterIds } from '../src/util/ids.js';
 
@@ -64,6 +66,29 @@ describe('pt38: limits from the profile in a Finder answer', () => {
   });
 });
 
+describe('pt38: no-go areas hold for one person', () => {
+  const place = (areaId?: string): Place => ({
+    id: 'pl_x', name: 'Test Place', city: 'Nairobi', area: 'Somewhere', ...(areaId ? { areaId } : {}), category: 'food', tags: [], diet: [],
+    alcoholFocus: false, hours: [], booking: { kind: 'walk_in' }, trust: 'found', confidence: 0.5, checkedAt: EVAL_NOW.toISOString(), sources: [],
+  });
+  const limits = { ...NO_LIMITS, cantTravelAreaIds: ['area-no'] };
+  it('a place in a no-go area is out', () => {
+    const c = checkPlace(place('area-no'), limits);
+    expect(c.ok).toBe(false);
+  });
+  it('a place in another area stays', () => {
+    expect(checkPlace(place('area-ok'), limits)).toMatchObject({ ok: true, cautions: [] });
+  });
+  it('a place with no known area is never shown as clear: it stays with a caution', () => {
+    const c = checkPlace(place(), limits);
+    expect(c.ok).toBe(true);
+    expect(c.cautions.join(' ')).toMatch(/area not confirmed/i);
+  });
+  it('a merged group set keeps every no-go area', () => {
+    expect(mergeGroupLimits([limits, { ...NO_LIMITS, cantTravelAreaIds: ['area-b'] }]).cantTravelAreaIds).toEqual(['area-no', 'area-b']);
+  });
+});
+
 describe('pt38: no identity goes with a need into a prompt', () => {
   it('the user id and a name do not reach the host, and the answer log names no need', async () => {
     const { finder, model, audit } = setup();
@@ -76,6 +101,8 @@ describe('pt38: no identity goes with a need into a prompt', () => {
       expect(all.toLowerCase()).not.toContain('priya');
       expect(all.toLowerCase()).not.toContain('wanjiru');
     }
+    const all0 = model.seen.map((r) => `${r.system}\n${r.prompt}`).join('\n');
+    expect(all0).not.toMatch(/nuts|vegetarian/i);
     const logged = JSON.stringify(audit.all());
     expect(logged).not.toMatch(/allerg|nuts|vegetarian/i);
   });

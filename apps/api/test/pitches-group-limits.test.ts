@@ -10,7 +10,7 @@ const person = (id: string, over: Partial<Member> = {}): Member => ({ id, joined
 
 describe("groupLimitsOf", () => {
   it("is empty for a group with no limits", () => {
-    expect(groupLimitsOf([person("a"), person("b")])).toEqual({ diet: [], allergies: [], noAlcohol: false });
+    expect(groupLimitsOf([person("a"), person("b")])).toEqual({ diet: [], allergies: [], noAlcohol: false, cantTravelAreaIds: [] });
   });
 
   it("joins every member's diet, allergy and no-alcohol into one set", () => {
@@ -30,6 +30,11 @@ describe("groupLimitsOf", () => {
     // Someone who has not declared 18+ must not turn the search's "18+ likely" guess on for the whole group.
     expect(l.ageYears).toBeUndefined();
     expect(groupLimitsOf([person("a", { budget: { usual: 900 } })]).budgetMaxKes).toBeUndefined();
+  });
+
+  it("joins every member's no-go areas into one set, with nothing that says whose", () => {
+    const l = groupLimitsOf([person("a", { cantTravelTo: ["area-2", "area-1"] }), person("b", { cantTravelTo: ["area-2"] }), person("c")]);
+    expect(l.cantTravelAreaIds).toEqual(["area-1", "area-2"]);
   });
 
   it("leaves out diet words the search does not know (the engine still checks them) and says them the search's way", () => {

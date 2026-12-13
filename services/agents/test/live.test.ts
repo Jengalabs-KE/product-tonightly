@@ -390,6 +390,18 @@ describe('live config', () => {
     expect(JSON.stringify(d)).not.toContain('sk-secret');
     expect(d.model).toBe('http @ host.example');
   });
+
+  it('TILLY_MODEL_PROVIDER=openai-compat starts and counts as live (plan/19 row 1.11)', () => {
+    const single = liveFromEnv({ TILLY_MODEL_PROVIDER: 'openai-compat', TILLY_MODEL_BASE_URL: 'http://127.0.0.1:8080/v1', TILLY_MODEL_SMALL: 'm' });
+    expect(single.modes.model).toBe('live');
+    expect(single.model.name).toBe('openai-compat');
+    const chain = liveFromEnv({ TILLY_MODEL_PROVIDER: 'openai-compat', TILLY_MODEL_CHAIN: 'groq', GROQ_API_KEY: 'fake-key', TILLY_GROQ_MODEL: 'm' });
+    expect(chain.modes.model).toBe('live');
+    expect(chain.model.name).toBe('chain(groq)');
+    const d = describeLive({ TILLY_MODEL_PROVIDER: 'openai-compat', TILLY_MODEL_CHAIN: 'groq,cerebras', GROQ_API_KEY: 'fake-key', TILLY_GROQ_MODEL: 'm' });
+    expect(JSON.stringify(d)).not.toContain('fake-key');
+    expect(d.chain).toBe('groq ready, cerebras skipped (CEREBRAS_API_KEY is not set)');
+  });
 });
 
 describe('rules: reading an Ask without a model', () => {

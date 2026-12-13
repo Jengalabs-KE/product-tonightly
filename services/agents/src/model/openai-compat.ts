@@ -15,7 +15,9 @@
  * - Reasoning models: `<think>...</think>` blocks are removed from the reply;
  *   a separate `reasoning_content` field is ignored.
  * - Content as an array of parts is joined into one string.
- * - 429 and 5xx: retried with backoff (Retry-After honoured, capped).
+ * - 429 and 5xx: retried with backoff (Retry-After honoured, capped). With `retries: 0` (the free-host
+ *   chain in fallback-provider.ts) nothing is retried and nothing sleeps: the error carries the status,
+ *   Retry-After and whether it was a quota refusal, and the chain moves to the next host.
  * - No key: allowed, for a local server. Keys come from the environment at
  *   run time and are never logged or stored in recordings.
  */
@@ -116,7 +118,9 @@ export class OpenAICompatProvider implements ModelProvider {
           await this.sleep(backoff(attempt));
           continue;
         }
-        throw new ModelError(`Model request failed: ${out.error}`, 'http');
+        const err = new ModelError(`Model request failed: ${out.error}`, 'http');
+        err.unreachable = true;
+        throw err;
       }
       const { status, text, retryAfter } = out;
       if (status >= 200 && status < 300) {
@@ -142,7 +146,13 @@ export class OpenAICompatProvider implements ModelProvider {
       }
       // Some hosts echo the key on auth errors: never pass their text on for 401 or 403.
       const detail = status === 401 || status === 403 ? '' : errText ? `: ${errText.slice(0, 200)}` : '';
-      throw new ModelError(`Model request failed with HTTP ${status}${detail}`, 'http');
+      const err = new ModelError(`Model request failed with HTTP ${status}${detail}`, 'http');
+      err.status = status;
+      const wait = retryAfterMs(retryAfter);
+      if (wait !== undefined) err.retryAfterMs = wait;
+      // A quota refusal some hosts send as a 400 or 403: the fallback chain reads this to rest the host.
+      if (/quota|rate.?limit|resource.?exhausted|too many requests/i.test(errText)) err.limited = true;
+      throw err;
     }
   }
 
@@ -241,4 +251,13 @@ function backoff(attempt: number): number {
 function retryWait(ra: string | null, attempt: number): number {
   const secs = ra ? Number(ra) : NaN;
   return Number.isFinite(secs) && secs >= 0 ? Math.min(MAX_RETRY_WAIT_MS, secs * 1000) : backoff(attempt);
+}
+
+/** Retry-After as milliseconds: seconds or an HTTP date. Undefined when missing or unreadable. */
+export function retryAfterMs(ra: string | null, now: number = Date.now()): number | undefined {
+  if (!ra) return undefined;
+  const secs = Number(ra);
+  if (Number.isFinite(secs)) return secs >= 0 ? secs * 1000 : undefined;
+  const at = Date.parse(ra);
+  return Number.isFinite(at) ? Math.max(0, at - now) : undefined;
 }

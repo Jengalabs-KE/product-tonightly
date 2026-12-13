@@ -76,7 +76,7 @@ Our line: we never log in to collect, with one exception, the Instaloader job on
 
 **The keyed poster hash (only if needed).** If a count across runs needs it, a poster's handle is turned into a keyed hash at once, in memory, before anything is stored, and the handle is dropped. A keyed hash of a handle is **still pseudonymous personal data** under the Kenya Data Protection Act 2019, because whoever holds the key can link it back. So: the key is held server-side only, never in git, and is rotated; the hash is kept only where a distinct-poster count needs it, and only as long as that count needs it; it is covered by the takedown and purge paths below. A count with no hash is the default: distinct posters are counted in memory and only the count is stored. A keyed hash is added only if a count across runs needs it, after the advocate's view. The first Instagram build stores the count only (a fixed placeholder key, `store.py:148`).
 
-**Library mode.** Instaloader runs as a library with pictures, videos, thumbnails, geotags, comments and metadata files all off, and posts are read in memory. A test checks that the job's working folder is empty after a run, so no picture or handle reaches the disk.
+**Library mode.** Instaloader runs as a library with pictures, videos, thumbnails, geotags, comments and metadata files all off, and posts are read in memory. A test is to check (to build, plan/21 section 10) that the job's working folder is empty after a run, so no picture or handle reaches the disk.
 
 **Takedown paths (within 24 hours).**
 - A venue, hashtag or poster asks to be removed: the rows are deleted at once, the name goes on the opt-out list, and the job never reads it again.
@@ -85,7 +85,7 @@ Our line: we never log in to collect, with one exception, the Instaloader job on
 
 **The Instagram job is the only logged-in collection.** Every other job is logged out. Instaloader runs on Nilay's own personal account, which he logs in himself on the server (#46). No other account is used.
 
-**The Instagram session.** The saved session is a live login for Nilay's own personal account. It is a credential, handled like a password. No-cost measures: it lives outside every repo and container mount, owned by the job user with mode 600, readable only by that user; it is never committed and never printed in logs; agents are told never to read, copy, log or mount it. **Custody rule (b) in plan/21 is not met:** agents on the server run Docker, which gives root-level access, and can edit the job's code, so they can reach the session. A separate machine, or taking agents off Docker and sudo, would meet it; Nilay chose neither and accepted the risk on 13 Dec 2026 (DECISIONS #51). A challenge or checkpoint stops the job, pauses the source and alerts Nilay; the job never answers it. If the session is thought to be exposed, Nilay logs out of all sessions in Instagram and deletes the file.
+**The Instagram session.** The saved session is a live login for Nilay's own personal account. It is a credential, handled like a password. No-cost measures: it lives outside every repo and container mount, owned by the job user with mode 600 (other users cannot read it without Docker or root); it is never committed and never printed in logs; agents are told never to read, copy, log or mount it. **Custody rule (b) in plan/21 is not met:** agents on the server run Docker, which gives root-level access, and can edit the job's code, so they can reach the session. A separate machine, or taking agents off Docker and sudo, would meet it; Nilay chose neither and accepted the risk on 13 Dec 2026 (DECISIONS #51). A challenge or checkpoint stops the job and alerts Nilay, and the job never answers it (built in the first Instagram job); setting the source to paused is still to build (plan/21 section 10). The owner-and-mode check at start is also still to build. If the session is thought to be exposed, Nilay logs out of all sessions in Instagram and deletes the file.
 
 **Risks Nilay accepted for this job (#46, #51).** These are risks to Nilay and Plansy, not mainly to other people:
 - Someone misusing the session (an agent or anyone with server access) could act as Nilay on Instagram.
@@ -105,6 +105,7 @@ Our line: we never log in to collect, with one exception, the Instaloader job on
 - [ ] Founder signs the risk acceptance (by 18 Jan 2027, before vendor purchase).
 - [ ] Vendor purchase record and vendor terms in company files, not git.
 - [ ] Advocate's opinion on: Google terms, copyright in excerpts, ODbL mixing, Computer Misuse Act s.14 for S5, S6, S8, and for the logged-in Instaloader job (5A).
+- [ ] Instagram job (plan/21 section 10): session owner-and-mode check at start; a challenge sets the source to paused; empty working folder test; counts delivered through the import route.
 - [ ] Nilay confirms whether his Instagram account administers the Meta business portfolio or the WhatsApp booking number (5A).
 
 ## 7. Sign-off

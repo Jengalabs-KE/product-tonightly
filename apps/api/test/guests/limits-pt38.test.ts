@@ -65,4 +65,15 @@ describe("a member's plan limits", () => {
     const b = await signIn(env);
     await expectApiError(b.client.call("getNeeds", { params }), 403);
   });
+  it("keep the profile's allergies, diet and areas when only a budget cap is set", async () => {
+    const { a, p } = await plan();
+    const params = { planId: p.id };
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "test" } });
+    await a.client.call("putMySensitive", { body: { diet: ["vegetarian"], allergies: ["peanut"], maxSpendMinor: 200000 } });
+    const capOnly = await a.client.call("putNeeds", { params, body: { budgetCapMinor: 100000, currency: "KES" } });
+    expect(capOnly.needs).toMatchObject({ budgetCapMinor: 100000, allergies: ["peanut"], diet: ["vegetarian"] });
+    // Only a field sent explicitly, even empty, overrides.
+    const cleared = await a.client.call("putNeeds", { params, body: { diet: [] } });
+    expect(cleared.needs).toMatchObject({ diet: [], allergies: ["peanut"], budgetCapMinor: 100000 });
+  });
 });

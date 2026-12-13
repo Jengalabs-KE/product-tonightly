@@ -553,17 +553,31 @@ export const planHandlers: Handlers = {
         select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas, limits_set,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
           from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
+      const sentLimit = body.diet !== undefined || body.allergies !== undefined || body.cantTravelAreaIds !== undefined || body.budgetCapMinor !== undefined;
+      // The first time a person says anything about their limits for this Plan, what they did not send starts from their
+      // saved profile (when its consent is a yes), so a cap alone never wipes a profile allergy. Only a field sent
+      // explicitly, even empty, overrides.
+      let prof: { diet: string[]; allergies: string[]; areas: string[]; maxSpend: number | null } | null = null;
+      if (sentLimit && !cur?.limitsSet) {
+        const [r] = await tx<{ diet: string[]; allergies: string[]; areas: string[]; maxSpend: number | null }[]>`
+          select s.diet, s.allergies, s.cant_travel_areas as areas, s.max_spend_minor as max_spend
+            from public.user_sensitive s
+           where s.user_id = ${user.userId}
+             and coalesce((select c.granted from public.consents c where c.user_id = s.user_id and c.type = 'sensitive_profile'
+                            order by c.at desc, c.created_at desc limit 1), false)`;
+        prof = r ?? null;
+      }
       const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
       const next = {
-        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
+        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? prof?.maxSpend ?? null),
         currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
         notTonight: body.notTonight ?? cur?.notTonight ?? [],
         startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
-        diet: body.diet ?? cur?.diet ?? [],
-        allergies: body.allergies ?? cur?.allergies ?? [],
-        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? [],
+        diet: body.diet ?? (cur?.limitsSet ? cur.diet : (prof?.diet ?? cur?.diet)) ?? [],
+        allergies: body.allergies ?? (cur?.limitsSet ? cur.allergies : (prof?.allergies ?? cur?.allergies)) ?? [],
+        cantTravelAreas: body.cantTravelAreaIds ?? (cur?.limitsSet ? cur.cantTravelAreas : [...new Set([...(cur?.cantTravelAreas ?? []), ...(prof?.areas ?? [])])]) ?? [],
         // Once the person has said anything about their limits for this Plan, their saved profile no longer fills in.
-        limitsSet: Boolean(cur?.limitsSet) || body.diet !== undefined || body.allergies !== undefined || body.cantTravelAreaIds !== undefined || body.budgetCapMinor !== undefined,
+        limitsSet: Boolean(cur?.limitsSet) || sentLimit,
       };
       await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
                                                       diet, allergies, cant_travel_areas, limits_set)

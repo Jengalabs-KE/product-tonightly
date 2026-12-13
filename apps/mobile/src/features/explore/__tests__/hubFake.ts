@@ -46,6 +46,10 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   const matches = { on: false };
   // Fields added to the ratings answer (`outside`, `reviewsLink`); empty: an older API without them.
   const ratingsExtra: Record<string, unknown> = {};
+  // T31: Takes on a place, its "Popular here" dishes, and reactions given (by Take, by kind).
+  const placeTakes: Array<Record<string, unknown>> = [];
+  const dishes: Array<{ name: string; takes: number }> = [];
+  const reacted: Array<{ takeId: string; kind: string; on: boolean }> = [];
   let n = 0;
   // pt26: vibe tags from live Takes, per place. None by default (other screens' saved snapshots stay as
   // they are); a test sets them with `fake.vibes.set(placeId, [...])`.
@@ -169,7 +173,22 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     }
     if ((m = path.match(/^\/(places|events)\/([^/]+)\/takes$/))) {
       if (!mount.takes) return missing();
-      return json(200, { takes: [], nextBefore: null });
+      return json(200, { takes: m[1] === "places" ? placeTakes : [], nextBefore: null });
+    }
+    if ((m = path.match(/^\/places\/([^/]+)\/dishes$/))) {
+      if (!mount.takes) return missing();
+      return json(200, { placeId: m[1], dishes });
+    }
+    if ((m = path.match(/^\/takes\/([^/]+)\/reactions\/([a-z_]+)$/)) && (method === "PUT" || method === "DELETE")) {
+      const t = placeTakes.find((x) => x.id === m![1]);
+      if (!t) return json(404, { error: { code: "not_found", message: "That Take isn't here." } });
+      const on = method === "PUT";
+      reacted.push({ takeId: m[1]!, kind: m[2]!, on });
+      const r = t.reactions as { counts: Record<string, number>; mine: string[] };
+      const had = r.mine.includes(m[2]!);
+      const counts = { ...r.counts, [m[2]!]: Math.max(0, (r.counts[m[2]!] ?? 0) + (on === had ? 0 : on ? 1 : -1)) };
+      t.reactions = { counts, mine: on ? [...new Set([...r.mine, m[2]!])] : r.mine.filter((k) => k !== m![2]) };
+      return json(200, t.reactions);
     }
     if ((m = path.match(/^\/places\/([^/]+)\/menu$/))) {
       if (!mount.menu) return missing();
@@ -196,5 +215,5 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     return base.fetch(url, init);
   }) as typeof fetch;
 
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, matches, vibes, ratingsExtra };
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, matches, vibes, ratingsExtra, placeTakes, dishes, reacted };
 }

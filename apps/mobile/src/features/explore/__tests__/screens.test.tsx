@@ -680,6 +680,52 @@ describe("Place page", () => {
   });
 });
 
+describe("Place page: Popular here and quick reactions (T31)", () => {
+  const takeRow = (id: string, extra: Record<string, unknown> = {}) => ({
+    id, target: { kind: "place", placeId: "x" }, author: { id: "00000000-0000-4000-8000-0000000000a1", handle: "made_up", firstName: "Wanjiru", photoPath: null },
+    formerUser: false, mine: false, overall: 4.5, criteria: {}, text: "Made-up words.", language: "en", tags: [], customTags: [], photos: [],
+    verification: { level: "v0", badge: null }, isSafetyReport: false, status: "live", commentsOff: false, commentCount: 0,
+    reactions: { counts: { yummy: 2 }, mine: [] }, reply: null, createdAt: new Date().toISOString(), editedAt: null, dishes: [], ...extra,
+  });
+
+  it("shows the dishes, each Take's dishes, and a tap reacts", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.dishes.push({ name: "Mbuzi choma", takes: 4 }, { name: "Dawa", takes: 1 });
+    s.api.placeTakes.push(takeRow("00000000-0000-4000-8000-0000000000b1", { dishes: ["Mbuzi choma", "Dawa"] }), takeRow("00000000-0000-4000-8000-0000000000b2", { mine: true }));
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[0]!.name);
+    fireEvent.click(screen.getByText("Takes"));
+    const strip = await screen.findByTestId("popular-here");
+    expect(within(strip).getByText("Mbuzi choma")).toBeTruthy();
+    expect(within(strip).getByText("4 Takes")).toBeTruthy();
+    expect(within(strip).getByText("1 Take")).toBeTruthy();
+    expect(screen.getByText("Had: Mbuzi choma · Dawa")).toBeTruthy();
+    // Your own Take has no reaction chips: only the other one does.
+    expect(screen.getAllByText("Yummy · 2")).toHaveLength(1);
+    fireEvent.click(screen.getByText("Yummy · 2"));
+    await screen.findByText("Yummy · 3");
+    expect(s.api.reacted).toEqual([{ takeId: "00000000-0000-4000-8000-0000000000b1", kind: "yummy", on: true }]);
+    fireEvent.click(screen.getByText("Yummy · 3"));
+    await screen.findByText("Yummy · 2");
+  });
+
+  it("signed out, a reaction asks you to sign in and sends nothing; no dishes, no strip", async () => {
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    s.api.placeTakes.push(takeRow("00000000-0000-4000-8000-0000000000b1"));
+    params.value = { placeId: s.api.places[0]!.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(s.api.places[0]!.name);
+    fireEvent.click(screen.getByText("Takes"));
+    fireEvent.click(await screen.findByText("Helpful"));
+    expect(router.push).toHaveBeenCalledWith("/welcome");
+    expect(s.api.reacted).toEqual([]);
+    expect(screen.queryByTestId("popular-here")).toBeNull();
+  });
+});
+
 describe("Event page", () => {
   it("Plan this opens New plan with it", async () => {
     // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".

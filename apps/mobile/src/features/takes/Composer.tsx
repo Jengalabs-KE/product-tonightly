@@ -22,7 +22,7 @@ import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
-  blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
+  blocker, cleanDish, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, toggleDish, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
   cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
@@ -42,6 +42,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [showDetails, setShowDetails] = useState(false);
   const [tagSheet, setTagSheet] = useState(false);
   const [customTag, setCustomTag] = useState("");
+  const [dishInput, setDishInput] = useState("");
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -60,6 +61,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   }, `${target.kind}:${target.id}`);
   const criteria = useLoad(() => b17.call("getCriteria", { query }), `criteria:${target.id}`);
   const tags = useLoad(() => b17.call("listTags"), "tags");
+  // T31: what others had here, offered as one-tap dish tags (places only).
+  const popular = useLoad(() => b17.call("getPopularDishes", { params: { placeId: target.id } }), `dishes:${target.id}`, target.kind === "place");
   const editing = useLoad(() => b17.call("getTake", { params: { takeId: editId! } }), `edit:${editId}`, !!editId);
   // Fill the draft once from the Take being edited (state set during render, not in an effect).
   const [filledFrom, setFilledFrom] = useState<string | null>(null);
@@ -421,6 +424,35 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         <Chip size="sm" icon="plus" onPress={() => setTagSheet(true)}>More tags</Chip>
       </View>
       {tags.notServed ? <View style={{ marginTop: space[2] }}><OpensSoon what="The tag list" /></View> : null}
+
+      {/* T31: tag a dish or drink */}
+      <View style={{ gap: space[2], marginTop: space[5] }} testID="dish-picker">
+        <Text variant="label" heading>Tag a dish (optional)</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="group" aria-label="Dishes">
+          {d.dishes.map((x) => (
+            <Chip key={`d-${x}`} size="sm" selectedLook="soft" selected onPress={() => change((y) => ({ ...y, dishes: toggleDish(y.dishes, x) }))}>{x}</Chip>
+          ))}
+          {(popular.data?.dishes ?? []).filter((p) => !d.dishes.some((x) => x.toLowerCase() === p.name.toLowerCase())).slice(0, 6).map((p) => (
+            <Chip key={`p-${p.name}`} size="sm" icon="plus" onPress={() => change((y) => ({ ...y, dishes: toggleDish(y.dishes, p.name) }))}>{`${p.name} · ${p.takes}`}</Chip>
+          ))}
+        </View>
+        {d.dishes.length < MAX_DISHES ? (
+          <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[2] }}>
+            <View style={{ flex: 1 }}>
+              <TextField label="What did you have?" value={dishInput} onChangeText={setDishInput} maxLength={MAX_DISH_CHARS} placeholder="Like “Mbuzi choma”" testID="dish-input" />
+            </View>
+            <Button size="sm" variant="secondary" disabled={!cleanDish(dishInput)} testID="dish-add"
+              onPress={() => {
+                const v = cleanDish(dishInput);
+                if (v) change((y) => (y.dishes.some((x) => x.toLowerCase() === v.toLowerCase()) ? y : { ...y, dishes: toggleDish(y.dishes, v) }));
+                setDishInput("");
+              }}>
+              Add dish
+            </Button>
+          </View>
+        ) : null}
+        <Text variant="caption" color="muted">{`Up to ${MAX_DISHES}. Dishes count towards "Popular here", never with your name.`}</Text>
+      </View>
 
       {/* The four details, collapsed (G2) */}
       <Pressable role="button" aria-expanded={showDetails} onPress={() => setShowDetails((s) => !s)} testID="details-toggle"

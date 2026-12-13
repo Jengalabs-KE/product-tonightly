@@ -1,5 +1,15 @@
 # Status
 
+## 13 Dec 2026: pb6, Takes to prototype v3 (on `oracle/sob-pb6`, not merged)
+
+**Web.** A Takes page (`/takes`): Friends first, then Yours, as v3 cards (who at where, stars, one photo, a dish, #tags) with reactions you can tap and take back. On a place page, friends' Takes come first and the Friends rating loads when you are signed in (team review 9.3); everyone's Takes use the same cards. The composer says before you write when you already wrote a Take on that place or event in the last 30 days (#28; an event counts on its own), and has "Tag a dish" on the first photo. After posting, the Take says "Your Take is up". Me puts your Takes first, works signed out with the look and a new Low data switch (11.2, 11.3), and links to Find friends (11.5).
+
+**Phone.** Seen is now Takes, with Friends and Yours. Same 30-day check in the composer, with "Edit your Take". "Your Take is up" after posting.
+
+Screen level only: no API, contract, migration or shared kit change. Photos still need the photo consent tick to show on the place page (unchanged); hidden and removed Takes show only to their author and say so. Web and mobile lint, typecheck and tests pass. Not tried in a browser or on a phone.
+
+**Not built:** "Near you" Takes (no API route lists Takes by area); the Takes row on Today (pb3 owns Today); a Take-level dish without a photo (the API keeps dish tags on photos); Undo after posting (deleting does not reset the 30-day clock, so it would lock the place for 30 days); Seen and your own Takes still list Takes on places later hidden or taken down (the server's Seen and `/me/takes` do not check `place_is_live`; a server fix with database tests). Team review areas 6 to 8 and 12 belong to pb4 and pb7 and are not touched here.
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

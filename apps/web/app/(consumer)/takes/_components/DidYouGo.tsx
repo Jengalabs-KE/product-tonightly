@@ -108,7 +108,7 @@ export function DidYouGoView({ view, busy, error, onRetry, onAnswer }: {
     return (
       <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem" }} data-testid="dyg-yes">
         <Text variant="title-2" as="h1">Glad you went</Text>
-        <Text variant="body" color="text-2" as="p">A Take ststars, a few words and photos, in about 20 seconds.</Text>
+        <Text variant="body" color="text-2" as="p">A Take is stars, a few words and photos, in about 20 seconds.</Text>
         <div className="c-wrap-row">
           <ButtonLink href={t ? composeHref({ kind: t.kind, id: t.id }, view.ask.planId) : "/takes/new"}>Write a Take</ButtonLink>
           {t?.kind === "place" ? <ButtonLink href={`/places/${t.id}`} variant="secondary">See {t.name}</ButtonLink> : null}

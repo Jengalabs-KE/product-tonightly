@@ -5,6 +5,7 @@ Date: 13 Dec 2026. Plan 19 item 0.6. Writing only: no product code changed.
 ## How to read this note
 
 - Sources are the repo's own research and plans, not new web look-ups. Where this note adds a claim about an app from general knowledge, it is marked **[unchecked]** and should be confirmed before it drives a decision.
+- Checked against the docs (`docs/product/*`, plan/17, plan/19) and `STATUS.md`, not against the code. A gap marked "planned" is in the docs but may not be built.
 - Already in the plan: T22 to T52 in `plan/17-review-feedback-build-plan.md` came from five research passes on 8 Dec. This note does not repeat them. It lists them once (section 1), then adds what those passes did not cover (sections 3 to 6).
 - "Plansy has it" means it is on `main` or on a pushed branch listed in `STATUS.md` (11 Dec). Check `STATUS.md` before relying on it.
 
@@ -28,11 +29,11 @@ Date: 13 Dec 2026. Plan 19 item 0.6. Writing only: no product code changed.
 
 | App kind | What it does best | Plansy now |
 | --- | --- | --- |
-| Google Maps | One place for search, lists, reviews, hours, directions, Ask Maps itineraries | Plansy has lists, the one engine and Ask. Its real gap is reach: Maps knows every venue's live hours and busy times. |
+| Google Maps | One place for search, lists, reviews, hours, directions, Ask Maps itineraries (market note 1.1) | Plansy has lists, Ask and a shared suggestion engine that is still in progress (`STATUS.md`: no hours, friends' saves or trending counts on live rows). Its real gap is reach: Maps knows every venue's live hours and busy times. |
 | Beli | Friend-ranked lists with a rank you build by comparing two places | No pairwise "which was better?" ranking. See gap G1. |
-| Partiful | Invite page that feels like a party before it starts; reminders; guest list with faces | T33, T34, T37 cover link, nudges and notes. Not covered: a "who is coming" wall with photos and a host note on the invite page. See G2. |
+| Partiful | Invite page that feels like a party before it starts; reminders; guest list with faces **[unchecked]** | T33, T34, T37 cover link, nudges and notes. Not covered: a "who is coming" wall with photos and a host note on the invite page. See G2. |
 | Luma, DICE, Fever | Ticket in one tap, calendar add, waitlist, refunds, "your friends are going" | Calendar add and "friends are going" are not in the task list. See G3. |
-| OpenTable, Resy, Eat App | Real-time slots, deposits, reminders with one-tap cancel, a "reserve with Google" button | Booking is by Tilly asking the venue (T43). No live slots except where a venue uses Eat App. EatOut in Kenya resells Eat App. |
+| OpenTable, Resy, Eat App | Real-time slots, deposits, reminders with one-tap cancel, a "reserve with Google" button **[unchecked]** | Booking is by Tilly asking the venue (T43). No live slots except where a venue uses Eat App. EatOut in Kenya resells Eat App. |
 | Doodle and When2meet | Pick a time by overlap of everyone's free hours | Plansy votes on time slots. No calendar overlap. See G4. |
 | Splitwise and Tricount | Running balances across several nights, reminders to settle | T40 covers one night. Balances across nights are not covered. See G5. |
 | Wolt, Glovo, Uber Eats | Live order and delivery tracking, loyalty | Out of scope: Plansy is about going out. Note that Glovo and Uber Eats are heading to one owner (11-29 market note), which matters for any delivery link-out. |
@@ -41,14 +42,14 @@ Date: 13 Dec 2026. Plan 19 item 0.6. Writing only: no product code changed.
 
 | # | Gap | What the best apps do | Suggested size |
 | --- | --- | --- | --- |
-| G1 | No personal ranking of places visited | Beli: compare two places, get a personal score list that friends can read **[unchecked]** | Small. Use after Takes exist. Next sprint. |
-| G2 | The guest page has no "who is coming" | Partiful: names and a host note on one page **[unchecked]**. Plansy must show first names only and respect consent (repo rule 2). | Small. With T37. |
-| G3 | No calendar add, no friends-going on an event | Luma, DICE, Fever: add to calendar; "3 friends going" **[unchecked]** | Small. "Add to calendar" is a file download, no cost. |
+| G1 | No personal ranking of places visited | Beli: "which was better?" comparisons build a personal score list that friends can read **[unchecked]** | Small. Use after Takes exist. Next sprint. |
+| G2 | The invite page shows no faces or photos of who is coming (names are already shown after joining, doc 04) | Partiful: names and a host note on one page **[unchecked]**. Plansy must show first names only and respect consent (repo rule 2). | Small. With T37. |
+| G3 | Planned, not in the T-list: "add to calendar" is E2 in doc 03 and `friends.going` is in doc 20 | Luma, DICE, Fever: add to calendar; "3 friends going" **[unchecked]** | Small. "Add to calendar" is a file download, no cost. |
 | G4 | No free-hours overlap | Doodle: a grid of times; Google Calendar connection is optional **[unchecked]** | Medium. A manual grid first; no calendar permission. |
-| G5 | No balances across nights | Splitwise: running totals per friend **[unchecked]** | Medium. Needs a money-state design first. Not this sprint. |
+| G5 | No balances across nights | Splitwise: running totals per friend **[unchecked]** | Medium. Needs a design for how money states work first. Not this sprint. |
 | G6 | No memory of "last time we went here" | Google Maps timeline and Apple Invites recap **[unchecked]** | Small. T41 album can carry it. |
-| G7 | No saved groups ("the Friday crew") | Most group apps keep a standing group so a new plan starts in two taps | Small. Check `docs/product/04-group-decision.md`; may already be there as a group. |
-| G8 | No offline or low-data plan view | Maps offline areas; Wolt shows a light view on slow data **[unchecked]** | Small. T50 covers weight; add "plan page works with a poor signal". |
+| G7 | Not a gap: crews are planned (D1, D24, Q8 in doc 03; doc 18) | Standing groups so a new plan starts in two taps | None. |
+| G8 | Offline plan card is planned (doc 14); a plan page that works on a poor signal is not specified | Maps offline areas; Wolt shows a light view on slow data **[unchecked]** | Small. T50 covers weight; add "plan page works with a poor signal". |
 
 ## 4. What Nairobi needs that global apps do not give
 
@@ -56,12 +57,12 @@ The repo's 29 Nov market note (section 5) and plan/17 carry the sources. Summary
 
 1. **M-Pesa first.** Deposits (T47) and bill split (T40) must end in an M-Pesa prompt the person approves. No card-first flow. Card is a later option.
 2. **WhatsApp first.** Invites, votes, venue replies and reminders must work inside WhatsApp. Plansy has the share card (T33) and the gateway brief (B06). The venue side is the harder half: venues reply by WhatsApp or a phone call, not by app (T43).
-3. **Data cost.** First screen under 300 KB, photos under 40 KB, a low-data switch (T50, row pt50).
-4. **Getting home safe.** Rides at night are a safety issue, not a convenience. T42 covers links. Gap not in T42: a plan that ends with "who is sharing a ride to which area", so people going the same way can split one (Bolt and Uber both price by trip) **[unchecked]**. Size: medium. Next sprint.
-5. **Swahili, Sheng and mixed asks.** T48 measures it (row pt48).
+3. **Data cost.** First screen under 300 KB, photos under 40 KB, a low-data switch (T50).
+4. **Getting home safe.** Rides at night are a safety issue, not a convenience. T42 covers links. Not in T42: shared rides to the venue are D25 in doc 03, marked V2. Pulling it forward is Nilay's decision. Bolt and Uber both price by trip **[unchecked]**.
+5. **Swahili, Sheng and mixed asks.** T48 measures it (T48).
 6. **Safety and area advisories.** T30 covers protest days. Not covered: late-night area risk and venue-specific "we had a problem here" reports. Needs a moderation rule first.
 7. **Cash and tipping.** Many venues take cash or M-Pesa till numbers. The split should allow "paid in cash" (done on `oracle/sob-pt40`).
-8. **Power cuts and no signal.** The plan page must still show the venue, time and map link from cache. Part of G8.
+8. **Power cuts and no signal.** The plan page must still show the venue, time and map link from cache. Part of G8 (offline plan card, doc 14).
 9. **Trust in ticket links.** Scam events exist (T51). Show the source and a "bought here" mark; never open unknown ticket links inside Plansy.
 
 ## 5. Respia 2020 flows not yet built
@@ -72,8 +73,8 @@ From `knowledge/respia-2020/A-product-record.md`. Checked by reading the readout
 | --- | --- |
 | Food allergy and preference pages at onboarding, with a warning when a venue has high allergen risk | T38 and T7 cover the asks. The venue-side **allergen warning and menu filters (vegetarian, heavy meal, "my allergy")** are not planned. Needs menu data (the menu tab moves to next sprint). |
 | "Credential mark" for venues that share menu, allergy and nutrient data | Not planned. Fits the venue side (`docs/product/10-venue-side.md`). |
-| Suggest limit per person in a group | Check `04-group-decision.md`; likely decided. |
-| Time chosen as a range slider that the organiser confirms | Plansy votes on slots; the range slider is not built. Fits G4. |
+| Suggest limit per person in a group | Planned: doc 04 cuts it to one more suggestion; doc 14 lists suggestion limits. |
+| Time chosen as a range slider that the organiser confirms | Plansy votes on slots; the occasion and time slider is in the MVP scope (doc 14) and doc 04 describes slots. Overlap of free hours is G4. |
 | "Right Now" walk-in mode | T24. |
 | Keyword highlights and trending by words in reviews | Idea only in Respia. Not planned. Low value until Takes volume exists. |
 | Tag friends in a review | Not planned. Needs a consent rule (T32). |
@@ -89,7 +90,7 @@ From `knowledge/respia-2020/A-product-record.md`. Checked by reading the readout
 
 ## 7. Suggested order
 
-1. Gaps that are small and free: G2 (first names on the guest page), G3 (add to calendar), G8 (poor-signal plan page). They fit the sprint if a row has room.
+1. Gaps that are small and free: G2 (photos on the invite page), G3 (schedule E2 and `friends.going` if not yet built), G8 (poor-signal plan page). They fit the sprint if a row has room.
 2. Next sprint: G1, G4, G6, G7, ride sharing by area.
 3. Needs a decision from Nilay first: G5 (money across nights), any card payment, allergen and menu data.
 

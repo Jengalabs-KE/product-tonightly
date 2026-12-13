@@ -554,3 +554,49 @@ describe("every option is no longer listed", () => {
     expect(screen.queryByTestId("all-gone")).toBeNull();
   });
 });
+
+describe("pb7: live updates and the Plans tab states", () => {
+  it("the vote screen says it checks for changes while Realtime is not joined", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    const line = await find("plan-live-line");
+    expect(line.textContent).toMatch(/^Updated \d{1,2}:\d{2}(am|pm)\. Checks again every 15 seconds\.$/);
+    expect(id("plan-live-polling")).toBeTruthy();
+  });
+
+  it("offline, the plan home keeps the plan and says when it is from", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    const view = render(h.wrap(<PlanScreen />));
+    await find("plan-live-line");
+    h.api.setOffline(true);
+    env.net = { isConnected: false, isInternetReachable: false };
+    view.rerender(h.wrap(<PlanScreen />));
+    await waitFor(() => expect(id("plan-live-line").textContent).toMatch(/^You're offline\. Showing the plan from /));
+    expect(screen.queryByTestId("plan-live-retry")).toBeNull();
+  });
+
+  it("a new person's Plans tab shows the shared empty state with one way forward", async () => {
+    const h = await planHarness();
+    render(h.wrap(<PlansScreen />));
+    expect((await find("plans-empty")).textContent).toContain("Nothing planned. Yet.");
+    fireEvent.click(screen.getByText("Start a plan", { selector: "[data-testid=plans-empty] *" }));
+    expect(router.push).toHaveBeenCalledWith("/crew/pick/new-plan");
+  });
+
+  it("the Plans tab, unreachable with nothing loaded, says so and tries again", async () => {
+    const h = await planHarness();
+    await seedPlan(h);
+    h.api.setOffline(true);
+    render(h.wrap(<PlansScreen />));
+    expect((await find("plans-error")).textContent).toContain("You're offline");
+    h.api.setOffline(false);
+    await act(async () => fireEvent.click(screen.getAllByText("Try again")[0]!));
+    await waitFor(() => expect(screen.queryByTestId("plans-error")).toBeNull());
+    expect(screen.queryByTestId("plans-stale")).toBeNull();
+    expect(screen.getAllByTestId(/^plan-row-/).length).toBeGreaterThan(0);
+  });
+});

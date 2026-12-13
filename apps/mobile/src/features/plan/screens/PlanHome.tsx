@@ -17,6 +17,7 @@ import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobod
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { LiveLine } from "../ui/LiveLine";
 import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { planTitle } from "./Plans";
@@ -142,7 +143,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
-      <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
+      <View style={{ marginTop: 14, gap: 8 }}><LiveLine q={q} /><QueueNotice q={q} /></View>
 
       {open && day && plan.proposedWindow ? (
         <>

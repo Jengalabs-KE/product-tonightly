@@ -15,6 +15,7 @@ import { isDecided, isOpen } from "../logic/rules";
 import { deadlineText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { LiveLine } from "../ui/LiveLine";
 import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 
@@ -119,6 +120,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       </Card>
       <View style={{ marginTop: 10, gap: 8 }}>
         <SmallPlanNotice voters={voters} status={plan.status} />
+        <LiveLine q={q} />
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}

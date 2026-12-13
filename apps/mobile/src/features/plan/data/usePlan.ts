@@ -71,6 +71,8 @@ export interface UsePlan {
   offline: boolean;
   /** Votes waiting for the internet. */
   queued: number;
+  /** The last refresh failed and the copy on screen is older (its time is `data.at`). */
+  stale: boolean;
   /** A one-off line to show (a queued vote that could not be saved later). */
   note: string | null;
   clearNote(): void;
@@ -93,6 +95,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
   const [loading, setLoading] = useState(!data);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [stale, setStale] = useState(false);
   const [live, setLive] = useState(false);
   const [queued, setQueued] = useState(0);
   const [note, setNote] = useState<string | null>(null);
@@ -122,9 +125,11 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       store(b);
       setError(null);
       setNotFound(false);
+      setStale(false);
       setQueued(Object.keys(await readOutbox(kv, myId, planId)).length);
     } catch (e) {
       if (!alive.current) return;
+      setStale(true);
       const code = (e as { code?: string }).code;
       if (code === "not_found" || code === "forbidden") setNotFound(true);
       // Offline with a copy on screen: keep it, the banner says why.
@@ -249,5 +254,5 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     [k, store],
   );
 
-  return { data, loading, error, notFound, live, offline, queued, note, clearNote: () => setNote(null), refresh, flush, vote, patch, myId };
+  return { data, loading, error, notFound, live, offline, queued, stale, note, clearNote: () => setNote(null), refresh, flush, vote, patch, myId };
 }

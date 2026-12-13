@@ -2,6 +2,7 @@
  * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
  * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
  */
+import { LiveLine } from "../ui/LiveLine";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -193,6 +194,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                   </View>
                 ) : null}
                 {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
+                {/* Only when what is shown may be old: the result screen stays calm otherwise (pb7). */}
+                {q.offline || q.stale ? <View style={{ marginTop: 8 }}><LiveLine q={q} /></View> : null}
               </View>
             </Card>
           ) : reopened ? (

@@ -17,6 +17,7 @@ import type { Deps } from "../../deps";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
+import { answerGuestStillComing, guestStillComing } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -218,6 +219,8 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     plusGuests: plus,
     ...(slots ? { slots } : {}),
     suggest: await guestSuggestState(tx, p.id, g),
+    // T35: a guest with a token sees "Still coming?" on a decided plan once it is open.
+    ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id) } : {}),
   };
 }
 
@@ -395,6 +398,16 @@ const linkHandlers = {
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
       g.state = body.state;
       return buildCard(tx, p, g);
+    })),
+
+  // T35: "Still coming? Yes / No / Late" from the guest's own link. Rules: plans/night.ts.
+  answerGuestStillComing: handler("answerGuestStillComing", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      if (!g.joinApproved) throw conflict("conflict", "The organiser has not let you in yet.");
+      await answerGuestStillComing(tx, p.id, g, body.answer);
+      const [now] = await tx<GuestRow[]>`select id, first_name, state, join_approved, created_at, kind from public.plan_guests where id = ${g.id}`;
+      return buildCard(tx, p, now!);
     })),
 
   claimGuestName: handler("claimGuestName", ({ deps, params, body, c }) =>

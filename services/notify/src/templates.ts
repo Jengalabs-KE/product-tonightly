@@ -210,7 +210,6 @@ const RENDER: Record<string, Renderer> = {
       ? fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan))
       : fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
   plan_note_updated: (c) => fit("Note changed", `The organiser changed the note on the ${occasion(c.plan)} plan.`, planUrl(c.plan)),
-  plan_still_coming: (c) => fit("Still coming?", `Yes, no or late for ${occasion(c.plan)}? Tap to answer.`, planUrl(c.plan)),
   plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
   plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),
   plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
@@ -277,16 +276,22 @@ const RENDER: Record<string, Renderer> = {
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
 
+/** The T35 question a plan reminder carries (DECISIONS #49). */
+export const STILL_COMING = "Still coming? Yes, no or running late.";
+
 function reminder(c: RenderCtx, kind: "plan" | "party"): Content {
   const p = c.plan;
   const place = clean(p?.placeName);
   const time = p?.start ? clockLabel(p.start, c.tz) : "";
   const name = kind === "party" ? occasion(p) : place;
+  // T35 (DECISIONS #49): a plan's one reminder to a friend also asks "Still coming?". The plan page
+  // shows Yes / No / Late once this reminder has gone out. A party's reminders do not ask.
+  const ask = kind === "plan" ? ` ${STILL_COMING}` : "";
   switch (c.payload.when) {
     case "day_before":
-      return fit("Tomorrow", name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow.", planUrl(p));
+      return fit("Tomorrow", `${name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow."}${ask}`, planUrl(p));
     case "leave_now":
-      return fit("Time to go", time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out.", planUrl(p, "/directions"));
+      return fit("Time to go", `${time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out."}${ask}`, planUrl(p, "/directions"));
     default:
       return fit(
         kind === "party" ? "Party soon" : "See you soon",

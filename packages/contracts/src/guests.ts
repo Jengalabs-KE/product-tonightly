@@ -128,8 +128,12 @@ export const GuestCard = z.strictObject({
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
   suggest: GuestSuggest.optional(),
+  /** T35 "Still coming? Yes / No / Late" on a decided plan, for a guest with a token. Left out otherwise. */
+  stillComing: z.strictObject({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() }).optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
+/** PUT /guest/plans/:linkCode/still-coming. "No" is for a light guest only. */
+export const GuestStillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
 
 /** A first name: 1 to 40 characters once trimmed (G2: plan_guests.first_name). */
 export const GuestFirstName = z.string().trim().min(1).max(40);
@@ -214,6 +218,9 @@ export const guestRoutes = {
   answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestSlotsBody, response: GuestCard, status: 200,
     summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
+  answerGuestStillComing: r({ method: "PUT", path: "/guest/plans/:linkCode/still-coming", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestStillComingBody, response: GuestCard, status: 200,
+    summary: "A guest's \"Still coming?\" Yes, No or Late on a decided plan (header x-guest-token). No drops the head count (T35)." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
   claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,

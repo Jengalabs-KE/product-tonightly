@@ -1,12 +1,13 @@
 /**
  * ps34 (plan/19 3b.3): the group flow's messages, on the real API and a controlled clock.
  *   T34  reminders go once, only to those who owe an answer; "Nudge N people".
- *   T35  Going / Maybe / Can't; "Still coming?"; a "No" changes the head count and offers a resize.
+ *   T35  Going / Maybe / Can't; "Still coming?" (no push of its own: it rides on the plan reminder,
+ *        DECISIONS #49); a "No" changes the head count and offers the organiser and co-organiser a resize.
  *   T37  the pinned note and change alerts reach Going and Maybe only.
  * Needs the database. Every name and place here is made up.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { expectApiError, seedPlaces, signIn, tomorrowEvening, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedPlaces, signIn, tomorrowEvening, type TestEnv } from "../helpers";
 import { ApiWalk, crew, ids, scenarioEnv, told } from "../scenarios/driver";
 
 let env: TestEnv;
@@ -128,24 +129,35 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     expect((await notes(c.planId, "plan_changed")).filter((n) => n.payload.change === "note")).toHaveLength(3);
     expect(await told(env, c.planId, "plan_note_updated")).toEqual(ids([c.brian, c.sam, c.akinyi]));
 
-    // "Still coming?" goes about 2.5 hours before the table, once, to the members Going.
+    // "Still coming?" opens about 2.5 hours before the table, for the members Going. It sends nothing
+    // (DECISIONS #49): the question rides on the plan reminder. Before that it is not open.
+    const stillFor = async (who: typeof c.org) => (await who.client.call("getPlan", { params: { planId: c.planId } })).plan.loop!.stillComing;
+    expect(await stillFor(c.sam)).toEqual({ open: false, answer: null });
     const [still] = await pending(c.planId, "reminder");
     expect(still).toBeDefined();
     expect(Math.abs(still! - ((await w.storedTableTime()).getTime() - 150 * 60_000))).toBeLessThan(1000);
     await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where target_id = ${c.planId} and kind = 'reminder' and fired_at is null`;
     await env.worker.tick();
-    expect(await told(env, c.planId, "plan_still_coming")).toEqual(ids([c.org, c.brian, c.sam]));
     await env.admin.sql`insert into public.job_timers (kind, target_id, due_at) values ('reminder', ${c.planId}, now() - interval '1 second')`;
     await env.worker.tick();
-    expect(await told(env, c.planId, "plan_still_coming")).toEqual(ids([c.org, c.brian, c.sam]));
+    expect(await notes(c.planId, "plan_still_coming")).toEqual([]);
+    const opened = await env.admin.sql<{ userId: string }[]>`
+      select user_id from public.plan_reminders_sent where plan_id = ${c.planId} and slot = 'still_coming' order by user_id`;
+    expect(opened.map((r) => r.userId)).toEqual(ids([c.org, c.brian, c.sam]));
+    expect(await stillFor(c.sam)).toEqual({ open: true, answer: null });
 
+    // Akinyi is co-organiser: she is offered the resize too.
+    await env.admin.sql`update public.plans set co_organiser_id = ${c.akinyi.userId} where id = ${c.planId}`;
     // Brian: No. He becomes Can't, the head count drops from the 5 booked to 3 Going, and the organiser
-    // is offered a resize that the venue must hear after one tap (a change of 2).
+    // and co-organiser are offered a resize that the venue must hear after one tap (a change of 2).
     const no = await c.brian.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "no" } });
     expect(no).toEqual({ answer: "no", headCount: 2, offerResize: { from: 5, to: 2, send: "after_one_tap" } });
     const [b] = await env.admin.sql<{ state: string }[]>`select state from public.plan_members where plan_id = ${c.planId} and user_id = ${c.brian.userId}`;
     expect(b!.state).toBe("out");
-    expect((await notes(c.planId, "plan_resize_offer")).map((n) => [n.userId, n.payload.to])).toEqual([[c.org.userId, 2]]);
+    expect((await notes(c.planId, "plan_resize_offer")).map((n) => [n.userId, n.payload.to]).sort()).toEqual(
+      [[c.org.userId, 2], [c.akinyi.userId, 2]].sort(),
+    );
+    expect(await stillFor(c.brian)).toEqual({ open: true, answer: "no" });
     // Sam: Late. Still Going; the organiser hears.
     expect(await c.sam.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "late" } })).toMatchObject({ answer: "late", headCount: 2 });
     expect(await told(env, c.planId, "plan_running_late")).toEqual(ids([c.org]));
@@ -175,5 +187,73 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     expect(no).toEqual({ answer: "no", headCount: 8, offerResize: { from: 8, to: 7, send: "tell_on_arrival" } });
     expect(await headCount()).toBe(8);
     expect((await notes(c.planId, "plan_resize_offer")).map((n) => [n.userId, n.payload.to])).toEqual([[c.org.userId, 7]]);
+  });
+  it("a member whose plan reminder has gone out can answer before the question opens for everyone", async () => {
+    const c = await crew(env);
+    const [A] = c.places;
+    for (const who of c.all) await c.say(who, A!);
+    const w = await ApiWalk.share(env, c);
+    await c.org.client.call("lockPlan", { params: { planId: c.planId } });
+    w.cancel("K1", "K2");
+    await w.step("T3");
+    const stillFor = async (who: typeof c.org) => (await who.client.call("getPlan", { params: { planId: c.planId } })).plan.loop!.stillComing;
+    expect(await stillFor(c.sam)).toEqual({ open: false, answer: null });
+    // Notify's day-before reminder for this table time reaches Sam (it carries the question).
+    const [start] = await env.admin.sql<{ at: Date }[]>`
+      select coalesce(lower(agreed_window), lower(proposed_window)) as at from public.plans where id = ${c.planId}`;
+    const reminder = (userId: string, at: Date, state = "sent") => env.admin.sql`
+      insert into public.notifications (user_id, type, payload, state)
+      values (${userId}, 'plan_reminder', ${env.admin.sql.json({ planId: c.planId, when: "day_before", start: at.toISOString() })}, ${state})`;
+    await reminder(c.sam.userId, start!.at);
+    expect(await stillFor(c.sam)).toEqual({ open: true, answer: null });
+    // A reminder for another table time, or one that failed, does not open it.
+    await reminder(c.brian.userId, new Date(start!.at.getTime() - 86_400_000));
+    await reminder(c.akinyi.userId, start!.at, "failed");
+    expect(await stillFor(c.brian)).toEqual({ open: false, answer: null });
+    expect(await stillFor(c.akinyi)).toEqual({ open: false, answer: null });
+    expect(await c.sam.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "yes" } })).toMatchObject({ answer: "yes" });
+    expect(await stillFor(c.sam)).toEqual({ open: true, answer: "yes" });
+  });
+
+  it("a light guest answers from their link: Late tells the organiser, No drops them and offers the resize", async () => {
+    const c = await crew(env);
+    const [A] = c.places;
+    for (const who of c.all) await c.say(who, A!);
+    const w = await ApiWalk.share(env, c);
+    const linkCode = (await c.org.client.call("getPlan", { params: { planId: c.planId } })).plan.linkCode!;
+    const j = await caller(env).client.call("joinGuestPlan", { params: { linkCode }, body: { firstName: "Guest1" } });
+    const guest = caller(env, { headers: { "x-guest-token": j.token } }).client;
+    const [g] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${c.planId} and first_name = 'Guest1'`;
+    await guest.call("answerGuestPlan", { params: { linkCode }, body: { state: "in" } });
+    // Not decided yet: no question on the card, and no answer taken.
+    expect((await guest.call("getGuestPlan", { params: { linkCode } })).stillComing).toBeUndefined();
+    await expectApiError(guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "yes" } }), 409);
+
+    await c.org.client.call("lockPlan", { params: { planId: c.planId } });
+    w.cancel("K1", "K2");
+    await w.step("T3");
+    await w.book();
+    expect((await guest.call("getGuestPlan", { params: { linkCode } })).stillComing).toEqual({ open: false, answer: null });
+    // The table is now 2 hours away: the question is open on the guest's card.
+    await env.admin.sql`update public.plans set agreed_window = tstzrange(now() + interval '2 hours', now() + interval '4 hours'),
+                          proposed_window = tstzrange(now() + interval '2 hours', now() + interval '4 hours') where id = ${c.planId}`;
+    await env.admin.sql`update public.bookings set confirmed_slot = now() + interval '2 hours' where plan_id = ${c.planId} and confirmed_slot is not null`;
+    expect((await guest.call("getGuestPlan", { params: { linkCode } })).stillComing).toEqual({ open: true, answer: null });
+
+    await env.admin.sql`update public.plans set co_organiser_id = ${c.sam.userId} where id = ${c.planId}`;
+    const late = await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "late" } });
+    expect(late.stillComing).toEqual({ open: true, answer: "late" });
+    expect(await told(env, c.planId, "plan_running_late")).toEqual(ids([c.org]));
+    const no = await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "no" } });
+    expect(no.you!.state).toBe("out");
+    expect(no.stillComing).toEqual({ open: true, answer: "no" });
+    const [row] = await env.admin.sql<{ answer: string }[]>`select answer from public.plan_guest_still_coming where guest_id = ${g!.id}`;
+    expect(row!.answer).toBe("no");
+    expect((await notes(c.planId, "plan_resize_offer")).map((n) => n.userId).sort()).toEqual(ids([c.org, c.sam]));
+    // Can't cannot answer again; the answer goes with the guest.
+    await expectApiError(guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "yes" } }), 409, "conflict");
+    await c.org.client.call("removeGuest", { params: { planId: c.planId, guestId: g!.id } });
+    const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guest_still_coming where plan_id = ${c.planId}`;
+    expect(left!.n).toBe(0);
   });
 });

@@ -1,6 +1,6 @@
 // Kit v3 parts (prototype v3, approved by Nilay on 13 Dec 2026, plan/19 P4 step 1): the parts v3 adds to the v2 kit.
 // Same names and props in packages/ui-native/src/v2/kit3.tsx. Styles: the "kit v3 parts" block at the end of v2.css.
-import type { CSSProperties, ReactNode } from "react";
+import { useId, type CSSProperties, type ReactNode } from "react";
 import { ART_SVG, type ArtName } from "./art";
 import { Button, GlassButton, Icon, Text, type IconName } from "./base";
 
@@ -153,12 +153,28 @@ export type ListRowProps = {
   lead?: ReactNode;
   /** Right side: a chevron (goes somewhere), a tick (chosen), or any control (a Switch). */
   accessory?: "chevron" | "tick" | ReactNode;
+  /** The row is one switch: tap anywhere on it. Its title is the switch's name, its subtitle the description. */
+  toggle?: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean };
   danger?: boolean;
   onClick?: () => void;
 };
 
 /** One row of a ListGroup, at least 48 px tall. */
-export function ListRow({ title, subtitle, value, lead, accessory, danger, onClick }: ListRowProps) {
+export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onClick }: ListRowProps) {
+  const descId = `lr${useId()}`;
+  if (toggle) {
+    return (
+      <button type="button" role="switch" aria-checked={toggle.checked} aria-label={title} aria-describedby={subtitle ? descId : undefined} disabled={toggle.disabled}
+        className="li3" onClick={() => toggle.onChange?.(!toggle.checked)}>
+        {lead}
+        <span className="tt">
+          <Text variant="body-lg">{title}</Text>
+          {subtitle ? <span id={descId} className="t-footnote c-muted">{subtitle}</span> : null}
+        </span>
+        <span aria-hidden className={["sw", toggle.checked ? "on" : "", toggle.disabled ? "dis" : ""].filter(Boolean).join(" ")} />
+      </button>
+    );
+  }
   const right = accessory === "chevron" ? <span className="chev" aria-hidden><Icon name="caret-right" size={17} /></span>
     : accessory === "tick" ? <span className="tick"><Icon name="check" size={20} /><span className="sr">, chosen</span></span>
     : accessory;

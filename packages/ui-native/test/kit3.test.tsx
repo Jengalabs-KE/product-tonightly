@@ -4,7 +4,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import {
-  ART_NAMES, ART_USE, Art, ArtCard, ArtEmptyState, Check, Dock, ICON_TILE, IconTile, ListGroup, ListRow, MatchScore, NavBar, Radio, Reason, Switch,
+  ART_NAMES, ART_USE, Art, ArtCard, ArtEmptyState, Check, Dock, ICON_TILE, IconTile, ListGroup, ListRow, MatchScore, NavBar, Radio, Reason,
   TabBar, ThemeProvider, initials, kitV3, passesAA, themeColors, tokens,
 } from "../src/v2";
 import { contrast } from "../src/a11y/contrast";
@@ -20,7 +20,7 @@ function Parts() {
       <ArtCard title="Mlima Rooftop" meta="Rooftop bar · Westlands" art="rooftop" match={92} reason={{ lead: "4 friends saved it", rest: "open till 1am" }} onPress={noop} />
       <ListGroup header="Settings" footer="System follows the phone." lead>
         <ListRow title="Appearance" value="System" accessory="chevron" lead={<IconTile icon="moon-stars" />} onPress={noop} />
-        <ListRow title="Low data" accessory={<Switch checked={false} onChange={noop} label="Low data" />} lead={<IconTile icon="wifi-slash" color="switch-on" />} />
+        <ListRow title="Low data" subtitle="No photos until you tap" toggle={{ checked: true, onChange: noop }} lead={<IconTile icon="wifi-slash" color="switch-on" />} />
         <ListRow title="Dark" accessory="tick" />
         <ListRow title="Radio" accessory={<Radio on />} />
         <ListRow title="Check" accessory={<Check on={false} />} />
@@ -80,6 +80,16 @@ describe("parts", () => {
     for (const n of ["Selected", "Not ticked"]) expect(screen.getByRole("img", { name: n })).toBeTruthy();
   });
 
+  it("a toggle row is one switch: its name and state are said, a tap flips it", () => {
+    const onChange = vi.fn();
+    inKit(<ListRow title="Low data" subtitle="No photos until you tap" toggle={{ checked: false, onChange }} />);
+    const sw = screen.getByRole("switch", { name: "Low data, No photos until you tap" });
+    expect(sw.getAttribute("aria-checked")).toBe("false");
+    fireEvent.click(sw);
+    expect(onChange).toHaveBeenCalledWith(true);
+    expect(parseFloat(sw.style.minHeight)).toBeGreaterThanOrEqual(48);
+  });
+
   it("the nav bar's back button is named, works, and has a 44 tap area", () => {
     const onBack = vi.fn();
     inKit(<NavBar title="Appearance" onBack={onBack} />);
@@ -103,6 +113,7 @@ describe("parts", () => {
   it("avatars are up to two initials", () => {
     expect(initials("Amani K")).toBe("AK");
     expect(initials("Otieno")).toBe("O");
+    expect(initials("Amani K", 1)).toBe("A");
   });
 });
 

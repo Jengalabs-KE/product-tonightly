@@ -241,6 +241,8 @@ export interface GroupCheck {
   failures: { kind: string; publicText: string }[];
   unknowns: { kind: string; publicText: string }[];
   members: { B: number }[];
+  /** A guest's own spend cap is below the price (huddle-engine PlaceScore). */
+  guestOverBudget?: boolean;
   travel: { longest: number };
 }
 

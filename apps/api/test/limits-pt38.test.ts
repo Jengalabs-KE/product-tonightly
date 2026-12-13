@@ -21,7 +21,7 @@ const SECRET_NEEDS = ["peanut", "shellfish", "ar-secret-area"];
 function run() {
   const members = [member("org", { budget: { cap: 500 } }), member("amani")];
   const guest = member(SECRET_ID, { allergies: ["peanut", "shellfish"], cantTravelTo: ["ar-secret-area"] });
-  const places = [place("a", { areaId: "ar-secret-area" }), place("b", { allergens: undefined })];
+  const places = [place("a", { areaId: "ar-secret-area" }), place("b")];
   const ids = members.map((m) => m.id);
   const result = decide({
     plan: { id: "p", organiserId: "org", occasion: "dinner", createdAt: T0 - 6 * H, suggestedWindow: { start: T0 + 1800_000, end: T0 + 3 * H },

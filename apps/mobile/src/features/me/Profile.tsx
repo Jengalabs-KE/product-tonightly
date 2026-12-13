@@ -15,6 +15,7 @@ import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { useFollows } from "./data/social";
+import { NoAccountMe } from "@/src/features/onboarding/NoAccountMe";
 import { nav } from "./nav";
 import { ago, LoadError, Loading, OpensSoon, Row, Section } from "./ui";
 
@@ -41,15 +42,8 @@ export function MeProfile() {
   const follows = useFollows();
   const plans = useLoad(() => api.call("listPlans"), "my-plans", !!me);
 
-  if (!me) {
-    return (
-      <Screen testID="me">
-        <Text variant="title-1" heading style={{ marginTop: space[3] }}>Me</Text>
-        <EmptyState kind="quiet-feed" title="Your nights, in one place." body="Sign in to keep your Takes, saved spots, crews and settings." action="Sign in" onAction={() => router.push("/welcome")} />
-        <Button variant="ghost" onPress={() => router.push(nav.settings())} style={{ alignSelf: "center" }}>Settings</Button>
-      </Screen>
-    );
-  }
+  // No-account mode (pb2, prototype v3 `no-account-me`): what is kept on this phone, and the way in.
+  if (!me) return <NoAccountMe />;
 
   const name = me.firstName ?? (me.handle ? `@${me.handle}` : "You");
   const persona = profile.data?.persona ? PERSONA_LABEL[profile.data.persona] : null;

@@ -1,48 +1,79 @@
-import { Button, radius, space, TAP, Text, useTheme } from "../../me/kit";
+import { Button, radius, space, Text, useTheme } from "../../me/kit";
 import { themeColors } from "@/src/ui";
 import { PlansyWordmark } from "@/src/shell/brand";
 import { Redirect, useRouter } from "expo-router";
-import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { useEffect, useState } from "react";
+import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession, useShell } from "@/src/shell/Shell";
+import { readPhoneSaves } from "../phoneKept";
 
 /**
- * Welcome and sign in (prototype screen 02): phone number, and "Just look around first" for people
- * who want to browse before signing up. Browsing asks for no terms; they are accepted on the phone screen.
+ * Prototype v3 `welcome` and `account-ask` (F4). Opened first: Create account, Sign in, or look
+ * around with no account. Opened from inside the app (a tap that needs an account: start a plan,
+ * write a Take, follow someone), the same screen asks plainly and "Not now" goes back to where the
+ * person was. Every screen that sends a signed-out person to "/welcome" gets this, unchanged.
  */
 export function WelcomeScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
-  const theme = useTheme();
-  const c = theme.colors;
-  const { prefs } = useShell();
+  const c = useTheme().colors;
+  const { prefs, kv } = useShell();
   // Checked once, when the screen opens (it stays under the sign-in screens afterwards).
   const status = useSession().status;
   const [signedInAtOpen] = useState(() => status === "signedIn");
+  const [asked] = useState(() => router.canGoBack());
+  const [kept, setKept] = useState(0);
+  useEffect(() => {
+    let live = true;
+    void readPhoneSaves(kv).then((l) => live && setKept(l.length));
+    return () => {
+      live = false;
+    };
+  }, [kv]);
 
   if (signedInAtOpen) return <Redirect href="/tonight" />;
 
+  const keptLine = kept > 0
+    ? `You have ${kept === 1 ? "1 save" : `${kept} saves`} on this phone. ${kept === 1 ? "It moves" : "They move"} to your account.`
+    : "Without an account, saves stay on this phone and move over when you sign up.";
+
   return (
-    <View style={{ flex: 1, backgroundColor: c.bg }} testID="welcome">
+    <View style={{ flex: 1, backgroundColor: c.bg }} testID={asked ? "account-ask" : "welcome"}>
       <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
-        {/* The Plansy wordmark is drawn for dark backgrounds, so the top of the page is a dark brand panel in both themes. */}
-        <View style={{ alignItems: "center", justifyContent: "flex-start", backgroundColor: themeColors.dark.bg, minHeight: space[16] * 4, paddingTop: insets.top + space[4] }}>
-          <PlansyWordmark height={space[10]} />
+        {/* The Plansy wordmark is drawn for dark backgrounds; the hero is a dark brand panel in both themes (v3 art goes here with pb1). */}
+        <View style={{ justifyContent: "flex-end", backgroundColor: themeColors.dark.bg, minHeight: asked ? space[16] * 3 : space[16] * 5, paddingTop: insets.top + space[4], paddingHorizontal: space[6], paddingBottom: space[8] + radius.xl }}>
+          <PlansyWordmark height={space[8]} />
+          {asked ? null : (
+            <>
+              <Text variant="display" heading color="inherit" style={{ color: themeColors.dark.text, marginTop: space[4] }}>Everyone's in.</Text>
+              <Text variant="body-lg" color="inherit" style={{ color: themeColors.dark["text-2"], marginTop: space[2] }}>What are we doing tonight? Find it, decide together, go.</Text>
+            </>
+          )}
         </View>
-        <View style={{ flex: 1, backgroundColor: c.card, marginTop: -radius.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: space[8], paddingHorizontal: space[6], paddingBottom: insets.bottom + space[6] }}>
-          <Text variant="display" heading>Everyone's in.</Text>
-          <Text variant="body-lg" color="text-2" style={{ marginTop: space[2] }}>Make plans with your people. Pitch a spot, vote together, and Tilly books it.</Text>
-          <View style={{ gap: space[3], marginTop: space[6] }}>
-            <Button full icon="device-mobile" onPress={() => router.push("/phone")} testID="continue-phone">Continue with phone number</Button>
-            <Pressable role="link" hitSlop={space[2]} style={{ alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="look-around"
-              onPress={async () => {
-                await prefs.markFirstOpenSeen();
-                router.replace("/tonight");
-              }}>
-              <Text variant="label" color="primary">Just look around first</Text>
-            </Pressable>
+        <View style={{ flex: 1, backgroundColor: c.card, marginTop: -radius.xl, borderTopLeftRadius: radius.xl, borderTopRightRadius: radius.xl, paddingTop: space[6], paddingHorizontal: space[6], paddingBottom: insets.bottom + space[6] }}>
+          {asked ? (
+            <View style={{ marginBottom: space[5] }}>
+              <Text variant="title-2" heading>Plan this with friends?</Text>
+              <Text variant="body" color="text-2" style={{ marginTop: space[2] }}>Plans, votes, Takes and friends need an account. It takes a minute: your number and a code. What you saved on this phone comes with you.</Text>
+            </View>
+          ) : null}
+          <View style={{ gap: space[2] }}>
+            <Button full onPress={() => router.push("/phone")} testID="create-account">Create account</Button>
+            <Button full variant="secondary" onPress={() => router.push("/sign-in")} testID="sign-in">Sign in</Button>
+            {asked ? (
+              <Button full variant="ghost" onPress={() => router.back()} testID="not-now">Not now</Button>
+            ) : (
+              <Button full variant="ghost" testID="look-around"
+                onPress={async () => {
+                  await prefs.markFirstOpenSeen();
+                  router.replace("/tonight");
+                }}>
+                Look around first, no account
+              </Button>
+            )}
           </View>
+          <Text variant="footnote" color="muted" style={{ textAlign: "center", marginTop: space[3] }} testID="kept-line">{keptLine}</Text>
         </View>
       </ScrollView>
     </View>

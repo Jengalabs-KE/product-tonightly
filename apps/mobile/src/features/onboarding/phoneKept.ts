@@ -1,0 +1,81 @@
+import { ApiCallError, type Client } from "@tonightly/contracts";
+import type { Kv } from "@/src/shell/kv";
+
+/**
+ * No-account mode (prototype v3 F4): hearts tapped before there is an account are kept on this
+ * phone, then moved into the account at sign-up or sign-in and removed from the phone. Only the
+ * place or event id, its name for the "Moved" list, and when it was saved: nothing about the person.
+ */
+
+export type PhoneTarget = { placeId: string } | { eventId: string };
+export interface PhoneSave {
+  target: PhoneTarget;
+  name?: string;
+  savedAt: string;
+}
+
+/** One list per phone, not per account: there is no account yet. */
+export const PHONE_SAVES_KEY = "tonightly.phone.saves";
+/** The most a phone keeps; the oldest goes first. */
+export const PHONE_SAVES_MAX = 100;
+
+export const phoneKey = (t: PhoneTarget) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
+
+function valid(x: unknown): x is PhoneSave {
+  if (!x || typeof x !== "object") return false;
+  const t = (x as PhoneSave).target as Record<string, unknown> | undefined;
+  if (!t || typeof t !== "object") return false;
+  const ok = typeof t.placeId === "string" || typeof t.eventId === "string";
+  return ok && typeof (x as PhoneSave).savedAt === "string";
+}
+
+export async function readPhoneSaves(kv: Kv): Promise<PhoneSave[]> {
+  try {
+    const raw = await kv.get(PHONE_SAVES_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw) as unknown;
+    return Array.isArray(list) ? list.filter(valid) : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function writePhoneSaves(kv: Kv, list: PhoneSave[]): Promise<void> {
+  const kept = list.slice(-PHONE_SAVES_MAX);
+  if (kept.length === 0) await kv.remove(PHONE_SAVES_KEY).catch(() => undefined);
+  else await kv.set(PHONE_SAVES_KEY, JSON.stringify(kept)).catch(() => undefined);
+}
+
+/** Adds or removes one heart on the phone. Returns whether it is now saved. */
+export async function togglePhoneSave(kv: Kv, target: PhoneTarget, name?: string, now = () => new Date()): Promise<boolean> {
+  const list = await readPhoneSaves(kv);
+  const k = phoneKey(target);
+  const had = list.some((s) => phoneKey(s.target) === k);
+  const next = had ? list.filter((s) => phoneKey(s.target) !== k) : [...list, { target, ...(name ? { name } : {}), savedAt: now().toISOString() }];
+  await writePhoneSaves(kv, next);
+  return !had;
+}
+
+/**
+ * Moves the phone's saves into the signed-in account. A save the account already has (409) counts
+ * as moved; a place or event that is gone (404) is dropped. Anything else (offline, a server error)
+ * stays on the phone for the next sign-in. Returns what moved.
+ */
+export async function movePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> {
+  const list = await readPhoneSaves(kv);
+  if (list.length === 0) return [];
+  const moved: PhoneSave[] = [];
+  const left: PhoneSave[] = [];
+  for (const s of list) {
+    try {
+      await api.call("createSave", { body: s.target });
+      moved.push(s);
+    } catch (e) {
+      if (e instanceof ApiCallError && e.status === 409) moved.push(s);
+      else if (e instanceof ApiCallError && e.status === 404) continue;
+      else left.push(s);
+    }
+  }
+  await writePhoneSaves(kv, left);
+  return moved;
+}

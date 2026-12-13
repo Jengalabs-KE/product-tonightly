@@ -4,19 +4,25 @@ import { accountKeys } from "@/src/shell/prefs";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { EMPTY_DRAFT, type Draft } from "./model";
 import { devicePermissions, type Permissions } from "./permissions";
+import type { PhoneSave } from "./phoneKept";
 import type { SaveDeps } from "./save";
 
 /**
  * Kept on the phone so a restart resumes: only the non-sensitive answers, under the account.
- * Diet, faith, allergies and the C-SEN tick live in memory only, so a restart never brings back a
- * ticked box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
+ * Food needs and the C-SEN answer live in memory only, so a restart never brings back a ticked
+ * box (docs/legal/07: no pre-ticked boxes) and nothing sensitive waits in storage.
  */
-const KEPT: Array<keyof Draft> = ["persona", "budget", "areas", "tastes", "skipped", "done"];
+const KEPT: Array<keyof Draft> = ["budget", "spendCap", "avoid", "areas", "tastes"];
+
+/** Which door the person came in by: Create account or Sign in (v3 keeps them apart). */
+export type Flow = "signup" | "signin";
 
 interface OnboardingCtx {
   draft: Draft;
   update(patch: Partial<Draft> | ((d: Draft) => Partial<Draft>)): void;
-  /** The phone number typed on the sign-in screen (kept in memory only). */
+  flow: Flow;
+  setFlow(f: Flow): void;
+  /** The phone number typed on the sign-up or sign-in screen (kept in memory only). */
   phone: string | null;
   setPhone(p: string | null): void;
   /** When the terms box was ticked for the code that was sent (ISO time); null before that. Memory only. */
@@ -25,6 +31,12 @@ interface OnboardingCtx {
   /** When the next code may be sent (ms epoch). */
   resendAt: number;
   setResendAt(t: number): void;
+  /** How long a code lasts, from the API's answer (seconds). */
+  codeSeconds: number;
+  setCodeSeconds(s: number): void;
+  /** What moved from this phone into the account at sign-in (for "Moved to your account"). */
+  moved: PhoneSave[];
+  setMoved(m: PhoneSave[]): void;
   /** Null while signed out (sign-in screens). */
   saveDeps: SaveDeps | null;
   permissions: Permissions;
@@ -45,6 +57,9 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [phone, setPhone] = useState<string | null>(null);
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
+  const [flow, setFlow] = useState<Flow>("signup");
+  const [codeSeconds, setCodeSeconds] = useState(600);
+  const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [startedAt] = useState(() => Date.now());
   // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).
   const [draftFor, setDraftFor] = useState(userId);
@@ -102,6 +117,12 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
     () => ({
       draft,
       update,
+      flow,
+      setFlow,
+      codeSeconds,
+      setCodeSeconds,
+      moved,
+      setMoved,
       phone,
       setPhone,
       termsTickedAt,
@@ -114,7 +135,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
       loaded: userId !== null && loadedFor === userId,
       reset,
     }),
-    [draft, update, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
+    [draft, update, flow, codeSeconds, moved, phone, termsTickedAt, resendAt, api, analytics, kv, permissions, startedAt, reset, userId, loadedFor],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

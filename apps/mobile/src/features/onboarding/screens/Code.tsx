@@ -1,21 +1,31 @@
-import { Button, IconButton, space, TAP, Text, TextField } from "../../me/kit";
+import { Button, Notice, space, Text } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { ApiCallError } from "@tonightly/contracts";
+import { saveStore } from "@/src/features/explore/hub/saves";
 import { messageFor } from "@/src/shell/api";
-import { TERMS_VERSION } from "@/src/shell/config";
+import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
-import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
+import { movePhoneSaves } from "../phoneKept";
 import { recordTerms } from "../terms";
+import { AuthPage, CodeCells, TextLink } from "../v3";
 
-/** The 6-digit code. Checks itself as soon as six digits are in (B09: POST /auth/otp/verify). */
+/**
+ * Prototype v3 `signup-code`, `signin-code` and `code-error`: six cells, checked by itself at the sixth
+ * digit (B09: POST /auth/otp/verify). One screen for both doors; where it goes next depends on the
+ * door and on whether the number already had an account:
+ * - a new account goes on to the name (then the taste pick);
+ * - an account that existed goes to Tonight, through "Moved to your account" when this phone had
+ *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
+ * In both cases the saves kept on this phone move into the account first.
+ */
 export function CodeScreen() {
   const router = useRouter();
-  const { session } = useShell();
-  const { phone, termsTickedAt, resendAt, setResendAt } = useOnboarding();
-  const { kv } = useShell();
+  const { session, kv, api } = useShell();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -28,31 +38,37 @@ export function CodeScreen() {
   }, []);
 
   useEffect(() => {
-    // No number, or the terms box was unticked again: back to the phone screen.
-    if (!phone || !termsTickedAt) router.replace("/phone");
-  }, [phone, termsTickedAt, router]);
+    // No number, or (Create account) the terms box was unticked again: back to the number screen.
+    if (!phone) router.replace(flow === "signin" ? "/sign-in" : "/phone");
+    else if (flow === "signup" && !termsTickedAt) router.replace("/phone");
+  }, [phone, flow, termsTickedAt, router]);
 
   const verify = async (value: string) => {
-    if (!phone || !termsTickedAt || busy || sent.current === value) return;
+    if (!phone || busy || sent.current === value) return;
+    if (flow === "signup" && !termsTickedAt) return;
     sent.current = value;
     setBusy(true);
     setError(null);
     try {
       // The shell marks a new account's onboarding as pending before this returns.
       const s = await session.verifyPhone(phone, value);
-      // The code was right: keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
-      await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
-      // Sign-in screens leave the history, so Back on step 1 never returns to them.
-      if (s.isNewAccount) {
-        if (router.canDismiss()) router.dismissAll();
-        router.replace("/persona");
-      } else {
-        router.dismissTo("/tonight");
-      }
+      // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
+      if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
+      // No-account saves move in now, then the hearts show the account's list.
+      const moved = await movePhoneSaves(api, kv).catch(() => []);
+      setMoved(moved);
+      if (moved.length > 0) void saveStore.reload(api, s.user.id);
+      // Sign-in screens leave the history, so Back on the next step never returns to them.
+      if (router.canDismiss()) router.dismissAll();
+      if (s.isNewAccount) router.replace(termsTickedAt ? "/name" : "/name?terms=1");
+      else if (moved.length > 0) router.replace("/moved?back=1");
+      else router.replace("/tonight");
     } catch (e) {
       setError(messageFor(e));
       setCode("");
       sent.current = null;
+      // Too many tries: the wait the API asked for is the earliest a new code helps.
+      if (e instanceof ApiCallError && e.status === 429 && e.retryAfterSeconds) setResendAt(Date.now() + e.retryAfterSeconds * 1000);
     } finally {
       setBusy(false);
     }
@@ -66,6 +82,7 @@ export function CodeScreen() {
     try {
       const r = await session.startPhone(phone);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
+      setCodeSeconds(r.expiresInSeconds);
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -74,40 +91,56 @@ export function CodeScreen() {
   };
 
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const mins = Math.max(1, Math.round(codeSeconds / 60));
+  const back = () => (router.canGoBack() ? router.back() : router.replace(flow === "signin" ? "/sign-in" : "/phone"));
   return (
-    <Screen testID="code" bottom={<Button full loading={busy} disabled={busy || code.length !== 6} onPress={() => verify(code)} testID="verify-code">Continue</Button>}>
-      <View style={{ minHeight: TAP, justifyContent: "center", alignItems: "flex-start" }}>
-        <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} />
-      </View>
-      <Text variant="title-1" heading style={{ marginTop: space[4] }}>Enter your code</Text>
-      <Text variant="body" color="text-2" style={{ marginTop: space[2] }}>{`We sent it to ${phone ? formatPhone(phone) : "your phone"}.`}</Text>
-      <View style={{ marginTop: space[6], gap: space[4] }}>
-        <TextField
-          label="6-digit code"
-          placeholder="123456"
-          keyboardType="number-pad"
-          textContentType="oneTimeCode"
-          autoComplete="sms-otp"
-          autoFocus
-          maxLength={6}
-          value={code}
-          onChangeText={(t) => {
-            const v = t.replace(/\D/g, "").slice(0, 6);
-            setCode(v);
-            if (v.length === 6) void verify(v);
-          }}
-          error={error ?? undefined}
-          testID="code-input"
-        />
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-          <Pressable role="button" onPress={() => (router.canGoBack() ? router.back() : router.replace("/phone"))} hitSlop={8} style={{ minHeight: TAP, justifyContent: "center" }}>
-            <Text variant="label" color="primary">Change number</Text>
-          </Pressable>
-          <Pressable role="button" aria-disabled={wait > 0 || resending} disabled={wait > 0 || resending} onPress={resend} hitSlop={8} style={{ minHeight: TAP, justifyContent: "center" }} testID="resend-code">
-            <Text variant="label" color={wait > 0 ? "muted" : "primary"}>{wait > 0 ? `Send again in ${wait} s` : "Send a new code"}</Text>
-          </Pressable>
+    <AuthPage
+      testID="code"
+      title="Enter the code"
+      lead={
+        <View style={{ flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: space[1], marginTop: space[1] }}>
+          <Text variant="body" color="text-2">{`Sent to ${phone ? formatPhone(phone) : "your phone"}.`}</Text>
+          <TextLink onPress={back} testID="change-number">Change</TextLink>
         </View>
-      </View>
-    </Screen>
+      }
+      onBack={back}
+      bottom={error ? <Button full variant="secondary" loading={resending} disabled={wait > 0 || resending} onPress={() => void resend()} testID="resend-code-main">{wait > 0 ? `Send a new code in ${fmt(wait)}` : "Send a new code"}</Button> : undefined}
+    >
+      <CodeCells
+        value={code}
+        error={!!error}
+        disabled={busy}
+        onChange={(v) => {
+          setCode(v);
+          if (error && v.length > 0) setError(null);
+          if (v.length === 6) void verify(v);
+        }}
+      />
+      {error ? (
+        <View style={{ marginTop: space[3], gap: space[3] }} testID="code-error">
+          <Text variant="footnote" color="error" style={{ textAlign: "center" }} testID="code-error-text">{error}</Text>
+          <Notice tone="plain" icon="timer">{`Code expired? Codes last ${mins} minute${mins === 1 ? "" : "s"}. Send a new one.`}</Notice>
+          <Notice tone="plain" icon="lock-simple">After too many wrong tries we ask you to wait a while, to keep your number safe.</Notice>
+        </View>
+      ) : (
+        <View style={{ marginTop: space[4], alignItems: "center" }}>
+          {wait > 0 ? (
+            <Text variant="footnote" color="muted" testID="resend-wait">{`Resend in ${fmt(wait)}`}</Text>
+          ) : (
+            <TextLink onPress={() => void resend()} testID="resend-code">Send a new code</TextLink>
+          )}
+        </View>
+      )}
+      {STAGING_SIGN_IN ? (
+        <View style={{ marginTop: space[6] }} testID="staging-note">
+          <Notice tone="warning" icon="info">Test build: any 6 digits work. Real codes come later (decision 44).</Notice>
+        </View>
+      ) : null}
+    </AuthPage>
   );
+}
+
+/** 24 → "0:24". */
+function fmt(s: number): string {
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }

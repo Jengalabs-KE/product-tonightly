@@ -27,6 +27,7 @@ import { membership, readPlanView, requireMember, requireOpen, requireOrganiser,
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
+import { joinLine, leaveLine, setSeatLimit, settleSeats, takeOfferedSeat, takeSeatOr } from "./seats";
 
 /** A decided Plan that is still going: invites are still taken. */
 const DECIDED_LIVE = ["locked", "booking", "booked"];
@@ -229,6 +230,14 @@ export const planHandlers: Handlers = {
         await setThenNote(tx, row, body.thenNote);
         if (Object.keys(body).length === 1) return;
       }
+      if (body.seatLimit !== undefined) {
+        // T36: "Most people" can change until the night, also after the lock (a table or tickets for N).
+        if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+        await setSeatLimit(tx, row.id, body.seatLimit, row.maxMembers);
+        await bumpVersion(tx, row.id);
+        const rest = Object.keys(body).filter((k) => k !== "seatLimit" && k !== "thenNote");
+        if (rest.length === 0) return;
+      }
       requireOpen(row);
       // pbp63: a plan made from an event keeps the event's date and time.
       if (body.proposedWindow) requireSameTime(row, body.proposedWindow);
@@ -373,8 +382,18 @@ export const planHandlers: Handlers = {
       // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
       const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
       if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
-      await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
-               values (${row.id}, ${user.userId}, 'member', 'in', ${"keycode" in body ? "keycode" : "link"}, ${approved})`;
+      const via = "keycode" in body ? "keycode" : "link";
+      // T36: with its most people going, the joiner is added and waits in line for a seat.
+      const seated = await takeSeatOr(tx, (sp) => sp`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+               values (${row.id}, ${user.userId}, 'member', 'in', ${via}, ${approved})`);
+      if (!seated) {
+        await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+                 values (${row.id}, ${user.userId}, 'member', 'invited', ${via}, ${approved})`;
+        const waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
+        await privateVotingForBigGroups(tx, row.id);
+        if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
+        return { planId: row.id, joinApproved: approved, state: "invited" as const, waitingPosition };
+      }
       if (!approved && row.organiserId)
         await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
       if (approved) await privateVotingForBigGroups(tx, row.id);
@@ -401,8 +420,17 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      const rows = await tx`update public.plan_members set join_approved = true, updated_at = now()
-                             where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+      let rows: readonly unknown[] = [];
+      const seated = await takeSeatOr(tx, async (sp) => {
+        rows = await sp`update public.plan_members set join_approved = true, updated_at = now()
+                         where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+      });
+      if (!seated) {
+        // T36: let in, but with its most people going they wait in line for a seat.
+        rows = await tx`update public.plan_members set join_approved = true, state = 'invited', updated_at = now()
+                         where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+        if (rows.length > 0) await joinLine(tx, row.id, { userId: params.userId });
+      }
       if (rows.length === 0) throw notFound("They haven't asked to join.");
       await privateVotingForBigGroups(tx, row.id);
       await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
@@ -429,19 +457,29 @@ export const planHandlers: Handlers = {
       }
       // Pitches, the organiser hand-over and the lock check: plans/fork.ts (also used by "Leave the first plan?").
       await afterMemberLeaves(tx, row, params.userId);
+      await settleSeats(tx, row.id);
     });
     return { ok: true as const };
   }),
 
   setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
+    let waitingPosition: number | null = null;
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
-      await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
-                where plan_id = ${row.id} and user_id = ${user.userId}`;
+      // T36: "I'm in" on a plan with its most people going puts you in line instead; you keep your answer.
+      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+                where plan_id = ${row.id} and user_id = ${user.userId}`);
+      if (!seated) {
+        waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
+        return;
+      }
+      // Can't go: out of the line too. A seat given up goes to the next in line.
+      if (body.state === "out") await leaveLine(tx, row.id, { userId: user.userId });
+      if (was.state === "in" && body.state !== "in") await settleSeats(tx, row.id);
       if (body.state === "out") {
         await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
                  on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
@@ -453,7 +491,32 @@ export const planHandlers: Handlers = {
       if (body.state === "out") await askKeepOrCancel(tx, row);
     });
     const view = await readPlanView(deps, params.planId, user.userId);
-    return { member: view.plan.members.find((m) => m.userId === user.userId)! };
+    return { member: view.plan.members.find((m) => m.userId === user.userId)!, ...(waitingPosition ? { waitingPosition } : {}) };
+  }),
+
+  // "Most people" and the line (T36) -------------------------------------------------------------
+
+  takePlanSeat: handler("takePlanSeat", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      await takeOfferedSeat(tx, row.id, { userId: user.userId });
+      await bumpVersion(tx, row.id);
+      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  leavePlanLine: handler("leavePlanLine", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (!(await leaveLine(tx, row.id, { userId: user.userId }))) throw notFound("You're not in line for this plan.");
+      // A seat offered and turned down goes to the next in line.
+      await settleSeats(tx, row.id);
+    });
+    return readPlanView(deps, params.planId, user.userId);
   }),
 
   // Availability --------------------------------------------------------------------------------

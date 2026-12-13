@@ -15,7 +15,7 @@ interface StoredParts {
   scores?: { pitchId: string; rank: number; votes: { love: number; in: number } }[];
   [k: string]: unknown;
 }
-import { readPlanView, requireMember, requireOpen, requireOrganiser } from "../plans/read";
+import { readPlanView, requireMember, requireOpen, requireOrganiser, votesHiddenFor } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
 
 type Value = "love" | "in" | "maybe" | "pass";
@@ -119,9 +119,15 @@ export const voteHandlers: Handlers = {
       const [p] = await tx<{ open: boolean }[]>`select private.plan_setting(id, 'open_voting') as open from public.plans where id = ${params.planId}`;
       if (!p) throw notFound("No such Plan.");
       if (!p.open) throw new ApiError(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
+      // T39: hidden until the vote closes, except from the organiser (the policy says the same).
+      const [h] = await tx<{ hidden: boolean }[]>`select private.plan_votes_hidden(${params.planId}::uuid) as hidden`;
+      const [o] = await tx<{ mine: boolean }[]>`select private.is_plan_organiser(${params.planId}::uuid) as mine`;
+      if (h!.hidden && !o!.mine) throw new ApiError(403, "votes_are_private", "Votes are hidden until the vote closes.");
       return tx<{ userId: string; pitchId: string; value: Value }[]>`
         select v.user_id, v.pitch_id, v.value from public.votes v join public.pitches p on p.id = v.pitch_id
-         where v.plan_id = ${params.planId} and p.status = 'active' order by v.cast_at`;
+         where v.plan_id = ${params.planId} and p.status = 'active'
+           and v.user_id is not null -- a guest from the plan link has no account: their votes count in the totals only
+         order by v.cast_at`;
     });
     return { votes: rows };
   }),
@@ -132,10 +138,16 @@ export const voteHandlers: Handlers = {
       const [p] = await tx<{ id: string }[]>`select id from public.plans where id = ${params.planId}`;
       if (!p) throw notFound("No such Plan.");
     });
-    const [t] = await deps.db.service(user.userId, (tx) => tx<{ payload: { planId: string; pitches: unknown[]; voters: number } }[]>`
-      select private.plan_totals_payload(${params.planId}::uuid) as payload`);
+    const totals = await deps.db.service(user.userId, async (tx) => {
+      // T39: while votes are hidden, members get no counts; the organiser gets them.
+      const row = await lockPlanRow(tx, params.planId, false);
+      if (votesHiddenFor(row, user.userId)) return { planId: params.planId, pitches: [], voters: 0, hidden: true };
+      const [t] = await tx<{ payload: { planId: string; pitches: unknown[]; voters: number } }[]>`
+        select private.plan_totals_payload(${params.planId}::uuid) as payload`;
+      return t!.payload;
+    });
     return {
-      totals: t!.payload as never,
+      totals: totals as never,
       realtime: { topic: `plan:${params.planId}`, private: true as const, events: ["totals", "status"] as ("totals" | "status")[] },
     };
   }),

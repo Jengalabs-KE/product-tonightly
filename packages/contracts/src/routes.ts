@@ -220,6 +220,13 @@ export const routes = {
     body: Pn.SetMyStateBody, response: Pn.MembershipResponse, status: 200,
     summary: "In, maybe, or can't make it (out). Out: your pitches and votes stop counting." }),
 
+  takePlanSeat: r({ method: "POST", path: "/plans/:planId/seat", access: "user", limit: "write", params: PlanParams,
+    response: Pn.PlanResponse, status: 200,
+    summary: "Take the seat offered to you from the line, before the offer runs out (T36)." }),
+  leavePlanLine: r({ method: "DELETE", path: "/plans/:planId/line", access: "user", limit: "write", params: PlanParams,
+    response: Pn.PlanResponse, status: 200,
+    summary: "Leave the line for a seat, or turn down the seat offered; the next in line is offered it (T36)." }),
+
   // Re-pick asks after the lock (G3, plg3s2b; plan/12 1.8)
   createRepickAsk: r({ method: "POST", path: "/plans/:planId/repick-asks", access: "member", limit: "write", params: Pn.RepickAsksParams,
     body: Pn.CreateRepickAskBody, response: Pn.RepickAskResponse, status: 201,

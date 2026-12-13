@@ -61,6 +61,8 @@ export interface Member {
   is18Plus?: boolean;
   /** Place tags this member does not want tonight, for example "club" or "alcohol". */
   notTonight?: string[];
+  /** Area ids this member cannot travel to. A hard limit: a place in one of them cannot win. */
+  cantTravelTo?: string[];
 }
 
 /** A crew is a saved group of people. */
@@ -195,6 +197,8 @@ export interface Place {
   diets?: Partial<Record<Diet, boolean>>;
   /** Per allergen: true = safe options, false = not safe, missing = unknown. */
   allergenSafe?: Partial<Record<Allergen, boolean>>;
+  /** Area the place is in. Missing means unknown, so a "can't travel to" limit is listed as not confirmed. */
+  areaId?: string;
   quality?: QualityInput;
   bookability?: Bookability;
   /** Member id to travel minutes from their start area at the plan time. */
@@ -225,7 +229,8 @@ export type ConstraintKind =
   | "not_tonight"
   | "budget"
   | "capacity"
-  | "age";
+  | "age"
+  | "area";
 
 /**
  * One hard-limit outcome for a place.
@@ -347,6 +352,8 @@ export interface Result {
   blockers?: ConstraintKind[];
   /** Plain-words help when nothing could win. */
   help?: string;
+  /** What to do next when nothing could win. No limit is dropped or relaxed. */
+  nextAction?: "add_places" | "change_time" | "split_group";
   /** True when the organiser must confirm (lock after an extension without quorum). */
   needsOrganiserConfirm: boolean;
   inMemberIds: MemberId[];

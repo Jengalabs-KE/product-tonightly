@@ -217,8 +217,28 @@ export async function alertChange(
 ): Promise<number> {
   const people = await attendees(tx, planId);
   const who = v2.alertAudience(people, by).filter((id) => people.find((p) => p.id === id)?.kind === "member");
-  await notify(tx, who, type, { planId, change: kind, ...extra });
+  await notify(tx, await notWaiting(tx, planId, who, kind, type), type, { planId, change: kind, ...extra });
   return who.length;
+}
+
+/**
+ * No alert spam (T37): a person who still has an alert of the same kind for this plan waiting gets no
+ * second one. Waiting means not sent yet (held by quiet hours or the cap, or not picked up), or, for
+ * the in-app "Note changed", not opened in the last 12 hours. The words are made from the live plan
+ * when the alert goes, so the waiting one already tells the latest. Returns the people to tell.
+ */
+export async function notWaiting(
+  tx: Tx, planId: string, who: string[], kind: v2.ChangeKind, type: "plan_changed" | "plan_note_updated",
+): Promise<string[]> {
+  if (who.length === 0) return [];
+  const rows = await tx<{ userId: string }[]>`
+    select distinct user_id from public.notifications
+     where user_id = any (${who}::uuid[]) and type = ${type}
+       and payload ->> 'planId' = ${planId} and payload ->> 'change' = ${kind}
+       and opened_at is null and created_at > now() - interval '12 hours'
+       and (state in ('queued', 'sending') or ${type} = 'plan_note_updated')`;
+  const waiting = new Set(rows.map((r) => r.userId));
+  return who.filter((id) => !waiting.has(id));
 }
 
 async function pinNote(tx: Tx, planId: string, by: string, text: string | null) {

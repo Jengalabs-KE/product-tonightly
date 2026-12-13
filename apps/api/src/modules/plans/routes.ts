@@ -17,7 +17,7 @@ import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
-import { nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { alertChange, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
@@ -282,6 +282,10 @@ export const planHandlers: Handlers = {
         await bumpVersion(tx, row.id);
         await settleDeadline(tx, row.id);
       }
+      // T37: a new time reaches the people Going and Maybe (not the organiser who changed it).
+      if (body.proposedWindow && timeMoved(row.wStart, row.wEnd, body.proposedWindow)) {
+        await alertChange(tx, row.id, "time", user.userId);
+      }
       if (body.mode === "open" && !body.pitchUntil) await openVote(tx, row.id, user.userId);
       else if (body.pitchUntil !== undefined) await settleLoop(tx, row.id);
     });
@@ -299,6 +303,8 @@ export const planHandlers: Handlers = {
                 where id = ${row.id}`;
       await bumpVersion(tx, row.id);
       await settleDeadline(tx, row.id);
+      // T37: the first agreed time is the answer people waited for; only a change to it is news.
+      if (row.aStart && timeMoved(row.aStart, row.aEnd, body)) await alertChange(tx, row.id, "time", user.userId);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),
@@ -735,3 +741,9 @@ async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
 }
 
 export { enginePlan };
+
+/** The start or the end of a time window moved by a minute or more (T37). */
+export function timeMoved(start: Date | null, end: Date | null, next: { start: string; end: string }): boolean {
+  if (!start || !end) return false;
+  return Math.abs(start.getTime() - Date.parse(next.start)) >= 60_000 || Math.abs(end.getTime() - Date.parse(next.end)) >= 60_000;
+}

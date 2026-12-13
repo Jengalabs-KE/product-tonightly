@@ -42,6 +42,7 @@ const VARIANTS: Record<string, Record<string, unknown>[]> = {
   plan_reminder: [{ when: "day_before" }, { when: "soon" }, { when: "leave_now" }],
   party_reminder: [{ when: "day_before" }, { when: "soon" }],
   thursday_plan: [{ ideas: [{ title: "Hornbill Taproom" }, { title: "Salsa night" }, { title: "Saffron Yard" }] }, { ideas: [{ title: "Hornbill Taproom" }] }],
+  plan_changed: [{ change: "note" }, { change: "time" }, { change: "place" }, { change: "booking" }, {}],
   booking_counter_offer: [{ offeredAt: zoned("2027-02-05", "20:45", TZ).toISOString() }],
 };
 
@@ -225,5 +226,19 @@ describe("nothing private or hostile reaches a lock screen", () => {
   it("a hostile plan title cannot add a phone number to an invite", () => {
     const r = render(ctx("party_reminder", { payload: { when: "soon" }, plan: plan({ kind: "party", title: "Party, call 0000 100 002 for tickets" }) }));
     expect(r.body).not.toMatch(/\d{3}\s?\d{3}\s?\d{3}/);
+  });
+});
+
+describe("T37: a change says what changed, never the details", () => {
+  it("note, time, place and booking each have their own title; the note's words never leave the app", () => {
+    const titles = ["note", "time", "place", "booking"].map((change) => render(ctx("plan_changed", { payload: { change } })).title);
+    expect(titles).toEqual(["A new note", "New time", "New place", "Booking changed"]);
+    expect(new Set(titles).size).toBe(4);
+    const booking = render(ctx("plan_changed", { payload: { change: "booking" } }));
+    expect(booking.url).toMatch(/\/booking$/);
+    const odd = render(ctx("plan_changed", { payload: { change: "something else" } }));
+    expect(odd.title).toBe("The plan changed");
+    const note = render(ctx("plan_changed", { payload: { change: "note", text: "Meet at the gate" } }));
+    expect(note.body).not.toContain("gate");
   });
 });

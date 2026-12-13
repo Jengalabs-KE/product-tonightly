@@ -4,7 +4,7 @@
  *
  * Why a copy: `src/app.ts` and `packages/contracts` belong to the integrator. Until `seenRoutes` moves
  * into the contract package and `seenHandlers` into `allHandlers`, the API mounts this module with one
- * line in `buildApp`: `mountSeen(app, deps)` (README, "Hand-over"). After that move this file goes.
+ * line in `buildApp`: `mountSeen(app, deps)`. After that move this file goes.
  */
 import type { Context, Hono } from "hono";
 import type { z } from "zod";
@@ -13,7 +13,7 @@ import { ApiError, bad, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { verifyAccessToken } from "../auth/tokens";
-import { seenRoutes, type SeenRouteName, type SeenRoutes } from "./seen-contract";
+import { seenRoutes, type SeenRouteName, type SeenRoutes } from "./contract";
 
 type Out<T> = T extends z.ZodType ? z.output<T> : undefined;
 type In<T> = T extends z.ZodType ? z.input<T> : never;

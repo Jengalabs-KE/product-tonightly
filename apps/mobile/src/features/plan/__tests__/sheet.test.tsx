@@ -349,6 +349,7 @@ describe("can't book through Plansy", () => {
 
 describe("with no plan there is nothing to record into", () => {
   it("Message them on WhatsApp opens the written message; They said yes is not saved and the sheet says so", async () => {
+    clockIs(FRIDAY_3PM);
     const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     const bookings = localBookings();
     await open(bookings, item({ day: SATURDAY, time: 20 * 60, name: "Amani", onPlan: () => undefined }));
@@ -412,6 +413,7 @@ describe("Book on Tilly's answer (spec 2.6; Q11 is about the Explore cards, not 
 
 describe("a place page's Book", () => {
   it("rendering PlaceScreen and tapping Book opens the sheet filled in with the page's venue and its reasons", async () => {
+    clockIs(FRIDAY_3PM);
     const t = await planHarness();
     const { PlaceScreen } = await import("../../place/PlaceScreen");
     env.params = { placeId: PLACES[0]!.id };

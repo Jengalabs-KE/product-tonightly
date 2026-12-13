@@ -429,7 +429,7 @@ describe("links are plain links to other apps, never a paid service", () => {
 describe("the card carries nothing private", () => {
   it("holds names the group already sees, and only the venue's own public numbers", async () => {
     const { card: c } = await card();
-    expect(Object.keys(c.people[0]!).sort()).toEqual(["id", "me", "name", "organiser", "state"]);
+    expect(Object.keys(c.people[0]!).sort()).toEqual(["guest", "id", "me", "name", "organiser", "state"]);
     expect(Object.keys(c.venue!).sort()).toEqual(["address", "credits", "eventId", "lat", "lng", "name", "phone", "placeId", "whatsapp"]);
     // The only numbers in it are the venue's.
     expect([...JSON.stringify(c).matchAll(/\+254\d+/g)].map((m) => m[0]).sort()).toEqual(["+254000000111", "+254000000222"]);

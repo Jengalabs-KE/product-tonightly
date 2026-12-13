@@ -1,0 +1,10 @@
+# Hashtags counted by the source ig:hashtag (Instagram Hashtag Search, official API). Counts only.
+# One per line:  hashtag | place or event | item id | public name of the venue or event
+#   * The hashtag must be the venue's or the event's OWN tag (shown on its own page, posters or account).
+#     Area tags (#nairobinightlife) and theme tags (#amapiano) are out of scope: they count no one place.
+#   * The item id is places.id or events.id in the database. A line whose place or event is unknown,
+#     taken down or opted out is never searched and writes nothing.
+#   * At most 30 different hashtags are called in any 7 days (Meta's limit, enforced before each call).
+# A comment line starts with "# " (hash and space). Shipped with no entries: none is proven to be a venue's own tag yet.
+# Example (made up, not a real venue):
+#   demorooftopnights | place | 00000000-0000-4000-8000-000000000001 | Demo Rooftop Bar

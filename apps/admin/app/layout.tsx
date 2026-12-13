@@ -3,7 +3,7 @@ import "@tonightly/tokens/tokens.css";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: { default: "Tonightly admin", template: "%s · Tonightly admin" },
+  title: { default: "Plansy admin", template: "%s · Plansy admin" },
   robots: { index: false, follow: false },
 };
 

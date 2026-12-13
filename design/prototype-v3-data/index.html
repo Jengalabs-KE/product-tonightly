@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plansy v3, full data and tiers</title>
+<link rel="icon" href="art/rooftop.svg">
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="styles.css">
+<style>
+  html,body{margin:0}
+  body{font:var(--t-body-lg);background:var(--bg);color:var(--text)}
+  body.solo{background:var(--bg);overflow:hidden}
+  body.solo #solo{display:inline-block;vertical-align:top}
+  body.solo .side{position:fixed;left:420px;top:24px;width:340px;font:var(--t-body);color:var(--text-2)}
+  body.solo .side h2{font:var(--t-title-2);color:var(--text);margin:12px 0 4px}
+  body.solo .side a{color:var(--primary-text)}
+  .board .top{position:sticky;top:0;z-index:100;display:flex;gap:12px;align-items:center;padding:12px 32px;background:var(--glass);backdrop-filter:blur(20px);border-bottom:.5px solid var(--hair)}
+  .board .top .tg{font:var(--t-label);color:var(--text-2);text-decoration:none;padding:6px 12px;border-radius:999px}
+  .board .top .tg.on{background:var(--text);color:var(--bg)}
+  .board .intro,.board .grp-b{padding:24px 32px;max-width:1600px}
+  .board h1{font:var(--t-display);margin:0}
+  .board h2{font:var(--t-title-2);margin:24px 0 4px}
+  .board p{color:var(--text-2);max-width:900px}
+  .board .jr a{color:var(--primary-text)}
+  .board .jr li{margin:4px 0;font:var(--t-body)}
+  .board-row{display:flex;flex-wrap:wrap;gap:28px 20px}
+  @media(max-width:800px){body.solo{overflow:auto}body.solo .side{position:static;width:auto;padding:16px}.board .top{flex-wrap:wrap;padding:12px 16px}.board .intro,.board .grp-b{padding:16px}}
+  .fr{margin:0}
+  .fr figcaption{font:var(--t-footnote);margin:0 0 6px 4px;max-width:200px;color:var(--text-2)}
+  .fr figcaption b{color:var(--text)}
+  .fr .frm{display:block;zoom:.5;border-radius:44px;overflow:hidden;box-shadow:0 0 0 12px #17181C,0 20px 40px #17181C40;margin:12px}
+  .fr .frm *{pointer-events:none}
+</style>
+</head>
+<body>
+<script src="kit.js"></script>
+<script src="base-map.js"></script>
+<script src="screens-data.js"></script>
+<script src="screens-tiers.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

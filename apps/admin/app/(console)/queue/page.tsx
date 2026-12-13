@@ -3,6 +3,7 @@ import { queueList, spotChecksOpen } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { REASON_LABELS, isUrgent } from "@/src/lib/queue.ts";
 import { formatTime, relative } from "@/src/lib/format.ts";
+import { brandWords } from "@/src/lib/brandWords.ts";
 import { ActionForm } from "@/src/components/ActionForm.tsx";
 import { canUseCollections } from "@/src/collections/contract.ts";
 import { DiscoveryPanel } from "./DiscoveryPanel.tsx";
@@ -108,7 +109,7 @@ export default async function Queue({ searchParams }: { searchParams: Promise<Re
                 <td>{q.starts_at ? <span className={isUrgent(q) ? "badge bad" : undefined}>{formatTime(q.starts_at)}</span> : "—"}</td>
                 <td>{relative(q.due_by)}</td>
                 <td>
-                  {q.source_name}
+                  {q.source_name ? brandWords(q.source_name) : q.source_name}
                   {q.source_human_only ? <span className="badge warn" style={{ marginLeft: 4 }}>human-only</span> : null}
                 </td>
                 <td className="num">{q.confidence?.toFixed(2) ?? "—"}</td>

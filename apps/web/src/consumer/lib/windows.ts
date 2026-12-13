@@ -26,11 +26,6 @@ export type WindowSettings = {
   /** A range that starts "now" is rounded down to this many minutes, so reads share a cache entry. */
   roundMinutes: number;
   /**
-   * With `includeStarted`, Tonight and the weekend in progress start this many minutes back: the events route
-   * keeps only events that START in the range, so without it an event already on is lost.
-   */
-  startedLookBackMinutes: number;
-  /**
    * The city's public holidays, as city dates. The place for pex25: a holiday beside the weekend joins it.
    * Nothing reads this yet, and the weekend days above are the place for a city's own weekend.
    */
@@ -45,7 +40,6 @@ export const WINDOW_SETTINGS: Readonly<WindowSettings> = Object.freeze({
   weekendStartDow: 4, // Friday
   weekendEndDow: 0, // Monday
   roundMinutes: 5,
-  startedLookBackMinutes: 180,
   holidays: Object.freeze([]),
 });
 
@@ -53,11 +47,6 @@ export type WindowRange = { from: string; to: string };
 export type WindowOptions = {
   /** Only with `day`: the city date, "2026-12-05". Left out or not a date: the city day now. */
   date?: string;
-  /**
-   * Only with `tonight` and `weekend`, for event reads: once the window has started, `from` goes back
-   * `startedLookBackMinutes`, never before the window's own start. Off by default.
-   */
-  includeStarted?: boolean;
   settings?: Readonly<WindowSettings>;
 };
 
@@ -139,11 +128,8 @@ export function windowRange(window: WindowName, now: Date, opts: WindowOptions =
     return now.getTime() < end ? { from: iso(from), to: iso(end) } : null;
   }
 
-  // Where Tonight and the weekend count "now" from: further back when events already on are wanted.
-  const since = opts.includeStarted ? rounded(new Date(now.getTime() - s.startedLookBackMinutes * 60_000), s) : from;
-
   if (window === "tonight") {
-    return { from: iso(Math.max(since, nightStart(today, s))), to: iso(dayEnd(today, s)) };
+    return { from: iso(Math.max(from, nightStart(today, s))), to: iso(dayEnd(today, s)) };
   }
 
   if (window === "day") {
@@ -160,7 +146,18 @@ export function windowRange(window: WindowName, now: Date, opts: WindowOptions =
   let startDay = today - ((dowOf(today) - s.weekendStartDow + 7) % 7);
   if (now.getTime() >= dayStart(startDay + length, s)) startDay += 7;
   const endDay = startDay + length;
-  return { from: iso(Math.max(since, nightStart(startDay, s))), to: iso(dayStart(endDay, s)) };
+  return { from: iso(Math.max(from, nightStart(startDay, s))), to: iso(dayStart(endDay, s)) };
+}
+
+/**
+ * A window as a browse list asks for it (ps25): an event leaves the list when it starts, so a browse list never
+ * sends a `from` at or before now. Once the window has begun, `from` is left out and the API starts at now;
+ * a window that begins later (Tonight asked at noon, the weekend asked on Tuesday) keeps its `from`.
+ * `to` is always kept. Not used for a caller who asks for an explicit range of their own.
+ */
+export function browseRange(window: "now" | "tonight" | "day" | "weekend", now: Date, opts?: WindowOptions): { from?: string; to: string } {
+  const r = windowRange(window, now, opts);
+  return Date.parse(r.from) > now.getTime() ? r : { to: r.to };
 }
 
 /** "17:00": the city's clock, 24-hour. */

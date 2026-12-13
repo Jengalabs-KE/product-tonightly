@@ -25,7 +25,7 @@ env:
 - assertVisible:
     id: "place"
 # Top: name, open state, claimed or not, freshness pill, sources, ratings by source.
-- assertVisible: "Details checked .*|Last seen in a source .*|Not checked yet"
+- assertVisible: "Checked .*|Not checked yet.*"
 - assertVisible: "Sources: .*|Source not recorded"
 - assertVisible: "Friends"
 - assertVisible: "Plansy"

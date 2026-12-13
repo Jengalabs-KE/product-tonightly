@@ -8,7 +8,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Icon, Notice, Text, TextField } from "@tonightly/ui-web";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorStatus, errorText } from "../../_lib/errors";
-import { ago, looksLikePhone, phoneText } from "../../_lib/format";
+import { ago, looksLikePhone, phoneForApi, phoneText } from "../../_lib/format";
 import { BOOKING_METHOD_LABEL, OPTIN_LABEL } from "../../_lib/labels";
 import { BOOKING_METHODS } from "../../_lib/rules";
 import { useVenueSession } from "../../_lib/session";
@@ -97,7 +97,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
     setBusy(true);
     setState({ kind: "idle" });
     try {
-      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: number.trim(), termsVersion: VENUE_TERMS_VERSION, agree: true } });
+      const r = await venue("putVenueWhatsapp", { params: { placeId }, body: { whatsappNumber: phoneForApi(number), termsVersion: VENUE_TERMS_VERSION, agree: true } });
       setWa({ kind: "ok", wa: r.whatsapp });
       setCode(r.whatsapp.confirm);
       setAsking(false);
@@ -127,7 +127,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
   const head = wa.kind === "ok" ? <Badge tone={OPTIN_LABEL[wa.wa.state].tone} icon="whatsapp-logo" iconWeight="fill">{OPTIN_LABEL[wa.wa.state].text}</Badge> : null;
   return (
     <Section id="whatsapp" title="Booking requests on WhatsApp" aside={head}
-      intro="When a group picks you, Tilly, Tonightly's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
+      intro="When a group picks you, Tilly, Plansy's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
       {wa.kind === "loading" ? <Text variant="caption" color="muted">Loading…</Text> : null}
       {wa.kind === "denied" ? <Notice tone="plain">Only the owner or a manager can see and change this.</Notice> : null}
       {wa.kind === "error" ? <Notice tone="error">{wa.text}</Notice> : null}

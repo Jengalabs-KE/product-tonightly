@@ -1,20 +1,17 @@
+import { cleanPhoneText, normalisePhone } from "@tonightly/contracts";
 import { bad } from "./errors";
 
 /**
- * Turns what a person typed into E.164. Kenya is the default country: 07XX XXX XXX,
- * 01XX XXX XXX and 2547... all become +2547.... Other countries must start with +.
+ * Turns what a person typed into E.164, by the one reader in `@tonightly/contracts` (07XX, 01XX,
+ * 7XX, 2547XX, +2547XX and 00 forms all become +2547XX...). It throws the two messages the
+ * sign-in screen shows.
  */
 export function toE164(input: string, defaultCountryCode = "254"): string {
-  const raw = input.trim();
-  const plus = raw.startsWith("+");
-  const digits = raw.replace(/\D/g, "");
-  let e164: string;
-  if (plus) e164 = `+${digits}`;
-  else if (digits.startsWith(defaultCountryCode)) e164 = `+${digits}`;
-  else if (digits.startsWith("0") && digits.length === 10) e164 = `+${defaultCountryCode}${digits.slice(1)}`;
-  else throw bad("Enter the number with its country code, for example +254 7XX XXX XXX.");
-  if (!/^\+[1-9]\d{7,14}$/.test(e164)) throw bad("That phone number doesn't look right.");
-  return e164;
+  const e164 = normalisePhone(input, defaultCountryCode);
+  if (e164) return e164;
+  // A number that starts like none we can place (no +, no 0, no 254, not a bare 7 or 1): ask for the country code.
+  if (!/^\+|^(?:0|254|7|1)/.test(cleanPhoneText(input))) throw bad("Enter the number with its country code, for example +254 7XX XXX XXX.");
+  throw bad("That phone number doesn't look right.");
 }
 
 /** The reserved fixture range (+254 000 ...): no operator holds it, so it can never reach a person. */

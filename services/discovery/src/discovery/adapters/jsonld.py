@@ -10,12 +10,40 @@ from __future__ import annotations
 import json
 import re
 from html.parser import HTMLParser
+from dataclasses import dataclass
 from typing import Any, Iterable
 
 from .. import taxonomy
 from ..models import ItemKind, RawItem, stable_id
 from .base import BaseAdapter
 from .feeds import _parse_any_date, short_text, text_flags
+from ..privacy import safe_link
+
+
+def _reserve_url(node: dict[str, Any]) -> str | None:
+    """schema.org: `acceptsReservations` as a link, or a ReserveAction's target."""
+    acc = node.get("acceptsReservations")
+    if isinstance(acc, str) and acc.lower().startswith(("http://", "https://")):
+        return acc.strip()
+    acts = node.get("potentialAction") or []
+    for a in acts if isinstance(acts, list) else [acts]:
+        if isinstance(a, dict) and "ReserveAction" in types_of(a):
+            t = _url_of(a.get("target"))
+            if t:
+                return t
+    return None
+
+
+def _booking_method(node: dict[str, Any]) -> str | None:
+    """online (a booking link), phone (takes bookings, no link, a phone listed), walk_in (says no bookings)."""
+    if _reserve_url(node):
+        return "online"
+    acc = node.get("acceptsReservations")
+    if acc in (False, "false", "False", "No", "no"):
+        return "walk_in"
+    if acc in (True, "true", "True", "Yes", "yes") and node.get("telephone"):
+        return "phone"
+    return None
 
 
 class _LdScripts(HTMLParser):
@@ -135,34 +163,164 @@ EVENT_STATUS = {
 }
 
 
+SEED_KINDS = ("page", "menu", "hours", "events")
+
+
+@dataclass
+class Seed:
+    """One venue page to read: its address, what kind of page it is, and the venue it belongs to."""
+
+    url: str
+    kind: str = "page"  # an old one-URL line
+    venue: str = ""
+
+
+def parse_seed_line(line: str) -> Seed | None:
+    """`https://... `, or `https://... | menu | Venue name` (kind: menu, hours, events). `#` starts a note.
+    An unknown kind is read as a plain page."""
+    line = line.split("#", 1)[0].strip()
+    if not line:
+        return None
+    parts = [p.strip() for p in line.split(" | ")]
+    url = parts[0].split()[0] if parts[0] else ""
+    if not url:
+        return None
+    kind = parts[1].lower() if len(parts) > 1 and parts[1] else "page"
+    return Seed(url=url, kind=kind if kind in SEED_KINDS else "page", venue=parts[2] if len(parts) > 2 else "")
+
+
+# Words that mark a link as the venue's menu or its booking route. Links only: no text around them is kept.
+_MENU_WORDS = re.compile(r"\b(menu|menus|food|drinks list|wine list)\b", re.I)
+_BOOK_WORDS = re.compile(r"\b(book a table|book now|reserve|reservations?|booking)\b", re.I)
+BOOKING_HOSTS = ("opentable.com", "sevenrooms.com", "resdiary.com", "eatapp.co", "tablein.com", "quandoo.com",
+                 "thefork.com", "resy.com", "tock.com")
+
+
+class _Links(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.links: list[tuple[str, str]] = []  # (href, link words)
+        self._href: str | None = None
+        self._buf: list[str] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            a = dict(attrs)
+            self._href, self._buf = (a.get("href") or "").strip(), [a.get("title") or "", a.get("aria-label") or ""]
+
+    def handle_endtag(self, tag):
+        if tag == "a" and self._href is not None:
+            self.links.append((self._href, " ".join(" ".join(self._buf).split())[:80]))
+            self._href = None
+
+    def handle_data(self, data):
+        if self._href is not None:
+            self._buf.append(data)
+
+
+def _url_of(v: Any) -> str | None:
+    if isinstance(v, list):
+        v = v[0] if v else None
+    if isinstance(v, dict):
+        v = v.get("url") or v.get("@id") or v.get("urlTemplate")
+    return str(v).strip() if isinstance(v, str) and v.strip() else None
+
+
+def venue_links(page: str, html: str) -> dict[str, str]:
+    """Menu and booking links on a venue page, by rules: the link's own words or a known booking host.
+    Only http(s) links that `privacy.safe_link` accepts (never phone, WhatsApp or e-mail links)."""
+    from urllib.parse import urljoin, urlsplit
+
+    from ..privacy import safe_link
+
+    p = _Links()
+    p.feed(html)
+    found: dict[str, str] = {}
+    for href, words in p.links:
+        if not href or href.startswith(("#", "javascript:", "mailto:", "tel:", "sms:")):
+            continue
+        link = safe_link(urljoin(page, href))
+        if not link:
+            continue
+        host = (urlsplit(link).hostname or "").lower()
+        path = urlsplit(link).path.lower()
+        if "booking_url" not in found and (any(host == b or host.endswith("." + b) for b in BOOKING_HOSTS)
+                                           or _BOOK_WORDS.search(words)):
+            found["booking_url"] = link
+        elif "menu_url" not in found and (_MENU_WORDS.search(words) or "/menu" in path):
+            found["menu_url"] = link
+    return found
+
+
 class JsonLdAdapter(BaseAdapter):
-    """Options: `seeds_file` (one URL per line, `#` for comments) or `seeds` (list)."""
+    """Options: `seeds_file` (one page per line, `#` for comments) or `seeds` (list); `clearance_file`
+    (default: `<city>-clearance.toml` next to the seed list, or `config/seeds/` under the data folder).
+
+    Venue pages are read only for sites on the clearance list (clearance.py). An uncleared page is
+    skipped before any request, counted in `not_cleared` and named in the run report; it is not an error."""
 
     name = "jsonld"
 
-    def seeds(self) -> list[str]:
-        urls = list(self.opt.get("seeds", []))
+    def __init__(self, source, ctx):
+        super().__init__(source, ctx)
+        self.not_cleared: list[tuple[str, str]] = []  # (url, why) skipped: not on the clearance list
+        self.clearance = None
+        self.notes: list[str] = []
+
+    def seed_pages(self) -> list[Seed]:
+        out = [s for s in (parse_seed_line(str(u)) for u in self.opt.get("seeds", [])) if s]
         if self.opt.get("seeds_file"):
             p = self.path(self.opt["seeds_file"])
             if p.exists():
-                for line in p.read_text().splitlines():
-                    line = line.split("#", 1)[0].strip()
-                    if line:
-                        urls.append(line)
+                out.extend(s for s in (parse_seed_line(line) for line in p.read_text().splitlines()) if s)
             else:
                 self.errors.append(f"{self.source.id}: seed list {p} not found")
-        return urls
+        return out
+
+    def seeds(self) -> list[str]:
+        return [s.url for s in self.seed_pages()]
+
+    def clearance_path(self):
+        if self.opt.get("clearance_file"):
+            return self.path(self.opt["clearance_file"])
+        name = f"{self.ctx.city.id}-clearance.toml"
+        if self.opt.get("seeds_file"):
+            return self.path(self.opt["seeds_file"]).parent / name
+        return self.path("config/seeds") / name
 
     def fetch(self) -> list[RawItem]:
+        from dataclasses import replace
+
+        from ..clearance import GatedFetcher, NotCleared, load_clearance
+
         items: list[RawItem] = []
-        for url in self.seeds():
-            try:
-                items.extend(self.read(url, lambda resp, url=url: self.parse_page(url, resp.text)))
-            except Exception as e:  # noqa: BLE001
-                self.errors.append(f"{self.source.id}: {e}")
+        seeds = self.seed_pages()
+        if not seeds:
+            return items
+        clearance = load_clearance(self.clearance_path())
+        self.clearance = clearance  # the run's link checks use it too
+        gated = GatedFetcher(self.ctx.fetcher, clearance)
+        outer, self.ctx = self.ctx, replace(self.ctx, fetcher=gated)
+        try:
+            browser = self.ctx.browser
+            if browser is not None and getattr(browser, "note", ""):
+                self.notes.append(f"{self.source.id}: {browser.note}")
+            for seed in seeds:
+                why = clearance.why_not(seed.url)
+                if why:
+                    self.not_cleared.append((seed.url, why))
+                    continue
+                try:
+                    items.extend(self.read(seed.url, lambda resp, seed=seed: self.parse_page(seed.url, resp.text, seed=seed)))
+                except NotCleared as e:
+                    self.not_cleared.append((seed.url, e.why))
+                except Exception as e:  # noqa: BLE001
+                    self.errors.append(f"{self.source.id}: {e}")
+        finally:
+            self.ctx = outer
         return items
 
-    def parse_page(self, url: str, html: str, rendered: bool = False) -> list[RawItem]:
+    def parse_page(self, url: str, html: str, rendered: bool = False, seed: Seed | None = None) -> list[RawItem]:
         """Rules first: schema.org markup. A page with none goes to the model reader when one is set.
         A page on the browser allow-list (empty by default) whose text only appears after its scripts run
         is opened once in the headless browser and read again by the same rules."""
@@ -173,20 +331,49 @@ class JsonLdAdapter(BaseAdapter):
             from ..pages import main_text
 
             if not extract_jsonld(html) and browser.needs_browser(url, Response(url=url, status=200, text=html, final_url=url), main_text(html)):
-                return self.parse_page(url, browser.render(url), rendered=True)
+                return self.parse_page(url, browser.render(url, fetcher=self.ctx.fetcher), rendered=True, seed=seed)
+        links = venue_links(url, html) if seed is not None and seed.kind != "page" else {}
         for node in extract_jsonld(html):
             types = types_of(node)
             if set(types) & taxonomy.EVENT_TYPES:
                 item = self._event(url, node, types)
             elif set(types) & taxonomy.PLACE_TYPES:
                 item = self._place(url, node, types)
+                if item is not None:
+                    for k, v in links.items():
+                        if not item.fields.get(k):
+                            item.fields[k] = v
+                    if item.fields.get("booking_url") and not item.fields.get("booking_method"):
+                        item.fields["booking_method"] = "online"
             else:
                 continue
             if item:
                 items.append(item)
+        if seed is not None and seed.venue and links and not any(i.kind == ItemKind.PLACE for i in items):
+            items.append(self._venue_links_only(url, seed, links))
         if not items and self.ctx.extractor is not None and self.opt.get("model_fallback", True):
             items.extend(self.ctx.extractor.read_page(self.source, url, html, self.ctx.now))
         return items
+
+    def _venue_links_only(self, page: str, seed: Seed, links: dict[str, str]) -> RawItem:
+        """A venue page with no schema.org place markup: the venue's name from the seed list and the links the
+        rules found. No page text."""
+        fields = {"name": seed.venue, "schema_types": [], "website": page, "hours": [], "menu_url": None,
+                  "booking_url": None, "booking_method": None, "lat": None, "lng": None}
+        fields.update(links)
+        if links.get("booking_url"):
+            fields["booking_method"] = "online"
+        return RawItem(
+            source=self.source.id,
+            source_type=self.source.source_type,
+            url=page,
+            licence=self.source.licence,
+            fetched_at=self.ctx.now,
+            kind=ItemKind.PLACE,
+            fields=fields,
+            evidence={k: f"page-link:{k}" for k in links},
+            external_id=stable_id("ldv", page, seed.venue),
+        )
 
     def _event(self, page: str, node: dict[str, Any], types: list[str]) -> RawItem | None:
         tz = self.ctx.city.tz
@@ -289,6 +476,11 @@ class JsonLdAdapter(BaseAdapter):
             "hours": [str(h) for h in hours if h],
             "price_level": _text(node.get("priceRange")),
             "cuisine": _text(node.get("servesCuisine")),
+            # Links and a booking method, never menu text. Kept on the raw record: the place store has no
+            # field for them yet (see the README, "Facts with no field yet").
+            "menu_url": safe_link(_url_of(node.get("hasMenu") or node.get("menu"))),
+            "booking_url": safe_link(_reserve_url(node)),
+            "booking_method": _booking_method(node),
         }
         return RawItem(
             source=self.source.id,

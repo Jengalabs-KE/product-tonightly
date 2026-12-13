@@ -49,6 +49,7 @@ const signIn = await browser.newContext({ viewport: { width: 360, height: 640 } 
   await p.goto(BASE + "/welcome");
   await p.getByTestId("continue-phone").click();
   await p.getByTestId("phone-input").fill(PHONE.slice(4));
+  await p.getByTestId("terms-agree").click();
   await p.getByTestId("send-code").click();
   await p.waitForTimeout(1000);
   const { code } = await (await p.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(PHONE)}`)).json();

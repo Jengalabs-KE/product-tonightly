@@ -1,0 +1,12 @@
+{
+  "source_key": "own.web.example",
+  "kind": "places",
+  "format": "own-places-v1",
+  "platform": "web",
+  "market": "KE",
+  "collected_from": "2026-12-07",
+  "collected_to": "2026-12-07",
+  "records": 3,
+  "data_sha256": "84472107d373b36ad74332948809d73b9d0e443b2ed76fccc2e6cd1145b20158",
+  "tool": "made-up-tool 0.1"
+}

@@ -49,12 +49,6 @@ export function sliderFor(o: Occasion): { min: number; max: number; suggest: [nu
   }
 }
 
-/** Pitches each: 3 for up to 4 people, 2 for 5 to 8, 1 for 9 or more; the organiser may set 1 to 5. */
-export function pitchLimitFor(people: number, raised: number | null): number {
-  if (raised !== null) return Math.min(5, Math.max(1, raised));
-  return people <= 4 ? 3 : people <= 8 ? 2 : 1;
-}
-
 /** Default deadline: the earlier of 2 hours before the window starts and 3 hours after creation. */
 export function defaultDeadline(windowStart: string, createdAt: Date): Date {
   const a = new Date(windowStart).getTime() - 2 * 3600_000;
@@ -69,6 +63,25 @@ export const ENDED: readonly PlanStatus[] = ["happened", "cancelled", "expired"]
 
 export const isOpen = (s: PlanStatus) => OPEN.includes(s);
 export const isDecided = (s: PlanStatus) => DECIDED.includes(s);
+
+/** Nobody but the organiser is in (F19). The API's rule: then the organiser decides without quorum. */
+export function organiserAlone(p: Pick<Plan, "members" | "organiserId">): boolean {
+  return !p.members.some((m) => m.joinApproved && m.state !== "out" && m.userId !== p.organiserId);
+}
+
+/** Nobody else has answered yet. The API's rule: the organiser can still decide without quorum. */
+export function nobodyAnswered(p: Pick<Plan, "members" | "organiserId">): boolean {
+  return p.members.every((m) => m.userId === p.organiserId || !m.joinApproved || m.state === "out" || (m.state === "invited" && !m.answered));
+}
+
+/** How long Undo shows after calling a plan off. Same as the web's. */
+export const UNDO_CALL_OFF_MS = 10_000;
+
+/** The organiser can bring a called-off plan back until a minute before its time (F17). */
+export function canBringBack(p: Pick<Plan, "status" | "myRole" | "agreedWindow" | "proposedWindow">, now = Date.now()): boolean {
+  const start = Date.parse((p.agreedWindow ?? p.proposedWindow)?.start ?? "");
+  return p.status === "cancelled" && p.myRole === "organiser" && start > now + 60_000;
+}
 
 /**
  * Founder decision 4 (30 Nov 2026): in a small Plan the totals give away how others voted, so

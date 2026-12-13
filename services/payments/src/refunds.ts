@@ -47,7 +47,7 @@ export interface RaiseResult {
 
 const AUTOMATIC_ACTORS: ReadonlySet<Actor["kind"]> = new Set(["system", "agent", "timer", "staff"]);
 
-/** Refunds that start with the organiser's own tap. Everything else is raised by Tonightly. */
+/** Refunds that start with the organiser's own tap. Everything else is raised by Plansy. */
 const TAP_REASONS: ReadonlySet<string> = new Set(["guest_cancelled_in_time", "group_shrank"]);
 
 export class RefundService {
@@ -138,12 +138,12 @@ export class RefundService {
     if (decision.startedBy === "organiser_tap") {
       if (!isOrganiser) throw new RefundError("this refund is started by the organiser's tap");
     } else if (decision.startedBy === "automatic") {
-      // Venue-fault and shortfall refunds are raised by Tonightly, from what
+      // Venue-fault and shortfall refunds are raised by Plansy, from what
       // the booking flow saw. A user's say-so cannot raise one, or anyone
       // could turn a late cancellation into 100% back. The one exception is
       // the organiser cancelling their own event.
       const organiserMay = req.situation.kind === "event_cancelled_by_organiser" && isOrganiser;
-      if (!isAutomatic && !organiserMay) throw new RefundError("this refund is raised by Tonightly");
+      if (!isAutomatic && !organiserMay) throw new RefundError("this refund is raised by Plansy");
     }
 
     if (decision.amount <= 0 || !decision.reason) return { decision };

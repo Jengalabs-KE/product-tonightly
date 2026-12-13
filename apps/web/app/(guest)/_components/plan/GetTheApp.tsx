@@ -21,7 +21,7 @@ export function GetTheApp({ planId }: { planId: string }) {
       <div className="tn-grow">
         <Text variant="title-3" as="h2" id="g-app-title">Next time, plan it yourself</Text>
         <Text variant="caption" color="text-2" as="p" className="g-gap-xs">
-          Get the Tonightly app with the same number. This plan and your votes come with you.
+          Get the Plansy app with the same number. This plan and your votes come with you.
         </Text>
         <div className="g-row g-gap-sm">
           <a className="tn-btn tn-btn-sm" href={href}>Get the app</a>

@@ -24,14 +24,16 @@ async function idTokenSignIn(
     throw e;
   }
   return deps.db.service(null, async (tx) => {
-    const [link] = await tx<{ userId: string; status: string }[]>`
-      select i.user_id, u.status from public.auth_identities i join public.users u on u.id = i.user_id
+    const [link] = await tx<{ userId: string; status: string; deletionDue: boolean }[]>`
+      select i.user_id, u.status, u.deleted_at is not null and u.deleted_at <= now() as deletion_due
+        from public.auth_identities i join public.users u on u.id = i.user_id
        where i.provider = ${provider} and i.subject = ${id.subject}`;
     let userId = link?.userId ?? null;
     let isNew = false;
     if (link?.status === "suspended") throw new ApiError(403, "forbidden", "This account is suspended.");
+    if (link?.deletionDue) throw new ApiError(403, "forbidden", "This account has been deleted.");
     if (!userId) {
-      // No linking by email: a Google or Apple account becomes a new Tonightly account.
+      // No linking by email: a Google or Apple account becomes a new Plansy account.
       userId = await createAccount(tx, { kind: "member", firstName: b.firstName ?? id.givenName });
       await tx`insert into public.auth_identities (provider, subject, user_id) values (${provider}, ${id.subject}, ${userId})`;
       isNew = true;
@@ -62,6 +64,18 @@ export const authHandlers: Handlers = {
   signOut: handler("signOut", async ({ deps, user }) => {
     await deps.db.service(user.userId, (tx) => endSessions(tx, { sessionId: user.sessionId, userId: user.userId }, "sign_out"));
     return { ok: true as const };
+  }),
+
+  signOutEverywhere: handler("signOutEverywhere", async ({ deps, user }) => {
+    const ended = await deps.db.service(user.userId, async (tx) => {
+      const n = await endSessions(tx, { userId: user.userId }, "sign_out");
+      // No push to a lost phone: notify sends to every device row, so the rows go with the sessions.
+      // A phone that signs in again registers its token again (POST /me/devices).
+      await tx`delete from public.devices where user_id = ${user.userId}`;
+      await tx`select private.log('session.signed_out_everywhere', 'users', ${user.userId}, ${tx.json({ ended: n })})`;
+      return n;
+    });
+    return { ended };
   }),
 
   googleSignIn: handler("googleSignIn", async ({ deps, body, deviceId, ip }) => {

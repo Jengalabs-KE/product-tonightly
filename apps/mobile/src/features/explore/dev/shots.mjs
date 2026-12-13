@@ -19,6 +19,7 @@ async function signIn(page, phone) {
   await page.goto(BASE + "/welcome");
   await page.getByTestId("continue-phone").first().click();
   await page.getByTestId("phone-input").first().fill(phone.slice(4));
+  await page.getByTestId("terms-agree").first().click();
   await page.getByTestId("send-code").first().click();
   await page.waitForTimeout(800);
   const { code } = await (await page.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(phone)}`)).json();
@@ -66,6 +67,7 @@ async function run(scheme) {
   await page.goto(BASE + "/welcome");
   await tid("continue-phone").click();
   await tid("phone-input").fill(PHONE.slice(4));
+  await tid("terms-agree").click();
   await tid("send-code").click();
   await page.waitForTimeout(800);
   const { code } = await (await page.request.get(`${BASE}/__dev/last-code?phone=${encodeURIComponent(PHONE)}`)).json();

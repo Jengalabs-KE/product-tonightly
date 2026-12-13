@@ -8,7 +8,7 @@ import { LinkOffIcon } from "./Icons";
 export type MessageKind = "gone" | "bad_token" | "unavailable" | "ended" | "called_off";
 
 const COPY: Record<MessageKind, { title: string; text: string }> = {
-  gone: { title: "This link has expired", text: "Links stop working when the plan ends, or when the organiser switches them off. Ask them for a new one." },
+  gone: { title: "This link has expired.", text: "Ask whoever sent it for a new one." },
   bad_token: {
     title: "Your spot on this plan has ended",
     text: "The organiser may have reset the link or removed you. Ask them for the new link. If the link still works, you can start again as a new guest.",
@@ -48,6 +48,7 @@ export function Message({ kind, code }: { kind: MessageKind; code: string }) {
         {kind === "unavailable" ? (
           <button type="button" className="pg-btn pg-btn--tinted" onClick={() => window.location.reload()}>Try again</button>
         ) : null}
+        {kind === "gone" ? <a className="pg-btn" href="/">See what&apos;s on in Nairobi</a> : null}
         {problem ? <p className="pg-error" role="alert">{problem}</p> : null}
       </section>
     </Frame>

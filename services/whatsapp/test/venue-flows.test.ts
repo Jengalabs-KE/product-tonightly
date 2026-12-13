@@ -43,7 +43,7 @@ describe('opt-in before any booking message', () => {
     if (r.route !== 'deeplink') return;
     expect(r.url.startsWith(`https://wa.me/${V}?text=`)).toBe(true);
     expect(decodeURIComponent(r.url.split('text=')[1]!)).toBe(r.text);
-    expect(r.text).toBe("Hi, I'd like to book a table for 6 on Fri 4 Dec at 8pm (7:30pm to 10pm also works). Name: Wanjiru. Found you on Tonightly.");
+    expect(r.text).toBe("Hi, I'd like to book a table for 6 on Fri 4 Dec at 8pm (7:30pm to 10pm also works). Name: Wanjiru. Found you on Plansy.");
     expect(d.graph.to(V)).toHaveLength(0);
   });
   it('with no public number either, there is no route', async () => {
@@ -70,7 +70,7 @@ describe('booking request with buttons', () => {
     const r = await d.gw.requestBooking(booking());
     expect(r.route).toBe('whatsapp');
     const text = lastText(d, V);
-    expect(text).toContain("Hello, this is Tilly, Tonightly's booking assistant (AI)");
+    expect(text).toContain("Hello, this is Tilly, Plansy's booking assistant (AI)");
     expect(text).toContain('table for 6 on Fri 4 Dec at 8pm');
     expect(text).toContain('[Yes] [No] [Suggest another time]');
     expect(d.tilly.lastBooking()).toMatchObject({ type: 'request_sent', bookingId: 'bk_1' });
@@ -237,7 +237,7 @@ describe('venue STOP', () => {
     optIn();
     await d.gw.requestBooking(booking());
     await d.say(V, 'STOP');
-    expect(lastText(d, V)).toContain("Tonightly won't send you booking requests any more");
+    expect(lastText(d, V)).toContain("Plansy won't send you booking requests any more");
     expect(d.gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
     expect(d.gw.ctx.bookings.get('bk_1')!.state).toBe('closed');
     expect(d.tilly.lastBooking()).toMatchObject({ type: 'venue_opted_out', closedBookings: ['bk_1'] });

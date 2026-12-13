@@ -17,6 +17,7 @@ The founder is building it for fun and to see what happens. So this plan is lean
 | [05-pitch-narrative.md](05-pitch-narrative.md) | The story for a 12-slide deck, one paragraph and one key number per slide |
 | [06-tiers-and-pricing.md](06-tiers-and-pricing.md) | User tiers (Free, Plus, Plus Group), venue tiers (Free claim, Pro, Premium), events organiser, corporate and teams: prices in KES and USD, what each includes, why |
 | [07-defensibility.md](07-defensibility.md) | Why this is not just "an app an AI can copy": each moat rated strong or weak, time to build, what Google, Meta or a local rival could still do |
+| [08-business-model.md](08-business-model.md) | The current business model (8 Dec 2026): who pays and from when, prices in KES, unit economics on free AI hosts and free data, break-even, a three-year view with a venue-income scenario, and the free and paid tiers decision row for Nilay. Replaces conflicting figures in 01 to 06 |
 
 ## How numbers are marked
 

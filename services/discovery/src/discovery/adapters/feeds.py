@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import re
 import xml.etree.ElementTree as ET
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from datetime import date, datetime, time, timedelta, timezone
 from email.utils import parsedate_to_datetime
@@ -16,6 +17,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .. import privacy
 from ..models import ItemKind, RawItem, SourceType, stable_id
+from ..sites import cleared_feeds, permission_problem
 from .base import BaseAdapter
 
 # ---------------------------------------------------------------- iCal parsing
@@ -258,15 +260,36 @@ class FeedAdapter(BaseAdapter):
     name = "ical"
     default_licence = "public-calendar-facts"
 
+    # Venue and organiser feeds (ical, rss): each URL is read only once it is cleared one by one in the
+    # source block, `cleared = [{ url = "...", note = "who cleared it, when, why" }]` (plan/18 section 2c).
+    needs_clearance = True
+
     def feed_urls(self) -> list[str]:
         urls = self.opt.get("urls") or ([self.opt["url"]] if self.opt.get("url") else [])
-        return list(urls)
+        urls = list(urls)
+        # A partner's own feed is cleared by its recorded written agreement (config.check_partner_source).
+        if self.source.source_type == SourceType.PARTNER_FEED and self.opt.get("name") and self.opt.get("agreement"):
+            return urls
+        if not self.needs_clearance:
+            return urls
+        cleared = cleared_feeds(self.opt)
+        waiting = [u for u in urls if u.strip() not in cleared]
+        if waiting:
+            self.errors.append(f"{self.source.id}: {len(waiting)} feed(s) not cleared, not read")
+        return [u for u in urls if u.strip() in cleared]
 
     def fetch(self) -> list[RawItem]:
         items: list[RawItem] = []
+        why = permission_problem(self.source.adapter, self.source.enabled, self.opt)
+        if why:  # the Luma city feed waits for D6, like a ticket site for D5
+            self.errors.append(f"{self.source.id}: refused, {why}; nothing fetched")
+            return items
         for url in self.feed_urls():
             try:
-                items.extend(self.read(url, lambda resp, url=url: self.parse_feed(url, resp.text)))
+                # Luma is refused by the fetcher everywhere but here: the permitted source's own feed.
+                feed = getattr(self.ctx.fetcher, "luma_feed", None) if self.source.adapter == "luma" else None
+                with feed(url) if feed else nullcontext():
+                    items.extend(self.read(url, lambda resp, url=url: self.parse_feed(url, resp.text)))
             except Exception as e:  # noqa: BLE001 (one bad feed must not stop the others)
                 self.errors.append(f"{self.source.id}: {e}")
         return items
@@ -475,6 +498,7 @@ class LumaAdapter(FeedAdapter):
 
     name = "luma"
     default_licence = "public-ical-facts"
+    needs_clearance = False  # one city feed; its gate is the recorded permission (D6)
     LINK_RE = re.compile(r"Get up-to-date information at:\s*(https://(?:luma\.com|lu\.ma)/\S+)")
 
     def ticket_url(self, ev: Component, description: str) -> str | None:

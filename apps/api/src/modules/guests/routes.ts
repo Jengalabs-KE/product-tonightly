@@ -7,11 +7,16 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import type { GuestCard } from "@tonightly/contracts";
+import type { GuestCard, RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
-import { handler, type Handlers } from "../../lib/http";
+import { handler, type Handler, type Handlers } from "../../lib/http";
+import { GUEST, GUEST_LINK_MISSES, ipKey, type Limit } from "../../lib/limits";
+import type { Deps } from "../../deps";
+import { askForPlan, type PlanSetting } from "../ask/guest";
+import { addGuestPitch, guestSuggestState } from "../pitches/guest";
+import { requireVoteOpen } from "../plans/flow";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -35,7 +40,7 @@ const LATE_JOIN = true;
  */
 const JOIN_PER_PLAN_HOUR = 20;
 
-interface PlanRow {
+export interface PlanRow {
   id: string;
   status: GuestCard["status"];
   mode: GuestCard["mode"];
@@ -51,7 +56,7 @@ interface PlanRow {
   maxMembers: number;
   linkResetAt: Date | null;
 }
-interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
+export interface GuestRow { id: string; firstName: string; state: "invited" | "in" | "out"; joinApproved: boolean; createdAt: Date; kind?: "light" | "named" }
 
 const OPEN = ["gathering", "voting"];
 const DECIDED = ["locked", "booking", "booked"];
@@ -72,7 +77,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  */
-async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
+export async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
@@ -84,12 +89,20 @@ async function loadPlan(tx: Tx, code: string, forUpdate = false): Promise<PlanRo
   return p;
 }
 
+/** ps34 T40: the guest behind a plan link and token, for the guest's Square up (modules/squareup). */
+export async function guestByLink(tx: Tx, code: string, header: string | undefined): Promise<{ planId: string; guestId: string; firstName: string }> {
+  const p = await loadPlan(tx, code);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  return { planId: p.id, guestId: g.id, firstName: g.firstName };
+}
+
 /**
  * The guest the token names on this plan, or null with no header (a reader with the link alone).
  * A header that is not a token, a token of another plan, a removed guest, or a token from before
  * the link was reset: 401, on reads too.
  */
-async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
+export async function loadGuest(tx: Tx, p: PlanRow, header: string | undefined): Promise<GuestRow | null> {
   if (header === undefined) return null;
   if (!TOKEN.test(header)) throw badToken();
   const [g] = await tx<GuestRow[]>`
@@ -114,11 +127,13 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
-  const opts = await tx<{ pitchId: string; name: string; category: string | null; locality: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title) as name, pl.category, pl.locality
+  // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
+  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, pl.locality
       from public.pitches pi
-      left join public.places pl on pl.id = pi.place_id
-      left join public.events ev on ev.id = pi.event_id
+      left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
+      left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
+      left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
      where pi.plan_id = ${p.id} and pi.status = 'active' order by pi.created_at, pi.id`;
   const tally = await tx<{ pitchId: string; value: "in" | "maybe" | "pass"; n: number }[]>`
     select v.pitch_id, v.value, count(*)::int as n from public.votes v
@@ -163,12 +178,13 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
     return {
       pitchId: o.pitchId,
-      name: o.name,
+      name: o.name ?? "No longer listed",
       meta: words(o.category),
       photoUrl: null,
       counts: hasVoted ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,
       picked: mine?.kind === "pick",
+      ...(o.name === null ? { gone: true as const } : {}),
     };
   });
   const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
@@ -201,6 +217,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     names,
     plusGuests: plus,
     ...(slots ? { slots } : {}),
+    suggest: await guestSuggestState(tx, p.id, g),
   };
 }
 
@@ -254,7 +271,40 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   return { p, g };
 }
 
-export const guestHandlers: Handlers = {
+/** A guest on this plan, for a route that reads: the link works and the token is theirs. */
+async function reading(tx: Tx, code: string, header: string | undefined): Promise<{ p: PlanRow; g: GuestRow }> {
+  const p = await loadPlan(tx, code);
+  const g = await loadGuest(tx, p, header);
+  if (!g) throw badToken();
+  if (p.status === "happened") throw over();
+  return { p, g };
+}
+
+/** The plan's own area and time, and nothing about any person. */
+async function settingOf(tx: Tx, p: PlanRow): Promise<PlanSetting> {
+  const [s] = await tx<{ area: string | null; start: Date | null; end: Date | null }[]>`
+    select coalesce(a.name,
+             (select pl.locality from public.pitches pi join public.places pl on pl.id = pi.place_id
+               where pi.plan_id = p.id and pi.status = 'active' and pl.locality is not null
+               order by pi.created_at, pi.id limit 1)) as area,
+           lower(coalesce(p.agreed_window, p.proposed_window)) as start,
+           upper(coalesce(p.agreed_window, p.proposed_window)) as "end"
+      from public.plans p left join public.areas a on a.id = p.area_id
+     where p.id = ${p.id}`;
+  return { planId: p.id, area: s!.area, start: s!.start, end: s!.end, date: p.planDate };
+}
+
+/** Counts one hit; over the limit it throws 429 with words a guest understands. */
+async function allow(deps: Deps, limits: readonly Limit[], subject: string, message: string): Promise<void> {
+  try {
+    await deps.limiter.hit(limits, subject);
+  } catch (e) {
+    if (e instanceof ApiError && e.code === "rate_limited") throw new ApiError(429, "rate_limited", message, e.retryAfterSeconds);
+    throw e;
+  }
+}
+
+const linkHandlers = {
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
@@ -288,7 +338,12 @@ export const guestHandlers: Handlers = {
   voteGuestPlan: handler("voteGuestPlan", ({ deps, params, body, c }) =>
     deps.db.service(null, async (tx) => {
       const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "vote");
-      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'`;
+      // ps34 (F20): while join and pitch runs, nobody votes.
+      if (p.mode === "open") await requireVoteOpen(tx, { mode: p.mode, settings: p.settings as Record<string, unknown> });
+      const [pitch] = await tx`select 1 from public.pitches where id = ${body.pitchId} and plan_id = ${p.id} and status = 'active'
+                                  and (place_id is null or private.place_is_live(place_id))
+                                  and (event_id is null or private.event_is_live(event_id))
+                                  and (activity_id is null or private.activity_is_listed(activity_id))`;
       if (!pitch) throw bad("That option is not on this plan.");
       // An out guest comes back with In, and only In: Maybe or Pass would be a vote that does not count.
       if (g.state === "out" && body.value !== "in") throw conflict("conflict", "You said you can't make it. Tap I'm in to vote.");
@@ -385,4 +440,72 @@ export const guestHandlers: Handlers = {
       await markHappened(tx, { planId: p.id, userId: null, evidence: "self" });
       return buildCard(tx, { ...p, status: "happened" }, g);
     })),
-};
+
+  // Listed places by name, the plan's area first. For a guest who is on the plan, to suggest one.
+  findGuestSpots: handler("findGuestSpots", async ({ deps, params, query, c }) => {
+    const { p, g } = await deps.db.service(null, (tx) => reading(tx, params.linkCode, c.req.header("x-guest-token")));
+    await allow(deps, GUEST.spotsPerGuest, `guest:${g.id}`, "That's a lot of searching. Wait a minute and try again.");
+    const like = `%${query.q.replace(/[\\%_]/g, "\\$&")}%`;
+    const rows = await deps.db.service(null, (tx) => tx<{ placeId: string; name: string; category: string | null; locality: string | null }[]>`
+      select pl.id as place_id, pl.name, pl.category, pl.locality
+        from public.places pl, public.plans p
+       where p.id = ${p.id} and pl.name ilike ${like}
+         and pl.listing_status = 'live' and pl.status not in ('closed_permanently', 'closed_temporarily')
+         and (p.city_id is null or pl.city_id = p.city_id)
+       order by (pl.area_id is not distinct from p.area_id) desc, extensions.similarity(pl.name, ${query.q}) desc, pl.name, pl.id
+       limit 8`);
+    return {
+      spots: rows.map((r) => ({
+        placeId: r.placeId,
+        name: r.name,
+        meta: [words(r.category), r.locality].filter(Boolean).join(" · ") || null,
+      })),
+    };
+  }),
+
+  pitchGuestPlan: handler("pitchGuestPlan", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      // The member's order: the link, the token, then the plan. The plan and guest rows are locked.
+      const p = await loadPlan(tx, params.linkCode, true);
+      const g = await loadGuest(tx, p, c.req.header("x-guest-token"));
+      if (!g) throw badToken();
+      if (p.status === "happened") throw over();
+      await tx`select 1 from public.plan_guests where id = ${g.id} for update`;
+      await addGuestPitch(tx, p.id, g, body);
+      return buildCard(tx, { ...p, status: "voting" }, g);
+    })),
+
+  askGuestPlan: handler("askGuestPlan", async ({ deps, params, body, c }) => {
+    const { g, setting } = await deps.db.service(null, async (tx) => {
+      const { p, g } = await reading(tx, params.linkCode, c.req.header("x-guest-token"));
+      if (!g.joinApproved) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
+      return { g, setting: await settingOf(tx, p) };
+    });
+    // The guest's own count first, so someone over it does not use up the plan's.
+    await allow(deps, GUEST.askPerGuest, `guest:${g.id}`, "That's your questions for Tilly today. Ask again tomorrow.");
+    await allow(deps, GUEST.askPerPlan, `plan:${setting.planId}`, "This plan has used today's questions for Tilly. Ask again tomorrow.");
+    return askForPlan(deps, setting, body.question);
+  }),
+} satisfies Handlers;
+
+/**
+ * Every guest-link route, guarded against guessing link codes: an address past GUEST_LINK_MISSES gets
+ * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address.
+ */
+export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {
+  return async (ctx) => {
+    const subject = `ip:${ipKey(ctx.ip)}`;
+    await ctx.deps.limiter.check(GUEST_LINK_MISSES, subject);
+    try {
+      return await fn(ctx);
+    } catch (e) {
+      if (e instanceof ApiError && e.code === "link_gone") await ctx.deps.limiter.hit([GUEST_LINK_MISSES], subject).catch(() => undefined);
+      throw e;
+    }
+  };
+}
+
+export const guestHandlers: Handlers = Object.fromEntries(
+  Object.entries(linkHandlers).map(([name, fn]) => [name, guardLinkMisses(fn as Handler<keyof typeof linkHandlers>)]),
+) as Handlers;
+

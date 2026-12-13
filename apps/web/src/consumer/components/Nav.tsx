@@ -3,7 +3,7 @@
 // Both read their items from lib/nav.ts (the kit's tab set), so every label is the phone app's word.
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Avatar, Icon } from "@tonightly/ui-web";
+import { Avatar, Icon, Mark } from "@tonightly/ui-web";
 import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
 import { useSession } from "../session/SessionProvider";
 import { AskForm } from "./AskForm";
@@ -77,7 +77,7 @@ export function Footer() {
   return (
     <footer className="c-foot">
       <div className="c-wrap c-row-between">
-        <span className="c-wrap-row"><Icon name="moon-stars" size={16} /> Tonight, sorted. Suggest. Vote. Go.</span>
+        <span className="c-wrap-row"><Mark size={16} label={null} /> Plansy. Everyone&apos;s in.</span>
         <span className="c-wrap-row" style={{ gap: "1rem" }}>
           <Link href="/explore">Explore Nairobi</Link>
           <Link href="/events">Events</Link>

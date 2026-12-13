@@ -4,7 +4,7 @@ import { isAbsolute, join } from "node:path";
 import { staffClient } from "../server/supabase.ts";
 import type { Staff } from "../server/session.ts";
 import { collectionDef, parseCollections, type CollectionDef } from "./defs.ts";
-import type { VenueFacts } from "./rules.ts";
+import type { EventFacts, VenueFacts } from "./rules.ts";
 
 /**
  * Reads for the collections screen. Like the console's other reads they run as the signed-in staff
@@ -86,6 +86,47 @@ export function memberIds(items: unknown): string[] {
     if (it && typeof it === "object" && typeof (it as Row).place_id === "string") ids.push((it as Row).place_id as string);
   }
   return ids;
+}
+
+export function eventMemberIds(items: unknown): string[] {
+  if (!Array.isArray(items)) return [];
+  const ids: string[] = [];
+  for (const it of items) {
+    if (it && typeof it === "object" && typeof (it as Row).event_id === "string") ids.push((it as Row).event_id as string);
+  }
+  return ids;
+}
+
+const EVENT_COLS = "id, title, venue_text, starts_at, ends_at, status, listing_status, city_id";
+
+/** The events behind some IDs, in the order asked for. */
+export async function eventsByIds(staff: Staff, ids: string[]): Promise<EventFacts[]> {
+  const found = new Map<string, EventFacts>();
+  for (let i = 0; i < ids.length; i += 80) {
+    const chunk = ids.slice(i, i + 80);
+    for (const e of rows<EventFacts>(await db(staff).from("events").select(EVENT_COLS).in("id", chunk), "the events")) found.set(e.id, e);
+  }
+  return ids.flatMap((id) => (found.has(id) ? [found.get(id)!] : []));
+}
+
+/** Live events still to come (or on now) in the collection's city, soonest first. */
+export async function searchEvents(staff: Staff, opts: { cityId: string | null; q: string; exclude: string[] }): Promise<EventFacts[]> {
+  const now = Date.now();
+  const q = opts.q.replace(/[%_*,()\\]/g, " ").trim().slice(0, 60);
+  const read = async (column: "starts_at" | "ends_at", from: number) => {
+    let query = db(staff).from("events").select(EVENT_COLS).eq("listing_status", "live").neq("status", "cancelled").gte(column, new Date(from).toISOString());
+    if (opts.cityId) query = query.eq("city_id", opts.cityId);
+    if (q) query = query.ilike("title", `%${q}%`);
+    return rows<EventFacts>(await query.order("starts_at").limit(80), "events");
+  };
+  // Two reads: what starts from three hours ago, and what started earlier but has not ended (a long festival).
+  const [soon, running] = await Promise.all([read("starts_at", now - 3 * 3_600_000), read("ends_at", now)]);
+  const skip = new Set(opts.exclude);
+  const found = new Map([...running, ...soon].map((e) => [e.id, e]));
+  return [...found.values()]
+    .filter((e) => !skip.has(e.id) && (e.ends_at ? Date.parse(e.ends_at) : Date.parse(e.starts_at) + 3 * 3_600_000) > now)
+    .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
+    .slice(0, 40);
 }
 
 export async function collectionRows(staff: Staff): Promise<CollectionRow[]> {

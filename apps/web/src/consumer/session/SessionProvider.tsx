@@ -73,6 +73,8 @@ export type SessionState =
 type Ctx = {
   state: SessionState;
   api: Client;
+  /** The current access token (refreshed when near its end), for calls the shared client cannot make yet. */
+  getToken: () => Promise<string | null>;
   /** After a successful otpVerify. */
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
@@ -217,7 +219,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [adopt],
   );
 
-  const value = useMemo(() => ({ state, api, signedIn, signOut, setMe }), [state, api, signedIn, signOut, setMe]);
+  const value = useMemo(() => ({ state, api, getToken, signedIn, signOut, setMe }), [state, api, getToken, signedIn, signOut, setMe]);
   return <SessionCtx.Provider value={value}>{children}</SessionCtx.Provider>;
 }
 
@@ -230,7 +232,7 @@ export function useSession(): Ctx {
 /** Plain-English message for an API error, safe to show. */
 export function errorText(e: unknown): string {
   if (e instanceof ApiCallError) {
-    if (e.code === "network") return "We can't reach Tonightly right now. Check your connection and try again.";
+    if (e.code === "network") return "We can't reach Plansy right now. Check your connection and try again.";
     if (e.code === "rate_limited") return e.retryAfterSeconds ? `${e.message} Try again in ${Math.ceil(e.retryAfterSeconds / 60)} min.` : e.message;
     return e.message;
   }

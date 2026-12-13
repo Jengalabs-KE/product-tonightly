@@ -11,6 +11,8 @@ export function env() {
     supabaseUrl,
     anonKey,
     apiUrl: process.env.ADMIN_API_URL?.trim() || null,
+    /** Sent to the API as x-staff-gateway when the API asks for it (required in production). */
+    staffGatewaySecret: process.env.STAFF_GATEWAY_SECRET || null,
     localDbUrl: production ? null : process.env.ADMIN_LOCAL_DB_URL?.trim() || null,
     requireMfa,
     gatewayHeader: process.env.ADMIN_GATEWAY_HEADER?.trim().toLowerCase() || null,

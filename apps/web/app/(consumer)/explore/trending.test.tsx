@@ -96,3 +96,10 @@ describe("Trending now: the section", () => {
     expect(renderToStaticMarkup(<TrendingSection data={{ state: "off", kind: "place" }} hrefFor={hrefFor} now={NOW} />)).toBe("");
   });
 });
+
+describe("Trending now: a newer API", () => {
+  it("leaves out a signal it has no words for", () => {
+    const later = { signal: "later_signal", count: 9 } as unknown as TrendingItem["reasons"][number];
+    expect(trendLine({ rank: 1, isNew: false, reasons: [later, { signal: "save", count: 2 }] })).toBe("#1 · 2 saves");
+  });
+});

@@ -1,0 +1,11 @@
+{
+  "source_key": "own.web.example",
+  "kind": "reviews",
+  "format": "own-reviews-v1",
+  "platform": "web",
+  "market": "KE",
+  "collected_from": "2026-12-07",
+  "collected_to": "2026-12-07",
+  "records": 2,
+  "data_sha256": "741fa750acb0e8aa24909710445dde916045582099a9449a8bf37b4438f91b0c"
+}

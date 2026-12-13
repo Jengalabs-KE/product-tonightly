@@ -45,6 +45,7 @@ const CATEGORY: Record<string, string> = {
   culture: "Culture",
   wellness: "Wellness",
   getaways: "Getaways",
+  other: "Everyday",
   music: "Music",
   comedy: "Comedy",
 };

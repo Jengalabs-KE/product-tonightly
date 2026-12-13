@@ -13,9 +13,9 @@ export function pitchLimit(groupSize: number, override?: number, config: EngineC
   return Math.max(base, Math.min(Math.floor(override), config.pitch.organiserMax));
 }
 
-/** Pitches that count: from members who are in, plus concierge picks if they are on. */
+/** Pitches that count: from members who are in, from guests, plus concierge picks if they are on. */
 export function activePitches(pool: Pitch[], plan: Plan): Pitch[] {
-  return pool.filter((p) => (p.by === CONCIERGE ? plan.conciergePicks !== false : isIn(plan, p.by)));
+  return pool.filter((p) => (p.by === CONCIERGE ? plan.conciergePicks !== false : p.guest === true || isIn(plan, p.by)));
 }
 
 /** For the counter: "2 of 3 suggestions left". */

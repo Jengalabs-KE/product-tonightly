@@ -1,7 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { Linking, Platform } from "react-native";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { PRIVACY_URL, TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { router } from "@/src/shell/__tests__/setup";
 import { useOnboarding } from "../Onboarding";
+import { readTerms, termsKey } from "../terms";
 import { AsksScreen } from "../screens/Asks";
 import { CodeScreen } from "../screens/Code";
 import { DietScreen } from "../screens/Diet";
@@ -16,6 +19,18 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+/** The code screen needs the number and the terms tick from the phone screen before it. */
+function seedCode(h: Awaited<ReturnType<typeof harness>>, tickedAt: string | null = "2026-12-08T09:00:00.000Z") {
+  return function Seed() {
+    const { setPhone, setTermsTickedAt, phone } = useOnboarding();
+    if (!phone) {
+      setPhone(h.api.phone);
+      setTermsTickedAt(tickedAt);
+    }
+    return phone ? <CodeScreen /> : null;
+  };
+}
+
 const byTestId = (id: string) => screen.getByTestId(id);
 const disabled = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true";
 
@@ -23,6 +38,7 @@ describe("sign-in", () => {
   it("refuses a number that is not a number, then sends a code and opens the code screen", async () => {
     const h = await harness({ signedIn: false });
     render(h.wrap(<PhoneScreen />));
+    fireEvent.click(byTestId("terms-agree"));
     fireEvent.change(byTestId("phone-input"), { target: { value: "0000 10x 002" } });
     fireEvent.click(byTestId("send-code"));
     expect(await screen.findByText("Enter your mobile number, like 07XX XXX XXX.")).toBeTruthy();
@@ -36,11 +52,7 @@ describe("sign-in", () => {
 
   it("checks the code as soon as six digits are in; a new account goes to onboarding", async () => {
     const h = await harness({ signedIn: false, newAccount: true });
-    function Seed() {
-      const { setPhone, phone } = useOnboarding();
-      if (!phone) setPhone(h.api.phone);
-      return phone ? <CodeScreen /> : null;
-    }
+    const Seed = seedCode(h);
     await h.deps.session.startPhone(h.api.phone);
     render(h.wrap(<Seed />));
     fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
@@ -50,11 +62,7 @@ describe("sign-in", () => {
 
   it("a returning account goes straight to Tonight; a wrong code says so and clears", async () => {
     const h = await harness({ signedIn: false, newAccount: false });
-    function Seed() {
-      const { setPhone, phone } = useOnboarding();
-      if (!phone) setPhone(h.api.phone);
-      return phone ? <CodeScreen /> : null;
-    }
+    const Seed = seedCode(h);
     await h.deps.session.startPhone(h.api.phone);
     render(h.wrap(<Seed />));
     fireEvent.change(byTestId("code-input"), { target: { value: "999999" } });
@@ -63,13 +71,141 @@ describe("sign-in", () => {
     await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
   });
 
-  it("Google and Apple say they are not switched on yet instead of failing", async () => {
+  it("Welcome shows no Apple or Google button on iOS, Android or web; phone and look around still work", async () => {
+    const was = Platform.OS;
+    try {
+      for (const os of ["ios", "android", "web"] as const) {
+        (Platform as { OS: string }).OS = os;
+        const h = await harness({ signedIn: false });
+        const { unmount } = render(h.wrap(<WelcomeScreen />));
+        expect(screen.queryByLabelText("Continue with Apple")).toBeNull();
+        expect(screen.queryByLabelText("Continue with Google")).toBeNull();
+        expect(screen.queryByText(/Apple|Google|switched on/)).toBeNull();
+        expect(byTestId("continue-phone")).toBeTruthy();
+        unmount();
+      }
+    } finally {
+      (Platform as { OS: string }).OS = was;
+    }
     const h = await harness({ signedIn: false });
     render(h.wrap(<WelcomeScreen />));
-    fireEvent.click(screen.getByLabelText("Continue with Google"));
-    expect(await screen.findByText("Google sign-in isn't switched on yet. Use your phone number for now.")).toBeTruthy();
+    fireEvent.click(byTestId("continue-phone"));
+    expect(router.push).toHaveBeenCalledWith("/phone");
     fireEvent.click(byTestId("look-around"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+  });
+});
+
+describe("the terms of use at sign-in", () => {
+  const TICKED = "2026-12-08T09:00:00.000Z";
+  const typeNumber = (h: Awaited<ReturnType<typeof harness>>) => fireEvent.change(byTestId("phone-input"), { target: { value: h.api.phone.slice(4) } });
+  const termsKeys = (h: Awaited<ReturnType<typeof harness>>) => Object.keys(h.kv.data).filter((k) => k.includes("terms"));
+
+  it("the box starts unticked, and with it unticked neither the button nor the keyboard sends a code", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<PhoneScreen />));
+    expect(byTestId("terms-agree").getAttribute("aria-checked")).toBe("false");
+    expect(byTestId("terms-line").textContent).toContain("I agree to the Terms of use and Community rules");
+    typeNumber(h);
+    expect(disabled(byTestId("send-code"))).toBe(true);
+    fireEvent.click(byTestId("send-code"));
+    // The keyboard's "submit" on the number field (Enter on the web).
+    fireEvent.keyDown(byTestId("phone-input"), { key: "Enter", code: "Enter", keyCode: 13 });
+    fireEvent.submit(byTestId("phone-input"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.api.callsTo("/auth/otp/start")).toHaveLength(0);
+    expect(router.push).not.toHaveBeenCalled();
+  });
+
+  it("ticked, the code is sent once; unticking turns sending off again", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<PhoneScreen />));
+    typeNumber(h);
+    fireEvent.click(byTestId("terms-agree"));
+    expect(byTestId("terms-agree").getAttribute("aria-checked")).toBe("true");
+    expect(disabled(byTestId("send-code"))).toBe(false);
+    fireEvent.click(byTestId("terms-agree"));
+    expect(byTestId("terms-agree").getAttribute("aria-checked")).toBe("false");
+    expect(disabled(byTestId("send-code"))).toBe(true);
+    fireEvent.click(byTestId("send-code"));
+    expect(h.api.callsTo("/auth/otp/start")).toHaveLength(0);
+    fireEvent.click(byTestId("terms-agree"));
+    fireEvent.click(byTestId("send-code"));
+    fireEvent.click(byTestId("send-code"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/code"));
+    expect(h.api.callsTo("/auth/otp/start")).toHaveLength(1);
+    expect(router.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("the terms link opens <site>/terms, built from the privacy address", async () => {
+    const h = await harness({ signedIn: false });
+    const open = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    render(h.wrap(<PhoneScreen />));
+    fireEvent.click(byTestId("terms-link"));
+    expect(open).toHaveBeenCalledWith(TERMS_URL);
+    expect(TERMS_URL).toBe(`${new URL(PRIVACY_URL).origin}/terms`);
+    expect(screen.getByRole("link", { name: /Privacy notice/ })).toBeTruthy();
+    open.mockRestore();
+  });
+
+  it("a verified code keeps the accepted version and time on the phone, for that account only", async () => {
+    const h = await harness({ signedIn: false, newAccount: true });
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h);
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/persona"));
+    const userId = (h.deps.session.getState() as { user: { id: string } }).user.id;
+    expect(JSON.parse(h.kv.data[termsKey(userId)]!)).toEqual({ version: TERMS_VERSION, acceptedAt: TICKED });
+    expect(TERMS_VERSION).toBe("TOU-1");
+    expect(termsKeys(h)).toEqual([termsKey(userId)]);
+    expect(await readTerms(h.kv, "someone-else")).toBeNull();
+  });
+
+  it("a failed code stores nothing", async () => {
+    const h = await harness({ signedIn: false, newAccount: false });
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h);
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "999999" } });
+    expect(await screen.findByText("That code didn't work. Check it, or ask for a new one.")).toBeTruthy();
+    expect(termsKeys(h)).toEqual([]);
+  });
+
+  it("a storage failure while keeping the acceptance does not block sign-in", async () => {
+    const h = await harness({ signedIn: false, newAccount: false });
+    await h.deps.session.startPhone(h.api.phone);
+    const set = h.kv.set.bind(h.kv);
+    h.kv.set = async (k, v) => {
+      if (k.includes("terms")) throw new Error("disk full");
+      return set(k, v);
+    };
+    const Seed = seedCode(h);
+    render(h.wrap(<Seed />));
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.dismissTo).toHaveBeenCalledWith("/tonight"));
+    expect(termsKeys(h)).toEqual([]);
+  });
+
+  it("the code screen without the tick sends you back to the phone screen and signs nobody in", async () => {
+    const h = await harness({ signedIn: false, newAccount: false });
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h, null);
+    render(h.wrap(<Seed />));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/phone"));
+    fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(h.api.callsTo("/auth/otp/verify")).toHaveLength(0);
+  });
+
+  it("browsing without an account asks for no terms", async () => {
+    const h = await harness({ signedIn: false });
+    render(h.wrap(<WelcomeScreen />));
+    expect(screen.queryByTestId("terms-agree")).toBeNull();
+    expect(screen.queryByText(/Terms of use/i)).toBeNull();
+    fireEvent.click(byTestId("look-around"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/tonight"));
+    expect(termsKeys(h)).toEqual([]);
   });
 });
 

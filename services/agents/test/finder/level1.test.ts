@@ -150,18 +150,19 @@ describe('Ask level 1 with no model key', () => {
     expect(reserves).toBe(0);
     expect(breaker.spentToday('tier_s')).toBe(0);
     expect(await finder.quota.monthSpentUsd('u1')).toBe(0);
-    // With the model switched on the same Ask books its worst case first (it then falls back to the rules: no recording).
-    await finder.ask(user('u2'), 'pizza in Kileleshwa');
+    // With the model switched on an Ask the rules do not fully understand ("cosy") books its worst case first
+    // (it then falls back to the rules: no recording).
+    await finder.ask(user('u2'), 'a cosy pizza place in Kileleshwa');
     expect(reserves).toBe(1);
   });
 
   it('with a model recording present and rulesOnly off, the same call uses the model (no code change)', async () => {
     const { finder, model } = setup({
-      [classifyKey('rooftop for 6 tonight in Westlands')]: {
+      [classifyKey('a cosy rooftop for 6 tonight in Westlands')]: {
         reply: { topic: 'going_out', intent: 'venue', categories: ['drinks'], tags: ['rooftop'], area: 'Westlands', when: { kind: 'tonight' }, partySize: 6 },
       },
     });
-    const a = await finder.ask(user(), 'rooftop for 6 tonight in Westlands');
+    const a = await finder.ask(user(), 'a cosy rooftop for 6 tonight in Westlands');
     expect(a.meta?.parsedBy).toBe('model');
     expect(model.calls).toHaveLength(1);
     expect(a.kind === 'options' && a.options.some((o) => o.refId === 'pl_034')).toBe(true);

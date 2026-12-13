@@ -104,6 +104,8 @@ export interface TonightEvent {
   confidence: number;
   checkedAt: string;
   sources: SourceLink[];
+  /** Cautions the catalogue adds (an area advisory's message, ps30). Each becomes a caution on the option. */
+  notices?: string[];
 }
 
 /** The ten kinds of things to do (Explore spec). */

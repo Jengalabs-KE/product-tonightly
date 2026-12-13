@@ -79,7 +79,11 @@ export async function runCollectionAction(staff: Staff, name: string, rawInput: 
     try {
       const res = await fetch(`${e.apiUrl.replace(/\/$/, "")}/admin/actions/${action}`, {
         method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${staff.accessToken}` },
+        headers: {
+          "content-type": "application/json",
+          authorization: `Bearer ${staff.accessToken}`,
+          ...(e.staffGatewaySecret ? { "x-staff-gateway": e.staffGatewaySecret } : {}),
+        },
         body: JSON.stringify(input),
         cache: "no-store",
         signal: AbortSignal.timeout(30_000),

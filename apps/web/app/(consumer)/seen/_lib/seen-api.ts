@@ -1,9 +1,9 @@
-// The web's caller for the Seen routes (apps/api/src/modules/seen/seen-contract.ts) and the small
+// The web's caller for the Seen routes (apps/api/src/modules/seen/contract.ts) and the small
 // wording helpers the Seen pages share. No React here, so node tests can use it.
 //
 // Friends come from crews and invite links only: nothing here reads, uploads or matches contacts.
 import { ApiCallError, ErrorBody } from "@tonightly/contracts";
-import type * as C from "../../../../../api/src/modules/seen/seen-contract";
+import type * as C from "../../../../../api/src/modules/seen/contract";
 
 type Out<S> = S extends { _zod: { output: infer O } } ? O : never;
 export type SeenFeed = Out<typeof C.SeenFeed>;

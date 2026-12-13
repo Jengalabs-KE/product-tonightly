@@ -156,7 +156,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
     return () => window.removeEventListener("keydown", onKey);
   }, [decide, decided, go, mode, pending, props.nextId, props.prevId, reason, take]);
 
-  const askText = `Hello, this is Tonightly. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
+  const askText = `Hello, this is Plansy. We found "${title}"${item.starts_at ? ` on ${formatTime(item.starts_at)}` : ""}. Before we list it, could you confirm the date, time, venue and price? Thank you.`;
 
   return (
     <div data-testid="queue-bench" data-item={item.id} ref={rootRef}>
@@ -299,6 +299,15 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
               <Link href={`/${item.kind === "event" ? "events" : "places"}/${item.match_id}`}>
                 {show(item.match.title ?? item.match.name)}
               </Link>
+            </p>
+          ) : null}
+          {item.evidence.keep_id && item.evidence.hide_id ? (
+            <p className="small" style={{ marginTop: 8 }}>
+              The two places:{" "}
+              <Link href={`/places/${item.evidence.keep_id}`}>the one to keep</Link> and{" "}
+              <Link href={`/places/${item.evidence.hide_id}`}>the other</Link>.{" "}
+              {item.evidence.next_step ?? "Merge joins them (the one you pick stays); reject keeps both."}
+              {" "}Put either ID in the Merge box to choose which stays.
             </p>
           ) : null}
           {item.confidence_parts && Object.keys(item.confidence_parts).length ? (

@@ -307,6 +307,26 @@ describe("alerts: favourite places, opening tomorrow, new near you", () => {
     expect((await rows(amani.id)).map((r) => r.payload.placeId)).toEqual([venue]);
   });
 
+  it("a place or event taken down after the alert was queued is never named", async () => {
+    const amani = await person("Amani");
+    const opening = await place("Teal Lantern", { opensOn: "2027-02-06", status: "opening_soon" });
+    const venue = await place("Hornbill Taproom");
+    await save(amani, opening);
+    await save(amani, venue);
+    const gig = await event(venue, { firstSeen: at("08:00"), startsAt: at("21:00", "2027-02-08") });
+    await run((e) => (tx) => produceOpeningSoon(tx, e), { now: at("11:00"), onlyUserId: amani.id });
+    await run((e) => (tx) => produceFavouritePlaceEvents(tx, e), { now: at("11:00"), onlyUserId: amani.id });
+    await owner()`update public.places set listing_status = 'hidden' where id = ${opening}`;
+    await owner()`update public.events set listing_status = 'removed' where id = ${gig}`;
+    const n = new Notifier({ db: service(), push: new MockPush(), clock: () => at("11:05"), config: cfg });
+    await n.drain(100, { userId: amani.id });
+    const got = await rows(amani.id);
+    expect(got.map((r) => r.type).sort()).toEqual(["favourite_place_event", "opening_soon"]);
+    for (const r of got) expect(r).toMatchObject({ state: "suppressed", suppressionReason: "stale" });
+    const [kept] = await owner()<{ n: number }[]>`select count(*)::int as n from public.notifications where user_id = ${amani.id} and content is not null`;
+    expect(kept!.n).toBe(0);
+  });
+
   it("a new place in the person's area that fits their taste, from B25's New this week feed", async () => {
     const now = new Date();
     const nyokabi = await person("Nyokabi");

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" role="img" aria-label="A magnifier over a small city map with no pins">
+<rect width="200" height="160" rx="24" fill="#F5EAFC"/>
+<rect x="30" y="34" width="120" height="96" rx="12" fill="#FFFFFF" stroke="#17181C" stroke-width="2.5"/>
+<g stroke="#D3D6DC" stroke-width="6" stroke-linecap="round"><path d="M40 70h100M70 44v80M120 44v80"/></g>
+<rect x="84" y="88" width="26" height="26" rx="6" fill="#DFF3E7"/>
+<circle cx="132" cy="96" r="26" fill="#FFFFFF" fill-opacity=".7" stroke="#17181C" stroke-width="5"/>
+<path d="M150 116l22 22" stroke="#17181C" stroke-width="8" stroke-linecap="round"/>
+<path d="M124 92q8-8 16 0" fill="none" stroke="#9B3CD9" stroke-width="3" stroke-linecap="round"/>
+</svg>

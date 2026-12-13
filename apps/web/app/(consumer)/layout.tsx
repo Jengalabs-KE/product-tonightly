@@ -3,6 +3,7 @@ import "@/src/consumer/consumer.css";
 import { BottomTabs, Footer, TopBar } from "@/src/consumer/components/Nav";
 import { TillyShortcut } from "@/src/consumer/components/TillyShortcut";
 import { SessionProvider } from "@/src/consumer/session/SessionProvider";
+import { ViewingAsStrip } from "@/src/consumer/viewas/ViewingAsStrip";
 
 export default function ConsumerLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -10,6 +11,7 @@ export default function ConsumerLayout({ children }: { children: React.ReactNode
       <TillyShortcut />
       <div className="c-page">
         <a href="#main" className="c-skip">Skip to content</a>
+        <ViewingAsStrip />
         <TopBar />
         <main id="main" className="c-main">{children}</main>
         <Footer />

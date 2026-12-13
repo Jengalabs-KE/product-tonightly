@@ -530,14 +530,11 @@ describe("how it is built", () => {
     expect(src.indexOf("<TillyPicks />")).toBeLessThan(src.indexOf('testID="tonight-events"'));
   });
 
-  it("Today pads the shelf by the same amount the shelf pulls itself out", () => {
+  it("the shelf starts on the kit's gutter, like the rest of Today: no side padding or pull-out of its own", () => {
     const screenSrc = readFileSync(join(process.cwd(), "src/features/tonight/TonightScreen.tsx"), "utf8");
     const viewSrc = readFileSync(join(process.cwd(), "src/features/tonight/picks/TillyPicksView.tsx"), "utf8");
-    const page = Number(viewSrc.match(/const PAGE = (\d+);/)?.[1]);
-    const pad = Number(screenSrc.match(/export const TILLY_PICKS_PAGE = (\d+);/)?.[1]);
-    expect(viewSrc).toMatch(/marginHorizontal: -PAGE/);
-    expect(pad).toBe(page);
-    expect(screenSrc).toMatch(/<View style=\{\{ paddingHorizontal: TILLY_PICKS_PAGE \}\}>\s*<TillyPicks \/>\s*<\/View>/);
+    expect(screenSrc).not.toMatch(/<View[^>]*>\s*<TillyPicks \/>/);
+    expect(viewSrc).not.toMatch(/marginHorizontal|paddingHorizontal: (?!tokens\.space(\.gutter|\[4\]))/);
   });
 
   it("the fixture holds no real person, phone number or venue contact", () => {
@@ -576,6 +573,26 @@ describe("no port given: the made-up picks never reach a release build (finding 
     render(s.wrap(<TillyPicks />));
     await screen.findByText(/for tonight/);
     expect(screen.getAllByTestId("xc")).toHaveLength(3);
+  });
+
+  it("the store build never draws the fixture: the marker beats the dev build and the fixture flag (pn13)", async () => {
+    expect(picksFixtureAllowed(true, true)).toBe(false);
+    expect(picksFixtureAllowed(false, true)).toBe(false);
+    expect(picksFixtureAllowed(true, false)).toBe(true);
+    process.env[FLAG] = "1";
+    vi.stubEnv("EXPO_PUBLIC_STORE_BUILD", "1");
+    try {
+      expect(picksFixtureAllowed(true)).toBe(false);
+      expect(picksFixtureAllowed(false)).toBe(false);
+      const s = await shell({ personalisation: true });
+      const { container } = render(s.wrap(<TillyPicks />));
+      await act(async () => void (await new Promise((r) => setTimeout(r, 50))));
+      expect(screen.queryByTestId("tilly-picks")).toBeNull();
+      expect(screen.queryByTestId("xc")).toBeNull();
+      expect(container.textContent ?? "").not.toMatch(/Verified|Rated|ratings|friends are going|Lantern|Three for tonight/);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("with a port given, the shelf draws in release mode", async () => {

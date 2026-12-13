@@ -9,22 +9,27 @@ import {
   checkLocation,
   checkPatterns,
   criteriaSetFor,
+  AUTO_HOLD_REASONS,
   findEmails,
+  hasAbusiveText,
   hasPhoneNumber,
   isCustomTag,
   normaliseCustomTag,
   takeWeight,
   weightConfigFrom,
+  type AutoHoldReason,
   type NearbyTake,
   type OtherText,
   type VerificationLevel,
 } from "../../../../../services/trust/src";
 import { latestConsent } from "../consents/routes";
+import { copyConsentedTakePhotos } from "../system/uploads";
 import { takeHandler, type TakeHandlers } from "./binder";
 import type { CriterionKey } from "./contract";
 import {
   DAY_MS,
   autoHide,
+  autoHoldsFor,
   conflictError,
   configValue,
   loadTarget,
@@ -34,6 +39,7 @@ import {
   venueConflict,
   type TargetInfo,
 } from "./shared";
+import { googleReviewsLink, outsideLink, parseOutside } from "./outside";
 import { listTakes, readTake } from "./views";
 
 const LEVEL_RANK: Record<VerificationLevel, number> = { v0: 0, v1: 1, v2: 2, v3: 3 };
@@ -52,7 +58,7 @@ async function takeLimits(tx: Tx): Promise<Limits> {
 
 /**
  * The best proof of a visit the person has for this target (docs/product/06, Verification):
- * v2 a Tonightly booking at the venue that the venue or our desk confirmed (never "confirmed by
+ * v2 a Plansy booking at the venue that the venue or our desk confirmed (never "confirmed by
  * you", plan/03 8.x), not cancelled, whose time has passed, in the last 30 days, made by the author
  * or by the Plan they said "in" to before the booked time, and not already used by as many Takes as
  * the party had seats; v1 a passed location check at the venue in the last 7 days, while the
@@ -126,7 +132,7 @@ async function resolveTags(tx: Tx, userId: string, tags: string[] = [], typed: s
   for (const [i, raw] of typed.entries()) {
     const t = normaliseCustomTag(raw);
     if (!isCustomTag(t)) {
-      const why = { too_short: "too short", too_long: "longer than 30 characters", bad_characters: "letters, numbers, spaces, & ' and - only", contact_details: "no phone numbers, handles or addresses" }[t.problem];
+      const why = { too_short: "too short", too_long: "longer than 30 characters", bad_characters: "letters, numbers, spaces, & ' and - only", contact_details: "no phone numbers, handles or addresses", not_allowed: "not allowed" }[t.problem];
       throw bad("Check the custom tags.", [{ path: `body.customTags.${i}`, message: `That tag is ${why}.` }]);
     }
     await tx`insert into public.tags (slug, label, tag_group, status) values (${t.slug}, ${t.label}, 'other', 'pending')
@@ -152,6 +158,8 @@ function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: strin
       throw bad("Check the photos.", [{ path: `body.photos.${i}.path`, message: "Upload photos to your own folder in the takes bucket first (<your id>/<file>.jpg)." }]);
     if (p.dishTag && (hasPhoneNumber(p.dishTag) || findEmails(p.dishTag).length))
       throw bad("Check the photos.", [{ path: `body.photos.${i}.dishTag`, message: "A dish name can't hold a phone number or an email address." }]);
+    if (p.dishTag && hasAbusiveText(p.dishTag))
+      throw bad("Check the photos.", [{ path: `body.photos.${i}.dishTag`, message: "That dish name is not allowed." }]);
   });
 }
 
@@ -198,12 +206,15 @@ async function runPatterns(tx: Tx, takeId: string): Promise<string[]> {
   return codes;
 }
 
-/** After any write: the automatic checks on the text. */
-async function textChecks(tx: Tx, takeId: string, authorId: string, text: string | null, wasAutoHidden: boolean): Promise<void> {
-  if (hasPhoneNumber(text)) {
-    await autoHide(tx, { table: "takes", id: takeId, authorId });
-  } else if (wasAutoHidden) {
-    await releaseAutoHide(tx, "takes", takeId);
+/**
+ * After any write: the automatic checks on the text. A phone number or listed words hide the Take
+ * until a person checks; taking them out releases that hold (`openHolds`: the holds open before).
+ */
+async function textChecks(tx: Tx, takeId: string, authorId: string, text: string | null, openHolds: AutoHoldReason[]): Promise<void> {
+  const holds = autoHoldsFor(text);
+  for (const reason of holds) await autoHide(tx, { table: "takes", id: takeId, authorId, reason });
+  for (const reason of AUTO_HOLD_REASONS) {
+    if (!holds.includes(reason) && openHolds.includes(reason)) await releaseAutoHide(tx, "takes", takeId, reason);
   }
   if (text && findEmails(text).length) {
     await systemReport(tx, { table: "takes", id: takeId, reason: "email_address", source: "auto", detail: { found: "email_address" } });
@@ -211,9 +222,9 @@ async function textChecks(tx: Tx, takeId: string, authorId: string, text: string
 }
 
 const HOW_RATINGS_WORK =
-  "The Tonightly rating is the average of Takes posted on Tonightly. A Take backed by a visit counts twice, " +
-  "one backed by a Tonightly booking or a receipt three times, and new accounts count less for their first 30 days. " +
-  "Under 5 Takes we show \"New on Tonightly\" and the Takes instead of a number. Ratings from other sites have their own " +
+  "The Plansy rating is the average of Takes posted on Plansy. A Take backed by a visit counts twice, " +
+  "one backed by a Plansy booking or a receipt three times, and new accounts count less for their first 30 days. " +
+  "Under 5 Takes we show \"New on Plansy\" and the Takes instead of a number. Ratings from other sites have their own " +
   "rows and are never mixed in. Ads and payments never change a rating or a Take.";
 
 export const takeCoreHandlers: TakeHandlers = {
@@ -266,8 +277,11 @@ export const takeCoreHandlers: TakeHandlers = {
         returning id`;
       const id = row!.id;
       // clock_timestamp(): each photo gets its own time, so they show in the order the author chose.
+      // ps204: the photos show on the place page only with the author's tick (off by default).
+      const consent = body.photoConsent === true;
       for (const p of body.photos ?? []) {
-        await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${id}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
+        await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at, share_consent, share_consent_at)
+                 values (${id}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp(), ${consent}, ${consent ? new Date() : null})`;
       }
       const sig = signalHashes(deps, deviceId, ip);
       await tx`insert into public.take_signals (take_id, device_hash, network_hash) values (${id}, ${sig.device}, ${sig.network})`;
@@ -275,13 +289,15 @@ export const takeCoreHandlers: TakeHandlers = {
         // The draft and its voice note go once the Take is posted (docs/product/12).
         await tx`delete from public.take_drafts where id = ${body.draftId} and author_id = ${user.userId}`;
       }
-      await textChecks(tx, id, user.userId, text, false);
+      await textChecks(tx, id, user.userId, text, []);
       if (body.isSafetyReport) {
         await systemReport(tx, { table: "takes", id, reason: "safety_report", source: "auto", detail: { by: "author" } });
       }
       await runPatterns(tx, id);
       return id;
     });
+    // ps204: the place-page copy of each consented photo (never fails the post).
+    if (body.photoConsent) await copyConsentedTakePhotos(deps, takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, takeId);
     return { take: take! };
   }),
@@ -293,8 +309,10 @@ export const takeCoreHandlers: TakeHandlers = {
          where id = ${params.takeId} and deleted_at is null for update`;
       if (!k || k.authorId !== user.userId) throw notFound("No such Take.");
       if (k.status === "removed") throw conflict("conflict", "This Take was removed. You can appeal from your notices.");
-      const [autoHidden] = await tx`select 1 from public.reports where target_table = 'takes' and target_id = ${params.takeId}
-                                     and reason = 'auto_phone_number' and status in ('open', 'reviewing')`;
+      const openHolds = (
+        await tx<{ reason: AutoHoldReason }[]>`select reason from public.reports where target_table = 'takes' and target_id = ${params.takeId}
+                                                and reason = any (${[...AUTO_HOLD_REASONS]}::text[]) and status = 'open' and decided_by is null`
+      ).map((r) => r.reason);
       const target = await loadTarget(tx, { placeId: k.placeId, eventId: k.eventId });
       const set: Record<string, unknown> = {};
       if (body.overall !== undefined) set.overall = body.overall;
@@ -311,14 +329,27 @@ export const takeCoreHandlers: TakeHandlers = {
       }
       if (body.photos !== undefined) {
         checkPhotoPaths(user.userId, body.photos);
+        // ps204: a photo added by an edit starts with consent off, unless this same request sends
+        // photoConsent: true. The earlier tick cannot cover a picture that did not exist then.
+        // Photos the Take already had keep their own consent (unless photoConsent is sent below).
+        const consent = body.photoConsent === true;
         const keep = body.photos.map((p) => p.path);
         await tx`delete from public.take_media where take_id = ${params.takeId} and not (storage_path = any (${keep}::text[]))`;
         for (const p of body.photos) {
           // The new order is the order sent (see createTake).
           const [has] = await tx`update public.take_media set dish_tag = ${p.dishTag ?? null}, created_at = clock_timestamp()
                                   where take_id = ${params.takeId} and storage_path = ${p.path} returning id`;
-          if (!has) await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at) values (${params.takeId}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp())`;
+          if (!has) {
+            await tx`insert into public.take_media (take_id, storage_path, dish_tag, created_at, share_consent, share_consent_at)
+                     values (${params.takeId}, ${p.path}, ${p.dishTag ?? null}, clock_timestamp(), ${consent}, ${consent ? new Date() : null})`;
+          }
         }
+      }
+      if (body.photoConsent !== undefined) {
+        // Giving or withdrawing consent covers every photo of the Take; withdrawing takes them off
+        // the place page at once. Not an edit of the Take's words, so it is not dated.
+        await tx`update public.take_media set share_consent = ${body.photoConsent}, share_consent_at = ${body.photoConsent ? new Date() : null}
+                  where take_id = ${params.takeId} and share_consent is distinct from ${body.photoConsent}`;
       }
       // Content changes are dated; switching comments off is not an edit.
       const content = ["overall", "criteria", "body", "tags", "custom_tags", "language"].some((c) => c in set) || body.photos !== undefined;
@@ -333,12 +364,14 @@ export const takeCoreHandlers: TakeHandlers = {
       const cols = Object.keys(set);
       await tx`update public.takes set ${tx(set as Record<string, never>, cols)} where id = ${params.takeId}`;
       const text = "body" in set ? (set.body as string | null) : k.body;
-      if ("body" in set) await textChecks(tx, params.takeId, user.userId, text, !!autoHidden);
+      if ("body" in set) await textChecks(tx, params.takeId, user.userId, text, openHolds);
       if (body.isSafetyReport && !k.isSafetyReport) {
         await systemReport(tx, { table: "takes", id: params.takeId, reason: "safety_report", source: "auto", detail: { by: "author" } });
       }
       if ("body" in set) await runPatterns(tx, params.takeId);
     });
+    // ps204: copies for newly consented photos; a copy that failed before is tried again here.
+    await copyConsentedTakePhotos(deps, params.takeId).catch(() => 0);
     const take = await readTake(deps, user.userId, params.takeId);
     return { take: take! };
   }),
@@ -392,8 +425,21 @@ export const takeCoreHandlers: TakeHandlers = {
       const [s] = await tx<{ tonightlyRating: number | null; criteriaAverages: Record<string, { avg: number; n: number }>; takeCounts: Record<string, number>; takeCount: number; ratingSpread: Record<string, number>; takesRemoved90d: number }[]>`
         select tonightly_rating::float8 as tonightly_rating, criteria_averages, take_counts, take_count, rating_spread, takes_removed_90d
           from public.place_stats where place_id = ${params.placeId}`;
-      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber };
+      // The outside rating: the function applies every switch itself (never read the tables directly).
+      const [v] = await tx<{ items: unknown }[]>`select private.place_vendor_ratings(${params.placeId}::uuid, null) as items`;
+      // Only `system = 'google'` holds Google place IDs (b08_03, source "place ID only"); vendor and
+      // fixture IDs are never sent to Google. A paused or opted-out Google source gives no link.
+      const [g] = await tx<{ externalId: string; name: string }[]>`
+        select e.external_id, pl.name from public.place_external_ids e
+          join public.places pl on pl.id = e.place_id
+          join public.sources s on s.key = 'google' and not s.paused and not s.opted_out
+         where e.place_id = ${params.placeId} and e.system = 'google'
+         order by e.updated_at desc limit 1`;
+      return { s, minN: p.minN ?? TAKE_RULES.minTakesForNumber, vendor: v?.items, google: g ?? null };
     });
+    const reviewsLink = stats.google ? googleReviewsLink(stats.google.externalId, stats.google.name) : null;
+    const parsed = parseOutside(stats.vendor);
+    const outside = parsed ? { ...parsed, moreUrl: outsideLink(parsed, reviewsLink) } : null;
     const s = stats.s;
     const counts = s?.takeCounts ?? {};
     const n = s?.takeCount ?? 0;
@@ -414,7 +460,7 @@ export const takeCoreHandlers: TakeHandlers = {
       placeId: params.placeId,
       tonightly: {
         state: rated ? ("rated" as const) : ("new" as const),
-        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Tonightly",
+        label: rated ? `${rating!.toFixed(1)} from ${n} Takes` : "New on Plansy",
         rating,
         count: n,
         verifiedShare: n ? Math.round(((lvl.v1 + lvl.v2 + lvl.v3) / n) * 100) / 100 : 0,
@@ -432,6 +478,8 @@ export const takeCoreHandlers: TakeHandlers = {
       friends,
       removedForRules: s && s.takesRemoved90d > 0 ? s.takesRemoved90d : null,
       howRatingsWork: HOW_RATINGS_WORK,
+      outside,
+      reviewsLink,
     };
   }),
 

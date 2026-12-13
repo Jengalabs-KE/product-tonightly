@@ -161,7 +161,16 @@ export class JoseIdTokenVerifier implements IdTokenVerifier {
 export interface StorageClient {
   /** Deletes one object, or everything under a prefix. Returns false if Storage refused. */
   remove(bucket: string, path: string, isFolder: boolean): Promise<boolean>;
+  /**
+   * pt41: reads one object with the service key, up to `maxBytes` (null: not there; "too_big": larger).
+   * Throws when Storage cannot be reached. Optional: a client without it cannot check album photos.
+   */
+  download?(bucket: string, path: string, maxBytes: number): Promise<Uint8Array | null | "too_big">;
+  /** pt41: writes (or overwrites) one object with the service key. Returns false if Storage refused. */
+  upload?(bucket: string, path: string, bytes: Uint8Array, contentType: string): Promise<boolean>;
 }
+
+const objectPath = (bucket: string, path: string) => [bucket, ...path.split("/")].map(encodeURIComponent).join("/");
 
 /** Supabase Storage over its REST API with the service key. */
 export class SupabaseStorage implements StorageClient {
@@ -195,15 +204,53 @@ export class SupabaseStorage implements StorageClient {
     });
     return res.ok || res.status === 404;
   }
+
+  async download(bucket: string, path: string, maxBytes: number): Promise<Uint8Array | null | "too_big"> {
+    const res = await this.f(`${this.url}/storage/v1/object/authenticated/${objectPath(bucket, path)}`, {
+      headers: { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey },
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (res.status === 404 || res.status === 400) return null;
+    if (!res.ok) throw new Error(`storage refused a read (${res.status})`);
+    const said = Number(res.headers.get("content-length") ?? "0");
+    if (said > maxBytes) return "too_big";
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    return bytes.length > maxBytes ? "too_big" : bytes;
+  }
+
+  async upload(bucket: string, path: string, bytes: Uint8Array, contentType: string): Promise<boolean> {
+    const res = await this.f(`${this.url}/storage/v1/object/${objectPath(bucket, path)}`, {
+      method: "PUT",
+      headers: { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey, "content-type": contentType, "x-upsert": "true" },
+      // A Uint8Array is a valid body in Node's fetch; the cast keeps other type settings (the phone's) happy.
+      body: bytes as unknown as NonNullable<Parameters<typeof fetch>[1]>["body"],
+      signal: AbortSignal.timeout(20_000),
+    });
+    return res.ok;
+  }
 }
 
 /** Records what would be deleted. Used in tests and when Storage is not configured. */
 export class MemoryStorage implements StorageClient {
   readonly removed: { bucket: string; path: string; isFolder: boolean }[] = [];
+  /** pt41: objects by "<bucket>/<path>", for album tests (a test puts what a phone would upload). */
+  readonly objects = new Map<string, { bytes: Uint8Array; contentType: string }>();
   fail = false;
   async remove(bucket: string, path: string, isFolder: boolean): Promise<boolean> {
     if (this.fail) return false;
     this.removed.push({ bucket, path, isFolder });
+    for (const k of [...this.objects.keys()]) if (isFolder ? k.startsWith(`${bucket}/${path}`) : k === `${bucket}/${path}`) this.objects.delete(k);
+    return true;
+  }
+  async download(bucket: string, path: string, maxBytes: number): Promise<Uint8Array | null | "too_big"> {
+    if (this.fail) throw new Error("storage is down");
+    const o = this.objects.get(`${bucket}/${path}`);
+    if (!o) return null;
+    return o.bytes.length > maxBytes ? "too_big" : o.bytes;
+  }
+  async upload(bucket: string, path: string, bytes: Uint8Array, contentType: string): Promise<boolean> {
+    if (this.fail) return false;
+    this.objects.set(`${bucket}/${path}`, { bytes, contentType });
     return true;
   }
 }

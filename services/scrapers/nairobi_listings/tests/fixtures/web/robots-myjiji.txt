@@ -1,0 +1,6 @@
+User-Agent: *
+Allow: /
+Disallow: /api/
+Disallow: /checkout/
+Disallow: /organizer/
+Disallow: /profile/

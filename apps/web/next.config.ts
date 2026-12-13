@@ -13,6 +13,9 @@ const origin = (u: string | undefined) => {
 const apiUrls = [process.env.NEXT_PUBLIC_TONIGHTLY_API_URL, process.env.NEXT_PUBLIC_API_URL].filter(Boolean);
 const APIS = [...new Set((apiUrls.length ? apiUrls : ["http://127.0.0.1:5185"]).map((u) => origin(u)).filter(Boolean))].join(" ");
 const TILES = [...new Set(["https://tiles.openfreemap.org", origin(process.env.NEXT_PUBLIC_MAP_STYLE_URL), origin(process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL)].filter(Boolean))].join(" ");
+// Photos live in Storage (album uploads PUT there, photos GET from there).
+const STORAGE = origin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN) ?? origin(process.env.NEXT_PUBLIC_SUPABASE_URL);
+const storagePart = STORAGE ? ` ${STORAGE}` : "";
 const prod = process.env.NODE_ENV === "production";
 
 // Content-Security-Policy. Scripts must allow inline: Next streams its page data in inline scripts,
@@ -23,8 +26,8 @@ const CSP = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline'${prod ? "" : " 'unsafe-eval'"}`,
   "style-src 'self' 'unsafe-inline'",
-  `connect-src 'self' ${APIS} ${TILES}${prod ? "" : " ws:"}`,
-  `img-src 'self' data: blob: ${TILES}`,
+  `connect-src 'self' ${APIS} ${TILES}${storagePart}${prod ? "" : " ws:"}`,
+  `img-src 'self' data: blob: ${TILES}${storagePart}`,
   "font-src 'self' data:",
   "worker-src 'self' blob:",
   "object-src 'none'",

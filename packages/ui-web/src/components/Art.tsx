@@ -1,6 +1,6 @@
 import type { CSSProperties, ReactNode } from "react";
 import { cx, useSvgUid } from "../lib/util";
-import { appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
+import { WORDMARK_RATIO, appIconSvg, artSvg, crewSvg, markSvg, tillySvg, wordmarkSvg, type ArtKind } from "../art/svg";
 
 // The SVG strings are the kit's own static drawings (no user input), so injecting them is safe.
 
@@ -38,27 +38,25 @@ export function CrewArt({ width = 176, label }: { width?: number; label?: string
   );
 }
 
-/** The moon mark. On night backgrounds pass disc="#C7B4FF" and discOpacity 0.24. */
-export function Mark({ size = 48, disc, discOpacity, label = "Tonightly" }: { size?: number; disc?: string; discOpacity?: number; label?: string | null }) {
-  const uid = useSvgUid();
+/** The Plansy mark (the bubble p). Pass `dark` on dark backgrounds. */
+export function Mark({ size = 48, dark, label = "Plansy" }: { size?: number; dark?: boolean; label?: string | null }) {
   return (
     <span className="tn-logo" style={{ width: size, height: size }} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })}
-      dangerouslySetInnerHTML={{ __html: markSvg(uid, disc, discOpacity) }} />
+      dangerouslySetInnerHTML={{ __html: markSvg(dark) }} />
   );
 }
 
-/** The drawn wordmark. Never set "Tonightly" in a font as a logo. */
+/** The drawn wordmark. Never set "Plansy" in a font as a logo. Keep it 72px wide or more (height 28). */
 export function Wordmark({ height = 32, dark }: { height?: number; dark?: boolean }) {
-  const uid = useSvgUid();
   return (
-    <span className="tn-logo" style={{ height, width: (height * 550) / 112 }} role="img" aria-label="Tonightly"
-      dangerouslySetInnerHTML={{ __html: wordmarkSvg(uid, dark) }} />
+    <span className="tn-logo" style={{ height, width: height * WORDMARK_RATIO }} role="img" aria-label="Plansy"
+      dangerouslySetInnerHTML={{ __html: wordmarkSvg(dark) }} />
   );
 }
 
 export function AppIcon({ size = 64 }: { size?: number }) {
   const uid = useSvgUid();
-  return <span className="tn-logo" style={{ width: size, height: size }} role="img" aria-label="Tonightly app icon" dangerouslySetInnerHTML={{ __html: appIconSvg(uid) }} />;
+  return <span className="tn-logo" style={{ width: size, height: size }} role="img" aria-label="Plansy app icon" dangerouslySetInnerHTML={{ __html: appIconSvg(uid) }} />;
 }
 
 /** Tilly's avatar: the moon bubble with two dot eyes on night plum. */

@@ -71,7 +71,9 @@ export function SignIn() {
     try {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
-      if (!s.user.firstName) setStep("name");
+      // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
+      if (s.user.deleteAt) router.replace("/me/privacy#rights");
+      else if (!s.user.firstName) setStep("name");
       else router.replace(next);
     } catch (e) {
       setError(errorText(e));

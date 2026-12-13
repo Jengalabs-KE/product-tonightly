@@ -3,3 +3,7 @@ packages:
   - packages/*
   - services/*
   - tests
+# Packages whose install scripts may run.
+allowBuilds:
+  esbuild: true
+  sharp: true

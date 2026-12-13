@@ -214,6 +214,16 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-link { background: none; border: 0; padding: 0; cursor: pointer; color: var(--pg-primary-text); font: 600 15px/20px var(--pg-font); text-decoration: none; }
 .pg-link:hover { text-decoration: underline; }
 
+/* ---------- pitch a spot, ask Tilly ---------- */
+.pg-extras { margin-top: 24px; }
+.pg-extras h3.pg-label { margin: 0; }
+.pg-extras p.pg-note, .pg-extras p[data-testid="suggest-why"], .pg-extras .pg-panel > p[role="status"] { margin-top: 10px; }
+.pg-find { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
+.pg-find .pg-input { flex: 1; min-width: 0; margin-top: 0; }
+.pg-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.pg-item { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+.pg-item + .pg-item { border-top: 1px solid var(--pg-line); }
+
 /* ---------- you're in ---------- */
 .pg-done { display: flex; flex-direction: column; align-items: center; text-align: center; margin-top: 36px; padding: 0 16px; }
 .pg-tick {

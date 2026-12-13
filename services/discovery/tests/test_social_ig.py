@@ -280,6 +280,48 @@ def test_account_meta_refuses_is_flagged_once_and_never_called_again(tmp_path, m
     assert not any("demo_dj_person" in unquote(u) for u, _ in f.calls[n:])
 
 
+CODE_110_ONLY = json.dumps({"error": {"message": "Invalid user id", "type": "OAuthException", "code": 110}})
+
+
+def test_code_110_without_the_subcode_flags_nothing(tmp_path, monkeypatch):
+    f = StubFetcher()
+    f.answers["demo_dj_person"] = (400, CODE_110_ONLY, {})
+    f.answer("demo_jazz_lounge", "bd_demo_jazz_lounge.json")
+    src = bd_source(["demo_dj_person", "demo_jazz_lounge"])
+    _, res = run(src, f, tmp_path, monkeypatch, BD_ENV, live=True)
+    assert len(res.items) == 1
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert not state["accounts"]["demo_dj_person"].get("not_reachable")
+    n = len(f.calls)
+    run(src, f, tmp_path, monkeypatch, BD_ENV, live=True)  # tried again next run
+    assert any("demo_dj_person" in unquote(u) for u, _ in f.calls[n:])
+
+
+def test_three_code_110_refusals_in_a_row_stop_the_run_and_flag_nothing(tmp_path, monkeypatch):
+    f = StubFetcher()
+    names = ["demo_a", "demo_b", "demo_c", "demo_d", "demo_e"]
+    for n in names:
+        f.answers[n] = (400, CODE_110_ONLY, {})
+    _, res = run(bd_source(names), f, tmp_path, monkeypatch, BD_ENV, live=True)
+    assert len(f.calls) == 3 and res.items == []
+    assert any("stopped" in e and "code 110" in e for e in res.errors)
+    state = json.loads((tmp_path / "state.json").read_text())
+    assert not any(a.get("not_reachable") for a in state["accounts"].values())
+
+
+def test_secrets_inside_account_and_venue_entries_are_refused(tmp_path, monkeypatch):
+    f = StubFetcher()
+    f.answer("demo_jazz_lounge", "bd_demo_jazz_lounge.json")
+    src = bd_source([{"handle": "demo_jazz_lounge", "access_token": TOKEN}])
+    _, res = run(src, f, tmp_path, monkeypatch, BD_ENV)
+    assert f.calls == [] and res.items == [] and TOKEN not in " ".join(res.errors)
+    assert any("secret in config" in e for e in res.errors)
+    src = source("ig_connected", "ig:connected", venues=[
+        {"handle": "demo_venue", "venue": "V", "token_env": "PLANSY_IG_TOKEN_DEMO_VENUE", "token": TOKEN}])
+    _, res = run(src, f, tmp_path, monkeypatch, {"PLANSY_IG_TOKEN_DEMO_VENUE": TOKEN})
+    assert f.calls == [] and res.items == [] and TOKEN not in " ".join(res.errors)
+
+
 # ---------------------------------------------------------------- off by default, token, opt-out
 
 

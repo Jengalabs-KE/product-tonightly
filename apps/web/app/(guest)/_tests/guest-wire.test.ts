@@ -28,6 +28,7 @@ import GuestPlanPage, { generateMetadata } from "../p/[code]/page";
 import { GuestApp } from "../_components/guest/GuestApp";
 import { Message } from "../_components/guest/Message";
 import { PlanApp } from "../_components/plan/PlanApp";
+import { getPlanPreview } from "../_lib/server";
 import { GET } from "../guest-api/[code]/route";
 import { POST, PUT } from "../guest-api/[code]/[action]/route";
 import { apiBackend, backend, planMockOn } from "../_lib/guest/backend";
@@ -98,8 +99,37 @@ describe("opening a link shows the plan from the real route", () => {
   it("the link card (page title) comes from the same route and holds nothing private", async () => {
     fakeApi(() => ({ status: 200, body: card({ names: ["Wanjiru"] }) }));
     const meta = await generateMetadata({ params: Promise.resolve({ code: "FRIDINNER" }) });
-    expect(String(meta.title && typeof meta.title === "object" && "absolute" in meta.title ? meta.title.absolute : "")).toContain("Nia invited you");
+    expect(String(meta.title && typeof meta.title === "object" && "absolute" in meta.title ? meta.title.absolute : "")).toMatch(/^A friend invited you: Dinner/);
     expect(JSON.stringify(meta)).not.toContain("Wanjiru");
+    expect(JSON.stringify(meta)).not.toContain("Nia");
+  });
+  it("the link card never carries the organiser's first name, in any field (guest-card path)", async () => {
+    fakeApi(() => ({ status: 200, body: card({ title: "Friday dinner", organiser: "Nia" }) }));
+    const meta = await generateMetadata({ params: Promise.resolve({ code: "FRIDINNER" }) });
+    const title = meta.title && typeof meta.title === "object" && "absolute" in meta.title ? String(meta.title.absolute) : "";
+    expect(title.startsWith("A friend invited you: Friday dinner")).toBe(true);
+    expect(meta.openGraph?.title).toBe(title);
+    expect((meta.twitter as { title?: string }).title).toBe(title);
+    expect(JSON.stringify(meta)).not.toContain("Nia");
+  });
+  it("the link card never carries the organiser's first name, in any field (older preview path)", async () => {
+    fakeApi(() => err(404, "no_such_route"));
+    vi.mocked(getPlanPreview).mockResolvedValueOnce({
+      ok: true,
+      preview: { title: "Friday dinner", occasion: "dinner", planDate: "2026-12-04", proposedWindow: null, organiserFirstName: "Nia", memberCount: 4, status: "voting", joinable: true, approvalNeeded: false },
+    } as never);
+    const meta = await generateMetadata({ params: Promise.resolve({ code: "OLDPATH01" }) });
+    const title = meta.title && typeof meta.title === "object" && "absolute" in meta.title ? String(meta.title.absolute) : "";
+    expect(title).toBe("A friend invited you: Friday dinner");
+    expect(meta.openGraph?.title).toBe(title);
+    expect((meta.twitter as { title?: string }).title).toBe(title);
+    expect(JSON.stringify(meta)).not.toContain("Nia");
+  });
+  it("a wrong or unreadable link keeps the plain Plansy card (older path too)", async () => {
+    fakeApi(() => err(404, "no_such_route"));
+    const meta = await generateMetadata({ params: Promise.resolve({ code: "NOPE00001" }) });
+    expect(meta.title).toEqual({ absolute: "Plansy" });
+    expect(meta.description).toBe("A plan on Plansy.");
   });
   it("sends this browser's token to the API in x-guest-token, never in the URL", async () => {
     h.jar.set("pgt_FRIDINNER", TOKEN);

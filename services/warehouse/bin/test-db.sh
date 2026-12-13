@@ -31,6 +31,7 @@ case "${1:-create}" in
     psql_as supabase_admin "$DB" <<'SQL'
 create schema if not exists extensions;
 grant usage on schema extensions to postgres, anon, authenticated, service_role;
+grant all on schema extensions to postgres with grant option;  -- or the migrations' own grants on it do nothing
 grant usage on schema public to postgres, anon, authenticated, service_role;
 create extension if not exists "uuid-ossp" with schema extensions;
 create extension if not exists pgcrypto with schema extensions;

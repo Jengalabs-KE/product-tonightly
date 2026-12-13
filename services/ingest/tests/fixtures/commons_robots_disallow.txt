@@ -1,0 +1,13 @@
+# Made-up test copy of the shape of commons.wikimedia.org/robots.txt (the `User-agent: *` group, 8 Dec 2026).
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: *
+Allow: /w/api.php?action=mobileview&
+Allow: /w/load.php?
+Allow: /api/rest_v1/?doc
+Allow: /w/rest.php/site/v1/sitemap
+Disallow: /w/
+Disallow: /api/
+Disallow: /trap/
+Disallow: /wiki/Special:

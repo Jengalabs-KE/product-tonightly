@@ -101,10 +101,14 @@ the 18+ check is enforced and its error clears; no console errors.
 - **Privacy:** totals only, never names next to votes, but in a small plan the totals can show how each person voted, and the vote card says so (founder decision #4, 30 Nov 2026); private needs read and written only by their owner; the
   pitch warning only for the pitcher; phone shown as its last three digits; the reminders box is
   unticked and uses C-WAR v1 word for word: a tick records "yes"; an unticked box records "no" only
-  for a brand-new account, so it never withdraws an earlier "yes"; the link card shows what the
-  preview shows (first name, plan, date, count) and the party card only the area.
+  for a brand-new account, so it never withdraws an earlier "yes"; the link card says "A friend
+  invited you to" and shows the plan, date and count (never the organiser's first name, Nilay's
+  checklist decision, Dec 2026), and the party card says the same with the area only.
 - **Link card** (`_og/card.tsx`): 1200 × 630 PNG (about 84 KB), night gradient, brand fonts. The two
-  TTF files in `_og/fonts/` are OFL (licences beside them).
+  TTF files in `_og/fonts/` are OFL (licences beside them). The picture over-line, the page title,
+  and the Open Graph and Twitter titles all come from `inviteOverline()` and `inviteTitle()` in
+  `_og/text.ts`, which take no name. A plan or party title the organiser typed stays as typed.
+  The first name still shows inside the page once it opens, and in the host's own share message.
 
 ## Run it
 

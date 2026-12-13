@@ -5,7 +5,7 @@ live crew with. Nobody else. People find friends from their crews (`GET /me/plan
 by an invite link. No contact book is read, uploaded or matched (decision 31); contact matching waits
 for the advocate's review (plan/13: launch 2 Apr).
 
-## Routes (`seen-contract.ts`)
+## Routes (`contract.ts`)
 
 | Route | Who | What |
 | --- | --- | --- |
@@ -23,7 +23,7 @@ for the advocate's review (plan/13: launch 2 Apr).
 | Only visits marked `shared`; never a party visit; a count of others, never who | `feed.ts` |
 | "In your crew X" on items from crew-mates you don't follow | `feed.ts` `why` |
 | Invite tokens carry a user ID and an end time only, signed with `API_HASH_KEY` under their own label | `invite-token.ts` |
-| A forged, ended or blocked link says "doesn't work" or "ended", never who blocked whom | `seen-module.ts` |
+| A forged, ended or blocked link says "doesn't work" or "ended", never who blocked whom | `index.ts` |
 
 ## Run the tests
 
@@ -37,12 +37,8 @@ Set `TEST_DATABASE_URL` as above if your shell already sets it for another proje
 
 ## Hand-over (one line each)
 
-1. **Route table** (`src/app.ts`): add `mountSeen(app, deps)` from `./modules/seen/seen-module` in
-   `buildApp`, after `mountTakes(...)`, and `seen: seenRoutes` to `extraRouteTables`. Then rename
-   `seen-contract.ts` to `contract.ts` and `seen-module.ts` to `index.ts`, so the route-table test
-   checks this module like the others. The files carry other names until then, so the route-table
-   test stays green while the routes are not mounted.
-2. **Final form**: move `seen-contract.ts` to `packages/contracts/src/seen.ts`, spread `seenRoutes`
+1. **Route table**: done. `src/app.ts` mounts the module (`mountSeen`) and lists `extraRouteTables.seen`.
+2. **Final form**: move `contract.ts` to `packages/contracts/src/seen.ts`, spread `seenRoutes`
    into `routes` and `seenHandlers` into `allHandlers`; delete `mount.ts`.
 3. **Tests**: add `src/modules/*/test/**` to the API's vitest include.
-4. **Mobile**: `features/me/data/routes.ts` marks `getSeenFeed` `pending`; flip it to `built`.
+4. **Mobile**: done. `features/me/data/routes.ts` marks `getSeenFeed` `built`.

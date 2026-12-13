@@ -46,7 +46,7 @@ async function send(method: "GET" | "POST" | "DELETE", path: string, token: stri
       cache: "no-store",
     });
   } catch {
-    throw new ApiCallError(0, "network", "We can't reach Tonightly right now.");
+    throw new ApiCallError(0, "network", "We can't reach Plansy right now.");
   }
   if (!res.ok) throw await errorOf(res);
   return res;

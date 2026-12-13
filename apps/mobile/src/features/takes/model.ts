@@ -3,6 +3,7 @@
  * overall 1 to 5 in half steps, criteria by venue type (optional), tags (shared list, plus up to 5
  * typed ones), up to 2,000 characters, up to 6 photos, a voice draft, a safety-report mark.
  */
+import { VIBE_TAGS } from "@tonightly/contracts";
 import { photoSrc } from "./photos";
 import type { CreateTakeBody, CriterionKey, Take, TakeDraft, UpdateTakeBody } from "../me/data/types";
 
@@ -22,12 +23,17 @@ export interface TakeDraftState {
   text: string;
   photos: Photo[];
   isSafetyReport: boolean;
+  /**
+   * ps204: "I may share these photos, and the people who can be recognised in them agreed."
+   * Off by default. Only then can the photos show on the place page, credited "From a Take".
+   */
+  photoConsent: boolean;
   /** The voice draft this Take came from (deleted with its audio on post). */
   voice: TakeDraft | null;
   language: string | null;
 }
 
-export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, voice: null, language: null };
+export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false, voice: null, language: null };
 
 /** What the overall stars say, in the brand voice. */
 export function overallLabel(v: number | null): string {
@@ -79,10 +85,21 @@ export function createBody(d: TakeDraftState, target: { kind: "place" | "event";
     ...(d.tags.length ? { tags: d.tags } : {}),
     ...(d.customTags.length ? { customTags: d.customTags } : {}),
     ...(photos.length ? { photos } : {}),
+    // Sent only when ticked and there is a photo to share; the server's default is off.
+    ...(photos.length && d.photoConsent ? { photoConsent: true } : {}),
     ...(planId ? { planId } : {}),
     ...(d.isSafetyReport ? { isSafetyReport: true } : {}),
     ...(d.voice ? { draftId: d.voice.id } : {}),
   };
+}
+
+/**
+ * ps204: adding a photo unticks the consent box, so the author ticks again with the new picture in
+ * view. Removing a photo only does not untick.
+ */
+export function withAddedPhotos(d: TakeDraftState, added: Photo[]): TakeDraftState {
+  if (!added.length) return d;
+  return { ...d, photos: [...d.photos, ...added], photoConsent: false };
 }
 
 /** A draft filled from a Take, to edit it. */
@@ -96,6 +113,7 @@ export function fromTake(t: Take): TakeDraftState {
     // localUri is what the thumbnail shows: the signed link (or public address), or its path when none.
     photos: t.photos.map((p) => ({ localUri: photoSrc(p) ?? p.path, path: p.path, state: "ready" as const })),
     isSafetyReport: t.isSafetyReport,
+    photoConsent: t.photoConsent ?? false,
     voice: null,
     language: t.language,
   };
@@ -115,7 +133,44 @@ export function updateBody(d: TakeDraftState, t: Take): UpdateTakeBody | null {
   const paths = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => p.path!);
   if (!same(paths, t.photos.map((p) => p.path))) out.photos = paths.map((path) => ({ path, dishTag: t.photos.find((p) => p.path === path)?.dishTag ?? undefined }));
   if (d.isSafetyReport !== t.isSafetyReport) out.isSafetyReport = d.isSafetyReport;
+  // A new photo path: always send the tick as it stands (the server starts new photos off), so an
+  // unticked box means none of the Take's photos stay on the place page.
+  const addedPhoto = paths.some((p) => !t.photos.some((o) => o.path === p));
+  if (addedPhoto) out.photoConsent = d.photoConsent;
+  // Otherwise withdrawing is always sent; giving it only matters with a photo to share.
+  else if (d.photoConsent !== (t.photoConsent ?? false) && (!d.photoConsent || paths.length > 0)) out.photoConsent = d.photoConsent;
   return Object.keys(out).length ? out : null;
+}
+
+/** The four vibe tags (pt26), in the order the composer and Explore show them. */
+export const VIBE_SLUGS: readonly string[] = VIBE_TAGS.map((v) => v.slug);
+const VIBE_LABEL = new Map<string, string>(VIBE_TAGS.map((v) => [v.slug, v.label]));
+
+/** A tag's label: a vibe tag by its vibe name ("Date night"), any other by the shared list's label. */
+export function tagLabelOf(slug: string, listLabel?: string): string {
+  return VIBE_LABEL.get(slug) ?? listLabel ?? slug;
+}
+
+type Groups = ReadonlyArray<{ group: string; tags: ReadonlyArray<{ slug: string }> }>;
+const QUICK_ORDER = ["taste", "vibe", "music", "company", "service", "price", "portion"];
+
+/**
+ * The composer's first row of tags: the four vibe tags first (pt26), then what is already picked,
+ * then a few from the groups people use most for a night out (prototype: "Delicious, Great music,
+ * Big groups, Slow service, Pricey"), 8 offers in all. A vibe tag shows only when the shared list
+ * has it, so a Take never sends a tag the server would refuse.
+ */
+export function quickTagSlugs(groups: Groups, picked: readonly string[]): string[] {
+  const shared = new Set(groups.flatMap((g) => g.tags.map((t) => t.slug)));
+  const vibes = VIBE_SLUGS.filter((s) => shared.has(s));
+  const others = [...groups]
+    .filter((g) => QUICK_ORDER.includes(g.group))
+    .sort((a, b) => QUICK_ORDER.indexOf(a.group) - QUICK_ORDER.indexOf(b.group))
+    .flatMap((g) => g.tags.filter((t) => !vibes.includes(t.slug)).slice(0, g.group === "taste" || g.group === "vibe" ? 2 : 1))
+    .map((t) => t.slug)
+    .slice(0, Math.max(0, 8 - vibes.length));
+  // Vibes keep their place whether picked or not, so the row does not jump as they are tapped.
+  return [...new Set([...vibes, ...picked, ...others])];
 }
 
 /**

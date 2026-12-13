@@ -28,8 +28,11 @@ type H = Awaited<ReturnType<typeof harness>>;
 /** The code screen needs the number typed on the screen before it. */
 function codeScreen(h: H) {
   function Seed() {
-    const { setPhone, phone } = useOnboarding();
-    if (!phone) setPhone(h.api.phone);
+    const { setPhone, setTermsTickedAt, phone } = useOnboarding();
+    if (!phone) {
+      setPhone(h.api.phone);
+      setTermsTickedAt("2026-12-08T09:00:00.000Z");
+    }
     return phone ? <CodeScreen /> : null;
   }
   return <Seed />;

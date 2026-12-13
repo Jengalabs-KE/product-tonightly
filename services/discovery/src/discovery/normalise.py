@@ -229,9 +229,19 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
     if not organiser:
         flags.add("no_organiser")
     performers = [p for p in (privacy.scrub(x) for x in f.get("performers") or []) if p][:10]
-    area = f.get("area") or area_for(city, address, venue)
-    if f.get("ticket_url") and not privacy.safe_link(f.get("ticket_url")):
+    area = privacy.scrub(f.get("area")) or area_for(city, address, venue)
+    # Official ticket links only (T51): never a phone, WhatsApp, shortener, social profile or a link with a number.
+    ticket = privacy.ticket_link(f.get("ticket_url"))
+    if f.get("ticket_url") and not ticket:
         flags.add("contact_link_removed")
+    # Asking to pay a person, in any field the source gave (posters, forms, feeds): the curator checks it,
+    # and with no official ticket page it is stored and shown with no payment route. The number itself is
+    # scrubbed from every text field above and is never kept.
+    said = "\n".join(str(v) for k, v in f.items() if isinstance(v, str) and k != "ticket_url")
+    if "personal_mpesa" in flags or privacy.asks_personal_mpesa(said):
+        flags.add("personal_mpesa")
+        if not ticket:
+            flags.add("no_payment_route")
     ext = raw.external_id or f"{f.get('ticket_url')}|{title}|{start}"
     ev = Event(
         id=stable_id("evt", raw.source, ext),
@@ -251,7 +261,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
         price_max=pmax,
         currency=currency,
         is_free=is_free,
-        ticket_url=privacy.safe_link(f.get("ticket_url")),
+        ticket_url=ticket,
         organiser=organiser,
         performers=performers,
         age_limit=age_limit(f, flags, f"{title} {text}"),

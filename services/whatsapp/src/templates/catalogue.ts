@@ -64,7 +64,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     essential: false,
     body: 'Hi! {{1}} started a plan: {{2}}, {{3}}. Are you in? Vote with the crew here: {{4}} or tap below.',
     params: ['organiser first name', 'occasion', 'day and time window', 'plan link'],
-    example: ['Wanjiru', 'Dinner', 'Fri 4 Dec, 7:30–10pm', 'https://tonightly.example/p/K7Q2XD'],
+    example: ['Wanjiru', 'Dinner', 'Fri 4 Dec, 7:30–10pm', 'https://plansy.example/p/K7Q2XD'],
     buttons: [
       { type: 'quick_reply', text: "I'm in" },
       { type: 'quick_reply', text: "Can't make it" },
@@ -106,7 +106,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     needs: 'venue_booking_requests',
     essential: true,
     body:
-      "Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. " +
+      "Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. " +
       'Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. ' +
       'Please tap a reply below.',
     params: ['party size', 'day', 'time', 'acceptable window', 'guest first name'],
@@ -126,7 +126,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     needs: 'venue_booking_requests',
     essential: true,
     body:
-      "Hello again, this is Tilly, Tonightly's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} " +
+      "Hello again, this is Tilly, Plansy's booking assistant (AI). Just checking on the table for {{1}} on {{2}} at {{3}} " +
       'for {{4}}. Can you take it?',
     params: ['party size', 'day', 'time', 'guest first name'],
     example: ['6', 'Fri 4 Dec', '8pm', 'Wanjiru'],
@@ -145,7 +145,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     needs: 'venue_booking_requests',
     essential: true,
     body:
-      "Hello, this is Tilly, Tonightly's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. " +
+      "Hello, this is Tilly, Plansy's booking assistant (AI). The guest no longer needs the table for {{1}} on {{2}} at {{3}}. " +
       'Thank you, no reply is needed.',
     params: ['party size', 'day', 'time'],
     example: ['6', 'Fri 4 Dec', '8pm'],
@@ -173,7 +173,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     essential: true,
     body: "Sorry, {{1}} couldn't take the table on {{2}}. You haven't been charged. Tilly has new options in your plan: {{3}} and will book once you pick.",
     params: ['place name', 'day', 'plan link'],
-    example: ['Saffron Yard', 'Fri 4 Dec', 'https://tonightly.example/p/K7Q2XD'],
+    example: ['Saffron Yard', 'Fri 4 Dec', 'https://plansy.example/p/K7Q2XD'],
   },
   booking_counter_offer: {
     name: 'booking_counter_offer',
@@ -199,7 +199,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     essential: true,
     body: 'Reminder: {{1}} at {{2}}, {{3}}. Directions: {{4}} See you there.',
     params: ['place name', 'time', 'day', 'directions link'],
-    example: ['Saffron Yard', '8pm', 'Fri 4 Dec', 'https://tonightly.example/d/abc'],
+    example: ['Saffron Yard', '8pm', 'Fri 4 Dec', 'https://plansy.example/d/abc'],
     buttons: [
       { type: 'quick_reply', text: 'Running late' },
       { type: 'quick_reply', text: "Can't make it" },
@@ -214,9 +214,9 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     essential: false,
     body:
       'Time to square up for {{1}}. Your share is {{2}}, paid to {{3}}. See the split: {{4}} ' +
-      'Pay from your own M-Pesa when ready. Tonightly never asks for your PIN.',
+      'Pay from your own M-Pesa when ready. Plansy never asks for your PIN.',
     params: ['plan name', 'amount with currency', 'payee first name', 'split link'],
-    example: ['Friday dinner', 'KSh 1,850', 'Brian', 'https://tonightly.example/s/abc'],
+    example: ['Friday dinner', 'KSh 1,850', 'Brian', 'https://plansy.example/s/abc'],
   },
   take_prompt: {
     name: 'take_prompt',
@@ -225,9 +225,9 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     audience: 'member',
     needs: 'wa_marketing',
     essential: false,
-    body: 'How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Tonightly.',
+    body: 'How was {{1}} last night? Write a quick take and help your crew pick next time: {{2}} Thanks for going out with Plansy.',
     params: ['place name', 'take link'],
-    example: ['Saffron Yard', 'https://tonightly.example/t/abc'],
+    example: ['Saffron Yard', 'https://plansy.example/t/abc'],
     footer: 'Reply STOP to opt out.',
   },
   /**
@@ -244,7 +244,7 @@ export const TEMPLATES: Record<TemplateName, TemplateDef> = {
     essential: false,
     body: 'Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.',
     params: ['crew name', 'idea names', 'ideas link'],
-    example: ['Friday Crew', 'Hornbill Taproom, Salsa night, Saffron Yard', 'https://tonightly.example/app/crew/abc/new-plan'],
+    example: ['Friday Crew', 'Hornbill Taproom, Salsa night, Saffron Yard', 'https://plansy.example/app/crew/abc/new-plan'],
     footer: 'Reply STOP to opt out.',
   },
 };

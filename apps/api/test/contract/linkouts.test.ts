@@ -528,3 +528,29 @@ describe("who may read the counts", () => {
     expect(r.status).toBe(401);
   });
 });
+
+describe("/out wiring: who is counted", () => {
+  const BROWSER = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Safari/604.1";
+  const total = async () => (await store.daily({ kind: "place", id: PLACE }, "2000-01-01", "2100-01-01")).reduce((n, d) => n + d.clicks, 0);
+
+  it("HEAD and a preview agent are sent on with x-robots-tag and are not counted", async () => {
+    const head = await app.request(`/out/place/${PLACE}/venue_site`, { method: "HEAD", headers: { "x-forwarded-for": "203.0.113.7", "user-agent": BROWSER } });
+    expect(head.status).toBe(302);
+    expect(head.headers.get("location")).toBe("https://venue.example/home");
+    expect(head.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    const preview = await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": "WhatsApp/2.23.20" });
+    expect(preview.status).toBe(302);
+    expect(preview.headers.get("location")).toBe("https://venue.example/home");
+    expect(preview.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await total()).toBe(0);
+  });
+
+  it("a person's tap (and one from an app's built-in browser) is counted and also carries x-robots-tag", async () => {
+    const r = await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": BROWSER });
+    expect(r.status).toBe(302);
+    expect(r.headers.get("x-robots-tag")).toBe("noindex, nofollow");
+    expect(await total()).toBe(1);
+    await tap(`/out/place/${PLACE}/venue_site`, { "user-agent": `${BROWSER} [LinkedInApp]/9.30` });
+    expect(await total()).toBe(2);
+  });
+});

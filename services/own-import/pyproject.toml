@@ -1,0 +1,36 @@
+[project]
+name = "tonightly-own-import"
+version = "0.0.0"
+description = "Plansy own-data import: files the founder collects himself, read through an allow-list, removable in one step."
+requires-python = ">=3.12"
+# B27's pure code (match, clean, hours, price, categories, ratings) comes from ../vendor-import as a
+# path dependency: on the import path (pytest `pythonpath` below; bin/run.sh mounts it).
+dependencies = ["psycopg[binary]==3.3.9"]
+
+[project.optional-dependencies]
+dev = ["pytest==9.2.0", "ruff==0.17.6"]
+
+[project.scripts]
+own-import = "tonightly_own.cli:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = [".", "../vendor-import"]
+markers = ["db: needs the test database (tonightly_b27*)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+extend-exclude = ["inbox"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+# S608: SQL is built from fixed strings and checked identifiers; values are bound.
+# E501: `ruff format` keeps code within 120; the only longer lines left are SQL text.
+ignore = ["S608", "E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["tonightly_own", "tonightly_vendor"]

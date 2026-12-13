@@ -37,6 +37,18 @@ export function privacyUrlFrom(value: string | undefined): string {
 }
 export const PRIVACY_URL = privacyUrlFrom(process.env.EXPO_PUBLIC_PRIVACY_URL);
 
+/** The version of the terms of use people accept (docs/legal/02 carries `[TOU-1]`). Change it with the terms. */
+export const TERMS_VERSION = "TOU-1";
+/**
+ * The terms of use page: the same site as the privacy notice, path /terms. No separate build setting.
+ * (Plain text matching, not `new URL`, so it behaves the same on every phone.)
+ */
+export function termsUrlFrom(privacyUrl: string): string {
+  const origin = /^https?:\/\/[^/?#\s]+/i.exec(privacyUrl.trim())?.[0];
+  return `${origin ?? "http://127.0.0.1:5184"}/terms`;
+}
+export const TERMS_URL = termsUrlFrom(PRIVACY_URL);
+
 /**
  * Settings a release build must have (B36 sets them per build profile). Without them the app would
  * talk to this computer's localhost. Listed by RootLayout in release builds, never silently ignored.

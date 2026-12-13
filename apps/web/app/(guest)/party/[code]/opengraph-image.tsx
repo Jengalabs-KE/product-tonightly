@@ -14,7 +14,7 @@ export default async function Image({ params }: { params: Promise<{ code: string
   if (!r.ok) return siteCard("Party invite");
   const p = r.preview;
   return linkCard({
-    overline: inviteOverline(p.hostFirstName),
+    overline: inviteOverline(),
     title: p.title,
     when: `${readableWhen(formatWhen(p.planDate, p.window))}${p.areaName ? ` · ${p.areaName}` : ""}${p.adultsOnly ? " · 18+" : ""}`,
     cta: "RSVP in your browser. No app needed.",

@@ -5,10 +5,11 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { ApiCallError } from "@tonightly/contracts";
+import { allGoneText, ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
+import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
@@ -19,11 +20,17 @@ type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
 type SearchMsg = { tone: "success" | "warning" | "error"; text: string };
 export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hits?: PlaceHit[]; msg?: SearchMsg };
 
-function pitchMeta(p: Pitch): string {
+export function pitchMeta(p: Pitch): string {
   const t = p.target;
   if (!t) return "No longer listed";
-  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), money(t.pricePerHeadMinor, t.currency) ? `${money(t.pricePerHeadMinor, t.currency)} a head` : null]);
+  const each = money(t.pricePerHeadMinor, t.currency);
+  // Only a thing to do sends the top of its price.
+  const price = t.priceMaxMinor !== undefined ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency) : each ? `${each} a head` : null;
+  return joinMeta([t.startsAt ? whenLabel(t.startsAt) : kindLabel(t.category, null), price]);
 }
+
+/** A place, event or thing to do that was hidden or taken down. The API refuses votes on it, so none are offered. */
+const pitchGone = (p: Pitch): boolean => !p.target;
 
 function tally(totals: PlanData["totals"], pitchId: string): string | null {
   return tallyText(totals?.pitches.find((x) => x.pitchId === pitchId));
@@ -39,7 +46,9 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const open = isOpen(plan.status) && plan.myState !== "out";
   // One filled button on the page. With pitches in, an organiser's is "Lock it now" (LockPanel);
   // with none, the empty state's own "Pitch a spot" is. Otherwise it is this one.
-  const pitchIsMain = pitches.length > 0 && plan.myRole !== "organiser";
+  // With every option gone there is nothing to vote on or lock: say so, and pitching is the way on.
+  const allGone = allGoneText(plan, pitches);
+  const pitchIsMain = pitches.length > 0 && (plan.myRole !== "organiser" || allGone !== null);
 
   const vote = async (pitchId: string, value: VoteValue) => {
     setError(null);
@@ -78,11 +87,11 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
     }
   };
 
-  const unvoted = pitches.filter((p) => !votes.has(p.id));
+  const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
+    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
       <div className="plw-stack">
         {open ? (
           <div className="plw-between">
@@ -90,14 +99,15 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
             <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</ActionButton>
           </div>
         ) : null}
-        {pitches.length > 1 && open ? (
+        {pitches.length > 1 && open && !allGone ? (
           <SegmentedControl label="How to vote" value={mode} onChange={(v) => setMode(v as "list" | "swipe")} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
+        {allGone ? <Notice>{allGone}</Notice> : null}
 
         {!pitches.length ? (
           <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
-        ) : mode === "swipe" && open ? (
+        ) : mode === "swipe" && open && !allGone ? (
           top ? (
             <div className="plw-swipe">
               <SwipeCard
@@ -110,6 +120,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
                 reasons={[
                   ...(top.reason ? [{ icon: "check-circle" as const, text: top.reason }] : []),
                   ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
+                  ...(top.tableStatus ? [{ icon: "clock" as const, text: TABLE_STATUS_TEXT[top.tableStatus] }] : []),
                 ]}
                 onVote={(v: Vote) => void vote(top.id, v)}
               />
@@ -136,7 +147,7 @@ const TRUST_WORD = { verified: "Verified", found: "Found", unconfirmed: "Unconfi
 
 function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pitch; value: VoteValue | null; tally: string | null; open: boolean; onVote: (v: VoteValue) => void; onWithdraw: () => void }) {
   const name = pitch.target?.name ?? "No longer listed";
-  const href = pitch.placeId ? placeHref({ id: pitch.placeId, name }) : pitch.eventId ? eventHref({ id: pitch.eventId, title: name }) : null;
+  const href = pitch.placeId ? placeHref({ id: pitch.placeId, name }) : pitch.eventId ? eventHref({ id: pitch.eventId, title: name }) : pitch.activityId && pitch.target ? `/activities/${pitch.activityId}` : null;
   const label = pitch.target?.label;
   return (
     <li className="c-pitch">
@@ -153,10 +164,11 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
         <Text variant="footnote" color="muted" as="p">{pitchMeta(pitch)}</Text>
         {pitch.note ? <Text variant="footnote" as="p">“{pitch.note}”</Text> : null}
         {pitch.flags.map((f) => <p key={f} className="t-footnote plw-warn">{f}</p>)}
+        {pitch.tableStatus ? <Text variant="footnote" color="muted" as="p">{TABLE_STATUS_TEXT[pitch.tableStatus]}</Text> : null}
         {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
         {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
       </div>
-      {open ? (
+      {open && !pitchGone(pitch) ? (
         <div className="plw-pitch-vote">
           <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
         </div>
@@ -191,7 +203,7 @@ function PitchSearch({ plan, pitched, open, onClose, onPitched, initial }: { pla
     setMsg(null);
     try {
       const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source: "search", note: note.trim() || undefined } });
-      const replaced = r.replacedPitchId ? " It replaced your oldest pitch, because the list was full." : "";
+      const replaced = !r.replacedPitchId ? "" : plan.loop ? " It took another spot's place, because the list was full." : " It replaced your oldest pitch, because the list was full.";
       setMsg(r.warning ? { tone: "warning", text: `Pitched.${replaced} Heads up (only you see this): ${r.warning}` } : { tone: "success", text: `Pitched ${p.name}. ${r.allowance.left} left.${replaced}` });
       setNote("");
       onPitched();

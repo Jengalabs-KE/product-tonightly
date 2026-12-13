@@ -31,14 +31,14 @@ fixed words per variable; an example for every variable; no promotion in a utili
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. Could you take a table for {{1}} on {{2}} at {{3}}? Times from {{4}} also work. Guest name: {{5}}. Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI), writing for a guest. Could you take a table for 6 on Fri 4 Dec at 8pm? Times from 7:30pm to 9pm also work. Guest name: Wanjiru. Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI), writing for a guest. Could you take a table for 6 on Fri 4 Dec at 8pm? Times from 7:30pm to 9pm also work. Guest name: Wanjiru. Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
@@ -53,14 +53,14 @@ Reply STOP to stop booking requests.
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). A reminder of the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. Is it still fine?
+Hello, this is Tilly, Plansy's booking assistant (AI). A reminder of the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. Is it still fine?
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). A reminder of the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. Is it still fine?
+Hello, this is Tilly, Plansy's booking assistant (AI). A reminder of the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. Is it still fine?
 Reply STOP to stop booking requests.
 ```
 
@@ -75,14 +75,14 @@ Reply STOP to stop booking requests.
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). {{1}} would like to change booking {{2}} to a table for {{3}} on {{4}} at {{5}}. The booking now stands for {{6}} on {{7}} at {{8}}. Can you take the new one? Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI). {{1}} would like to change booking {{2}} to a table for {{3}} on {{4}} at {{5}}. The booking now stands for {{6}} on {{7}} at {{8}}. Can you take the new one? Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). Wanjiru would like to change booking TNL-48K2 to a table for 8 on Fri 4 Dec at 8:30pm. The booking now stands for 6 on Fri 4 Dec at 8pm. Can you take the new one? Please tap a reply below.
+Hello, this is Tilly, Plansy's booking assistant (AI). Wanjiru would like to change booking TNL-48K2 to a table for 8 on Fri 4 Dec at 8:30pm. The booking now stands for 6 on Fri 4 Dec at 8pm. Can you take the new one? Please tap a reply below.
 Reply STOP to stop booking requests.
 ```
 
@@ -97,13 +97,13 @@ Reply STOP to stop booking requests.
 Wording as submitted:
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). The guest has cancelled the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. You can release it. Thank you.
+Hello, this is Tilly, Plansy's booking assistant (AI). The guest has cancelled the table for {{1}} on {{2}} at {{3}}, booked for {{4}}. Booking code {{5}}. You can release it. Thank you.
 Reply STOP to stop booking requests.
 ```
 
 Sample (made-up values, also in the submission as the example):
 
 ```text
-Hello, this is Tilly, Tonightly's booking assistant (AI). The guest has cancelled the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. You can release it. Thank you.
+Hello, this is Tilly, Plansy's booking assistant (AI). The guest has cancelled the table for 6 on Fri 4 Dec at 8pm, booked for Wanjiru. Booking code TNL-48K2. You can release it. Thank you.
 Reply STOP to stop booking requests.
 ```

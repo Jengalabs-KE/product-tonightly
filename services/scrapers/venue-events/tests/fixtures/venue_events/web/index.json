@@ -1,0 +1,32 @@
+{
+  "https://kibanda-hall.example/robots.txt": {"text": "User-agent: *\nAllow: /\nDisallow: /private/\n", "content_type": "text/plain"},
+  "https://kibanda-hall.example/events": {"file": "pages/kibanda-events.html"},
+  "https://kibanda-hall.example/events/poetry-slam": {"file": "pages/kibanda-poetry.html"},
+  "https://kibanda-hall.example/events/mpesa-night": {"file": "pages/kibanda-mpesa.html"},
+  "https://kibanda-hall.example/calendar.ics": {"file": "pages/kibanda-calendar.ics"},
+  "https://kibanda-hall.example/about": {"text": "<html><body>About</body></html>", "content_type": "text/html"},
+
+  "https://nyota-yard.example/events": {"file": "pages/kibanda-poetry.html"},
+  "https://pembe-deck.example/events": {"file": "pages/kibanda-poetry.html"},
+  "https://jua-terrace.example/events": {"file": "pages/kibanda-poetry.html"},
+
+  "https://closed-door.example/robots.txt": {"text": "User-agent: *\nDisallow: /events\n", "content_type": "text/plain"},
+  "https://closed-door.example/events": {"file": "pages/kibanda-poetry.html"},
+  "https://broken-robots.example/robots.txt": {"status": 500, "text": "server error", "content_type": "text/plain"},
+  "https://broken-robots.example/events": {"file": "pages/kibanda-poetry.html"},
+
+  "https://b401.example/events": {"status": 401, "text": "", "content_type": "text/html"},
+  "https://b403.example/events": {"status": 403, "text": "", "content_type": "text/html"},
+  "https://captcha.example/events": {"file": "pages/challenge.html"},
+  "https://login.example/events": {"status": 302, "location": "/login?next=/events", "text": "", "content_type": "text/html"},
+  "https://login.example/login?next=/events": {"text": "<html><form>Sign in</form></html>", "content_type": "text/html"},
+  "https://b429.example/events": {"file": "pages/two-links.html"},
+  "https://b429.example/events/first": {"status": 429, "text": "", "content_type": "text/html"},
+  "https://b429.example/events/second": {"file": "pages/kibanda-poetry.html"},
+  "https://b429.example/events/third": {"file": "pages/kibanda-poetry.html"},
+
+  "https://capped.example/events": {"file": "pages/two-links.html"},
+  "https://capped.example/events/first": {"text": "<html></html>", "content_type": "text/html"},
+  "https://capped.example/events/second": {"text": "<html></html>", "content_type": "text/html"},
+  "https://capped.example/events/third": {"text": "<html></html>", "content_type": "text/html"}
+}

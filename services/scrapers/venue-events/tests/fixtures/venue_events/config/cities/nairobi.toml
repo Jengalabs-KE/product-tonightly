@@ -1,0 +1,28 @@
+# Test city for the venue_events adapter (pdvev). Fictional venues on .example hosts only.
+
+[city]
+id = "nairobi"
+name = "Nairobi"
+country = "KE"
+timezone = "Africa/Nairobi"
+currency = "KES"
+bbox = [-1.45, 36.65, -1.16, 37.10]
+areas = ["Westlands", "Kilimani"]
+
+[rules]
+publish_at = 0.90
+queue_at = 0.60
+
+[[sources]]
+id = "venue_events:nairobi"
+adapter = "venue_events"
+source_type = "venue_website"
+licence = "venue-own-page-facts"
+risk_tier = "low-medium"
+onboarded = false
+cadence = "nightly"
+enabled = true          # on here so the tests can run it; off in the real city file
+seeds_file = "seeds.txt"
+max_pages = 20
+max_pages_per_venue = 4
+verdict_max_age_days = 365

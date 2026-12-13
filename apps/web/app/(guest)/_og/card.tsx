@@ -7,7 +7,8 @@ import { CARD_FOOTER, SITE_CARD, clampTitle } from "./text";
 /**
  * The share card, 1200 × 630, one layout for every link: plan invite, party, place, event and site.
  * Dark grey background, the Plansy wordmark top left, the title (two lines at most), one line,
- * "Everyone's in." at the foot. An optional photo takes the right-hand 480 px under the scrim.
+ * "Everyone's in." at the foot. An optional photo takes the right-hand 480 px under the scrim, but
+ * only if the finished PNG is still under 100 KB; no route passes one today.
  * Colours are the v2 tokens (brand/v2/tokens.json); the font is Figtree (OFL, copied in fonts/).
  */
 export const OG_SIZE = { width: 1200, height: 630 };
@@ -49,7 +50,28 @@ export type CardSpec = {
   photo?: string | null;
 };
 
-export async function renderCard(spec: CardSpec): Promise<ImageResponse> {
+/**
+ * Every card must stay under this many bytes: WhatsApp drops a preview image that is too big
+ * (plan/17 T33). The plain card is far below it. A photo drawn into a PNG is not, so a card with a
+ * photo that comes out over the limit is drawn again without the photo.
+ */
+export const MAX_CARD_BYTES = 100 * 1024;
+
+export async function renderCard(spec: CardSpec): Promise<Response> {
+  if (spec.photo) {
+    try {
+      const drawn = await draw(spec);
+      const bytes = await drawn.arrayBuffer();
+      if (bytes.byteLength <= MAX_CARD_BYTES) return new Response(bytes, { status: 200, headers: drawn.headers });
+    } catch {
+      // The photo could not be fetched or read: the card is still worth sending without it.
+    }
+    return draw({ ...spec, photo: null });
+  }
+  return draw(spec);
+}
+
+async function draw(spec: CardSpec): Promise<ImageResponse> {
   const f = await loadFonts();
   const title = clampTitle(spec.title);
   const photo = spec.photo || null;
@@ -94,7 +116,7 @@ export async function renderCard(spec: CardSpec): Promise<ImageResponse> {
 }
 
 /** The card when a page cannot be read (or the link has nothing to say): the site line. */
-export function siteCard(pill?: string): Promise<ImageResponse> {
+export function siteCard(pill?: string): Promise<Response> {
   return renderCard({ title: SITE_CARD.title, line: SITE_CARD.line, pill });
 }
 
@@ -108,6 +130,6 @@ export type CardText = {
 };
 
 /** The invite card for a plan or a party. */
-export function linkCard(t: CardText): Promise<ImageResponse> {
+export function linkCard(t: CardText): Promise<Response> {
   return renderCard({ overline: t.overline, title: t.title, line: t.when, pill: t.cta });
 }

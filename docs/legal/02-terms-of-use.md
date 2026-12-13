@@ -1,6 +1,6 @@
 # 02. Terms of use
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026. Placeholders in [square brackets].
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 8 Dec 2026 (operator and contact email filled in; child safety line added to section 7). Placeholders in [square brackets].
 
 ---
 
@@ -8,7 +8,7 @@
 
 **Last updated:** [date]. **Version:** [TOU-1].
 
-These terms are the agreement between you and **[Company name]** ("Plansy", "we") for using the Plansy apps and website. Please read them. If you do not agree, do not use Plansy.
+These terms are the agreement between you and **Nucleus Cloud Limited**, a private limited company registered in Kenya (company number PVT-AJUX26XK), trading as Jenga Labs ("Plansy", "we") for using the Plansy apps and website. Please read them. If you do not agree, do not use Plansy.
 
 Your privacy is covered by our **privacy notice** [link]. Agreeing to these terms does **not** mean you agree to share your location, contacts or anything else; we ask for each of those separately.
 
@@ -62,6 +62,7 @@ Allergen and diet information comes **from the venue only**. Tilly may say a dis
 - Try to break into accounts or systems, or get around our limits.
 - Use Plansy to send spam, including through plan links or WhatsApp.
 - Pretend to be someone else, or to be a venue you do not run.
+- Post, share or ask for anything that sexually abuses or exploits a child. We remove it, ban the account and report it to the authorities (our child safety standards, on the Plansy website at `/child-safety`).
 
 ### 8. Places, events and other people's content
 
@@ -78,7 +79,7 @@ If you buy a paid plan, the price, what it includes and how to cancel are shown 
 ### 11. Changes and ending
 
 - We may change Plansy or these terms. For changes that matter, we tell you in the app at least [14] days before. If you keep using Plansy after that, the new terms apply. If you do not agree, you can delete your account.
-- You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at [domain]/delete-account. We complete it within 14 days (privacy notice, section 8).
+- You can delete your account at any time: Settings → Privacy → Delete my account, or on the web at the Plansy website's `/delete-account` page. We complete it within 14 days (privacy notice, section 8).
 - We may suspend or close an account that seriously or repeatedly breaks these terms, with notice where we can.
 
 ### 12. Our responsibility
@@ -89,11 +90,11 @@ If you buy a paid plan, the price, what it includes and how to cancel are shown 
 
 ### 13. Disputes
 
-Tell us first: support@[domain]. We aim to reply within 5 working days. If we cannot fix it, Kenyan law applies and the courts of Kenya decide. You can also complain to the ODPC about privacy, or the Competition Authority of Kenya about consumer issues.
+Tell us first: support@nucleus.business. We aim to reply within 5 working days. If we cannot fix it, Kenyan law applies and the courts of Kenya decide. You can also complain to the ODPC about privacy, or the Competition Authority of Kenya about consumer issues.
 
 ### 14. Contact
 
-[Company name], [address]. support@[domain] · legal@[domain].
+Nucleus Cloud Limited (trading as Jenga Labs), [address]. support@nucleus.business.
 
 ---
 

@@ -103,9 +103,10 @@ function replying(events: AskStreamEvent[]): Route {
   };
 }
 
-async function setup() {
+/** Signed out, so the C-AI answer lives on the phone; most tests start with a yes to it. */
+async function setup(o: { ai?: boolean } = {}) {
   const api = fakeApi();
-  const kv = memoryKv();
+  const kv = memoryKv(o.ai === false ? {} : { "tonightly.ask.ai.device": "yes:c-ai-1" });
   const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const session = new SessionStore({ kv, deviceId: cd.deviceId, platform: "ios", makeClient: (t) => makeClient(t, cd) });
   await session.restore();
@@ -119,7 +120,7 @@ async function setup() {
       </ThemeProvider>
     </SafeAreaProvider>
   );
-  return { wrap, api, transport };
+  return { wrap, api, transport, kv };
 }
 
 const askCalls = () => route.seen.filter((c) => /\/ask$/.test(c.url));
@@ -387,5 +388,35 @@ describe("failure reasons", () => {
     let u = threadReducer(EMPTY_THREAD, { type: "start", id: "t2", text: "a", mode: "text" });
     u = threadReducer(u, { type: "limited", id: "t2", message: "Slow down." });
     expect(u.turns[0]).toMatchObject({ status: "done", answer: { kind: "rate_limited", message: "Slow down." } });
+  });
+});
+
+describe("C-AI: Tilly asks before the first question leaves the phone", () => {
+  it("holds the question, names the AI services, and sends nothing after Not now", async () => {
+    params.q = "rooftop in Westlands tonight";
+    route.handler = replying([{ type: "understood", summary: ["Tonight"] }]);
+    const { wrap, kv } = await setup({ ai: false });
+    render(wrap(<AskScreen />));
+    const card = await screen.findByTestId("ask-ai_assistant");
+    expect(card.textContent).toContain("Groq, Cerebras or Google Gemini");
+    expect(askCalls()).toHaveLength(0);
+    await act(async () => fireEvent.click(screen.getByTestId("ask-ai_assistant-no")));
+    expect(await screen.findByText("You can still explore places and plan with friends without Tilly.")).toBeTruthy();
+    expect(screen.queryByTestId("ask-ai_assistant")).toBeNull();
+    expect(askCalls()).toHaveLength(0);
+    expect(await kv.get("tonightly.ask.ai.device")).toBe("no");
+  });
+
+  it("sends the held question once the person allows it, and remembers the yes", async () => {
+    params.q = "rooftop in Westlands tonight";
+    route.handler = replying([{ type: "understood", summary: ["Tonight"] }]);
+    const { wrap, kv } = await setup({ ai: false });
+    render(wrap(<AskScreen />));
+    const yes = await screen.findByTestId("ask-ai_assistant-yes");
+    await act(async () => fireEvent.click(yes));
+    await waitFor(() => expect(askCalls()).toHaveLength(1));
+    expect(JSON.parse(askCalls()[0]!.init.body as string)).toMatchObject({ text: "rooftop in Westlands tonight" });
+    expect(await kv.get("tonightly.ask.ai.device")).toBe("yes:c-ai-1");
+    expect(screen.queryByTestId("ask-ai_assistant")).toBeNull();
   });
 });

@@ -3,6 +3,10 @@
 # Change /PATH/TO/REPO to the server checkout. Cron has a bare environment, so the scripts read
 # infra/monitoring/monitoring.env themselves. No GitHub Actions, no cloud service: this is the server's own cron.
 
+# The data refresh jobs (places weekly, events nightly, trends watch hourly) are not here: infra/jobs/install-cron.sh
+# installs and removes them as one marked block (docs/runbooks/scheduled-jobs.md). The health check below shows them
+# as places_job, events_job and trends.
+
 # Health check every 5 minutes. --alert sends only when a problem starts, repeats hourly, and says when it is over.
 */5 * * * * cd /PATH/TO/REPO && bash infra/monitoring/healthcheck.sh --alert >>"$HOME/.local/state/plansy-monitoring/healthcheck.log" 2>&1
 

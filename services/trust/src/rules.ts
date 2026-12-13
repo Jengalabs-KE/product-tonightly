@@ -27,7 +27,7 @@ export const TAKE_RULES = {
   competitorRadiusM: 1000,
   /** A new custom tag joins the shared list after this many different people use it, and a moderator's yes. */
   customTagUsers: 10,
-  /** "Ratings with fewer than 5 Tonightly reviews show New on Tonightly". */
+  /** "Ratings with fewer than 5 Plansy reviews show New on Plansy". */
   minTakesForNumber: 5,
   /** The notice of removals for breaking the rules shows for 90 days. */
   removedNoticeDays: 90,
@@ -40,6 +40,6 @@ export type VerificationLevel = "v0" | "v1" | "v2" | "v3";
 export const VERIFICATION_BADGE: Record<VerificationLevel, string | null> = {
   v0: null,
   v1: "Visited",
-  v2: "Booked with Tonightly",
+  v2: "Booked with Plansy",
   v3: "Verified receipt",
 };

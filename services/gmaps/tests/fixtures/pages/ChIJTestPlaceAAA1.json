@@ -1,0 +1,27 @@
+{
+  "place_id": "ChIJTestPlaceAAA1",
+  "name": "Test Rooftop Lounge",
+  "address": "Test Towers, 12 Example Road, Nairobi",
+  "lat": -1.2921,
+  "lng": 36.8219,
+  "category": "Cocktail bar",
+  "categories": ["Bar", "Lounge"],
+  "opening_hours": [
+    {"day": "Monday", "hours": "5 PM to 11 PM"},
+    {"day": "Friday", "hours": "5 PM to 2 AM"}
+  ],
+  "price": "$$",
+  "rating": 4.4,
+  "rating_count": 1210,
+  "status": "open",
+  "phone": "0712 345 678",
+  "website": "https://test-rooftop.example",
+  "reviews": [
+    {"author": "Jane Testperson", "author_url": "https://www.google.com/maps/contrib/123", "text": "Great views, ask for jane.test@example.com", "rating": 5}
+  ],
+  "reviewer_names": ["Jane Testperson", "John Example"],
+  "photos": ["https://lh3.example/photo-of-people.jpg"],
+  "posts": [{"text": "DJ night on Friday"}],
+  "questions_and_answers": [{"q": "Parking?", "a": "Call me on 0722 000 111"}],
+  "owner_email": "owner@test-rooftop.example"
+}

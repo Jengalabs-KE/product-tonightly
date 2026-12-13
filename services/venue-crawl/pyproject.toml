@@ -1,0 +1,51 @@
+[project]
+name = "tonightly-venue-crawl"
+version = "0.1.0"
+description = "Plansy venue-site job: opening hours, menus and prices from cleared venue websites (source venue_site)."
+readme = "README.md"
+requires-python = ">=3.12"
+# Crawl4AI turns the HTML our polite fetcher got into text. It never fetches a page itself.
+dependencies = [
+    "crawl4ai==0.9.6",
+    "tiktoken",  # imported by Crawl4AI at load time (it came in through the model client we leave out)
+    "tonightly-discovery",
+    "psycopg[binary]==3.3.9",
+]
+
+[project.scripts]
+venue-crawl = "venue_crawl.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv.sources]
+tonightly-discovery = { path = "../discovery", editable = true }
+
+[tool.uv]
+# Resolve for the server (Linux) and the Mac only, so the impossible-marker branch below is never locked.
+environments = ["sys_platform == 'linux' and platform_python_implementation == 'CPython'", "sys_platform == 'darwin' and platform_python_implementation == 'CPython'"]
+# Repo rule 1: no stealth, impersonation or model packages. Crawl4AI lists patchright and
+# playwright-stealth as hard dependencies but imports them only in its browser modes, which this job
+# never uses; its model client (a litellm fork) is only for AI extraction, which this job never uses.
+# An impossible marker keeps all three out of the lock file; tests/test_lockfile.py proves it.
+override-dependencies = [
+    "patchright; sys_platform == 'never'",
+    "playwright-stealth; sys_platform == 'never'",
+    "unclecode-litellm; sys_platform == 'never'",
+]
+
+[build-system]
+requires = ["uv_build>=0.8.0,<0.14"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "venue_crawl"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+markers = ["postgres: needs VENUE_CRAWL_TEST_DATABASE_URL (a database built from supabase/migrations)"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"

@@ -9,7 +9,24 @@ correct what they cannot change. Screens V1 to V8 (`docs/product/10`, `11`; prot
 ## Status (30 Nov 2026, branch `oracle/tonightly-venue`)
 
 **Built and tested.** Real API for sign-in, claims and the WhatsApp opt-in (B22), and Takes and
-replies (B30). The listing editor, photos, menu, bookings list and remove-or-correct requests run on
+replies (B30).
+
+**8 Dec 2026 (ps2010): the listing is live.** `GET` and `PATCH /venues/:placeId/listing` and
+`POST /venues/:placeId/listing/confirm` are served by the API (`apps/api/src/modules/venue`), so the
+listing editor's hours, status, contact, booking method, prices, about, tags, parking and security
+cards talk to the real API. The venue's answers are stored as the `venue` source, which beats every
+other source; a cleared field shows the next source's value again. Differences from the mock:
+
+- Only an owner or manager may read or change the listing, and only while the place's claim is
+  verified. A host gets the same 403 as a stranger (the mock lets hosts read).
+- A listing that is hidden, removed or closed for good answers 409 to a change or a "still right";
+  so does every change while the `venue` source is paused.
+- Special days in the past are refused (400), not dropped. Phone numbers are stored without spaces
+  and the Instagram handle without the @, in lower case.
+- `photos` is always empty and `menu` counts the latest menu; photos, menu, uploads, bookings and
+  requests stay `pending` below and still run on the mock.
+
+The photos, menu, bookings list and remove-or-correct requests run on
 a **local mock** because no API route exists for them yet: the routes are proposed below for B09,
 and the mock follows the same rules. With the mock off (staging, production) those parts say
 "opens soon" and the claim, opt-in and Takes still work.
@@ -59,6 +76,8 @@ sidebar as in the prototype. Light and dark follow the device.
   **Delete `_mock/` and `venues/mock-api/` when B09's routes land, and flip the routes to `live`.**
 
 ## Proposed routes for B09 (the mock implements each rule)
+
+The three listing rows below are now live (ps2010, see Status); the rest are still proposed.
 
 All `member`, venue staff only (`private.is_venue_staff`); writes owner or manager only, hosts
 read. 403 for anyone else. Paths and shapes: `_lib/routes.ts` and `_lib/types.ts`.

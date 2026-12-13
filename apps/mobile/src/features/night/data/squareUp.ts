@@ -49,6 +49,10 @@ export interface SquareUp {
   draft: SplitDraft | null;
   result: SquareUpResult;
   shares: Share[];
+  /** How each person says they paid, by member. */
+  paidIn?: Record<string, "mpesa" | "cash" | null>;
+  /** Guests by link in the split: they have no app, so nothing can be sent to them from here. */
+  guestIds?: string[];
   /** Every share is paid or let off: the collector's number is no longer shown. */
   settled?: boolean;
   /** When the split reached the plan chat; null when it hasn't yet (offline, or the post failed). */
@@ -65,7 +69,7 @@ export interface NewSquareUp {
   draft: SplitDraft;
 }
 
-export type ShareAction = "mark_paid" | "confirm" | "not_received" | "waive" | "remind";
+export type ShareAction = "mark_paid" | "paid_cash" | "confirm" | "not_received" | "waive" | "remind";
 
 export interface SquareUpPort {
   /** True when everyone in the plan sees the same Square up (the routes). False: this phone only. */
@@ -133,6 +137,10 @@ export function applyAction(su: SquareUp, viewerId: string, memberId: string, ac
       case "mark_paid":
         next = markPaid(share, { kind: "payer", memberId: viewerId });
         break;
+      case "paid_cash":
+        // The collector saying "paid me in cash" settles it; the payer saying so waits to be confirmed.
+        next = collector && memberId !== viewerId ? confirmReceived(share, { kind: "organiser", memberId: viewerId }) : markPaid(share, { kind: "payer", memberId: viewerId });
+        break;
       case "confirm":
         if (!collector) throw new SquareUpRefused(`Only ${su.collectorName} can confirm money arrived.`);
         next = confirmReceived(share, { kind: "organiser", memberId: viewerId });
@@ -157,7 +165,11 @@ export function applyAction(su: SquareUp, viewerId: string, memberId: string, ac
   }
   const shares = su.shares.slice();
   shares[i] = next;
-  return { ...su, shares, updatedAt: now };
+  const paidIn = { ...su.paidIn };
+  if (action === "paid_cash") paidIn[memberId] = "cash";
+  else if (action === "mark_paid") paidIn[memberId] = "mpesa";
+  else if (action === "not_received" || action === "waive") paidIn[memberId] = null;
+  return { ...su, shares, paidIn, updatedAt: now };
 }
 
 function plainShareError(msg: string): string {

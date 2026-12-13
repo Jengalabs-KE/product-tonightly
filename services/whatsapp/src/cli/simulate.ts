@@ -32,7 +32,7 @@ if (json) {
     const indent = ' '.repeat(10);
     if (l.kind === 'step') return `\n== ${l.text}\n`;
     if (l.kind === 'system') return `${pad(`[${l.at}]`, 10)}· ${l.text}`;
-    const arrow = l.kind === 'in' ? `${l.who} → Tonightly` : l.kind === 'out' ? `Tonightly → ${l.who}` : `→ ${l.who}`;
+    const arrow = l.kind === 'in' ? `${l.who} → Plansy` : l.kind === 'out' ? `Plansy → ${l.who}` : `→ ${l.who}`;
     const [first, ...rest] = l.text.split('\n');
     return [`${pad(`[${l.at}]`, 10)}${arrow}: ${first}`, ...rest.map((r) => indent + r)].join('\n');
   };

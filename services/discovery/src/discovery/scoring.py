@@ -266,7 +266,9 @@ def always_human(cluster: Cluster, ctx: ScoringContext) -> list[str]:
     if "social_lead" in flags:
         out.append("social lead: a person reads the post")
     if "personal_mpesa" in flags:
-        out.append("asks for payment to a personal M-Pesa number")
+        # T51: "personal m-pesa" is the words the writer maps to payment_to_personal_number.
+        out.append("asks for payment to a personal M-Pesa number or till"
+                   + (" (no official ticket page: shown with no payment route)" if "no_payment_route" in flags else ""))
     if "looks_private" in flags:
         out.append("looks like a private party")
     if "aimed_at_children" in flags:

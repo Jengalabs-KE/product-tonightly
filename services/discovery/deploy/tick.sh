@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# One scheduled discovery tick (cron runs this every 15 minutes; see install-cron.sh).
+# One scheduled discovery tick (cron runs this every 15 minutes: through infra/jobs/run-job.sh events, which
+# adds retries and alerts; or alone through install-cron.sh). Exits with the tick's own code.
 # Settings come from an env file outside the repo (default ~/.config/plansy/discovery-<city>.env):
 #   DISCOVERY_DATABASE_URL=postgresql://...      the database the writer works in (required)
 #   DISCOVERY_ALERT_WEBHOOK=https://...          optional: where alerts are POSTed as JSON
@@ -28,3 +29,5 @@ if [[ $status -ne 0 ]]; then
   fi
 fi
 find "$HERE/var/log" -name "tick-$CITY-*.log" -mtime +14 -delete 2>/dev/null || true
+# The tick's own exit code goes back to whoever started it, so infra/jobs/run-job.sh can retry and alert.
+exit "$status"

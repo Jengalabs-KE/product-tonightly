@@ -10,8 +10,7 @@ import { fakeIp } from "../../../../test/helpers";
 import { takesEnv, type Person, type TakesEnv } from "../../takes/test/helpers";
 import { makeInviteToken } from "../invite-token";
 import type { SeenRequestOf, SeenResponseOf } from "../mount";
-import { seenRoutes, type SeenRouteName } from "../seen-contract";
-import { mountSeen } from "../seen-module";
+import { seenRoutes, type SeenRouteName } from "../contract";
 
 interface CallError {
   status: number;
@@ -55,7 +54,6 @@ const seen = (p: Person): Seen => seenClient(env, p.token);
 
 beforeAll(async () => {
   env = await takesEnv();
-  mountSeen(env.app, env.deps);
 });
 afterAll(async () => {
   await env?.close();
@@ -105,6 +103,28 @@ describe("Seen feed: who shows", () => {
     await take(stranger);
     const f = await seen(me).call("getSeenFeed");
     expect(f).toEqual({ items: [], coldStart: true, nextPage: null });
+  });
+
+  it("a crew shared through its invite link shows nothing either way, and a follow still counts", async () => {
+    const byHand = await env.person();
+    const joiner = await env.person();
+    const otherJoiner = await env.person();
+    const crewId = await crew("Link lot", byHand);
+    for (const p of [joiner, otherJoiner]) {
+      await env.admin.sql`insert into public.crew_members (crew_id, user_id, joined_via) values (${crewId}, ${p.userId}, 'link')`;
+    }
+    const theirs = await take(byHand, undefined, 2);
+    const joiners = await take(joiner, undefined, 1);
+    await take(otherJoiner);
+
+    expect(ids(await seen(byHand).call("getSeenFeed"))).toEqual([]);
+    expect(ids(await seen(joiner).call("getSeenFeed"))).toEqual([]);
+
+    await follow(joiner, byHand);
+    expect(ids(await seen(joiner).call("getSeenFeed"))).toEqual([theirs]);
+    expect(ids(await seen(byHand).call("getSeenFeed"))).toEqual([]);
+    await follow(byHand, joiner);
+    expect(ids(await seen(byHand).call("getSeenFeed"))).toEqual([joiners]);
   });
 
   it("shows only people the user follows or shares a crew with", async () => {

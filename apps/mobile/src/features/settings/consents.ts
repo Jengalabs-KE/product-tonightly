@@ -1,14 +1,14 @@
 /**
  * Consent words B17 shows, from docs/legal/07-consent-wording.md v1: the C-MIC ask (first voice
  * note) and the "Settings line" of each consent (Settings › Privacy › Permissions, rule 7: withdraw
- * in one tap). The app is now called Plansy (founder, 30 Nov 2026), so "Tonightly" in the legal text
- * reads "Plansy" here; `me/__tests__/rules.test.ts` compares these words with the document under
- * that one substitution. B37 renames the document in the rename pass.
+ * in one tap). The app is called Plansy (founder, 30 Nov 2026), as the legal text now is;
+ * `me/__tests__/rules.test.ts` compares these words with the document.
  */
 import type { ConsentWords } from "@/src/shell/consents";
 import { C_CON, C_LOC, C_PER } from "@/src/shell/consents";
+import { C_AI } from "../ask/aiConsent";
 
-export type ConsentType = "location" | "contacts" | "microphone" | "notifications" | "sensitive_profile" | "personalisation" | "marketing" | "whatsapp_reminders";
+export type ConsentType = "location" | "contacts" | "microphone" | "notifications" | "sensitive_profile" | "personalisation" | "marketing" | "whatsapp_reminders" | "ai_assistant";
 
 /** The same shape as the shell's ConsentWords, for asks the shell does not carry. */
 export type AskWords = Omit<ConsentWords, "id" | "type"> & { id: string; type: ConsentType };
@@ -25,7 +25,7 @@ export const C_MIC: AskWords = {
   ifNo: "",
 };
 
-/** The shell's words with the app's new name (its copy still says Tonightly; B12's rename pass). */
+/** The shell's words, with a guard that turns the old name into Plansy. */
 export function plansy<W extends { title: string; body: string; yes: string; no: string; ifNo: string; checkbox?: string }>(w: W): W {
   const r = (s: string) => s.replace(/Tonightly/g, "Plansy");
   return { ...w, title: r(w.title), body: r(w.body), yes: r(w.yes), no: r(w.no), ifNo: r(w.ifNo), ...(w.checkbox !== undefined ? { checkbox: r(w.checkbox) } : {}) };
@@ -37,6 +37,7 @@ export const ASKS: Partial<Record<ConsentType, AskWords>> = {
   contacts: plansy(C_CON),
   personalisation: plansy(C_PER),
   microphone: C_MIC,
+  ai_assistant: { ...C_AI },
 };
 
 /** One Settings line per consent (docs/legal/07 "Settings line"), in the order Settings lists them. */
@@ -44,6 +45,7 @@ export const SETTINGS_LINES: Array<{ type: ConsentType; label: string; line: str
   { type: "location", label: "Location", line: "Used for \"near me\" and fair travel." },
   { type: "contacts", label: "Contacts", line: "Used to find friends already on Plansy.", offNote: "Turning it off deletes your matches." },
   { type: "microphone", label: "Microphone", line: "Only for voice notes." },
+  { type: "ai_assistant", label: "Tilly, the AI helper", line: "Asks Groq, Cerebras or Google Gemini to answer your questions, and Brave Search for web results." },
   { type: "personalisation", label: "Personalised picks", line: "Learns what you like from what you open, save, vote for and book.", offNote: "Off stops new learning and deletes your taste profile within 24 hours." },
   { type: "notifications", label: "Plan notifications", line: "When friends vote, when a plan is locked, and before you head out." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", line: "Only messages about your plans and bookings." },

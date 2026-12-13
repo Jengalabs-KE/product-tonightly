@@ -11,9 +11,9 @@ export type ConsentKind =
   | 'wa_plan_updates'
   /** Marketing templates (for example weekend picks, the Take prompt). Separate from plan updates. */
   | 'wa_marketing'
-  /** Using posters the person forwards to add events to Tonightly. */
+  /** Using posters the person forwards to add events to Plansy. */
   | 'poster_use'
-  /** A venue agreeing to receive booking requests from Tonightly on WhatsApp. */
+  /** A venue agreeing to receive booking requests from Plansy on WhatsApp. */
   | 'venue_booking_requests';
 
 export type ConsentSource = 'whatsapp_reply' | 'app_settings' | 'venue_claim_flow' | 'phone_call' | 'email' | 'ops';

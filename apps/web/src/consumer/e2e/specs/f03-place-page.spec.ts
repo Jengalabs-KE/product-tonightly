@@ -15,7 +15,7 @@ test.describe("F-3 Place page", () => {
     const meta = page.getByRole("heading", { level: 1, name }).locator("xpath=following-sibling::p[1]");
     await expect(meta).toHaveText(/^.+ · .+ · (KSh [\d,]+ a head|\$+)$/);
     await expect(page.getByText(/^(Verified|Found|Unconfirmed)$/).first()).toBeVisible();
-    await expect(page.getByText(/Checked .+ ago|Not checked yet|Checked just now/).first()).toBeVisible();
+    await expect(page.getByText(/Checked .+|Not checked yet/).first()).toBeVisible();
     await expect(page.getByRole("heading", { name: "Ratings by source" })).toBeVisible();
     await expect(page.getByRole("link", { name: /Directions to / })).toBeVisible();
     await expect(page.getByRole("button", { name: /^Save / })).toBeVisible();

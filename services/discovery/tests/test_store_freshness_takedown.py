@@ -34,7 +34,7 @@ def test_saved_run_fills_queue_history_merges_and_is_repeatable(make_store, now)
     assert n_items == len(first.rows)
     assert store.queue() and all(q["due_by"] for q in store.queue())
     party = [r for r in first.rows if r.title == "Amapiano Rooftop Party"][0]
-    assert party.decision == "publish"
+    assert party.decision == "queue"  # its ticket page is on Luma, which is never read: the link is not checked
     assert len(store.member_records(party.id)) == 3
     assert store.db.execute("select count(*) from discovery_merges").fetchone()[0] >= 1
     assert store.history_for(party.id)[0]["action"] == "discovered"

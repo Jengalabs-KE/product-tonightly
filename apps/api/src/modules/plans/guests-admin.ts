@@ -120,28 +120,49 @@ export const guestAdminHandlers: Handlers = {
       const row = await asOrganiser(tx, params.planId, user.userId);
       const over = ["happened", "cancelled", "expired"].includes(row.status);
       const decided = ["locked", "booking", "booked"].includes(row.status);
-      if (decided && !confirm) {
-        const [n] = await tx<{ light: number; total: number }[]>`
-          select (select count(*) from public.plan_guests where plan_id = ${row.id} and kind = 'light' and join_approved and state = 'in')::int as light,
-                 (select count(*) from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in')::int
-               + (select count(*) from public.plan_guests where plan_id = ${row.id} and join_approved and state = 'in')::int as total`;
-        if (n!.light > 0) {
-          const noun = n!.light === 1 ? "guest" : "guests";
-          throw conflict("conflict", `${n!.light} ${noun} will need to rejoin. The head count goes to ${n!.total - n!.light}. Reset again to confirm.`);
-        }
+      const [n] = await tx<{ light: number; total: number }[]>`
+        select (select count(*) from public.plan_guests where plan_id = ${row.id} and kind = 'light' and join_approved and state = 'in')::int as light,
+               (select count(*) from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in')::int
+             + (select count(*) from public.plan_guests where plan_id = ${row.id} and join_approved and state = 'in')::int as total`;
+      // A head count set by hand does not move when guests go: the message must not say it does.
+      const byHand = row.headCount != null;
+      if (decided && !confirm && n!.light > 0) {
+        const noun = n!.light === 1 ? "guest" : "guests";
+        const count = byHand
+          ? `The head count stays at ${row.headCount} (set by hand).`
+          : `The head count goes to ${n!.total - n!.light}.`;
+        throw conflict("conflict", `${n!.light} ${noun} will need to rejoin. ${count} Reset again to confirm.`);
       }
       const code = linkCode();
       await tx`update public.plans set link_code = ${code}, link_reset_at = now(), updated_at = now() where id = ${row.id}`;
       // Claims are freed the way an undo frees them: the next claimant inherits nothing.
       const claimed = await tx<{ id: string }[]>`
         select id from public.plan_guests where plan_id = ${row.id} and kind = 'named' and token_hash is not null`;
-      for (const g of claimed) await unclaim(tx, row.id, g.id);
+      for (const g of claimed) {
+        // On a plan that is over, the night's record stays whole: only the token goes (it is refused
+        // either way). Votes, Can'ts and slot answers are kept.
+        if (over) await tx`update public.plan_guests set token_hash = null, updated_at = now() where plan_id = ${row.id} and id = ${g.id}`;
+        else await unclaim(tx, row.id, g.id);
+      }
       // Light guests from before the reset are refused by their date (guests/routes), so they could
       // never answer. On a plan still running their rows are deleted (votes, Can'ts, slot answers
       // and repick asks go with the row by foreign key, on delete cascade): the same friends
       // rejoining are not counted twice, and no dead row fills the plan size or the hourly join
       // limit. On a plan that is over the rows stay as the record of who came.
-      if (!over) await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+      if (!over) {
+        await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+        // On a decided plan the head count just dropped: the card's "What changed" and the venue step
+        // must learn of it. A head count set by hand does not move, so nothing is logged then.
+        // TODO(booking): on a booked plan, tell the venue of the drop (plan/12 1.4: a change of 2 or
+        // more goes to the venue after one tap). Nothing is sent from here.
+        if (decided && !byHand && n!.light > 0) {
+          const [now] = await tx<{ total: number }[]>`
+            select (select count(*) from public.plan_members where plan_id = ${row.id} and join_approved and state = 'in')::int
+                 + (select count(*) from public.plan_guests where plan_id = ${row.id} and join_approved and state = 'in')::int as total`;
+          await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
+                   values (${row.id}, 'head_count', ${user.userId}, ${`Head count: ${now!.total}.`})`;
+        }
+      }
       return { linkCode: code };
     })),
 };

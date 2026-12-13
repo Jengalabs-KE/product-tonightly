@@ -2,44 +2,58 @@
 // the filters form, then the results as a list or on the map. Chips are links and the filters a plain
 // GET form, so it all works before (or without) JavaScript.
 import Link from "next/link";
+import { THING_KINDS } from "@tonightly/contracts";
 import { Button, EmptyState, Notice, Text, TextField } from "@tonightly/ui-web";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { ChipLink } from "@/src/consumer/components/links";
 import { launchAreas } from "@/src/consumer/lib/areas";
 import {
-  CATEGORY_CHIPS, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
+  CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
   type Card, type SearchState,
 } from "./model";
 
 export type Loaded =
   | { status: "blank" }
-  | { status: "ready"; cards: Card[]; hasMore: boolean; understood: string[]; wordsNotMatched: boolean }
+  | { status: "ready"; cards: Card[]; things: Card[]; hasMore: boolean; understood: string[]; wordsNotMatched: boolean }
   | { status: "failed" };
 
 export function SearchView({ s, data, base = "/search" }: { s: SearchState; data: Loaded; base?: "/search" | "/map" }) {
   const go = (change: Partial<SearchState>) => href(s, change, base);
   const count = filterCount(s);
+  const doing = s.kind === "activity";
   return (
     <div className="c-wrap" data-testid="search-page">
       <div className="c-toolbar">
         <Text variant="title-1" as="h1">{base === "/map" ? "Map" : s.q ? `"${s.q}"` : "Search"}</Text>
         <form action={base} method="get" className="c-searchrow" role="search">
-          <TextField label="Search places and events" hideLabel icon="magnifying-glass" name="q" defaultValue={s.q} placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} />
+          <TextField label="Search places, events and things to do" hideLabel icon="magnifying-glass" name="q" defaultValue={s.q} placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} />
           <Hidden s={s} skip={["q"]} base={base} />
           <Button type="submit" size="sm" style={{ minHeight: 52 }}>Search</Button>
         </form>
 
-        <nav className="tn-chips tn-chips-scroll" aria-label="Right now and kinds of place" data-testid="chips-category">
-          <ChipLink href={go({ rightNow: !s.rightNow })} selected={s.rightNow} size="sm" icon="timer">Right Now</ChipLink>
-          {CATEGORY_CHIPS.map((c) => (
-            <ChipLink key={c.key} href={go({ categories: toggle(s.categories, c.key) })} selected={s.categories.includes(c.key)} size="sm">{c.label}</ChipLink>
-          ))}
-        </nav>
-        <nav className="tn-chips tn-chips-scroll" aria-label="Tags" data-testid="chips-tags">
-          {TAG_CHIPS.map((t) => (
-            <ChipLink key={t.key} href={go({ tags: toggle(s.tags, t.key) })} selected={s.tags.includes(t.key)} size="sm">{t.label}</ChipLink>
-          ))}
-        </nav>
+        {doing ? (
+          <nav className="tn-chips tn-chips-scroll" aria-label="Kinds of thing to do" data-testid="chips-things">
+            <ChipLink href={go({ kind: null, thingKinds: [], free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null })} selected size="sm">Things to do</ChipLink>
+            {THING_KINDS.map((k) => (
+              <ChipLink key={k.key} href={go({ thingKinds: toggle(s.thingKinds, k.key) })} selected={s.thingKinds.includes(k.key)} size="sm">{k.label}</ChipLink>
+            ))}
+          </nav>
+        ) : (
+          <>
+            <nav className="tn-chips tn-chips-scroll" aria-label="Right now and kinds of place" data-testid="chips-category">
+              <ChipLink href={go({ rightNow: !s.rightNow })} selected={s.rightNow} size="sm" icon="timer">Right Now</ChipLink>
+              <ChipLink href={go({ kind: "activity", rightNow: false, categories: [], tags: [], openNow: false, maxPriceBand: 0, minRating: 0 })} selected={false} size="sm">Things to do</ChipLink>
+              {CATEGORY_CHIPS.map((c) => (
+                <ChipLink key={c.key} href={go({ categories: toggle(s.categories, c.key) })} selected={s.categories.includes(c.key)} size="sm">{c.label}</ChipLink>
+              ))}
+            </nav>
+            <nav className="tn-chips tn-chips-scroll" aria-label="Tags" data-testid="chips-tags">
+              {TAG_CHIPS.map((t) => (
+                <ChipLink key={t.key} href={go({ tags: toggle(s.tags, t.key) })} selected={s.tags.includes(t.key)} size="sm">{t.label}</ChipLink>
+              ))}
+            </nav>
+          </>
+        )}
         <nav className="tn-chips tn-chips-scroll" aria-label="Area">
           <ChipLink href={go({ area: null })} selected={!s.area} size="sm" icon="map-pin">All of Nairobi</ChipLink>
           {launchAreas().map((a) => <ChipLink key={a.name} href={go({ area: a.name })} selected={s.area === a.name} size="sm">{a.name}</ChipLink>)}
@@ -48,31 +62,36 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
         <details className="c-filters" data-testid="filters" open={count > 0 || undefined}>
           <summary>{count ? `Filters (${count})` : "Filters"}</summary>
           <form action={base} method="get" style={{ display: "grid", gap: "0.75rem", marginTop: "0.75rem" }}>
-            <Hidden s={s} skip={["kind", "openNow", "maxPriceBand", "minRating", "bookable"]} base={base} />
+            <Hidden s={s} skip={["kind", "openNow", "maxPriceBand", "minRating", "bookable", "free", "maxHead", "group", "kids", "age", "setting"]} base={base} />
             <label>Show{" "}
               <select name="kind" defaultValue={s.kind ?? ""}>
                 <option value="">Everything</option>
                 <option value="place">Places</option>
                 <option value="event">Events</option>
+                <option value="activity">Things to do</option>
               </select>
             </label>
-            <label><input type="checkbox" name="open" value="1" defaultChecked={s.openNow} /> Open now</label>
-            <label><input type="checkbox" name="book" value="1" defaultChecked={s.bookable} /> Can book on Plansy</label>
-            <label>Price up to{" "}
-              <select name="price" defaultValue={s.maxPriceBand ? String(s.maxPriceBand) : ""}>
-                <option value="">Any</option>
-                {PRICE_BANDS.map((p) => <option key={p.band} value={p.band}>{p.label}</option>)}
-              </select>
-            </label>
-            <label>Plansy rating{" "}
-              <select name="rating" defaultValue={s.minRating ? String(s.minRating) : ""}>
-                <option value="">Any</option>
-                {RATINGS.map((r) => <option key={r.min} value={r.min}>{r.label}</option>)}
-              </select>
-            </label>
+            {doing ? <ThingFilters s={s} /> : (
+              <>
+                <label><input type="checkbox" name="open" value="1" defaultChecked={s.openNow} /> Open now</label>
+                <label><input type="checkbox" name="book" value="1" defaultChecked={s.bookable} /> Can book on Plansy</label>
+                <label>Price up to{" "}
+                  <select name="price" defaultValue={s.maxPriceBand ? String(s.maxPriceBand) : ""}>
+                    <option value="">Any</option>
+                    {PRICE_BANDS.map((p) => <option key={p.band} value={p.band}>{p.label}</option>)}
+                  </select>
+                </label>
+                <label>Plansy rating{" "}
+                  <select name="rating" defaultValue={s.minRating ? String(s.minRating) : ""}>
+                    <option value="">Any</option>
+                    {RATINGS.map((r) => <option key={r.min} value={r.min}>{r.label}</option>)}
+                  </select>
+                </label>
+              </>
+            )}
             <div style={{ display: "flex", gap: "0.5rem" }}>
               <Button type="submit" size="sm">Show results</Button>
-              <Link className="tn-btn tn-btn-ghost tn-btn-sm" href={go({ kind: null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false })}>Clear filters</Link>
+              <Link className="tn-btn tn-btn-ghost tn-btn-sm" href={go({ kind: doing ? "activity" : null, openNow: false, maxPriceBand: 0, minRating: 0, bookable: false, free: false, maxHead: 0, group: 0, kids: false, age: null, setting: null })}>Clear filters</Link>
             </div>
           </form>
         </details>
@@ -82,7 +101,7 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
 
         <div className="c-row-between">
           <div data-testid="search-count">
-            <Text variant="caption" color="muted" as="p">{data.status === "ready" && data.cards.length ? `${data.cards.length}${data.hasMore ? "+" : ""} results` : ""}</Text>
+            <Text variant="caption" color="muted" as="p">{data.status === "ready" && data.cards.length + data.things.length ? `${data.cards.length + data.things.length}${data.hasMore ? "+" : ""} results` : ""}</Text>
           </div>
           <nav className="c-view" aria-label="View">
             <Link href={href(s, { view: "list" }, "/search")} aria-current={s.view === "list" ? "page" : undefined}>List</Link>
@@ -106,17 +125,65 @@ function Results({ s, data, reset }: { s: SearchState; data: Loaded; reset: stri
   if (data.status === "failed") {
     return <div data-testid="search-error"><Notice tone="warning">We can&apos;t reach search right now. Try again in a moment.</Notice><p><Link href={href(s, {}, reset)}>Try again</Link></p></div>;
   }
-  if (!data.cards.length) {
+  if (!data.cards.length && !data.things.length) {
     return <div data-testid="search-empty"><EmptyState kind="no-results" body="Try fewer chips or filters, or other words." /><p><Link href={reset}>Clear all</Link></p></div>;
   }
   return (
     <>
-      {data.wordsNotMatched ? <Notice tone="plain">Your words didn&apos;t match anything, so these fit your chips and filters.</Notice> : null}
-      {s.view === "map" ? <ResultsMap s={s} cards={data.cards} /> : (
+      {data.wordsNotMatched && data.cards.length ? <Notice tone="plain">Your words didn&apos;t match any place or event, so these fit your chips and filters.</Notice> : null}
+      {/* Words that only things to do matched: they come first, above the stand-in places and events. */}
+      {data.wordsNotMatched ? <Things things={data.things} /> : null}
+      {!data.cards.length ? null : s.view === "map" ? <ResultsMap s={s} cards={data.cards} /> : (
         <ul className="c-list" data-testid="results-list" style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
           {data.cards.map((c) => <ResultCard key={c.id} c={c} />)}
         </ul>
       )}
+      {data.wordsNotMatched ? null : <Things things={data.things} />}
+    </>
+  );
+}
+
+/** Things to do that match the words, beside the places and events. */
+function Things({ things }: { things: Card[] }) {
+  if (!things.length) return null;
+  return (
+    <section data-testid="things-results">
+      <Text variant="title-3" as="h2">Things to do</Text>
+      <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
+        {things.map((c) => <ResultCard key={c.id} c={c} />)}
+      </ul>
+    </section>
+  );
+}
+
+function ThingFilters({ s }: { s: SearchState }) {
+  return (
+    <>
+      <label><input type="checkbox" name="free" value="1" defaultChecked={s.free} /> Free</label>
+      <label>Most a head{" "}
+        <select name="head" defaultValue={s.maxHead ? String(s.maxHead) : ""}>
+          <option value="">Any</option>
+          {HEAD_PRICES.map((p) => <option key={p} value={p}>KES {p.toLocaleString("en-KE")}</option>)}
+        </select>
+      </label>
+      <label>How many of you{" "}
+        <select name="group" defaultValue={s.group ? String(s.group) : ""}>
+          <option value="">Any</option>
+          {GROUP_SIZES.map((n) => <option key={n} value={n}>{n}</option>)}
+        </select>
+      </label>
+      <label><input type="checkbox" name="kids" value="1" defaultChecked={s.kids} /> Good with kids</label>
+      <label>Youngest going (age){" "}
+        <input type="number" name="age" min={0} max={99} defaultValue={s.age ?? ""} style={{ width: "5rem" }} />
+      </label>
+      <label>Indoor or outdoor{" "}
+        <select name="setting" defaultValue={s.setting ?? ""}>
+          <option value="">Either</option>
+          <option value="indoor">Indoor</option>
+          <option value="outdoor">Outdoor</option>
+        </select>
+      </label>
+      <label><input type="checkbox" name="book" value="1" defaultChecked={s.bookable} /> Can be booked</label>
     </>
   );
 }
@@ -147,7 +214,7 @@ export function ResultsMap({ s, cards }: { s: SearchState; cards: Card[] }) {
 function ResultCard({ c }: { c: Card }) {
   return (
     <li data-result={c.id} className="tn-card" style={{ padding: "0.75rem 1rem" }}>
-      <Text variant="overline" color="muted" as="p">{c.kind === "event" ? "Event" : "Place"}{c.status ? ` · ${c.status}` : ""}</Text>
+      <Text variant="overline" color="muted" as="p">{c.kind === "event" ? "Event" : c.kind === "activity" ? "Thing to do" : "Place"}{c.status ? ` · ${c.status}` : ""}</Text>
       <Link href={c.href}><Text variant="title-3" as="h3">{c.title}</Text></Link>
       {c.meta ? <Text variant="caption" color="muted" as="p">{c.meta}</Text> : null}
       {c.flags.length ? <Text variant="caption" as="p">{c.flags.join(" · ")}</Text> : null}
@@ -156,7 +223,7 @@ function ResultCard({ c }: { c: Card }) {
   );
 }
 
-type Field = "q" | "kind" | "openNow" | "maxPriceBand" | "minRating" | "bookable";
+type Field = "q" | "kind" | "openNow" | "maxPriceBand" | "minRating" | "bookable" | "free" | "maxHead" | "group" | "kids" | "age" | "setting";
 
 /** The rest of the search, carried by a form that changes only some of it. */
 function Hidden({ s, skip, base }: { s: SearchState; skip: Field[]; base: string }) {
@@ -173,6 +240,13 @@ function Hidden({ s, skip, base }: { s: SearchState; skip: Field[]; base: string
   add("maxPriceBand", "price", s.maxPriceBand ? String(s.maxPriceBand) : null);
   add("minRating", "rating", s.minRating ? String(s.minRating) : null);
   add("bookable", "book", s.bookable && "1");
+  add(null, "do", s.thingKinds.join(","));
+  add("free", "free", s.free && "1");
+  add("maxHead", "head", s.maxHead ? String(s.maxHead) : null);
+  add("group", "group", s.group ? String(s.group) : null);
+  add("kids", "kids", s.kids && "1");
+  add("age", "age", s.age !== null ? String(s.age) : null);
+  add("setting", "setting", s.setting);
   add(null, "area", s.area);
   add(null, "view", base === "/search" && s.view === "map" && "map");
   return <>{keep.map(([n, v]) => <input key={n} type="hidden" name={n} value={v} />)}</>;

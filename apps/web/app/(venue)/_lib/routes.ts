@@ -2,7 +2,8 @@
  * Every route the venue page calls beyond the shared table in @tonightly/contracts, in the same
  * form (method, path, access), plus who owns it and whether the API serves it yet.
  *
- * - `live`: the API has it (B22 claims and opt-in, B30 Takes and replies, both on main).
+ * - `live`: the API has it (B22 claims and opt-in, B30 Takes and replies, both on main; ps2010 the
+ *   listing read, edit and "still right", `apps/api/src/modules/venue`).
  * - `pending`: proposed for B09 here; nothing serves it yet. With VENUE_MOCK=1 (local and test only)
  *   the mock in `_mock/` answers it; otherwise the page shows "opens soon" for that part.
  *
@@ -17,7 +18,7 @@ export type VenueRouteDef = {
   path: string;
   /** Same meaning as packages/contracts: member = a full account (venue staff always are). */
   access: "public" | "user" | "member";
-  owner: "B22" | "B30" | "B09";
+  owner: "B22" | "B30" | "B09" | "ps2010";
   backend: "live" | "pending";
 };
 
@@ -36,12 +37,13 @@ export interface VenueRouteTypes {
   putVenueReply: { params: { takeId: string }; body: { body: string }; res: T.ReplyResponse };
   deleteVenueReply: { params: { takeId: string }; res: T.Ok };
   createReport: { body: T.CreateReportBody; res: T.ReportResponse };
-  // Proposed for B09 (pending)
-  listMyVenues: { res: T.MyVenueList };
-  startClaimUpload: { body: T.StartUploadBody; res: T.Upload };
+  // ps2010 (live): the listing, stored as the `venue` source
   getVenueListing: { params: { placeId: string }; res: T.ListingResponse };
   updateVenueListing: { params: { placeId: string }; body: T.UpdateListingBody; res: T.ListingResponse };
   confirmVenueListing: { params: { placeId: string }; body: T.ConfirmListingBody; res: T.ListingResponse };
+  // Proposed for B09 (pending)
+  listMyVenues: { res: T.MyVenueList };
+  startClaimUpload: { body: T.StartUploadBody; res: T.Upload };
   startVenueUpload: { params: { placeId: string }; body: T.StartUploadBody; res: T.Upload };
   addVenuePhotos: { params: { placeId: string }; body: T.AddPhotosBody; res: T.PhotoList };
   deleteVenuePhoto: { params: { placeId: string; photoId: string }; res: T.PhotoList };
@@ -58,6 +60,7 @@ export type VenueRouteName = keyof VenueRouteTypes;
 
 const live22 = { owner: "B22", backend: "live" } as const;
 const live30 = { owner: "B30", backend: "live" } as const;
+const live2010 = { owner: "ps2010", backend: "live" } as const;
 const pending = { owner: "B09", backend: "pending" } as const;
 
 export const venueRoutes: Record<VenueRouteName, VenueRouteDef> = {
@@ -76,9 +79,9 @@ export const venueRoutes: Record<VenueRouteName, VenueRouteDef> = {
 
   listMyVenues: { method: "GET", path: "/me/venues", access: "member", ...pending },
   startClaimUpload: { method: "POST", path: "/venue-claims/uploads", access: "member", ...pending },
-  getVenueListing: { method: "GET", path: "/venues/:placeId/listing", access: "member", ...pending },
-  updateVenueListing: { method: "PATCH", path: "/venues/:placeId/listing", access: "member", ...pending },
-  confirmVenueListing: { method: "POST", path: "/venues/:placeId/listing/confirm", access: "member", ...pending },
+  getVenueListing: { method: "GET", path: "/venues/:placeId/listing", access: "member", ...live2010 },
+  updateVenueListing: { method: "PATCH", path: "/venues/:placeId/listing", access: "member", ...live2010 },
+  confirmVenueListing: { method: "POST", path: "/venues/:placeId/listing/confirm", access: "member", ...live2010 },
   startVenueUpload: { method: "POST", path: "/venues/:placeId/uploads", access: "member", ...pending },
   addVenuePhotos: { method: "POST", path: "/venues/:placeId/photos", access: "member", ...pending },
   deleteVenuePhoto: { method: "DELETE", path: "/venues/:placeId/photos/:photoId", access: "member", ...pending },

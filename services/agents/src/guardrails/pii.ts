@@ -6,18 +6,55 @@
  */
 import type { HardLimits, UserContext } from '../types.js';
 
-const PHONE = /(?:\+?254|\b0)[\s-]?(?:7|1)\d{2}[\s-]?\d{3}[\s-]?\d{3}\b/g;
-const INTL_PHONE = /\+\d{1,3}[\s-]?\d{2,4}[\s-]?\d{3,4}[\s-]?\d{3,4}\b/g;
+/** Between the digits of a number: spaces, dashes, dots and brackets (how Kenyans write them). */
+const SEP = String.raw`[\s().-]*`;
+/**
+ * A Kenyan mobile number: 07xx or 01xx, or 254 with or without the plus (and with or without a
+ * (0) after it), with any of those separators between any two digits.
+ * Eight digits follow the 7 or 1, and no digit may follow them, so a price, a time or a till number
+ * (5 to 7 digits) is never read as a phone.
+ */
+const KE_PHONE = new RegExp(
+  String.raw`(?<![\w+.,-])(?:\+?\(?254\)?${SEP}(?:\(?0\)?${SEP})?|\(?0\)?${SEP})[17](?:${SEP}\d){8}(?!\d)`,
+  'g',
+);
+/** Nine digits grouped 3-3-3, as some people write it without the 0: "712 345 678". */
+const KE_BARE = /(?<![\w+.,-])[17]\d{2}[ .-]\d{3}[ .-]\d{3}(?![\d,]|\.\d)/g;
+/** Any other international number: a plus, a country code, then 8 to 12 more digits. */
+const INTL_PHONE = new RegExp(String.raw`(?<![\w+])\+\(?\d{1,3}\)?(?:${SEP}\d){8,12}(?!\d)`, 'g');
 const EMAIL = /\b[\w.+-]+@[\w-]+\.[\w.-]+\b/g;
-/** M-Pesa transaction codes: 10 upper-case letters and digits, starting with a letter. */
-const MPESA_CODE = /\b[A-Z][A-Z0-9]{9}\b(?=.*\b(?:confirmed|mpesa|m-pesa)\b)/gi;
+/** Words around a payment that say a code in the text is an M-Pesa code. */
+const MPESA_CONTEXT = /\b(?:confirmed|m-?pesa|transaction|txn|ref(?:erence)?|paid|received|sent)\b/i;
+/** With a payment word anywhere in the text: any 10-character code of letters and digits, starting with a letter, with a digit in it. */
+const MPESA_CODE = /\b(?=[A-Z0-9]*\d)(?=[A-Z0-9]*[A-Z])[A-Z][A-Z0-9]{9}\b/gi;
+/** With no payment word: only a code that is plainly one (capitals, at least three letters and three digits). */
+const MPESA_CODE_BARE = /\b(?=(?:[A-Z]*\d){3})(?=(?:\d*[A-Z]){3})[A-Z][A-Z0-9]{9}\b/g;
+/** A date with spaces and a time can look like a number ("01 12 2026 19"): a 4-digit year group means it is not one. */
+const YEAR_GROUP = /(?:^|[\s().-])(?:19|20)\d{2}(?:$|[\s().-])/;
 
 export function redactPII(text: string): string {
   return text
     .replace(EMAIL, '[email]')
-    .replace(PHONE, '[phone]')
+    .replace(KE_PHONE, (m) => (YEAR_GROUP.test(m) ? m : '[phone]'))
+    .replace(KE_BARE, '[phone]')
     .replace(INTL_PHONE, '[phone]')
-    .replace(MPESA_CODE, '[mpesa-code]');
+    .replace(MPESA_CONTEXT.test(text) ? MPESA_CODE : MPESA_CODE_BARE, '[mpesa-code]');
+}
+
+/**
+ * Names the code itself holds (the guest's first name in a booking, the aliases in a plan) are
+ * taken out of text a model will read. Names a person types into free text cannot be found by
+ * rules; this only covers the ones we already know.
+ */
+export function scrubNames(text: string, names: readonly (string | undefined)[]): string {
+  let out = text;
+  for (const n of names) {
+    const name = n?.trim();
+    if (!name || name.length < 2) continue;
+    const esc = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${esc}(?![\\p{L}\\p{N}])`, 'giu'), '[name]');
+  }
+  return out;
 }
 
 export function containsPII(text: string): boolean {

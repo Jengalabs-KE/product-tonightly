@@ -1,4 +1,4 @@
-// @tonightly/ui-web: Tonightly's design system for React on the web.
+// @tonightly/ui-web: Plansy's design system for React on the web.
 // Import "@tonightly/ui-web/styles.css" once at the app root.
 export { tokens } from "./tokens/generated";
 export { themeColors, extra, type ThemeName, type ThemeColors } from "./tokens/extra";

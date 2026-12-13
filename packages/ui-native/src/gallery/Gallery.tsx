@@ -40,7 +40,7 @@ export function Gallery({ only, fonts, scroll = true, v2 = true }: { only?: stri
     <ThemeProvider theme="light" fonts={fonts}>
       <Body scroll={scroll}>
         <View style={{ gap: 6 }}>
-          <Text variant="title-1">Tonightly native kit</Text>
+          <Text variant="title-1">Plansy native kit</Text>
           <Text variant="body" color="text-2">Every component in light and dark. Turn up the phone's text size and VoiceOver or TalkBack to check them.</Text>
         </View>
         {list.map((s) => (

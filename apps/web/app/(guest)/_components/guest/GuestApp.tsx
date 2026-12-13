@@ -1,14 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
-import { closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
 import { formatPlanDate } from "../../_lib/format";
+import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
+import { GuestAlbumSection, PlanYourOwn } from "./Album";
+import { GuestSquareUpSection } from "./SquareUp";
 
 const POLL_MS = 15_000;
 
@@ -68,6 +71,26 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   const joined = card?.you != null;
 
+  // "Pitch a spot" and "Ask Tilly" share the one-change-at-a-time rule and show their own errors.
+  const link: ExtrasLink = {
+    sayIn: () => answer("in"),
+    act: async (key, work) => {
+      if (busyRef.current) return undefined;
+      busyRef.current = key;
+      setBusy(key);
+      setError(null);
+      setNotice(null);
+      try {
+        return await work();
+      } finally {
+        busyRef.current = null;
+        setBusy(null);
+      }
+    },
+    apply,
+    stop,
+  };
+
   const vote = (pitchId: string, value: VoteValue) =>
     void run(`vote:${pitchId}:${value}`, async () => {
       if (!joined) await guestClient.join(code, name.trim() || undefined);
@@ -112,6 +135,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const picked = card.options.find((o) => o.picked) ?? null;
   const closes = closesLine(card);
   const isIn = card.you?.state === "in";
+  const nothingListed = allGone(card);
+  const goneNote = nothingListed ? <p className="pg-note" role="status" data-testid="all-gone">{allGoneLine(card)}</p> : null;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
@@ -146,7 +171,13 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     );
   }
 
-  if (rsvpOnly) return <ItsOn card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()} />;
+  if (rsvpOnly) {
+    return (
+      <ItsOn code={code} card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null} link={link} /> : null}
+      </ItsOn>
+    );
+  }
 
   return (
     <Frame bar="wide">
@@ -156,21 +187,28 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           <>
             <ComingPanel card={card} busy={busy} onAnswer={answer} />
             <h2 className="pg-h2" style={{ marginTop: 24 }}>Which places work?</h2>
-            <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>
+            {goneNote ?? <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>}
             <VoteOptions options={card.options} busy={busy} onVote={vote} />
-            <p className="pg-fn" style={{ marginTop: 12 }}>
-              Totals show after you vote. In a small plan, counts can show how each person voted.
-              {closes ? ` ${closes}.` : ""}
-            </p>
+            {nothingListed ? null : (
+              <p className="pg-fn" style={{ marginTop: 12 }}>
+                Totals show after you vote. In a small plan, counts can show how each person voted.
+                {closes ? ` ${closes}.` : ""}
+              </p>
+            )}
           </>
         ) : (
           <>
             <h2 className="pg-h2">Which works for you?</h2>
-            <p className="pg-sub">
-              {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
-            </p>
+            {goneNote ?? (
+              <p className="pg-sub">
+                {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
+              </p>
+            )}
             <SimpleOptions options={card.options} busy={busy} onVote={vote} out={card.you?.state === "out"} />
-            {card.you?.state === "out" ? (
+            {/* With no place to tap, in or out is asked on its own: it is also the way back in. */}
+            {nothingListed ? (
+              <ComingPanel card={card} busy={busy} onAnswer={answer} />
+            ) : card.you?.state === "out" ? (
               <p className="pg-note" role="status" data-testid="you-cant">You told {card.organiser ?? "the organiser"} you can&apos;t make it. Tap a place if that changes.</p>
             ) : (
               <div className="pg-center">
@@ -182,6 +220,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         )}
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
+        <GuestExtras code={code} card={card} busy={busy !== null} link={link} />
         {card.names ? <div style={{ marginTop: 20 }}><WhoIn card={card} /></div> : null}
         {joined && card.you?.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
@@ -195,9 +234,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 }
 
 /** A locked plan, or an RSVP plan: the winner, when, who is coming, and in or can't. */
-function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
-  card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
-  onAnswer: (s: "in" | "out") => void; onSaveName: () => void;
+export function ItsOn({ code, card, busy, error, name, setName, onAnswer, onSaveName, children }: {
+  code: string; card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
+  onAnswer: (s: "in" | "out") => void; onSaveName: () => void; children?: ReactNode;
 }) {
   const w = card.winner;
   const rsvp = card.shape === "rsvp";
@@ -207,8 +246,8 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         <span className="pg-tick"><CheckIcon size={30} /></span>
-        <h1 className="pg-display">{rsvp ? "You're invited." : "It's on."}</h1>
-        <p className="pg-lead">{rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
+        <h1 className="pg-display">{card.status === "happened" ? "That was the night." : rsvp ? "You're invited." : "It's on."}</h1>
+        <p className="pg-lead">{card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"} locked the plan.`}</p>
       </section>
       <div className="pg-section pg-pad">
         {w ? (
@@ -233,13 +272,18 @@ function ItsOn({ card, busy, error, name, setName, onAnswer, onSaveName }: {
           </p>
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
+        {children}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
             <NameField inPanel value={name} onChange={setName} onSave={onSaveName} saving={busy !== null} />
           </div>
         ) : null}
-        {card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
+        {/* pt40: this guest's part of the bill, once someone has put them in a split. */}
+        {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}
+        {/* pt41: the night does not end with a dead link: the album (joined guests), then plan your own. */}
+        {card.status === "happened" && card.you ? <GuestAlbumSection code={code} /> : null}
+        {card.status === "happened" ? <PlanYourOwn /> : card.you?.state === "in" ? <Nudge planId={card.planId} /> : null}
       </div>
     </Frame>
   );

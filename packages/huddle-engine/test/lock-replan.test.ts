@@ -72,9 +72,9 @@ describe("deadline and lock", () => {
     expect(turnout(solo, pool, votes).quorum).toBe(true);
   });
 
-  it("deadline with no pitches at all ends in an organiser confirm", () => {
+  it("deadline with no pitches at all never locks: it waits for a place", () => {
     const p = extendDeadline(plan(ids));
-    expect(lockStatus(p, [], [], effectiveDeadline(p) + 1)).toEqual({ action: "lock_needs_confirm", reason: "no_pitches" });
+    expect(lockStatus(p, [], [], effectiveDeadline(p) + 1)).toEqual({ action: "wait_for_place", reason: "no_pitches" });
   });
 
   it("nudges at 50% and 85% of the way to the deadline, listing what each member still owes", () => {

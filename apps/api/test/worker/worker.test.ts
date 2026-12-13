@@ -102,8 +102,8 @@ describe("timers", () => {
       expect(job, `no job for timer kind ${kind}`).toBeTypeOf("string");
       expect(jobHandlers[job!], `no handler for job ${job}`).toBeTypeOf("function");
     }
-    // The G4 self-route check is not the group loop's: it has no handler yet.
-    expect(TIMER_JOBS.booking_selfcheck).toBeUndefined();
+    // The G4 self-route check (K12) is the booking's, and is fired too.
+    expect(jobHandlers[TIMER_JOBS.booking_selfcheck!]).toBeDefined();
   });
 
   it("a timer for an old version of the Plan does nothing", async () => {

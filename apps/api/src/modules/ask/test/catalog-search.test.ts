@@ -77,4 +77,10 @@ describe("DbCatalog.rankingSearch passes the request on", () => {
   it("keeps to the limit", async () => {
     expect(await ids({ kinds: ["place"], limit: 1 })).toHaveLength(1);
   });
+
+  it("applies the limit to places and events together, not to each kind", async () => {
+    // Four listings match across the two kinds; a limit of 1 that reached each kind separately would return 2.
+    expect(await ids({ kinds: ["place", "event"], limit: 1 })).toHaveLength(1);
+    expect(await ids({ kinds: ["place", "event"], limit: 4 })).toHaveLength(4);
+  });
 });

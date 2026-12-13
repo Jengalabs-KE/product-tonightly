@@ -1,0 +1,11 @@
+{
+  "source_key": "own.web.example",
+  "kind": "events",
+  "format": "own-events-v1",
+  "platform": "web",
+  "market": "KE",
+  "collected_from": "2026-12-07",
+  "collected_to": "2026-12-07",
+  "records": 1,
+  "data_sha256": "25e957a94287d82455ba6d7b87643077d449a0dcf0c8af097c8717c59e8083d1"
+}

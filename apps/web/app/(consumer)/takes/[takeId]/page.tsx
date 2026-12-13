@@ -1,10 +1,11 @@
 // A Take on the web (public Takes only): stars, details, words, photos, tags and the venue's reply.
-// Takes are written in the app; this page lets anyone with a link read one.
+// Anyone with a link can read one; writing one is at /takes/new.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { ErrorState, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { composeHref } from "../_lib/compose";
 import { loadTake, takeView } from "../_lib/takes";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,7 @@ export default async function TakePage({ params }: { params: Promise<{ takeId: s
       ) : null}
       <div className="c-wrap-row">
         <ButtonLink href={v.placeHref} variant="secondary" size="sm">See the {t.target.kind === "place" ? "place" : "event"}</ButtonLink>
-        <ButtonLink href="/get-the-app#takes" variant="ghost" size="sm" icon="pencil-simple-line">Write a Take in the app</ButtonLink>
+        <ButtonLink href={composeHref(t.target.kind === "place" ? { kind: "place", id: t.target.placeId } : { kind: "event", id: t.target.eventId })} variant="ghost" size="sm" icon="pencil-simple-line">Write a Take</ButtonLink>
       </div>
     </article>
   );

@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" role="img" aria-label="An empty table set for friends, waiting for a plan">
+<rect width="200" height="160" rx="24" fill="#DFE8FF"/>
+<circle cx="150" cy="40" r="14" fill="#FFB547"/>
+<ellipse cx="100" cy="112" rx="62" ry="14" fill="#93B2FF"/>
+<rect x="96" y="112" width="8" height="34" fill="#2457F5"/>
+<g fill="#FFFFFF" stroke="#17181C" stroke-width="2.5"><ellipse cx="72" cy="108" rx="12" ry="4"/><ellipse cx="128" cy="108" rx="12" ry="4"/></g>
+<path d="M98 86h4v18h-4z" fill="#17181C"/><path d="M100 76c-5 4-5 9 0 12 5-3 5-8 0-12z" fill="#FFB547"/>
+<g fill="none" stroke="#17181C" stroke-width="2.5" stroke-linecap="round"><path d="M28 146V96M28 96h20v50M172 146V96M172 96h-20v50"/></g>
+<rect x="34" y="24" width="56" height="44" rx="8" fill="#FFFFFF" stroke="#17181C" stroke-width="2.5"/><path d="M34 38h56" stroke="#17181C" stroke-width="2.5"/><g fill="#9B3CD9"><circle cx="48" cy="52" r="4"/></g><g fill="#2457F5"><circle cx="62" cy="52" r="4"/><circle cx="76" cy="52" r="4"/></g>
+</svg>

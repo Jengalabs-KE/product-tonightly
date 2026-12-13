@@ -10,7 +10,9 @@ import { setAskRuntime } from "../runtime";
 import { ask, askEnv, call, member, parse, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
-const ROOFTOP = "rooftop bar in Westlands";
+// "cosy" is a word the rules do not understand, so with a model on the model reads this Ask (a plain
+// "rooftop bar in Westlands" is read by the rules first and never reaches the model: ps114).
+const ROOFTOP = "a cosy rooftop bar in Westlands";
 
 beforeAll(async () => {
   env = await askEnv({ liveWeb: false, noModelKey: true });

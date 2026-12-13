@@ -10,7 +10,7 @@ export default async function Refused({ searchParams }: { searchParams: Promise<
       {why === "gateway" ? (
         <p>The admin console opens only through the team&apos;s access gateway (single sign-on with two-factor). Ask the founder for access.</p>
       ) : (
-        <p>This console is for the Tonightly team. Your account has no staff role, or it is suspended.</p>
+        <p>This console is for the Plansy team. Your account has no staff role, or it is suspended.</p>
       )}
       <form action={signOut}>
         <button type="submit">Sign out</button>

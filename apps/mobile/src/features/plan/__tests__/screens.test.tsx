@@ -61,12 +61,13 @@ describe("F-4: group plan with three members", () => {
     env.params = { crewId: CREW_ID };
     render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
     await waitFor(() => expect(id("pick-crew").textContent).toContain("Friday crew"));
-    expect(id("pitch-limit").textContent).toBe("3");
+    expect(id("pitch-rule").textContent).toContain("Everyone can suggest one");
     fireEvent.click(id("occasion-drinks"));
     fireEvent.click(id("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
     const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
-    expect(body).toMatchObject({ occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
+    // The same keys apps/api/test/guests/phone-plan.test.ts sends to the real API.
+    expect(body).toMatchObject({ mode: "open", occasion: "drinks", crewId: CREW_ID, planDate: "2027-02-05", proposedWindow: { start: "2027-02-05T18:30:00+03:00", end: "2027-02-05T21:00:00+03:00" }, settings: { tillyPicks: true } });
     expect(body.memberIds).toEqual([WANJIRU, OTIENO]);
     const planId = [...h.api.plans.keys()][0]!;
     expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/members?new=1`);
@@ -146,6 +147,50 @@ describe("F-4: group plan with three members", () => {
     expect(id("reasons").textContent).toContain("Most liked, nobody said no");
     expect(id("book-tilly")).toBeTruthy();
     expect(id("cant-make-it")).toBeTruthy();
+  });
+
+  it("works with a group-loop plan, the kind the phone makes: home, pitch, vote, result, booking", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+    const planId = r.plan.id;
+    expect(r.plan.loop?.mode).toBe("open");
+    env.params = { planId };
+
+    render(h.wrap(<PlanScreen />));
+    expect(await find("time-works")).toBeTruthy();
+    expect(id("go-pitch")).toBeTruthy();
+    cleanup();
+
+    render(h.wrap(<PlanPitchScreen />));
+    expect((await find("pitch-left")).textContent).toContain("6 pitches leftThe list takes 6 spots.");
+    fireEvent.change(id("pitch-search"), { target: { value: PLACES[1]!.name.slice(0, 5) } });
+    fireEvent.click(await screen.findByRole("button", { name: `Pitch ${PLACES[1]!.name}` }));
+    await waitFor(() => expect(id("pitch-left").textContent).toContain("5 pitches left"));
+    cleanup();
+
+    const mine = h.api.plans.get(planId)!.pitches[0]!.id;
+    h.api.as(WANJIRU).join(planId);
+    h.api.as(WANJIRU).vote(planId, mine, "in");
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${mine}`);
+    fireEvent.click(screen.getByRole("radio", { name: "In" }));
+    await waitFor(() => expect(id("voters").textContent).toBe("2 voted"));
+    fireEvent.click(id("lock-now"));
+    expect(screen.getByText(/^2 have voted\./)).toBeTruthy();
+    fireEvent.click(await find("lock-confirm"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(`/plan/${planId}/result?deciding=1`));
+    cleanup();
+
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("winner")).textContent).toBe(PLACES[1]!.name);
+    expect(screen.getByText("Locked by the organiser")).toBeTruthy();
+    expect(id("win-tally").textContent).toBe("2 In · 0 Maybe · 0 Pass");
+    expect(id("book-tilly")).toBeTruthy();
+    cleanup();
+
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("plan-booking")).textContent).toContain(PLACES[1]!.name);
   });
 
   it("joins with a code from the Plan tab", async () => {
@@ -371,6 +416,84 @@ describe("offline and back", () => {
   });
 });
 
+describe("called off: Undo, then Bring it back (F17)", () => {
+  it("the organiser gets Undo right after calling it off; Undo brings it back through the API", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("call-off"));
+    fireEvent.click(await find("call-off-confirm"));
+    expect((await find("undo-call-off")).textContent).toContain("You called the plan off.");
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+    fireEvent.click(id("undo"));
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/restore`)).toHaveLength(1));
+    expect((await find("back-on")).textContent).toContain("It's back on. Everyone in the plan was told.");
+    // Back to the stage it was in when called off (nobody had pitched yet).
+    expect(h.api.plans.get(planId)!.status).toBe("gathering");
+  });
+
+  it("later: Bring it back; a booked plan comes back decided, not booked, and says so", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.lock(planId);
+    h.api.plans.get(planId)!.status = "booked";
+    await h.client.call("cancelPlan", { params: { planId } });
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    expect((await find("bring-back-card")).textContent).toContain("A cancelled booking stays cancelled.");
+    expect(screen.queryByTestId("undo")).toBeNull();
+    fireEvent.click(id("bring-back"));
+    expect((await find("back-on")).textContent).toContain("The venue booking stays cancelled");
+    expect(h.api.plans.get(planId)!.status).toBe("locked");
+  });
+
+  it("a friend, or a plan whose time has passed, gets no way back", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("cancelPlan", { params: { planId } });
+    const p = h.api.plans.get(planId)!;
+    // Wanjiru organises; the phone's user is a friend.
+    const me = p.members.find((m) => m.userId === ME)!;
+    const w = p.members.find((m) => m.userId === WANJIRU)!;
+    me.role = "member";
+    w.role = "organiser";
+    p.members = [w, ...p.members.filter((m) => m !== w)];
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    expect(await screen.findByText("The organiser called this plan off.")).toBeTruthy();
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+    expect(screen.queryByTestId("undo")).toBeNull();
+    cleanup();
+
+    const h2 = await planHarness();
+    const past = await seedPlan(h2);
+    await h2.client.call("cancelPlan", { params: { planId: past } });
+    h2.api.plans.get(past)!.proposedWindow = { start: new Date(Date.now() - 3600_000).toISOString(), end: new Date(Date.now() + 3600_000).toISOString() };
+    env.params = { planId: past };
+    render(h2.wrap(<PlanScreen />));
+    expect(await screen.findByText("You called this plan off.")).toBeTruthy();
+    expect(screen.queryByTestId("bring-back")).toBeNull();
+  });
+});
+
+describe("an organiser alone (F19)", () => {
+  it("is told what to do when there is no place yet; not once a friend is in", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) } } });
+    env.params = { planId: r.plan.id };
+    render(h.wrap(<PlanScreen />));
+    expect((await find("alone-hint")).textContent).toContain("It's just you so far. Pitch a place, then lock it.");
+    cleanup();
+    const planId = await seedPlan(h);
+    env.params = { planId };
+    render(h.wrap(<PlanScreen />));
+    await find("cant-make-it");
+    expect(screen.queryByTestId("alone-hint")).toBeNull();
+  });
+});
+
 describe("can't make it, on every Plan screen", () => {
   it("is on Plan home, Pitch, Huddle, Who's coming, It's on and Booking, and asks once", async () => {
     const h = await planHarness();
@@ -395,5 +518,39 @@ describe("can't make it, on every Plan screen", () => {
       expect(await find("rejoin")).toBeTruthy();
       cleanup();
     }
+  });
+});
+
+describe("every option is no longer listed", () => {
+  // The fake API gives a pitch of a place it does not know no target, as the real one does for a removed place.
+  const GONE = "99999999-9999-4999-8999-999999999999";
+
+  it("says so on Plan home, Vote and Pitch, offers a new pitch, and no lock", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, GONE);
+    env.params = { planId };
+    for (const S of [PlanScreen, PlanPitchScreen]) {
+      render(h.wrap(<S />));
+      expect((await find("all-gone")).textContent).toContain("These options are no longer listed. Pitch another spot.");
+      cleanup();
+    }
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("all-gone")).textContent).toContain("These options are no longer listed.");
+    expect(screen.queryByText("Lock it now")).toBeNull();
+    expect(id("done-voting")).toBeTruthy();
+    fireEvent.click(id("all-gone-pitch"));
+    expect(router.push).toHaveBeenCalled();
+  });
+
+  it("says nothing while one option is still listed", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    h.api.as(WANJIRU).pitch(planId, GONE);
+    h.api.as(OTIENO).pitch(planId, PLACES[0]!.id);
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    await find("cant-make-it");
+    expect(screen.queryByTestId("all-gone")).toBeNull();
   });
 });

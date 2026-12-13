@@ -1,7 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Badge, EmptyState, HuddleVote, Illustration, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
+import { allGoneText } from "@tonightly/contracts";
+import { Badge, EmptyState, HuddleVote, Illustration, Notice, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
 import { artForPlace, pitchMeta } from "../../_lib/places";
@@ -82,8 +83,10 @@ export function VoteCard({
     }
   }
 
-  const unvoted = pitches.filter((p) => !votes[p.id]);
+  // A pitch whose place or event has gone comes with no target. The API refuses votes on it.
+  const unvoted = pitches.filter((p) => p.target && !votes[p.id]);
   const top = unvoted[0];
+  const allGone = allGoneText(data.plan, pitches);
 
   return (
     <section className="g-card" aria-labelledby="g-vote-title">
@@ -92,24 +95,25 @@ export function VoteCard({
           <Text variant="overline" color="primary" as="p">Huddle</Text>
           <Text variant="title-3" as="h2" id="g-vote-title">Vote on the spots</Text>
         </div>
-        {pitches.length > 1 ? (
+        {pitches.length > 1 && !allGone ? (
           <SegmentedControl label="How to vote" value={mode} onChange={(v) => setMode(v as "list" | "swipe")}
             options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
       </div>
-      {disabled ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">Say you&apos;re in again to vote.</Text> : null}
-      {pitches.length > 0 ? <Text variant="caption" color="muted" as="p" className="g-gap-xs" data-testid="g-totals-note">{TOTALS_NOTE}</Text> : null}
+      {disabled && !allGone ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">Say you&apos;re in again to vote.</Text> : null}
+      {pitches.length > 0 && !allGone ? <Text variant="caption" color="muted" as="p" className="g-gap-xs" data-testid="g-totals-note">{TOTALS_NOTE}</Text> : null}
+      {allGone ? <div className="g-gap-sm"><Notice tone="plain">{allGone}</Notice></div> : null}
 
       {pitches.length === 0 ? (
         <EmptyState kind="blank-huddle" onAction={disabled ? undefined : () => document.getElementById("g-pitch-search")?.focus()} />
-      ) : mode === "swipe" && disabled ? (
+      ) : mode === "swipe" && disabled && !allGone ? (
         <Text variant="caption" color="muted" as="p" className="g-gap-sm">Swiping is off while you&apos;re out.</Text>
-      ) : mode === "swipe" ? (
+      ) : mode === "swipe" && !allGone ? (
         top ? (
           <div className="g-swipe">
             <SwipeCard
-              name={top.target?.name ?? "No longer listed"}
-              meta={top.target ? pitchMeta(top.target) : "This place left Tonightly"}
+              name={top.target!.name}
+              meta={pitchMeta(top.target!)}
               art={art(top).kind}
               artVariant={art(top).variant}
               badge={top.byTilly ? <Badge tone="glow" icon="sparkle" iconWeight="fill">Tilly&apos;s pick</Badge> : undefined}
@@ -119,7 +123,7 @@ export function VoteCard({
               ]}
               onVote={(v) => vote(top, v, "swipe")}
             />
-            <RoundVoteButtons placeName={top.target?.name ?? "this spot"} onVote={(v) => vote(top, v, "swipe")} />
+            <RoundVoteButtons placeName={top.target!.name} onVote={(v) => vote(top, v, "swipe")} />
             <Text variant="caption" color="muted" as="p" className="g-center-text">{unvoted.length} left to vote on</Text>
           </div>
         ) : (
@@ -146,7 +150,7 @@ export function VoteCard({
                       {p.mine ? <Badge tone="dusk">Your pitch</Badge> : nameOf(p.pitchedBy) ? <Badge tone="dusk">Pitched by {nameOf(p.pitchedBy)}</Badge> : null}
                     </div>
                   </div>
-                  <Text variant="caption" color="muted" as="p">{p.target ? pitchMeta(p.target) : "This place left Tonightly"}</Text>
+                  <Text variant="caption" color="muted" as="p">{p.target ? pitchMeta(p.target) : "This place left Plansy"}</Text>
                   {p.reason ? <Text variant="caption" color="text-2" as="p" className="g-gap-xs">{p.reason}</Text> : null}
                   {p.flags.length ? (
                     <ul className="g-flags">{p.flags.map((f) => <li key={f}>{f}</li>)}</ul>
@@ -154,10 +158,12 @@ export function VoteCard({
                   {line ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">{line}</Text> : null}
                 </div>
                 {/* Out of the Plan: the buttons are switched off, not just ignored. */}
-                <fieldset className="g-pitch-vote" disabled={disabled}>
-                  <legend className="tn-sr">Your vote for {name}</legend>
-                  <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => vote(p, v, "list")} />
-                </fieldset>
+                {p.target ? (
+                  <fieldset className="g-pitch-vote" disabled={disabled}>
+                    <legend className="tn-sr">Your vote for {name}</legend>
+                    <HuddleVote placeName={name} value={shown(votes[p.id])} onChange={(v) => vote(p, v, "list")} />
+                  </fieldset>
+                ) : null}
               </li>
             );
           })}

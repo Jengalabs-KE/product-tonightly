@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 
-const PATHS = ['/', '/venues/', '/organisers/', '/takedown/', '/privacy/', '/privacy/app/'];
+const PATHS = ['/', '/venues/', '/organisers/', '/takedown/', '/privacy/', '/privacy/app/', '/terms/', '/support/', '/delete-account/', '/child-safety/'];
 
 export const GET: APIRoute = ({ site }) => {
   const urls = PATHS.map((p) => `  <url><loc>${new URL(p, site)}</loc></url>`).join('\n');

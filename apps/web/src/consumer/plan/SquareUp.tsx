@@ -1,6 +1,6 @@
 "use client";
 // Square up (screen 34), the MVP calculator: each person's share in whole shillings. Everyone pays
-// the organiser from their own M-Pesa; Tonightly never holds or moves money (plan/00, payments).
+// the organiser from their own M-Pesa; Plansy never holds or moves money (plan/00, payments).
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LoadingState, Text } from "@tonightly/ui-web/v2";
@@ -51,7 +51,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
       totalShillings: totalNum,
       tipPercent: tip,
       fixed: Object.entries(fixed).filter(([id, v]) => included.includes(id) && v.trim()).map(([memberId, v]) => ({ memberId, shillings: Math.round(Number(v.replace(/[, ]/g, ""))) })),
-    }).catch((): SquareUpReply => ({ ok: false, message: "We can't reach Tonightly right now. Try again in a moment." }));
+    }).catch((): SquareUpReply => ({ ok: false, message: "We can't reach Plansy right now. Try again in a moment." }));
     setReply(r);
     setBusy(false);
   };
@@ -61,7 +61,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
       <div className="plw-pad">
         <Link href={`/plans/${plan.id}`} className="plw-back t-label">← {planTitle(plan)}</Link>
         <Heading level={1} variant="large-title">Square up</Heading>
-        <Text variant="body" color="2" as="p" className="plw-intro">Work out who owes what. Everyone pays {organiser?.firstName ?? "the organiser"} from their own M-Pesa. Tonightly never touches the money.</Text>
+        <Text variant="body" color="2" as="p" className="plw-intro">Work out who owes what. Everyone pays {organiser?.firstName ?? "the organiser"} from their own M-Pesa. Plansy never touches the money.</Text>
       </div>
       <Card id="bill" title="The bill">
         <form className="plw-stack" onSubmit={(e) => { e.preventDefault(); void calc(); }}>

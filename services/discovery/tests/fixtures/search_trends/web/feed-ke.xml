@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Made-up recorded feed for tests: the shape of the public Trending now RSS, invented terms and links. -->
+<rss xmlns:atom="http://www.w3.org/2005/Atom" xmlns:ht="https://trends.google.com/trending/rss" version="2.0">
+  <channel>
+    <title>Daily Search Trends</title>
+    <description>Recent searches</description>
+    <link>https://trends.google.com/trending/rss?geo=KE</link>
+    <atom:link href="https://trends.google.com/trending/rss?geo=KE" rel="self" type="application/rss+xml"/>
+    <item>
+      <title>Savannah Sounds Festival 2026</title>
+      <ht:approx_traffic>2,000+</ht:approx_traffic>
+      <link>https://trends.google.com/trending/rss?geo=KE</link>
+      <pubDate>Tue, 8 Dec 2026 12:00:00 -0800</pubDate>
+      <ht:picture>https://example.invalid/picture-one.jpg</ht:picture>
+      <ht:picture_source>Example Picture Desk</ht:picture_source>
+      <ht:news_item>
+        <ht:news_item_title>HEADLINE-SHOULD-NEVER-BE-STORED festival line-up</ht:news_item_title>
+        <ht:news_item_url>https://news.example.invalid/story-one</ht:news_item_url>
+        <ht:news_item_picture>https://news.example.invalid/story-one.jpg</ht:news_item_picture>
+        <ht:news_item_source>Example News</ht:news_item_source>
+      </ht:news_item>
+    </item>
+    <item>
+      <title>Jane Testperson</title>
+      <ht:approx_traffic>10K+</ht:approx_traffic>
+      <link>https://trends.google.com/trending/rss?geo=KE</link>
+      <pubDate>Tue, 8 Dec 2026 11:40:00 -0800</pubDate>
+      <ht:news_item>
+        <ht:news_item_title>HEADLINE-SHOULD-NEVER-BE-STORED about a person</ht:news_item_title>
+        <ht:news_item_url>https://news.example.invalid/story-two</ht:news_item_url>
+      </ht:news_item>
+    </item>
+    <item>
+      <title>Mawingu Rooftop</title>
+      <ht:approx_traffic>200+</ht:approx_traffic>
+      <pubDate>Tue, 8 Dec 2026 11:00:00 -0800</pubDate>
+    </item>
+    <item>
+      <title>westlands bars tonight</title>
+      <ht:approx_traffic>100+</ht:approx_traffic>
+      <pubDate>Tue, 8 Dec 2026 10:00:00 -0800</pubDate>
+    </item>
+    <item>
+      <title>Testperson concert</title>
+      <ht:approx_traffic>500+</ht:approx_traffic>
+      <pubDate>Tue, 8 Dec 2026 09:00:00 -0800</pubDate>
+    </item>
+    <item>
+      <title>Harambee Testcup vs Imaginary FC</title>
+      <ht:approx_traffic>5000+</ht:approx_traffic>
+      <pubDate>Tue, 8 Dec 2026 08:00:00 -0800</pubDate>
+    </item>
+  </channel>
+</rss>

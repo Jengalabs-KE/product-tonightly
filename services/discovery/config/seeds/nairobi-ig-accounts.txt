@@ -1,5 +1,5 @@
 # Instagram accounts read through the official Business Discovery API (source ig:business_discovery).
-# One handle per line, business or creator accounts only (B38 fills this list). No real handle is in git
+# One handle per line, venue or business accounts only; mark a creator who is a person `| personal` (B38 fills this list). No real handle is in git
 # until the curator has checked it. A personal account is never read: mark it, `handle | personal`.
 # Example (made up):
 #   demo_rooftop_bar

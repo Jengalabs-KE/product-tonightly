@@ -24,6 +24,8 @@ export interface CardPerson {
   state: PersonState;
   organiser: boolean;
   me: boolean;
+  /** A guest with no app: Plansy cannot notify them. */
+  guest?: boolean;
 }
 
 export interface CardVenue {
@@ -213,12 +215,14 @@ export function buildCard(input: {
       }
     : null;
 
-  const people: CardPerson[] = plan.members.map((m) => ({
+  // Someone still waiting for the organiser's approval is not in the Plan yet (as on the web).
+  const people: CardPerson[] = plan.members.filter((m) => m.joinApproved).map((m) => ({
     id: m.userId,
     name: nameOf(m),
     state: m.state,
     organiser: m.role === "organiser",
     me: m.userId === myId,
+    guest: m.kind === "guest",
   }));
   const organiser = plan.members.find((m) => m.role === "organiser");
 

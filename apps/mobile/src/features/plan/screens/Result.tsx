@@ -35,17 +35,18 @@ export const DECIDING_MS = 1600;
 
 function Deciding() {
   const theme = useTheme();
-  const [spin] = useState(() => new Animated.Value(0));
+  const [pulse] = useState(() => new Animated.Value(0));
   useEffect(() => {
     if (theme.reduceMotion) return;
-    const a = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
+    const a = Animated.loop(Animated.timing(pulse, { toValue: 1, duration: 1200, easing: Easing.linear, useNativeDriver: true }));
     a.start();
     return () => a.stop();
-  }, [spin, theme.reduceMotion]);
-  const rotate = spin.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] });
+  }, [pulse, theme.reduceMotion]);
+  // The mark fades, it never turns: the tail of the p always points down and to the left (LOGO.md).
+  const opacity = pulse.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 0.4, 1] });
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 18 }} testID="deciding" accessible role="alert" aria-label="Deciding">
-      <Animated.View style={{ transform: [{ rotate }] }}><Mark size={96} label={null} /></Animated.View>
+      <Animated.View style={{ opacity }}><Mark size={96} dark label={null} /></Animated.View>
       <Text variant="title-2" heading color="inherit" style={{ color: "#FFFFFF" }}>Deciding…</Text>
       <Text variant="body" color="inherit" style={{ color: "#FFFFFFCC" }}>Counting every vote the same.</Text>
     </View>
@@ -54,7 +55,9 @@ function Deciding() {
 
 function headline(r: Result | null, winner: Pitch | null): { over: string; title: string } {
   if (!r || r.status !== "decided" || !winner) return { over: "The Huddle closed", title: "No winner yet." };
-  const over = r.lockedHow === "all_voted" ? "Everyone voted" : r.lockedHow === "organiser" ? "Locked by the organiser" : r.lockedHow === "extension" ? "Decided after the extra time" : "The Huddle closed";
+  // The group loop says why with its lock reason; these three are always the organiser's tap.
+  const byHost = ["organiser", "organiser_pick", "early_agree", "outside"].includes(r.lockedHow);
+  const over = r.lockedHow === "all_voted" ? "Everyone voted" : byHost ? "Locked by the organiser" : r.lockedHow === "extension" ? "Decided after the extra time" : "The Huddle closed";
   return { over, title: "It's on." };
 }
 
@@ -103,6 +106,9 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   // A booking that ended before this decision (a re-vote came after it) is not this plan's booking.
   const booking = currentBooking(stored, result?.lockedAt);
   const winScore = result?.scores.find((s) => s.pitchId === result.winningPitchId);
+  // A group-loop result carries counts instead of scores.
+  const winCount = result?.counts?.find((x) => x.pitchId === result.winningPitchId);
+  const winVotes = winScore?.votes ?? (winCount ? { love: 0, in: winCount.in, maybe: winCount.maybe, pass: winCount.pass } : null);
   const iOrganise = plan.myRole === "organiser";
   const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
   const day = plan.planDate;
@@ -161,7 +167,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             <IconButton icon="x" label="Close" variant="glass" onPress={back} />
           </View>
           <Animated.View style={{ marginTop: 4, transform: [{ translateY: rise.interpolate({ inputRange: [0, 1], outputRange: [0, 120] }) }] }}>
-            <Mark size={150} disc="#C7B4FF" discOpacity={0.24} label={null} />
+            <Mark size={150} dark label={null} />
           </Animated.View>
           <Text variant="overline" color="inherit" style={{ color: tokens.color.brand["glow-300"], marginTop: 8 }}>{h.over}</Text>
           <Text variant="display-xl" heading color="inherit" style={[white, { marginTop: 4 }]} testID="headline">{h.title}</Text>
@@ -174,7 +180,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                 <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner)].filter(Boolean).join(" · ")}</Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
                   <AvatarStack people={going.map((m) => ({ name: nameOf(m) }))} size={28} />
-                  {winScore ? <Text variant="caption" color="muted">{tallyText(winScore.votes)}</Text> : null}
+                  {winVotes ? <Text variant="caption" color="muted" testID="win-tally">{tallyText(winVotes)}</Text> : null}
                 </View>
                 {result?.reasons.length ? (
                   <View style={{ marginTop: 12, gap: 6 }} testID="reasons">

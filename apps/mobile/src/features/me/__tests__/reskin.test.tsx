@@ -58,7 +58,7 @@ describe("each screen renders in light and dark", () => {
     { name: "Settings: who sees what", element: () => <SettingsPageView page="privacy" />, ready: () => screen.findByText("Who sees what") },
     { name: "Settings: permissions", element: () => <SettingsPageView page="permissions" />, ready: () => screen.findByText("Permissions") },
     { name: "Settings: allergies, diet and faith", element: () => <SettingsPageView page="food" />, ready: () => screen.findByText("Allergies, diet and faith") },
-    { name: "Settings: download my data", element: () => <SettingsPageView page="data" />, ready: () => screen.findByText("Download my data") },
+    { name: "Settings: download my data", element: () => <SettingsPageView page="data" />, ready: () => screen.findByTestId("export-download") },
     { name: "Take (someone's)", element: () => <TakeView takeId={TAKE} />, ready: () => screen.findByTestId("take-view") },
     { name: "Take (mine)", element: () => <TakeView takeId={MY_TAKE} />, ready: () => screen.findByTestId("take-view") },
     { name: "Write a Take", element: () => <Composer target={{ kind: "place", id: PLACE }} />, ready: () => screen.findByText("How was Saffron Yard?") },

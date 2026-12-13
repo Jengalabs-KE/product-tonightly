@@ -19,9 +19,9 @@ const ROLE: Record<StaffRole, string> = { owner: "Owner", manager: "Manager", ho
 
 function Brand() {
   return (
-    <Link href="/venues" className="v-brand" aria-label="Tonightly for venues, your venues">
-      <span className="v-wm v-wm-light"><Wordmark height={26} /></span>
-      <span className="v-wm v-wm-dark"><Wordmark height={26} dark /></span>
+    <Link href="/venues" className="v-brand" aria-label="Plansy for venues, your venues">
+      <span className="v-wm v-wm-light"><Wordmark height={28} /></span>
+      <span className="v-wm v-wm-dark"><Wordmark height={28} dark /></span>
       <span className="tn-t-caption tn-c-muted v-brand-for">for venues</span>
     </Link>
   );

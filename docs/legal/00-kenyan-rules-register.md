@@ -1,6 +1,6 @@
 # 00. Kenyan rules register
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 30 Nov 2026 (review pass; first draft 29 Nov 2026).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.3, 8 Dec 2026 (deletion page address updated); version 0.2, 30 Nov 2026 (review pass; first draft 29 Nov 2026).
 
 This is the list of laws, regulations and regulator guidance the pack relies on. Each line says what the rule means for Plansy, where we read it and when.
 
@@ -84,7 +84,7 @@ This is the list of laws, regulations and regulator guidance the pack relies on.
 | # | Rule | What it means | Source and date seen |
 | --- | --- | --- | --- |
 | A1 | **Apple App Store Review Guideline 5.1.1(v):** an app that lets people create an account must let them start account deletion inside the app; deactivation is not enough. Apps using Sign in with Apple must also revoke the user's Apple tokens on deletion. | Settings → Privacy → Delete my account, reachable in a few taps; the delete job revokes Apple sign-in tokens. | [Apple, 5.1.1(v) account deletion](https://developer.apple.com/help/app-review/guideline-reference/5-1-1-account-deletion); [Offering account deletion in your app](https://developer.apple.com/support/offering-account-deletion-in-your-app), seen 30 Nov 2026 |
-| A2 | **Google Play User Data policy:** in-app deletion **and** a web page where people can ask for deletion without reinstalling the app; the page must name the app, work, and be listed in the Data safety form; data kept after deletion (legal, security) must be disclosed. | A public page `[domain]/delete-account` that takes a phone number and a one-time code; list the kept records (01 s.8) on that page and in the Data safety form. | [Google Play Console Help, app account deletion](https://support.google.com/googleplay/android-developer/answer/13327111), seen 30 Nov 2026 |
+| A2 | **Google Play User Data policy:** in-app deletion **and** a web page where people can ask for deletion without reinstalling the app; the page must name the app, work, and be listed in the Data safety form; data kept after deletion (legal, security) must be disclosed. | A public page `/delete-account` on the Plansy website that takes a phone number and a one-time code; list the kept records (01 s.8) on that page and in the Data safety form. | [Google Play Console Help, app account deletion](https://support.google.com/googleplay/android-developer/answer/13327111), seen 30 Nov 2026 |
 
 ## 7. What the advocate should check first
 

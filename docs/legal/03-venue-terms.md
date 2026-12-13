@@ -1,6 +1,6 @@
 # 03. Venue terms
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.1, 29 Nov 2026. Placeholders in [square brackets]. Source: `docs/product/10-venue-side.md`.
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.2, 8 Dec 2026 (operator and contact email filled in). Placeholders in [square brackets]. Source: `docs/product/10-venue-side.md`.
 
 These are the terms a venue accepts when it claims its listing (K0). The claim screen shows the three short promises first, then a link to the full terms. Acceptance is stored with the terms version (`venue_claims.terms_version`).
 
@@ -10,7 +10,7 @@ These are the terms a venue accepts when it claims its listing (K0). The claim s
 
 **Last updated:** [date]. **Version:** [VT-1].
 
-These terms are between **[Company name]** ("Plansy") and the business that claims a listing ("you", "the venue").
+These terms are between **Nucleus Cloud Limited**, a private limited company registered in Kenya (company number PVT-AJUX26XK), trading as Jenga Labs ("Plansy") and the business that claims a listing ("you", "the venue").
 
 ### The three promises (shown on the claim screen)
 
@@ -29,6 +29,7 @@ These terms are between **[Company name]** ("Plansy") and the business that clai
 - Your edits publish at once and are logged. We may correct listings that are wrong, misleading or unsafe, and tell you.
 - **Allergens and diet:** only you can mark a dish's allergens or diet. Keep them current. Plansy shows them as "from the venue". You remain responsible for what you serve and for telling guests.
 - You give Plansy a non-exclusive, royalty-free licence to show and adapt (crop, resize, shorten) what you upload, inside Plansy and in shared links, while your listing is active.
+- **Photos.** Add only photos you own or have the right to share. If a person can be recognised in a photo (staff or guests), you confirm they agreed to it being posted; never a recognisable child. Each of your photos shows the credit "Photo: [venue name]". You can remove your photos at any time. Anyone who asks us to take down a photo (for example, a person in it) is answered within 24 hours (`05`). We use images from your website only with your agreement. When you unclaim, your photos are deleted unless you ask us to keep them. **(From P2 step 2.4; not live yet: today there is no venue photo route, only the web mock, and the credit line is not shown. Do not publish this line until it is built.)**
 - Listings also include facts from other sources (open data, public pages, data we buy, user reports). Each shows its source. You can ask us to correct them (`05` takedown policy).
 - Unclaimed listings stay on Plansy. Claiming lets you correct them; it does not let you hide true information or reviews.
 
@@ -37,6 +38,7 @@ These terms are between **[Company name]** ("Plansy") and the business that clai
 - You may reply to reviews publicly, once per review, politely, without sharing the guest's personal details.
 - You may report a review that breaks the community rules. Our moderators decide. We do not remove a review because it is negative.
 - Ratings from other services shown on your page are labelled with their source and never blended into the Plansy rating.
+- **Money never changes reviews.** No plan, fee, promoted spot, deal or gift changes which reviews show, their order, their score or whether they are removed. A review is removed only if it breaks the community rules or after a valid legal notice (`05`). Offering a deal, a free meal or anything else in return for a review, a rating level, or a change or removal of a review breaks promise 2.
 
 ### 4. Booking requests by WhatsApp (the opt-in)
 
@@ -84,7 +86,7 @@ The claim flow asks: **"May Plansy send booking requests to this WhatsApp number
 ### 10. General
 
 - Our responsibility to you is limited to the fees you paid us in the last 12 months, where the law allows.
-- Kenyan law applies. Disputes go first to venues@[domain], then the courts of Kenya.
+- Kenyan law applies. Disputes go first to support@nucleus.business, then the courts of Kenya.
 
 ---
 

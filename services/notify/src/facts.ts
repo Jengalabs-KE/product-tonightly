@@ -35,6 +35,8 @@ export interface Loaded {
 }
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const SAVED_PLACE_TYPES = new Set(["favourite_place_event", "opening_soon", "deal_alert"]);
+
 export const idIn = (p: Record<string, unknown>, k: string): string | null => {
   const v = p[k];
   return typeof v === "string" && uuid.test(v) ? v : null;
@@ -98,8 +100,9 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
              coalesce(ct.time_zone, ${DEFAULT_TZ}) as tz,
-             (select coalesce(pl.name, ev.title) from public.pitches pi
+             (select coalesce(pl.name, ev.title, ac.title) from public.pitches pi
                 left join public.places pl on pl.id = pi.place_id left join public.events ev on ev.id = pi.event_id
+                left join public.activities ac on ac.id = pi.activity_id and private.activity_is_listed(ac.id)
                where pi.id = p.decided_pitch_id) as place_name,
              (select o.first_name from public.users o where o.id = p.organiser_id) as organiser_first_name,
              m.state as member_state, m.join_approved as member_approved,
@@ -154,6 +157,12 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
         select e.id, e.title, e.starts_at as start, pl.name as place_name from public.events e
           left join public.places pl on pl.id = e.place_id where e.id = ${eventId}`
     : [];
+  // Alerts that come from a saved (or visited) place are dropped if it was taken down while queued.
+  const [target] = SAVED_PLACE_TYPES.has(row.type)
+    ? await tx<{ gone: boolean }[]>`
+        select (${placeId}::uuid is not null and not private.place_is_live(${placeId}::uuid))
+            or (${eventId}::uuid is not null and not private.event_is_live(${eventId}::uuid)) as gone`
+    : [];
   const crewId = idIn(p, "crewId");
   const [crew] = crewId ? await tx<{ id: string; name: string }[]>`select id, name from public.crews where id = ${crewId} and deleted_at is null` : [];
 
@@ -179,6 +188,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
     devices: devices.length,
     whatsapp: { linked: wa !== undefined, optedOut: wa?.optedOut ?? false },
     plan,
+    targetGone: target?.gone ?? false,
     counts,
   };
   const ctx: RenderCtx = {

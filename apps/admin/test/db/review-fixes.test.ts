@@ -269,8 +269,14 @@ describe("review round 2", () => {
     expect(await db.q(`select 1 from public.events_history where row_id = $1`, [db.world.event])).toHaveLength(0);
     expect(await db.q(`select 1 from public.place_external_ids where place_id = $1`, [db.world.place])).toHaveLength(1);
     expect(await db.one(`select description, organiser_name from public.events where id = $1`, [db.world.event])).toEqual({ description: null, organiser_name: null });
-    const { item } = await db.queueItem({ kind: "place", source: db.world.vendor, fields: { name: "x", category: "food", phone: "+254700000777" }, matchId: db.world.place });
+    // ps2013 (G9): a candidate matched to a removed listing is not stored at all.
+    expect(await db.q(`insert into public.candidates (kind, fields, source_id, match_id, decision) values ('place', '{"name":"x"}', $1, $2, 'queued') returning id`,
+      [db.world.vendor, db.world.place])).toHaveLength(0);
+    // One that arrives unmatched is stored, but a curator still cannot merge it into the removed place.
+    const { item, candidate } = await db.queueItem({ kind: "place", source: db.world.vendor, fields: { name: "x", category: "food", phone: "+254700000777" } });
     expect(codeOf(await db.act("curator", "queue.decide", { itemId: item, decision: "merge", mergeInto: db.world.place }))).toBe("conflict");
+    expect(await db.q(`select 1 from public.place_field_values where place_id = $1 and value = to_jsonb('+254700000777'::text)`, [db.world.place])).toHaveLength(0);
+    expect(await db.one(`select match_id, decision from public.candidates where id = $1`, [candidate])).toEqual({ match_id: null, decision: "queued" });
   });
 
   it("M4: no confirmation while another attempt of the Plan is still open", async () => {

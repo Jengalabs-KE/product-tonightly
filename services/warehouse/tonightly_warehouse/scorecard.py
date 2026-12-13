@@ -91,7 +91,7 @@ def write(lake: Lake, con: duckdb.DuckDBPyConnection, now: datetime, run_id: str
                        where day >= cast(? as date) - interval 7 day""", [now]).fetchone()
     page = f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tonightly scorecard</title>
+<title>Plansy scorecard</title>
 <style>
 :root {{ --bg: #fbf8f3; --ink: #1d1b19; --muted: #6b645c; --line: #e6dfd4; --accent: #e2553a; --sec: #f3ede3; }}
 @media (prefers-color-scheme: dark) {{ :root {{ --bg: #161412; --ink: #f2ede6; --muted: #a89f94; --line: #2e2a26;
@@ -110,7 +110,7 @@ tr.sec th {{ background: var(--sec); text-align: left; font-weight: 650; color: 
 td.t {{ color: var(--muted); font-size: 13px; text-align: left; }}
 footer {{ color: var(--muted); font-size: 13px; margin-top: 16px; }}
 </style></head><body><main>
-<h1>Tonightly scorecard</h1>
+<h1>Plansy scorecard</h1>
 <p class="sub">Weeks start on Monday. Built {now:%a %d %b %Y, %H:%M} UTC from the warehouse (run {html.escape(run_id)}).
 People appear only as counts.</p>
 <div class="tiles">

@@ -57,6 +57,23 @@ The run checks the cap before every model call, stops just under it, and writes
 On fixtures the model's answers are the "good model" recordings, so these runs check the code. The
 live run scores the real model's own parse against the expected one.
 
+### Rules first, redaction and the call cap (ps114)
+
+With a hosted free model on, Tilly asks it only when rules and saved answers cannot do the job.
+
+- **Rules first.** A short, clear Ask is read by `confidentRead` in `src/finder/rules.ts` and never reaches the model. A vague, long, mixed or unexplained-word Ask still calls it. The check is conservative on purpose. Typed diet, allergy, budget and no-alcohol limits hold on a rules-first read. `rulesFirst: false` turns it off (the eval uses that for its baseline).
+- **Saved answers.** A repeated Ask is served from the parse cache and the answer cache, so it makes no second model call.
+- **One redaction wrapper.** `src/model/redact.ts` wraps every model provider (`createTilly` wraps one you pass in; `live/config.ts` wraps the one from the environment). It strips emails, Kenyan and international phone numbers and M-Pesa codes from the system text and the prompt. `scrubNames()` in `guardrails/pii.ts` removes names the code holds (booking guest, plan members) before a prompt is built. Tests: `test/pii.test.ts` and `test/no-personal-data.test.ts` (one case per model task, with a spy provider).
+- **Daily call cap per person.** `src/model/call-cap.ts` counts model calls per person per Nairobi day for each task (Ask, take draft, plan message, booking reply, review helper). Over the cap there is no model call and the answer is a plain one. Asks keep their 20 a day (10 for a visitor, enforced in the API's `AnonUsage`).
+
+Known limits:
+
+- Names typed into free text (for example in an Ask) still reach the model; only names the code holds are scrubbed.
+- Images are not redacted.
+- The cap is in memory: it is per instance and resets on restart. A database meter needs a migration.
+- The submissions reader has a company breaker but no per-person cap (it has no person).
+- The recording provider keys a recording by the raw text, so dev recordings on disk can hold it.
+
 ## Status (30 Nov 2026, B04)
 
 **Done, reviewed and fixed.** Brief B04 is built and tested on fixtures. A review against `plan/03-ai-and-agents.md` on 30 Nov found 2 blockers and 9 majors; all are fixed with a test that failed first (`test/review-fixes.test.ts`). Minor points and the plan rules not built yet are in [Review notes](#review-notes).
@@ -177,7 +194,7 @@ States: `draft`, `awaiting_tap`, `sending`, `waiting_reply`, `followed_up`, `sta
 
 ### The plan manager
 
-On lock: calendar invites, a day-before and a two-hour reminder, and a leave-now nudge per member from travel time. During the night: drop-outs and late runners (read from free text in English or Swahili), venue updates (2 people or fewer alone, more on the organiser's tap; lateness over 15 minutes on the organiser's tap), and an immediate re-plan when the venue cancels. At the end: ride links and "home safe?"; at 90 minutes it asks again, then tells the member's trusted contact only if they set one. Square up sends each member their share. No payment API is called: an STK push can only pay a business till, not a person. Each member sends their share from their own M-Pesa and taps "I've paid"; only the person who paid the bill can mark it arrived. Next morning: a review nudge to those who went. The group only ever sees members' chosen aliases.
+On lock: calendar invites, a day-before and a two-hour reminder, and a leave-now nudge per member from travel time. During the night: drop-outs and late runners (read from free text in English or Swahili), venue updates (a party-size change of 1 is never sent, 2 or more on the organiser's tap, and the table stays as agreed until the venue says yes; lateness over 15 minutes on the organiser's tap), and an immediate re-plan when the venue cancels. The group is also told when the table is booked, cancelled or not available. At the end: ride links and "home safe?"; at 90 minutes it asks again, then tells the member's trusted contact only if they set one. Square up sends each member their share. No payment API is called: an STK push can only pay a business till, not a person. Each member sends their share from their own M-Pesa and taps "I've paid"; only the person who paid the bill can mark it arrived. Next morning: a review nudge to those who went. The group only ever sees members' chosen aliases.
 
 ### The review helper
 
@@ -251,6 +268,32 @@ export TILLY_MODEL_PRICES='{"small":{"inputPerM":0.07,"outputPerM":0.34},"medium
 Check the model names and prices on the host's page first. The key goes in `TILLY_MODEL_API_KEY`, set in your shell, never in a file in this repo.
 
 A host with a different request shape needs one small class that implements `ModelProvider` (`src/model/provider.ts`). Nothing else changes.
+
+### The free-host chain (plan/19 row 1.11)
+
+With `TILLY_MODEL_PROVIDER=openai-compat` and `TILLY_MODEL_CHAIN=groq,cerebras,gemini`, Tilly tries each free host in that order (`src/model/fallback-provider.ts`, built by `chainFromEnv` in `src/model/config.ts`).
+
+| Variable | Meaning |
+| --- | --- |
+| `TILLY_MODEL_CHAIN` | Host order. Known hosts: `groq`, `cerebras`, `gemini`. An unknown name stops the start |
+| `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY` | Each host's own key. Each host only ever receives its own |
+| `TILLY_GROQ_MODEL`, `TILLY_CEREBRAS_MODEL`, `TILLY_GEMINI_MODEL` | Model per host. No default: free-tier model ids change often |
+| `TILLY_GROQ_BASE_URL` (and the same for the others) | Optional. Defaults: `https://api.groq.com/openai/v1`, `https://api.cerebras.ai/v1`, `https://generativelanguage.googleapis.com/v1beta/openai` (checked against each host's docs on 8 Dec 2026) |
+| `TILLY_GROQ_JSON_MODE` (and the others) | Optional `prompt` for a host that refuses `response_format`. The adapter also finds this out by itself |
+| `TILLY_BOOKING_HOSTS` | Hosts allowed to read venue booking replies. Default none (plan row 1.13) |
+| `TILLY_MODEL_TIMEOUT_MS` | Per host, default 8000 |
+
+How it behaves:
+
+- No retries on the same host and no waiting inside a person's Ask. On a 429, a quota refusal, a 5xx, a time-out, a network error, a 401 or a 403, the same request goes to the next host.
+- A host that hit its limit is left alone until its Retry-After passes (60 s if it gave none, at most an hour). A refused key rests the host 15 minutes; a host that was down, 30 s.
+- When every host fails, a `ModelError` is thrown and the finder answers by its rules.
+- A host with no key or no model is skipped. With no usable host, the model mode is `off` and the rules answer.
+- Booking replies go only to hosts in `TILLY_BOOKING_HOSTS`. With the list empty, the rules read the reply; one they cannot read throws, so the booking is never marked confirmed by a free host.
+- Free hosts are priced at $0. The per-person daily limit and the spend breakers still apply.
+- `describeLive` shows `chain: groq ready, cerebras skipped (CEREBRAS_API_KEY is not set), ...` and never a key.
+
+Tests: `test/fallback-chain.test.ts` (fake hosts and a fake clock; no real key).
 
 ## Model bake-off
 
@@ -356,9 +399,11 @@ Review of 30 Nov 2026 against `plan/03-ai-and-agents.md`, `docs/product/07`, `12
 - The venue's model-read reply uses tier `small`; plan 03 says rules, then tier L. Change the tier when the bake-off picks models.
 - The tier gate drops to `medium` after 30 large turns; plan 03 says tier S.
 - A "no" after a confirmed booking goes to alternatives, not a `cancelled_by_venue` state; state names differ from plan 03, 8.2 (`stalled` for `no_reply`, `human_help` for `human_review`, no `sent`/`delivered`/`read`).
-- The hard stop does not send the venue the "no longer needed, thank you" message; a waitlisted booking never expires and venue replies in `waitlisted` are ignored.
+- The hard stop does not send the venue the "no longer needed, thank you" message.
 - No 10-minute clarify timer, no 5-minute "not delivered" check, no "keep waiting once more" option at 45 minutes.
-- `followUp` (used by the plan manager for size changes of 1 or 2) works before confirmation too, and the booking's own party size is not updated after it.
+- A waitlist table is confirmed without a second tap, only on a plain "confirmed" about the table, under the organiser's send and join taps. "Yes", "booked" or "confirmed on the list" do not confirm.
+- A cancel that did not reach the venue is kept on the booking and can be sent again with a new tap; nothing retries it by itself.
+- After a venue says no to a party-size change, the plan still counts from the size it asked for, not the size the table kept.
 - Sandbox deposits: any member can pay with their own tap; plan 03 D4 says the organiser pays the whole deposit at V1. No 3-prompts-in-15-minutes limit (D5).
 - The plan manager's "message venue" tap is not bound to the update text.
 - The monthly cap counts finder spend only; booking, plan and review model calls are not added to the user's total. The breaker is per finder level, not per service, and classify calls are not counted in it.

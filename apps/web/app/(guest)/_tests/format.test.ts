@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDay, formatDeadline, formatMoney, formatPlanDate, formatRange, formatTime, formatWhen, humanise, looksLikePhone, maskPhone, people, planTitle } from "../_lib/format";
+import { formatDay, formatDeadline, formatMoney, formatPlanDate, formatRange, formatTime, formatWhen, humanise, looksLikePhone, maskPhone, people, phoneForApi, planTitle } from "../_lib/format";
 
 // Nairobi is UTC+3 all year. 16:30Z is 7:30pm there.
 describe("times in Nairobi", () => {
@@ -54,6 +54,18 @@ describe("phone numbers", () => {
     expect(looksLikePhone("+254 000 100 001")).toBe(true);
     expect(looksLikePhone("12345")).toBe(false);
     expect(looksLikePhone("07x2 345 678")).toBe(false);
+  });
+  it("accepts pasted forms and dots, refuses a cut-off 254 number", () => {
+    for (const ok of ["0712.000.000", "0712 000 000", "+254 712 000 000", "‪+254 712 000 000‬", "0712\t000\t000", "‎0712 000 000", "0712​000000", "０７１２００００００"]) {
+      expect(looksLikePhone(ok), ok).toBe(true);
+    }
+    expect(looksLikePhone("254712345")).toBe(false);
+    expect(looksLikePhone("0712000000\t0712000000")).toBe(false);
+  });
+  it("sends the plain number to the API", () => {
+    expect(phoneForApi("0712.000.000")).toBe("+254712000000");
+    expect(phoneForApi("‪+254 712 000 000‬")).toBe("+254712000000");
+    expect(phoneForApi(" hello ")).toBe("hello");
   });
   it("never shows more than the last three digits", () => {
     expect(maskPhone("+254 000 100 178")).toBe("•••• 178");

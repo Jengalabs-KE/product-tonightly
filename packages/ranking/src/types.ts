@@ -43,13 +43,17 @@ export interface SearchFilters {
   tagsAll?: string[];
   /** Boost places with these tags. */
   tagsAny?: string[];
+  /** Vibe chips (pt26): the place's live Takes carry every one of these tag slugs. Places only. */
+  vibes?: string[];
   areaIds?: Uuid[];
   radiusKm?: number;
   maxTravelMin?: number;
   openNow?: boolean;
+  /** Leave everyday places (category "other") out. Places only. Not a filter on its own. */
+  goingOut?: boolean;
   openAt?: Date | string;
   openForMin?: number;
-  /** 0–5, on the quality scale. */
+  /** 0–5: the rating people see (from Takes). A place with no shown rating is left out (pt26). */
   minRating?: number;
   maxPriceMinor?: number;
   maxPriceBand?: 1 | 2 | 3 | 4;
@@ -182,6 +186,8 @@ export interface FeedRequest extends Where {
   /** Collections: one collection, or every place for an occasion tag. */
   collectionId?: Uuid;
   occasion?: string;
+  /** One area of the city (ps25); an area of another city gives an empty feed. Missing: every area. */
+  areaId?: Uuid;
 }
 
 export interface FeedItem extends ResultRow {

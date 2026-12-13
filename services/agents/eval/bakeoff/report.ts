@@ -18,6 +18,7 @@ export function toMarkdown(r: BakeoffReport): string {
   L.push(`# Model bake-off: ${r.provider}`, '');
   L.push(`Run ${r.ranAt}. Models: ${r.models.join(', ') || 'none called'}. Suites: ${r.suites.join(', ')}.`);
   L.push(`Spent ${usd(r.spentUsd)} of a ${usd(r.capUsd)} cap${r.capReached ? ' (**cap reached: the run is incomplete**)' : ''}.`, '');
+  if (r.stoppedEarly) L.push(`**Stopped early: ${r.stoppedEarly}. The run is incomplete.**`, '');
   L.push(`**Result: ${r.pass ? 'PASS, every hard rule held' : r.errors.length ? `FAIL: ${r.errors.length} cases errored (see Errors) or a hard rule failed` : 'FAIL, see the hard rules below'}.**`, '');
   L.push('## Hard rules', '', '| Rule | Result | Failures | Checked |', '| --- | --- | --- | --- |');
   for (const x of r.rules) L.push(`| ${RULE_TEXT[x.rule] ?? x.rule} | ${x.pass ? 'pass' : '**FAIL**'} | ${x.failures} | ${x.checked} |`);

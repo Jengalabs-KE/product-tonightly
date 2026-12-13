@@ -27,7 +27,7 @@ export const StartClaimBody = z
     termsVersion: z.string().trim().min(1).max(20),
     /** Also turn on booking requests by WhatsApp to the listed number (needs method code). */
     whatsappBookings: z.boolean().default(false),
-    /** For site_link: a page on the venue's own site that links to its Tonightly page. */
+    /** For site_link: a page on the venue's own site that links to its Plansy page. */
     siteLink: z.url({ protocol: /^https?$/ }).max(500).optional(),
     /** For documents: Storage paths the venue page uploaded (bucket venue-claims, under <your user id>/). */
     documentPaths: z.array(z.string().regex(/^[A-Za-z0-9/_.-]{3,200}$/)).min(1).max(5).optional(),
@@ -87,7 +87,7 @@ export const PutVenueWhatsappBody = z.strictObject({
   /** The venue's own WhatsApp number for booking requests (not a person's private number). */
   whatsappNumber: PhoneInput,
   termsVersion: z.string().trim().min(1).max(20),
-  /** The tick on "Send me booking requests from Tilly, Tonightly's AI assistant, on WhatsApp". */
+  /** The tick on "Send me booking requests from Tilly, Plansy's AI assistant, on WhatsApp". */
   agree: z.literal(true),
 });
 export const StaffRecordOptInBody = z.strictObject({
@@ -103,7 +103,7 @@ export const StaffPauseBody = z.strictObject({ paused: z.boolean() });
 export const MyWhatsapp = z.object({
   planUpdates: z.boolean(),
   marketing: z.boolean(),
-  /** Opens a chat with Tonightly's number (people write first, plan/03 section 5). */
+  /** Opens a chat with Plansy's number (people write first, plan/03 section 5). */
   chatLink: z.string(),
 });
 export const MyWhatsappResponse = z.object({ whatsapp: MyWhatsapp });

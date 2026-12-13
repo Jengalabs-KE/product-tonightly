@@ -3,7 +3,7 @@
  *
  * A provider is the rail that asks a payer to approve a payment on their own
  * phone and pays the venue directly: the Daraja sandbox now, a licensed
- * partner at V1. Tonightly never receives customer money (rule D1), so the
+ * partner at V1. Plansy never receives customer money (rule D1), so the
  * interface has no "pay out to a person" call. The only money movement back
  * is a refund to the same number the money came from.
  *

@@ -9,12 +9,17 @@ import {
 } from "../../../../../packages/analytics/src/linkouts";
 import type { Db } from "../../lib/db";
 
+/** How long a count may wait for a lock, and run in all, before it is given up (the tap still redirects). */
+export const LINKOUT_LOCK_TIMEOUT_MS = 500;
+export const LINKOUT_STATEMENT_TIMEOUT_MS = 1500;
+
 /**
  * Link-out counts in the database (tables in linkouts.sql). Counts survive restarts and are shared
  * by every API process. The same rules as MemoryLinkoutStore:
  *   - one count per visitor key, listing, target and day (insert ... on conflict do nothing);
  *   - one network gets at most LINKOUT_MAX_KEYS_PER_NETWORK distinct keys a day, then its taps share one;
- *   - visitor rows older than two days are deleted.
+ *   - visitor rows older than today and the two days before it are deleted when a later tap arrives
+ *     (keepSeenDays = 2). A daily clean-up job is not set up yet.
  */
 export class PgLinkoutStore implements LinkoutStore {
   constructor(private readonly db: Db, private readonly keepSeenDays = 2) {}
@@ -22,6 +27,9 @@ export class PgLinkoutStore implements LinkoutStore {
   async record(click: LinkoutClick): Promise<boolean> {
     const { kind, id } = click.subject;
     return this.db.service(null, async (tx) => {
+      // A tap never waits long for the count: past these limits the count fails, and the caller
+      // still redirects (see mountLinkouts). Keeps a busy listing from holding the pool.
+      await tx`select set_config('lock_timeout', ${`${LINKOUT_LOCK_TIMEOUT_MS}ms`}, true), set_config('statement_timeout', ${`${LINKOUT_STATEMENT_TIMEOUT_MS}ms`}, true)`;
       if (click.visitorKey !== null) {
         // One visitor's first tap of the day at a time, so the network cap and the de-duplication agree.
         await tx`select pg_advisory_xact_lock(hashtextextended(${`linkout|${click.day}|${kind}|${id}|${click.target}`}, 0))`;

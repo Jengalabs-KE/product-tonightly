@@ -1,0 +1,170 @@
+/**
+ * Writing a Take on the web: the rules (same as the phone's), the body checked against the API's real
+ * schema, the calls, and the form in each state.
+ */
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import * as contract from "../../../../../api/src/modules/takes/contract";
+import { ComposerView, type ComposerActions, type ComposerViewState } from "../_components/Composer";
+import {
+  blocker, cleanCustomTag, composeCalls, composeHref, createBody, EMPTY, halfStep, overallLabel, quickTagSlugs, starTap, targetFromQuery, toggle, withAddedPhoto,
+  type Draft, type Photo,
+} from "../_lib/compose";
+
+const PLACE = "22222222-2222-4222-8222-222222222222";
+const PLAN = "33333333-3333-4333-8333-333333333333";
+const target = { kind: "place", id: PLACE } as const;
+const ready: Photo = { id: "a", previewUrl: "blob:a", path: `${PLAN}/a.jpg`, state: "ready" };
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("the rules", () => {
+  it("stars go in half steps from 1 to 5", () => {
+    expect(halfStep(0)).toBe(1);
+    expect(halfStep(7)).toBe(5);
+    expect(halfStep(3.3)).toBe(3.5);
+    expect(starTap(3, true)).toBe(2.5);
+    expect(starTap(3, false)).toBe(3);
+    expect(starTap(1, true)).toBe(1);
+    expect(overallLabel(null)).toBe("Tap the stars");
+    expect(overallLabel(4.5)).toBe("Loved it");
+  });
+
+  it("Post is off until there are stars, the words fit and photos are done", () => {
+    expect(blocker(EMPTY)).toBe("Pick your stars first.");
+    expect(blocker({ ...EMPTY, overall: 4 })).toBeNull();
+    expect(blocker({ ...EMPTY, overall: 4, text: "x".repeat(2001) })).toBe("Keep it under 2,000 characters.");
+    expect(blocker({ ...EMPTY, overall: 4, photos: [{ ...ready, state: "uploading" }] })).toBe("Wait for your photos to finish.");
+  });
+
+  it("tags: at most the limit, typed tags cleaned", () => {
+    expect(toggle(["a"], "b", 2)).toEqual(["a", "b"]);
+    expect(toggle(["a", "b"], "c", 2)).toEqual(["a", "b"]);
+    expect(toggle(["a", "b"], "a", 2)).toEqual(["b"]);
+    expect(cleanCustomTag("  best   chapati  ")).toBe("best chapati");
+    expect(cleanCustomTag("x".repeat(60))).toHaveLength(40);
+  });
+
+  it("the four vibe tags come first, only when the shared list has them", () => {
+    const groups = [{ group: "vibe", tags: [{ slug: "chill", label: "Chill" }, { slug: "cosy", label: "Cosy" }] }, { group: "taste", tags: [{ slug: "delicious", label: "Delicious" }] }];
+    expect(quickTagSlugs(groups, [])).toEqual(["chill", "delicious", "cosy"]);
+    expect(quickTagSlugs(groups, ["cosy"])).toEqual(["chill", "cosy", "delicious"]);
+  });
+
+  it("adding a photo unticks the consent box", () => {
+    const d: Draft = { ...EMPTY, overall: 4, photos: [ready], photoConsent: true };
+    expect(withAddedPhoto(d, { ...ready, id: "b" }).photoConsent).toBe(false);
+  });
+
+  it("reads the place or event from the address, one of them, a real id", () => {
+    const q = (s: string) => new URLSearchParams(s);
+    expect(targetFromQuery(q(`placeId=${PLACE}`))).toEqual({ kind: "place", id: PLACE });
+    expect(targetFromQuery(q(`eventId=${PLACE}`))).toEqual({ kind: "event", id: PLACE });
+    expect(targetFromQuery(q(""))).toBeNull();
+    expect(targetFromQuery(q(`placeId=${PLACE}&eventId=${PLACE}`))).toBeNull();
+    expect(targetFromQuery(q("placeId=nope"))).toBeNull();
+    expect(composeHref(target, PLAN)).toBe(`/takes/new?placeId=${PLACE}&planId=${PLAN}`);
+  });
+});
+
+describe("the body for POST /takes parses with the API's own schema", () => {
+  it("stars only", () => {
+    const b = createBody({ ...EMPTY, overall: 3.5 }, target);
+    expect(b).toEqual({ placeId: PLACE, overall: 3.5 });
+    expect(contract.CreateTakeBody.parse(b)).toBeTruthy();
+  });
+
+  it("everything filled in; failed and uploading photos are left out; consent only with a photo", () => {
+    const d: Draft = {
+      overall: 4.5, criteria: { food: 5, service: 3 }, tags: ["chill"], customTags: ["best chapati"], text: "  Worth the wait.  ",
+      photos: [ready, { ...ready, id: "f", path: null, state: "failed" }], isSafetyReport: true, photoConsent: true,
+    };
+    const b = createBody(d, { kind: "event", id: PLACE }, PLAN);
+    expect(b).toEqual({
+      eventId: PLACE, overall: 4.5, criteria: { food: 5, service: 3 }, text: "Worth the wait.", tags: ["chill"], customTags: ["best chapati"],
+      photos: [{ path: ready.path }], photoConsent: true, planId: PLAN, isSafetyReport: true,
+    });
+    expect(contract.CreateTakeBody.parse(b)).toBeTruthy();
+    expect(createBody({ ...d, photos: [] }, target)).not.toHaveProperty("photoConsent");
+  });
+});
+
+describe("the calls", () => {
+  it("posts with the token and device, and says what the API said when it refuses", async () => {
+    const f = vi.fn(async () => json(201, { take: { id: PLAN } }));
+    const calls = composeCalls("http://api.test/", async () => "tok", "dev1", f as unknown as typeof fetch);
+    await expect(calls.createTake({ placeId: PLACE, overall: 4 })).resolves.toEqual({ take: { id: PLAN } });
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("http://api.test/takes");
+    expect(init.method).toBe("POST");
+    expect((init.headers as Record<string, string>).authorization).toBe("Bearer tok");
+    expect(JSON.parse(init.body as string)).toEqual({ placeId: PLACE, overall: 4 });
+    const refused = composeCalls("http://api.test", async () => "tok", "d", (async () => json(400, { error: { message: "Tell us who is in this photo." } })) as unknown as typeof fetch);
+    await expect(refused.createTake({ placeId: PLACE, overall: 4 })).rejects.toMatchObject({ status: 400, message: "Tell us who is in this photo." });
+    const out = composeCalls("http://api.test", async () => null, "d", f as unknown as typeof fetch);
+    await expect(out.createTake({ placeId: PLACE, overall: 4 })).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("asks for an upload link for a Take photo, then puts the file to it", async () => {
+    const link = { bucket: "takes", path: `${PLAN}/x.jpg`, uploadUrl: "https://files.test/put?t=1", method: "PUT" as const, headers: { "x-up": "1" }, expiresAt: "2026-12-11T10:00:00Z", maxBytes: 5242880 };
+    const f = vi.fn(async (url: string) => (url.endsWith("/me/uploads") ? json(201, link) : new Response(null, { status: 200 })));
+    const calls = composeCalls("http://api.test", async () => "tok", "d", f as unknown as typeof fetch);
+    expect(await calls.uploadLink(1234)).toEqual(link);
+    expect(JSON.parse((f.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ purpose: "take_photo", contentType: "image/jpeg", bytes: 1234 });
+    expect(contract.CreateTakeBody.shape).toBeTruthy();
+    await calls.upload(link, new Blob(["x"]));
+    const [url, init] = f.mock.calls[1] as unknown as [string, RequestInit];
+    expect(url).toBe(link.uploadUrl);
+    expect(init.method).toBe("PUT");
+    expect((init.headers as Record<string, string>)["content-type"]).toBe("image/jpeg");
+  });
+});
+
+const noop = () => undefined;
+const ON: ComposerActions = {
+  stars: noop, tag: noop, removeCustom: noop, addCustom: noop, customTag: noop, criterion: noop, text: noop, addPhotos: noop, removePhoto: noop,
+  consent: noop, safety: noop, toggleDetails: noop, toggleTags: noop, post: noop, close: noop, keep: noop, drop: noop,
+};
+const VIEW: ComposerViewState = {
+  name: "Saffron Yard", from: "Place", d: EMPTY, quick: ["chill"], tagLabel: new Map([["chill", "Chill"]]), groups: [], tagsFailed: false, crit: null, critFailed: false,
+  showDetails: false, showTags: false, customTag: "", posting: false, error: null, why: "Pick your stars first.", discardAsk: false, photosFull: false,
+};
+const draw = (v: Partial<ComposerViewState> = {}) => renderToStaticMarkup(<ComposerView view={{ ...VIEW, ...v }} on={ON} />);
+
+describe("the form", () => {
+  it("opens with the phone's words and Post off", () => {
+    const h = draw();
+    expect(h).toContain("How was Saffron Yard?");
+    expect(h).toContain("Tap the stars");
+    expect(h).toContain("Rate the details (optional)");
+    expect(h).toContain("A few words (optional)");
+    expect(h).toContain("What did you have?");
+    expect(h).toContain("Add photos");
+    expect(h).toContain("This is a safety report");
+    expect(h).toMatch(/<button[^>]*disabled=""[^>]*>[^<]*(<[^>]*>)*[^<]*Post Take/);
+    expect(h).not.toContain("Pick your stars first.");
+  });
+
+  it("with stars: shows the label and the reason Post is off only when there is one", () => {
+    const h = draw({ d: { ...EMPTY, overall: 4.5 }, why: null });
+    expect(h).toContain("Loved it");
+    expect(draw({ d: { ...EMPTY, overall: 4.5, text: "x" }, why: "Keep it under 2,000 characters." })).toContain("Keep it under 2,000 characters.");
+  });
+
+  it("with a photo: the consent box shows, off, with its words; the removal line is there", () => {
+    const h = draw({ d: { ...EMPTY, overall: 4, photos: [ready] }, why: null });
+    expect(h).toContain("Show my photos on the place page");
+    expect(h).toContain("From a Take");
+    expect(h).toContain('aria-checked="false"');
+    expect(h).toContain("We remove location and camera details from photos");
+    expect(draw()).not.toContain("Show my photos on the place page");
+  });
+
+  it("details, failed photos, errors and the drop question", () => {
+    const crit = { set: "restaurant", criteria: [{ key: "food" as const, label: "Food" }], optional: [] };
+    expect(draw({ showDetails: true, crit })).toContain("Food");
+    expect(draw({ d: { ...EMPTY, photos: [{ ...ready, state: "failed" }] } })).toContain("Some photos didn&#x27;t upload.");
+    expect(draw({ error: "Tell us who is in this photo." })).toContain("Tell us who is in this photo.");
+    expect(draw({ discardAsk: true })).toContain("Drop this Take?");
+    expect(draw({ showDetails: true, critFailed: true })).toContain("Details open soon.");
+  });
+});

@@ -109,6 +109,8 @@ export interface Plan {
   answers: Record<MemberId, TimeAnswer>;
   /** Everyone invited to the plan (crew members plus extra people and web guests). */
   memberIds: MemberId[];
+  /** Invited, and never said they are in. A vote, a pitch or a time answer also ends this. */
+  unanswered?: MemberId[];
   /** Organiser setting: raise the pitch limit, at most 5. */
   pitchLimitOverride?: number;
   /** Organiser setting: concierge picks on (default true). */
@@ -142,6 +144,11 @@ export interface Pitch {
   at: EpochMs;
   /** Concierge picks carry a one-line reason. */
   reason?: string;
+  /**
+   * A person's pitch with no member behind it: a guest on the plan link. It counts like anyone's
+   * pitch, Tilly's picks on or off, so its hard limits are always checked.
+   */
+  guest?: boolean;
 }
 
 /** Vote values from the product spec. */

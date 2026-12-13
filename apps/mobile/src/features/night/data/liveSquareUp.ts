@@ -9,7 +9,8 @@
  * A failed call throws the client's own error; the screens show it and let the person try again.
  * Nothing here retries by itself: a tap sends one call.
  */
-import type { Client, SquareUpSplit, SquareUpView } from "@tonightly/contracts";
+import { ApiCallError, type Client, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { messageFor } from "@/src/shell/api";
 import { computeSplit, type Share, type SquareUpResult } from "../logic/split";
 import type { SquareUpInput } from "../logic/b23/squareup";
 import { SquareUpRefused, type NewSquareUp, type ShareAction, type SquareUp, type SquareUpPort } from "./squareUp";
@@ -46,12 +47,17 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     lines: v.lines.map((l) => ({ memberId: l.userId, share: l.share, credit: 0, due: l.due })),
   };
   const created = Date.parse(v.createdAt);
+  // Guests by link aren't on the plan's member list; their first names come on their own lines.
+  const all = { ...names };
+  for (const l of v.lines) if (l.name && !all[l.userId]) all[l.userId] = l.name;
   return {
     id: v.id,
     planId: v.planId,
     collectorId: v.collectorId,
-    collectorName: names[v.collectorId] ?? "The organiser",
-    names,
+    collectorName: all[v.collectorId] ?? "The organiser",
+    names: all,
+    paidIn: Object.fromEntries(v.lines.map((l) => [l.userId, l.paidIn ?? null])),
+    guestIds: v.lines.filter((l) => l.guest).map((l) => l.userId),
     venue: v.venueName,
     // Shown only while it is open; once settled the number is gone and no screen asks for it.
     payTo: { kind: "mpesa", number: v.payTo?.number ?? "" },
@@ -63,6 +69,32 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     createdAt: created,
     updatedAt: created,
   };
+}
+
+/** A guest who came by the plan link: not a member, but can be in a split. */
+export interface LinkGuest {
+  id: string;
+  name: string;
+  state: "invited" | "in";
+}
+
+export type LinkGuestsLoad = { kind: "ok"; guests: LinkGuest[] } | { kind: "error"; message: string };
+
+/**
+ * The plan's link guests, for the organiser's split. The route answers the organiser of a group plan
+ * only, so a refusal means "none to add"; a failure is said, so nobody is left out without knowing.
+ */
+export async function loadLinkGuests(api: Client, planId: string): Promise<LinkGuestsLoad> {
+  try {
+    const { guests } = await api.call("listPlanGuests", { params: { planId } });
+    return {
+      kind: "ok",
+      guests: guests.flatMap((g) => (g.approved && g.state !== "out" ? [{ id: g.guestId, name: g.firstName, state: g.state }] : [])),
+    };
+  } catch (e) {
+    if (e instanceof ApiCallError && (e.status === 400 || e.status === 403 || e.status === 404)) return { kind: "ok", guests: [] };
+    return { kind: "error", message: messageFor(e) };
+  }
 }
 
 export function liveSquareUps(api: Client): SquareUpPort {

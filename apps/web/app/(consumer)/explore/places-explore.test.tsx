@@ -1,6 +1,8 @@
 // With the Explore setting unset, /explore is the page it was before the new Explore: the place search.
 // The saved markup under __snapshots__ was written from that page as it stood on main (761daea1), before the
-// setting check went in, with this same faked API. So a pass here means a visitor sees no change.
+// setting check went in, with this same faked API. The saved markup was rewritten for two changes made on
+// purpose: the added "Everyday" chip, and the quick chip row (open now, distance, price, rating, vibes)
+// under the search box. So a pass here means a visitor sees no other change. Chip tests: chips.test.tsx.
 import { ApiCallError } from "@tonightly/contracts";
 import { renderToStaticMarkup } from "react-dom/server";
 import { prerender } from "react-dom/static";
@@ -47,6 +49,7 @@ vi.mock("@/src/consumer/lib/server-api", async (original) => {
           const kind = req.query.kind as "event" | "place";
           return { kind, cityId: id(0), items: api.trending === "empty" ? [] : TRENDING[kind] };
         }
+        if (name === "listActivities") return { activities: [] };
         if (name !== "searchPlaces") throw new Error(`unexpected route ${name}`);
         if (api.down) throw new Error("unavailable");
         const category = req.query.category as string | undefined;
@@ -82,6 +85,21 @@ describe("/explore with the setting unset renders what it rendered before", () =
   it("the list", async () => {
     await expect(await page({})).toMatchFileSnapshot(saved("list"));
     expect(api.calls.filter((c) => c.name === "searchPlaces")).toEqual([{ name: "searchPlaces", query: { q: undefined, category: undefined, near: "-1.2864,36.8172", radiusM: 12_000, limit: 48 } }]);
+  });
+
+  it("never sends goingOut to GET /places: the server leaves everyday places out unless category is other", async () => {
+    const sent = () => api.calls.filter((c) => c.name === "searchPlaces").at(-1)?.query;
+    await page({});
+    expect(sent()).not.toHaveProperty("goingOut");
+    await page({ category: "food" });
+    expect(sent()).toMatchObject({ category: "food" });
+    expect(sent()).not.toHaveProperty("goingOut");
+    await page({ category: "other" });
+    expect(sent()).toMatchObject({ category: "other" });
+    expect(sent()).not.toHaveProperty("goingOut");
+    await page({ q: "test" });
+    expect(sent()).toMatchObject({ q: "test" });
+    expect(sent()).not.toHaveProperty("goingOut");
   });
 
   it("is drawn with no v2 root (.p2) anywhere", async () => {
@@ -135,13 +153,33 @@ describe("/explore with the setting unset renders what it rendered before", () =
   });
 });
 
+describe("/explore, the Everyday filter", () => {
+  const chip = (html: string) => html.match(/<a[^>]*href="\/explore\?category=other"[^>]*>.*?<\/a>/)?.[0] ?? "";
+
+  it("is offered and off by default: the search asks for no category", async () => {
+    const html = await page({});
+    expect(chip(html)).toContain("Everyday");
+    expect(chip(html)).not.toMatch(/aria-current|data-selected/);
+    expect(api.calls.find((c) => c.name === "searchPlaces")?.query.category).toBeUndefined();
+  });
+
+  it("picked, it asks for everyday places and is not indexed", async () => {
+    await page({ category: "other" });
+    expect(api.calls[0]?.query).toMatchObject({ category: "other" });
+    expect(await generateMetadata({ searchParams: Promise.resolve({ category: "other" }) })).toMatchObject({
+      title: "Everyday, Nairobi",
+      robots: { index: false, follow: true },
+    });
+  });
+});
+
 describe("/explore, the unfiltered list, shows Trending now", () => {
   it("events first, asking for the launch city", async () => {
     const html = await resolved({});
     expect(html).toContain('data-testid="trending-now"');
     expect(html).toContain("Test Night One");
     expect(html).toContain("#1 · New · 12 going");
-    expect(api.calls.map((c) => c.name).sort()).toEqual(["getTrending", "searchPlaces"]);
+    expect(api.calls.map((c) => c.name).sort()).toEqual(["getTrending", "listActivities", "searchPlaces"]);
     expect(api.calls.find((c) => c.name === "getTrending")?.query).toMatchObject({ city: "nairobi", kind: "event" });
   });
 

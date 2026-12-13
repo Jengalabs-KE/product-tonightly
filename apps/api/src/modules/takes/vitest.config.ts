@@ -2,6 +2,10 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+// One test file at a time: the files share a database. `fileParallelism: false` alone is not enough,
+// because a VITEST_MAX_WORKERS set in the shell (our test queue sets it) overrides it.
+process.env.VITEST_MAX_WORKERS = "1";
+
 /**
  * The Takes module's own test run, on its own database (`tonightly_b30`), so it never touches the
  * shared one or the API's. From apps/api: `npx vitest run --config src/modules/takes/vitest.config.ts`.

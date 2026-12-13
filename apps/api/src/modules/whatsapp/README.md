@@ -71,7 +71,9 @@ pnpm exec tsx src/modules/whatsapp/worker-main.ts      # the WhatsApp worker
 ```
 
 Locally nothing reaches Meta: the fake Graph transport records messages. The shared `postgres`
-database is never used by these tests.
+database is never used by these tests. For another local stack, set `SUPABASE_DB_CONTAINER` and
+`TEST_DATABASE_URL` (its database must be `tonightly_b22`) together. Run one copy at a time per
+database: two runs at once fail each other's tests.
 
 | Test file | What it proves |
 | --- | --- |

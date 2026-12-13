@@ -119,7 +119,7 @@ if (await next.isEnabled()) fail("terms can be skipped");
 await shot("v3-terms-light");
 await page.getByText(/I accept the venue terms/).click();
 await next.click();
-await page.getByRole("heading", { name: /May Tonightly send booking requests/ }).waitFor();
+await page.getByRole("heading", { name: /May Plansy send booking requests/ }).waitFor();
 await shot("v3-optin-light");
 await page.getByRole("button", { name: "Yes, send booking requests" }).click();
 await page.getByRole("heading", { name: "Send the code from the venue's WhatsApp" }).waitFor();
@@ -252,7 +252,7 @@ if (SHOTS) {
   for (const [name, path, wait] of [
     ["v4-listing-dark", `/venues/${placeId}`, /of 5 done/],
     ["v5-menu-dark", `/venues/${placeId}/menu`, /confirmed/],
-    ["v6-bookings-dark", `/venues/${placeId}/bookings`, /Bookings from Tonightly/],
+    ["v6-bookings-dark", `/venues/${placeId}/bookings`, /Bookings from Plansy/],
     ["v7-takes-dark", `/venues/${placeId}/takes`, /Takes about you/],
     ["v8-help-dark", `/venues/${placeId}/help`, /Your requests/],
     ["home-dark", `/venues`, /Your venues/],

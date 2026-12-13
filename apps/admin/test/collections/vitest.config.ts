@@ -1,6 +1,10 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+// One test file at a time: the files share a database. `fileParallelism: false` alone is not enough,
+// because a VITEST_MAX_WORKERS set in the shell (our test queue sets it) overrides it.
+process.env.VITEST_MAX_WORKERS = "1";
+
 /**
  * Tests for the collections screen (apps/admin/src/collections). The console's own vitest config
  * is not this part's to change, so these have their own:

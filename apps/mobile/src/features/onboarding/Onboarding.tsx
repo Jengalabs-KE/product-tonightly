@@ -58,7 +58,7 @@ export function OnboardingProvider({ children, permissions = devicePermissions }
   const [termsTickedAt, setTermsTickedAt] = useState<string | null>(null);
   const [resendAt, setResendAt] = useState(0);
   const [flow, setFlow] = useState<Flow>("signup");
-  const [codeSeconds, setCodeSeconds] = useState(600);
+  const [codeSeconds, setCodeSeconds] = useState(300);
   const [moved, setMoved] = useState<PhoneSave[]>([]);
   const [startedAt] = useState(() => Date.now());
   // A different account (or none): start from an empty draft (React's "adjust state on change" pattern).

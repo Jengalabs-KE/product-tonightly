@@ -24,16 +24,17 @@ export function Gate() {
   const session = useSession();
   const [to, setTo] = useState<GateTarget | null>(null);
   const userId = session.status === "signedIn" ? session.user.id : null;
+  const hasName = session.status === "signedIn" && !!session.user.firstName;
   useEffect(() => {
     if (session.status === "loading") return;
     let live = true;
     void Promise.all([prefs.firstOpenSeen(), prefs.onboardingPendingFor()]).then(([seen, pending]) =>
-      decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName: !!(session.status === "signedIn" && session.user.firstName) }).then((t) => live && setTo(t)),
+      decideStart({ firstOpenSeen: seen, signedInUserId: userId, pendingFor: pending, hasName }).then((t) => live && setTo(t)),
     );
     return () => {
       live = false;
     };
-  }, [prefs, session.status, userId]);
+  }, [prefs, session.status, userId, hasName]);
   if (!to) return null;
   return <Redirect href={to} />;
 }

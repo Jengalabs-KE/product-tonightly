@@ -101,6 +101,11 @@ describe("the card (v3 `takes`)", () => {
     expect(html).not.toContain("disabled");
   });
 
+  it("on the place page the card shows no photo (place-page photos need the author's consent)", () => {
+    expect(renderToStaticMarkup(<TakeFeedCard take={TAKE} signedIn={false} now={NOW} />)).toContain("<img");
+    expect(renderToStaticMarkup(<TakeFeedCard take={TAKE} signedIn={false} noPhoto now={NOW} />)).not.toContain("<img");
+  });
+
   it("your own Take: chips count but cannot be tapped", () => {
     const html = renderToStaticMarkup(<TakeFeedCard take={{ ...TAKE, mine: true }} signedIn onReact={() => undefined} now={NOW} />);
     expect(html).toContain("disabled");

@@ -6,7 +6,7 @@ import { Avatar, Badge, Chip, Stars, Text } from "@tonightly/ui-web";
 import { cardView, reactionChips, type ReactionKind } from "../_lib/feed";
 import type { Take } from "../_lib/takes";
 
-export function TakeFeedCard({ take, where, why, signedIn, onReact, now, lowData, testId }: {
+export function TakeFeedCard({ take, where, why, signedIn, onReact, now, lowData, noPhoto, testId }: {
   take: Take;
   /** The place or event name; left out on the place's own page. */
   where?: string | null;
@@ -17,9 +17,11 @@ export function TakeFeedCard({ take, where, why, signedIn, onReact, now, lowData
   now?: number;
   /** Low data (Me): no photo on the card; the Take's own page still has it. */
   lowData?: boolean;
+  /** No photo on the card (the place page: photos there need the author's place-page consent). */
+  noPhoto?: boolean;
   testId?: string;
 }) {
-  const v = cardView(take, { where, now, lowData });
+  const v = cardView(take, { where, now, lowData: lowData || noPhoto });
   const chips = reactionChips(take, signedIn && !!onReact);
   return (
     <article className="c-panel-flat c-stack" style={{ gap: "0.625rem" }} data-testid={testId ?? `take-card-${take.id}`}>

@@ -11,10 +11,12 @@ export function ReactionsBar({ initial }: { initial: Take }) {
   const { calls, signedIn } = useTakesCalls();
   const [take, setTake] = useState(initial);
   const [error, setError] = useState<string | null>(null);
+  // The page is drawn signed out, so it does not know if the Take is yours: no taps until we do.
+  const [fresh, setFresh] = useState(false);
   useEffect(() => {
     if (!signedIn) return;
     let gone = false;
-    calls.take(initial.id).then((r) => !gone && setTake(r.take), () => undefined);
+    calls.take(initial.id).then((r) => { if (!gone) { setTake(r.take); setFresh(true); } }, () => undefined);
     return () => { gone = true; };
   }, [calls, initial.id, signedIn]);
 
@@ -29,7 +31,7 @@ export function ReactionsBar({ initial }: { initial: Take }) {
       setError(e instanceof Error ? e.message : "That didn't work on our side.");
     }
   };
-  const chips = reactionChips(take, signedIn);
+  const chips = reactionChips(take, signedIn && fresh);
   if (!chips.length) return null;
   return (
     <div className="c-stack" style={{ gap: "0.5rem" }}>

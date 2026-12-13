@@ -33,7 +33,7 @@ export default async function TakePage({ params, searchParams }: { params: Promi
       {posted ? (
         <Notice tone="success" icon="check">
           <Text variant="label" as="p" data-testid="take-posted">Your Take is up.</Text>
-          <Text variant="body" color="text-2" as="p">Friends see it in Takes. You can change it in the app any time.</Text>
+          <Text variant="body" color="text-2" as="p">Friends see it in Takes.</Text>
         </Notice>
       ) : null}
       <div className="c-stack" style={{ gap: "0.25rem" }}>

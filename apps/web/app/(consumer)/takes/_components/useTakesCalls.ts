@@ -9,5 +9,5 @@ export function useTakesCalls() {
   const { getToken, state } = useSession();
   const signedIn = state.status === "signed-in";
   const calls = useMemo(() => takesCalls(API_URL, getToken, typeof window === "undefined" ? "server" : deviceId()), [getToken]);
-  return { calls, signedIn };
+  return { calls, signedIn, loading: state.status === "loading" };
 }

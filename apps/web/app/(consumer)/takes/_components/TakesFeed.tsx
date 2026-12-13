@@ -27,8 +27,16 @@ export function TakesFeed() {
 
   const load = useCallback(async (t: TakesTab, cursor?: number | string | null): Promise<Page> => {
     if (t === "friends") {
-      const f = await calls.seen(typeof cursor === "number" ? cursor : 0);
-      return { items: friendsTakes(f.items), next: f.nextPage, coldStart: f.coldStart };
+      // Seen mixes nights out and Takes: read on (up to 5 pages) until a Take turns up or the feed ends.
+      let page = typeof cursor === "number" ? cursor : 0;
+      let f = await calls.seen(page);
+      let items = friendsTakes(f.items);
+      for (let n = 1; !items.length && f.nextPage !== null && n < 5; n++) {
+        page = f.nextPage;
+        f = await calls.seen(page);
+        items = friendsTakes(f.items);
+      }
+      return { items, next: f.nextPage, coldStart: f.coldStart };
     }
     const m = await calls.mine(typeof cursor === "string" ? cursor : undefined);
     // Your own Takes come without names: look each place up once (a page holds at most 50).
@@ -88,7 +96,7 @@ export function TakesFeed() {
         </div>
         <ButtonLink href="/search" variant="secondary" size="sm" icon="plus">Leave a Take</ButtonLink>
       </header>
-      <SegmentedControl label="Whose Takes" value={tab} options={TABS} onChange={(v) => router.replace(v === "yours" ? "/takes?tab=yours" : "/takes", { scroll: false })} />
+      <SegmentedControl label="Whose Takes" value={tab} options={TABS} onChange={(v) => { setError(null); router.replace(v === "yours" ? "/takes?tab=yours" : "/takes", { scroll: false }); }} />
       {view.kind === "loading" ? (
         <div style={{ padding: "2rem 0", textAlign: "center" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" role="progressbar" aria-label="Loading" /></div>
       ) : view.kind === "error" ? (

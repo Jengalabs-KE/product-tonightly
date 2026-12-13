@@ -91,7 +91,19 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   // One Take per place (or event) per 30 days (#28): say so before any writing, not after Post.
   useEffect(() => {
     let gone = false;
-    feed.mine().then((r) => !gone && setRecent(recentTakeOn(r.takes, target)), () => undefined);
+    // Read on past the newest 50 while the page still reaches into the last 30 days (5 a day at most).
+    (async () => {
+      const all = [];
+      let before: string | undefined;
+      for (let n = 0; n < 4; n++) {
+        const r = await feed.mine(before);
+        all.push(...r.takes);
+        const oldest = r.takes[r.takes.length - 1];
+        if (!r.nextBefore || !oldest || Date.now() - Date.parse(oldest.createdAt) > 30 * 86_400_000) break;
+        before = r.nextBefore;
+      }
+      return all;
+    })().then((takes) => !gone && setRecent(recentTakeOn(takes, target)), () => undefined);
     return () => { gone = true; };
   }, [feed, target.kind, target.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // Photo previews are dropped when the page closes.
@@ -234,7 +246,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
       {v.recent ? (
         <Notice tone="dusk" icon="clock">
           <Text variant="label" as="p" data-testid="take-recent">{`You wrote a Take here on ${v.recent.on}.`}</Text>
-          <Text variant="body" color="text-2" as="p">{`One Take per place every 30 days, so ratings stay fair. Edit that one in the app, or write a new one from ${v.recent.nextFrom}.`}</Text>
+          <Text variant="body" color="text-2" as="p">{`One Take per place every 30 days, so ratings stay fair. You can write a new one from ${v.recent.nextFrom}.`}</Text>
           <div className="c-wrap-row"><ButtonLink href={`/takes/${v.recent.take.id}`} variant="secondary" size="sm">See your Take</ButtonLink></div>
         </Notice>
       ) : null}

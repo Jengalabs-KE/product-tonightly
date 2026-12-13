@@ -62,7 +62,19 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const tags = useLoad(() => b17.call("listTags"), "tags");
   const editing = useLoad(() => b17.call("getTake", { params: { takeId: editId! } }), `edit:${editId}`, !!editId);
   // One Take per place (or event) per 30 days (#28): say so before any writing, not after Post.
-  const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 50 } }), "my-takes", !editId && !!userId);
+  const mine = useLoad(async () => {
+    // Read on past the newest 50 while the page still reaches into the last 30 days (5 a day at most).
+    const takes = [];
+    let before: string | undefined;
+    for (let n = 0; n < 4; n++) {
+      const r = await b17.call("listMyTakes", { query: { limit: 50, ...(before ? { before } : {}) } });
+      takes.push(...r.takes);
+      const oldest = r.takes[r.takes.length - 1];
+      if (!r.nextBefore || !oldest || Date.now() - Date.parse(oldest.createdAt) > 30 * 86_400_000) break;
+      before = r.nextBefore;
+    }
+    return { takes };
+  }, "my-takes", !editId && !!userId);
   const recent = !editId && mine.data ? recentTakeOn(mine.data.takes, target) : null;
   // Fill the draft once from the Take being edited (state set during render, not in an effect).
   const [filledFrom, setFilledFrom] = useState<string | null>(null);

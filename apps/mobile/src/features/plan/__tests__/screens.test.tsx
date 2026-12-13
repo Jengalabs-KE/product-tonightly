@@ -193,6 +193,41 @@ describe("F-4: group plan with three members", () => {
     expect((await find("plan-booking")).textContent).toContain(PLACES[1]!.name);
   });
 
+  it("T37: the organiser pins a note; it reads on the plan; a friend sees it with no way to change it", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "simple", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+    const planId = r.plan.id;
+    h.api.as(WANJIRU).join(planId);
+    env.params = { planId };
+
+    render(h.wrap(<PlanScreen />));
+    fireEvent.click(await find("note-edit"));
+    fireEvent.change(id("note-input"), { target: { value: "Budget around 1,500 each. Meet at the gate." } });
+    fireEvent.click(id("note-save"));
+    await waitFor(() => expect(id("pinned-note-text").textContent).toBe("Budget around 1,500 each. Meet at the gate."));
+    expect(id("pinned-note").textContent).toContain("Note pinned. 1 person who is Going or Maybe was told.");
+    expect(h.api.writes(`/plans/${planId}/note`).at(-1)!.body).toEqual({ text: "Budget around 1,500 each. Meet at the gate." });
+
+    fireEvent.click(id("note-remove"));
+    await waitFor(() => expect(screen.queryByTestId("pinned-note-text")).toBeNull());
+    expect(h.api.writes(`/plans/${planId}/note`).at(-1)!.body).toEqual({ text: null });
+    cleanup();
+
+    // Seen by a friend: Wanjiru organises this one, so the phone (Amani) is a member.
+    const p = h.api.plans.get(planId)!;
+    p.note = { text: "Dress code: smart casual.", at: new Date().toISOString() };
+    const amani = p.members.find((m) => m.userId === ME)!;
+    const wanjiru = p.members.find((m) => m.userId === WANJIRU)!;
+    amani.role = "member";
+    wanjiru.role = "organiser";
+    p.members = [wanjiru, ...p.members.filter((m) => m !== wanjiru)];
+    render(h.wrap(<PlanScreen />));
+    expect((await find("pinned-note-text")).textContent).toBe("Dress code: smart casual.");
+    expect(id("pinned-note").textContent).toMatch(/^Note from /);
+    expect(screen.queryByTestId("note-edit")).toBeNull();
+  });
+
   it("joins with a code from the Plan tab", async () => {
     const h = await planHarness();
     await seedPlan(h);

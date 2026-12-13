@@ -13,7 +13,9 @@ import {
   ManualClock,
   MVP_LIMITS,
   NAIROBI,
+  chainFromEnv,
   createMockTools,
+  liveFromEnv,
   type FinderAnswer,
   type FinderOption,
   type RecordingSet,
@@ -137,6 +139,34 @@ describe("the same route with a model switched on", () => {
     expect(level1Route("fixture")).toBe("rules");
     expect(level1Route("off")).toBe("rules");
     expect(level1Route("live")).toBe("model");
+  });
+
+  it("the free-host chain (openai-compat) takes the model route; with no usable host it stays on the rules", () => {
+    const on = liveFromEnv({ TILLY_MODEL_PROVIDER: "openai-compat", TILLY_MODEL_CHAIN: "groq,cerebras,gemini", GROQ_API_KEY: "fake-key", TILLY_GROQ_MODEL: "m" });
+    expect(on.modes.model).toBe("live");
+    expect(level1Route(on.modes.model)).toBe("model");
+    const none = liveFromEnv({ TILLY_MODEL_PROVIDER: "openai-compat", TILLY_MODEL_CHAIN: "groq,cerebras,gemini" });
+    expect(level1Route(none.modes.model)).toBe("rules");
+    expect(level1Route(liveFromEnv({}).modes.model)).toBe("rules");
+  });
+
+  it("with every free host at its limit, the Ask is answered by the rules, not an error", async () => {
+    const hosts: string[] = [];
+    const fetchImpl = (async (u: string | URL) => {
+      hosts.push(new URL(String(u)).host);
+      return new Response('{"error":{"message":"rate limit"}}', { status: 429 });
+    }) as typeof fetch;
+    const env = { TILLY_MODEL_CHAIN: "groq,cerebras,gemini", GROQ_API_KEY: "a", CEREBRAS_API_KEY: "b", GEMINI_API_KEY: "c", TILLY_GROQ_MODEL: "m", TILLY_CEREBRAS_MODEL: "m", TILLY_GEMINI_MODEL: "m" };
+    const model = chainFromEnv(env, { fetchImpl }).provider!;
+    const clock = new ManualClock(NOW);
+    const ids = new CounterIds();
+    const finder = new Finder({ model, tools: createMockTools(clock, ids), clock, ids, audit: new AuditLog(clock), liveWeb: false });
+    const rt: Level1Runtime = { tilly: { finder }, setup: { modes: { model: "live" } }, limits: MVP_LIMITS };
+    const r = await askLevel1(rt, member(), "pizza in Kileleshwa");
+    expect(r.route).toBe("model");
+    expect(r.answer.kind).toBe("options");
+    expect(r.answer.meta?.parsedBy).toBe("rules");
+    expect(hosts).toEqual(["api.groq.com", "api.cerebras.ai", "generativelanguage.googleapis.com"]);
   });
 
   it("with a host on, the parse comes from the model; the cards are still hub cards", async () => {

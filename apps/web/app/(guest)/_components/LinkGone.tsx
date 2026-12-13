@@ -16,11 +16,9 @@ export function LinkGone({ reason, what = "plan", onMember }: { reason: "expired
           </>
         ) : reason === "expired" ? (
           <>
-            <Text variant="title-2" as="h1">This link has expired</Text>
-            <Text as="p" color="text-2" className="g-gap-xs">
-              Links stop working when the {what} ends, or when the {what === "plan" ? "organiser" : "host"} switches them off. Ask
-              them for a new one.
-            </Text>
+            <Text variant="title-2" as="h1">This link has expired.</Text>
+            <Text as="p" color="text-2" className="g-gap-xs">Ask whoever sent it for a new one.</Text>
+            <div className="g-gap-md"><a className="tn-btn" href="/">See what&apos;s on in Nairobi</a></div>
             {onMember ? (
               <div className="g-gap-md"><Button variant="secondary" onClick={onMember}>I&apos;m already in this {what}</Button></div>
             ) : null}

@@ -41,6 +41,12 @@ check ps11 "settings template names the guest secret" "$HERE/staging.env.example
 check ps11 "runbook has the guest-link check" "$ROOT/docs/ops/STAGING.md" '## Redeploy and check a guest link'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
+# Tilly's free-host chain (plan/19 row 1.11): names only, empty by default, so staging starts as before.
+for n in TILLY_MODEL_PROVIDER TILLY_MODEL_CHAIN GROQ_API_KEY CEREBRAS_API_KEY GEMINI_API_KEY TILLY_GROQ_MODEL TILLY_CEREBRAS_MODEL TILLY_GEMINI_MODEL TILLY_BOOKING_HOSTS; do
+  check 1.11 "compose passes $n with an empty default" "$HERE/compose.yaml" "  $n: \${$n:-}"
+  if grep -qxE -- "$n=" "$HERE/staging.env.example"; then echo "ok   [1.11] example lists $n with no value"; else echo "FAIL [1.11] example lists $n with no value"; fail=1; fi
+done
+absent 1.11 "no key value in the example" "$HERE/staging.env.example" '^(GROQ|CEREBRAS|GEMINI)_API_KEY=.+'
 absent ps14 "demo collections are never part of a deploy" "$HERE/deploy.sh" 'seed-demo-collections'
 check ps14 "demo collections are a dry run unless asked" "$HERE/seed-demo-collections.sh" 'DRY RUN IS THE DEFAULT.'
 check ps14 "staff actions are off unless the auth server is named" "$HERE/compose.yaml" 'ADMIN_AUTH_URL: ${ADMIN_AUTH_URL:-}'

@@ -177,7 +177,8 @@ export { FixtureProvider, RecordingProvider, type Recording, type RecordingSet }
 export { HttpChatProvider } from './model/http-provider.js';
 export { RedactingModel, withRedaction } from './model/redact.js';
 export { DEFAULT_CALL_CAPS, ModelCallCap, type CappedTask };
-export { providerFromEnv, compatFromEnv, parsePrices } from './model/config.js';
+export { providerFromEnv, compatFromEnv, chainFromEnv, parsePrices, CHAIN_HOSTS, FREE_PRICE, type ChainSetup } from './model/config.js';
+export { FallbackProvider, type ChainHost, type FallbackConfig } from './model/fallback-provider.js';
 export { OpenAICompatProvider } from './model/openai-compat.js';
 export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.js';
 export { replayFetch, recordingFetch } from './model/http-cassette.js';

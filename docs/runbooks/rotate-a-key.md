@@ -21,6 +21,7 @@ If it may have leaked: **change it first, investigate after.** A leaked key stay
 | `SUPABASE_SERVICE_ROLE_KEY` | API file-deletion queue | The Supabase stack | Empty on staging. In production: rotated in the host's secret store |
 | `DATABASE_URL` (the password in it) | API and worker | The database | On staging it is the shared stack's `postgres` login, used by the whole build. **Do not change it for staging alone**: ask Nilay. Production gets its own login |
 | `ALERT_SMTP_PASS`, `WHATSAPP_TEST_ACCESS_TOKEN`, `NTFY_TOPIC`, `HEARTBEAT_PING_URL` | `infra/monitoring/monitoring.env` | The mailbox, Meta console, you, the watcher service | Alerts on that route stop until the new value is in |
+| `GROQ_API_KEY`, `CEREBRAS_API_KEY`, `GEMINI_API_KEY` | API and worker on staging (Tilly's free model hosts, plan/19 row 1.11) | Groq console, Cerebras cloud, Google AI Studio, in Nilay's accounts | **Revoke at the host first.** Until the new key is in, that host is skipped and Tilly uses the next one, or its rules. Each key goes only to its own host and is never shown in logs or errors |
 | `GOOGLE_PLACES_API_KEY`, `AI_MODEL_API_KEY`, `PARTNER_BOOKING_API_KEY`, `PARTNER_TICKETS_API_KEY`, `MAP_TILES_API_KEY` | Not on staging yet | The vendor's console, in Nilay's account | **Revoke at the vendor first**, then replace. Only Nilay can log in there |
 
 Check what is set, by name only (never print values):

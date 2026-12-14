@@ -675,13 +675,21 @@ def _takes_release(pull: Puller) -> bool:
         return False
 
 
-def exit_code(outcomes: Iterable[Outcome]) -> int:
-    """0 all well. 1 a count drifted more than 5%. 3 a source failed. Drift wins when both."""
+LOADED_STATES = ("ok", "accepted", "unchanged")  # a source that was read and is now current
+
+
+def exit_code(outcomes: Iterable[Outcome], *, require_load: bool = False) -> int:
+    """0 all well. 1 a count drifted more than 5%. 3 a source failed. Drift wins when both.
+    With `require_load` (the scheduled job), a run in which no source was loaded or confirmed current is 4:
+    every source paused, skipped or not due is a silent stop, and a job that exits 0 would look fresh."""
+    outcomes = list(outcomes)
     states = {o.state for o in outcomes}
     if "drift" in states:
         return 1
     if "error" in states:
         return 3
+    if require_load and not states.intersection(LOADED_STATES):
+        return 4
     return 0
 
 

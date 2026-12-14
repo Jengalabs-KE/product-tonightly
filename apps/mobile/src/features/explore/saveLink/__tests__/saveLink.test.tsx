@@ -1,0 +1,90 @@
+// Save from a link: the model, the screen's one save call, the deep link, and "never fetched".
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { PlaceSearchQuery, SaveTarget } from "@tonightly/contracts";
+import { ThemeProvider as KitV2ThemeProvider } from "@tonightly/ui-native/v2";
+import { SafeAreaProvider } from "react-native-safe-area-context";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { safeSystemPath } from "@/src/shell/links";
+import { redirectSystemPath } from "@/src/shell/nativeIntent";
+import { placeQuery, readPasted, saveBody, sharedText } from "../model";
+import { SaveLinkView, type FoundPlace } from "../SaveLinkScreen";
+
+afterEach(() => cleanup());
+
+const PLACE = { id: "11111111-1111-4111-8111-111111111111", name: "Made Up Garden", category: "food", subcategory: "restaurant" } as unknown as FoundPlace;
+const LINK = "https://vm.tiktok.com/ZMabc123/";
+
+describe("the model", () => {
+  it("reads a paste, drops tracking and keeps the words for the search", () => {
+    expect(readPasted("")).toEqual({ kind: "empty" });
+    expect(readPasted("Garden spot in Karen https://www.tiktok.com/@made_up/video/1?utm_source=x")).toMatchObject({
+      kind: "ready", link: "https://www.tiktok.com/@made_up/video/1", words: "Garden spot in Karen",
+    });
+    expect(readPasted("https://example.org/x")).toMatchObject({ kind: "error" });
+    expect(readPasted("http://tiktok.com/x")).toMatchObject({ kind: "error" });
+  });
+  it("the search is the going-out search and the save body passes the contract", () => {
+    const q = placeQuery("Made Up Garden")!;
+    expect(PlaceSearchQuery.safeParse(q).success).toBe(true);
+    expect(q).not.toHaveProperty("scope");
+    expect(placeQuery("a")).toBeNull();
+    expect(SaveTarget.safeParse(saveBody("https://instagram.com/p/abc", PLACE.id)).success).toBe(true);
+  });
+});
+
+describe("the screen", () => {
+  const show = (over: Partial<Parameters<typeof SaveLinkView>[0]> = {}) => {
+    const search = vi.fn(async () => [PLACE]);
+    const save = vi.fn(async () => undefined);
+    render(<SafeAreaProvider initialMetrics={{ frame: { x: 0, y: 0, width: 390, height: 844 }, insets: { top: 0, left: 0, right: 0, bottom: 0 } }}><KitV2ThemeProvider theme="light"><SaveLinkView initial={sharedText({ text: "Made Up Garden", url: LINK })} search={search} save={save} signedIn onSignIn={vi.fn()} onDone={vi.fn()} {...over} /></KitV2ThemeProvider></SafeAreaProvider>);
+    return { search, save };
+  };
+
+  it("a shared link and a picked place make one save with the link as a note, and nothing is fetched", async () => {
+    const fetchSpy = vi.fn(() => { throw new Error("fetch must not be called"); });
+    vi.stubGlobal("fetch", fetchSpy);
+    const { search, save } = show();
+    await waitFor(() => expect(search).toHaveBeenCalledWith({ q: "Made Up Garden", limit: 10 }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Made Up Garden" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    expect(save).toHaveBeenCalledWith({ placeId: PLACE.id, sourceLink: LINK });
+    expect(await screen.findByText("Saved to Want to go.")).toBeTruthy();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    vi.unstubAllGlobals();
+  });
+
+  it("does not save until a place is picked", async () => {
+    const { save } = show();
+    await screen.findByRole("radio", { name: "Made Up Garden" });
+    fireEvent.click(screen.getByRole("button", { name: "Save to Want to go" }));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("refuses another site in plain words and does not search", () => {
+    const { search } = show({ initial: "https://example.org/x" });
+    expect(screen.getByText("Plansy can read links from TikTok and Instagram only.")).toBeTruthy();
+    expect(search).not.toHaveBeenCalled();
+  });
+
+  it("signed out asks for sign-in and has no save button", () => {
+    const onSignIn = vi.fn();
+    show({ signedIn: false, onSignIn });
+    expect(screen.queryByRole("button", { name: "Save to Want to go" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Sign in" }));
+    expect(onSignIn).toHaveBeenCalled();
+  });
+});
+
+describe("the deep link", () => {
+  it("opens Save from a link with a clean link only", () => {
+    const enc = encodeURIComponent("https://www.instagram.com/reel/abc/?igsh=zzz");
+    expect(safeSystemPath(`tonightly://save-link?url=${enc}`)).toBe(`/save-link?url=${encodeURIComponent("https://www.instagram.com/reel/abc/")}`);
+    expect(redirectSystemPath({ path: `/save-link?url=${enc}&text=Garden%20bar`, initial: false })).toBe(`/save-link?url=${encodeURIComponent("https://www.instagram.com/reel/abc/")}&text=Garden%20bar`);
+  });
+  it("an unsafe link opens an empty paste box, never the link", () => {
+    for (const bad of ["https://example.org/x", "javascript:alert(1)", "http://tiktok.com/x", ""]) {
+      expect(safeSystemPath(`tonightly://save-link?url=${encodeURIComponent(bad)}`)).toBe("/save-link");
+    }
+  });
+});

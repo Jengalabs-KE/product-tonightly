@@ -14,6 +14,7 @@ import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
 import { handler, type Handler, type Handlers } from "../../lib/http";
 import { GUEST, GUEST_LINK_MISSES, ipKey, type Limit } from "../../lib/limits";
 import type { Deps } from "../../deps";
+import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
@@ -304,7 +305,73 @@ async function allow(deps: Deps, limits: readonly Limit[], subject: string, mess
   }
 }
 
+type LimitsRow = { diet: string[]; allergies: string[]; maxSpendMinor: number | null; currency: string | null; cantTravelAreas: string[] };
+type LimitsBody = { diet?: string[]; allergies?: string[]; maxSpendMinor?: number | null; currency?: string | null; cantTravelAreaIds?: string[]; consent?: boolean };
+
+/** The guest's own limits, or null when none are kept. Only ever read for the token's own guest. */
+async function readGuestLimits(tx: Tx, guestId: string) {
+  const [l] = await tx<LimitsRow[]>`
+    select diet, allergies, max_spend_minor, currency, cant_travel_areas
+      from public.plan_guest_limits where guest_id = ${guestId}`;
+  if (!l) return null;
+  return { diet: l.diet, allergies: l.allergies, maxSpendMinor: l.maxSpendMinor, currency: l.currency, cantTravelAreaIds: l.cantTravelAreas };
+}
+
+/**
+ * Sets, changes or clears a guest's limits. A guest's limits count exactly as a member's. Keeping a
+ * need needs their yes (consent: true); clearing never does. Nothing left means no row is kept.
+ */
+async function saveGuestLimits(tx: Tx, p: PlanRow, guestId: string, body: LimitsBody): Promise<void> {
+  // One edit at a time per guest, so two quick saves cannot lose one (the first save has no limits row to lock).
+  await tx`select 1 from public.plan_guests where id = ${guestId} for update`;
+  const [cur] = await tx<LimitsRow[]>`
+    select diet, allergies, max_spend_minor, currency, cant_travel_areas from public.plan_guest_limits where guest_id = ${guestId}`;
+  const next = {
+    diet: body.diet ?? cur?.diet ?? [],
+    allergies: body.allergies ?? cur?.allergies ?? [],
+    maxSpendMinor: body.maxSpendMinor !== undefined ? body.maxSpendMinor : (cur?.maxSpendMinor ?? null),
+    currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
+    cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? [],
+  };
+  const any = next.diet.length > 0 || next.allergies.length > 0 || next.maxSpendMinor !== null || next.cantTravelAreas.length > 0;
+  if (!any) {
+    await tx`delete from public.plan_guest_limits where guest_id = ${guestId}`;
+    return;
+  }
+  if (body.consent !== true && !cur)
+    throw new ApiError(403, "consent_needed", "Say yes to keeping this for this plan first.");
+  if (body.consent === false) throw new ApiError(403, "consent_needed", "Say yes to keeping this for this plan first.");
+  await tx`
+    insert into public.plan_guest_limits (guest_id, plan_id, diet, allergies, max_spend_minor, currency, cant_travel_areas, consented_at)
+    values (${guestId}, ${p.id}, ${next.diet}, ${next.allergies}, ${next.maxSpendMinor}, ${next.currency}, ${next.cantTravelAreas}, now())
+    on conflict (guest_id) do update set diet = excluded.diet, allergies = excluded.allergies, max_spend_minor = excluded.max_spend_minor,
+      currency = excluded.currency, cant_travel_areas = excluded.cant_travel_areas, updated_at = now(),
+      consented_at = case when ${body.consent === true}::boolean then now() else public.plan_guest_limits.consented_at end`;
+}
+
 const linkHandlers = {
+  getGuestLimits: handler("getGuestLimits", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { g } = await reading(tx, params.linkCode, c.req.header("x-guest-token"));
+      return { limits: await readGuestLimits(tx, g.id) };
+    })),
+
+  putGuestLimits: handler("putGuestLimits", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      await saveGuestLimits(tx, p, g.id, body);
+      // A new need may rule out a place already on the list: ask about it, like a member's change does.
+      await askLimitChecks(tx, p.id);
+      return { limits: await readGuestLimits(tx, g.id) };
+    })),
+
+  deleteGuestLimits: handler("deleteGuestLimits", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      await tx`delete from public.plan_guest_limits where guest_id = ${g.id}`;
+      return { limits: null };
+    })),
+
   getGuestPlan: handler("getGuestPlan", ({ deps, params, c }) =>
     deps.db.service(null, async (tx) => {
       const p = await loadPlan(tx, params.linkCode);
@@ -332,6 +399,7 @@ const linkHandlers = {
         insert into public.plan_guests (plan_id, kind, first_name, token_hash, state, joined_via, join_approved, answered_at)
         values (${p.id}, 'light', ${body?.firstName ?? "Guest"}, ${sha256(tok)}, 'in', 'link', true, now())
         returning id, first_name, state, join_approved, created_at`;
+      if (body?.limits) await saveGuestLimits(tx, p, g!.id, body.limits);
       return { token: tok, card: await buildCard(tx, p, g!) };
     })),
 

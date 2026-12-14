@@ -24,3 +24,4 @@ export * from "./routes";
 export * from "./client";
 export * from "./phone";
 export * from "./bookings";
+export * from "./shareLink";

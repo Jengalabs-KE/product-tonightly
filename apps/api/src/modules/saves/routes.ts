@@ -1,5 +1,6 @@
+import { readLink } from "@tonightly/contracts";
 import { isoReq, type Tx } from "../../lib/db";
-import { notFound } from "../../lib/errors";
+import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 
 interface Row {
@@ -8,10 +9,18 @@ interface Row {
   eventId: string | null;
   collectionId: string | null;
   folder: string | null;
+  sourceLink: string | null;
   createdAt: Date;
 }
-const SAVE_COLS = "id, place_id, event_id, collection_id, folder, created_at";
+const SAVE_COLS = "id, place_id, event_id, collection_id, folder, source_link, created_at";
 const toSave = (r: Row) => ({ ...r, createdAt: isoReq(r.createdAt) });
+
+/** A place that is for going out. Everyday places (a pharmacy, a bank) are not saved from a link. */
+async function goingOut(tx: Tx, placeId: string): Promise<boolean> {
+  const [r] = await tx<{ ok: boolean }[]>`
+    select private.is_going_out(category, subcategory) as ok from public.places where id = ${placeId}::uuid`;
+  return !!r?.ok;
+}
 
 async function liveTarget(tx: Tx, placeId?: string, eventId?: string): Promise<boolean> {
   const [r] = placeId
@@ -38,12 +47,21 @@ export const saveHandlers: Handlers = {
   createSave: handler("createSave", async ({ deps, user, body }) => {
     const row = await deps.db.asUser(user.userId, async (tx) => {
       if (!(await liveTarget(tx, body.placeId, body.eventId))) throw notFound("That place or event isn't listed.");
+      // The link is kept as a note only. It is cleaned here again and never fetched.
+      let sourceLink: string | null = null;
+      if (body.sourceLink) {
+        const read = readLink(body.sourceLink);
+        if (!read.ok) throw bad(read.message);
+        if (!(await goingOut(tx, body.placeId!))) throw bad("Pick a place for going out.");
+        sourceLink = read.link;
+      }
       const conflictCols = body.placeId ? "(user_id, place_id) where place_id is not null" : "(user_id, event_id) where event_id is not null";
       const [r] = (await tx.unsafe(
-        `insert into public.saves (user_id, place_id, event_id, folder) values ($1, $2, $3, $4)
-         on conflict ${conflictCols} do update set folder = coalesce(excluded.folder, public.saves.folder), updated_at = now()
+        `insert into public.saves (user_id, place_id, event_id, folder, source_link) values ($1, $2, $3, $4, $5)
+         on conflict ${conflictCols} do update set folder = coalesce(excluded.folder, public.saves.folder),
+           source_link = coalesce(excluded.source_link, public.saves.source_link), updated_at = now()
          returning ${SAVE_COLS}`,
-        [user.userId, body.placeId ?? null, body.eventId ?? null, body.folder ?? null],
+        [user.userId, body.placeId ?? null, body.eventId ?? null, body.folder ?? null, sourceLink],
       )) as unknown as Row[];
       return r!;
     });

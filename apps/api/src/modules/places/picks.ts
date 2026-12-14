@@ -241,6 +241,8 @@ export interface GroupCheck {
   failures: { kind: string; publicText: string }[];
   unknowns: { kind: string; publicText: string }[];
   members: { B: number }[];
+  /** A guest's own spend cap is below the price (huddle-engine PlaceScore). */
+  guestOverBudget?: boolean;
   travel: { longest: number };
 }
 
@@ -302,7 +304,7 @@ export function tillyCandidates(
       eligible: s.eligible && p !== undefined,
       score: p?.score ?? 0,
       publicFlags: flagsOf(s.failures, s.unknowns),
-      fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
+      fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9) && !s.guestOverBudget,
       longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
     };
     if (p) c.reason = p.reason;

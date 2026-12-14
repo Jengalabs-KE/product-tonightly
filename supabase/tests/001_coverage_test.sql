@@ -94,6 +94,8 @@ select set_eq(
         'plan_album_photos',
         -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
         'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares',
+        -- pt38: a guest's limits are API-only.
+        'plan_guest_limits',
         -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
         'freed_alerts'],
   'service-only tables are not granted to anyone');

@@ -59,7 +59,7 @@ export async function makeRoomOnList(tx: Tx, planId: string, who: Suggester): Pr
   const fit = new Map<string, number>();
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
-      plan: state.plan, members: state.profiles, places: state.places, pitches: state.pool,
+      plan: state.plan, members: state.profiles, limitOnly: state.guestLimits, places: state.places, pitches: state.pool,
       votes: [], now: state.now, config: v2.V2_FIT_CONFIG,
     });
     for (const s of scored.scores) fit.set(s.placeId, s.score);

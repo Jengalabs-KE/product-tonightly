@@ -22,9 +22,12 @@ const place = (id: string, over: Record<string, unknown> = {}) => ({
 const event = (id: string, startsAt: string) => ({
   kind: "event", id, flags: [], match: null, display: { title: `E ${id}`, area: "Kilimani", category: "music", starts_at: startsAt },
 });
+type Card = { id: string; match: unknown; facts: unknown[]; priceFromKes: number | null };
+type Row = { key: string; cards: Card[]; empty: string | null; failed: boolean };
+type Out = { chip: string; chips: { label: string }[]; rows: Row[]; personal: boolean; [k: string]: unknown };
 const run = async (query: Record<string, unknown>, userId: string | null = null) => {
   const { todayHandlers } = await import("../src/modules/places/today");
-  return todayHandlers.getToday!({ deps, auth: userId ? { userId } : null, query } as never) as Promise<any>;
+  return todayHandlers.getToday!({ deps, auth: userId ? { userId } : null, query } as never) as Promise<Out>;
 };
 const feeds = (by: Record<string, unknown[]>) =>
   feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => ({ items: by[name] ?? [], advisories: [] }));
@@ -64,7 +67,7 @@ describe("GET /today", () => {
   it("shows engine match and reason on a card, and only real facts", async () => {
     feeds({ for_you: [place("a")], nearby: [place("a")] });
     const r = await run({ at: "2026-12-10T08:00:00Z" });
-    const card = r.rows.find((x: any) => x.key === "picks").cards[0];
+    const card = r.rows.find((x: Row) => x.key === "picks")!.cards[0];
     expect(card.match).toEqual({ score: 80, reason: "Open now", signals: {} });
     expect(card.facts).toEqual([]);
     expect(card.priceFromKes).toBeNull();
@@ -73,14 +76,14 @@ describe("GET /today", () => {
   it("does not show everyday places by default", async () => {
     feeds({ for_you: [place("shop", { category: "other" }), place("bar1")] });
     const r = await run({ at: "2026-12-10T08:00:00Z" });
-    const ids = r.rows.find((x: any) => x.key === "picks").cards.map((c: any) => c.id);
+    const ids = r.rows.find((x: Row) => x.key === "picks")!.cards.map((c: Card) => c.id);
     expect(ids).toEqual(["bar1"]);
   });
 
   it("does not show an event that has started", async () => {
     feeds({ events_tonight: [event("old", "2026-12-10T14:00:00Z"), event("new", "2026-12-10T17:00:00Z")] });
     const r = await run({ at: "2026-12-10T15:00:00Z", chip: "tonight" });
-    expect(r.rows.find((x: any) => x.key === "whats_on").cards.map((c: any) => c.id)).toEqual(["new"]);
+    expect(r.rows.find((x: Row) => x.key === "whats_on")!.cards.map((c: Card) => c.id)).toEqual(["new"]);
   });
 
   it("marks a row failed when its source fails, and the others still show", async () => {
@@ -89,17 +92,17 @@ describe("GET /today", () => {
       return { items: [], advisories: [] };
     });
     const r = await run({ at: "2026-12-10T15:00:00Z" });
-    const on = r.rows.find((x: any) => x.key === "whats_on");
+    const on = r.rows.find((x: Row) => x.key === "whats_on")!;
     expect(on.failed).toBe(true);
     expect(on.empty).toBeNull();
-    expect(r.rows.find((x: any) => x.key === "trending_near").failed).toBe(false);
+    expect(r.rows.find((x: Row) => x.key === "trending_near")!.failed).toBe(false);
   });
 
   it("with no account, reads nothing personal and says to sign in", async () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" });
     expect(r.personal).toBe(false);
     for (const k of ["visited", "want_to_go"]) {
-      const row = r.rows.find((x: any) => x.key === k);
+      const row = r.rows.find((x: Row) => x.key === k);
       if (row) expect(row.empty).toMatch(/sign in/i);
     }
     expect(feedFor.mock.calls.every((c) => c[1] === null)).toBe(true);

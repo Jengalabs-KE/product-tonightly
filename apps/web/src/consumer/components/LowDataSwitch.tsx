@@ -1,7 +1,7 @@
 "use client";
 // The low-data switch (T50): in Me and in the footer, so it works signed out. The saved choice wins;
 // with no choice the browser's save-data signal applies. Off by default.
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { Toggle } from "@tonightly/ui-web";
 import { applyLowData, lowDataNow, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 
@@ -21,16 +21,15 @@ export function useLowData(): boolean {
 
 export function LowDataSwitch({ compact = false }: { compact?: boolean }) {
   const on = useLowData();
-  const [fromBrowser, setFromBrowser] = useState(false);
+  // On only because the browser asked, with no choice made by the person.
+  const fromBrowser = useSyncExternalStore(subscribe, () => readChoice() === null && saveDataSignal(), () => false);
   useEffect(() => {
     // Keep <html> true to the saved choice on pages that did not run the head script.
     applyLowData(lowDataNow());
-    setFromBrowser(readChoice() === null && saveDataSignal());
   }, []);
   const set = (v: boolean) => {
     writeChoice(v ? "on" : "off");
     applyLowData(resolveLowData(v ? "on" : "off", saveDataSignal()));
-    setFromBrowser(false);
   };
   return (
     <Toggle

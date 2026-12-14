@@ -22,15 +22,20 @@
 --      It returns names and counts only: never who named a dish, and never a Take's text or photo.
 --   3. private.take_takedown also empties `dishes`: a takedown erases what the author wrote (ps2013 G5).
 --
--- Grants: execute on the new function to service_role only (the API reads it with the service key).
--- Nothing is granted to anon or authenticated.
+-- Grants: execute on place_popular_dishes to service_role only (the API reads it with the service
+-- key). The column check's helper private.pt31_dishes_ok (pure, reads nothing) to anon,
+-- authenticated and service_role, since a check runs as whoever writes the row.
 
 -- Each name is not blank and at most 60 characters (a check constraint cannot hold a subquery).
 create or replace function private.pt31_dishes_ok(p_dishes text[]) returns boolean
 language sql immutable set search_path = '' as $$
   select not exists (select 1 from unnest(p_dishes) d where btrim(d) = '' or char_length(d) > 60)
 $$;
-revoke all on function private.pt31_dishes_ok(text[]) from public, anon, authenticated;
+-- The check runs as whoever writes the row (people under row security, the service key, or any
+-- trigger that touches a Take), so every app role may run it. It reads nothing and only answers yes
+-- or no about the value given.
+revoke all on function private.pt31_dishes_ok(text[]) from public;
+grant execute on function private.pt31_dishes_ok(text[]) to anon, authenticated, service_role;
 
 alter table public.takes
   add column dishes text[] not null default '{}'

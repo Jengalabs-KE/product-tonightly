@@ -127,6 +127,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
         {open ? <FlowPanel q={q} d={d} /> : null}
+        {open && d.totals?.hidden ? <Notice tone="plain">Votes are hidden until the vote closes.</Notice> : null}
         {allGone ? (
           <View style={{ gap: 8 }} testID="all-gone">
             <Notice tone="plain">{allGone}</Notice>

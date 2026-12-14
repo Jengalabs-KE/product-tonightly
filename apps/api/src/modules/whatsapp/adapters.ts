@@ -184,7 +184,12 @@ export class DbHuddleClient implements HuddleClient {
           update public.plan_members set joined_via = 'whatsapp', updated_at = now() where plan_id = ${planId} and user_id = ${who.userId}`);
       }
       if (!r.joinApproved) return { ok: false, reason: "approval_needed" };
-      if (p.already && r.state === "out") await callAs(this.deps, "setMyState", who, { params: { planId }, body: { state: "in" } });
+      // T36: with the plan's most people going they wait in line; say so, never "you're in".
+      if (r.waitingPosition) return { ok: true, alreadyIn: p.already, waitingPosition: r.waitingPosition };
+      if (p.already && r.state === "out") {
+        const s = await callAs(this.deps, "setMyState", who, { params: { planId }, body: { state: "in" } });
+        if (s.waitingPosition) return { ok: true, alreadyIn: true, waitingPosition: s.waitingPosition };
+      }
       return { ok: true, alreadyIn: p.already };
     } catch (e) {
       if (e instanceof ApiError) {
@@ -247,12 +252,12 @@ export class DbHuddleClient implements HuddleClient {
     }
   }
 
-  async rejoin(planId: string, memberRef: string): Promise<{ ok: boolean }> {
+  async rejoin(planId: string, memberRef: string): Promise<{ ok: boolean; waitingPosition?: number }> {
     const m = await this.member(planId, memberRef);
     if (!m) return { ok: false };
     try {
-      await callAs(this.deps, "setMyState", m.who, { params: { planId }, body: { state: "in" } });
-      return { ok: true };
+      const s = await callAs(this.deps, "setMyState", m.who, { params: { planId }, body: { state: "in" } });
+      return s.waitingPosition ? { ok: true, waitingPosition: s.waitingPosition } : { ok: true };
     } catch (e) {
       if (e instanceof ApiError) return { ok: false };
       throw e;

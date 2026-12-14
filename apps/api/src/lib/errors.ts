@@ -40,6 +40,9 @@ export function fromPostgres(e: unknown): ApiError | null {
       return new ApiError(400, "bad_request", "That value is not allowed.");
     case "55000":
       return new ApiError(409, "conflict", "That is switched off right now.");
+    case "PT036":
+      // pt36: the seat guard. The plan has its most people going.
+      return new ApiError(409, "seats_full", "The plan has its most people going. Say you're in to wait in line for a seat.");
     case "40001":
     case "40P01":
       return new ApiError(503, "unavailable", "Busy. Try again.");

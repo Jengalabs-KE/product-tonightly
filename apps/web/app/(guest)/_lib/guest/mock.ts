@@ -207,6 +207,17 @@ export function mockBackend(): GuestBackend {
       guest.pitched = true;
       return ok(cardOf(plan, guest));
     },
+    // The mock plans have no "most people", so nobody is ever in line.
+    takeSeat: async (code, token) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      return f.value.guest ? fail("refused", "No seat is offered to you right now.") : fail("bad_token");
+    },
+    leaveLine: async (code, token) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      return f.value.guest ? fail("refused", "You're not in line for this plan.") : fail("bad_token");
+    },
     ask: async (code, token, question) => {
       const f = find(code, token);
       if (!f.ok) return f;

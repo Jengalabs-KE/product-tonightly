@@ -80,6 +80,18 @@ export type GuestCard = {
   plusGuests: number;
   /** Can this reader suggest a place now? Left out by an API without pitching and Ask, so the page offers neither. */
   suggest?: Suggest;
+  /** T39: the organiser hides votes until the vote closes; counts are null meanwhile. */
+  votesHidden?: boolean;
+  /** T36, "Most people": the limit, who is going and waiting, and this guest's own place in line. */
+  seats?: GuestSeats;
+};
+
+export type GuestSeats = {
+  limit: number | null;
+  going: number;
+  waiting: number;
+  /** This guest's place in line (1 is first); `offerUntil` is set while a seat is held for them. */
+  you: { position: number; offerUntil: string | null } | null;
 };
 
 export type Suggest = "open" | "used" | "out" | "full" | "organiser" | "closed";
@@ -92,7 +104,7 @@ export type AskAnswer = { kind: "picks" | "nothing" | "unsure" | "refused"; mess
 export type JoinResult = { token: string; card: GuestCard };
 
 export type GuestErrorCode =
-  "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable" | "rate_limited" | "conflict";
+  "link_gone" | "guest_token_invalid" | "plan_closed" | "plan_full" | "bad_request" | "unavailable" | "rate_limited" | "conflict" | "seats_full";
 
 /** The longest question a guest may ask, and the longest place name to look for (the API's limits). */
 export const MAX_QUESTION = 200;
@@ -132,8 +144,17 @@ export function isGuestCard(v: unknown): v is GuestCard {
     strOrNull(v.title) && strOrNull(v.area) && strOrNull(v.date) && win2 && strOrNull(v.cutoff) && strOrNull(v.organiser) &&
     isCount(v.inCount) && Array.isArray(v.options) && v.options.every(optionOk) && winnerOk && you2 &&
     (v.names === null || (Array.isArray(v.names) && v.names.every(isStr))) && isCount(v.plusGuests) &&
-    (v.suggest === undefined || SUGGEST.includes(v.suggest as string))
+    (v.suggest === undefined || SUGGEST.includes(v.suggest as string)) &&
+    (v.votesHidden === undefined || typeof v.votesHidden === "boolean") &&
+    (v.seats === undefined || seatsOk(v.seats))
   );
+}
+
+function seatsOk(s: unknown): s is GuestSeats {
+  if (!isObj(s)) return false;
+  const y = s.you;
+  return (s.limit === null || isCount(s.limit)) && isCount(s.going) && isCount(s.waiting) &&
+    (y === null || (isObj(y) && isCount(y.position) && strOrNull(y.offerUntil)));
 }
 
 const SUGGEST: readonly string[] = ["open", "used", "out", "full", "organiser", "closed"];

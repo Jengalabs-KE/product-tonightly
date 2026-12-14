@@ -239,6 +239,8 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     w.cancel("K1", "K2");
     await w.step("T3");
     await w.book();
+    // The table is for the five members and the guest.
+    await env.admin.sql`update public.bookings set party_size = 6 where plan_id = ${c.planId}`;
     expect((await guest.call("getGuestPlan", { params: { linkCode } })).stillComing).toEqual({ open: false, answer: null });
     // The table is now 2 hours away: the question is open on the guest's card.
     await env.admin.sql`update public.plans set agreed_window = tstzrange(now() + interval '2 hours', now() + interval '4 hours'),
@@ -250,13 +252,15 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     const late = await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "late" } });
     expect(late.stillComing).toEqual({ open: true, answer: "late" });
     expect(await told(env, c.planId, "plan_running_late")).toEqual(ids([c.org]));
+    // Late keeps the guest Going: the booking still fits, so no resize offer.
+    expect(await notes(c.planId, "plan_resize_offer")).toEqual([]);
     const no = await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "no" } });
     expect(no.you!.state).toBe("out");
     // Out: the question is closed for them until they say "I'm in" again; their No is kept.
     expect(no.stillComing).toEqual({ open: false, answer: "no" });
     const [row] = await env.admin.sql<{ answer: string }[]>`select answer from public.plan_guest_still_coming where guest_id = ${g!.id}`;
     expect(row!.answer).toBe("no");
-    expect((await notes(c.planId, "plan_resize_offer")).map((n) => n.userId).sort()).toEqual(ids([c.org, c.sam]));
+    expect((await notes(c.planId, "plan_resize_offer")).map((n) => [n.userId, n.payload.to]).sort()).toEqual([[c.org.userId, 5], [c.sam.userId, 5]].sort());
     // Can't cannot answer again. Saying "I'm in" again drops the old No.
     await expectApiError(guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "yes" } }), 409, "conflict");
     expect((await guest.call("answerGuestPlan", { params: { linkCode }, body: { state: "in" } })).stillComing).toEqual({ open: true, answer: null });

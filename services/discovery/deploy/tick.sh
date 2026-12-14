@@ -22,7 +22,8 @@ status=0
 if [[ $status -ne 0 ]]; then
   echo "$(date -Iseconds) tick failed (exit $status)" >>"$LOG"
   # The tick could not even record an alert: say so where ops will see it.
-  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" ]]; then
+  # Under run-job.sh (PLANSY_UNDER_RUNJOB=1) the runner sends the one alert; this one would be a second.
+  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" && "${PLANSY_UNDER_RUNJOB:-0}" != 1 ]]; then
     curl -fsS -m 10 -H 'Content-Type: application/json' \
       -d "{\"service\":\"Plansy discovery\",\"severity\":\"critical\",\"key\":\"tick_crashed:$CITY\",\"message\":\"The discovery tick for $CITY exited with $status; see $LOG\"}" \
       "$DISCOVERY_ALERT_WEBHOOK" >/dev/null 2>&1 || true

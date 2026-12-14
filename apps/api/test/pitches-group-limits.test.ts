@@ -10,7 +10,7 @@ const person = (id: string, over: Partial<Member> = {}): Member => ({ id, joined
 
 describe("groupLimitsOf", () => {
   it("is empty for a group with no limits", () => {
-    expect(groupLimitsOf([person("a"), person("b")])).toEqual({ diet: [], allergies: [], noAlcohol: false });
+    expect(groupLimitsOf([person("a"), person("b")])).toEqual({ diet: [], allergies: [], noAlcohol: false, cantTravelAreaIds: [] });
   });
 
   it("joins every member's diet, allergy and no-alcohol into one set", () => {
@@ -32,6 +32,11 @@ describe("groupLimitsOf", () => {
     expect(groupLimitsOf([person("a", { budget: { usual: 900 } })]).budgetMaxKes).toBeUndefined();
   });
 
+  it("joins every member's no-go areas into one set, with nothing that says whose", () => {
+    const l = groupLimitsOf([person("a", { cantTravelTo: ["area-2", "area-1"] }), person("b", { cantTravelTo: ["area-2"] }), person("c")]);
+    expect(l.cantTravelAreaIds).toEqual(["area-1", "area-2"]);
+  });
+
   it("leaves out diet words the search does not know (the engine still checks them) and says them the search's way", () => {
     expect(groupLimitsOf([person("a", { diets: ["pescatarian", "no_pork", "jain"] })]).diet).toEqual(["vegetarian"]);
   });
@@ -40,11 +45,11 @@ describe("groupLimitsOf", () => {
     const a = groupLimitsOf([person("amani-id", { diets: ["halal"] }), person("brian-id")]);
     const b = groupLimitsOf([person("brian-id"), person("chebet-id", { diets: ["halal"] })]);
     expect(a).toEqual(b);
-    expect(Object.keys(a).sort()).toEqual(["allergies", "diet", "noAlcohol"]);
+    expect(Object.keys(a).sort()).toEqual(["allergies", "cantTravelAreaIds", "diet", "noAlcohol"]);
     expect(JSON.stringify(a)).not.toMatch(/amani|brian|chebet|-id/);
   });
 
   it("is empty for a plan with nobody in yet", () => {
-    expect(groupLimitsOf([])).toEqual({ diet: [], allergies: [], noAlcohol: false });
+    expect(groupLimitsOf([])).toEqual({ diet: [], allergies: [], cantTravelAreaIds: [], noAlcohol: false });
   });
 });

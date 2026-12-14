@@ -89,7 +89,7 @@ export async function addGuestPitch(
   const members = state.profiles!.filter((p) => ins.has(p.id));
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
   // Group-level words only, read by members. Nothing of this goes back to the guest.
-  const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+  const filter = place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [], unknowns: [] };
   const [created] = await tx<{ id: string }[]>`
     insert into public.pitches (plan_id, place_id, event_id, guest_id, by_tilly, source, hard_limit_flags)
     values (${planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${guest.id}, false, 'search',

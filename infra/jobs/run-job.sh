@@ -3,6 +3,8 @@
 # Cron starts it (see install-cron.sh); a person can start it by hand the same way.
 #
 #   bash infra/jobs/run-job.sh <places|events|trends> [--dry-run]
+#   bash infra/jobs/run-job.sh src-<source> [--dry-run]     one data source from infra/jobs/sources.conf; does nothing
+#                                                           unless the source is named in JOBS_SOURCES_ON (all are off)
 #   bash infra/jobs/run-job.sh <name> -- <command...>      any other command under the same rules (tests use this)
 #
 # What every job gets:
@@ -24,11 +26,17 @@ set -uo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/../.." && pwd)
 ENV_FILE="${JOBS_ENV_FILE:-$HERE/jobs.env}"
-if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
+if [ -f "$ENV_FILE" ]; then
+  # The settings file holds database addresses: refuse one that others can read, or that is not ours.
+  if [ -n "$(find "$ENV_FILE" -maxdepth 0 -perm /077 2>/dev/null)" ] || [ ! -O "$ENV_FILE" ]; then
+    echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
+  fi
+  set -a; . "$ENV_FILE"; set +a
+fi
 ALERT_SH=${JOBS_ALERT_SH:-$ROOT/infra/monitoring/alert.sh}
 STATE=${JOBS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-jobs}
 
-usage() { sed -n 2,22p "$0" >&2; exit 2; }
+usage() { sed -n 2,24p "$0" >&2; exit 2; }
 NAME=${1:-}; shift || true
 [[ "$NAME" =~ ^[a-z][a-z0-9-]{1,30}$ ]] || usage
 DRY=0; CMD=()
@@ -48,6 +56,26 @@ case "$NAME" in
   events) DEF_TIMEOUT=6h; DEF_GUARD="$ROOT/services/discovery" ;;
   trends) DEF_TIMEOUT=5m ;;
 esac
+FINAL_CODES=${JOB_FINAL_CODES-}   # exit codes that are a deliberate stop, not a fault: no retry, straight to the alert
+[ "$NAME" = places ] && FINAL_CODES=${JOB_FINAL_CODES-1}   # a drift stop (exit 1) must not pull Overpass again
+SOURCE_ENTRY=""
+if [[ "$NAME" == src-* ]]; then
+  SRC=${NAME#src-}
+  SOURCE_ENTRY=$(grep -v '^#' "$HERE/sources.conf" | awk -F'|' -v n="$SRC" '$1==n {print; exit}')
+  [ -n "$SOURCE_ENTRY" ] || { echo "No source named $SRC in infra/jobs/sources.conf" >&2; exit 2; }
+  IFS='|' read -r _ _ _ s_timeout s_final _ s_cmd <<<"$SOURCE_ENTRY"
+  DEF_TIMEOUT=$s_timeout
+  [ "$s_final" = "-" ] || FINAL_CODES=${JOB_FINAL_CODES-$s_final}
+  case " ${JOBS_SOURCES_ON:-} " in *" $SRC "*) SRC_ON=1 ;; *) SRC_ON=0 ;; esac
+  if [ "$SRC_ON" = 0 ] && [ "${JOB_FORCE:-0}" != 1 ] && [ "$DRY" = 0 ]; then
+    echo "Source $SRC is off (not in JOBS_SOURCES_ON); nothing run."
+    exit 0
+  fi
+  if [ ${#CMD[@]} -eq 0 ]; then
+    [ -n "$s_cmd" ] || { echo "Source $SRC has no scheduled command (by hand only); nothing run." >&2; exit 2; }
+    read -ra CMD <<<"${s_cmd//@ROOT@/$ROOT}"
+  fi
+fi
 if [ ${#CMD[@]} -eq 0 ]; then
   case "$NAME" in
     places|events|trends) CMD=(bash "$HERE/job-$NAME.sh") ;;
@@ -72,12 +100,15 @@ if [ "$DRY" = 1 ]; then
   if [ -n "$GUARD" ]; then echo "  disk:      does not start at ${MAX_PCT}% or more used on $GUARD"
   else echo "  disk:      no guard (downloads nothing)"; fi
   echo "  pruning:   logs older than ${LOG_KEEP} days${PRUNE:+; downloads: $PRUNE (dir:days)}"
+  [ -z "$SOURCE_ENTRY" ] || echo "  source:    $SRC is $([ "${SRC_ON:-0}" = 1 ] && echo ON || echo OFF) (JOBS_SOURCES_ON); an OFF source does nothing when started"
+  [ -z "$FINAL_CODES" ] || echo "  no retry:  exit code(s) $FINAL_CODES are a deliberate stop: alert at once"
   echo "  record:    $STATE/runs.tsv and $STATE/$NAME.last_ok"
   echo "  alert:     bash infra/monitoring/alert.sh FAIL|RECOVERED (routes: ${ALERT_ROUTES:-log}); not run in a dry run"
   [ "$NAME" != places ] && [ "$NAME" != events ] && [ "$NAME" != trends ] || bash "$HERE/job-$NAME.sh" --dry-run
   exit 0
 fi
 
+export JOBS_STATE_DIR="$STATE" PLANSY_UNDER_RUNJOB=1   # job-places.sh writes per-source marks here; tick.sh leaves alerting to us
 mkdir -p "$STATE/logs"
 LOG="$STATE/logs/$NAME-$(date +%F).log"
 say() { printf '%s %s %s\n' "$(date -Iseconds)" "$NAME" "$1" | tee -a "$LOG"; }
@@ -156,6 +187,7 @@ while [ "$attempt" -lt "$ATTEMPTS" ]; do
   timeout --kill-after=60 "$TIMEOUT" "${CMD[@]}" >>"$LOG" 2>&1; rc=$?
   [ "$rc" = 0 ] && break
   if [ "$rc" = 124 ]; then say "try $attempt timed out after $TIMEOUT"; else say "try $attempt failed (exit $rc)"; fi
+  case ",$FINAL_CODES," in *",$rc,"*) say "exit $rc is a deliberate stop; not tried again"; stop_container "$PLANSY_JOB_CONTAINER" || true; break ;; esac
   if ! stop_container "$PLANSY_JOB_CONTAINER"; then
     say "container $PLANSY_JOB_CONTAINER is still running and will not stop; not starting another try"
     break

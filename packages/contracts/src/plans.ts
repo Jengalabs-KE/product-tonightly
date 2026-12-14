@@ -636,6 +636,18 @@ export const PrivateNeeds = z.object({
   startAreaId: Uuid.nullable(),
   /** Rounded to about 500 m when stored. */
   startPoint: LatLng.nullable(),
+  /** pt38: food needs and allergies for this plan, and areas they can't travel to. Hard limits; yours alone. */
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  cantTravelAreaIds: z.array(Uuid),
+});
+/** What the taste profile already holds, to pre-fill the three limits (pt38). Yours alone. */
+export const NeedsPrefill = z.object({
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  maxSpendMinor: z.number().int().nonnegative().nullable(),
+  currency: CurrencyCode.nullable(),
+  cantTravelAreaIds: z.array(Uuid),
 });
 export const PutNeedsBody = z.strictObject({
   budgetCapMinor: z.number().int().nonnegative().max(100_000_000).nullable().optional(),
@@ -643,8 +655,12 @@ export const PutNeedsBody = z.strictObject({
   notTonight: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   startAreaId: Uuid.nullable().optional(),
   startPoint: LatLng.nullable().optional(),
+  /** pt38. An empty list clears it for this plan. Saving diet or allergies needs the sensitive_profile consent. */
+  diet: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  allergies: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  cantTravelAreaIds: z.array(Uuid).max(20).optional(),
 });
-export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable() });
+export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable(), prefill: NeedsPrefill.nullable().optional() });
 
 // Pitches -------------------------------------------------------------------------------------
 

@@ -251,8 +251,9 @@ const DIET_WORDS: Record<string, Diet> = {
 export async function limitsOf(deps: Deps, userId: string): Promise<{ limits: HardLimits; member: boolean }> {
   const [row] = await deps.db.service(userId, (tx) => tx<{
     kind: string; diet: string[] | null; faithRules: string[] | null; allergies: string[] | null; intolerances: string[] | null; age: number | null;
+    maxSpendMinor: number | null; currency: string | null; cantTravelAreas: string[] | null;
   }[]>`
-    select u.kind, s.diet, s.faith_rules, s.allergies, s.intolerances,
+    select u.kind, s.cant_travel_areas, s.diet, s.faith_rules, s.allergies, s.intolerances, s.max_spend_minor, s.currency,
            case when s.date_of_birth is not null then extract(year from age(s.date_of_birth))::int end as age
       from public.users u
       left join lateral (select c.granted from public.consents c where c.user_id = u.id and c.type = 'sensitive_profile'
@@ -268,6 +269,9 @@ export async function limitsOf(deps: Deps, userId: string): Promise<{ limits: Ha
       allergies: [...new Set([...(row?.allergies ?? []), ...(row?.intolerances ?? [])].map((a) => a.toLowerCase()))],
       noAlcohol: words.some((w) => /alcohol|pombe/.test(w)),
       ageYears: row?.age ?? undefined,
+      // pt38: the person's max spend (shillings), a hard cap. A spend in another currency is not read as shillings.
+      cantTravelAreaIds: [...new Set(row?.cantTravelAreas ?? [])],
+      budgetMaxKes: row?.maxSpendMinor != null && (row.currency ?? "KES") === "KES" ? Math.floor(row.maxSpendMinor / 100) : undefined,
     },
   };
 }

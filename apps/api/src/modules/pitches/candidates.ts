@@ -45,6 +45,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
   const diet = new Set<Diet>();
   const allergies = new Set<string>();
   let noAlcohol = false;
+  const noGoAreas = new Set<string>();
   let cap: number | undefined;
   for (const m of members) {
     for (const d of m.diets) {
@@ -54,6 +55,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     }
     for (const a of m.allergies) allergies.add(String(a).replace(/_/g, " "));
     if ((m.notTonight ?? []).some((t) => t === "alcohol" || t === "drinks")) noAlcohol = true;
+    for (const a of m.cantTravelTo ?? []) noGoAreas.add(a);
     const c = m.budget?.cap;
     if (c !== undefined && Number.isFinite(c)) cap = cap === undefined ? c : Math.min(cap, c);
   }
@@ -64,6 +66,7 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     diet: [...diet].sort(),
     allergies: [...allergies].sort(),
     noAlcohol,
+    cantTravelAreaIds: [...noGoAreas].sort(),
     ...(cap !== undefined ? { budgetMaxKes: Math.round(cap) } : {}),
   };
 }
@@ -106,7 +109,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
       return deps.db.service(byUserId, async (tx) => {
         const state = await loadPlanState(tx, planId, { withProfiles: true });
         const ins = new Set(inMemberIds(state.plan));
-        return groupLimitsOf((state.profiles ?? []).filter((m) => ins.has(m.id)));
+        return groupLimitsOf([...(state.profiles ?? []).filter((m) => ins.has(m.id)), ...(state.guestLimits ?? [])]);
       });
     },
 
@@ -127,7 +130,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
         const state = await loadPlanState(tx, planId, { withProfiles: true, placesFor: liveIds });
         const known = new Set((state.places ?? []).map((p) => p.id));
         const pitches: EnginePitch[] = liveIds.filter((id) => known.has(id)).map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-        const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
+        const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], limitOnly: state.guestLimits, places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
         const card = new Map(places.map((c) => [c.id, c]));
         return scored.scores.map((s): RankedCandidate => {
           const c = card.get(s.placeId);
@@ -142,7 +145,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
             score: s.score,
             // Group level only: a limit is said as its effect ("doesn't fit everyone's needs"), never whose it is.
             publicFlags: flagsOf(s.failures, s.unknowns),
-            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9),
+            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9) && !s.guestOverBudget,
             longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
           };
         });

@@ -233,6 +233,73 @@ check "an empty crontab gets just the block" '[ "$(head -1 "$FAKE_CRONTAB")" = "
 printf '# >>> plansy-jobs >>>\nstray\n' >"$FAKE_CRONTAB"; cp "$FAKE_CRONTAB" "$T/c5"; inst >/dev/null 2>&1; rc=$?
 check "a broken block is refused and left alone" '[ $rc = 1 ] && cmp -s "$T/c5" "$FAKE_CRONTAB"'
 
+echo "sources: all off by default (Major 1), exit 4 and failures reach the alert (Majors 2, 3)"
+SRCS=$(grep -v '^#' "$HERE/sources.conf" | awk -F'|' 'NF>2 {print $1}')
+rm -f "$FAKE_CRONTAB"; inst >/dev/null 2>&1
+check "default install schedules none of the sources.conf entries" '! grep -q "run-job.sh src-" "$FAKE_CRONTAB" && [ "$(grep -c "run-job.sh" "$FAKE_CRONTAB")" = 3 ]' "$(cat "$FAKE_CRONTAB")"
+check "sources.conf lists every data source (13)" '[ "$(echo "$SRCS" | wc -w)" = 13 ]' "$SRCS"
+inst --print >"$T/s1" 2>&1
+check "--print by default: still the 3 groups (places, events, trends), no src- line" '[ "$(grep -c "run-job.sh src-" "$T/s1")" = 0 ] && grep -q "run-job.sh places" "$T/s1" && grep -q "run-job.sh events" "$T/s1" && grep -q "run-job.sh trends" "$T/s1"' "$(cat "$T/s1")"
+JOBS_SOURCES_ON="tiktok" inst --print >"$T/s2" 2>&1
+check "JOBS_SOURCES_ON=tiktok adds exactly one line, for tiktok only" '[ "$(grep -c "run-job.sh src-" "$T/s2")" = 1 ] && grep -q "^30 3 \* \* \* .*run-job.sh src-tiktok" "$T/s2"' "$(cat "$T/s2")"
+JOBS_SOURCES_ON="meetup" inst --print >"$T/s3" 2>&1; rc=$?
+check "a source with no schedule cannot be switched on (exit 2)" '[ $rc = 2 ]' "$(cat "$T/s3")"
+JOBS_SOURCES_ON="nosuch" inst --print >"$T/s3" 2>&1; rc=$?
+check "an unknown source name is refused (exit 2)" '[ $rc = 2 ]' "$(cat "$T/s3")"
+# run-job src-<name>: off does nothing
+fdreset
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" run src-tiktok >"$T/s4" 2>&1; rc=$?
+check "run-job src-tiktok while off: exit 0, nothing run, no record" '[ $rc = 0 ] && [ ! -e "$FAKE_DOCKER_DIR/run.argv" ] && ! grep -q "src-tiktok" "$T/state/runs.tsv" && grep -qi "off" "$T/s4"' "$(cat "$T/s4")"
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" run src-tiktok --dry-run >"$T/s5" 2>&1; rc=$?
+check "dry run of an off source says OFF" '[ $rc = 0 ] && grep -q "OFF" "$T/s5"' "$(cat "$T/s5")"
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" JOBS_SOURCES_ON="tiktok" run src-tiktok >"$T/s6" 2>&1; rc=$?
+check "run-job src-tiktok when named in JOBS_SOURCES_ON: the ingest command runs" '[ $rc = 0 ] && grep -q "tonightly_ingest.tiktok_trends run" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$T/s6" "$FAKE_DOCKER_DIR/run.argv" 2>&1)"
+fdreset
+PATH="$T/bin:$PATH" INGEST_DATABASE_URL="$SECRET_URL" JOB_FORCE=1 run src-tiktok >"$T/s7" 2>&1; rc=$?
+check "JOB_FORCE=1 runs an off source (the by-hand route)" '[ $rc = 0 ] && grep -q "tiktok_trends" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$T/s7")"
+JOBS_SOURCES_ON=meetup run src-meetup >"$T/s8" 2>&1; rc=$?
+check "a source with no command is refused (exit 2)" '[ $rc = 2 ]' "$(cat "$T/s8")"
+# Major 2: places exit 4 (nothing loaded) fails with one alert
+rm -f "$T/state/places.failing"; fdreset
+PATH="$T/bin:$PATH" FAKE_DOCKER_RC=4 INGEST_DATABASE_URL="$SECRET_URL" JOB_ATTEMPTS=1 JOB_DISK_GUARD="" run places >"$T/s9" 2>&1; rc=$?
+check "places: refresh exit 4 (nothing loaded) is a failed run with one alert, no last_ok" '[ $rc = 1 ] && [ "$(alerts FAIL "$T/s9")" = 1 ]' "$(cat "$T/s9")"
+check "places job passes --require-load to the refresh" 'grep -q -e "--require-load" "$FAKE_DOCKER_DIR/run.argv"' "$(cat "$FAKE_DOCKER_DIR/run.argv")"
+rm -f "$T/state/places.failing"
+# places drift (1) is a deliberate stop: one try, one alert
+fdreset
+PATH="$T/bin:$PATH" FAKE_DOCKER_RC=1 INGEST_DATABASE_URL="$SECRET_URL" JOB_DISK_GUARD="" run places >"$T/s10" 2>&1; rc=$?
+check "places drift (exit 1) is not retried: one run, one alert" '[ $rc = 1 ] && [ "$(wc -l <"$FAKE_DOCKER_DIR/run.argv")" = 1 ] && [ "$(alerts FAIL "$T/s10")" = 1 ]' "$(cat "$T/s10")"
+rm -f "$T/state/places.failing"
+# Major 3: trends-tick.sh passes the exit code on (a copy in a fake service folder)
+mkdir -p "$T/ig/deploy" "$T/ig/.venv/bin"; cp "$ROOT/services/discovery/deploy/trends-tick.sh" "$T/ig/deploy/"
+printf '#!/usr/bin/env bash\nexit "${FAKE_TICK_RC:-0}"\n' >"$T/ig/.venv/bin/discovery"; chmod +x "$T/ig/.venv/bin/discovery"
+: >"$T/ig.env"; chmod 600 "$T/ig.env"
+for code in 0 2 3 7; do
+  PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=$code bash "$T/ig/deploy/trends-tick.sh" nairobi >/dev/null 2>"$T/ige"; rc=$?
+  check "trends-tick.sh exits $code when the job exits $code" '[ $rc = '"$code"' ]' "$(cat "$T/ige")"
+done
+check "trends-tick.sh names the failure on stderr" 'grep -q "exited 7" "$T/ige"' "$(cat "$T/ige")"
+check "trends-tick.sh never handles a password" '! grep -qiE "password|passwd|--login" <(grep -v "^#" "$ROOT/services/discovery/deploy/trends-tick.sh")'
+check "igtrends entry: exit codes 2 and 3 are final (never retried)" 'grep "^igtrends|" "$HERE/sources.conf" | awk -F"|" "{print \$5}" | grep -qx "2,3"'
+FC=$(grep "^igtrends|" "$HERE/sources.conf" | awk -F"|" '{print $5}')
+for code in 2 3; do
+  rm -f "$T/state/fc.failing"; : >"$T/fc.n"
+  JOB_FINAL_CODES="$FC" JOB_DISK_GUARD="" run fc -- bash -c 'echo x >>"'"$T"'/fc.n"; exit '"$code" >"$T/fc$code" 2>&1; rc=$?
+  check "igtrends final codes ($FC): exit $code is tried once and alerts once" '[ $rc = 1 ] && [ "$(wc -l <"$T/fc.n")" = 1 ] && [ "$(alerts FAIL "$T/fc'"$code"'")" = 1 ]' "$(cat "$T/fc$code")"
+done
+# tick.sh: no webhook of its own under the runner
+printf 'DISCOVERY_ALERT_WEBHOOK=http://127.0.0.1:9/never\n' >"$T/disc2.env"
+printf '#!/usr/bin/env bash\nexit 5\n' >"$T/disc/.venv/bin/discovery"
+PLANSY_UNDER_RUNJOB=1 DISCOVERY_ENV_FILE="$T/disc2.env" bash "$T/disc/deploy/tick.sh" nairobi >"$T/tk" 2>&1; rc=$?
+check "tick.sh under the runner: exit 5 passed on, no webhook attempted" '[ $rc = 5 ] && ! grep -qi "webhook" "$T/tk"' "$(cat "$T/tk")"
+# jobs.env must be private
+printf 'JOBS_SOURCES_ON=\n' >"$T/je"; chmod 644 "$T/je"
+JOBS_ENV_FILE="$T/je" run demo -- true >"$T/je1" 2>&1; rc=$?
+check "a jobs.env readable by others is refused (exit 2)" '[ $rc = 2 ]' "$(cat "$T/je1")"
+chmod 600 "$T/je"
+JOBS_ENV_FILE="$T/je" run demo -- true >"$T/je2" 2>&1; rc=$?
+check "a private jobs.env (mode 600) is accepted" '[ $rc = 0 ]' "$(cat "$T/je2")"
+
 echo "runbook: every switch command runs as --print or a dry run"
 RB="$ROOT/docs/runbooks/scheduled-jobs.md"
 while IFS= read -r cmd; do

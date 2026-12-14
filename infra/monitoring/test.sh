@@ -52,19 +52,31 @@ grep -q '^  FAIL  places_job ' "$T/b.out" && grep -q '^  FAIL  events_job ' "$T/
 jobfx() { rm -rf "$T/jf"; cp -r "$HERE/fixtures/healthy" "$T/jf"; printf '%s\n' "$2" >"$T/jf/$1"; bash "$HERE/healthcheck.sh" --fixture "$T/jf" 2>&1 || true; }
 out=$(jobfx job-places.age_hours 193); has "$out" "FAIL  places_job" && ! has "$out" "FAIL  events_job" && pass "healthcheck: places 193h after its last good run = FAIL (weekly + 1 day)" || fail "healthcheck: stale places" "$out"
 out=$(jobfx job-places.age_hours 191); has "$out" "OK    places_job" && pass "healthcheck: places 191h = OK" || fail "healthcheck: places 191h" "$out"
-out=$(jobfx job-events.age_hours 3); has "$out" "FAIL  events_job" && pass "healthcheck: events job 3h without a good run = FAIL" || fail "healthcheck: stale events job" "$out"
+out=$(jobfx job-events.age_hours 8); has "$out" "FAIL  events_job" && pass "healthcheck: events job 8h without a good run = FAIL (tick may hold the lock 6h)" || fail "healthcheck: stale events job" "$out"
 out=$(jobfx events-night.age_hours 31); has "$out" "FAIL  events_job" && has "$out" "night report is 31h old" && pass "healthcheck: newest night report 31h old = FAIL (events refresh daily)" || fail "healthcheck: stale night report" "$out"
 out=$(jobfx trends.age_minutes 131); has "$out" "FAIL  trends" && pass "healthcheck: trends 131 min old = FAIL (hourly)" || fail "healthcheck: stale trends" "$out"
 out=$(jobfx job-places.age_hours none); has "$out" "OK    places_job  not switched on" && pass "healthcheck: a job never run and not installed = OK (not switched on)" || fail "healthcheck: job not switched on" "$out"
 out=$(jobfx job-places.age_hours "none expected"); has "$out" "FAIL  places_job" && pass "healthcheck: a job installed but never run = FAIL" || fail "healthcheck: job installed, never ran" "$out"
 out=$(jobfx job-events.age_hours none); has "$out" "OK    events_job" && pass "healthcheck: events not switched on ignores the night report" || fail "healthcheck: events not switched on" "$out"
 
+# --- per-source lines (all off by default) and per-source places marks
+jobfx2() { rm -rf "$T/jf"; cp -r "$HERE/fixtures/healthy" "$T/jf"; for kv in "$@"; do printf '%s\n' "${kv#*=}" >"$T/jf/${kv%%=*}"; done; bash "$HERE/healthcheck.sh" --fixture "$T/jf" 2>&1 || true; }
+out=$(jobfx2); has "$out" "OK    sources_on" && ! has "$out" "src_tiktok" && pass "healthcheck: no source switched on = OK sources_on, no src_ line" || fail "healthcheck: sources_on default" "$out"
+out=$(jobfx2 jobs.sources_on="tiktok" job-src-tiktok.age_hours=10); has "$out" "OK    src_tiktok" && pass "healthcheck: a switched-on source 10h after its last good run = OK" || fail "healthcheck: src fresh" "$out"
+out=$(jobfx2 jobs.sources_on="tiktok" job-src-tiktok.age_hours=51); has "$out" "FAIL  src_tiktok" && pass "healthcheck: a daily source 51h old = FAIL (grace 50h)" || fail "healthcheck: src stale" "$out"
+out=$(jobfx2 jobs.sources_on="tiktok" job-src-tiktok.age_hours="none expected"); has "$out" "FAIL  src_tiktok" && pass "healthcheck: a switched-on source that never ran = FAIL" || fail "healthcheck: src never ran" "$out"
+out=$(jobfx2 jobs.sources_on="igtrends" job-src-igtrends.age_hours=4); has "$out" "FAIL  src_igtrends" && pass "healthcheck: hourly Instagram trends 4h old = FAIL (grace 3h)" || fail "healthcheck: igtrends stale" "$out"
+out=$(jobfx2 jobs.sources_on="tiktok" job-src-tiktok.age_hours=5 sources.paused="tiktok_creative_center"); has "$out" "WARN  src_tiktok_switch" && pass "healthcheck: a switched-on source that is paused in public.sources = WARN" || fail "healthcheck: paused" "$out"
+out=$(jobfx2 job-places-osm.age_hours=193); has "$out" "FAIL  places_osm" && pass "healthcheck: OSM last loaded 193h ago = FAIL" || fail "healthcheck: places_osm stale" "$out"
+out=$(jobfx2 job-places-osm.age_hours=20); has "$out" "OK    places_osm" && pass "healthcheck: OSM loaded 20h ago = OK" || fail "healthcheck: places_osm fresh" "$out"
+out=$(jobfx2 job-places-fsq.age_hours=none); ! has "$out" "FAIL  places_fsq" && pass "healthcheck: a places source that never loaded is not judged" || fail "healthcheck: places_fsq none" "$out"
+
 # --- shims: docker and curl fail loudly and leave a mark if they are ever called
 mkdir -p "$T/shim"
 printf '#!/bin/sh\necho "docker $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/docker"; chmod +x "$T/shim/docker"
 printf '#!/bin/sh\necho "curl $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/curl"; chmod +x "$T/shim/curl"
 out=$(PATH="$T/shim:$PATH" HEARTBEAT_PING_URL=http://x.invalid/ ALERT_ROUTES=ntfy NTFY_TOPIC=t bash "$HERE/healthcheck.sh" --dry-run --alert 2>&1); rc=$?
-[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "15 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
+[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "17 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
 out=$(PATH="$T/shim:$PATH" bash "$HERE/backup-drill.sh" 2>&1); rc=$?
 [ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "nothing touched" && pass "drill: dry run touches nothing" || fail "drill: dry run" "$out"
 out=$(PATH="$T/shim:$PATH" STAGING_BACKUPS="$T/bk" bash "$HERE/nightly-backup.sh" 2>&1); rc=$?

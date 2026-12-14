@@ -39,7 +39,8 @@ async function readProfile(tx: Tx, userId: string): Promise<ProfileT> {
 async function readSensitive(tx: Tx, userId: string): Promise<SensitiveT | null> {
   const [s] = await tx<(Omit<SensitiveT, "dateOfBirth"> & { dateOfBirth: string | null })[]>`
     select allergies, intolerances, diet, faith_rules, to_char(date_of_birth, 'YYYY-MM-DD') as date_of_birth,
-           usual_start_areas, usual_spend_minor, currency
+           usual_start_areas, usual_spend_minor, currency,
+           max_spend_minor, cant_travel_areas as cant_travel_area_ids
       from public.user_sensitive where user_id = ${userId}`;
   return s ?? null;
 }
@@ -116,16 +117,18 @@ export const userHandlers: Handlers = {
       sensitive: await deps.db.asUser(user.userId, async (tx) => {
         const cur = (await readSensitive(tx, user.userId)) ?? {
           allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null,
+          maxSpendMinor: null, cantTravelAreaIds: [],
         };
         const n = { ...cur, ...body };
         await tx`insert into public.user_sensitive (user_id, allergies, intolerances, diet, faith_rules, date_of_birth,
-                                                    usual_start_areas, usual_spend_minor, currency)
+                                                    usual_start_areas, usual_spend_minor, currency, max_spend_minor, cant_travel_areas)
                  values (${user.userId}, ${n.allergies}, ${n.intolerances}, ${n.diet}, ${n.faithRules}, ${n.dateOfBirth},
-                         ${n.usualStartAreas}, ${n.usualSpendMinor}, ${n.currency})
+                         ${n.usualStartAreas}, ${n.usualSpendMinor}, ${n.currency}, ${n.maxSpendMinor}, ${n.cantTravelAreaIds})
                  on conflict (user_id) do update set allergies = excluded.allergies, intolerances = excluded.intolerances,
                    diet = excluded.diet, faith_rules = excluded.faith_rules, date_of_birth = excluded.date_of_birth,
                    usual_start_areas = excluded.usual_start_areas, usual_spend_minor = excluded.usual_spend_minor,
-                   currency = excluded.currency, updated_at = now()`;
+                   currency = excluded.currency, max_spend_minor = excluded.max_spend_minor,
+                   cant_travel_areas = excluded.cant_travel_areas, updated_at = now()`;
         return readSensitive(tx, user.userId);
       }),
     };

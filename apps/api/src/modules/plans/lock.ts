@@ -83,6 +83,7 @@ export async function decideNow(tx: Tx, planId: string, withoutQuorum: boolean) 
   const result = decide({
     plan: state.plan,
     members: state.profiles!,
+    limitOnly: state.guestLimits,
     places: state.places!,
     pitches: state.pool,
     votes: state.votes,

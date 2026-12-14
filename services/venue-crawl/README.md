@@ -1,8 +1,8 @@
 # Venue sites: hours, menus and prices (source `venue_site`)
 
-Plan/19 rows 2.5 and 2.14(a), DECISIONS 46, repo rule 1. A weekly job that reads opening hours, menus and
+Plan/19 rows 2.5 and 2.14(a), DECISIONS 46, repo rule 1. A job that reads opening hours, menus and
 prices from venues' own websites, only where the site has been cleared one by one, and loads them as
-facts with provenance for places we already know.
+facts with provenance for places we already know. Run by hand unless `venuecrawl` is named in `JOBS_SOURCES_ON` (infra/jobs/jobs.env); it is off by default.
 
 ```bash
 cd services/venue-crawl

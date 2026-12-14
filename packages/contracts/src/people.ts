@@ -51,6 +51,10 @@ export const Sensitive = z.object({
   usualStartAreas: z.array(Uuid).max(5),
   usualSpendMinor: z.number().int().nonnegative().nullable(),
   currency: CurrencyCode.nullable(),
+  /** pt38: the most this person wants to spend per head. A hard limit on every plan unless they set one for the plan. */
+  maxSpendMinor: z.number().int().nonnegative().max(100_000_000).nullable(),
+  /** pt38: areas this person can't travel to. A hard limit. */
+  cantTravelAreaIds: z.array(Uuid).max(20),
 });
 export const PutSensitiveBody = Sensitive.partial().strict();
 export const SensitiveResponse = z.object({ sensitive: Sensitive.nullable() });

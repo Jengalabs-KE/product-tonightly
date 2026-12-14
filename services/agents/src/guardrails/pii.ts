@@ -72,11 +72,13 @@ export function mergeGroupLimits(members: HardLimits[]): HardLimits {
   const allergies = [...new Set(members.flatMap((m) => m.allergies))];
   const ages = members.map((m) => m.ageYears).filter((a): a is number => a !== undefined);
   const budgets = members.map((m) => m.budgetMaxKes).filter((b): b is number => b !== undefined);
+  const noGo = [...new Set(members.flatMap((m) => m.cantTravelAreaIds ?? []))];
   return {
     diet,
     allergies,
     noAlcohol: members.some((m) => m.noAlcohol),
     ageYears: ages.length ? Math.min(...ages) : undefined,
     budgetMaxKes: budgets.length ? Math.min(...budgets) : undefined,
+    ...(noGo.length ? { cantTravelAreaIds: noGo } : {}),
   };
 }

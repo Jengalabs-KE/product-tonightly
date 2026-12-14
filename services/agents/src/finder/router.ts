@@ -14,7 +14,7 @@ import { AuditLog } from '../audit/log.js';
 import { areaWithNeighbours } from '../fixtures/areas.js';
 import { CostLedger } from '../guardrails/cost.js';
 import { GroundingLedger } from '../guardrails/grounding.js';
-import { checkEvent, checkPlace } from '../guardrails/hard-limits.js';
+import { AREA_NOT_CONFIRMED, checkEvent, checkPlace } from '../guardrails/hard-limits.js';
 import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
@@ -703,6 +703,8 @@ export class Finder {
     }
     const cautions = [...card.flags];
     if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
+    // The card holds an area name, not an id, so a no-go area is never confirmed met here.
+    if ((limits.cantTravelAreaIds ?? []).length > 0) cautions.push(AREA_NOT_CONFIRMED);
     const now = this.d.clock.now();
     const checkedAt = card.sources.map((s) => s.checkedAt).sort((a, b) => new Date(b).getTime() - new Date(a).getTime())[0] ?? now.toISOString();
     const fresh = now.getTime() - new Date(checkedAt).getTime() <= PLACE_FRESH_MS;
@@ -1048,6 +1050,11 @@ export class Finder {
     if (limits.budgetMaxKes !== undefined && price !== undefined && price > limits.budgetMaxKes) return undefined;
     if (limits.budgetMaxKes !== undefined && price === undefined) cautions.push('Price not listed.');
     if (limits.ageYears !== undefined && it.ageMin !== undefined && limits.ageYears < it.ageMin) return undefined;
+    // A live find has an area name at most: the venue's record (when matched) can say it is a no-go area.
+    if ((limits.cantTravelAreaIds ?? []).length > 0) {
+      if (venue?.areaId !== undefined && limits.cantTravelAreaIds!.includes(venue.areaId)) return undefined;
+      if (venue?.areaId === undefined) cautions.push(AREA_NOT_CONFIRMED);
+    }
     if (areas.length) {
       if (area && !areas.some((a) => a.toLowerCase() === area.toLowerCase())) return undefined;
       if (!area) cautions.push('Area not confirmed.');

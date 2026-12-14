@@ -31,7 +31,8 @@ alter table public.plans
 -- 3. The line -------------------------------------------------------------------------------------
 --    One row per person waiting: exactly one of a member (user_id) or a guest (guest_id). Order is
 --    created_at, then id. An offered seat has offered_at and offer_expires_at; the seat is held for
---    them until then. A row goes when the person takes the seat, leaves the line, lets the offer
+--    them until then. An offer that runs out sends its person to the back with lapsed_at set: they hold
+--    nothing and are offered nothing until they say they're in again. A row goes when the person takes the seat, leaves the line, lets the offer
 --    run out, or leaves the plan (the foreign keys cascade).
 create table public.plan_seat_line (
   id                uuid primary key default gen_random_uuid(),
@@ -40,6 +41,7 @@ create table public.plan_seat_line (
   guest_id          uuid,
   offered_at        timestamptz,
   offer_expires_at  timestamptz,
+  lapsed_at         timestamptz,   -- their offer ran out: back of the line, offered nothing until they act again
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now(),
   check (num_nonnulls(user_id, guest_id) = 1),
@@ -61,7 +63,7 @@ comment on table public.plan_seat_line is
 -- 4. The seat guard -------------------------------------------------------------------------------
 --    Runs before a member or guest becomes "in" (approved). With a limit set it locks the plan row
 --    and counts the seats that are held: people going, offers still open, and people already waiting
---    (they are ahead). Your own open offer holds your seat. The organiser always has a seat. A taken
+--    (they are ahead; not those whose offer ran out). Your own open offer holds your seat. The organiser always has a seat. A taken
 --    seat clears your place in the line. When there is no seat, it raises PT036 ("seats_full").
 create or replace function private.plan_seat_guard() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -99,7 +101,7 @@ begin
                 where g.plan_id = new.plan_id and g.state = 'in' and g.join_approved
                   and g.id is distinct from v_guest)
             + (select count(*) from public.plan_seat_line l
-                where l.plan_id = new.plan_id
+                where l.plan_id = new.plan_id and l.lapsed_at is null
                   and not coalesce(l.user_id = v_user or l.guest_id = v_guest, false));
       if held >= lim then
         raise exception using errcode = 'PT036', message = 'seats_full',

@@ -151,6 +151,31 @@ describe("T36: most people and the line", () => {
     expect((await d.client.call("takePlanSeat", { params: { planId: plan.id } })).plan.myState).toBe("in");
   });
 
+  it("an offer that ran out is not offered again on a loop; saying in again takes the free seat", async () => {
+    const { org, plan, code } = await newPlan();
+    const a = await member(code, "Amani");
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 2 } });
+    const b = await member(code, "Baraka");
+    await a.client.call("setMyState", { params: { planId: plan.id }, body: { state: "maybe" } });
+    await env.admin.sql`update public.plan_seat_line set offered_at = now() - interval '3 hours', offer_expires_at = now() - interval '1 minute'
+                         where plan_id = ${plan.id} and user_id = ${b.userId}`;
+    expect(await runSeatsJob(plan.id)).toEqual({ offered: 0, lapsed: 1 });
+    expect(await runSeatsJob(plan.id)).toEqual({ offered: 0, lapsed: 0 });
+    const again = await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    expect(again.member.state).toBe("in");
+  });
+
+  it("someone who said Can't go and then I'm in on a full plan waits as invited, not out", async () => {
+    const { org, plan, code } = await newPlan();
+    const a = await member(code, "Amani");
+    const b = await member(code, "Baraka");
+    await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "out" } });
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: 2 } });
+    void a;
+    const r = await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    expect(r).toMatchObject({ member: { state: "invited" }, waitingPosition: 1 });
+  });
+
   it("a seat freed by a path that does not settle the line queues the job (the database trigger)", async () => {
     const { org, plan, code } = await newPlan();
     const a = await member(code, "Amani");

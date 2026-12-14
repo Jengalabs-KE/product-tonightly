@@ -154,6 +154,10 @@ async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEven
         return;
       }
       ctx.threads.markOut(plan.planId, who, false);
+      if (r.waitingPosition) {
+        await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
+        return;
+      }
       await ctx.tilly.memberEvent({ type: 'back_in', planId: plan.planId, memberRef, at: now });
       await say(copy.backIn(occasion), 'back_in');
       return;
@@ -181,6 +185,10 @@ async function join(ctx: FlowContext, who: PhoneHash, plan: PlanSummary, firstNa
   ctx.threads.add(plan.planId, who, now, plan.windowEnd);
   ctx.threads.markOut(plan.planId, who, false);
   if (!r.alreadyIn) await ctx.tilly.memberEvent({ type: 'joined', planId: plan.planId, memberRef: ref, at: now });
+  if (r.waitingPosition) {
+    await say(copy.waitingInLine(occasion, r.waitingPosition), 'waiting_in_line');
+    return;
+  }
   const buttons = [
     { id: encodePayload({ action: 'votemenu', planId: plan.planId }), title: 'Vote now' },
     { id: encodePayload({ action: 'out', planId: plan.planId }), title: "Can't make it" },

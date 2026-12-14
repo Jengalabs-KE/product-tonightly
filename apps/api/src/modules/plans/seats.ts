@@ -55,10 +55,23 @@ export async function organiserSeat(tx: Tx, fn: (sp: Tx) => Promise<unknown>): P
 const whoIs = (tx: Tx, who: Seater) =>
   who.userId !== undefined ? tx`l.user_id = ${who.userId}` : tx`l.guest_id = ${who.guestId!}`;
 
-/** Puts the person at the back of the line (or keeps their place) and says where they are, 1 first. */
+/**
+ * Puts the person at the back of the line (or keeps their place) and says where they are, 1 first.
+ * Saying they're in again after an offer ran out puts them back in the running. Someone who had said
+ * "Can't go" is shown as invited while they wait, so the group does not read them as out and the
+ * seat offer reaches them.
+ */
 export async function joinLine(tx: Tx, planId: string, who: Seater): Promise<number> {
   await tx`insert into public.plan_seat_line (plan_id, user_id, guest_id)
            values (${planId}, ${who.userId ?? null}, ${who.guestId ?? null}) on conflict do nothing`;
+  await tx`update public.plan_seat_line l set lapsed_at = null, updated_at = now()
+            where l.plan_id = ${planId} and l.lapsed_at is not null and ${whoIs(tx, who)}`;
+  if (who.userId !== undefined)
+    await tx`update public.plan_members set state = 'invited', updated_at = now()
+              where plan_id = ${planId} and user_id = ${who.userId} and state = 'out'`;
+  else
+    await tx`update public.plan_guests set state = 'invited', updated_at = now()
+              where plan_id = ${planId} and id = ${who.guestId!} and state = 'out'`;
   return (await positionOf(tx, planId, who))!.position;
 }
 
@@ -116,12 +129,25 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
     return { offered: 0, lapsed: 0 };
   }
   // An offer nobody took goes to the next person; its person goes to the back of the line, so a
-  // message held by quiet hours never costs them their place.
-  const lapsed = await tx`update public.plan_seat_line set offered_at = null, offer_expires_at = null, created_at = now(), updated_at = now()
+  // message held by quiet hours never costs them their place. They are offered nothing more (and hold
+  // nothing) until they say they're in again (joinLine), so nobody is offered the same seat on a loop.
+  const lapsed = await tx`update public.plan_seat_line set offered_at = null, offer_expires_at = null, lapsed_at = now(),
+                                 created_at = now(), updated_at = now()
                            where plan_id = ${planId} and offer_expires_at <= now() returning id`;
+  if (p.seatLimit === null) {
+    // No limit any more: everyone still waiting who said they're in takes a seat (the guard clears the line).
+    await tx`update public.plan_members m set state = 'in', answered_at = coalesce(answered_at, now()), updated_at = now()
+               from public.plan_seat_line l
+              where l.plan_id = ${planId} and l.lapsed_at is null and m.plan_id = l.plan_id and m.user_id = l.user_id and m.join_approved`;
+    await tx`update public.plan_guests g set state = 'in', answered_at = now(), updated_at = now()
+               from public.plan_seat_line l
+              where l.plan_id = ${planId} and l.lapsed_at is null and g.plan_id = l.plan_id and g.id = l.guest_id and g.join_approved`;
+    await tx`delete from public.plan_seat_line where plan_id = ${planId}`;
+    return { offered: 0, lapsed: lapsed.length };
+  }
   const [held] = await tx<{ offers: number }[]>`
     select count(*)::int as offers from public.plan_seat_line where plan_id = ${planId} and offered_at is not null`;
-  const free = p.seatLimit === null ? 40 : p.seatLimit - (await goingCount(tx, planId)) - held!.offers;
+  const free = p.seatLimit - (await goingCount(tx, planId)) - held!.offers;
   let offered: { userId: string | null; until: Date }[] = [];
   if (free > 0) {
     offered = await tx<{ userId: string | null; until: Date }[]>`
@@ -129,7 +155,7 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
              offer_expires_at = greatest(now() + interval '15 minutes', least(now() + interval '2 hours',
                coalesce((select lower(coalesce(x.agreed_window, x.proposed_window)) from public.plans x where x.id = l.plan_id),
                         now() + interval '2 hours')))
-       where l.id in (select id from public.plan_seat_line where plan_id = ${planId} and offered_at is null
+       where l.id in (select id from public.plan_seat_line where plan_id = ${planId} and offered_at is null and lapsed_at is null
                        order by created_at, id limit ${free})
       returning l.user_id, l.offer_expires_at as until`;
     for (const o of offered) {

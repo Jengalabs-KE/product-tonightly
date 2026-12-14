@@ -13,7 +13,7 @@ import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./
 import { Pitches, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
-import { DeadlineControl, Invite, PendingJoins, PrivateNeeds, TimeAnswer, type PrivateNeedsInitial, type TimeAnswerInitial } from "./PlanSections";
+import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
 import { canBringBack, isOpen } from "./words";
 
@@ -29,6 +29,7 @@ export type PlanHomeInitial = {
   lock?: ComponentProps<typeof LockPanel>["initial"];
   decided?: ComponentProps<typeof Decided>["initial"];
   deadline?: ComponentProps<typeof DeadlineControl>["initial"];
+  seats?: SeatsInitial;
   chat?: ComponentProps<typeof Chat>["initial"];
   note?: PinnedNoteInitial;
   /** Just called off: the Undo line shows. */
@@ -160,11 +161,13 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} /> : null}
       {open && organiser ? <Invite plan={plan} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
+      <Seats plan={plan} onChange={() => void reload()} initial={initial?.seats} />
       {open ? <TimeAnswer plan={plan} meId={meId} tick={data.tick} onChange={() => void reload()} initial={initial?.time} /> : null}
       {open && plan.myState !== "out" ? <PrivateNeeds plan={plan} initial={initial?.needs} /> : null}
       {plan.status !== "cancelled" ? <Pitches data={data} onChange={() => void reload()} patch={patch} initial={initial?.pitches} /> : null}
       <LockPanel key={plan.status} data={data} onChange={() => void reload()} initial={initial?.lock} />
       {open ? <DeadlineControl plan={plan} onChange={() => void reload()} initial={initial?.deadline} /> : null}
+      {open ? <HideVotes plan={plan} onChange={() => void reload()} /> : null}
       {open && !organiser ? <Invite plan={plan} /> : null}
       <Chat plan={plan} meId={meId} tick={data.tick} initial={initial?.chat} />
 

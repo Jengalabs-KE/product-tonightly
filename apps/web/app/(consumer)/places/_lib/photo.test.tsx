@@ -1,6 +1,6 @@
 /** ps204: the place photo route only passes on a photo the API lists now, of an image type, within the limit. */
 import { describe, expect, it } from "vitest";
-import { loadPlacePhoto, MAX_PLACE_PHOTO_BYTES, placePhotoHref } from "./photo";
+import { loadPlacePhoto, MAX_CARD_PHOTO_BYTES, MAX_PLACE_PHOTO_BYTES, placePhotoHref } from "./photo";
 
 const PLACE = "11111111-1111-4111-8111-111111111111";
 const PHOTO = "22222222-2222-4222-8222-222222222222";
@@ -27,5 +27,16 @@ describe("place photo route (ps204)", () => {
     expect(await loadPlacePhoto(PLACE, PHOTO, async () => LISTED, image("text/html"))).toEqual({ kind: "error" });
     expect(await loadPlacePhoto(PLACE, PHOTO, async () => LISTED, image("image/png", MAX_PLACE_PHOTO_BYTES + 1))).toEqual({ kind: "error" });
     expect(await loadPlacePhoto(PLACE, PHOTO, async () => { throw new Error("api down"); }, image())).toEqual({ kind: "error" });
+  });
+
+  it("a list photo is held to 40 KB: a bigger source is too big, so the art stand-in shows", async () => {
+    expect(MAX_CARD_PHOTO_BYTES).toBe(40 * 1024);
+    expect(placePhotoHref(PLACE, PHOTO, "card")).toBe(`/places/${PLACE}/photos/${PHOTO}?size=card`);
+    const small = await loadPlacePhoto(PLACE, PHOTO, async () => LISTED, image("image/jpeg", MAX_CARD_PHOTO_BYTES), MAX_CARD_PHOTO_BYTES);
+    expect(small.kind).toBe("ok");
+    const big = await loadPlacePhoto(PLACE, PHOTO, async () => LISTED, image("image/jpeg", MAX_CARD_PHOTO_BYTES + 1), MAX_CARD_PHOTO_BYTES);
+    expect(big).toEqual({ kind: "too_big" });
+    // The opened page still gets the full photo.
+    expect((await loadPlacePhoto(PLACE, PHOTO, async () => LISTED, image("image/jpeg", MAX_CARD_PHOTO_BYTES + 1))).kind).toBe("ok");
   });
 });

@@ -19,6 +19,10 @@ export interface GuestBackend {
   spots(code: string, token: string, q: string): Promise<Outcome<{ spots: Spot[] }>>;
   pitch(code: string, token: string, target: PitchTarget): Promise<Outcome<GuestCard>>;
   ask(code: string, token: string, question: string): Promise<Outcome<AskAnswer>>;
+  /** T36: take the seat offered from the line. */
+  takeSeat(code: string, token: string): Promise<Outcome<GuestCard>>;
+  /** T36: leave the line, or turn down the seat offered. */
+  leaveLine(code: string, token: string): Promise<Outcome<GuestCard>>;
 }
 
 /** Is the local mock on? Both flags, so a leftover variable can never switch it on elsewhere. */
@@ -59,7 +63,7 @@ async function send(
   f: Fetch,
   code: string,
   path: string,
-  method: "GET" | "POST" | "PUT",
+  method: "GET" | "POST" | "PUT" | "DELETE",
   token: string | null,
   body?: unknown,
   /** Pitching and Ask: a refusal says why in the API's own words, and a limit stays a 429. */
@@ -136,6 +140,8 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
       return isSpotList(o.value) ? ok(o.value) : fail("unavailable");
     },
     pitch: async (code, token, target) => asCard(await send(f, code, "/pitches", "POST", token, target, { ownWords: true })),
+    takeSeat: async (code, token) => asCard(await send(f, code, "/seat", "POST", token, undefined, { ownWords: true })),
+    leaveLine: async (code, token) => asCard(await send(f, code, "/line", "DELETE", token, undefined, { ownWords: true })),
     ask: async (code, token, question) => {
       const o = await send(f, code, "/ask", "POST", token, { question }, { ownWords: true, timeoutMs: 12_000 });
       if (!o.ok) return o;

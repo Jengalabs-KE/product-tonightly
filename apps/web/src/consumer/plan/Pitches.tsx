@@ -131,11 +131,14 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
             <Notice tone="success">You&apos;ve voted on every pitch. Switch to List to change a vote.</Notice>
           )
         ) : (
+          <>
+          {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}
           <ul className="plw-pitches">
             {pitches.map((p) => (
               <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={tally(totals, p.id)} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
             ))}
           </ul>
+          </>
         )}
       </div>
       <PitchSearch plan={plan} pitched={new Set(pitches.map((p) => p.placeId ?? ""))} open={searchOpen} onClose={() => setSearchOpen(false)} onPitched={onChange} initial={initial} />

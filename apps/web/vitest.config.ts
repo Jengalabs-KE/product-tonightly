@@ -6,12 +6,9 @@ export default defineConfig({
   esbuild: { jsx: "automatic" },
   test: {
     include: [
-      "test/**/*.test.ts",
-      "src/consumer/test/**/*.test.ts",
-      "app/[(]guest[)]/**/*.test.ts",
-      "app/[(]venue[)]/**/*.test.ts",
-      // The consumer pages' own tests, the Trending now section among them.
-      "app/[(]consumer[)]/**/*.test.tsx",
+      // Every web test, wherever it lives (_tests, __tests__, test, beside the page).
+      "**/*.test.{ts,tsx}",
     ],
+    exclude: ["**/node_modules/**", "**/.next/**", "**/dist/**"],
   },
 });

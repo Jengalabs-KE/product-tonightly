@@ -263,6 +263,98 @@ def served_answer_cache(c):
     return one(c, "select exists (select 1 from answer_cache where %s::uuid = any (result_ids) or %s::uuid = any (result_ids))", p, e)[0]
 
 
+# ------------------------------------------------------------------ venue-keyed counts, photos and ratings (minor 11)
+# One fixture row per table the takedown must reach. Written with the writers' own insert shape, after the source is
+# switched on in this throwaway database; the re-import step writes the same rows again.
+
+COUNT_SOURCES = {
+    "youtube_data_api": ("YouTube Data API v3 (trend counts)", "https://www.googleapis.com/youtube/v3#youtube_data_api", "feed", "public_page"),
+    "tiktok_creative_center": ("TikTok Creative Center", "https://ads.tiktok.com/business/creativecenter/#tiktok_creative_center", "feed", "public_page"),
+    "wikipedia_pageviews": ("Wikipedia page views", "https://wikimedia.org/api/rest_v1/metrics/pageviews", "feed", "open"),
+    "wikimedia_commons": ("Wikimedia Commons (photo links)", "https://commons.wikimedia.org#wikimedia_commons", "dataset", "open"),
+}
+
+
+def _source_id(c, key):
+    name, url, typ, licence = COUNT_SOURCES[key]
+    c.execute("""insert into sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule, paused)
+                 values (%s, %s, %s, %s, %s, 3, 0.5, 'drill', false) on conflict (key) do update set paused = false""",
+              (key, typ, name, url, licence))
+    return one(c, "select id from sources where key = %s", key)[0]
+
+
+def write_counts_photos_ratings(c, place_id):
+    """Every writer that keys rows by the venue. Returns the tables that refused the write (a trigger said no)."""
+    refused = []
+    today = datetime.now(UTC).date()
+    gm = one(c, "select id from sources where key = 'google_maps_web'")[0]
+    c.execute("update sources set paused = false where key = 'google_maps_web'")
+    sid = {k: _source_id(c, k) for k in COUNT_SOURCES}
+    link = one(c, """insert into ranking.wikipedia_article_links (kind, place_id, item_id, lang, title, page_id, how, distance_m, source_id, fetched_at)
+                     values ('place', %s, %s, 'en', 'Drill Venue', 9120001, 'geosearch', 40, %s, now())
+                     on conflict do nothing returning id""", place_id, place_id, sid["wikipedia_pageviews"])
+    link_id = link[0] if link else one(c, "select id from ranking.wikipedia_article_links where place_id = %s", place_id)[0]
+    statements = {
+        "discovery_trend_venue_days": ("""insert into discovery_trend_venue_days (source_id, venue_id, place_id, day, posts, posters, read_target,
+                run_id, licence, tool, fetched_at) values ('ig:trends', 'drill-venue', %s, %s, 4, 3, 'drill', 'drill-run', 'public_page', 'drill', now())
+                on conflict do nothing""", (place_id, today)),
+        "youtube_counts": ("""insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total, query, api_method,
+                fetched_at, expires_at) values ('place', %s, %s, %s, 3, 900, 'drill', 'search.list', now(), now() + interval '1 day')
+                on conflict do nothing""", (place_id, today, sid["youtube_data_api"])),
+        "wikipedia_views": ("""insert into ranking.wikipedia_views (link_id, day, views, api_url, source_id, fetched_at)
+                values (%s, %s, 120, 'https://wikimedia.org/drill', %s, now()) on conflict do nothing""",
+                            (link_id, today, sid["wikipedia_pageviews"])),
+        "tiktok_trend_counts": ("""insert into ranking.tiktok_trend_counts (kind, item_id, hashtag, country, day, posts, rank, page_url, source_id, fetched_at)
+                values ('place', %s, 'drillvenue', 'KE', %s, 50, 1, 'https://ads.tiktok.com/drill', %s, now()) on conflict do nothing""",
+                                (place_id, today, sid["tiktok_creative_center"])),
+        "place_photos": ("""insert into place_photos (place_id, outside_url, origin, source_id, credit, licence, page_url)
+                select %s, 'https://upload.wikimedia.org/drill.jpg', 'commons', %s, 'Drill', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/drill'
+                 where not exists (select 1 from place_photos where place_id = %s and outside_url = 'https://upload.wikimedia.org/drill.jpg')""",
+                         (place_id, sid["wikimedia_commons"], place_id)),
+        "place_ratings_external": ("""insert into place_ratings_external (place_id, source_id, rating, rating_count, as_of)
+                values (%s, %s, 4.4, 120, %s) on conflict do nothing""", (place_id, gm, today)),
+    }
+    for table, (sql, args) in statements.items():
+        try:
+            c.execute(sql, args)
+        except psycopg.Error:
+            refused.append(table)
+    return refused
+
+
+def served_trend_venue_days(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from discovery_trend_venue_days where place_id = %s)", p)[0]
+
+
+def served_youtube(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from ranking.youtube_counts where kind = 'place' and item_id = %s)", p)[0]
+
+
+def served_wikipedia_views(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from ranking.wikipedia_views v join ranking.wikipedia_article_links l on l.id = v.link_id
+                                     where l.place_id = %s)""", p)[0]
+
+
+def served_tiktok(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from ranking.tiktok_trend_counts where kind = 'place' and item_id = %s)", p)[0]
+
+
+def served_commons_photo(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from place_photos ph join sources s on s.id = ph.source_id
+                                     where ph.place_id = %s and s.key = 'wikimedia_commons' and ph.removed_at is null)""", p)[0]
+
+
+def served_gmaps_rating(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from place_ratings_external r join sources s on s.id = r.source_id
+                                     where r.place_id = %s and s.key = 'google_maps_web')""", p)[0]
+
+
 CHECKS = {
     "Overture row": served_overture,
     "OpenStreetMap row": served_osm,
@@ -280,6 +372,12 @@ CHECKS = {
     "trending": served_trending,
     "good-for": served_good_for,
     "answer cache": served_answer_cache,
+    "Instagram venue days": served_trend_venue_days,
+    "YouTube counts": served_youtube,
+    "Wikipedia views": served_wikipedia_views,
+    "TikTok counts": served_tiktok,
+    "Commons photo": served_commons_photo,
+    "Google Maps rating": served_gmaps_rating,
 }
 
 
@@ -313,6 +411,8 @@ def test_seed_every_source_serves_the_venue_and_the_event(db, tmp_path_factory):
     assert one(db, "select count(*) from discovery_item_sources where item_id = %s", EVENT_ITEM)[0] > 0
 
     p, e = _ids()
+    refused = write_counts_photos_ratings(db, p)
+    assert not refused, f"the fixture writes were refused before the takedown: {refused}"
     db.execute("update places set city_id = coalesce(city_id, %s) where id = %s", (STATE["city"], p))
     # Caches the app reads from, filled the way their jobs fill them.
     STATE["collection"] = str(one(db, """insert into curated_collections (city_id, occasion, title, items, published)
@@ -405,6 +505,8 @@ def test_reimport_on_the_same_fixtures(db, tmp_path_factory):
     assert rep.state == "done", rep.message
     sync = import_event(datetime.now(UTC) + timedelta(hours=1))
     assert not sync.errors, sync.errors
+    # Every venue-keyed writer runs again; a refusal by the database is fine, a row served again is not.
+    write_counts_photos_ratings(db, STATE["place"])
     # The search docs refresh the way the worker does.
     db.execute("select ranking.refresh_dirty()")
 

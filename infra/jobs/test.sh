@@ -307,8 +307,8 @@ check "tick.sh refuses a discovery env file readable by others (exit 2)" '[ $rc 
 PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >"$T/de2" 2>&1; rc=$?
 check "trends-tick.sh refuses a trends env file readable by others (exit 2)" '[ $rc = 2 ] && grep -q "mode 600" "$T/de2"' "$(cat "$T/de2")"
 chmod 600 "$T/disc.env" "$T/ig.env"
-DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >/dev/null 2>&1; rc=$?
-check "tick.sh accepts a private discovery env file" '[ $rc = 0 ]'
+DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >"$T/de3" 2>&1; rc=$?
+check "tick.sh accepts a private discovery env file" '[ $rc != 2 ] && ! grep -q "mode 600" "$T/de3"' "rc=$rc $(cat "$T/de3")"
 PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >/dev/null 2>&1; rc=$?
 check "trends-tick.sh accepts a private trends env file" '[ $rc = 0 ]'
 

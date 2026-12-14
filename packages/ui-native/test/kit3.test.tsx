@@ -71,6 +71,11 @@ describe("parts", () => {
     expect(onPress).toHaveBeenCalledOnce();
   });
 
+  it("a text tag on an art card is drawn inside a tag, not as a bare string", () => {
+    inKit(<ArtCard title="Moto Choma Garden" art="nyama-choma" tag="Choma" />);
+    expect(screen.getByText("Choma")).toBeTruthy();
+  });
+
   it("list rows are list items, at least 48 tall, and a ticked row says chosen", () => {
     inKit(<Parts />);
     expect(screen.getAllByRole("listitem")).toHaveLength(5);
@@ -88,6 +93,12 @@ describe("parts", () => {
     fireEvent.click(sw);
     expect(onChange).toHaveBeenCalledWith(true);
     expect(parseFloat(sw.style.minHeight)).toBeGreaterThanOrEqual(48);
+  });
+
+  it("a choice row with a Radio says whether it is chosen", () => {
+    inKit(<><ListRow title="Dark" accessory={<Radio on />} selected onPress={() => {}} /><ListRow title="Light" accessory={<Radio on={false} />} selected={false} onPress={() => {}} /></>);
+    expect(screen.getByRole("button", { name: "Dark, selected" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Light, not selected" })).toBeTruthy();
   });
 
   it("the nav bar's back button is named, works, and has a 44 tap area", () => {

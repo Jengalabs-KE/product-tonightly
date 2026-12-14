@@ -308,8 +308,8 @@ describe("Tilly panel: layout", () => {
     expect(panelRule).toMatch(/position: sticky/);
     // In the flow, not laid over the content.
     expect(block).not.toMatch(/position:\s*fixed/);
-    // The only absolute boxes are the invisible tap-area pads inside two small buttons.
-    expect(rules.filter((r) => /position:\s*absolute/.test(r.body)).map((r) => r.selector)).toEqual([".p2 .tl-x::after", ".p2 .sheet .sheet-h .gb.sm::after, .p2 .tl-head .gb.sm::after"]);
+    // The only absolute boxes are the invisible tap-area pads inside the small buttons.
+    expect(rules.filter((r) => /position:\s*absolute/.test(r.body)).map((r) => r.selector)).toEqual([".p2 .tl-x::after", ".p2 .gb.sm::after"]);
     expect(block).not.toMatch(/var\(--dim\)/);
   });
 
@@ -661,14 +661,12 @@ describe("Tilly panel: tap targets and names", () => {
     const pad = px(rule(".p2 .tl-x::after"), "inset");
     expect(x).toMatch(/position: relative/);
     expect([px(x, "width") - 2 * pad, px(x, "height") - 2 * pad]).toEqual([44, 44]);
-    // Kit part: the small close button (sheet header and panel header) is drawn 36 and padded out by 4 on each side.
+    // Kit part: every small glass button (sheet and panel headers, the nav bar) is drawn 36 and padded out by 4 on each side.
     const small = /\.p2 \.gb\.sm \{([^}]*)\}/.exec(css)![1]!;
     expect(small).toContain("background: var(--fill)");
-    for (const head of [".p2 .sheet .sheet-h", ".p2 .tl-head"]) {
-      const smallPad = px(rule(`${head} .gb.sm::after`), "inset");
-      expect(rule(`${head} .gb.sm`)).toMatch(/position: relative/);
-      expect([px(small, "width") - 2 * smallPad, px(small, "height") - 2 * smallPad]).toEqual([44, 44]);
-    }
+    const smallPad = px(rule(".p2 .gb.sm::after"), "inset");
+    expect(css).toMatch(/\.p2 \.gb\.sm \{ position: relative; \}/);
+    expect([px(small, "width") - 2 * smallPad, px(small, "height") - 2 * smallPad]).toEqual([44, 44]);
   });
 
   it("every button in every story is one of those controls and has an accessible name", () => {

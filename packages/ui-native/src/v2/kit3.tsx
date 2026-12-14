@@ -5,7 +5,7 @@ import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
 import { ART_SVG, type ArtName } from "./art";
-import { Button, GlassButton, Icon, Text, type IconName } from "./base";
+import { Button, GlassButton, Icon, Tag, Text, type IconName } from "./base";
 import { kitV3 } from "./kitV3";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
@@ -112,7 +112,7 @@ export type ArtCardProps = {
   art: ArtName;
   match?: number;
   reason?: { lead?: string; rest?: string };
-  /** One tag only (rule kept from v2), top left on the art. */
+  /** One tag only (rule kept from v2), top left on the art. A string is drawn as a glass tag, readable on any art. */
   tag?: ReactNode;
   width?: number;
   artHeight?: number;
@@ -123,7 +123,7 @@ export type ArtCardProps = {
 export function ArtCard({ title, meta, art, match, reason, tag, width = 220, artHeight = 148, onPress }: ArtCardProps) {
   const body = (
     <>
-      <Art name={art} height={artHeight} topLeft={tag} topRight={match != null ? <MatchScore value={match} /> : undefined} />
+      <Art name={art} height={artHeight} topLeft={typeof tag === "string" ? <Tag kind="glass">{tag}</Tag> : tag} topRight={match != null ? <MatchScore value={match} /> : undefined} />
       <Text variant="headline" lines={1} style={{ marginTop: 8 }}>{title}</Text>
       {meta ? <Text variant="footnote" color="text-muted" lines={1}>{meta}</Text> : null}
       {reason ? <Reason {...reason} /> : null}
@@ -197,6 +197,8 @@ export type ListRowProps = {
   toggle?: { checked: boolean; onChange?: (v: boolean) => void; disabled?: boolean };
   danger?: boolean;
   onPress?: () => void;
+  /** Set when the row is a choice (a Radio or Check accessory): the row's spoken name says whether it is chosen. */
+  selected?: boolean;
 };
 
 /** The 51 by 31 switch track and knob, drawn for a ListRow toggle (off has a 3:1 edge, as the kit Switch). */
@@ -210,7 +212,7 @@ function SwitchMark({ on, disabled }: { on: boolean; disabled?: boolean }) {
 }
 
 /** One row of a ListGroup, at least 48 pt tall. */
-export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onPress }: ListRowProps) {
+export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onPress, selected }: ListRowProps) {
   const c = useTheme().colors;
   if (toggle) {
     return (
@@ -241,9 +243,10 @@ export function ListRow({ title, subtitle, value, lead, accessory, toggle, dange
     </>
   );
   const style: ViewStyle = { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 8, paddingHorizontal: 16 };
-  const spoken = [title, subtitle, value, accessory === "tick" ? "chosen" : null].filter(Boolean).join(", ");
+  const state = selected === undefined ? (accessory === "tick" ? "chosen" : null) : selected ? "selected" : "not selected";
+  const spoken = [title, subtitle, value, state].filter(Boolean).join(", ");
   return onPress ? (
-    <Pressable role="button" aria-label={spoken} onPress={onPress} style={({ pressed }) => [style, pressed ? { backgroundColor: c.fill } : null]}>{body}</Pressable>
+    <Pressable role="button" aria-label={spoken} aria-selected={selected} onPress={onPress} style={({ pressed }) => [style, pressed ? { backgroundColor: c.fill } : null]}>{body}</Pressable>
   ) : (
     <View style={style}>{body}</View>
   );

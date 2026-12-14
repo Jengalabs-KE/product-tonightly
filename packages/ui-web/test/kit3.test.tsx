@@ -57,6 +57,11 @@ describe("match score and reason", () => {
     fireEvent.click(btn);
     expect(onClick).toHaveBeenCalledOnce();
   });
+
+  it("a text tag on an art card is drawn as a glass tag, readable on the art", () => {
+    const { container } = inKit(<ArtCard title="Mlima Rooftop" art="rooftop" tag="Rooftop" />);
+    expect(container.querySelector(".tl .tag.glass")?.textContent).toBe("Rooftop");
+  });
 });
 
 describe("inset grouped list", () => {

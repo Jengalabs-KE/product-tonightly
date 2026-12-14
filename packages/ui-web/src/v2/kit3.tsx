@@ -2,7 +2,7 @@
 // Same names and props in packages/ui-native/src/v2/kit3.tsx. Styles: the "kit v3 parts" block at the end of v2.css.
 import { useId, type CSSProperties, type ReactNode } from "react";
 import { ART_SVG, type ArtName } from "./art";
-import { Button, GlassButton, Icon, Text, type IconName } from "./base";
+import { Button, GlassButton, Icon, Tag, Text, type IconName } from "./base";
 
 export { ART_SVG, type ArtName };
 export const ART_NAMES = Object.keys(ART_SVG) as ArtName[];
@@ -85,7 +85,7 @@ export type ArtCardProps = {
   art: ArtName;
   match?: number;
   reason?: { lead?: string; rest?: string };
-  /** One tag only (rule kept from v2), top left on the art. */
+  /** One tag only (rule kept from v2), top left on the art. A string is drawn as a glass tag, readable on any art. */
   tag?: ReactNode;
   width?: number;
   artHeight?: number;
@@ -96,7 +96,7 @@ export type ArtCardProps = {
 export function ArtCard({ title, meta, art, match, reason, tag, width = 220, artHeight = 148, onClick }: ArtCardProps) {
   const body = (
     <>
-      <Art name={art} height={artHeight} topLeft={tag} topRight={match != null ? <MatchScore value={match} /> : undefined} />
+      <Art name={art} height={artHeight} topLeft={typeof tag === "string" ? <Tag kind="glass">{tag}</Tag> : tag} topRight={match != null ? <MatchScore value={match} /> : undefined} />
       <Text variant="headline" as="span" lines={1} className="nm">{title}</Text>
       {meta ? <Text variant="footnote" color="muted" lines={1}>{meta}</Text> : null}
       {reason ? <Reason {...reason} /> : null}

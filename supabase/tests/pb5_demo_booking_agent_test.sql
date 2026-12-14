@@ -50,6 +50,10 @@ select throws_ok($$update public.bookings set place_id = '00000000-0000-4000-800
 select throws_ok($$insert into public.bookings (plan_id, place_id, attempt, route, requested_slot, party_size, code, demo, agent_memory)
   values (null, '00000000-0000-4000-8000-00000000de01', 1, 'whatsapp', now() + interval '1 day', 4, 'TNL-PB5A05', true, '[]')$$,
   '23514', null, 'the machine state is an object');
+delete from public.demo_venues where place_id = '00000000-0000-4000-8000-00000000de01';
+select lives_ok($$update public.bookings set agent_memory = agent_memory || '{"state":"withdrawn"}' where id = '00000000-0000-4000-8000-00000000de11'$$,
+  'a venue taken off the demo list does not freeze its bookings (the agent stops sending instead)');
+insert into public.demo_venues (place_id, script, added_by) values ('00000000-0000-4000-8000-00000000de01', 'confirms', 'script');
 select is(pg_temp.try('alice', $$update public.bookings set agent_memory = '{}' where id = '00000000-0000-4000-8000-00000000de11'$$),
   '42501', 'a member cannot write the machine state');
 
@@ -58,7 +62,7 @@ update public.bookings set table_name = null, notes = null where id = '00000000-
 select is((select agent_memory -> 'details' from public.bookings where id = '00000000-0000-4000-8000-00000000de11'),
   '{"tableName": "", "notes": null}'::jsonb, 'wiping the name and notes wipes them in agent_memory too');
 select is((select agent_memory ->> 'state' from public.bookings where id = '00000000-0000-4000-8000-00000000de11'),
-  'draft', 'the rest of the state stays');
+  'withdrawn', 'the rest of the state stays');
 
 -- Timers -------------------------------------------------------------------------------------------
 select lives_ok(format($$insert into public.job_timers (kind, target_id, due_at, payload) values

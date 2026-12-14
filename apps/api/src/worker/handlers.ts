@@ -1,4 +1,5 @@
 import type { Deps } from "../deps";
+import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
@@ -148,13 +149,14 @@ export const jobHandlers: Record<string, JobHandler> = {
     }),
   // B31: party reminders, submission drafts and unsent posters.
   ...partyJobHandlers,
+  ...agentJobHandlers, // pb5 the booking agent on demo venues
   ...submissionJobHandlers,
   // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
   ...trendingJobHandlers,
 };
 
 /**
- * job_timers kinds this worker fires, and the job each becomes. B29's booking timers are not here.
+ * job_timers kinds this worker fires, and the job each becomes. B29's booking machine timers run as `booking_agent` (pb5, demo venues).
  * `booking_selfcheck` is the self route's "Did they say yes?" (K12); its target is the booking, so
  * the job's `planId` is a booking id.
  */
@@ -171,4 +173,7 @@ export const TIMER_JOBS: Record<string, string> = {
   // ps34 T35: "Still coming?" on a decided plan (the night timers).
   reminder: "plan.still_coming",
   booking_selfcheck: "booking.selfcheck",
+  // pb5: the booking machine's timers and the demo venues' statuses and replies.
+  booking_agent: "booking.agent_timer",
+  demo_venue_delivery: "booking.demo_delivery",
 };

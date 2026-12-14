@@ -44,7 +44,10 @@ alter table public.bookings
 create or replace function private.pb5_agent_demo_only() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if new.demo and not exists (select 1 from public.demo_venues d where d.place_id = new.place_id) then
+  -- Checked when the booking is written or moved. A venue taken off the demo list later does not freeze
+  -- its bookings: the agent's last check before each send (no opt-in) stops the messages instead.
+  if new.demo and (tg_op = 'INSERT' or new.place_id is distinct from old.place_id or new.demo is distinct from old.demo)
+     and not exists (select 1 from public.demo_venues d where d.place_id = new.place_id) then
     raise exception 'a demo booking must be at a demo venue' using errcode = 'check_violation';
   end if;
   if new.agent_memory is not null and not (new.demo and new.route = 'whatsapp') then

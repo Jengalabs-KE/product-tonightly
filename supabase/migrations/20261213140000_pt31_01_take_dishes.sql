@@ -22,20 +22,8 @@
 --      It returns names and counts only: never who named a dish, and never a Take's text or photo.
 --   3. private.take_takedown also empties `dishes`: a takedown erases what the author wrote (ps2013 G5).
 --
--- Grants: execute on place_popular_dishes to service_role only (the API reads it with the service
--- key). The column check's helper private.pt31_dishes_ok (pure, reads nothing) to anon,
--- authenticated and service_role, since a check runs as whoever writes the row.
-
--- Each name is not blank and at most 60 characters (a check constraint cannot hold a subquery).
-create or replace function private.pt31_dishes_ok(p_dishes text[]) returns boolean
-language sql immutable set search_path = '' as $$
-  select not exists (select 1 from unnest(p_dishes) d where btrim(d) = '' or char_length(d) > 60)
-$$;
--- The check runs as whoever writes the row (people under row security, the service key, or any
--- trigger that touches a Take), so every app role may run it. It reads nothing and only answers yes
--- or no about the value given.
-revoke all on function private.pt31_dishes_ok(text[]) from public;
-grant execute on function private.pt31_dishes_ok(text[]) to anon, authenticated, service_role;
+-- Grants: execute on place_popular_dishes to service_role only (the API reads it with the service key).
+-- Nothing is granted to anon or authenticated.
 
 alter table public.takes
   add column dishes text[] not null default '{}'
@@ -43,7 +31,11 @@ alter table public.takes
       cardinality(dishes) <= 3
       and array_position(dishes, null) is null
       and array_position(dishes, '') is null
-      and private.pt31_dishes_ok(dishes)
+      -- Each name is not blank and at most 60 characters. Written without a helper function so no
+      -- app role needs a new right: the names are joined with \x01, which a cleaned name never holds.
+      and (cardinality(dishes) = 0
+           or ((E'\x01' || array_to_string(dishes, E'\x01') || E'\x01') !~ E'\x01[[:space:]]*\x01'
+               and array_to_string(dishes, E'\x01') !~ E'[^\x01]{61}'))
     );
 
 create or replace function private.place_popular_dishes(p_place uuid, p_limit int default 8)

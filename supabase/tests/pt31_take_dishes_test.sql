@@ -26,9 +26,12 @@ select ok((select prosecdef from pg_proc where oid = 'private.place_popular_dish
 select ok((select 'search_path=""' = any (proconfig) from pg_proc where oid = 'private.place_popular_dishes(uuid, int)'::regprocedure),
   'with an empty search path');
 
-select ok(has_function_privilege('authenticated', 'private.pt31_dishes_ok(text[])', 'execute')
-       and has_function_privilege('service_role', 'private.pt31_dishes_ok(text[])', 'execute'),
-  'the column check runs as whoever writes the Take');
+select lives_ok(format($$update public.takes set dishes = '{}' where id = %L$$, pg_temp.id('take_live')),
+  'no dishes is fine');
+select lives_ok(format($$update public.takes set dishes = array['Pilau', repeat('x', 60)] where id = %L$$, pg_temp.id('take_live')),
+  'a 60-character name is fine');
+select throws_ok(format($$update public.takes set dishes = '{"Pilau"," "}' where id = %L$$, pg_temp.id('take_live')),
+  '23514', null, 'a blank second name is refused');
 
 -- One person's dish never shows -----------------------------------------------------------------
 select is((select count(*) from private.place_popular_dishes(pg_temp.id('P1'))), 0::bigint,

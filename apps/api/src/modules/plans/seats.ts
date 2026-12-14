@@ -15,6 +15,7 @@ import type { PlanSeats } from "@tonightly/contracts";
 import { iso, type Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { enqueue } from "../../worker/queue";
+import { queueNotification } from "../whatsapp/notify-lib";
 
 export type Seater = { userId: string; guestId?: undefined } | { guestId: string; userId?: undefined };
 
@@ -40,6 +41,15 @@ export async function takeSeatOr(tx: Tx, fn: (sp: Tx) => Promise<unknown>): Prom
     if (isSeatsFull(e)) return false;
     throw e;
   }
+}
+
+/**
+ * An organiser's change that makes someone "in" (adding or approving a guest). The organiser is not
+ * put in line: with the most people going, they are told to raise the limit first.
+ */
+export async function organiserSeat(tx: Tx, fn: (sp: Tx) => Promise<unknown>): Promise<void> {
+  if (!(await takeSeatOr(tx, fn)))
+    throw new ApiError(409, "seats_full", "The plan has its most people going. Raise Most people first.");
 }
 
 const whoIs = (tx: Tx, who: Seater) =>
@@ -93,7 +103,7 @@ export async function goingCount(tx: Tx, planId: string): Promise<number> {
 }
 
 /**
- * Settles the line: drops offers that ran out (that person loses their place), offers every free
+ * Settles the line: an offer that ran out sends its person to the back of the line, offers every free
  * seat to the next people in line, tells members they have a seat to take, and books the next check
  * for when the first open offer ends. A closed plan's line is cleared. Safe to run any time.
  */
@@ -105,7 +115,10 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
     await tx`delete from public.plan_seat_line where plan_id = ${planId}`;
     return { offered: 0, lapsed: 0 };
   }
-  const lapsed = await tx`delete from public.plan_seat_line where plan_id = ${planId} and offer_expires_at <= now() returning id`;
+  // An offer nobody took goes to the next person; its person goes to the back of the line, so a
+  // message held by quiet hours never costs them their place.
+  const lapsed = await tx`update public.plan_seat_line set offered_at = null, offer_expires_at = null, created_at = now(), updated_at = now()
+                           where plan_id = ${planId} and offer_expires_at <= now() returning id`;
   const [held] = await tx<{ offers: number }[]>`
     select count(*)::int as offers from public.plan_seat_line where plan_id = ${planId} and offered_at is not null`;
   const free = p.seatLimit === null ? 40 : p.seatLimit - (await goingCount(tx, planId)) - held!.offers;
@@ -121,8 +134,12 @@ export async function settleSeats(tx: Tx, planId: string): Promise<{ offered: nu
       returning l.user_id, l.offer_expires_at as until`;
     for (const o of offered) {
       if (o.userId)
-        await tx`insert into public.notifications (user_id, type, payload)
-                 values (${o.userId}, 'plan_seat_offer', ${tx.json({ planId, until: o.until.toISOString() })})`;
+        await queueNotification(tx, {
+          userId: o.userId,
+          type: "plan_seat_offer",
+          payload: { planId, until: o.until.toISOString(), expiresAt: o.until.toISOString() },
+          dedupeKey: `plan_seat_offer:${planId}:${o.userId}:${o.until.toISOString()}`,
+        });
     }
     if (offered.length > 0)
       await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)

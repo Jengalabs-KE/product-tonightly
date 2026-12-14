@@ -17,6 +17,7 @@ interface StoredParts {
 }
 import { readPlanView, requireMember, requireOpen, requireOrganiser, votesHiddenFor } from "../plans/read";
 import { queueLockCheck } from "../plans/routes";
+import { joinLine, takeSeatOr } from "../plans/seats";
 
 type Value = "love" | "in" | "maybe" | "pass";
 type Via = "list" | "swipe" | "whatsapp";
@@ -48,8 +49,10 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
     kind = "vote";
   }
   if (m.state !== "in") {
-    await tx`update public.plan_members set state = 'in', answered_at = coalesce(answered_at, now()), updated_at = now()
-              where plan_id = ${row.id} and user_id = ${userId}`;
+    // T36: with the most people going the vote still counts; the person waits in line for a seat.
+    const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = 'in', answered_at = coalesce(answered_at, now()), updated_at = now()
+              where plan_id = ${row.id} and user_id = ${userId}`);
+    if (!seated) await joinLine(tx, row.id, { userId });
   }
   const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
     insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)

@@ -59,11 +59,21 @@ describe("T36: most people and the line", () => {
     expect(aView.line).toBeNull();
     expect(aView.you).toBeNull();
 
-    // Saying "I'm in" again does not jump the line, and a vote is refused while waiting.
+    // Saying "I'm in" again does not jump the line; a vote while waiting counts and keeps the place.
     const again = await b.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
     expect(again).toMatchObject({ member: { state: "invited" }, waitingPosition: 1 });
     const { pitches } = await b.client.call("listPitches", { params: { planId: plan.id } });
-    await expectApiError(b.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in", via: "list" } }), 409, "seats_full");
+    const voted = await b.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in", via: "list" } });
+    expect(voted.vote.value).toBe("in");
+    const afterVote = (await b.client.call("getPlan", { params: { planId: plan.id } })).plan;
+    expect(afterVote.myState).toBe("invited");
+    expect(afterVote.seats!.you).toMatchObject({ position: 1 });
+    // A guest in line votes too, and stays in line.
+    const gv = await g.who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitches[0]!.id, value: "in" } });
+    expect(gv.you?.state).toBe("invited");
+    expect(gv.seats?.you).toMatchObject({ position: 2 });
+    // The organiser cannot add a named guest past the limit.
+    await expectApiError(org.client.call("addNamedGuest", { params: { planId: plan.id }, body: { firstName: "Dalia" } }), 409, "seats_full");
   });
 
   it("a drop-out offers the seat to the first in line, who can take it; the guest behind still waits", async () => {
@@ -124,11 +134,11 @@ describe("T36: most people and the line", () => {
     await a.client.call("setMyState", { params: { planId: plan.id }, body: { state: "maybe" } });
     expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.you!.offerUntil).not.toBeNull();
 
-    // B lets it run out: the timer moves the seat to C, and B loses their place.
+    // B lets it run out: the timer moves the seat to C, and B goes to the back of the line.
     await env.admin.sql`update public.plan_seat_line set offered_at = now() - interval '3 hours', offer_expires_at = now() - interval '1 minute'
                          where plan_id = ${plan.id} and user_id = ${b.userId}`;
     expect(await runSeatsJob(plan.id)).toEqual({ offered: 1, lapsed: 1 });
-    expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.you).toBeNull();
+    expect((await b.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!.you).toEqual({ position: 3, offerUntil: null });
     await expectApiError(b.client.call("takePlanSeat", { params: { planId: plan.id } }), 409, "conflict");
     const cSeats = (await c.client.call("getPlan", { params: { planId: plan.id } })).plan.seats!;
     expect(cSeats.you).toMatchObject({ position: 1 });
@@ -230,6 +240,9 @@ describe("T39: hide votes until the vote closes", () => {
     const rows = await env.deps.db.asUser(m.userId, (tx) => tx<{ n: number }[]>`
       select count(*)::int as n from public.votes where plan_id = ${plan.id}`);
     expect(rows[0]!.n).toBe(1);
+    const viewRows = await env.deps.db.asUser(m.userId, (tx) => tx<{ n: number }[]>`
+      select count(*)::int as n from public.plan_vote_totals where plan_id = ${plan.id}`);
+    expect(viewRows[0]!.n).toBe(0);
     const view = (await m.client.call("getPlan", { params: { planId: plan.id } })).plan.loop!;
     expect(view.result?.winner ?? null).toBeNull();
     expect(view.result?.runnerUp ?? null).toBeNull();

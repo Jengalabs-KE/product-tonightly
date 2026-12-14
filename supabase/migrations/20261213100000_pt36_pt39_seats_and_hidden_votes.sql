@@ -159,6 +159,28 @@ create policy votes_read on public.votes for select to authenticated
          or (private.is_plan_member(plan_id) and private.plan_setting(plan_id, 'open_voting')
              and (not private.plan_votes_hidden(plan_id) or private.is_plan_organiser(plan_id))));
 
+-- The totals view members can read through the data API: no rows while votes are hidden, except
+-- for the organiser. Same columns and body as b08_05, one more condition.
+create or replace view public.plan_vote_totals with (security_barrier = true) as
+  select p.plan_id, p.id as pitch_id,
+         count(v.*) filter (where v.value = 'love')  as love,
+         count(v.*) filter (where v.value = 'in')    as in_count,
+         count(v.*) filter (where v.value = 'maybe') as maybe,
+         count(v.*) filter (where v.value = 'pass')  as pass,
+         count(v.*)                                  as total
+  from public.pitches p
+  left join public.votes v on v.pitch_id = p.id
+  where p.status = 'active' and private.is_plan_member(p.plan_id)
+    and (not private.plan_votes_hidden(p.plan_id) or private.is_plan_organiser(p.plan_id))
+  group by p.plan_id, p.id;
+
+-- Time-slot taps: the co-organiser reads everyone's taps only once hidden votes are shown.
+drop policy plan_slot_answers_read on public.plan_slot_answers;
+create policy plan_slot_answers_read on public.plan_slot_answers for select to authenticated
+  using (user_id = auth.uid()
+         or (private.is_plan_host(plan_id)
+             and (not private.plan_votes_hidden(plan_id) or private.is_plan_organiser(plan_id))));
+
 -- The live totals go to every member on the plan's topic, so while votes are hidden the broadcast
 -- carries no counts: only the plan and "hidden". The organiser's screens read the totals from the API.
 create or replace function private.broadcast_plan(p uuid, p_event text) returns void

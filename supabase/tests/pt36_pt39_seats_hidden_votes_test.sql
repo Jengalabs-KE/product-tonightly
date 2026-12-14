@@ -89,7 +89,16 @@ reset role;
 select is(pg_temp.rows('alice', format('select * from public.votes where plan_id = %L', pg_temp.id('plan'))), 2::bigint,
   'the organiser sees everyone''s votes');
 reset role;
+select is(pg_temp.rows('dave', format('select * from public.plan_vote_totals where plan_id = %L', pg_temp.id('plan'))), 0::bigint,
+  'a member reads no totals from the totals view while votes are hidden');
+reset role;
+select ok(pg_temp.rows('alice', format('select * from public.plan_vote_totals where plan_id = %L', pg_temp.id('plan'))) > 0,
+  'the organiser reads the totals view while votes are hidden');
+reset role;
 update public.plans set status = 'locked' where id = pg_temp.id('plan');
+select ok(pg_temp.rows('dave', format('select * from public.plan_vote_totals where plan_id = %L', pg_temp.id('plan'))) > 0,
+  'members read the totals view once the vote closes');
+reset role;
 select ok(not private.plan_votes_hidden(pg_temp.id('plan')), 'shown once the vote closes');
 select is(pg_temp.rows('dave', format('select * from public.votes where plan_id = %L', pg_temp.id('plan'))), 2::bigint,
   'members see who voted what once the vote closes (open voting)');

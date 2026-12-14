@@ -387,8 +387,10 @@ const linkHandlers = {
                  on conflict (pitch_id, guest_id) where guest_id is not null do update set value = excluded.value`;
       }
       if (body.value === "in" && g.state !== "in") {
-        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
-        g.state = "in";
+        // T36: with the most people going the vote still counts; the guest waits in line.
+        if (await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`))
+          g.state = "in";
+        else await joinLine(tx, p.id, { guestId: g.id });
       }
       return buildCard(tx, p, g);
     })),
@@ -399,8 +401,9 @@ const linkHandlers = {
       // Like a vote of In, a tap marks the guest in and brings an out guest back. An empty list
       // clears the taps and leaves their answer as it is.
       if (body.slotIds.length > 0 && g.state !== "in") {
-        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
-        g.state = "in";
+        if (await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`))
+          g.state = "in";
+        else await joinLine(tx, p.id, { guestId: g.id });
       }
       await answerSlots(tx, p.id, { guestId: g.id }, body.slotIds);
       return buildCard(tx, p, g);
@@ -461,11 +464,13 @@ const linkHandlers = {
       if (!chip) throw new ApiError(404, "not_found", "That name isn't on this plan.");
       if (chip.claimed) throw conflict("conflict", "Someone already joined with that name. Ask the organiser.");
       const tok = token("gst", 24);
+      await tx`update public.plan_guests set token_hash = ${sha256(tok)}, joined_via = 'name_chip', answered_at = now(), updated_at = now()
+                where id = ${body.chipId}`;
+      // T36: the name is theirs either way; with the most people going they wait in line for a seat.
+      if (!(await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', updated_at = now() where id = ${body.chipId}`)))
+        await joinLine(tx, p.id, { guestId: body.chipId });
       const [g] = await tx<GuestRow[]>`
-        update public.plan_guests set token_hash = ${sha256(tok)}, state = 'in', joined_via = 'name_chip',
-               answered_at = now(), updated_at = now()
-         where id = ${body.chipId}
-        returning id, first_name, state, join_approved, created_at`;
+        select id, first_name, state, join_approved, created_at from public.plan_guests where id = ${body.chipId}`;
       // TODO(plg3n2): tell the organiser someone joined from the link under this name.
       return { token: tok, card: await buildCard(tx, p, g!) };
     })),

@@ -122,10 +122,17 @@ class FakeStore:
         self.photos = list(photos)
         self.calls: list[str] = []
         self.applied: list[Diff] = []
+        self.pause_after: int | None = None   # a pause that arrives after this many switch reads
 
     def source(self, create):
         self.calls.append("source")
         return self.state
+
+    def is_stopped(self, src):
+        self.calls.append("is_stopped")
+        if self.pause_after is not None and self.calls.count("is_stopped") > self.pause_after:
+            return True
+        return self.state.paused or self.state.opted_out
 
     def optouts(self):
         return self._optouts
@@ -277,6 +284,17 @@ def test_a_run_that_hits_the_cap_writes_what_it_has():
     rep, _ = run(store, t, client_opts={"max_requests": 2})
     assert rep.state == "cap_reached" and rep.counts["places_searched"] == 1
     assert [p.pageid for p in store.applied[0].adds] == ["10"]
+
+
+def test_a_pause_during_a_run_stops_fetching_and_writes_nothing():
+    other = Place("00000000-0000-4000-8000-000000000002", "Sample Garden Grill", 36.81, -1.28, "food")
+    t = FakeTransport(answers=[answer(page(10, "File:Sample Rooftop Lounge terrace.jpg"))])
+    store = FakeStore(places=[LOUNGE, other])
+    store.pause_after = 1   # the switch is on before the first place, off before the second
+    rep, _ = run(store, t)
+    assert rep.state == "switched_off" and rep.exit_code == 0
+    assert sum("/w/api.php" in u for u in t.urls) == 1   # only the first place was searched
+    assert store.applied == [] and "apply" not in store.calls
 
 
 def test_user_agent_names_the_contact_and_the_requests_ask_for_no_author_field():

@@ -39,14 +39,19 @@ const zlib = await import("node:zlib");
 const rows = [];
 for (const route of routes) {
   const page = await get(new URL(route, base).href);
-  if (page.status >= 400) {
-    console.error(`${route}: server answered ${page.status}`);
+  // Only a 200 is measured: a redirect or an error has no first screen, and must never read as "kept".
+  if (page.status !== 200) {
+    console.error(`${route}: server answered ${page.status}, not 200`);
     process.exit(2);
   }
   const html = page.gz ? zlib.gunzipSync(page.raw).toString("utf8") : page.text;
   const parts = [{ url: `${route} (html)`, bytes: page.wire }];
   for (const a of assetsOf(html)) {
     const r = await get(new URL(a, base).href);
+    if (r.status !== 200) {
+      console.error(`${a}: server answered ${r.status}, not 200`);
+      process.exit(2);
+    }
     parts.push({ url: a, bytes: r.wire });
   }
   rows.push({ route, parts });

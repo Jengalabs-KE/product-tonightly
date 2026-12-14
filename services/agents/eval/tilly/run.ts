@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { runScripts, type ScriptVerdict } from '../booking/run.js';
 import { MADE_UP_NAMES } from '../booking/scripts.js';
 import { CENTRES, NEIGHBOURS } from '../picks/catalogue.js';
+import { searchable, ruleParse } from '../../src/finder/rules.js';
 import { ADVISORIES, ASKS, CATALOGUE, printLines, runPickSet, type PickSetResult } from '../picks/run.js';
 
 type AskPicks = (
@@ -28,6 +29,8 @@ const ENGINE = '../../../../apps/api/src/modules/ask/engine.ts';
 export async function runAsks(): Promise<PickSetResult> {
   const { askPicks } = (await import(/* @vite-ignore */ fileURLToPath(new URL(ENGINE, import.meta.url)))) as { askPicks: AskPicks };
   return runPickSet((a) => {
+    // The router asks one question when the read has nothing to search on (finder/router.ts), so no picks.
+    if (!searchable(ruleParse(a.text))) return { picks: [], advisories: [] };
     const r = askPicks(a.text, { surface: 'explore', at: new Date(a.at), near: a.near, tastes: a.tastes, centres: CENTRES }, CATALOGUE, {
       advisories: ADVISORIES,
       neighbours: NEIGHBOURS,

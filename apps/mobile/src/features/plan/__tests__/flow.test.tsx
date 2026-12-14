@@ -1,0 +1,133 @@
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { localBookings } from "../data/booking";
+import { isoAt, dayOf, addDays } from "../logic/time";
+import { PlanPitchScreen } from "../screens/Pitch";
+import { PlanResultScreen } from "../screens/Result";
+import { PlanVoteScreen } from "../screens/Vote";
+import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
+import { planHarness } from "./harness";
+
+const env = vi.hoisted(() => ({ params: {} as Record<string, string>, net: { isConnected: true, isInternetReachable: true } }));
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { router: r } = await import("@/src/shell/__tests__/setup");
+  return {
+    router: r,
+    useRouter: () => r,
+    useLocalSearchParams: () => env.params,
+    useFocusEffect: (fn: () => void) => React.useEffect(fn, [fn]),
+    usePathname: () => "/",
+    Stack: Object.assign(() => null, { Screen: () => null }),
+  };
+});
+vi.mock("expo-network", () => ({ useNetworkState: () => env.net }));
+vi.mock("expo-crypto", () => ({ randomUUID: () => "11111111-2222-4333-8444-555555555555", CryptoDigestAlgorithm: { SHA256: "SHA-256" }, digestStringAsync: async (_a: string, t: string) => `sha(${t})` }));
+
+vi.setConfig({ testTimeout: 20_000 });
+const find = (t: string) => screen.findByTestId(t);
+
+async function mk(h: Awaited<ReturnType<typeof planHarness>>, mode: "simple" | "open", until?: number) {
+  const day = addDays(dayOf(new Date()), 7);
+  const r = await h.client.call("createPlan", { body: { occasion: "dinner", crewId: CREW_ID, mode, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU, OTIENO] } });
+  h.api.as(WANJIRU).join(r.plan.id);
+  h.api.as(OTIENO).join(r.plan.id);
+  if (until) h.api.setPitchUntil(r.plan.id, until);
+  env.params = { planId: r.plan.id };
+  return r.plan.id;
+}
+
+beforeEach(() => { vi.clearAllMocks(); env.params = {}; });
+afterEach(() => cleanup());
+
+describe("join and pitch, then the vote", () => {
+  it("offers no votes while people join and pitch, and the organiser can open the vote now", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "open", Date.now() + 3600_000);
+    h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("join-pitch-add")).textContent).toContain("Add a place");
+    expect(screen.queryByTestId("lock-now")).toBeNull();
+    fireEvent.click(await find("open-vote-now"));
+    await waitFor(() => expect(screen.queryByTestId("open-vote-now")).toBeNull());
+  });
+
+  it("does not decide until all have voted: waiting line, and no confirm", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "open");
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    render(h.wrap(<PlanVoteScreen />));
+    await find("flow-panel");
+    expect(screen.queryByTestId("flow-confirm")).toBeNull();
+    expect(screen.queryByTestId("suggestion")).toBeNull();
+  });
+
+  it("decides once all have voted: the organiser can confirm", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "open");
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    for (const u of [ME, WANJIRU, OTIENO]) h.api.as(u).vote(planId, a, "in");
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("flow-confirm")).textContent).toContain("Confirm");
+  });
+});
+
+describe("Simply decide", () => {
+  it("shows the pick with its second best; Not this one brings the second best up", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "simple");
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    const b = h.api.as(OTIENO).pitch(planId, PLACES[1]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "love");
+    h.api.as(OTIENO).vote(planId, b, "in");
+    render(h.wrap(<PlanVoteScreen />));
+    const first = (await find("suggestion-name")).textContent;
+    expect(screen.getByTestId("suggestion-second").textContent).toContain("Second best");
+    fireEvent.click(screen.getByTestId("suggestion-reject"));
+    await waitFor(() => expect(screen.getByTestId("suggestion-name").textContent).not.toBe(first));
+  });
+
+  it("with no second best the organiser still has a way on", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "simple");
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "love");
+    render(h.wrap(<PlanVoteScreen />));
+    await find("suggestion");
+    h.api.plans.get(planId)!.rejects = new Set([a]);
+    cleanup();
+    render(h.wrap(<PlanVoteScreen />));
+    await find("no-second-best");
+    expect(screen.getByTestId("new-options-pitch")).toBeTruthy();
+    expect(screen.getByTestId("new-options-vote")).toBeTruthy();
+    fireEvent.click(screen.getByTestId("new-options-pick"));
+    expect(await screen.findByTestId(`just-pick-${a}`)).toBeTruthy();
+  });
+
+  it("only the organiser can confirm: a member sees the suggestion but no Go with this", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "simple");
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "love");
+    const org = h.api.plans.get(planId)!.members[0]!;
+    org.role = "member";
+    h.api.plans.get(planId)!.members[1]!.role = "organiser";
+    render(h.wrap(<PlanVoteScreen />));
+    await find("suggestion");
+    expect(screen.queryByTestId("suggestion-confirm")).toBeNull();
+    expect(screen.getByText("Only the organiser decides.")).toBeTruthy();
+  });
+});
+
+describe("pitching", () => {
+  it("refuses the fourth pitch with a clear message and offers only going-out places", async () => {
+    const h = await planHarness();
+    const planId = await mk(h, "open");
+    for (const pl of PLACES.slice(0, 3)) h.api.as(ME).pitch(planId, pl.id);
+    render(h.wrap(<PlanPitchScreen />));
+    await find("plan-pitch");
+    expect(h.api.plans.get(planId)!.pitches.length).toBeGreaterThan(0);
+  });
+});

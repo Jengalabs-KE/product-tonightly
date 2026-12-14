@@ -61,6 +61,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     result: Record<string, unknown> | null; version: number; createdAt: string;
     /** A group-loop plan (the API's `loop` block), when it was made with a mode. */
     mode?: "simple" | "open";
+    /** Join and pitch until (ms), and the places turned down by "Not this one". */
+    pitchUntil?: number | null;
+    rejects?: Set<string>;
   }
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
@@ -78,6 +81,28 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const used = p.pitches.filter((x) => (host || x.by === me) && x.status === "active" && !x.byTilly).length;
     return { limit, used, left: Math.max(0, limit - used) };
   };
+  /** The API's `loop.result`, in short: join and pitch, the wait, the suggestion with a second best, the next step. */
+  const loopResult = (p: PlanRow, me: string) => {
+    const place = (x: { pitchId: string; in: number; maybe: number; pass: number }) => ({ pitchId: x.pitchId, name: placeById(p.pitches.find((y) => y.id === x.pitchId)?.placeId ?? "")?.name ?? "A place", in: x.in, maybe: x.maybe, pass: x.pass, picks: 0 });
+    const none = { kind: "wait_for_votes" as const, who: "group" as const, pitchId: null, until: null, also: [] as Array<"open_vote" | "just_pick"> };
+    if (p.pitchUntil && p.pitchUntil > now()) {
+      return { ready: false, because: "join_pitch" as const, phase: "join_pitch" as const, winner: null, reason: null, runnerUp: null, turnedDown: [], next: { ...none, kind: "wait_for_pitches" as const, until: new Date(p.pitchUntil).toISOString() } };
+    }
+    const t = totals(p).pitches
+      .filter((x) => !p.rejects?.has(x.pitchId))
+      .sort((a, b) => (b.love + b.in) * 2 + b.maybe - b.pass - ((a.love + a.in) * 2 + a.maybe - a.pass));
+    const inCount = p.members.filter((m) => m.state === "in" || m.state === "maybe").length;
+    const decided = p.status === "locked" || p.status === "booking" || p.status === "booked";
+    const ready = decided || (totals(p).voters >= inCount && inCount > 0) || (p.mode === "simple" && (t.length > 0 || p.pitches.some((x) => x.status === "active")));
+    const w = t[0] ? place(t[0]) : null;
+    const ru = t[1] ? place(t[1]) : null;
+    const next = decided ? { ...none, kind: "book" as const, who: "organiser" as const, pitchId: w?.pitchId ?? null }
+      : !ready ? { ...none, until: p.deadline }
+      : w ? { ...none, kind: "organiser_confirm" as const, who: "organiser" as const, pitchId: w.pitchId }
+      : { ...none, kind: "offer_new_options" as const, who: "organiser" as const, also: p.mode === "simple" ? ["open_vote" as const, "just_pick" as const] : ["just_pick" as const] };
+    void me;
+    return { ready, because: ready ? ("all_voted" as const) : ("waiting" as const), phase: decided ? ("decided" as const) : ("vote" as const), winner: ready ? w : null, reason: ready && w ? `${w.name} has the most people in.` : null, runnerUp: ready ? ru : null, turnedDown: [...(p.rejects ?? [])], next };
+  };
   const planOut = (p: PlanRow, me: string) => {
     const mine = p.members.find((m) => m.userId === me)!;
     return {
@@ -91,6 +116,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
             thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
             lockReason: p.result ? "organiser_pick" : null, decidedPitchId: (p.result?.winningPitchId as string | null) ?? null,
             slots: [], limitHiding: null,
+            pitchUntil: p.pitchUntil ? new Date(p.pitchUntil).toISOString() : null,
+            result: loopResult(p, me),
           }
         : null,
     };
@@ -120,7 +147,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     return { planId: p.id, pitches, voters: voters.size };
   };
   const decide = (p: PlanRow, how: string) => {
-    const t = totals(p).pitches.sort((a, b) => (b.love + b.in) * 2 + b.maybe - b.pass - ((a.love + a.in) * 2 + a.maybe - a.pass));
+    const t = totals(p).pitches.filter((x) => !p.rejects?.has(x.pitchId)).sort((a, b) => (b.love + b.in) * 2 + b.maybe - b.pass - ((a.love + a.in) * 2 + a.maybe - a.pass));
     p.status = "locked";
     p.version++;
     p.result = {
@@ -271,9 +298,28 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       x.status = "withdrawn";
       return json(200, { ok: true });
     }
+    if (seg[2] === "pitches" && seg[4] === "reject" && method === "POST") {
+      if (member.state !== "in") return err(409, "conflict", "Say you're in first.");
+      (p.rejects ??= new Set()).add(seg[3]!);
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "" && method === "PATCH") {
+      if (p.members[0]!.userId !== me) return err(403, "forbidden", "Only the organiser can do that.");
+      if ("pitchUntil" in body!) p.pitchUntil = body!.pitchUntil ? Date.parse(body!.pitchUntil as string) : null;
+      if (body!.mode === "open") p.mode = "open";
+      const lk = body!.lock as { pitchId: string } | undefined;
+      if (lk) {
+        const x = p.pitches.find((y) => y.id === lk.pitchId);
+        if (!x) return err(404, "not_found", "No such place in this Plan.");
+        p.votes.set(me, new Map([[x.id, "in" as Vote]]));
+        decide(p, "organiser");
+      }
+      return json(200, { plan: planOut(p, me) });
+    }
     if (seg[2] === "pitches" && seg[4] === "vote") {
       if (votesBusy) return err(503, "unavailable", "Busy, try again.");
       if (!open) return err(409, "plan_closed", "Voting has closed.");
+      if (p.pitchUntil && p.pitchUntil > now()) return err(409, "conflict", "People are still joining and adding places. The vote opens at the time the organiser set.");
       const vs = p.votes.get(me) ?? new Map<string, Vote>();
       if (method === "DELETE") vs.delete(seg[3]!);
       else vs.set(seg[3]!, body!.value as Vote);
@@ -285,7 +331,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     if (sub === "votes") return err(403, "votes_are_private", "Votes in this Plan are private. You can see the totals.");
     if (sub === "totals") return json(200, { totals: totals(p), realtime: { topic: `plan:${p.id}`, private: true, events: ["totals", "status"] } });
     if (sub === "lock") {
-      if (totals(p).voters === 0) return err(409, "quorum_not_met", "Not enough votes yet to lock.");
+      if (totals(p).voters === 0 && p.mode !== "simple") return err(409, "quorum_not_met", "Not enough votes yet to lock.");
       decide(p, "organiser");
       return json(200, { result: p.result });
     }
@@ -356,6 +402,10 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     },
     setVotesBusy(v: boolean) {
       votesBusy = v;
+    },
+    /** The organiser's "join and pitch until": votes open at this time. */
+    setPitchUntil(planId: string, at: number | null) {
+      plans.get(planId)!.pitchUntil = at;
     },
     tillyPick(planId: string, placeId: string, reason: string) {
       plans.get(planId)!.pitches.push({ id: uuid(), placeId, by: "tilly", byTilly: true, status: "active", createdAt: iso(), reason, flags: [] });

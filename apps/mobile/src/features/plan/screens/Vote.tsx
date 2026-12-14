@@ -11,10 +11,12 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { activePitches, artFor, pitchMeta, pitchReasons, swipeQueue, votablePitches, type AppVote } from "../logic/huddle";
+import { inJoinAndPitch } from "../logic/flow";
 import { isDecided, isOpen } from "../logic/rules";
 import { deadlineText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
+import { FlowPanel } from "../ui/Flow";
 import { CantMakeIt, PlanFrame, PlanHeader, QueueNotice, SmallPlanNotice, TotalsLine, nameOf, useBack } from "../ui/parts";
 import { planTitle } from "./Plans";
 
@@ -42,7 +44,9 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const pool = activePitches(d.pitches);
   // Every option removed or hidden: nothing to swipe or lock, so show the list and say why.
   const allGone = allGoneText(plan, d.pitches);
-  const swipe = swipeWanted && !allGone;
+  // Join and pitch (F20): people add places, nobody votes until the organiser's time.
+  const joining = inJoinAndPitch(plan);
+  const swipe = swipeWanted && !allGone && !joining;
   const queue = swipeQueue(d.pitches, d.votes);
   const votable = votablePitches(d.pitches);
   const voters = d.totals?.voters ?? 0;
@@ -92,7 +96,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const voted = votable.filter((p) => d.votes.has(p.id)).length;
   const bottom = !open ? (
     <Button full onPress={() => router.replace(`/plan/${plan.id}/result` as never)}>See what won</Button>
-  ) : plan.myRole === "organiser" && !allGone ? (
+  ) : plan.myRole === "organiser" && !allGone && !joining ? (
     <View style={{ flexDirection: "row", gap: 8 }}>
       <Button variant="secondary" style={{ flex: 1 }} onPress={back} testID="done-voting">Done for now</Button>
       <Button style={{ flex: 1 }} icon="check" onPress={() => setLockOpen(true)} testID="lock-now">Lock it now</Button>
@@ -104,7 +108,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   return (
     <Screen testID="plan-vote" bottom={bottom}>
       <PlanHeader title="Huddle" sub={swipe ? `${planTitle(plan)} · ${Math.min(votable.length, votable.length - queue.length + 1)} of ${votable.length}` : planTitle(plan)} onBack={back}
-        right={allGone ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
+        right={allGone || joining ? null : <IconButton icon={swipe ? "list-bullets" : "cards"} label={swipe ? "Show as a list" : "Swipe through"} onPress={() => setSwipe((v) => !v)} />} />
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
@@ -122,6 +126,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
+        {open ? <FlowPanel q={q} d={d} /> : null}
         {allGone ? (
           <View style={{ gap: 8 }} testID="all-gone">
             <Notice tone="plain">{allGone}</Notice>
@@ -184,7 +189,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                     <TotalsLine t={totalsBy.get(p.id)} voters={voters} status={plan.status} />
                   </View>
                 </View>
-                {open && p.target ? (
+                {open && p.target && !joining ? (
                   <View style={{ marginTop: 12 }}>
                     <HuddleVote value={d.votes.get(p.id) ?? null} placeName={p.target?.name ?? "this place"} onChange={(v) => void cast(p, d.votes.get(p.id) === v ? null : v, "list")} />
                   </View>

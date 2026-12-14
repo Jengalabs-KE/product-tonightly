@@ -8,6 +8,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useApi } from "@/src/shell/Shell";
 import { activePitches, artFor, categoryLabel, pitchMeta } from "../logic/huddle";
+import { inJoinAndPitch, isGoingOutPlace, joinAndPitchLine, pitchLimitLine } from "../logic/flow";
 import { isOpen, money } from "../logic/rules";
 import type { Pitch, PlaceCard } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
@@ -33,7 +34,8 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
   const [query, setQuery] = useState("");
   const [found, setFound] = useState<{ term: string; places: PlaceCard[] } | null>(null);
   const term = query.trim();
-  const results = term.length >= 2 && found?.term === term ? found.places : null;
+  // Going-out places only: an everyday place (a shop, a clinic) is never offered to pitch (F12).
+  const results = term.length >= 2 && found?.term === term ? found.places.filter(isGoingOutPlace) : null;
   const searching = term.length >= 2 && found?.term !== term;
   const [busy, setBusy] = useState<string | null>(null);
   const [warning, setWarning] = useState<string | null>(null);
@@ -80,7 +82,8 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
       setLinked(null);
       await q.refresh();
     } catch (e) {
-      setErr(messageFor(e));
+      const m = messageFor(e);
+      setErr(/used all your pitches|pitch_limit/i.test(m) ? pitchLimitLine(allowance.limit) : m);
     } finally {
       setBusy(null);
     }
@@ -120,6 +123,9 @@ function PitchScreen({ q, d, placeId }: { q: UsePlan; d: PlanBundle; placeId?: s
               <PitchCounter used={allowance.used} total={allowance.limit} />
             )}
           </Card>
+          {inJoinAndPitch(plan) ? <View style={{ marginTop: 12 }} testID="pitch-join"><Notice tone="dusk" icon="clock">{joinAndPitchLine(plan)}</Notice></View> : null}
+          {left === 0 && !plan.loop ? <View style={{ marginTop: 12 }} testID="pitch-full"><Notice tone="plain">{pitchLimitLine(allowance.limit)}</Notice></View> : null}
+          {left === 0 && plan.loop && plan.myRole !== "organiser" ? <View style={{ marginTop: 12 }} testID="pitch-full"><Notice tone="plain">{pitchLimitLine(allowance.limit)}</Notice></View> : null}
           {warning ? <View style={{ marginTop: 12 }} testID="pitch-warning"><Notice tone="warning">{`${warning} Only you see this. Keep it or swap it.`}</Notice></View> : null}
           {info ? <View style={{ marginTop: 12 }}><Notice tone="plain">{info}</Notice></View> : null}
           {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}

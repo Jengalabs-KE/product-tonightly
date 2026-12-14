@@ -14,18 +14,16 @@ import {
 } from "@/src/ui";
 import { AskBar } from "./AskBar";
 import { TillyPicks } from "./TillyPicks";
+import { TodayRows } from "./today/TodayRows";
 import { ItemRow } from "../explore/components/ItemCard";
 import { WhereChip } from "../explore/components/LocationParts";
-import { TrendingNow } from "../explore/components/TrendingNow";
-import { Empty, FollowCrew, LoadError, Loading, ModeNote, RowEmpty, SectionHead } from "../explore/components/Parts";
+import { Empty, FollowCrew, LoadError, Loading, ModeNote } from "../explore/components/Parts";
 import { nav } from "@/src/features/me/nav";
-import { FeedRow } from "../explore/ExploreScreen";
-import { rightNowWords } from "../explore/FeedScreen";
 import { loadFeed } from "../explore/hub/feeds";
 import { HubLocationProvider, useHubLocation } from "../explore/hub/location";
 import { useLowData } from "../explore/hub/lowData";
 import { RefreshProvider, usePullRefresh } from "../explore/hub/refresh";
-import { feedHref, openItem, TOMORROW_HREF } from "../explore/hub/nav";
+import { feedHref, openItem } from "../explore/hub/nav";
 import { saveNameOf, useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, planDay } from "../explore/hub/time";
@@ -67,7 +65,6 @@ function Tonight() {
       <ScrollView refreshControl={pull} onScroll={(e) => { onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} contentContainerStyle={{ paddingTop: insets.top + space[12] + space[1], paddingBottom: space[8] }}>
         <LargeTitleHeader title="Today" part="title" />
         <View style={{ paddingHorizontal: space.gutter }}><WhereChip /></View>
-        <TimeChips />
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
           <AskBar />
         </View>
@@ -78,10 +75,7 @@ function Tonight() {
         </View>
         <LivePlan />
         <TillyPicks />
-        <FeedRow link={{ feed: "events_tonight" }} testID="tonight-events" />
-        <RightNow />
-        <TrendingNow compact testID="tonight-trending" />
-        <FeedRow link={{ feed: "new_this_week" }} testID="tonight-new" />
+        <TodayRows />
         <View style={{ marginTop: space[8], paddingHorizontal: space.gutter }}>
           <Segmented label="Your feed" value={tab} onChange={setTab} options={[{ value: "for_you", label: "For you" }, { value: "seen", label: "Seen" }]} />
         </View>
@@ -90,25 +84,6 @@ function Tonight() {
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
         <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>
-    </View>
-  );
-}
-
-const TIMES: Array<{ label: string; href: string }> = [
-  { label: "Right now", href: feedHref({ feed: "right_now" }) },
-  { label: "Tonight", href: feedHref({ feed: "events_tonight" }) },
-  { label: "Tomorrow", href: TOMORROW_HREF },
-  { label: "This weekend", href: feedHref({ feed: "this_weekend" }) },
-];
-
-/** When are you going out (plan/17 T24): each chip opens the list for that time. */
-function TimeChips() {
-  const router = useRouter();
-  return (
-    <View style={{ marginTop: space[3] }} testID="time-chips">
-      <ChipRow scroll label="When">
-        {TIMES.map((t) => <Chip key={t.label} onPress={() => router.push(t.href as never)}>{t.label}</Chip>)}
-      </ChipRow>
     </View>
   );
 }
@@ -146,43 +121,6 @@ function LivePlan() {
   return (
     <View style={{ marginTop: space[5] }} testID="live-plan">
       <PlanCard plan={summary} height={PLAN_CARD_HEIGHT} action={plan.status === "voting" ? "Vote" : "Open"} onAction={() => router.push(`/plan/${plan.id}` as never)} onPress={() => router.push(`/plan/${plan.id}` as never)} />
-    </View>
-  );
-}
-
-/** Right now: three places you can walk into within the hour, then "See all". */
-function RightNow() {
-  const src = useHubSource();
-  const loc = useHubLocation();
-  const router = useRouter();
-  const analytics = useAnalytics();
-  const lowData = useLowData();
-  const saves = useSaves();
-  const ready = loc.state.kind !== "loading";
-  // Feeds are personal (taste and hard limits): a list belongs to whoever asked for it.
-  const who = useWho();
-  const data = useAsync(ready ? `${who}:right_now:${loc.where.lat},${loc.where.lng}` : null, () => loadFeed(src, "right_now", loc.where, { pageSize: 3 }));
-  const items = data.data?.items.slice(0, 3) ?? [];
-  const nothing = data.status === "ready" && (data.data.mode === "none" || items.length === 0);
-  return (
-    <View testID="tonight-right-now">
-      <SectionHead title="Right now" action="See all" onAction={() => router.push(feedHref({ feed: "right_now" }) as never)} />
-      {data.status === "error" && !data.data ? (
-        <LoadError error={data.error} onRetry={data.reload} />
-      ) : !data.data ? (
-        <Loading label="Loading Right now" height={200} />
-      ) : nothing ? (
-        <RowEmpty testID="tonight-right-now-empty" text={data.data.mode === "none" ? "Right now is coming soon." : rightNowWords(loc.state).empty} />
-      ) : (
-        <View style={{ gap: space[3] }}>
-          {items.map((item, i) => (
-            <ItemRow key={item.key} item={item} lowData={lowData} testID={`right-now-${i}`} onPress={() => openItem(router, analytics, item, "right_now", i)}
-              saved={item.kind === "place" ? saves.isSaved({ placeId: item.id }) : undefined}
-              onSave={item.kind === "place" ? () => (saves.canSave ? void saves.toggle({ placeId: item.id }, saveNameOf(item)) : router.push("/welcome")) : undefined}
-              extra={item.kind === "place" && item.noLiveInfo ? <Text variant="caption" color="text-muted">No live space info yet. Call ahead if it matters.</Text> : undefined} />
-          ))}
-        </View>
-      )}
     </View>
   );
 }

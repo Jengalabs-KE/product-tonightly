@@ -1,14 +1,17 @@
 // Home: the Ask bar, time chips (plan/17 T24), events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
 import type { Metadata } from "next";
-import { Mark } from "@tonightly/ui-web";
+import { Illustration, Mark } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
 import { ChipLink } from "@/src/consumer/components/links";
+import { Section } from "@/src/consumer/components/Section";
 import { TodayError, TodayRows } from "@/src/consumer/components/TodayRows";
 import { MyPlansStrip } from "@/src/consumer/plan/MyPlansStrip";
+import { homeTiles } from "@/src/consumer/lib/collections";
 import { ASK_EXAMPLES } from "@/src/consumer/lib/ask";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import Link from "next/link";
 import { TODAY_CHIP_KEYS } from "@tonightly/contracts";
 
 // Rendered per visit so "tonight" and the date are never yesterday's; the API reads underneath are
@@ -30,9 +33,10 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
   const chip = (TODAY_CHIP_KEYS as readonly string[]).includes(sp.chip ?? "") ? (sp.chip as (typeof TODAY_CHIP_KEYS)[number]) : undefined;
   const areaId = /^[0-9a-f-]{36}$/i.test(sp.area ?? "") ? sp.area : undefined;
   // One call: the rows, their order and every card's match come from the one suggestion engine.
-  const [today, areas] = await Promise.all([
+  const [today, areas, tiles] = await Promise.all([
     orUnavailable(api.call("getToday", { query: { city: "nairobi", ...(chip ? { chip } : {}), ...(areaId ? { areaId } : {}) } }), null),
     orUnavailable(api.call("listAreas", { query: { city: "nairobi" } }), { areas: [] }),
+    homeTiles(api),
   ]);
 
   return (
@@ -65,6 +69,19 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
         ) : null}
 
         {today.value ? <TodayRows data={today.value} now={now} /> : <TodayError />}
+
+        {tiles.length ? (
+          <Section id="collections" title="Collections for every occasion">
+            <div className="c-collections">
+              {tiles.map((c) => (
+                <Link key={c.key} href={c.href} className="c-collection" prefetch={false}>
+                  <Illustration kind={c.art} variant={c.variant} />
+                  <span className="c-collection-label">{c.title}</span>
+                </Link>
+              ))}
+            </div>
+          </Section>
+        ) : null}
       </div>
     </>
   );

@@ -194,7 +194,7 @@ export async function addLoopPitch(
   const ins = new Set(inMemberIds(state.plan));
   const members = state.profiles!.filter((p) => ins.has(p.id));
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
-  const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+  const filter = place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [], unknowns: [] };
   const [created] = await tx<{ id: string }[]>`
     insert into public.pitches (plan_id, place_id, event_id, activity_id, pitched_by, by_tilly, note, source, hard_limit_flags)
     values (${planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.activityId ?? null}, ${userId}, false, ${body.note ?? null},
@@ -239,7 +239,7 @@ export const pitchHandlers: Handlers = {
       };
       const r = addPitch(state.pool, pitch, {
         plan: state.plan,
-        check: () => (place ? checkPlace(place, { members, window }) : { failures: [] }),
+        check: () => (place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [] }),
       });
       if (!r.ok) throw REJECTIONS[r.reason] ?? new ApiError(409, "conflict", "That pitch can't be added.");
 
@@ -249,7 +249,7 @@ export const pitchHandlers: Handlers = {
       if (r.replaced) {
         await tx`update public.pitches set status = 'replaced', updated_at = now() where id = ${r.replaced.id}`;
       }
-      const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+      const filter = place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [], unknowns: [] };
       const [row] = await tx<{ id: string }[]>`
         insert into public.pitches (plan_id, place_id, event_id, activity_id, pitched_by, by_tilly, note, source, hard_limit_flags)
         values (${params.planId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.activityId ?? null}, ${user.userId}, false, ${body.note ?? null},

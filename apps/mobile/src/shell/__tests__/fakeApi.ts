@@ -97,7 +97,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     if (path === "/me/sensitive" && method === "GET") return json(200, { sensitive });
     if (path === "/me/sensitive") {
       if (!(consents.get("sensitive_profile") as { granted?: boolean } | undefined)?.granted) return err(403, "consent_needed", "Say yes first.");
-      sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, ...(sensitive ?? {}), ...body };
+      sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [], ...(sensitive ?? {}), ...body };
       return json(200, { sensitive });
     }
     if (path === "/me") return json(200, session(false).user);

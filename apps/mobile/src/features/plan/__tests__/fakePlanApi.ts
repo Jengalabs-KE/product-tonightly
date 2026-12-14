@@ -56,7 +56,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     id: string; title: string | null; occasion: string; status: string; crewId: string | null; planDate: string; proposedWindow: { start: string; end: string };
     agreedWindow: { start: string; end: string } | null; deadline: string; settings: Record<string, unknown>; linkCode: string; keycode: string;
     members: Member[]; pitches: PitchRow[]; votes: Map<string, Map<string, Vote>>; availability: Map<string, { answer: "works" | "other_time" | "cant"; ranges: Array<{ start: string; end: string }> }>;
-    needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null }>;
+    needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null; diet: string[]; allergies: string[]; cantTravelAreaIds: string[] }>;
     messages: Array<{ id: string; authorId: string | null; authorKind: "user" | "tilly" | "system"; kind: string; body: string | null; createdAt: string }>;
     result: Record<string, unknown> | null; version: number; createdAt: string;
     /** A group-loop plan (the API's `loop` block), when it was made with a mode. */
@@ -244,7 +244,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (sub === "needs" && method === "GET") return json(200, { needs: p.needs.get(me) ?? null });
     if (sub === "needs" && method === "PUT") {
-      const n = { budgetCapMinor: (body!.budgetCapMinor as number | null) ?? null, currency: (body!.currency as string | null) ?? null, notTonight: (body!.notTonight as string[]) ?? [], startAreaId: null, startPoint: null };
+      const n = { budgetCapMinor: (body!.budgetCapMinor as number | null) ?? null, currency: (body!.currency as string | null) ?? null, notTonight: (body!.notTonight as string[]) ?? [], startAreaId: null, startPoint: null, diet: (body!.diet as string[]) ?? [], allergies: (body!.allergies as string[]) ?? [], cantTravelAreaIds: (body!.cantTravelAreaIds as string[]) ?? [] };
       p.needs.set(me, n);
       return json(200, { needs: n });
     }
@@ -338,7 +338,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.votes.set(userId, vs);
     },
     needs(planId: string, budgetCapMinor: number, notTonight: string[]) {
-      plans.get(planId)!.needs.set(userId, { budgetCapMinor, currency: "KES", notTonight, startAreaId: null, startPoint: null });
+      plans.get(planId)!.needs.set(userId, { budgetCapMinor, currency: "KES", notTonight, startAreaId: null, startPoint: null, diet: [], allergies: [], cantTravelAreaIds: [] });
     },
     works(planId: string) {
       plans.get(planId)!.availability.set(userId, { answer: "works", ranges: [] });

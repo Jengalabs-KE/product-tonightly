@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Uuid } from "./common";
+import { CurrencyCode, Uuid } from "./common";
 import type { RouteDef } from "./routes";
 
 /**
@@ -149,7 +149,25 @@ export type GuestCard = z.infer<typeof GuestCard>;
 /** A first name: 1 to 40 characters once trimmed (G2: plan_guests.first_name). */
 export const GuestFirstName = z.string().trim().min(1).max(40);
 
-export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional() });
+/** pt38: a guest's own limits. Only they can read or change them (header x-guest-token). */
+export const GuestLimits = z.strictObject({
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  maxSpendMinor: z.number().int().nonnegative().nullable(),
+  currency: CurrencyCode.nullable(),
+  cantTravelAreaIds: z.array(z.uuid()),
+});
+export const PutGuestLimitsBody = z.strictObject({
+  diet: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  allergies: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  maxSpendMinor: z.number().int().nonnegative().max(100_000_000).nullable().optional(),
+  currency: CurrencyCode.nullable().optional(),
+  cantTravelAreaIds: z.array(z.uuid()).max(20).optional(),
+  /** The guest says yes to keeping this. Needed to save a diet, an allergy, a spend or an area. */
+  consent: z.boolean().optional(),
+});
+export const GuestLimitsResponse = z.strictObject({ limits: GuestLimits.nullable() });
+export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional(), limits: PutGuestLimitsBody.optional() });
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
@@ -222,6 +240,12 @@ export const guestRoutes = {
     response: GuestCard, status: 200, summary: "The guest's card for a plan link; header x-guest-token is optional." }),
   joinGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/join", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestJoinBody, response: GuestJoinResult, status: 201, summary: "Join as a light guest: returns the guest token (shown once) and the card." }),
+  getGuestLimits: r({ method: "GET", path: "/guest/plans/:linkCode/limits", access: "public", limit: "read", params: GuestLinkParams,
+    response: GuestLimitsResponse, status: 200, summary: "The guest's own limits: food needs, allergies, max spend, areas (header x-guest-token; theirs alone)." }),
+  putGuestLimits: r({ method: "PUT", path: "/guest/plans/:linkCode/limits", access: "public", limit: "write", params: GuestLinkParams,
+    body: PutGuestLimitsBody, response: GuestLimitsResponse, status: 200, summary: "A guest sets, changes or clears their limits (header x-guest-token). Needs consent: true to save a need." }),
+  deleteGuestLimits: r({ method: "DELETE", path: "/guest/plans/:linkCode/limits", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestLimitsResponse, status: 200, summary: "A guest clears all their limits (header x-guest-token)." }),
   voteGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/vote", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,

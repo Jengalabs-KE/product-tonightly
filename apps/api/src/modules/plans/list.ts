@@ -60,6 +60,7 @@ async function swapPool(tx: Tx, planId: string): Promise<SwapCandidate[]> {
     const scored = scoreAll({
       plan: state.plan,
       members: state.profiles,
+      limitOnly: state.guestLimits,
       places: state.places,
       pitches: state.pool,
       votes: [],

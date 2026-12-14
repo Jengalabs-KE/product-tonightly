@@ -95,7 +95,9 @@ select set_eq(
         -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
         'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares',
         -- pt36: the line for a seat is API-only (the organiser sees it through the plan view).
-        'plan_seat_line'],
+        'plan_seat_line',
+        -- pt38: a guest's limits are API-only.
+        'plan_guest_limits'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

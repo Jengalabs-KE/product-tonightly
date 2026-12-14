@@ -88,7 +88,7 @@ function Tonight() {
         {tab === "for_you" ? <ForYou /> : <Seen />}
       </ScrollView>
       <View style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
-        <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} />} />
+        <LargeTitleHeader title="Today" part="bar" collapsed={collapsed} topInset={insets.top} right={<View style={{ flexDirection: "row", gap: space[2] }}><IconButton icon="link" label="Paste a link" onPress={() => router.push("/save-link" as never)} testID="tonight-paste-link" /><IconButton icon="bell" label="Activity" onPress={() => router.push("/activity")} /></View>} />
       </View>
     </View>
   );

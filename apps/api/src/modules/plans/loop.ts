@@ -119,6 +119,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     const scored = scoreAll({
       plan: state.plan,
       members: state.profiles,
+      limitOnly: state.guestLimits,
       places: state.places,
       pitches: state.pool,
       votes: [],

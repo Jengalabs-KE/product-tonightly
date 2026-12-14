@@ -9,7 +9,7 @@ import {
   DotsThree, Ticket,
   // kit controls and states (pui29)
   CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
-} from "@phosphor-icons/react/ssr";
+} from "../icons/phosphor-lite";
 import type { Person } from "./feed";
 import type { tokens } from "./tokens";
 

@@ -13,7 +13,8 @@
 -- One rule for "this place may not be read": private.pr1d_place_blocked (removed, or under an open or removed takedown
 -- hold: the same rule as ranking.youtube_item_blocked for a place). Three paths use it:
 --   1. a place moved to removed deletes the place's rows (links first, their views go with them);
---   2. a takedown request that holds a place (received, hidden, escalated, removed) sweeps every blocked place;
+--   2. a takedown request that holds a place (received, hidden, escalated, removed) deletes the rows of the places it
+--      names (only those; anyone can file a request from the site, so a request must not sweep whole tables);
 --   3. writes are refused: an Instagram venue-day row is skipped, a Wikipedia link raises (hint wikiviews_opted_out,
 --      as for an opt-out).
 -- A purge of the source already empties both tables (pdig_01_purge_trends, pdwpv_purge_wikipedia); not changed.
@@ -25,6 +26,12 @@ language sql stable security definer set search_path = '' as $$
           or private.admin_takedown_hold('places', p_id) is not null)
 $$;
 
+-- Both tables are read by place here; neither had an index on it.
+create index if not exists discovery_trend_venue_days_place_idx on public.discovery_trend_venue_days (place_id)
+  where place_id is not null;
+create index if not exists wikipedia_article_links_place_idx on ranking.wikipedia_article_links (place_id)
+  where place_id is not null;
+
 -- Deletes the outside-source rows of one place.
 create or replace function private.pr1d_forget_place(p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
@@ -33,7 +40,7 @@ begin
   delete from ranking.wikipedia_article_links where kind = 'place' and place_id = p_id;   -- views cascade
 end $$;
 
--- Deletes the rows of every blocked place.
+-- Deletes the rows of every blocked place: a full sweep, for a job or a person to run (no trigger calls it).
 create or replace function private.pr1d_forget_blocked_places() returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -52,14 +59,30 @@ end $$;
 create trigger pr1d_places_removed after insert or update of listing_status on public.places
   for each row when (new.listing_status = 'removed') execute function private.pr1d_on_place_removed();
 
+-- A takedown request (opened, or its targets or state changed): the places it names that are now blocked lose
+-- their rows. Scoped to the request's own targets (as pdttc), so a request without place targets costs nothing.
 create or replace function private.pr1d_on_takedown_hold() returns trigger
 language plpgsql security definer set search_path = '' as $$
+declare
+  pid uuid;
 begin
-  perform private.pr1d_forget_blocked_places();
+  if jsonb_typeof(new.targets) is distinct from 'array' then
+    return null;
+  end if;
+  for pid in
+    select distinct (t ->> 'id')::uuid
+      from jsonb_array_elements(new.targets) t
+     where jsonb_typeof(t) = 'object' and t ->> 'table' = 'places'
+       and t ->> 'id' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+  loop
+    if private.pr1d_place_blocked(pid) then
+      perform private.pr1d_forget_place(pid);
+    end if;
+  end loop;
   return null;
 end $$;
 create trigger pr1d_takedown_sweep after insert or update of state, targets on public.takedown_requests
-  for each statement execute function private.pr1d_on_takedown_hold();
+  for each row execute function private.pr1d_on_takedown_hold();
 
 -- Instagram venue days: a blocked place is skipped (the writer upserts a batch; one place must not fail the rest).
 create or replace function private.pr1d_trend_venue_day_guard() returns trigger

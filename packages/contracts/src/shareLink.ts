@@ -41,6 +41,9 @@ const PARTS = /^([a-z][a-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(?:\?[^#]*)?(?:#.*)?$/i
 // A host in plain letters, digits, dots and hyphens only.
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 
+const PATH_OK = /^[A-Za-z0-9._~!$&'()*+,;=:@%/-]*$/;
+const PATH_BAD = /\.\.|%2f|%5c|%[01][0-9a-f]|%7f|%e2%80%(?:8[b-f]|a[89a-e])|%e2%81%a[0-9a-f]|%ef%bb%bf/i;
+
 /** Reads one link. The result carries the cleaned link (https, host in lower case, path only). */
 export function readLink(raw: unknown): LinkRead {
   if (typeof raw !== "string") return fail("notLink");
@@ -62,7 +65,8 @@ export function readLink(raw: unknown): LinkRead {
   if (!HOST.test(authority)) return fail(authority.includes("@") || authority.includes(":") || authority === "" ? "notLink" : "otherSite");
   if (!(SHARE_HOSTS as readonly string[]).includes(authority)) return fail("otherSite");
   let path = m[3]!;
-  if (path.includes("%2f") || path.includes("%2F") || path.includes("..")) return fail("notLink");
+  // The table keeps a plain ASCII path only: no "..", encoded slash or control, bidi or zero-width characters.
+  if (!PATH_OK.test(path) || PATH_BAD.test(path)) return fail("notLink");
   path = path.replace(/\/{2,}/g, "/");
   if (path === "/") path = "";
   const link = `https://${authority}${path}`;

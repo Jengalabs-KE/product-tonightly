@@ -36,5 +36,10 @@ select is((select count(*)::int from public.plan_guest_limits where plan_id = '0
           'guest limits go 30 days after the plan date');
 select is((select count(*)::int from jsonb_each_text((select r from sweep)) e where e.value like 'failed:%'), 0, 'no sweep step failed');
 
+-- The worker runs the sweep as service_role and nobody else may (the superuser run above would not notice).
+select ok(has_function_privilege('service_role', 'private.retention_sweep()', 'EXECUTE'), 'the worker (service_role) can run the retention sweep');
+select ok(not has_function_privilege('authenticated', 'private.retention_sweep()', 'EXECUTE')
+          and not has_function_privilege('anon', 'private.retention_sweep()', 'EXECUTE'), '...and signed-in and signed-out people cannot');
+
 select * from finish();
 rollback;

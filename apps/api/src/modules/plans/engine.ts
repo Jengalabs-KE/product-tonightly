@@ -259,7 +259,7 @@ export async function loadPlanState(
  * Every member's limits for the engine: sensitive profile (allergies, diet, faith, spend) and the
  * private needs for this Plan (budget cap, "not tonight", start). Server only.
  */
-async function loadProfiles(
+export async function loadProfiles(
   tx: Tx,
   planId: string,
   members: MemberRow[],
@@ -279,17 +279,17 @@ async function loadProfiles(
     lat: number | null;
     lng: number | null;
   }[]>`
-    -- pt38: a person's own answer for this plan (limits_set) wins over their profile, so a cleared
-    -- list stays cleared. Faith rules and intolerances always stay: they are never dropped silently.
+    -- pt38: each limit is decided on its own. A field the person said for this plan (even an empty
+    -- list) wins; one they did not say follows their profile, so a later profile allergy still applies.
+    -- Faith rules and intolerances always stay: they are never dropped silently.
     select m.user_id,
-           case when n.limits_set then case when sc.granted then n.allergies end else s.allergies end as allergies,
+           case when sc.granted then coalesce(n.allergies, s.allergies) end as allergies,
            s.intolerances,
-           case when n.limits_set then case when sc.granted then n.diet end else s.diet end as diet,
+           case when sc.granted then coalesce(n.diet, s.diet) end as diet,
            s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
-           case when n.limits_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, s.max_spend_minor) end as cap_minor,
+           case when n.budget_cap_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, case when coalesce(s.currency, 'KES') = 'KES' then s.max_spend_minor end) end as cap_minor,
            n.not_tonight,
-           case when n.limits_set then n.cant_travel_areas
-                else array(select distinct x from unnest(coalesce(n.cant_travel_areas, '{}') || coalesce(s.cant_travel_areas, '{}')) x) end as cant_travel_areas,
+           coalesce(n.cant_travel_areas, s.cant_travel_areas) as cant_travel_areas,
            coalesce(n.start_area_id, s.usual_start_areas[1]) as start_area_id,
            coalesce(extensions.st_y(n.start_point::extensions.geometry),
                     extensions.st_y(extensions.st_pointonsurface(a.polygon::extensions.geometry))) as lat,

@@ -7,9 +7,10 @@
 -- Where each limit lives:
 --  * A member's profile: user_sensitive (diet, allergies already there) gets max_spend_minor and
 --    cant_travel_areas. Owner-only, and only with the sensitive_profile consent (as before).
---  * A member's limits for one plan: plan_private_needs gets diet, allergies, cant_travel_areas and
---    limits_set. limits_set says "these three lists are the person's answer for this plan", so a
---    cleared list stays cleared and the profile does not creep back in. Own-read RLS as before.
+--  * A member's limits for one plan: plan_private_needs gets diet, allergies and cant_travel_areas
+--    (null = "not said for this plan, use the profile", an empty list = "cleared on purpose") and
+--    budget_cap_set (true = the cap, even empty, is the person's answer). Each field is decided on
+--    its own, so a profile allergy added later still applies. Own-read RLS as before.
 --  * A guest's limits: plan_guest_limits, one row per guest. No policy and no grant: only the API
 --    reads it, after checking the guest's own token. Nobody else sees whose need it is.
 
@@ -21,10 +22,10 @@ alter table public.user_sensitive
 
 -- 2. One plan, a member ------------------------------------------------------------------------
 alter table public.plan_private_needs
-  add column diet              text[] not null default '{}',
-  add column allergies         text[] not null default '{}',
-  add column cant_travel_areas uuid[] not null default '{}',
-  add column limits_set        boolean not null default false,
+  add column diet              text[],
+  add column allergies         text[],
+  add column cant_travel_areas uuid[],
+  add column budget_cap_set    boolean not null default false,
   add constraint plan_private_needs_limits_short check (
     cardinality(diet) <= 40 and char_length(array_to_string(diet, '', '')) <= 2000
     and cardinality(allergies) <= 40 and char_length(array_to_string(allergies, '', '')) <= 2000
@@ -193,3 +194,4 @@ begin
   return rep;
 end $function$;
 revoke execute on function private.retention_sweep() from public, anon, authenticated, service_role;
+grant execute on function private.retention_sweep() to service_role;

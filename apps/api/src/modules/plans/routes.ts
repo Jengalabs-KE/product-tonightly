@@ -549,46 +549,34 @@ export const planHandlers: Handlers = {
         if (!consent?.granted)
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
       }
-      const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
-                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null; limitsSet: boolean }[]>`
-        select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas, limits_set,
+      const [cur] = await tx<{ budgetCapMinor: number | null; budgetCapSet: boolean; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
+                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]>`
+        select budget_cap_minor, budget_cap_set, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
           from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
-      const sentLimit = body.diet !== undefined || body.allergies !== undefined || body.cantTravelAreaIds !== undefined || body.budgetCapMinor !== undefined;
-      // The first time a person says anything about their limits for this Plan, what they did not send starts from their
-      // saved profile (when its consent is a yes), so a cap alone never wipes a profile allergy. Only a field sent
-      // explicitly, even empty, overrides.
-      let prof: { diet: string[]; allergies: string[]; areas: string[]; maxSpend: number | null } | null = null;
-      if (sentLimit && !cur?.limitsSet) {
-        const [r] = await tx<{ diet: string[]; allergies: string[]; areas: string[]; maxSpend: number | null }[]>`
-          select s.diet, s.allergies, s.cant_travel_areas as areas, s.max_spend_minor as max_spend
-            from public.user_sensitive s
-           where s.user_id = ${user.userId}
-             and coalesce((select c.granted from public.consents c where c.user_id = s.user_id and c.type = 'sensitive_profile'
-                            order by c.at desc, c.created_at desc limit 1), false)`;
-        prof = r ?? null;
-      }
       const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
+      // Each limit is its own answer. A field that was never sent stays null ("use my profile", read when the Plan is
+      // checked), so one edit never wipes the others and a profile allergy added later still applies. Only a field sent
+      // explicitly, even empty, overrides.
       const next = {
-        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? prof?.maxSpend ?? null),
+        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
+        budgetCapSet: Boolean(cur?.budgetCapSet) || body.budgetCapMinor !== undefined,
         currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
         notTonight: body.notTonight ?? cur?.notTonight ?? [],
         startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
-        diet: body.diet ?? (cur?.limitsSet ? cur.diet : (prof?.diet ?? cur?.diet)) ?? [],
-        allergies: body.allergies ?? (cur?.limitsSet ? cur.allergies : (prof?.allergies ?? cur?.allergies)) ?? [],
-        cantTravelAreas: body.cantTravelAreaIds ?? (cur?.limitsSet ? cur.cantTravelAreas : [...new Set([...(cur?.cantTravelAreas ?? []), ...(prof?.areas ?? [])])]) ?? [],
-        // Once the person has said anything about their limits for this Plan, their saved profile no longer fills in.
-        limitsSet: Boolean(cur?.limitsSet) || sentLimit,
+        diet: body.diet ?? cur?.diet ?? null,
+        allergies: body.allergies ?? cur?.allergies ?? null,
+        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? null,
       };
       await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
-                                                      diet, allergies, cant_travel_areas, limits_set)
+                                                      diet, allergies, cant_travel_areas, budget_cap_set)
                values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
-                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.limitsSet})
+                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.budgetCapSet})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
                  not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
                  diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
-                 limits_set = excluded.limits_set, updated_at = now()`;
+                 budget_cap_set = excluded.budget_cap_set, updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;
@@ -771,9 +759,17 @@ async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
   const [n] = await deps.db.asUser(userId, (tx) => tx<
     { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
       diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]
-  >`select budget_cap_minor, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
-           extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
-      from public.plan_private_needs where plan_id = ${planId} and user_id = ${userId}`);
+  >`-- A limit never said for this Plan shows the profile's value (the same rule the Plan's check uses).
+    select n.budget_cap_minor, n.currency, n.not_tonight, n.start_area_id,
+           coalesce(n.diet, case when sc.granted then s.diet end) as diet,
+           coalesce(n.allergies, case when sc.granted then s.allergies end) as allergies,
+           coalesce(n.cant_travel_areas, case when sc.granted then s.cant_travel_areas end) as cant_travel_areas,
+           extensions.st_y(n.start_point::extensions.geometry) as lat, extensions.st_x(n.start_point::extensions.geometry) as lng
+      from public.plan_private_needs n
+      left join lateral (select c.granted from public.consents c where c.user_id = n.user_id and c.type = 'sensitive_profile'
+                          order by c.at desc, c.created_at desc limit 1) sc on true
+      left join public.user_sensitive s on s.user_id = n.user_id
+     where n.plan_id = ${planId} and n.user_id = ${userId}`);
   if (!n) return null;
   return {
     budgetCapMinor: n.budgetCapMinor,

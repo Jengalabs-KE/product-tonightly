@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { limitsOf } from "../../src/modules/ask/runtime";
+import { loadProfiles } from "../../src/modules/plans/engine";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
@@ -76,6 +77,27 @@ describe("a member's plan limits", () => {
     // Only a field sent explicitly, even empty, overrides.
     const cleared = await a.client.call("putNeeds", { params, body: { diet: [] } });
     expect(cleared.needs).toMatchObject({ diet: [], allergies: ["peanut"], budgetCapMinor: 100000 });
+  });
+  it("follow a profile allergy added after a one-field edit, until the person says their own", async () => {
+    const { a, p } = await plan();
+    const params = { planId: p.id };
+    const members = [{ userId: a.userId, joinedAt: new Date() }] as never;
+    const check = () => env.deps.db.service(a.userId, (tx) => loadProfiles(tx, p.id, members)).then((r) => r.profiles[0]!);
+    await a.client.call("recordConsent", { body: { type: "sensitive_profile", granted: true, wordingVersion: "v1", surface: "test" } });
+    await a.client.call("putNeeds", { params, body: { budgetCapMinor: 100000, currency: "KES" } });
+    expect((await check()).allergies).toEqual([]);
+    // Added on Wednesday, after Monday's cap-only edit: Saturday's Plan sees it.
+    await a.client.call("putMySensitive", { body: { allergies: ["peanut"], diet: ["vegetarian"], cantTravelAreaIds: [] } });
+    const m = await check();
+    expect(m.allergies).toEqual(["peanut"]);
+    expect(m.diets).toContain("vegetarian");
+    expect(m.budget?.cap).toBe(1000);
+    // An empty list sent for this Plan is the person's own answer and stays.
+    await a.client.call("putNeeds", { params, body: { allergies: [] } });
+    await a.client.call("putMySensitive", { body: { allergies: ["peanut", "shellfish"], diet: ["vegetarian"] } });
+    const own = await check();
+    expect(own.allergies).toEqual([]);
+    expect(own.diets).toContain("vegetarian");
   });
   it("send the profile's no-go areas to Tilly and Finder, and only with the consent", async () => {
     const a = await signIn(env);

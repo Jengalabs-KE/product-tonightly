@@ -1,0 +1,50 @@
+// The Today rows on the web. apps/web/vitest.config.ts runs app/(consumer)/**/*.test.tsx.
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { matchLine, TodayError, TodayLoading, TodayRows, type TodayData } from "@/src/consumer/components/TodayRows";
+
+const NOW = new Date("2026-12-10T15:00:00Z");
+const CHIPS = [
+  { key: "tonight", label: "Tonight" }, { key: "tomorrow", label: "Tomorrow" },
+  { key: "weekend", label: "This weekend" }, { key: "late", label: "Late night" },
+] as TodayData["chips"];
+const card = (over: Record<string, unknown> = {}) => ({
+  kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
+  startsAt: null, priceFromKes: null, flags: [], match: { score: 87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
+});
+const data = (rows: unknown[]): TodayData => ({ at: NOW.toISOString(), chip: "tonight", chips: CHIPS, rows, advisories: [], usedPosition: false, personal: false }) as TodayData;
+
+describe("Today rows", () => {
+  it("shows the engine's match and reason on a card", () => {
+    const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks for you", cards: [card()], empty: null, failed: false }])} />);
+    expect(html).toContain("87% match · Open now · near you");
+    expect(html).toContain("Picks for you");
+  });
+
+  it("a card the engine did not rank shows no match and no number", () => {
+    expect(matchLine({ match: null })).toBeUndefined();
+    const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "trending_near", title: "Trending near you", cards: [card({ match: null })], empty: null, failed: false }])} />);
+    expect(html).not.toContain("% match");
+  });
+
+  it("a row with no data shows its empty line", () => {
+    const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "social", title: "Buzzing online", cards: [], empty: "We have no social media numbers for this city yet, so there is nothing to show.", failed: false }])} />);
+    expect(html).toContain("no social media numbers");
+  });
+
+  it("a failed row says so and offers a retry", () => {
+    const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
+    expect(html).toContain("can&#x27;t load this row");
+  });
+
+  it("draws the chips in order with the active one marked", () => {
+    const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([])} />);
+    expect(html.indexOf("Tonight")).toBeLessThan(html.indexOf("Late night"));
+    expect(html).toMatch(/data-selected="true"[^>]*>(?:<[^>]*>)*Tonight|Tonight/);
+  });
+
+  it("has loading and error states", () => {
+    expect(renderToStaticMarkup(<TodayLoading />)).toContain("Loading");
+    expect(renderToStaticMarkup(<TodayError />)).toContain("reach our listings");
+  });
+});

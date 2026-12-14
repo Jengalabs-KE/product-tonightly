@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Screen } from "@/src/shell/Screen";
-import { Button, Field, Notice, Text, space, useTheme } from "@/src/ui";
+import { Button, Field, Notice, Text, radius, space, useTheme } from "@/src/ui";
 import { NOTE, NOTHING_FOUND, PASTE_LABEL, PASTE_PLACEHOLDER, PICK_HEAD, SAVED_LINE, SAVE_FAILED, SAVE_LABEL, SIGN_IN_LINE, SUBTITLE, TITLE, placeQuery, readPasted, saveBody, sharedText } from "./model";
 
 export type FoundPlace = ResponseOf<"searchPlaces">["places"][number];
@@ -124,7 +124,7 @@ export function SaveLinkView({ initial = "", search, save, signedIn, onSignIn, o
                 aria-checked={pick?.id === p.id}
                 aria-label={p.name}
                 onPress={() => setPick(p)}
-                style={{ minHeight: 56, paddingHorizontal: space[4], justifyContent: "center", borderRadius: 14, borderWidth: 2, borderColor: pick?.id === p.id ? c.primary : c.hair, backgroundColor: c.surface }}
+                style={{ minHeight: 56, paddingHorizontal: space[4], justifyContent: "center", borderRadius: radius.md, borderWidth: 2, borderColor: pick?.id === p.id ? c.primary : c.hair, backgroundColor: c.surface }}
                 testID={`save-link-place-${p.id}`}
               >
                 <Text variant="headline">{p.name}</Text>

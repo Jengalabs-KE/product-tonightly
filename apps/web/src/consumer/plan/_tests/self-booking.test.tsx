@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { ApiCallError, Booking } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
 import { SelfBookingScreen, suggestedSlot, type SelfBookingInitial } from "../SelfBooking";
-import { callSelf, phaseOf } from "../selfBooking";
+import { callSelf, phaseOf } from "../selfBookingCalls";
 import { makePlan, PLACE_A, PLAN } from "./world";
 import "./views";
 

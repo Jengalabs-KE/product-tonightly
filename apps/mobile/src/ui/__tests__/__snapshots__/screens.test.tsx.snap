@@ -1158,6 +1158,8 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       bg=rgb(42,44,50)
       bg=rgb(42,44,50)
   bg=rgba(0,0,0,0)
+    role=button id=tonight-paste-link name="Paste a link" bg=rgba(32,34,39,0.7)
+      id=phosphor-react-native-link-regular
     role=button name="Activity" bg=rgba(32,34,39,0.7)
       id=phosphor-react-native-bell-regular"
 `;
@@ -1268,6 +1270,8 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
       bg=rgb(236,237,241)
       bg=rgb(236,237,241)
   bg=rgba(0,0,0,0)
+    role=button id=tonight-paste-link name="Paste a link" bg=rgba(255,255,255,0.72)
+      id=phosphor-react-native-link-regular
     role=button name="Activity" bg=rgba(255,255,255,0.72)
       id=phosphor-react-native-bell-regular"
 `;

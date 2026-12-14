@@ -1,5 +1,11 @@
 # Status
 
+## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
+
+Tilly suggests places it can book and prepares the request; nothing goes until the organiser taps Send request. The booking agent then asks the venue, reads the reply and shows a live status (asked, seen, answered, booked), with taps to take another time, keep waiting, withdraw or cancel. It books demo venues only: made-up "(demo)" places whose answers come from a script. No model key, no real venue. New migration `20261214100000`. The phone uses it only with `EXPO_PUBLIC_TILLY_BOOKING=1`. Agents, pgTAP, the full API suite and the new phone tests pass. One Opus review: 2 majors fixed. Details and open minors in `.handover/pb5.md`.
+
+**Not built:** no demo venues are seeded anywhere; no new screens beyond the existing booking tracker; desk hand-off and organiser alerts are only logged; an organiser handover strands the booking.
+
 ## 13 Dec 2026: UI kit at prototype v3 (pb1, on `oracle/sob-pb1`, not merged)
 
 Both kits (`ui-web`, `ui-native`, import path still `/v2`) now draw prototype v3 in light and dark. The v3 roles (card, sheet, fills, hairline, glass, skeleton, map colours, elevation, soft status fills) and the 13 Nairobi art files come from `design/prototype-v3` through `@tonightly/tokens/v3`. The tab bar is the v3 flat glass bar; avatars are initials. New parts in both kits: Art, ArtCard, MatchScore, Reason, ListGroup, ListRow (with a toggle row), IconTile, Radio, Check, NavBar, Dock, ArtEmptyState. The web plan and Explore pages take the v3 roles. Every screen on the kit changes look with no code change; no screen was redesigned. Tokens, both kits, web and mobile: lint, typecheck and tests pass. Not tried on a phone.

@@ -2,6 +2,7 @@
 // Top bar on every consumer page; on phones, the tab bar at the bottom.
 // Both read their items from lib/nav.ts (the kit's tab set), so every label is the phone app's word.
 import Link from "next/link";
+import { LowDataSwitch } from "./LowDataSwitch";
 import { usePathname } from "next/navigation";
 import { Avatar, Icon, Mark } from "@tonightly/ui-web";
 import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
@@ -82,6 +83,7 @@ export function Footer() {
           <Link href="/explore">Explore Nairobi</Link>
           <Link href="/events">Events</Link>
           <Link href="/privacy">Privacy</Link>
+          <LowDataSwitch compact />
           <span>Map data © OpenStreetMap contributors, Overture Maps</span>
         </span>
       </div>

@@ -323,12 +323,14 @@ class TrendsJob:
         self.state.write_halt(record)
         text = (f"Plansy trends job halted: Instagram answered with {c.kind}"
                 + (f" (HTTP {c.status})" if c.status else "") + ". No further request was made and none will be "
-                "until a person checks the account and runs `discovery trends resume --reviewer <id>` on the server.")
+                "until a person checks the account, un-pauses the source in the console and runs "
+                "`discovery trends resume --reviewer <id>` on the server.")
         alert = Alert(f"trends_halt:{self.cfg.source_id}", "critical", "trends_halt", text,
                       {"kind": c.kind, "status": c.status, "run_id": run_id})
         steps = [
             lambda: self.state.write_alert({"service": "Plansy trends", "severity": "critical", "key": alert.key,
                                             "message": text, "at": now.isoformat(), "run_id": run_id}),
+            lambda: self.trends.pause_source(),   # the shared kill switch follows the halt (cleared by hand only)
             lambda: self.notifier.notify(alert, now),
             lambda: self._alert_book(alert, now),
             lambda: self._alert_cmd(text),

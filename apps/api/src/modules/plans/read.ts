@@ -7,6 +7,15 @@ import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
 import { shownRequest } from "./from-request";
 import { loopView } from "./loop";
+import { seatsView } from "./seats";
+
+/**
+ * T39: while "hide votes until the vote closes" is on and the vote is open, nobody but the organiser
+ * sees counts or who voted what.
+ */
+export function votesHiddenFor(row: Pick<PlanRow, "settings" | "status" | "organiserId">, callerId: string | null): boolean {
+  return row.settings.hide_votes === true && isOpen(row.status) && callerId !== row.organiserId;
+}
 
 type PlanT = z.infer<typeof Plan>;
 type SettingsT = z.infer<typeof PlanSettings>;
@@ -22,6 +31,7 @@ export function settingsOut(s: Record<string, unknown>): SettingsT {
     pitchLimit: typeof s.pitch_limit === "number" ? s.pitch_limit : null,
     anyoneWithLink: s.anyone_with_link !== false,
     approvalNeeded: s.approval_needed === true,
+    hideVotes: s.hide_votes === true,
   };
 }
 
@@ -34,6 +44,7 @@ export function settingsIn(cur: Record<string, unknown>, s: Partial<SettingsT>):
   if (s.tillyPicks !== undefined) out.tilly_picks = s.tillyPicks;
   if (s.anyoneWithLink !== undefined) out.anyone_with_link = s.anyoneWithLink;
   if (s.approvalNeeded !== undefined) out.approval_needed = s.approvalNeeded;
+  if (s.hideVotes !== undefined) out.hide_votes = s.hideVotes;
   if (s.pitchLimit !== undefined) {
     if (s.pitchLimit === null) delete out.pitch_limit;
     else out.pitch_limit = s.pitchLimit;
@@ -138,6 +149,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         createdAt: isoReq(r.createdAt),
         loop: isLoop(r) ? await loopView(tx, planId, userId) : null,
         request: await shownRequest(tx, r.settings),
+        seats: await seatsView(tx, planId, userId, r.organiserId),
       },
     };
   });

@@ -876,6 +876,11 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
         ink=rgb(158,162,170) "Plansy"
         role=heading ink=rgb(243,244,246) "4.4 ★"
         ink=rgb(158,162,170) "12 Takes"
+    id=freed-alert
+      role=button id=freed-alert-on name="Tell me if a table frees up" bg=rgb(42,44,50)
+        id=phosphor-react-native-bell-regular
+        ink=rgb(243,244,246) "Tell me if a table frees up"
+      ink=rgb(158,162,170) "Alerts only. We never book without your tap."
     role=group name="Actions"
       role=button name="Directions" bg=rgb(42,44,50)
         id=phosphor-react-native-map-pin-regular
@@ -962,6 +967,11 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
         ink=rgb(103,106,114) "Plansy"
         role=heading ink=rgb(23,24,28) "4.4 ★"
         ink=rgb(103,106,114) "12 Takes"
+    id=freed-alert
+      role=button id=freed-alert-on name="Tell me if a table frees up" bg=rgb(236,237,241)
+        id=phosphor-react-native-bell-regular
+        ink=rgb(23,24,28) "Tell me if a table frees up"
+      ink=rgb(103,106,114) "Alerts only. We never book without your tap."
     role=group name="Actions"
       role=button name="Directions" bg=rgb(236,237,241)
         id=phosphor-react-native-map-pin-regular

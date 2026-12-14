@@ -95,6 +95,13 @@ def read_session(env: dict[str, str], user_env: str, home: Path | None = None) -
     if not path.is_file():
         raise SessionProblem(f"No saved Instagram session at {path}. " + login_hint(user))
     try:
+        st = path.stat()
+    except OSError:
+        raise SessionProblem(f"The saved Instagram session at {path} cannot be read. " + login_hint(user)) from None
+    if st.st_mode & 0o077 or (hasattr(os, "getuid") and st.st_uid != os.getuid()):
+        raise SessionProblem(f"The saved Instagram session at {path} must be owned by the job user and mode 600 "
+                             f"(chmod 600 {path}); not started. " + login_hint(user))
+    try:
         raw = path.read_bytes()
     except OSError:
         raise SessionProblem(f"The saved Instagram session at {path} cannot be read. " + login_hint(user)) from None

@@ -17,7 +17,7 @@ import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
-import { nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
@@ -442,6 +442,7 @@ export const planHandlers: Handlers = {
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`;
+      await keepMatchingStillComing(tx, row.id, { userId: user.userId }, body.state);
       if (body.state === "out") {
         await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
                  on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;

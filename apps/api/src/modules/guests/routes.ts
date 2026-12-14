@@ -17,7 +17,8 @@ import type { Deps } from "../../deps";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
-import { answerGuestStillComing, guestStillComing } from "../plans/night";
+import { lockPlanRow } from "../plans/engine";
+import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 
@@ -220,7 +221,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     ...(slots ? { slots } : {}),
     suggest: await guestSuggestState(tx, p.id, g),
     // T35: a guest with a token sees "Still coming?" on a decided plan once it is open.
-    ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id) } : {}),
+    ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id, g.state) } : {}),
   };
 }
 
@@ -395,7 +396,10 @@ const linkHandlers = {
         // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
         await clearSlotAnswers(tx, p.id, { guestId: g.id });
       }
+      // T35: Can't on a decided plan drops the head count and offers the resize, as for a member.
+      if (body.state === "out" && g.state !== "out" && DECIDED.includes(p.status)) await offerResizeAfterOut(tx, await lockPlanRow(tx, p.id, true), g.id);
       await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
+      await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
       g.state = body.state;
       return buildCard(tx, p, g);
     })),

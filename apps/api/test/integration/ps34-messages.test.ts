@@ -201,16 +201,22 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     // Notify's day-before reminder for this table time reaches Sam (it carries the question).
     const [start] = await env.admin.sql<{ at: Date }[]>`
       select coalesce(lower(agreed_window), lower(proposed_window)) as at from public.plans where id = ${c.planId}`;
-    const reminder = (userId: string, at: Date, state = "sent") => env.admin.sql`
-      insert into public.notifications (user_id, type, payload, state)
-      values (${userId}, 'plan_reminder', ${env.admin.sql.json({ planId: c.planId, when: "day_before", start: at.toISOString() })}, ${state})`;
+    // notify's key for it (producers.ts): type, when, plan and table time.
+    const reminder = (userId: string, at: Date, state = "sent", reason: string | null = null, prefix = "") => env.admin.sql`
+      insert into public.notifications (user_id, type, payload, state, suppression_reason, dedupe_key)
+      values (${userId}, 'plan_reminder', ${env.admin.sql.json({ planId: c.planId, when: "day_before", start: at.toISOString() })}, ${state}, ${reason},
+              ${`${prefix}plan_reminder:day_before:${c.planId}:${at.toISOString()}`})`;
     await reminder(c.sam.userId, start!.at);
     expect(await stillFor(c.sam)).toEqual({ open: true, answer: null });
-    // A reminder for another table time, or one that failed, does not open it.
+    // Held by the cap, it is in Activity: open too.
+    await reminder(c.org.userId, start!.at, "suppressed", "limit");
+    expect(await stillFor(c.org)).toEqual({ open: true, answer: null });
+    // A reminder for another table time, one that failed, one still queued, or a dry run's does not open it.
     await reminder(c.brian.userId, new Date(start!.at.getTime() - 86_400_000));
     await reminder(c.akinyi.userId, start!.at, "failed");
-    expect(await stillFor(c.brian)).toEqual({ open: false, answer: null });
-    expect(await stillFor(c.akinyi)).toEqual({ open: false, answer: null });
+    await reminder(c.musa.userId, start!.at, "queued");
+    await reminder(c.musa.userId, start!.at, "sent", null, "dry:");
+    for (const who of [c.brian, c.akinyi, c.musa]) expect(await stillFor(who)).toEqual({ open: false, answer: null });
     expect(await c.sam.client.call("answerStillComing", { params: { planId: c.planId }, body: { answer: "yes" } })).toMatchObject({ answer: "yes" });
     expect(await stillFor(c.sam)).toEqual({ open: true, answer: "yes" });
   });
@@ -246,14 +252,49 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     expect(await told(env, c.planId, "plan_running_late")).toEqual(ids([c.org]));
     const no = await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "no" } });
     expect(no.you!.state).toBe("out");
-    expect(no.stillComing).toEqual({ open: true, answer: "no" });
+    // Out: the question is closed for them until they say "I'm in" again; their No is kept.
+    expect(no.stillComing).toEqual({ open: false, answer: "no" });
     const [row] = await env.admin.sql<{ answer: string }[]>`select answer from public.plan_guest_still_coming where guest_id = ${g!.id}`;
     expect(row!.answer).toBe("no");
     expect((await notes(c.planId, "plan_resize_offer")).map((n) => n.userId).sort()).toEqual(ids([c.org, c.sam]));
-    // Can't cannot answer again; the answer goes with the guest.
+    // Can't cannot answer again. Saying "I'm in" again drops the old No.
     await expectApiError(guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "yes" } }), 409, "conflict");
+    expect((await guest.call("answerGuestPlan", { params: { linkCode }, body: { state: "in" } })).stillComing).toEqual({ open: true, answer: null });
+    // Can't from the card on a decided plan offers the resize too (once per size).
+    await env.admin.sql`delete from public.notifications where type = 'plan_resize_offer' and payload ->> 'planId' = ${c.planId}`;
+    await guest.call("answerGuestPlan", { params: { linkCode }, body: { state: "out" } });
+    expect((await notes(c.planId, "plan_resize_offer")).map((n) => n.userId).sort()).toEqual(ids([c.org, c.sam]));
+    // The answer goes with the guest.
+    await guest.call("answerGuestPlan", { params: { linkCode }, body: { state: "in" } });
+    await guest.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "yes" } });
     await c.org.client.call("removeGuest", { params: { planId: c.planId, guestId: g!.id } });
     const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guest_still_coming where plan_id = ${c.planId}`;
     expect(left!.n).toBe(0);
+  });
+  it("a claimed name's answer does not pass to the next person who claims it", async () => {
+    const c = await crew(env);
+    const [A] = c.places;
+    for (const who of c.all) await c.say(who, A!);
+    const w = await ApiWalk.share(env, c);
+    const linkCode = (await c.org.client.call("getPlan", { params: { planId: c.planId } })).plan.linkCode!;
+    await c.org.client.call("addNamedGuest", { params: { planId: c.planId }, body: { firstName: "Named1", theyKnow: true } });
+    const [g] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${c.planId} and first_name = 'Named1'`;
+    const claim = async () => {
+      const j = await caller(env).client.call("claimGuestName", { params: { linkCode }, body: { chipId: g!.id } });
+      return caller(env, { headers: { "x-guest-token": j.token } }).client;
+    };
+    const first = await claim();
+    await c.org.client.call("lockPlan", { params: { planId: c.planId } });
+    w.cancel("K1", "K2");
+    await w.step("T3");
+    // A named guest cannot say No; Late is fine.
+    await expectApiError(first.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "no" } }), 409, "conflict");
+    await first.call("answerGuestStillComing", { params: { linkCode }, body: { answer: "late" } });
+    // The organiser takes the claim back; the next claimant starts with no answer.
+    await c.org.client.call("undoGuestClaim", { params: { planId: c.planId, guestId: g!.id } });
+    const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_guest_still_coming where guest_id = ${g!.id}`;
+    expect(left!.n).toBe(0);
+    const second = await claim();
+    expect((await second.call("getGuestPlan", { params: { linkCode } })).stillComing!.answer).toBeNull();
   });
 });

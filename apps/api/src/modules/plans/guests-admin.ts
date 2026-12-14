@@ -48,6 +48,7 @@ async function unclaim(tx: Tx, planId: string, guestId: string) {
   await tx`delete from public.votes where plan_id = ${planId} and guest_id = ${guestId}`;
   await tx`delete from public.plan_cants where plan_id = ${planId} and guest_id = ${guestId}`;
   await tx`delete from public.plan_slot_answers where plan_id = ${planId} and guest_id = ${guestId}`;
+  await tx`delete from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${guestId}`;
   await tx`update public.plan_guests set token_hash = null, state = 'in', joined_via = 'added_by_organiser',
                   reachable = false, answered_at = null, updated_at = now()
             where plan_id = ${planId} and id = ${guestId}`;

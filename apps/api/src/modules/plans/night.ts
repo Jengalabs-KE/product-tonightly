@@ -182,10 +182,15 @@ async function stillComingOpen(tx: Tx, planId: string, userId: string | null): P
                    select 1 from public.plan_reminders_sent s
                     where s.plan_id = p.id and s.user_id = ${userId}::uuid and s.slot = 'still_coming'))
              or (${userId}::uuid is not null and p.start is not null and exists (
+                   -- notify's own key for this plan's reminder at this table time (producers.ts), so a
+                   -- dry run ("dry:" keys) or a reminder for an old time never opens it. Seen means
+                   -- sent, or held by the cap and kept in Activity.
                    select 1 from public.notifications n
-                    where n.user_id = ${userId}::uuid and n.type = 'plan_reminder' and n.payload ->> 'planId' = p.id::text
-                      and n.state <> 'failed' and coalesce(n.dedupe_key, '') not like 'dry:%'
-                      and (n.payload ->> 'start')::timestamptz = p.start))) as open
+                    where n.user_id = ${userId}::uuid
+                      and n.dedupe_key in (
+                        'plan_reminder:day_before:' || p.id::text || ':' || to_char(p.start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                        'plan_reminder:leave_now:' || p.id::text || ':' || to_char(p.start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+                      and (n.state in ('sent', 'delivered', 'opened') or (n.state = 'suppressed' and n.suppression_reason = 'limit'))))) as open
       from p`;
   return r?.open ?? false;
 }
@@ -197,11 +202,27 @@ export async function memberStillComing(tx: Tx, planId: string, userId: string):
   return { open: (await stillComingOpen(tx, planId, userId)) || !!a, answer: a?.answer ?? null };
 }
 
-/** "Still coming?" as a guest sees it on their card: open from about 2.5 hours before the table. */
-export async function guestStillComing(tx: Tx, planId: string, guestId: string): Promise<{ open: boolean; answer: v2.StillComing | null }> {
+/**
+ * "Still coming?" as a guest sees it on their card: open from about 2.5 hours before the table, for
+ * a guest who is in (a guest who is out or has not answered says "I'm in" first).
+ */
+export async function guestStillComing(tx: Tx, planId: string, guestId: string, state: string): Promise<{ open: boolean; answer: v2.StillComing | null }> {
   const [a] = await tx<{ answer: v2.StillComing }[]>`
     select answer from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${guestId}`;
-  return { open: (await stillComingOpen(tx, planId, null)) || !!a, answer: a?.answer ?? null };
+  return { open: state === "in" && (await stillComingOpen(tx, planId, null)), answer: a?.answer ?? null };
+}
+
+/**
+ * A "Still coming?" answer is kept only while it still matches the person's state (Going or Maybe
+ * keeps yes and late, Can't keeps no), so saying "I'm in" after a No does not leave the No showing.
+ */
+export async function keepMatchingStillComing(tx: Tx, planId: string, who: { userId: string } | { guestId: string }, state: string): Promise<void> {
+  const out = state === "out";
+  if ("userId" in who) {
+    await tx`delete from public.plan_still_coming where plan_id = ${planId} and user_id = ${who.userId} and (answer = 'no') <> ${out}`;
+  } else {
+    await tx`delete from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${who.guestId} and (answer = 'no') <> ${out}`;
+  }
 }
 
 /** The party size a venue has for this plan (the latest booking that asked for a table), if any. */
@@ -236,7 +257,10 @@ export async function offerResize(tx: Tx, row: PlanRow, people: v2.Attendee[], p
   return r;
 }
 
-/** Can't after the lock (setMyState "out"): the same head-count drop and resize offer as a "No" (T35). */
+/**
+ * Can't after the lock (a member's setMyState "out", or a guest's answer "out"): the same head-count
+ * drop and resize offer as a "No" (T35). `userId` is the member's user id or the guest's id.
+ */
 export async function offerResizeAfterOut(tx: Tx, row: PlanRow, userId: string): Promise<void> {
   if (!LIVE.includes(row.status)) return;
   const people = await attendees(tx, row.id);
@@ -278,7 +302,9 @@ export async function answerGuestStillComing(
   if (!LIVE.includes(row.status)) throw new ApiError(409, "plan_closed", "\"Still coming?\" is for a decided plan.");
   const before = await attendees(tx, planId);
   const me = before.find((p) => p.id === guest.id);
-  if (!me || me.attendance === "cant") throw new ApiError(409, "conflict", "You said you can't make it. Say you're in first.");
+  if (!me) throw new ApiError(409, "conflict", "The organiser has not let you in yet.");
+  // Guests are invited, in or out (no Maybe): only a guest who is in is asked.
+  if (me.attendance !== "going") throw new ApiError(409, "conflict", "Say you're in first.");
   if (answer === "no" && (guest.kind ?? (me.kind === "named_guest" ? "named" : "light")) === "named")
     throw new ApiError(409, "conflict", "The organiser added your name. Ask them if you can't make it.");
   await tx`insert into public.plan_guest_still_coming (plan_id, guest_id, answer) values (${planId}, ${guest.id}, ${answer})
@@ -287,8 +313,6 @@ export async function answerGuestStillComing(
     await tx`delete from public.votes where plan_id = ${planId} and guest_id = ${guest.id} and kind = 'pick'`;
     await clearSlotAnswers(tx, planId, { guestId: guest.id });
     await tx`update public.plan_guests set state = 'out', answered_at = now(), updated_at = now() where id = ${guest.id}`;
-  } else if (me.attendance === "maybe") {
-    await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${guest.id}`;
   }
   if (answer === "late" && row.organiserId) {
     await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${guest.id}` });

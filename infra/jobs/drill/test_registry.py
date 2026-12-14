@@ -80,7 +80,7 @@ REGISTRY: dict[str, str] = {
     "public.saves": "cascade", "public.take_location_checks": "cascade", "public.venue_claims": "cascade",
     "public.venue_messaging_optins": "cascade", "public.venue_replies": "cascade", "public.venue_staff": "cascade",
     "public.visits": "cascade", "public.whatsapp_claim_codes": "cascade", "public.editorial_picks": "cascade",
-    "public.takes": "cascade", "public.freed_alerts": "cascade", "ranking.affinity": "cascade", "ranking.item_seen": "cascade",
+    "public.takes": "cascade", "public.freed_alerts": "cascade", "public.demo_venues": "cascade", "ranking.affinity": "cascade", "ranking.item_seen": "cascade",
     "ranking.taste_neighbours": "cascade",
     # not outside source data
     "public.booking_desk_requests": MINE, "public.bookings": MINE, "public.party_details": MINE,

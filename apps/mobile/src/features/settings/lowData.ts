@@ -6,7 +6,9 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { kv as defaultKv, type Kv } from "@/src/shell/kv";
 
-const KEY = "tonightly.low-data";
+/** The one key for the switch. Nothing else may write or read a second one. */
+export const LOW_DATA_KEY = "tonightly.low-data";
+const KEY = LOW_DATA_KEY;
 let value = false;
 let loaded = false;
 const listeners = new Set<() => void>();

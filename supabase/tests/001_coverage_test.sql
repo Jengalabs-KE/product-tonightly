@@ -97,7 +97,9 @@ select set_eq(
         -- pt36: the line for a seat is API-only (the organiser sees it through the plan view).
         'plan_seat_line',
         -- pt38: a guest's limits are API-only.
-        'plan_guest_limits'],
+        'plan_guest_limits',
+        -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
+        'freed_alerts'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

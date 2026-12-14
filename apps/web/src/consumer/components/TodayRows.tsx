@@ -52,19 +52,20 @@ function TodayCardView({ c, now }: { c: Card; now: Date }) {
   );
 }
 
-export function TodayRows({ data, now, base = "/" }: { data: TodayData; now: Date; base?: string }) {
+export function TodayRows({ data, now, base = "/", areaId }: { data: TodayData; now: Date; base?: string; areaId?: string }) {
+  const area = areaId ? `&area=${areaId}` : "";
   return (
     <>
       <nav className="c-hero-chips" aria-label="When" style={{ marginTop: "1.5rem" }}>
         {data.chips.map((ch) => (
-          <ChipLink key={ch.key} href={`${base}?chip=${ch.key}`} selected={ch.key === data.chip} size="sm" prefetch={false}>{ch.label}</ChipLink>
+          <ChipLink key={ch.key} href={`${base}?chip=${ch.key}${area}`} selected={ch.key === data.chip} size="sm" prefetch={false}>{ch.label}</ChipLink>
         ))}
       </nav>
       {data.advisories.map((a) => <Notice key={a.id} tone="warning">{a.message}</Notice>)}
       {data.rows.map((row) => (
         <Section key={row.key} id={`today-${row.key}`} title={row.title}>
           {row.failed ? (
-            <Notice tone="warning">We can&apos;t load this row right now. <Link href={`${base}?chip=${data.chip}`}>Try again</Link>.</Notice>
+            <Notice tone="warning">We can&apos;t load this row right now. <Link href={`${base}?chip=${data.chip}${area}`}>Try again</Link>.</Notice>
           ) : row.cards.length ? (
             <div className="c-scroller">{row.cards.map((c) => <TodayCardView key={`${c.kind}-${c.id}`} c={c} now={now} />)}</div>
           ) : (

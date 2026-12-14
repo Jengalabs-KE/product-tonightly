@@ -40,7 +40,14 @@ describe("Today rows", () => {
   it("draws the chips in order with the active one marked", () => {
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([])} />);
     expect(html.indexOf("Tonight")).toBeLessThan(html.indexOf("Late night"));
-    expect(html).toMatch(/data-selected="true"[^>]*>(?:<[^>]*>)*Tonight|Tonight/);
+    expect(html).toMatch(/<a[^>]*aria-current="page"[^>]*>(?:<[^>]*>)*Tonight/);
+    expect(html).not.toMatch(/<a[^>]*aria-current="page"[^>]*>(?:<[^>]*>)*Late night/);
+  });
+
+  it("keeps the picked area when a chip or retry link is used", () => {
+    const html = renderToStaticMarkup(<TodayRows now={NOW} areaId="00000000-0000-4000-8000-0000000000a1" data={data([{ key: "whats_on", title: "What's on", cards: [], empty: null, failed: true }])} />);
+    expect(html).toContain("chip=late&amp;area=00000000-0000-4000-8000-0000000000a1");
+    expect(html.match(/area=00000000-0000-4000-8000-0000000000a1/g)!.length).toBeGreaterThanOrEqual(5);
   });
 
   it("has loading and error states", () => {

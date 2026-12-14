@@ -98,6 +98,16 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
   }));
 }
 
+/** The viewer's personalisation switch (a copy of their latest consent answer). A read that fails counts as off. */
+async function personalisationOn(deps: Deps, viewer: string): Promise<boolean> {
+  try {
+    const [r] = await deps.db.asUser(viewer, (tx) => tx<{ personalisation: boolean }[]>`select personalisation from public.taste_profiles where user_id = ${viewer}`);
+    return r?.personalisation === true;
+  } catch {
+    return false;
+  }
+}
+
 /** Tomorrow's feed time: noon in Nairobi (09:00 UTC) on the next city day. */
 function tomorrowNoon(at: Date): Date {
   const d = new Date(at.getTime() + 3 * 3_600_000);
@@ -119,6 +129,8 @@ export const todayHandlers: Handlers = {
     const at = q.at ? new Date(q.at) : new Date();
     const plan = todayPlan(at, q.chip as TodayChip | undefined);
     const switches = await viewerSwitches(deps.db, viewer);
+    // Personal rows (visited, want to go) need a signed-in person whose personalisation answer is yes. No answer is no.
+    const personal = viewer !== null && (await personalisationOn(deps, viewer));
     const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, switches);
     const where = { city: q.city, areaId: q.areaId, ...(pos.lat !== undefined && pos.lng !== undefined ? { lat: pos.lat, lng: pos.lng, pointFrom: q.pointFrom } : {}) };
     const base = { ...where, at: at.toISOString(), page: 0, pageSize: 20 };
@@ -150,8 +162,8 @@ export const todayHandlers: Handlers = {
       want.has("whats_on") ? feed(eventsFeed, { at: eventsAt }) : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
       safe(() => trendingFeed(deps, viewer, city.id, "place", 12)),
       safe(() => trendingFeed(deps, viewer, city.id, "event", 12)),
-      viewer && want.has("visited") ? safe(() => mine(deps, viewer, "visited")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
-      viewer && want.has("want_to_go") ? safe(() => mine(deps, viewer, "want_to_go")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
+      personal && viewer && want.has("visited") ? safe(() => mine(deps, viewer, "visited")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
+      personal && viewer && want.has("want_to_go") ? safe(() => mine(deps, viewer, "want_to_go")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
     ]);
 
     const itemOf = new Map<string, FeedItem>();
@@ -163,6 +175,9 @@ export const todayHandlers: Handlers = {
       const id = t.place?.id ?? t.event?.id;
       if (!id) return null;
       const ranked = itemOf.get(`${t.kind}:${id}`);
+      // A picked area: a published trend card stays only if its place is in that area. An event's area is
+      // not on the trend card, so it stays only when the area-filtered feeds also ranked it.
+      if (q.areaId && !ranked && !(t.place && (t.place as { areaId?: string | null }).areaId === q.areaId)) return null;
       const facts = factLines(t.reasons);
       if (ranked) return cardFromFeed(ranked, facts);
       // Not in the ranked pages: shown only with the real counts and no match score.
@@ -199,7 +214,8 @@ export const todayHandlers: Handlers = {
     const rows: TodayRow[] = plan.rows.filter((k) => want.has(k)).map((key) => {
       const { cards: all, failed } = rowOf(key);
       const cards = all.filter((c) => shown(c, at));
-      const empty = cards.length > 0 ? null : (!viewer && (key === "visited" || key === "want_to_go")) ? "Sign in to see this row." : EMPTY[key];
+      const mineRow = key === "visited" || key === "want_to_go";
+      const empty = cards.length > 0 ? null : mineRow && !viewer ? "Sign in to see this row." : mineRow && !personal ? "Turn on personalisation in Settings to see this row." : EMPTY[key];
       return { key, title: TODAY_ROW_TITLES[key], cards, empty: failed ? null : empty, failed };
     });
 
@@ -210,7 +226,7 @@ export const todayHandlers: Handlers = {
       rows,
       advisories: [...advisories.values()],
       usedPosition: pos.lat !== undefined && q.pointFrom !== "area" && q.pointFrom !== "map_pick",
-      personal: viewer !== null,
+      personal,
     };
   }),
 };

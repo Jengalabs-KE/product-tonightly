@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const feedFor = vi.fn();
 const trendingFeed = vi.fn();
 const switches = vi.fn();
+const asUser = vi.fn();
 vi.mock("../src/modules/places/discovery", () => ({ feedFor: (...a: unknown[]) => feedFor(...a) }));
 vi.mock("../src/modules/places/trending", () => ({ trendingFeed: (...a: unknown[]) => trendingFeed(...a) }));
 vi.mock("../src/modules/consents/switch", async (orig) => ({
@@ -13,7 +14,7 @@ vi.mock("../src/modules/consents/switch", async (orig) => ({
 
 const deps = {
   log: { warn: vi.fn() },
-  db: { asCaller: async () => [{ id: "city-1" }], asUser: async () => [] },
+  db: { asCaller: async () => [{ id: "city-1" }], asUser: (...a: unknown[]) => asUser(...a) },
 };
 const place = (id: string, over: Record<string, unknown> = {}) => ({
   kind: "place", id, flags: [], match: { score: 80, reason: "Open now", signals: {} },
@@ -35,6 +36,7 @@ const feeds = (by: Record<string, unknown[]>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   switches.mockResolvedValue({ location: true });
+  asUser.mockResolvedValue([{ personalisation: true }]);
   trendingFeed.mockResolvedValue([]);
   feeds({});
 });
@@ -43,14 +45,14 @@ describe("GET /today", () => {
   it("at 6pm puts trending near you first, with the chips", async () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" }); // 18:00 Nairobi, Thursday
     expect(r.chip).toBe("tonight");
-    expect(r.rows[0].key).toBe("trending_near");
+    expect(r.rows[0]!.key).toBe("trending_near");
     expect(r.chips.map((c: { label: string }) => c.label)).toContain("Late night");
   });
 
   it("late at night puts open right now first and asks for that feed", async () => {
     const r = await run({ at: "2026-12-10T20:30:00Z" }); // 23:30 Nairobi
     expect(r.chip).toBe("late");
-    expect(r.rows[0].key).toBe("right_now");
+    expect(r.rows[0]!.key).toBe("right_now");
     expect(feedFor.mock.calls.some((c) => c[2] === "right_now")).toBe(true);
   });
 
@@ -67,7 +69,7 @@ describe("GET /today", () => {
   it("shows engine match and reason on a card, and only real facts", async () => {
     feeds({ for_you: [place("a")], nearby: [place("a")] });
     const r = await run({ at: "2026-12-10T08:00:00Z" });
-    const card = r.rows.find((x: Row) => x.key === "picks")!.cards[0];
+    const card = r.rows.find((x: Row) => x.key === "picks")!.cards[0]!;
     expect(card.match).toEqual({ score: 80, reason: "Open now", signals: {} });
     expect(card.facts).toEqual([]);
     expect(card.priceFromKes).toBeNull();
@@ -116,5 +118,39 @@ describe("GET /today", () => {
       expect(c[3].lat).toBeUndefined();
       expect(c[3].lng).toBeUndefined();
     }
+  });
+
+  it("with personalisation off, the person's own rows are not read and personal is false", async () => {
+    asUser.mockResolvedValue([{ personalisation: false }]);
+    const r = await run({ at: "2026-12-10T15:00:00Z" }, "u1");
+    expect(r.personal).toBe(false);
+    expect(asUser).toHaveBeenCalledTimes(1); // only the switch itself; no saves or visits read
+    for (const k of ["visited", "want_to_go"]) {
+      const row = r.rows.find((x: Row) => x.key === k)!;
+      expect(row.cards).toEqual([]);
+      expect(row.empty).toMatch(/personalisation/i);
+    }
+  });
+
+  it("with personalisation on, the person's own rows are read", async () => {
+    asUser.mockImplementation(async (_u: string, fn: (tx: unknown) => unknown) => {
+      const tx = (strings: TemplateStringsArray) => String(strings[0]).includes("taste_profiles")
+        ? [{ personalisation: true }]
+        : [{ id: "00000000-0000-4000-8000-0000000000aa", name: "Saved Bar", category: "bar", area: "Kilimani", price: 150000 }];
+      return fn(tx);
+    });
+    const r = await run({ at: "2026-12-10T15:00:00Z" }, "u1");
+    expect(r.personal).toBe(true);
+    expect(r.rows.find((x: Row) => x.key === "want_to_go")!.cards.map((c: Card) => c.id)).toEqual(["00000000-0000-4000-8000-0000000000aa"]);
+  });
+
+  it("a picked area keeps only trending places in that area, and events the feeds also ranked", async () => {
+    const A = "00000000-0000-4000-8000-0000000000a1";
+    const tp = (id: string, areaId: string) => ({ kind: "place", isNew: false, reasons: [], place: { id, name: id, category: "bar", pricePerHeadMinor: null, areaId }, event: null });
+    trendingFeed.mockImplementation(async (_d: unknown, _v: unknown, _c: string, kind: string) =>
+      kind === "place" ? [tp("in", A), tp("out", "other-area")] : []);
+    const r = await run({ at: "2026-12-10T15:00:00Z", areaId: A });
+    expect(r.rows.find((x: Row) => x.key === "trending_near")!.cards.map((c: Card) => c.id)).toEqual(["in"]);
+    expect(feedFor.mock.calls.every((c) => c[3].areaId === A)).toBe(true);
   });
 });

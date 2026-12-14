@@ -68,7 +68,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
           </nav>
         ) : null}
 
-        {today.value ? <TodayRows data={today.value} now={now} /> : <TodayError />}
+        {today.value ? <TodayRows data={today.value} now={now} areaId={areaId} /> : <TodayError />}
 
         {tiles.length ? (
           <Section id="collections" title="Collections for every occasion">

@@ -283,6 +283,20 @@ def _source_id(c, key):
     return one(c, "select id from sources where key = %s", key)[0]
 
 
+def write_youtube(place_id, source_id, today):
+    """The real YouTube writer. Returns how many rows it wrote (0 when it refused the place)."""
+    from tonightly_ingest.youtube import CountRow
+    from tonightly_ingest.youtube_db import YoutubeDb
+
+    now = datetime.now(UTC)
+    row = CountRow(kind="place", item_id=place_id, day=today, source_id=str(source_id), video_count=3, view_total=900,
+                   query="drill", api_method="search.list", fetched_at=now, expires_at=now + timedelta(days=1))
+    with psycopg.connect(URL) as conn:
+        n = YoutubeDb(conn, URL).save([row])
+        conn.commit()
+    return n
+
+
 def write_counts_photos_ratings(c, place_id):
     """Every writer that keys rows by the venue. Returns the tables that refused the write (a trigger said no)."""
     refused = []
@@ -290,19 +304,21 @@ def write_counts_photos_ratings(c, place_id):
     gm = one(c, "select id from sources where key = 'google_maps_web'")[0]
     c.execute("update sources set paused = false where key = 'google_maps_web'")
     sid = {k: _source_id(c, k) for k in COUNT_SOURCES}
-    link = one(c, """insert into ranking.wikipedia_article_links (kind, place_id, lang, title, page_id, how, distance_m, source_id, fetched_at)
-                     values ('place', %s, 'en', 'Drill Venue', 9120001, 'geo+name', 40, %s, now())
-                     on conflict do nothing returning id""", place_id, sid["wikipedia_pageviews"])
-    link_id = link[0] if link else one(c, "select id from ranking.wikipedia_article_links where place_id = %s", place_id)[0]
+    refused_early = []
+    link_id = None
+    try:
+        link = one(c, """insert into ranking.wikipedia_article_links (kind, place_id, lang, title, page_id, how, distance_m, source_id, fetched_at)
+                         values ('place', %s, 'en', 'Drill Venue', 9120001, 'geo+name', 40, %s, now())
+                         on conflict do nothing returning id""", place_id, sid["wikipedia_pageviews"])
+        link_id = link[0] if link else one(c, "select id from ranking.wikipedia_article_links where place_id = %s", place_id)[0]
+    except psycopg.Error as exc:
+        refused_early.append(f"wikipedia_article_links: {str(exc).splitlines()[0]}")
     c.execute("""insert into discovery_sources (id, adapter, source_type, licence, risk_tier, onboarded)
                  values ('ig:trends', 'ig_trends', 'curated_social', 'public_page', 'high', false) on conflict (id) do nothing""")
     statements = {
         "discovery_trend_venue_days": ("""insert into discovery_trend_venue_days (source_id, venue_id, place_id, day, posts, posters, read_target,
                 run_id, licence, tool, fetched_at) values ('ig:trends', 'drill-venue', %s, %s, 4, 3, 'drill', 'drill-run', 'public_page', 'drill', now())
                 on conflict do nothing""", (place_id, today)),
-        "youtube_counts": ("""insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total, query, api_method,
-                fetched_at, expires_at) values ('place', %s, %s, %s, 3, 900, 'drill', 'search.list', now(), now() + interval '1 day')
-                on conflict do nothing""", (place_id, today, sid["youtube_data_api"])),
         "wikipedia_views": ("""insert into ranking.wikipedia_views (link_id, day, views, api_url, source_id, fetched_at)
                 values (%s, %s, 120, 'https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia.org/all-access/user/Drill/daily/20260101/20260102', %s, now()) on conflict do nothing""",
                             (link_id, today, sid["wikipedia_pageviews"])),
@@ -316,11 +332,17 @@ def write_counts_photos_ratings(c, place_id):
         "place_ratings_external": ("""insert into place_ratings_external (place_id, source_id, rating, rating_count, as_of)
                 values (%s, %s, 4.4, 120, %s) on conflict do nothing""", (place_id, gm, today)),
     }
+    refused += refused_early
+    if link_id is None:
+        del statements["wikipedia_views"]   # no link, so no view row to write
     for table, (sql, args) in statements.items():
         try:
             c.execute(sql, args)
         except psycopg.Error as exc:
             refused.append(f"{table}: {str(exc).splitlines()[0]}")
+    # YouTube goes through the job's own writer (YoutubeDb.save), not a plain insert: it must refuse a blocked item itself.
+    if write_youtube(place_id, sid["youtube_data_api"], today) == 0:
+        refused.append("youtube_counts: the writer wrote no row")
     return refused
 
 
@@ -357,12 +379,11 @@ def served_gmaps_rating(c):
                                      where r.place_id = %s and s.key = 'google_maps_web')""", p)[0]
 
 
-# Gaps the drill found (pr1c): a place takedown leaves these rows served. Closing them needs a migration (a decision
-# for the owner), so they are listed, not hidden: the test is an expected failure while the gap is open and fails
-# as soon as the gap is closed, so this list must then be emptied. After the takedown, and after a re-import
-# written as a plain insert (the real YouTube writer only writes for places it picks as candidates).
-KNOWN_GAPS_AFTER_TAKEDOWN = {"Instagram venue days", "Wikipedia views"}
-KNOWN_GAPS_AFTER_REIMPORT = KNOWN_GAPS_AFTER_TAKEDOWN | {"YouTube counts"}
+# Gaps the drill found and later closed (pr1c found three; migration 20261214110000_pr1d closed them). Add a name here
+# only for a gap that is open: the test is an expected failure while the gap is open and fails as soon as the gap
+# is closed, so the name must then be removed.
+KNOWN_GAPS_AFTER_TAKEDOWN: set[str] = set()
+KNOWN_GAPS_AFTER_REIMPORT: set[str] = set(KNOWN_GAPS_AFTER_TAKEDOWN)
 
 
 def _expect_gone(name, known, db, when):

@@ -9,6 +9,8 @@ Run by infra/jobs/takedown-drill.sh with the drill (it needs the migrated throwa
      purge_source        the table is named in private.purge_source
      trigger:<name>      an after-insert trigger <name> exists on public.purge_runs (it calls the source's own forget)
      function:<name>     the function exists (private.purge_discovery_source and the like)
+     place_trigger:<name>  a trigger <name> on public.places (a place moved to removed) or on public.takedown_requests
+                         deletes the rows when the place is taken down (a delete cascade does not fire on removal)
      cascade             a foreign key to places or sources with ON DELETE CASCADE
      own_data            not outside source data: the person's or the venue's own rows, or a log; the note says why
 2. One owner for private.recompute_place_fields. The function has been redefined by four migrations; the next job
@@ -32,6 +34,7 @@ MIGRATIONS = REPO / "supabase/migrations"
 if not URL:
     pytest.skip("DRILL_DATABASE_URL is not set: run infra/jobs/takedown-drill.sh", allow_module_level=True)
 
+TAKEDOWN = "place_trigger:pr1d_places_removed+place_trigger:pr1d_takedown_sweep"
 TREND = "trigger:pdig_01_purge_trends"
 MUSIC = "trigger:pdmus_purge_music"
 VENDOR = "trigger:b27_purge_started"
@@ -49,7 +52,7 @@ REGISTRY: dict[str, str] = {
     "public.place_sources": "purge_source", "public.candidates": "purge_source",
     "public.place_external_ids": "purge_source", "public.place_field_values": "purge_source",
     # a trigger on purge_runs that calls the source's own forget
-    "public.discovery_trend_venue_days": TREND, "public.discovery_trend_tag_days": TREND,
+    "public.discovery_trend_venue_days": f"{TREND}+{TAKEDOWN}", "public.discovery_trend_tag_days": TREND,
     "public.discovery_trend_area_days": TREND, "public.discovery_trend_own_posts": TREND,
     "public.discovery_trend_runs": TREND, "public.discovery_trend_targets": TREND,
     "public.discovery_search_trends": TREND,
@@ -57,8 +60,8 @@ REGISTRY: dict[str, str] = {
     "public.discovery_music_feed_state": MUSIC,
     "public.reddit_mention_counts": "trigger:pdrdt_purge_counts",
     "ranking.youtube_counts": "trigger:pdytb_purge_youtube",
-    "ranking.wikipedia_article_links": "trigger:pdwpv_purge_wikipedia",
-    "ranking.wikipedia_views": "trigger:pdwpv_purge_wikipedia",
+    "ranking.wikipedia_article_links": f"trigger:pdwpv_purge_wikipedia+{TAKEDOWN}",
+    "ranking.wikipedia_views": f"trigger:pdwpv_purge_wikipedia+{TAKEDOWN}",
     "ranking.tiktok_trend_counts": "trigger:pdttc_purge_tiktok_trends",
     "ranking.buzz_observations": "trigger:b46_purge_buzz",
     "public.good_for_evidence": "trigger:pbp41_purge_goodfor",
@@ -131,9 +134,18 @@ def test_the_registry_has_no_stale_entry(db):
 
 @pytest.mark.parametrize("table", sorted(REGISTRY))
 def test_the_named_purge_path_exists(db, table):
-    how = REGISTRY[table]
     schema, name = table.split(".")
-    if how == "purge_source":
+    for how in REGISTRY[table].split("+"):
+        _check_path(db, table, schema, name, how)
+
+
+def _check_path(db, table, schema, name, how):
+    if how.startswith("place_trigger:"):
+        trg = how.split(":", 1)[1]
+        n = db.execute("""select count(*) from pg_trigger where tgname = %s and not tgisinternal
+                             and tgrelid in ('public.places'::regclass, 'public.takedown_requests'::regclass)""", (trg,)).fetchone()[0]
+        assert n == 1, f"{table}: no trigger {trg} on public.places or public.takedown_requests"
+    elif how == "purge_source":
         body = db.execute("select pg_get_functiondef('private.purge_source(uuid,uuid)'::regprocedure)").fetchone()[0]
         assert re.search(rf"\b{name}\b", body), f"{table} is not named in private.purge_source"
     elif how.startswith("trigger:"):

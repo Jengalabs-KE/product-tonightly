@@ -27,6 +27,7 @@ import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { activityHandlers } from "./modules/activities/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
+import { todayHandlers } from "./modules/places/today";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
@@ -66,6 +67,7 @@ export const allHandlers: Handlers = {
   ...areaHandlers, // ps25 GET /areas
   ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
+  ...todayHandlers, // pb3: Today rows from the one engine
   ...approvalHandlers,
   ...guestHandlers, // guest page v2
   ...partyHandlers, // B31

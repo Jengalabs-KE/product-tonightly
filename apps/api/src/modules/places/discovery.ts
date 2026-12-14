@@ -4,6 +4,8 @@ import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
 import { gateWhere, viewerSwitches } from "../consents/switch";
 import { adviseRanked } from "../advisory/apply";
+import type { FeedName, FeedQuery } from "@tonightly/contracts";
+import type { z } from "zod";
 import { ENGINE_FEEDS, feedOrigin, rankFeed } from "./picks";
 // B25's package, read from source (as takes reads services/trust): apps/api/package.json is not B42's.
 import { createRanking, HashingEmbedder, type Queryable, type Ranking } from "../../../../../packages/ranking/src/index";
@@ -71,6 +73,43 @@ function fromRanking(e: unknown): never {
   throw e;
 }
 
+
+type FeedQ = z.infer<typeof FeedQuery>;
+
+/**
+ * One feed page for a viewer, ranked by the SQL, then ordered by the one engine for the Today and
+ * Explore feeds. Used by `GET /feeds/:feed` and by Today's rows (`GET /today`), so both read the same.
+ */
+export async function feedFor(deps: Deps, viewer: string | null, feed: FeedName, q: FeedQ) {
+  await checkPlan(deps, viewer, q.planId);
+  const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
+  const f = await rankingFor(deps)
+    .feed(viewer, feed, {
+      city: q.city,
+      lat: pos.lat,
+      lng: pos.lng,
+      planId: q.planId,
+      at: q.at,
+      page: q.page,
+      pageSize: q.pageSize,
+      radiusKm: q.radiusKm,
+      maxTravelMin: q.maxTravelMin,
+      includeWeekend: q.includeWeekend,
+      collectionId: q.collectionId,
+      occasion: q.occasion,
+      areaId: q.areaId, // ps25
+    })
+    .catch(fromRanking);
+  const at = q.at ? new Date(q.at) : new Date();
+  const a = await adviseRanked(deps, `feed:${feed}`, f.items, at, q.city); // ps30
+  // Today and Explore feeds: the one engine orders the place and event cards and gives each its
+  // match and reason (plan/19 3b.2). Advisories are already applied above. Other feeds keep the SQL's order.
+  if (!ENGINE_FEEDS.has(feed)) return { ...f, items: a.rows, advisories: a.advisories };
+  const origin = feedOrigin(pos, q.pointFrom);
+  const ranked = rankFeed(feed, a.rows, { at, ...(origin ? { origin } : {}) }, {}, { includeWeekend: q.includeWeekend });
+  return { ...f, items: ranked.items, advisories: a.advisories };
+}
+
 export const discoveryHandlers: Handlers = {
   search: handler("search", async ({ deps, auth, query: q }) => {
     const viewer = auth?.userId ?? null;
@@ -114,34 +153,5 @@ export const discoveryHandlers: Handlers = {
     return { ...r, results: a.rows, advisories: a.advisories };
   }),
 
-  getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => {
-    const viewer = auth?.userId ?? null;
-    await checkPlan(deps, viewer, q.planId);
-    const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
-    const f = await rankingFor(deps)
-      .feed(viewer, params.feed, {
-        city: q.city,
-        lat: pos.lat,
-        lng: pos.lng,
-        planId: q.planId,
-        at: q.at,
-        page: q.page,
-        pageSize: q.pageSize,
-        radiusKm: q.radiusKm,
-        maxTravelMin: q.maxTravelMin,
-        includeWeekend: q.includeWeekend,
-        collectionId: q.collectionId,
-        occasion: q.occasion,
-        areaId: q.areaId, // ps25
-      })
-      .catch(fromRanking);
-    const at = q.at ? new Date(q.at) : new Date();
-    const a = await adviseRanked(deps, `feed:${params.feed}`, f.items, at, q.city); // ps30
-    // Today and Explore feeds: the one engine orders the place and event cards and gives each its
-    // match and reason (plan/19 3b.2). Advisories are already applied above. Other feeds keep the SQL's order.
-    if (!ENGINE_FEEDS.has(params.feed)) return { ...f, items: a.rows, advisories: a.advisories };
-    const origin = feedOrigin(pos, q.pointFrom);
-    const ranked = rankFeed(params.feed, a.rows, { at, ...(origin ? { origin } : {}) }, {}, { includeWeekend: q.includeWeekend });
-    return { ...f, items: ranked.items, advisories: a.advisories };
-  }),
+  getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => feedFor(deps, auth?.userId ?? null, params.feed, q)),
 };

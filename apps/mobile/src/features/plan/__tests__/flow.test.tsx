@@ -1,10 +1,7 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { router } from "@/src/shell/__tests__/setup";
-import { localBookings } from "../data/booking";
 import { isoAt, dayOf, addDays } from "../logic/time";
 import { PlanPitchScreen } from "../screens/Pitch";
-import { PlanResultScreen } from "../screens/Result";
 import { PlanVoteScreen } from "../screens/Vote";
 import { CREW_ID, ME, OTIENO, PLACES, WANJIRU } from "./fakePlanApi";
 import { planHarness } from "./harness";

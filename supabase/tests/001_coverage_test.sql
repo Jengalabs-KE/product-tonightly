@@ -99,7 +99,9 @@ select set_eq(
         -- pt38: a guest's limits are API-only.
         'plan_guest_limits',
         -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
-        'freed_alerts'],
+        'freed_alerts',
+        -- pb5: the made-up places the booking agent may book are API-only.
+        'demo_venues'],
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

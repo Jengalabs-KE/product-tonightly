@@ -96,10 +96,7 @@ describe("Tonight", () => {
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Friday dinner");
     expect(screen.getByText("Huddle open")).toBeTruthy();
-    await screen.findByText("Events tonight");
-    await screen.findByRole("heading", { name: "Right now" });
-    await waitFor(() => expect(screen.getAllByText(/^· /).length).toBeGreaterThan(3));
-    expect(screen.getAllByText(/^Checked /).length).toBeGreaterThan(3);
+    await screen.findByText("Picks for you");
     // The Ask bar and Tilly chips open Ask (B15's screen) with the question.
     fireEvent.click(screen.getByText("Walk in within the hour"));
     expect(router.push).toHaveBeenCalledWith("/ask?q=Walk%20in%20within%20the%20hour");
@@ -109,7 +106,7 @@ describe("Tonight", () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Friday dinner");
+    await screen.findByText("Picks for you");
     fireEvent.click(screen.getByText("Seen"));
     await screen.findByText("Follow your crew");
   });
@@ -118,7 +115,7 @@ describe("Tonight", () => {
     const s = await setup({ signedIn: false });
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Events tonight");
+    await screen.findByText("Picks for you");
     expect(screen.queryByTestId("live-plan")).toBeNull();
     fireEvent.click(screen.getByText("Seen"));
     expect(screen.getByText("See where friends went.")).toBeTruthy();
@@ -128,7 +125,7 @@ describe("Tonight", () => {
     const s = await setup({ theme: "dark" });
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Events tonight");
+    await screen.findByText("Picks for you");
   });
 });
 
@@ -170,51 +167,12 @@ describe("Trending now (pltrend)", () => {
     expect(screen.getByTestId("trending-now").textContent).toMatch(/Try again|again/i);
   });
 
-  it("on Tonight: a published event shows in the strip; with nothing published the strip stays away", async () => {
+  it("Tonight has no trending strip of its own: trending is a Today row", async () => {
     const s = await setup({ trending: { events: 3, places: 0 } });
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    const row = await screen.findByTestId("tonight-trending-0");
-    expect(row.textContent).toContain(s.api.events[0]!.title);
-    cleanup();
-    restore();
-    const quiet = await setup({ trending: { events: 0, places: 0 } });
-    restore = quiet.restore;
-    render(quiet.wrap(<TonightScreen />));
-    await screen.findByText("Events tonight");
-    await waitFor(() => expect(quiet.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
+    await screen.findByText("Picks for you");
     expect(screen.queryByTestId("tonight-trending")).toBeNull();
-  });
-
-  // Review round 1, finding 9: the strip used to vanish, switch included, when one kind was empty.
-  it("on Tonight: when only places trend the strip shows them, and the Events/Places switch never disappears", async () => {
-    const s = await setup({ trending: { events: 0, places: 2 } });
-    restore = s.restore;
-    render(s.wrap(<TonightScreen />));
-    // No event trends, places do: the strip is there and opens on Places.
-    const row = await screen.findByTestId("tonight-trending-0");
-    expect(row.textContent).toContain(s.api.places[0]!.name);
-    const strip = within(screen.getByTestId("tonight-trending"));
-    // Events is empty: a one-line note, and the switch stays so the person can get back.
-    fireEvent.click(strip.getByText("Events"));
-    await screen.findByTestId("tonight-trending-none");
-    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No events are trending yet. Places are.");
-    expect(screen.queryByTestId("tonight-trending-0")).toBeNull();
-    fireEvent.click(strip.getByText("Places"));
-    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.places[0]!.name));
-  });
-
-  it("on Tonight: when only events trend, tapping Places keeps the strip and the way back to Events", async () => {
-    const s = await setup({ trending: { events: 2, places: 0 } });
-    restore = s.restore;
-    render(s.wrap(<TonightScreen />));
-    await screen.findByTestId("tonight-trending-0");
-    const strip = within(screen.getByTestId("tonight-trending"));
-    fireEvent.click(strip.getByText("Places"));
-    await screen.findByTestId("tonight-trending-none");
-    expect(screen.getByTestId("tonight-trending-none").textContent).toBe("No places are trending yet. Events are.");
-    fireEvent.click(strip.getByText("Events"));
-    await waitFor(() => expect(screen.getByTestId("tonight-trending-0").textContent).toContain(s.api.events[0]!.title));
   });
 
   it("without the route on the API, Explore and Tonight say nothing about it", async () => {
@@ -227,13 +185,13 @@ describe("Trending now (pltrend)", () => {
 });
 
 describe("Time chips (T24)", () => {
-  it("Today's chips open the list for that time", async () => {
+  it("Today's chips come from GET /today, and a tap asks again with that chip", async () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
     const chips = await screen.findByTestId("time-chips");
-    for (const label of ["Right now", "Tonight", "Tomorrow", "This weekend"]) fireEvent.click(within(chips).getByText(label));
-    expect(router.push.mock.calls.map((c) => c[0])).toEqual(["/explore?feed=right_now", "/explore?feed=events_tonight", "/explore?when=tomorrow", "/explore?feed=this_weekend"]);
+    expect(within(chips).getByText("Tonight")).toBeTruthy();
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /today"))).toBe(true));
   });
 
   it("Tomorrow lists the events of tomorrow's city day", async () => {

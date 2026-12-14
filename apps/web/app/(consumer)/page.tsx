@@ -1,21 +1,18 @@
 // Home: the Ask bar, time chips (plan/17 T24), events tonight, collections, and your live plans (docs/product/11 screen 8, F-2).
 import type { Metadata } from "next";
-import { Illustration, Mark, Notice } from "@tonightly/ui-web";
+import { Illustration, Mark } from "@tonightly/ui-web";
 import { AskForm } from "@/src/consumer/components/AskForm";
-import { EventTile, PlaceTile } from "@/src/consumer/components/cards";
 import { ChipLink } from "@/src/consumer/components/links";
 import { Section } from "@/src/consumer/components/Section";
+import { TodayError, TodayRows } from "@/src/consumer/components/TodayRows";
 import { MyPlansStrip } from "@/src/consumer/plan/MyPlansStrip";
-import { areaNameAt } from "@/src/consumer/lib/areas";
-import { ASK_EXAMPLES } from "@/src/consumer/lib/ask";
 import { homeTiles } from "@/src/consumer/lib/collections";
+import { ASK_EXAMPLES } from "@/src/consumer/lib/ask";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
-import { weekRange } from "@/src/consumer/lib/time";
-import { browseRange } from "@/src/consumer/lib/windows";
-import { eventWheres } from "@/src/consumer/lib/venues";
 import Link from "next/link";
+import { TODAY_CHIP_KEYS } from "@tonightly/contracts";
 
 // Rendered per visit so "tonight" and the date are never yesterday's; the API reads underneath are
 // cached for 5 minutes (the time ranges are rounded so they share a cache entry).
@@ -27,29 +24,20 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-/** Each chip opens the list for that time. Right now is the search for places open now, which says from where. */
-const TIMES = [
-  { label: "Right now", href: "/search?now=1" },
-  { label: "Tonight", href: "/events" },
-  { label: "Tomorrow", href: "/events?when=tomorrow" },
-  { label: "This weekend", href: "/events?when=weekend" },
-];
+type Search = Promise<{ chip?: string; area?: string }>;
 
-export default async function HomePage() {
+export default async function HomePage({ searchParams }: { searchParams?: Search } = {}) {
   const now = new Date();
+  const sp = (await searchParams) ?? {};
   const api = serverApi(300);
-  const [tiles, tonight, week, places] = await Promise.all([
+  const chip = (TODAY_CHIP_KEYS as readonly string[]).includes(sp.chip ?? "") ? (sp.chip as (typeof TODAY_CHIP_KEYS)[number]) : undefined;
+  const areaId = /^[0-9a-f-]{36}$/i.test(sp.area ?? "") ? sp.area : undefined;
+  // One call: the rows, their order and every card's match come from the one suggestion engine.
+  const [today, areas, tiles] = await Promise.all([
+    orUnavailable(api.call("getToday", { query: { city: "nairobi", ...(chip ? { chip } : {}), ...(areaId ? { areaId } : {}) } }), null),
+    orUnavailable(api.call("listAreas", { query: { city: "nairobi" } }), { areas: [] }),
     homeTiles(api),
-    orUnavailable(api.call("listEvents", { query: { ...browseRange("tonight", now), limit: 8 } }), { events: [] }),
-    orUnavailable(api.call("listEvents", { query: { ...weekRange(now), limit: 8 } }), { events: [] }),
-    orUnavailable(api.call("searchPlaces", { query: { category: "drinks", near: `${DEFAULT_CITY.centre.lat},${DEFAULT_CITY.centre.lng}`, radiusM: 8000, limit: 8 } }), { places: [] }),
   ]);
-  const live = (e: { status: string }) => e.status !== "cancelled";
-  const tonightEvents = tonight.value.events.filter(live);
-  const showWeek = tonightEvents.length < 4;
-  const events = showWeek ? week.value.events.filter(live).slice(0, 8) : tonightEvents;
-  const failed = tonight.failed && week.failed && places.failed;
-  const wheres = await eventWheres(api, events);
 
   return (
     <>
@@ -59,9 +47,6 @@ export default async function HomePage() {
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>
           <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source. Decide with your crew, no app needed.</p>
-          <nav className="c-hero-chips" aria-label="When">
-            {TIMES.map((t) => <ChipLink key={t.href} href={t.href} size="sm" prefetch={false}>{t.label}</ChipLink>)}
-          </nav>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
             {ASK_EXAMPLES.map((q) => (
@@ -72,23 +57,18 @@ export default async function HomePage() {
       </section>
 
       <div className="c-wrap">
-        {failed ? (
-          <div style={{ marginTop: "2rem" }}>
-            <Notice tone="warning">We can&apos;t reach our listings right now. Try again in a moment.</Notice>
-          </div>
-        ) : null}
-
         <MyPlansStrip />
 
-        <Section id="events" title={showWeek ? "Events this week" : "Events tonight"} icon="ticket" more={{ href: showWeek ? "/events?when=week" : "/events", label: "See all events" }}>
-          {events.length ? (
-            <div className="c-scroller">
-              {events.map((e) => <EventTile key={e.id} event={e} now={now} where={wheres.get(e.id)} />)}
-            </div>
-          ) : (
-            <p className="c-muted">Nothing listed yet for this week. <Link href="/explore">Explore places instead</Link>.</p>
-          )}
-        </Section>
+        {areas.value.areas.length ? (
+          <nav className="c-hero-chips" aria-label="Area" style={{ marginTop: "1.5rem" }}>
+            <ChipLink href={`/?chip=${today.value?.chip ?? ""}`} selected={!areaId} size="sm" prefetch={false}>All Nairobi</ChipLink>
+            {areas.value.areas.slice(0, 12).map((a) => (
+              <ChipLink key={a.id} href={`/?chip=${today.value?.chip ?? ""}&area=${a.id}`} selected={a.id === areaId} size="sm" prefetch={false}>{a.name}</ChipLink>
+            ))}
+          </nav>
+        ) : null}
+
+        {today.value ? <TodayRows data={today.value} now={now} areaId={areaId} /> : <TodayError />}
 
         {tiles.length ? (
           <Section id="collections" title="Collections for every occasion">
@@ -99,14 +79,6 @@ export default async function HomePage() {
                   <span className="c-collection-label">{c.title}</span>
                 </Link>
               ))}
-            </div>
-          </Section>
-        ) : null}
-
-        {places.value.places.length ? (
-          <Section id="drinks" title="Drinks around town" icon="moon-stars" more={{ href: "/explore?category=drinks", label: "See more" }}>
-            <div className="c-scroller">
-              {places.value.places.slice(0, 8).map((p) => <PlaceTile key={p.id} place={p} area={areaNameAt(p.location)} />)}
             </div>
           </Section>
         ) : null}

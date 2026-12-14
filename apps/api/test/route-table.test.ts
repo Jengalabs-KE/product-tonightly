@@ -109,7 +109,7 @@ describe("route table", () => {
   it("search, feeds, saves, follows and Takes are in the table", () => {
     const mounted = new Set(mountedOf(buildApp(fakeDeps)));
     for (const r of [
-      "GET /search", "GET /feeds/:feed", "GET /places",
+      "GET /search", "GET /today", "GET /feeds/:feed", "GET /places",
       "GET /me/saves", "PUT /me/saves", "DELETE /me/saves/:saveId",
       "POST /users/:userId/follow", "DELETE /users/:userId/follow", "GET /me/following", "GET /me/followers",
       "POST /takes", "GET /takes/:takeId", "GET /places/:placeId/takes", "GET /places/:placeId/ratings",

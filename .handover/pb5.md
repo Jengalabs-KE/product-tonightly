@@ -55,7 +55,7 @@ The reply reader is the recorded one. `TILLY_BOOKING_READER=live` switches it to
 
 - Agents: `services/agents/test/pb5-tilly-booking.test.ts`, 23 tests: each demo script end to end, approvals refused, a paused venue, repeated replies, withdraw, cancel, the assistant. Agents lint, typecheck and all tests pass (45 files, 2155 tests).
 - Database: `supabase/tests/pb5_demo_booking_agent_test.sql` (RLS, made-up places only, demo-only agent, scrubbing, timers) and `001_coverage_test.sql` lists `demo_venues` as API-only. Full pgTAP run: 59 files, 5204 tests, pass.
-- API: `apps/api/test/integration/pb5-tilly-booking.test.ts`, 12 tests on a throw-away database: access, suggest, each script through the worker, the tap spent once, no names in the log, a second attempt after "full", keep waiting, withdraw, cancel, draft replacement, a delisted venue, a repeated delivery, the database refusing a non-demo place. API lint and typecheck pass. Full API suite: see "Review and checks".
+- API: `apps/api/test/integration/pb5-tilly-booking.test.ts`, 12 tests on a throw-away database: access, suggest, each script through the worker, the tap spent once, no names in the log, a second attempt after "full", keep waiting, withdraw, cancel, draft replacement, a delisted venue, a repeated delivery, the database refusing a non-demo place. API lint and typecheck pass. Full API suite: 113 files, 1315 tests pass (plus 10 tests the suite marks as expected to fail).
 - Phone: `src/features/plan/__tests__/tillyBookings.test.ts`, 11 tests. Mobile typecheck and lint pass. The plan, shell and night folders: 489 pass, 1 fails on main too (`screens.test.tsx`, "budgets, not-tonight items … never show"; fails the same with this branch's changes removed).
 
 ## What's left

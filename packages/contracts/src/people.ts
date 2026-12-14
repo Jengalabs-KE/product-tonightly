@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CurrencyCode, IsoDate, IsoTime, Platform, Uuid } from "./common";
 import { UserKind } from "./auth";
+import { readLink } from "./shareLink";
 
 export const UpdateMeBody = z
   .strictObject({
@@ -117,6 +118,16 @@ export const SaveTarget = z
     placeId: Uuid.optional(),
     eventId: Uuid.optional(),
     folder: z.string().trim().min(1).max(40).optional(),
+    /** T27: a TikTok or Instagram link kept as the person's own private note on a place save. */
+    sourceLink: z.string().max(2000).optional(),
+  })
+  .refine((b) => b.sourceLink === undefined || readLink(b.sourceLink).ok, {
+    message: "That link isn't from TikTok or Instagram.",
+    path: ["sourceLink"],
+  })
+  .refine((b) => b.sourceLink === undefined || !!b.placeId, {
+    message: "A link goes with a place.",
+    path: ["sourceLink"],
   })
   .refine((b) => [b.placeId, b.eventId].filter(Boolean).length === 1, {
     message: "send exactly one of placeId or eventId",
@@ -127,6 +138,8 @@ export const Save = z.object({
   eventId: Uuid.nullable(),
   collectionId: Uuid.nullable(),
   folder: z.string().nullable(),
+  /** The link this save came from. Only ever sent to its owner. */
+  sourceLink: z.string().nullable().optional(),
   createdAt: IsoTime,
 });
 export const SaveResponse = z.object({ save: Save });

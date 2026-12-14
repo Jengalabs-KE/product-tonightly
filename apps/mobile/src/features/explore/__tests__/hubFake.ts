@@ -124,6 +124,17 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
       const b = JSON.parse(String(init?.body));
       return json(201, { pitch: { id: "6f0e2c1a-0000-4000-8000-0000000000aa", placeId: b.placeId ?? null, eventId: b.eventId ?? null, byTilly: false, note: null, source: b.source, reason: null, flags: [], status: "active", target: null, pitchedBy: null, mine: true, createdAt: now.toISOString() }, warning: "This place may not work for someone in the group: price.", replacedPitchId: null, allowance: { limit: 2, used: 1, left: 1 } });
     }
+    if (path === "/today") {
+      if (!mount.feeds) return missing();
+      if (feedState.today === "error") return json(503, { error: { code: "unavailable", message: "Down for a moment." } });
+      const empty = feedState.today === "empty";
+      const placeCard = (p: (typeof places)[number]) => ({ kind: "place", id: p.id, name: p.name, area: null, category: "bar", startsAt: null, priceFromKes: null, flags: [], match: null, facts: [] });
+      const rows = [
+        { key: "picks", title: "Picks for you", cards: empty ? [] : places.slice(0, 3).map(placeCard), empty: empty ? "Nothing for this row yet." : null, failed: false },
+        { key: "whats_on", title: "What's on", cards: [], empty: "Nothing listed for this row yet.", failed: false },
+      ];
+      return json(200, { at: now.toISOString(), chip: "tonight", chips: [{ key: "tonight", label: "Tonight" }], rows, advisories: [], usedPosition: false, personal: false });
+    }
     if ((m = path.match(/^\/feeds\/([a-z_]+)$/))) {
       if (!mount.feeds) return missing();
       const feed = m[1]!;

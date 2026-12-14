@@ -329,6 +329,10 @@ export const routes = {
     response: D.FeedResponse, status: 200,
     summary: "One page of a feed (For You, Friends, Nearby, Trending, Events tonight and the rest)." }),
 
+  getToday: r({ method: "GET", path: "/today", access: "public", limit: "read", query: D.TodayQuery,
+    response: D.TodayResponse, status: 200,
+    summary: "Today's rows (trending near you, on social media, what's on, picks, new and rising, reliable, visited, want to go), ordered by time and day, from the one suggestion engine." }),
+
   // Places and events ------------------------------------------------------------------------------
   searchPlaces: r({ method: "GET", path: "/places", access: "public", limit: "read", query: Pl.PlaceSearchQuery,
     response: Pl.PlaceList, status: 200, summary: "Live places by name, category and distance." }),

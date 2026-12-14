@@ -500,6 +500,8 @@ const linkHandlers = {
       const seated = await takeSeatOr(tx, (sp) =>
         sp`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`);
       if (!seated) {
+        // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
+        await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
         await joinLine(tx, p.id, { guestId: g.id });
         return buildCard(tx, p, g);
       }

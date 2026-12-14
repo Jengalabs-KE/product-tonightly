@@ -474,6 +474,8 @@ export const planHandlers: Handlers = {
       const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`);
       if (!seated) {
+        // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
+        await keepMatchingStillComing(tx, row.id, { userId: user.userId }, "in");
         waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
         return;
       }

@@ -56,6 +56,8 @@ export const guestClient = {
   answer: (code: string, state: "in" | "out") => call(code, "PUT", "/answer", { state }),
   rename: (code: string, firstName: string) => call(code, "PUT", "/name", { firstName }),
   pitch: (code: string, target: PitchTarget) => call(code, "POST", "/pitch", target),
+  takeSeat: (code: string) => call(code, "POST", "/seat", {}),
+  leaveLine: (code: string) => call(code, "POST", "/leave-line", {}),
   spots: async (code: string, q: string): Promise<Spot[]> => {
     const json = await request(code, "GET", `/spots?q=${encodeURIComponent(q)}`);
     if (!isSpotList(json)) throw broke();

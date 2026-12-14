@@ -11,7 +11,7 @@ import { CITY_TZ, cityParts } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, ErrorState, Heading, Notice, TextField, Toggle } from "./kit";
-import { callSelf, phaseOf, type SelfBooking } from "./selfBooking";
+import { callSelf, phaseOf, type SelfBooking } from "./selfBookingCalls";
 import { planTitle, type Plan } from "./words";
 
 export type SelfBookingInitial = { plan: Plan; placeId: string | null; placeName: string | null; booking: SelfBooking | null; error?: string };

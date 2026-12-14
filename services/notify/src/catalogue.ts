@@ -91,6 +91,8 @@ export const CATALOGUE: readonly TypeDef[] = [
   // Plans (queued by B09 in apps/api) ------------------------------------------------------------
   T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 24 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
+  // T36: a seat came free and is held for you for a while (two hours at most).
+  T({ type: "plan_seat_offer", label: "A seat comes free on a full plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 120, planCap: "outside", reachesOut: true }),
   T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
   T({ type: "plan_nudge", label: "Nudges to answer, pitch or vote", group: "plans", base: "plan", planBound: true, liveStates: ["gathering", "voting"], whatsapp: "guest", staleAfterMin: 3 * 60 }),
   T({ type: "plan_extended", label: "More time to vote", group: "plans", base: "plan", planBound: true, liveStates: ["voting"], whatsapp: "never", staleAfterMin: 30 }),

@@ -111,6 +111,10 @@ const RENDER: Record<string, Renderer> = {
     const who = clean(c.personFirstName) || "Someone";
     return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
   },
+  plan_seat_offer: (c) => {
+    const until = typeof c.payload.until === "string" ? ` Take it by ${clockLabel(new Date(c.payload.until), c.tz)}.` : "";
+    return fit("A seat came free", `You're first in line for the ${occasion(c.plan)} plan.${until}`, planUrl(c.plan));
+  },
   plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
   plan_nudge: (c) => {
     const missing = Array.isArray(c.payload.missing) ? (c.payload.missing as unknown[]) : [];

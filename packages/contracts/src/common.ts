@@ -64,6 +64,8 @@ export const ErrorCode = z.enum([
   "not_listed",
   "votes_are_private",
   "one_love",
+  /** pt36: the plan has its most people going; the caller can wait in line. */
+  "seats_full",
   // approvals
   "approval_refused",
 ]);

@@ -20,6 +20,7 @@ import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
+import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
 const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
@@ -53,7 +54,7 @@ export interface PlanRow {
   deadline: Date | null;
   organiser: string | null;
   decidedPitchId: string | null;
-  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string };
+  settings: { anyone_with_link?: boolean; approval_needed?: boolean; loop?: string; hide_votes?: boolean };
   maxMembers: number;
   linkResetAt: Date | null;
 }
@@ -172,7 +173,9 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   // Totals only after this guest's own vote, so the list is not read top-down. An out guest's own
   // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
   // are not shown back as theirs while they are out: they stopped counting.
-  const hasVoted = mineRows.length > 0;
+  // T39: with votes hidden until the vote closes, a guest sees no counts while it is open.
+  const votesHidden = p.settings.hide_votes === true && OPEN.includes(p.status);
+  const hasVoted = mineRows.length > 0 && !votesHidden;
   const out = g?.state === "out";
   const cardOpts = opts.map((o) => {
     const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
@@ -190,7 +193,8 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
   });
   const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
-  const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g) : undefined;
+  const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g, votesHidden) : undefined;
+  const seats = await guestSeats(tx, p.id, g);
 
   const chips = !g && p.settings.approval_needed !== true && takesIn(p)
     ? await tx<{ chipId: string; firstName: string }[]>`
@@ -219,6 +223,22 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     plusGuests: plus,
     ...(slots ? { slots } : {}),
     suggest: await guestSuggestState(tx, p.id, g),
+    ...(votesHidden ? { votesHidden: true } : {}),
+    ...(seats ? { seats } : {}),
+  };
+}
+
+/** T36: "Most people" on the guest page: counts and this guest's own place in line, never who. */
+async function guestSeats(tx: Tx, planId: string, g: GuestRow | null): Promise<GuestCard["seats"] | null> {
+  const [s] = await tx<{ seatLimit: number | null; waiting: number; status: string }[]>`
+    select p.seat_limit, p.status, (select count(*)::int from public.plan_seat_line l where l.plan_id = p.id) as waiting
+      from public.plans p where p.id = ${planId}`;
+  if (!s || CLOSED_STATUSES.includes(s.status) || (s.seatLimit === null && s.waiting === 0)) return null;
+  return {
+    limit: s.seatLimit,
+    going: await goingCount(tx, planId),
+    waiting: s.waiting,
+    you: g ? await positionOf(tx, planId, { guestId: g.id }) : null,
   };
 }
 
@@ -227,7 +247,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
  * members and light guests) and said it works; it shows only after this guest's own tap, so the
  * list is not read top-down. An out guest's taps do not count and are not shown back as theirs.
  */
-async function slotsOf(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<NonNullable<GuestCard["slots"]>> {
+async function slotsOf(tx: Tx, p: PlanRow, g: GuestRow | null, hidden = false): Promise<NonNullable<GuestCard["slots"]>> {
   const rows = await tx<{ id: string; startsAt: Date; works: number; mine: boolean }[]>`
     select s.id, s.starts_at,
            (select count(*)::int from public.plan_slot_answers a
@@ -239,7 +259,7 @@ async function slotsOf(tx: Tx, p: PlanRow, g: GuestRow | null): Promise<NonNulla
            ${g ? tx`exists (select 1 from public.plan_slot_answers a where a.slot_id = s.id and a.works and a.guest_id = ${g.id})` : tx`false`} as mine
       from public.plan_slots s where s.plan_id = ${p.id} order by s.position`;
   const out = g?.state === "out";
-  const answered = !out && rows.some((r) => r.mine);
+  const answered = !out && !hidden && rows.some((r) => r.mine);
   return rows.map((r) => ({
     slotId: r.id,
     startsAt: r.startsAt.toISOString(),
@@ -395,10 +415,16 @@ const linkHandlers = {
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;
       if (c!.n >= p.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${p.maxMembers} people.`);
       const tok = token("gst", 24);
-      const [g] = await tx<GuestRow[]>`
+      const add = (t: Tx, state: "in" | "invited") => t<GuestRow[]>`
         insert into public.plan_guests (plan_id, kind, first_name, token_hash, state, joined_via, join_approved, answered_at)
-        values (${p.id}, 'light', ${body?.firstName ?? "Guest"}, ${sha256(tok)}, 'in', 'link', true, now())
+        values (${p.id}, 'light', ${body?.firstName ?? "Guest"}, ${sha256(tok)}, ${state}, 'link', true, now())
         returning id, first_name, state, join_approved, created_at`;
+      let g: GuestRow | undefined;
+      // T36: with its most people going, the guest joins and waits in line for a seat.
+      if (!(await takeSeatOr(tx, async (sp) => { [g] = await add(sp, "in"); }))) {
+        [g] = await add(tx, "invited");
+        await joinLine(tx, p.id, { guestId: g!.id });
+      }
       if (body?.limits) await saveGuestLimits(tx, p, g!.id, body.limits);
       return { token: tok, card: await buildCard(tx, p, g!) };
     })),
@@ -429,8 +455,10 @@ const linkHandlers = {
                  on conflict (pitch_id, guest_id) where guest_id is not null do update set value = excluded.value`;
       }
       if (body.value === "in" && g.state !== "in") {
-        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
-        g.state = "in";
+        // T36: with the most people going the vote still counts; the guest waits in line.
+        if (await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`))
+          g.state = "in";
+        else await joinLine(tx, p.id, { guestId: g.id });
       }
       return buildCard(tx, p, g);
     })),
@@ -441,8 +469,9 @@ const linkHandlers = {
       // Like a vote of In, a tap marks the guest in and brings an out guest back. An empty list
       // clears the taps and leaves their answer as it is.
       if (body.slotIds.length > 0 && g.state !== "in") {
-        await tx`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`;
-        g.state = "in";
+        if (await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', answered_at = now(), updated_at = now() where id = ${g.id}`))
+          g.state = "in";
+        else await joinLine(tx, p.id, { guestId: g.id });
       }
       await answerSlots(tx, p.id, { guestId: g.id }, body.slotIds);
       return buildCard(tx, p, g);
@@ -460,8 +489,33 @@ const linkHandlers = {
         // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
         await clearSlotAnswers(tx, p.id, { guestId: g.id });
       }
-      await tx`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`;
+      const was = g.state;
+      // T36: "I'm in" with the plan's most people going puts the guest in line; their answer stays.
+      const seated = await takeSeatOr(tx, (sp) =>
+        sp`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`);
+      if (!seated) {
+        await joinLine(tx, p.id, { guestId: g.id });
+        return buildCard(tx, p, g);
+      }
       g.state = body.state;
+      if (body.state === "out") await leaveLine(tx, p.id, { guestId: g.id });
+      if (was === "in" && body.state !== "in") await settleSeats(tx, p.id);
+      return buildCard(tx, p, g);
+    })),
+
+  takeGuestSeat: handler("takeGuestSeat", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "in");
+      await takeOfferedSeat(tx, p.id, { guestId: g.id });
+      g.state = "in";
+      return buildCard(tx, p, g);
+    })),
+
+  leaveGuestLine: handler("leaveGuestLine", ({ deps, params, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      if (!(await leaveLine(tx, p.id, { guestId: g.id }))) throw new ApiError(404, "not_found", "You're not in line for this plan.");
+      await settleSeats(tx, p.id);
       return buildCard(tx, p, g);
     })),
 
@@ -478,11 +532,13 @@ const linkHandlers = {
       if (!chip) throw new ApiError(404, "not_found", "That name isn't on this plan.");
       if (chip.claimed) throw conflict("conflict", "Someone already joined with that name. Ask the organiser.");
       const tok = token("gst", 24);
+      await tx`update public.plan_guests set token_hash = ${sha256(tok)}, joined_via = 'name_chip', answered_at = now(), updated_at = now()
+                where id = ${body.chipId}`;
+      // T36: the name is theirs either way; with the most people going they wait in line for a seat.
+      if (!(await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', updated_at = now() where id = ${body.chipId}`)))
+        await joinLine(tx, p.id, { guestId: body.chipId });
       const [g] = await tx<GuestRow[]>`
-        update public.plan_guests set token_hash = ${sha256(tok)}, state = 'in', joined_via = 'name_chip',
-               answered_at = now(), updated_at = now()
-         where id = ${body.chipId}
-        returning id, first_name, state, join_approved, created_at`;
+        select id, first_name, state, join_approved, created_at from public.plan_guests where id = ${body.chipId}`;
       // TODO(plg3n2): tell the organiser someone joined from the link under this name.
       return { token: tok, card: await buildCard(tx, p, g!) };
     })),

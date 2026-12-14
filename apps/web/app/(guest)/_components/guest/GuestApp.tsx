@@ -109,6 +109,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       return guestClient.answer(code, state);
     });
 
+  const takeSeat = () => void run("seat", () => guestClient.takeSeat(code));
+  const leaveLine = () => void run("leave-line", () => guestClient.leaveLine(code));
+
   const saveName = (then?: () => void) => {
     const n = name.trim();
     if (!n) { then?.(); return; }
@@ -174,6 +177,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   if (rsvpOnly) {
     return (
       <ItsOn code={code} card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+        <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null} link={link} /> : null}
       </ItsOn>
     );
@@ -189,7 +193,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
             <h2 className="pg-h2" style={{ marginTop: 24 }}>Which places work?</h2>
             {goneNote ?? <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>}
             <VoteOptions options={card.options} busy={busy} onVote={vote} />
-            {nothingListed ? null : (
+            {nothingListed || card.votesHidden ? null : (
               <p className="pg-fn" style={{ marginTop: 12 }}>
                 Totals show after you vote. In a small plan, counts can show how each person voted.
                 {closes ? ` ${closes}.` : ""}
@@ -218,6 +222,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
             {closes ? <p className="pg-fn" style={{ marginTop: 8, textAlign: "center" }}>{closes}.</p> : null}
           </>
         )}
+        {card.votesHidden ? <p className="pg-fn" style={{ marginTop: 8 }} data-testid="votes-hidden">Votes are hidden until the vote closes.</p> : null}
+        <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
         <GuestExtras code={code} card={card} busy={busy !== null} link={link} />
@@ -230,6 +236,36 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         {isIn ? <Nudge planId={card.planId} /> : null}
       </div>
     </Frame>
+  );
+}
+
+const ORDINAL = ["First", "Second", "Third", "Fourth", "Fifth"];
+const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("en-KE", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Nairobi" });
+
+/** T36: the plan has its most people going and this guest waits in line, or has a seat offered. */
+export function LinePanel({ card, busy, onTake, onLeave }: { card: GuestCard; busy: string | null; onTake: () => void; onLeave: () => void }) {
+  const you = card.seats?.you;
+  if (!you) return null;
+  const place = `${ORDINAL[you.position - 1] ?? `${you.position}th`} in line`;
+  return (
+    <div className="pg-note" role="status" data-testid="in-line" style={{ marginTop: 12 }}>
+      {you.offerUntil ? (
+        <>
+          <p>A seat came free. It&apos;s yours until {clockOf(you.offerUntil)}.</p>
+          <div className="pg-center" style={{ marginTop: 8 }}>
+            <button type="button" className="pg-btn pg-btn--tinted" disabled={busy !== null} onClick={onTake}>Take the seat</button>
+            <button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={onLeave}>Not this time</button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p>The plan is full{card.seats?.limit != null ? ` (most ${card.seats.limit} people)` : ""}. You&apos;re {place.toLowerCase()}. If someone can&apos;t go, the first in line moves up.</p>
+          <div className="pg-center" style={{ marginTop: 8 }}>
+            <button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={onLeave}>Leave the line</button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

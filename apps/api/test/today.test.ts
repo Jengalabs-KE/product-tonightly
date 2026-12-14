@@ -24,7 +24,7 @@ const event = (id: string, startsAt: string) => ({
 });
 const run = async (query: Record<string, unknown>, userId: string | null = null) => {
   const { todayHandlers } = await import("../src/modules/places/today");
-  return todayHandlers.getToday({ deps, auth: userId ? { userId } : null, query } as never) as Promise<any>;
+  return todayHandlers.getToday!({ deps, auth: userId ? { userId } : null, query } as never) as Promise<any>;
 };
 const feeds = (by: Record<string, unknown[]>) =>
   feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => ({ items: by[name] ?? [], advisories: [] }));

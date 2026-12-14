@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { LowDataSwitch } from "../components/LowDataSwitch";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -99,6 +100,7 @@ export function Me() {
         </form>
       </Card>
       <Card id="look" title="Look">
+        <LowDataSwitch />
         <SegmentedControl label="Theme" value={theme} onChange={(v) => { setTheme(v as Theme); applyTheme(v as Theme); }} options={[{ value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Card>
       <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">

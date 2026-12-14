@@ -63,10 +63,10 @@ export function screenState(s: TillyBookingT["state"]): BookingState {
     case "followed_up": return "followed_up";
     case "counter_offered": return "counter_offered";
     case "confirmed": case "completed": return "confirmed";
-    case "no_reply": return "no_reply";
+    case "no_reply": case "expired": return "no_reply";
     case "withdrawn": return "withdrawn";
     case "cancelled_by_user": return "cancelled_by_user";
-    case "declined": case "expired": case "send_failed": case "cancelled_by_venue": case "venue_opted_out":
+    case "declined": case "send_failed": case "cancelled_by_venue": case "venue_opted_out":
     case "no_show": case "released": return "declined";
     // clarifying, needs_info, deposit_info, human_review, handed_off, held: still waiting on the venue or the desk.
     default: return "waiting";
@@ -133,8 +133,13 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
     };
   };
 
-  const fetchRaw = async (planId: string) =>
+  const fetchAny = async (planId: string) =>
     ((await d.call("getTillyBooking", { params: { planId } })) as { booking: TillyBookingT | null }).booking;
+  /** A draft never sent is not a booking yet: the screens show the sheet, not "Sending". */
+  const fetchRaw = async (planId: string) => {
+    const b = await fetchAny(planId);
+    return b && b.state !== "draft" ? b : null;
+  };
   const must = async (planId: string) => {
     const b = await fetchRaw(planId);
     if (!b) throw new Error("No booking for this plan yet.");

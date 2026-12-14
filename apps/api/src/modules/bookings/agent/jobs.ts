@@ -14,18 +14,30 @@ import type { Deps } from "../../../deps";
 import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
-import { contextFor, replyModel, runAgentEvent, type AgentRow } from "./store";
+import { contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
   if (typeof v !== "string") throw new Error("payload field missing");
   return v;
 };
 
+/**
+ * Locks the plan row, then the booking, the same order as the routes, so a tap and a venue reply never
+ * deadlock. Null when the booking is gone or another module already moved it (its timers are cancelled).
+ */
 async function lockById(tx: Tx, bookingId: string): Promise<AgentRow | null> {
+  const [owner] = await tx<{ planId: string | null }[]>`select plan_id from public.bookings where id = ${bookingId}`;
+  if (!owner) return null;
+  if (owner.planId) await tx`select id from public.plans where id = ${owner.planId} for update`;
   const [row] = await tx<AgentRow[]>`select b.id, b.plan_id, b.place_id, p.name as place_name, b.state, b.code, b.state_version,
       b.agent_memory, b.updated_at from public.bookings b join public.places p on p.id = b.place_id
      where b.id = ${bookingId} and b.agent_memory is not null and b.demo for update of b`;
-  return row ?? null;
+  if (!row) return null;
+  if (row.state !== row.agentMemory.state) {
+    await settleIfMovedElsewhere(tx, row);
+    return null;
+  }
+  return row;
 }
 
 async function timerPayload(tx: Tx, timerRowId: string): Promise<Record<string, unknown> | null> {

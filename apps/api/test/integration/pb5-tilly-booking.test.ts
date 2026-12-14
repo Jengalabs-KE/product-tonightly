@@ -249,6 +249,35 @@ describe("the booking agent on demo venues", () => {
     await refused(c.org, "POST", base(c.planId), 409, "conflict", { placeId: await demoVenue("confirms"), slot: c.slot, partySize: 4, tableName: "Testname" });
   });
 
+  it("another module moves the booking (a self booking withdraws it): the agent stops and never writes it back", async () => {
+    const c = await lockedPlan(env);
+    const d = await draft(c, await demoVenue("confirms"));
+    await send(c, d);
+    // What G4's self booking does to a live request: the row changes, the agent's memory does not.
+    await env.admin.sql`update public.bookings set state = 'withdrawn', state_version = state_version + 1 where id = ${d.id}`;
+    for (let i = 0; i < 10 && (await fireNext(d.id)); i++);
+    const [b] = await env.admin.sql<{ state: string; memoryState: string }[]>`
+      select state, agent_memory ->> 'state' as memory_state from public.bookings where id = ${d.id}`;
+    expect(b).toEqual({ state: "withdrawn", memoryState: "withdrawn" });
+    const [t] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.job_timers where target_id = ${d.id} and fired_at is null`;
+    expect(t!.n).toBe(0);
+    expect(await planStatus(env, c.planId)).not.toBe("booked");
+    expect((await ok(c.org, "GET", base(c.planId))).booking.status.final).toBe(true);
+  });
+
+  it("no new draft while the venue may still answer, or before the plan has its pick", async () => {
+    const c = await lockedPlan(env);
+    const d = await draft(c, await demoVenue("silent"));
+    await send(c, d);
+    expect((await runUntil(c, d.id, "no_reply")).state).toBe("no_reply");
+    await refused(c.org, "POST", base(c.planId), 409, "conflict", { placeId: await demoVenue("confirms"), slot: c.slot, partySize: 4, tableName: "Testname" });
+    expect((await ok(c.org, "GET", base(c.planId))).booking.id).toBe(d.id);
+
+    const c2 = await lockedPlan(env);
+    await env.admin.sql`update public.plans set status = 'voting' where id = ${c2.planId}`;
+    await refused(c2.org, "POST", base(c2.planId), 409, "conflict", { placeId: await demoVenue("confirms"), slot: c2.slot, partySize: 4, tableName: "Testname" });
+  });
+
   it("a demo venue taken off the list mid-booking: the guard stops the next message", async () => {
     const c = await lockedPlan(env);
     const demo = await demoVenue("silent");

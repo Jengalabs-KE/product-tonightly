@@ -1,4 +1,4 @@
-Status: finished (review results below)
+Status: finished. One review round (Opus): 2 majors fixed, 0 blockers; minors listed below.
 Tilly now recommends places it can book and prepares the request; nothing goes until the organiser taps Send request.
 The booking agent then asks the venue on WhatsApp, reads the reply and moves the booking: confirmed, other time, full, asks a question, unsure, silent.
 Today it books demo venues only: made-up places named "… (demo)" whose answers come from a script. No real venue, no real message, no model key.
@@ -55,8 +55,8 @@ The reply reader is the recorded one. `TILLY_BOOKING_READER=live` switches it to
 
 - Agents: `services/agents/test/pb5-tilly-booking.test.ts`, 23 tests: each demo script end to end, approvals refused, a paused venue, repeated replies, withdraw, cancel, the assistant. Agents lint, typecheck and all tests pass (45 files, 2155 tests).
 - Database: `supabase/tests/pb5_demo_booking_agent_test.sql` (RLS, made-up places only, demo-only agent, scrubbing, timers) and `001_coverage_test.sql` lists `demo_venues` as API-only. Full pgTAP run: 59 files, 5204 tests, pass.
-- API: `apps/api/test/integration/pb5-tilly-booking.test.ts`, 12 tests on a throw-away database: access, suggest, each script through the worker, the tap spent once, no names in the log, a second attempt after "full", keep waiting, withdraw, cancel, draft replacement, a delisted venue, a repeated delivery, the database refusing a non-demo place. API lint and typecheck pass. Full API suite: 113 files, 1315 tests pass (plus 10 tests the suite marks as expected to fail).
-- Phone: `src/features/plan/__tests__/tillyBookings.test.ts`, 11 tests. Mobile typecheck and lint pass. The plan, shell and night folders: 489 pass, 1 fails on main too (`screens.test.tsx`, "budgets, not-tonight items … never show"; fails the same with this branch's changes removed).
+- API: `apps/api/test/integration/pb5-tilly-booking.test.ts`, 14 tests on a throw-away database: access, suggest, each script through the worker, the tap spent once, no names in the log, a second attempt after "full", keep waiting, withdraw, cancel, draft replacement, a delisted venue, a repeated delivery, the database refusing a non-demo place, a booking moved by another module, no new draft while the venue may still answer or before the plan has its pick. API lint and typecheck pass. Full API suite: 113 files, 1315 tests pass (plus 10 tests the suite marks as expected to fail).
+- Phone: `src/features/plan/__tests__/tillyBookings.test.ts`, 12 tests. Mobile typecheck and lint pass. The plan, shell and night folders: 489 pass, 1 fails on main too (`screens.test.tsx`, "budgets, not-tonight items … never show"; fails the same with this branch's changes removed).
 
 ## What's left
 
@@ -66,3 +66,24 @@ The reply reader is the recorded one. `TILLY_BOOKING_READER=live` switches it to
 - The plan status moves only from `locked`.
 - The binder in `agent/binder.ts` is a copy of G4's self-booking binder; fold the two together when the route tables are merged into `routes`.
 - Going live (real venues) needs a new migration to lift the demo-only trigger and Nilay's yes.
+
+## Review and checks
+
+One round, Opus, on the whole branch (migration, RLS, booking state, taps). No blockers. It confirmed that every message needs a fresh, matching organiser tap spent once, that the agent stays on demo venues, that repeats are stopped, and that logs carry ids only.
+
+**Majors, both fixed (each has an API test that fails without the fix):**
+
+1. Another module could change a Tilly booking without the agent: G4's self booking withdraws it, and a check-in completes it. The agent's next timer or the venue's reply then wrote the old state back, which could confirm a withdrawn table. Now the booking row's state wins: the agent's memory is settled to it, and its timers and the venue's scripted answers are cancelled (`settleIfMovedElsewhere` in `store.ts`). The status shows the row's state.
+2. A new draft was allowed while the venue could still answer (`no_reply`), or while a table was confirmed on a plan that was not yet locked. Now a draft needs the plan to be `locked` or `booking`, and `no_reply`, `confirmed` and `completed` all block a new one.
+
+**Minors fixed:**
+
+- The worker now locks the plan before the booking, in the same order as the routes, so a tap and a venue reply cannot deadlock.
+- A refused tap is now answered after the commit, so its refusal stays in the log.
+- Phone: an unsent draft no longer shows as "Sending", and an expired request shows as "no reply" instead of "declined".
+
+**Minors left open:**
+
+- **Organiser handover:** the booking keeps the first organiser. After a handover, the new organiser's taps are refused ("The details changed"), and follow-ups go out under the first organiser's tap. Fix: on handover, withdraw the Tilly booking or re-bind it. This is close to major once real venues are on.
+- **Phone states:** `send_failed` and `venue_opted_out` still show as "declined". `needs_info`, `deposit_info` and `human_review` show as plain waiting, and the API's own headline and buttons are not shown. A counter that was already accepted still shows the counter screen. Fix: pass `status.headline` and `status.actions` to the tracker.
+- **Members can read `bookings.agent_memory`** through the existing member read on bookings. It holds the approval id and the timers; names and notes are already on the plain columns. Fix: a column grant, or leave it out of member reads.

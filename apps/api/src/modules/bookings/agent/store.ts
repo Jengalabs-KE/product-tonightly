@@ -68,7 +68,21 @@ export async function loadAgentBooking(tx: Tx, planId: string, bookingId: string
     : await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id
         where b.id = ${bookingId} and b.plan_id = ${planId} and b.agent_memory is not null`;
   if (!rows[0]) throw notFound("No such booking.");
-  return rows[0];
+  return forUpdate ? settleIfMovedElsewhere(tx, rows[0]) : rows[0];
+}
+
+/**
+ * Another module moved this booking (G4's self booking withdraws it; a check-in completes it) without the
+ * machine. The row's state wins: the machine is told it is over and its timers and the venue's scripted
+ * answers are cancelled, so nothing writes the old state back. Call with the booking row locked.
+ */
+export async function settleIfMovedElsewhere(tx: Tx, row: AgentRow): Promise<AgentRow> {
+  if (row.state === row.agentMemory.state) return row;
+  await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
+            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null`;
+  const memory = { ...row.agentMemory, state: row.state, timers: [] };
+  await tx`update public.bookings set agent_memory = ${tx.json(memory as never)} where id = ${row.id}`;
+  return { ...row, agentMemory: memory as Machine };
 }
 
 /** The plan's latest Tilly booking, or null. */
@@ -262,7 +276,8 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
 }
 
 export function bookingOut(row: AgentRow, isOrganiser: boolean) {
-  const m = row.agentMemory;
+  // Moved by another module and not yet settled: show the row's state, not the machine's.
+  const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
   const status = TB.bookingStatus(m);
   return {
     id: row.id,
@@ -281,3 +296,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean) {
 }
 
 export { ENDED as AGENT_ENDED_STATES };
+/**
+ * States that free the plan for a new draft. Not `no_reply` (the venue may still answer, and the
+ * organiser can keep waiting or withdraw) and not `confirmed` or `completed` (the plan has its table).
+ */
+export const AGENT_FREE_FOR_DRAFT: readonly string[] = ENDED.filter((s) => !["no_reply", "confirmed", "completed"].includes(s));

@@ -18,7 +18,7 @@ import { tillyBooking as TB } from "../../ask/agents";
 import { enforceMayBook } from "../self/trust";
 import { agentHandler, type AgentHandlers } from "./binder";
 import {
-  approvalDetailsFor, AGENT_ENDED_STATES, bookingOut, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, runAgentEvent,
+  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, bookingOut, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, runAgentEvent,
   type AgentRow,
 } from "./store";
 import type { Tx } from "../../../lib/db";
@@ -84,7 +84,8 @@ async function organiserEvent(
   const ctx = await contextFor(tx, row);
   const { event, tap } = await build(row, ctx);
   const r = await runAgentEvent(tx, row, event, { cause: "user", by: userId, freshApprovalId: tap?.id });
-  if (r.first.outcome === "refused") throw new ApiError(409, "conflict", refusalMessage(r.first.reason));
+  // Refused: answered after the commit, so the refusal stays in the log (approvals/gate.ts).
+  if (r.first.outcome === "refused") return { refused: r.first.reason ?? "" };
   if (tap) {
     // Spent once, in this transaction, with exactly the details the machine checked. A step that
     // logged a refusal for this tap (its message was blocked) leaves it unspent.
@@ -95,6 +96,12 @@ async function organiserEvent(
     }
   }
   return { booking: bookingOut(r.row, true) };
+}
+
+/** The route's answer once the transaction has committed: the booking, or the refusal as a 409. */
+function afterCommit(r: { booking: ReturnType<typeof bookingOut> } | { refused: string }) {
+  if ("refused" in r) throw new ApiError(409, "conflict", refusalMessage(r.refused));
+  return r;
 }
 
 export const tillyBookingHandlers: AgentHandlers = {
@@ -140,6 +147,8 @@ export const tillyBookingHandlers: AgentHandlers = {
       await requireOrganiser(tx, plan, user.userId);
       if (CLOSED.includes(plan.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
       if (plan.status === "booked") throw new ApiError(409, "conflict", "This Plan already has a table. Cancel it first.");
+      // Like G4: a table is asked for once the plan has its pick.
+      if (plan.status !== "locked" && plan.status !== "booking") throw new ApiError(409, "conflict", "Pick the place first, then Tilly can ask for a table.");
       const [demo] = await tx<{ placeId: string }[]>`select d.place_id from public.demo_venues d join public.places p on p.id = d.place_id
         where d.place_id = ${body.placeId} and p.listing_status <> 'removed'`;
       if (!demo) throw notFound("Tilly can't book that place yet. Book it yourself.");
@@ -154,7 +163,7 @@ export const tillyBookingHandlers: AgentHandlers = {
       await enforceMayBook(tx, user.userId, plan.id, false);
       // One live attempt per plan: an open one must be withdrawn first (the machine's own rule, 8.1 row 5).
       const [live] = await tx<{ id: string; state: string; agent: boolean }[]>`select id, state, agent_memory is not null as agent from public.bookings
-        where plan_id = ${plan.id} and state not in ${tx(AGENT_ENDED_STATES as unknown as string[])} for update`;
+        where plan_id = ${plan.id} and state not in ${tx(AGENT_FREE_FOR_DRAFT as unknown as string[])} for update`;
       if (live && live.agent && live.state === "draft") {
         // A draft never sent is replaced by the new one: nothing was at the venue.
         const old = await loadAgentBooking(tx, plan.id, live.id, true);
@@ -181,17 +190,17 @@ export const tillyBookingHandlers: AgentHandlers = {
   }),
 
   sendTillyBooking: agentHandler("sendTillyBooking", async ({ deps, user, params, body }) => {
-    return deps.db.service(user.userId, (tx) =>
+    return afterCommit(await deps.db.service(user.userId, (tx) =>
       organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row, ctx) => {
         if (row.state !== "draft") throw new ApiError(409, "conflict", "This request was already sent.");
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);
         if (!approval || approval.action !== "booking_send") throw new ApiError(409, "conflict", refusalMessage("no_approval"));
         return { event: { type: "approve", approval, ctx }, tap: { id: approval.id, action: "booking_send", details: approvalDetailsFor(row.agentMemory).booking_send! } };
-      }));
+      })));
   }),
 
   answerTillyCounter: agentHandler("answerTillyCounter", async ({ deps, user, params, body }) => {
-    return deps.db.service(user.userId, (tx) =>
+    return afterCommit(await deps.db.service(user.userId, (tx) =>
       organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row) => {
         if (!body.accept) return { event: { type: "decline_counter" } };
         const details = approvalDetailsFor(row.agentMemory).counter_accept;
@@ -199,27 +208,27 @@ export const tillyBookingHandlers: AgentHandlers = {
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);
         if (!approval || approval.action !== "counter_accept") throw new ApiError(409, "conflict", refusalMessage("no_approval"));
         return { event: { type: "accept_counter", approval }, tap: { id: approval.id, action: "counter_accept", details } };
-      }));
+      })));
   }),
 
   keepWaitingTillyBooking: agentHandler("keepWaitingTillyBooking", async ({ deps, user, params }) => {
-    return deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "keep_waiting" } })));
+    return afterCommit(await deps.db.service(user.userId, (tx) =>
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "keep_waiting" } }))));
   }),
 
   withdrawTillyBooking: agentHandler("withdrawTillyBooking", async ({ deps, user, params }) => {
-    return deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } })));
+    return afterCommit(await deps.db.service(user.userId, (tx) =>
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }))));
   }),
 
   cancelTillyBooking: agentHandler("cancelTillyBooking", async ({ deps, user, params, body }) => {
-    return deps.db.service(user.userId, (tx) =>
+    return afterCommit(await deps.db.service(user.userId, (tx) =>
       organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row) => {
         const details = approvalDetailsFor(row.agentMemory).booking_cancel;
         if (!details) throw new ApiError(409, "conflict", "Only a confirmed table can be cancelled.");
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);
         if (!approval || approval.action !== "booking_cancel") throw new ApiError(409, "conflict", refusalMessage("no_approval"));
         return { event: { type: "cancel", approval }, tap: { id: approval.id, action: "booking_cancel", details } };
-      }));
+      })));
   }),
 };

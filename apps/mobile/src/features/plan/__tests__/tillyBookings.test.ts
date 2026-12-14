@@ -148,6 +148,13 @@ describe("Tilly's live booking port (pb5)", () => {
     expect(screenState("cancelled_by_venue")).toBe("declined");
     expect(screenState("completed")).toBe("confirmed");
     expect(screenState("no_reply")).toBe("no_reply");
+    expect(screenState("expired")).toBe("no_reply");
+  });
+
+  it("an unsent draft is not shown as a booking", async () => {
+    const f = fakeApi({ getTillyBooking: () => ({ booking: booking({ state: "draft" }) }) });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    expect(await port.get(PLAN)).toBeNull();
   });
 });
 

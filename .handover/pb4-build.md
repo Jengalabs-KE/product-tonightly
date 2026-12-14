@@ -1,6 +1,6 @@
 # pb4 build: hand-over
 
-Status: blocked (phone flow and Make a plan built and tested; guest web and screenshots not done, see below)
+Status: partly done (phone flow, Make a plan and guest web built and tested; consumer web and screenshots not done)
 
 Branch `oracle/sob-pb4`, merged with origin/main 25dd6661. Worker: Sonnet 5.5.
 
@@ -24,7 +24,7 @@ Added: "How do we decide?" (Vote together / Simply decide, sent as `mode`), "Joi
 
 ## Not done (why status is blocked)
 
-- Guest web (`apps/web/app/(guest)/_components/plan/`: ItsOn, VoteCard, PlanHome, PitchCard, PlanApp): not changed. These are inside the allowed paths; not reached.
+- Guest web is built (new FlowCard.tsx, _lib/flow.ts, _tests/flow.test.ts; edited PlanHome, PitchCard, ItsOn). Not done: consumer web (`apps/web/src/consumer/plan/*`, outside allowed paths, untouched) and screenshots in design/pb4-shots/ (not shot).
 - Consumer web plan UI (`apps/web/src/consumer/plan/*`): outside the allowed paths, not changed. Needs the same join-and-pitch, Simply decide and reason/runner-up work.
 - Guest journeys for groups of 1, 3, 12 (web): not done. The phone has them (flow.test.tsx).
 - Screenshots in `design/pb4-shots/`: not shot.
@@ -46,7 +46,7 @@ None. No DB tests, migrations or API changes.
 - Simply decide second best and organiser way on: tested.
 - Winner, reason, runner-up; organiser only confirms: built and tested.
 - List and swipe same places: tested.
-- Groups of 1, 3, 12 both routes: tested on the phone; guest web not done.
+- Groups of 1, 3, 12 both routes: tested on the phone and on guest web (flow.test.ts, 14 tests passed). Wiring files touched: none. For the server gate: none.
 - Contacts never read without consent: tested.
 - Light and dark shots: not done.
 

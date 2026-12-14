@@ -12,6 +12,8 @@ import { AvailabilityCard } from "./AvailabilityCard";
 import { NeedsCard } from "./NeedsCard";
 import { PitchCard } from "./PitchCard";
 import { VoteCard } from "./VoteCard";
+import { FlowCard } from "./FlowCard";
+import { inJoinAndPitch } from "../../_lib/flow";
 import { ItsOn } from "./ItsOn";
 
 export type PlanData = {
@@ -277,7 +279,8 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
         <>
           <AvailabilityCard planId={planId} plan={plan} mine={data.availability} track={track}
             onSaved={(a) => update((d) => ({ ...d, availability: a, plan: { ...d.plan, myState: a.answer === "cant" ? "out" : d.plan.myState === "out" ? "in" : d.plan.myState } }))} />
-          <VoteCard planId={planId} data={data} disabled={out} track={track} onVotes={(fn) => update((d) => ({ ...d, votes: fn(d.votes) }))} />
+          <FlowCard data={data} track={track} />
+          {inJoinAndPitch(plan) ? null : <VoteCard planId={planId} data={data} disabled={out} track={track} onVotes={(fn) => update((d) => ({ ...d, votes: fn(d.votes) }))} />}
           <NeedsCard planId={planId} needs={data.needs} track={track} onSaved={(needs) => update((d) => ({ ...d, needs }))} />
           <PitchCard planId={planId} data={data} disabled={out} track={track} />
         </>

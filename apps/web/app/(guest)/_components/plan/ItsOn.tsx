@@ -13,6 +13,7 @@ import type { Place } from "../../_lib/types";
 
 type Event = ResponseOf<"getEvent">["event"];
 import type { PlanData } from "./PlanHome";
+import { loopResultOf } from "../../_lib/flow";
 import { GetTheApp } from "./GetTheApp";
 
 /** D16 and the plan card (E1): the decision, then where, when and who. */
@@ -74,6 +75,9 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
 
   const name = winner.target?.name ?? "The winning spot";
   const runnerUps = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)?.target?.name).filter(Boolean) as string[];
+  const loop = loopResultOf(plan);
+  const loopReason = loop?.reason ?? null;
+  const loopSecond = loop?.runnerUp?.name ?? null;
   const waitingConfirm = result.needsOrganiserConfirm && !result.organiserConfirmed;
 
   function addToCalendar() {
@@ -127,6 +131,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
               {result.reasons.slice(0, 3).map((r) => <li key={r}>{r.charAt(0).toUpperCase() + r.slice(1)}</li>)}
             </ul>
           ) : null}
+          {loopReason && !result.reasons.length ? <div data-testid="loop-reason"><Text variant="caption" color="text-2" as="p" className="g-gap-xs">{loopReason}</Text></div> : null}
           {result.tieMessage ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">{result.tieMessage}</Text> : null}
           <dl className="g-facts">
             <div><dt>When</dt><dd>{win ? (win.end === win.start ? formatTime(win.start) : formatRange(win.start, win.end)) : "To be agreed"}</dd></div>
@@ -144,6 +149,9 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
           </div>
           {plan.status === "locked" && !waitingConfirm ? (
             <Text variant="caption" color="text-2" as="p" className="g-gap-md">{organiser} sorts out the booking. You&apos;ll see it here.</Text>
+          ) : null}
+          {loopSecond && !runnerUps.length ? (
+            <div data-testid="loop-runner-up"><Text variant="caption" color="muted" as="p" className="g-gap-md">{`Second best: ${loopSecond}`}</Text></div>
           ) : null}
           {runnerUps.length ? (
             <Text variant="caption" color="muted" as="p" className="g-gap-md">Also in the running: {runnerUps.join(", ")}</Text>

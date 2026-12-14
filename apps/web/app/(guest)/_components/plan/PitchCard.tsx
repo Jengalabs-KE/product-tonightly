@@ -5,6 +5,7 @@ import { Button, Notice, PitchCounter, Text, TextField } from "@tonightly/ui-web
 import { call } from "../../_lib/api";
 import { errorCode, errorText } from "../../_lib/errors";
 import { placeMeta } from "../../_lib/places";
+import { isGoingOutPlace, pitchLimitLine } from "../../_lib/flow";
 import type { PlaceCard } from "../../_lib/types";
 import type { PlanData, Track } from "./PlanHome";
 
@@ -33,7 +34,7 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
       setSearching(true);
       try {
         const r = await call("searchPlaces", { query: { q: term, cityId: plan.cityId ?? undefined, limit: 8 } });
-        if (n === seq.current) setResults(r.places);
+        if (n === seq.current) setResults(r.places.filter(isGoingOutPlace));
       } catch (e) {
         if (n === seq.current) setMessage({ tone: "error", text: errorText(e) });
       } finally {
@@ -58,7 +59,7 @@ export function PitchCard({ planId, data, disabled, track }: { planId: string; d
       const c = errorCode(e);
       setMessage({
         tone: "error",
-        text: c === "pitch_limit" ? "You've used all your pitches. Take one back to pitch another."
+        text: c === "pitch_limit" ? pitchLimitLine(allowance.limit)
           : c === "already_pitched" ? `${place.name} is already in the vote.`
           : errorText(e),
       });

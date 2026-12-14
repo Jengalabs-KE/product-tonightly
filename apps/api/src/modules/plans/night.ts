@@ -19,6 +19,7 @@ import { queueNotification } from "../whatsapp/notify-lib";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
+import { joinLine, takeSeatOr } from "./seats";
 
 const LIVE = ["locked", "booking", "booked"];
 /** Booking states that hold a table or a request for one (the party size the venue has). */
@@ -197,7 +198,10 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
   if (answer === "no") {
     await tx`update public.plan_members set state = 'out', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
   } else if (me.attendance === "maybe") {
-    await tx`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
+    // T36: with the most people going, a maybe who says yes waits in line for a seat.
+    const seated = await takeSeatOr(tx, (sp) =>
+      sp`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`);
+    if (!seated) await joinLine(tx, planId, { userId });
   }
   if (answer === "late" && row.organiserId && row.organiserId !== userId) {
     await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${userId}` });

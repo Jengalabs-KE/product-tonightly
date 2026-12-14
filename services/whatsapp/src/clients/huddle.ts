@@ -38,7 +38,7 @@ export interface Tally {
   pass: number;
 }
 
-export type JoinResult = { ok: true; alreadyIn: boolean } | { ok: false; reason: 'not_found' | 'closed' | 'full' | 'approval_needed' };
+export type JoinResult = { ok: true; alreadyIn: boolean; waitingPosition?: number } | { ok: false; reason: 'not_found' | 'closed' | 'full' | 'approval_needed' };
 export type VoteResult = { ok: true; tally: Tally } | { ok: false; reason: 'not_member' | 'locked' | 'unknown_pitch' | 'out' };
 
 export interface HuddleClient {
@@ -50,7 +50,8 @@ export interface HuddleClient {
   memberVotes(planId: string, memberRef: string): Promise<Record<string, Vote>>;
   vote(planId: string, memberRef: string, pitchId: string, vote: Vote): Promise<VoteResult>;
   cantMakeIt(planId: string, memberRef: string): Promise<{ ok: boolean }>;
-  rejoin(planId: string, memberRef: string): Promise<{ ok: boolean }>;
+  /** `waitingPosition`: the plan has its most people going, so they wait in line (T36). */
+  rejoin(planId: string, memberRef: string): Promise<{ ok: boolean; waitingPosition?: number }>;
   /** Members who have not voted yet (for reminders). */
   pendingVoters(planId: string): Promise<string[]>;
   votedCount(planId: string): Promise<number>;

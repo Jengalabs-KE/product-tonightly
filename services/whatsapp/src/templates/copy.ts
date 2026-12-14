@@ -19,6 +19,8 @@ export const copy = {
   joined: (firstName: string | undefined, occasion: string, when: string) =>
     `${firstName ? `Hi ${firstName}, you're` : "You're"} in the ${occasion} plan, ${when}. ` +
     "We'll send plan updates and reminders here. Reply STOP any time to stop them.",
+  waitingInLine: (occasion: string, position: number) =>
+    `The ${occasion} plan has its most people going, so you're number ${position} in line for a seat. We'll tell you here if one comes free.`,
   alreadyIn: (occasion: string) => `You're already in the ${occasion} plan. Tap below to vote.`,
   unknownCode: 'That plan code didn\'t work. Check the link from your crew, or open the plan in the app.',
   planClosed: (occasion: string) => `The ${occasion} plan has ended, so it can't take new votes.`,

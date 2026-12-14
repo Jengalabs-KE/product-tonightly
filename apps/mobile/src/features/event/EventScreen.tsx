@@ -2,7 +2,8 @@
  * The event page (screen 19): details, where it came from and when we checked, Get tickets (the
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
-import { ApiCallError, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, ticketAlertOffered, type ResponseOf } from "@tonightly/contracts";
+import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, ScrollView, Share, View } from "react-native";
@@ -161,6 +162,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
             </View>
             <Text variant="footnote" color="text-muted">{ticket ? "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee." : "No ticket link yet. Check with the organiser."}</Text>
           </Surface>
+          {/* pt28: only on sold-out events that have not started (DECISIONS #50). */}
+          {!ended && ticketAlertOffered(event, now) ? <FreedAlertRow target={{ kind: "ticket", eventId: event.id }} name={event.title} /> : null}
           <View style={{ gap: space[2] }}>
             <TrustMark kind={event.label} />
             <Text variant="body" color="text-2">{LABEL_WORDS[event.label]}</Text>

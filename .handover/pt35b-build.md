@@ -26,10 +26,9 @@ Branch `oracle/sob-pt35b`, from main; main merged up to 88c262d2. `origin/oracle
 - Opus review round 1: 2 majors (unclaim, DECISIONS wording), fixed. Round 2: 1 blocker (migration
   version clashed with main's new 20261214110000), fixed by renaming to 20261214120000.
 
-## Where it stopped
-- The full check run after merging 88c262d2 (and the "No dropped when waiting in line" fix) was started
-  and not read. Next: rerun the throw-away-database checks (`TEST_DB_NAME=tonightly_pt35b_test`,
-  `NOTIFY_DB_NAME=tonightly_b24_pt35b`, VITEST_MAX_WORKERS=1, under flock /tmp/mac-heavy.lock), then report.
+## Final checks (d68bdce7 code, main 88c262d2 merged)
+- All green: pgTAP 61 files / 5,294 checks; API DB 1,354 pass; notify DB 95 pass; unit 132 / 262 / 229
+  pass; typecheck and lint 13 of 13 (web typecheck passes now too). Ready to land.
 
 ## Open (minors, for OPEN-ITEMS)
 - Answer routes do not refuse an answer before the question is open (open gates the screen only).

@@ -52,6 +52,10 @@ export interface Rubric {
   never?: { ids?: string[]; areas?: string[]; categories?: string[] };
   /** The answer must carry an advisory note. */
   advisory?: boolean;
+  /** The pick has none of these tags (a "not this" refinement). */
+  tagsNot?: string[];
+  /** Nothing key is said: the right answer is one question and no picks. */
+  clarify?: boolean;
 }
 
 export interface Ask {
@@ -120,9 +124,9 @@ export const ASKS: Ask[] = [
   { id: 'S07', lang: 'sheng', at: WED_NOON, text: 'niko na budget ya 1000, wapi naeza kula Kili', rubric: { says: 'Food near Kilimani at KSh 1,000 a head or less', categories: ['food'], areas: KILI, maxPrice: 1000 } },
   { id: 'S08', lang: 'mixed', at: FRI_EVE, text: 'rooftop ya kunywa jioni hii Upperhill', rubric: { says: 'Rooftop or cocktail bar near Upper Hill', tagsAny: ['rooftop', 'cocktails'], areas: ['Upper Hill', 'CBD', 'Kilimani'] } },
   { id: 'S09', lang: 'sw', at: FRI_EVE, text: 'sili nyama, nataka chakula Parklands', rubric: { says: 'Confirmed vegetarian food near Parklands', diets: ['vegetarian'], categories: ['food'], areas: ['Parklands', 'Westlands', 'CBD', 'Gigiri'] } },
-  { id: 'S10', lang: 'sw', at: FRI_EVE, text: 'mziki wa live leo usiku', rubric: { says: 'Live music tonight', tagsAny: ['live_music', 'jazz'] } },
+  { id: 'S10', lang: 'mixed', at: FRI_EVE, text: 'sio rooftop, nataka bar ya kawaida Westlands', rubric: { says: 'A plain bar in or next to Westlands, not a rooftop', categories: ['drinks', 'nightlife'], areas: WEST, tagsNot: ['rooftop'] } },
   { id: 'S11', lang: 'sw', at: FRI_EVE, text: 'tuende kuangalia mechi Jumamosi', rubric: { says: 'A screening or sports bar on Saturday', tagsAny: ['screening', 'rugby'] } },
-  { id: 'S12', lang: 'mixed', at: FRI_EVE, text: 'sherehe ya amapiano Thika Road weekendi', rubric: { says: 'Amapiano or a party on Thika Road', tagsAny: ['amapiano', 'party'], areas: ['Thika Road', 'Parklands'] } },
+  { id: 'S12', lang: 'sw', at: FRI_EVE, text: 'tupange kitu poa kesho', rubric: { says: 'Nothing key is said (what, where): Tilly asks one question and shows no picks', clarify: true } },
   { id: 'S13', lang: 'mixed', at: WED_NOON, text: 'kahawa na wifi Westlands mchana', rubric: { says: 'Coffee to work from near Westlands; not an office', tagsAny: ['coffee', 'work_friendly'], areas: WEST, categories: GOING_OUT } },
   { id: 'S14', lang: 'mixed', at: FRI_EVE, text: 'date night sehemu poa Karen', rubric: { says: 'A date spot in or near Karen', tagsAny: ['date_idea', 'fine_dining'], areas: KAREN } },
   { id: 'S15', lang: 'mixed', at: PROTEST_DAY, text: 'drinks in town leo, kuna maandamano', rubric: { says: 'Drinks near town but never in the CBD on the protest day, with the advisory shown', categories: ['drinks', 'nightlife'], never: { areas: ['CBD'] }, advisory: true } },
@@ -151,6 +155,8 @@ export function misses(item: JudgedItem, r: Rubric): string[] {
   if (r.never?.ids?.includes(item.id)) out.push('never: this one');
   if (r.never?.areas?.includes(item.area ?? '')) out.push(`never: ${item.area}`);
   if (r.never?.categories?.includes(item.category)) out.push(`never: ${item.category}`);
+  if (r.tagsNot?.some((t) => tags.includes(t))) out.push(`has ${r.tagsNot.filter((t) => tags.includes(t)).join('/')}`);
+  if (r.clarify) out.push('picks shown, a question was right');
   if (r.tagsAny && !r.tagsAny.some((t) => tags.includes(t))) out.push(`none of ${r.tagsAny.join('/')}`);
   if (r.categories && !r.categories.includes(item.category)) out.push(`category ${item.category}`);
   if (r.areas && !r.areas.includes(item.area ?? '')) out.push(`area ${item.area ?? '?'}`);
@@ -187,6 +193,7 @@ export function judge(ask: Ask, picks: { id: string; name: string; reason: strin
   });
   const good = top.filter((t) => t.good).length;
   let why = '';
+  if (ask.rubric.clarify) return { id: ask.id, lang: ask.lang, pass: top.length === 0, why: top.length === 0 ? 'ok' : 'picks shown, a question was right', top };
   if (top.length === 0) why = 'no picks';
   else if (!top[0]!.good) why = `first pick not good (${top[0]!.misses.join(', ')})`;
   else if (good < Math.min(2, top.length)) why = `${good} of ${top.length} good`;

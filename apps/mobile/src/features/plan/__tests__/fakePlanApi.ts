@@ -274,7 +274,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     }
     if (sub === "needs" && method === "GET") return json(200, { needs: p.needs.get(me) ?? null });
     if (sub === "needs" && method === "PUT") {
-      const n = { budgetCapMinor: (body!.budgetCapMinor as number | null) ?? null, currency: (body!.currency as string | null) ?? null, notTonight: (body!.notTonight as string[]) ?? [], startAreaId: null, startPoint: null, diet: (body!.diet as string[]) ?? [], allergies: (body!.allergies as string[]) ?? [], cantTravelAreaIds: (body!.cantTravelAreaIds as string[]) ?? [] };
+      const n = { budgetCapMinor: (body!.budgetCapMinor as number | null) ?? null, currency: (body!.currency as string | null) ?? null, notTonight: (body!.notTonight as string[]) ?? [], startAreaId: null, startPoint: null,
+        diet: (body!.diet as string[] | undefined) ?? [], allergies: (body!.allergies as string[] | undefined) ?? [], cantTravelAreaIds: (body!.cantTravelAreaIds as string[] | undefined) ?? [] };
       p.needs.set(me, n);
       return json(200, { needs: n });
     }

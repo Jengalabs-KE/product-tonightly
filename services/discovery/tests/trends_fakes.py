@@ -69,6 +69,7 @@ def write_session(home: Path, user: str = USER, data: Any = None) -> Path:
     if data is None:
         data = {"sessionid": "fakecookievalue0001", "csrftoken": "fakecsrf0002", "ds_user_id": "4242", "mid": "m"}
     path.write_bytes(data if isinstance(data, bytes) else pickle.dumps(data))
+    path.chmod(0o600)
     return path
 
 

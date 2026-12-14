@@ -7,6 +7,8 @@ import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLab
 import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
+import { takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
@@ -187,6 +189,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
 
           <PlaceVibes vibes={place.vibes} />
+
+          {/* pt28: only on places that take Plansy bookings (DECISIONS #50). */}
+          {takesPlansyBookings(place) ? <FreedAlertButton target={{ kind: "table", placeId: place.id }} name={place.name} /> : null}
 
           <section aria-labelledby="ratings-h">
             <Text variant="title-3" as="h2" id="ratings-h">Ratings by source</Text>

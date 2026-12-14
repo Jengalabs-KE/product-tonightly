@@ -130,6 +130,21 @@ export const GuestCard = z.strictObject({
   suggest: GuestSuggest.optional(),
   /** T35 "Still coming? Yes / No / Late" on a decided plan, for a guest with a token. Left out otherwise. */
   stillComing: z.strictObject({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() }).optional(),
+  /** T39: the organiser hides votes until the vote closes. Counts are null while it is true. */
+  votesHidden: z.boolean().optional(),
+  /**
+   * T36, "Most people": the limit and how many are going and waiting. `you` is this guest's own place
+   * in the line, with the time an offered seat is held until. Left out when the plan has no limit and
+   * nobody waits.
+   */
+  seats: z
+    .strictObject({
+      limit: Count.nullable(),
+      going: Count,
+      waiting: Count,
+      you: z.strictObject({ position: z.number().int().min(1), offerUntil: z.string().nullable() }).nullable(),
+    })
+    .optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
 /** PUT /guest/plans/:linkCode/still-coming. "No" is for a light guest only. */
@@ -255,6 +270,10 @@ export const guestRoutes = {
     query: GuestSpotsQuery, response: GuestSpotList, status: 200, summary: "Listed places by name, for a guest to suggest (header x-guest-token)." }),
   pitchGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/pitches", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestPitchBody, response: GuestCard, status: 201, summary: "A guest suggests a place or event (header x-guest-token)." }),
+  takeGuestSeat: r({ method: "POST", path: "/guest/plans/:linkCode/seat", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest in line takes the seat offered to them (header x-guest-token; T36)." }),
+  leaveGuestLine: r({ method: "DELETE", path: "/guest/plans/:linkCode/line", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest leaves the line, or turns down the seat offered (header x-guest-token; T36)." }),
   askGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/ask", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAskBody, response: GuestAskResult, status: 200, summary: "A guest asks Tilly about the plan's area and time (header x-guest-token)." }),
 } as const;

@@ -1,5 +1,11 @@
 # Status
 
+## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
+
+Tilly suggests places it can book and prepares the request; nothing goes until the organiser taps Send request. The booking agent then asks the venue, reads the reply and shows a live status (asked, seen, answered, booked), with taps to take another time, keep waiting, withdraw or cancel. It books demo venues only: made-up "(demo)" places whose answers come from a script. No model key, no real venue. New migration `20261214100000`. The phone uses it only with `EXPO_PUBLIC_TILLY_BOOKING=1`. Agents, pgTAP, the full API suite and the new phone tests pass. One Opus review: 2 majors fixed. Details and open minors in `.handover/pb5.md`.
+
+**Not built:** no demo venues are seeded anywhere; no new screens beyond the existing booking tracker; desk hand-off and organiser alerts are only logged; an organiser handover strands the booking.
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

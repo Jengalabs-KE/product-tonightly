@@ -32,8 +32,15 @@ export async function GET(req: Request, { params }: Ctx) {
 
 export async function POST(req: Request, { params }: Ctx) {
   const { code, action } = await params;
-  if (!["join", "pitch", "ask"].includes(action)) return noSuchCall();
+  if (!["join", "pitch", "ask", "seat", "leave-line"].includes(action)) return noSuchCall();
   if (crossSite(req)) return notFromHere();
+  if (action === "seat" || action === "leave-line") {
+    // T36: take the seat offered from the line, or leave the line. No body.
+    const t = await readToken(code);
+    if (t.state !== "token") return cardResponse(fail("bad_token"));
+    const be = await backend();
+    return cardResponse(action === "seat" ? await be.takeSeat(code, t.token) : await be.leaveLine(code, t.token));
+  }
   const body = await readBody(req);
   if (action !== "join") {
     const t = await readToken(code);

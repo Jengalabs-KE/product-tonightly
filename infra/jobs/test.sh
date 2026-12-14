@@ -181,7 +181,7 @@ trend 'missing|none|none'; check "trends: a missing schedule row fails" '[ $trc 
 # tick.sh hands the tick's exit code back (a copy in a fake service folder, with a fake discovery command)
 mkdir -p "$T/disc/deploy" "$T/disc/.venv/bin"; cp "$ROOT/services/discovery/deploy/tick.sh" "$T/disc/deploy/"
 printf '#!/usr/bin/env bash\nexit "${FAKE_TICK_RC:-0}"\n' >"$T/disc/.venv/bin/discovery"; chmod +x "$T/disc/.venv/bin/discovery"
-touch "$T/disc.env"
+touch "$T/disc.env"; chmod 600 "$T/disc.env"
 DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=5 bash "$T/disc/deploy/tick.sh" nairobi >/dev/null 2>&1; rc=$?
 check "tick.sh exits with the tick's code (5), so the runner retries and alerts" '[ $rc = 5 ]'
 DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >/dev/null 2>&1; rc=$?
@@ -288,7 +288,7 @@ for code in 2 3; do
   check "igtrends final codes ($FC): exit $code is tried once and alerts once" '[ $rc = 1 ] && [ "$(wc -l <"$T/fc.n")" = 1 ] && [ "$(alerts FAIL "$T/fc'"$code"'")" = 1 ]' "$(cat "$T/fc$code")"
 done
 # tick.sh: no webhook of its own under the runner
-printf 'DISCOVERY_ALERT_WEBHOOK=http://127.0.0.1:9/never\n' >"$T/disc2.env"
+printf 'DISCOVERY_ALERT_WEBHOOK=http://127.0.0.1:9/never\n' >"$T/disc2.env"; chmod 600 "$T/disc2.env"
 printf '#!/usr/bin/env bash\nexit 5\n' >"$T/disc/.venv/bin/discovery"
 PLANSY_UNDER_RUNJOB=1 DISCOVERY_ENV_FILE="$T/disc2.env" bash "$T/disc/deploy/tick.sh" nairobi >"$T/tk" 2>&1; rc=$?
 check "tick.sh under the runner: exit 5 passed on, no webhook attempted" '[ $rc = 5 ] && ! grep -qi "webhook" "$T/tk"' "$(cat "$T/tk")"
@@ -299,6 +299,18 @@ check "a jobs.env readable by others is refused (exit 2)" '[ $rc = 2 ]' "$(cat "
 chmod 600 "$T/je"
 JOBS_ENV_FILE="$T/je" run demo -- true >"$T/je2" 2>&1; rc=$?
 check "a private jobs.env (mode 600) is accepted" '[ $rc = 0 ]' "$(cat "$T/je2")"
+
+# the discovery and trends env files must be private too
+chmod 644 "$T/disc.env" "$T/ig.env"
+DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >"$T/de1" 2>&1; rc=$?
+check "tick.sh refuses a discovery env file readable by others (exit 2)" '[ $rc = 2 ] && grep -q "mode 600" "$T/de1"' "$(cat "$T/de1")"
+PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >"$T/de2" 2>&1; rc=$?
+check "trends-tick.sh refuses a trends env file readable by others (exit 2)" '[ $rc = 2 ] && grep -q "mode 600" "$T/de2"' "$(cat "$T/de2")"
+chmod 600 "$T/disc.env" "$T/ig.env"
+DISCOVERY_ENV_FILE="$T/disc.env" FAKE_TICK_RC=0 bash "$T/disc/deploy/tick.sh" nairobi >"$T/de3" 2>&1; rc=$?
+check "tick.sh accepts a private discovery env file" '[ $rc != 2 ] && ! grep -q "mode 600" "$T/de3"' "rc=$rc $(cat "$T/de3")"
+PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >/dev/null 2>&1; rc=$?
+check "trends-tick.sh accepts a private trends env file" '[ $rc = 0 ]'
 
 echo "runbook: every switch command runs as --print or a dry run"
 RB="$ROOT/docs/runbooks/scheduled-jobs.md"

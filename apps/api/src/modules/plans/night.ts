@@ -23,6 +23,7 @@ import { queueNotification } from "../whatsapp/notify-lib";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
+import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
 import { clearSlotAnswers } from "./slots";
 
 const LIVE = ["locked", "booking", "booked"];
@@ -279,8 +280,14 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
            on conflict (plan_id, user_id) do update set answer = excluded.answer, answered_at = now()`;
   if (answer === "no") {
     await tx`update public.plan_members set state = 'out', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
+    // T36: a seat given up goes to the next in line (as with Can't).
+    await leaveLine(tx, planId, { userId });
+    await settleSeats(tx, planId);
   } else if (me.attendance === "maybe") {
-    await tx`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
+    // T36: with the most people going, a maybe who says yes waits in line for a seat.
+    const seated = await takeSeatOr(tx, (sp) =>
+      sp`update public.plan_members set state = 'in', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`);
+    if (!seated) await joinLine(tx, planId, { userId });
   }
   if (answer === "late" && row.organiserId && row.organiserId !== userId) {
     await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${userId}` });
@@ -313,6 +320,9 @@ export async function answerGuestStillComing(
     await tx`delete from public.votes where plan_id = ${planId} and guest_id = ${guest.id} and kind = 'pick'`;
     await clearSlotAnswers(tx, planId, { guestId: guest.id });
     await tx`update public.plan_guests set state = 'out', answered_at = now(), updated_at = now() where id = ${guest.id}`;
+    // T36: a seat given up goes to the next in line (as with the guest's Can't).
+    await leaveLine(tx, planId, { guestId: guest.id });
+    await settleSeats(tx, planId);
   }
   if (answer === "late" && row.organiserId) {
     await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${guest.id}` });

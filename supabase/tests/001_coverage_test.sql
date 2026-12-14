@@ -94,10 +94,17 @@ select set_eq(
         'plan_album_photos',
         -- ps34: turned-down options, sent reminders, "Still coming?" answers and guests' bill parts are API-only.
         'plan_rejects', 'plan_reminders_sent', 'plan_still_coming', 'square_up_guest_shares',
+        -- pt36: the line for a seat is API-only (the organiser sees it through the plan view).
+        'plan_seat_line',
         -- pt38: a guest's limits are API-only.
         'plan_guest_limits',
+        -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
+        'freed_alerts',
+        -- pb5: the made-up places the booking agent may book are API-only.
+        'demo_venues',
         -- pt35b: guests' "Still coming?" answers are API-only, like members'.
         'plan_guest_still_coming'],
+
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------
@@ -121,7 +128,9 @@ select set_eq(
         'is_going_out',
         -- ps209: the read policies on ratings and excerpts ask for an own source's market and review-text switch.
         -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
-        'own_row_market_on', 'source_review_text_on'],
+        'own_row_market_on', 'source_review_text_on',
+        -- pt39: the votes policy asks whether a plan's votes are hidden until the vote closes.
+        'plan_votes_hidden'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

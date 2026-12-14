@@ -125,6 +125,14 @@ class PgStore:
             raise SystemExit(f"Source {SOURCE_KEY} is not an open dataset (type {row[3]}, licence {row[4]}); refusing.")
         return SourceState(id=row[0], paused=row[1], opted_out=row[2])
 
+    def is_stopped(self, src: SourceState) -> bool:
+        """The kill switch, read fresh: True when the source is now paused or opted out (or gone)."""
+        with self.conn.cursor() as cur:
+            cur.execute("SELECT paused OR opted_out FROM public.sources WHERE id = %s", (src.id,))
+            row = cur.fetchone()
+        self.conn.rollback()   # end the read at once: the next one must see a fresh switch, and no lock is held
+        return row is None or bool(row[0])
+
     def optouts(self) -> list[Optout]:
         with self.conn.cursor() as cur:
             cur.execute("SELECT pattern, scope FROM public.source_optouts")

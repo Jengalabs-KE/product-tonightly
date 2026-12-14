@@ -105,6 +105,54 @@ def test_missing_session_file(tmp_path, monkeypatch, capsys, case):
     assert not (tmp_path / "state" / "pace.json").exists()
 
 
+def test_session_file_must_be_private(tmp_path, monkeypatch, capsys):
+    home = tmp_path / "home"
+    path = write_session(home)
+    path.chmod(0o644)
+    code, text, sent = _cli_run(tmp_path, monkeypatch, capsys, home, {USER_ENV: USER})
+    assert code == 2 and "mode 600" in text and "Traceback" not in text
+    assert not (tmp_path / "state" / "pace.json").exists()
+
+
+class _PgDb:
+    is_pg = True
+
+    def __init__(self):
+        self.sql: list[tuple[str, tuple]] = []
+
+    def execute(self, sql, params=()):
+        self.sql.append((sql, params))
+        return self
+
+    def commit(self):
+        pass
+
+
+def test_pause_source_sets_the_shared_switch():
+    from discovery.trends.store import TrendStore
+
+    ts = TrendStore.__new__(TrendStore)
+    ts.db, ts.source_id = _PgDb(), SRC
+    assert ts.pause_source() is True
+    sql, params = ts.db.sql[0]
+    assert "update sources set paused = true" in sql and params == (SRC,)
+    assert "paused = false" not in sql
+
+
+def test_challenge_pauses_the_source(tmp_path, monkeypatch):
+    job = make_job(tmp_path, client_factory=library_factory(_challenge_fake()))
+    called = []
+    monkeypatch.setattr(job.trends, "pause_source", lambda: called.append(1))
+    assert job.run().code == 3
+    assert called == [1]
+
+
+def _challenge_fake():
+    fake = fake_ig()
+    fake.override = [CHALLENGES["challenge"]]
+    return fake
+
+
 def test_missing_session_no_user_name(tmp_path, monkeypatch, capsys):
     home = tmp_path / "home"
     write_session(home)

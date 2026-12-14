@@ -184,3 +184,4 @@ export type { CompatEndpoint, OpenAICompatConfig } from './model/openai-compat.j
 export { replayFetch, recordingFetch } from './model/http-cassette.js';
 export type { ModelProvider, ModelRequest, ModelResponse, ModelTier } from './model/provider.js';
 export type * from './tools/interfaces.js';
+export * as tillyBooking from './booking/tilly-booking.js';

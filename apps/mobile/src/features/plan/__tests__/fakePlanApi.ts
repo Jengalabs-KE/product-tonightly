@@ -59,6 +59,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     needs: Map<string, { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: null; startPoint: null }>;
     messages: Array<{ id: string; authorId: string | null; authorKind: "user" | "tilly" | "system"; kind: string; body: string | null; createdAt: string }>;
     result: Record<string, unknown> | null; version: number; createdAt: string;
+    /** T36: "Most people" and the line, oldest first. */
+    seatLimit?: number | null;
+    line?: Array<{ userId: string; offerUntil: string | null }>;
     /** A group-loop plan (the API's `loop` block), when it was made with a mode. */
     mode?: "simple" | "open";
   }
@@ -93,6 +96,18 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
             slots: [], limitHiding: null,
           }
         : null,
+      seats: seatsOut(p, me),
+    };
+  };
+  const seatsOut = (p: PlanRow, me: string) => {
+    const line = p.line ?? [];
+    if ((p.seatLimit ?? null) === null && line.length === 0) return null;
+    const entries = line.map((l, i) => ({ kind: "member" as const, id: l.userId, firstName: names[l.userId] ?? null, position: i + 1, offerUntil: l.offerUntil }));
+    const mine = entries.find((e) => e.id === me);
+    return {
+      limit: p.seatLimit ?? null, going: p.members.filter((m) => m.state === "in").length, waiting: line.length,
+      you: mine ? { position: mine.position, offerUntil: mine.offerUntil } : null,
+      line: p.members[0]!.userId === me ? entries : null,
     };
   };
   const placeById = (id: string) => PLACES.find((x) => x.id === id) ?? null;
@@ -203,6 +218,21 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const open = ["gathering", "voting", "draft"].includes(p.status);
     const member = p.members.find((m) => m.userId === me)!;
     if (sub === "" && method === "GET") return json(200, { plan: planOut(p, me) });
+    if (sub === "" && method === "PATCH" && body && "seatLimit" in body) {
+      p.seatLimit = body.seatLimit as number | null;
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "seat" && method === "POST") {
+      const l = (p.line ?? []).find((x) => x.userId === me);
+      if (!l?.offerUntil) return err(409, "conflict", "No seat is offered to you right now. You keep your place in line.");
+      p.line = p.line!.filter((x) => x.userId !== me);
+      member.state = "in";
+      return json(200, { plan: planOut(p, me) });
+    }
+    if (sub === "line" && method === "DELETE") {
+      p.line = (p.line ?? []).filter((x) => x.userId !== me);
+      return json(200, { plan: planOut(p, me) });
+    }
     if (sub === "members" && method === "POST") {
       for (const u of body!.userIds as string[]) if (!p.members.some((m) => m.userId === u)) p.members.push({ userId: u, firstName: names[u] ?? null, role: "member", state: "invited", joinApproved: true, joinedVia: "app", joinedAt: iso() });
       return json(201, { plan: planOut(p, me) });
@@ -359,6 +389,13 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     },
     tillyPick(planId: string, placeId: string, reason: string) {
       plans.get(planId)!.pitches.push({ id: uuid(), placeId, by: "tilly", byTilly: true, status: "active", createdAt: iso(), reason, flags: [] });
+    },
+    /** T36: put someone in line, with a seat offered until `offerUntil` if given. */
+    queue(planId: string, userId: string, offerUntil: string | null = null) {
+      const p = plans.get(planId)!;
+      p.line = [...(p.line ?? []), { userId, offerUntil }];
+      const m = p.members.find((x) => x.userId === userId);
+      if (m) m.state = "invited";
     },
     lock(planId: string) {
       decide(plans.get(planId)!, "deadline");

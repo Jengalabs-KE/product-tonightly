@@ -6,6 +6,7 @@ import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
 import { askStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
+import { settleSeats } from "../modules/plans/seats";
 import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
@@ -148,6 +149,9 @@ export const jobHandlers: Record<string, JobHandler> = {
       return { refreshed: r!.n };
     }),
   // B31: party reminders, submission drafts and unsent posters.
+  /** T36: a seat came free or an offered seat ran out: offer the free seats to the next in line. */
+  "plan.seats": (deps, job) => deps.db.service(null, (tx) => settleSeats(tx, str(job.payload.planId))),
+
   ...partyJobHandlers,
   ...agentJobHandlers, // pb5 the booking agent on demo venues
   ...submissionJobHandlers,

@@ -110,7 +110,7 @@ The card counts each; past and cancelled events are left out.
   links, and are tracked as `outbound_link_tapped` / `ticket_link_tapped`. Tickets are sold by the
   organiser; Plansy takes no fee. Booking from a place page is with the venue directly; Tilly books for a
   group inside a plan (B29).
-- **Low data** (A18): when Settings (B17) writes `tonightly.settings.low-data` = "1", lists draw small icon
+- **Low data** (A18): when Settings (B17) writes `tonightly.low-data` = "1", lists draw small icon
   tiles instead of illustrations and the place and event pages drop the hero art. No remote image is
   loaded anywhere yet: the art is the brand's illustrations, labelled as stand-ins for photos.
 - **Smooth lists**: FlatList everywhere with small render windows, fixed item sizes in carousels and

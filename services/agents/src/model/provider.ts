@@ -93,6 +93,14 @@ export function estimateTokens(text: string): number {
 export class ModelError extends Error {
   /** The host's answer when one came back (it is billed even if it could not be used). */
   response?: ModelResponse;
+  /** HTTP status when the host answered with an error. Unset for a network error or a time-out. */
+  status?: number;
+  /** How long the host asked us to wait (its Retry-After), in milliseconds, when it said. */
+  retryAfterMs?: number;
+  /** True when no answer came back at all: a network error or a time-out. */
+  unreachable?: boolean;
+  /** True when the host's error text says a quota or rate limit was hit, whatever the status. */
+  limited?: boolean;
   constructor(
     message: string,
     readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',

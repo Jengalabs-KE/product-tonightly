@@ -99,6 +99,9 @@ export function Me() {
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
       </Card>
+      <Card id="want-to-go" title="Want to go" note="Saw a place on TikTok or Instagram? Paste the link and save it.">
+        <div className="c-wrap-row"><Link href="/save-link" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Paste a link</Link></div>
+      </Card>
       <Card id="look" title="Look">
         <LowDataSwitch />
         <SegmentedControl label="Theme" value={theme} onChange={(v) => { setTheme(v as Theme); applyTheme(v as Theme); }} options={[{ value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />

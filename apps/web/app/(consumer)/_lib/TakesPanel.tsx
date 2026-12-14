@@ -24,7 +24,7 @@ export function TakesPanel({ takes, failed, outside }: { takes: TakeCard[]; fail
   if (takes.length === 0) {
     return (
       <>
-        <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. Write one in the app." />
+        <EmptyState kind="quiet-feed" title="No takes yet." body="Been here? Takes are short reviews from people who went. Write one here or in the app." />
         {extra}
       </>
     );

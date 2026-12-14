@@ -23,7 +23,7 @@ select is(pg_temp.try('service', format('select * from private.place_popular_dis
   'the service key can');
 select ok((select prosecdef from pg_proc where oid = 'private.place_popular_dishes(uuid, int)'::regprocedure),
   'it runs as its owner');
-select ok((select proconfig::text like '%search_path=""%' from pg_proc where oid = 'private.place_popular_dishes(uuid, int)'::regprocedure),
+select ok((select 'search_path=""' = any (proconfig) from pg_proc where oid = 'private.place_popular_dishes(uuid, int)'::regprocedure),
   'with an empty search path');
 
 -- One person's dish never shows -----------------------------------------------------------------

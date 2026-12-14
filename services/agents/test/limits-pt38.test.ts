@@ -9,13 +9,13 @@ import { describe, expect, it } from 'vitest';
 import { buildRecordings } from '../eval/run.js';
 import { EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
-import { checkPlace } from '../src/guardrails/hard-limits.js';
+import { checkEvent, checkPlace } from '../src/guardrails/hard-limits.js';
 import { mergeGroupLimits } from '../src/guardrails/pii.js';
 import { Finder } from '../src/finder/router.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
 import type { ModelProvider, ModelRequest, ModelResponse } from '../src/model/provider.js';
 import { createMockTools } from '../src/tools/mocks/index.js';
-import { NO_LIMITS, type Place, type UserContext } from '../src/types.js';
+import { NO_LIMITS, type Place, type TonightEvent, type UserContext } from '../src/types.js';
 import { ManualClock } from '../src/util/clock.js';
 import { CounterIds } from '../src/util/ids.js';
 
@@ -86,6 +86,66 @@ describe('pt38: no-go areas hold for one person', () => {
   });
   it('a merged group set keeps every no-go area', () => {
     expect(mergeGroupLimits([limits, { ...NO_LIMITS, cantTravelAreaIds: ['area-b'] }]).cantTravelAreaIds).toEqual(['area-no', 'area-b']);
+  });
+});
+
+describe('pt38: no-go areas hold for events, live finds and thing cards too', () => {
+  const venue = (areaId?: string): Place => ({
+    id: 'pl_v', name: 'Venue', city: 'Nairobi', area: 'Somewhere', ...(areaId ? { areaId } : {}), category: 'food', tags: [], diet: [],
+    alcoholFocus: false, hours: [], booking: { kind: 'walk_in' }, trust: 'found', confidence: 0.5, checkedAt: new Date(EVAL_NOW).toISOString(), sources: [],
+  });
+  const event: TonightEvent = {
+    id: 'ev_x', title: 'Show', city: 'Nairobi', category: 'music' as TonightEvent['category'], tags: [], venueName: 'Venue', area: 'Somewhere',
+    start: new Date(Date.parse(EVAL_NOW) + 3_600_000).toISOString(), status: 'scheduled', trust: 'found', confidence: 0.6,
+    checkedAt: new Date(EVAL_NOW).toISOString(), sources: [],
+  };
+  const limits = { ...NO_LIMITS, cantTravelAreaIds: ['area-no'] };
+
+  it('an event at a venue in a no-go area is out', () => {
+    expect(checkEvent(event, limits, venue('area-no')).ok).toBe(false);
+  });
+  it('an event in another area stays, with no caution', () => {
+    expect(checkEvent(event, limits, venue('area-ok'))).toMatchObject({ ok: true, cautions: [] });
+  });
+  it('an event whose area is not known is never shown as clear: it stays with a caution', () => {
+    for (const v of [undefined, venue()]) {
+      const c = checkEvent(event, limits, v);
+      expect(c.ok).toBe(true);
+      expect(c.cautions.join(' ')).toMatch(/area not confirmed/i);
+    }
+  });
+  it('with no no-go area there is no area caution', () => {
+    expect(checkEvent(event, NO_LIMITS, undefined).cautions).toEqual([]);
+  });
+
+  type Priv = {
+    thingCandidate(card: unknown, q: unknown, l: unknown, areas: string[]): { option: { cautions: string[] } } | undefined;
+    liveCandidate(f: unknown, v: Place | undefined, conf: number, q: unknown, l: unknown, w: unknown, areas: string[]): { option: { cautions: string[] } } | undefined;
+  };
+  const card = {
+    kind: 'activity', id: 'ex_1', title: 'A walk', category: 'outdoors', area: 'Karura', dayParts: ['afternoon'], trust: 'Found',
+    sources: [{ name: 'Site', link: 'https://example.test/a', checkedAt: new Date(EVAL_NOW).toISOString() }], flags: [], reasons: [], actions: [],
+  };
+  it('a thing card is never shown as clear of a no-go area: it carries the caution', () => {
+    const { finder } = setup();
+    const f = finder as unknown as Priv;
+    const q = { tags: [], thingKinds: [] };
+    expect(f.thingCandidate(card, q, limits, [])?.option.cautions.join(' ')).toMatch(/area not confirmed/i);
+    expect(f.thingCandidate(card, q, NO_LIMITS, [])?.option.cautions.join(' ') ?? '').not.toMatch(/area not confirmed/i);
+  });
+  it('a live find in a no-go area is out; one with no known area carries the caution', () => {
+    const { finder } = setup();
+    const f = finder as unknown as Priv;
+    const find = {
+      key: 'k1', level: 2,
+      item: { kind: 'place', name: 'Some Cafe', tags: [], avgSpendKes: 500, evidence: 'a cafe' },
+      sources: [{ url: 'https://example.test/c', sourceType: 'venue_site', seenAt: new Date(EVAL_NOW).toISOString() }],
+    };
+    const w = { from: new Date(EVAL_NOW), to: new Date(Date.parse(EVAL_NOW) + 6 * 3_600_000) };
+    const q = { tags: [] };
+    expect(f.liveCandidate(find, venue('area-no'), 0.6, q, limits, w, [])).toBeUndefined();
+    expect(f.liveCandidate(find, venue('area-ok'), 0.6, q, limits, w, [])?.option.cautions.join(' ') ?? '').not.toMatch(/area not confirmed/i);
+    expect(f.liveCandidate(find, undefined, 0.6, q, limits, w, [])?.option.cautions.join(' ')).toMatch(/area not confirmed/i);
   });
 });
 

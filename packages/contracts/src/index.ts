@@ -24,3 +24,8 @@ export * from "./client";
 export * from "./phone";
 export * from "./bookings";
 export * from "./shareLink";
+// pb5: Tilly books demo venues. Its own route table until the integrator spreads it into `routes`.
+export {
+  tillyBookingRoutes, TillyBooking, TillyBookingMaybeResponse, TillyBookingResponse, BookablePlacesResponse,
+  type TillyBookingT, type TillyBookingRouteName, type TillyBookingRoutes,
+} from "./tilly-bookings";

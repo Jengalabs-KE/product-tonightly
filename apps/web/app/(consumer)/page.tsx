@@ -26,7 +26,7 @@ export const metadata: Metadata = {
 
 type Search = Promise<{ chip?: string; area?: string }>;
 
-export default async function HomePage({ searchParams }: { searchParams?: Search }) {
+export default async function HomePage({ searchParams }: { searchParams?: Search } = {}) {
   const now = new Date();
   const sp = (await searchParams) ?? {};
   const api = serverApi(300);

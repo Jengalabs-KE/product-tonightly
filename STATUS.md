@@ -6,7 +6,7 @@
 
 **T31:** a Take tags up to 3 dishes or drinks (web and phone). The place page shows "Popular here": dishes ranked by how many Takes name them. A dish shows only once two different people name it, and never with anyone's name. Hidden or taken-down places and Takes, and friends-only Takes, never count. Quick reactions (Yummy, Helpful, Found it) are on each Take on the web place page and the phone's Takes tab.
 
-One migration, `20261214110000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`; a takedown of a Take now also empties its dishes. Not tried in a browser or on a phone.
+One migration, `20261214120000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`; a takedown of a Take now also empties its dishes. Not tried in a browser or on a phone.
 
 ## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
 

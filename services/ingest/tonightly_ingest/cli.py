@@ -326,7 +326,13 @@ def cmd_refresh(args: argparse.Namespace) -> int:
         print(refresh.describe(outcome))
     print(f"\nCredit: {osm.ATTRIBUTION}; {overture.BASE_ATTRIBUTION}; {fsq.ATTRIBUTION}; "
           f"{wikidata.ATTRIBUTION} (CC0)")
-    return refresh.exit_code(outcomes)
+    for outcome in outcomes:  # one machine-readable line per source: the job script keeps a freshness mark for each
+        print(f"RESULT {outcome.source} {outcome.state}")
+    code = refresh.exit_code(outcomes, require_load=args.require_load)
+    if code == 4:
+        print("NOTHING LOADED: no source was loaded or confirmed current (all paused, skipped or not due). "
+              "Exit 4 so the scheduled job alerts.", file=sys.stderr)
+    return code
 
 
 def wikidata_switch(db_url: str | None):
@@ -491,6 +497,8 @@ def main(argv: list[str] | None = None) -> int:
                    help="Run the chosen sources even if not due (an unchanged Overture release is not reloaded)")
     r.add_argument("--reload", action="store_true",
                    help="Load again even if not due and the release is unchanged (after a database rebuild or purge)")
+    r.add_argument("--require-load", action="store_true",
+                   help="Exit 4 when no source was loaded or confirmed current (the scheduled job sets this)")
     r.add_argument("--accept-drift", action="store_true",
                    help="Load a run whose place count is more than 5%% off the last run, after a person has checked it")
     r.add_argument("--osm-input",

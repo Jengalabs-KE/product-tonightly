@@ -17,8 +17,12 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 [[ "$HERE" != *[[:space:]%]* ]] || { echo "the service path must not contain spaces or % (cron cannot run it)" >&2; exit 2; }
 BEGIN="# >>> plansy-trends-$CITY >>>"
 END="# <<< plansy-trends-$CITY <<<"
+# The line goes through infra/jobs/run-job.sh, so a failed run is retried, alerted and checked for freshness.
+# JOB_FORCE=1: an operator who runs --install has switched this source on; it is the same job as JOBS_SOURCES_ON="igtrends"
+# (do not use both: the jobs installer would add a second line).
+RUNJOB="$(cd "$HERE/../.." && pwd)/infra/jobs/run-job.sh"
 BLOCK="$BEGIN
-17 * * * * bash $HERE/deploy/trends-tick.sh $CITY
+17 * * * * JOB_FORCE=1 bash $RUNJOB src-igtrends
 $END"
 if [[ "$MODE" == "--print" ]]; then echo "$BLOCK"; exit 0; fi
 
@@ -53,4 +57,4 @@ if [[ -n "$CLEAN" ]]; then
 else
   printf '%s\n' "$BLOCK" | crontab -
 fi
-echo "Installed: hourly at :17, bash $HERE/deploy/trends-tick.sh $CITY"
+echo "Installed: hourly at :17, run-job.sh src-igtrends (retries, alert, freshness)"

@@ -288,7 +288,7 @@ If the session file is missing, empty or logged out, the job says so in one line
 | --- | --- |
 | Install | `uv sync --extra trends` (Instaloader is an optional group; the nightly pipeline runs without it) |
 | Look first | `discovery trends run --dry-run` (reads the config, says what it would read; no request) |
-| Switch on | set `enabled = true` in `config/trends/nairobi.toml`, then `bash deploy/trends-cron.sh nairobi --install` (hourly; not installed by any build) |
+| Switch on | set `enabled = true` in `config/trends/nairobi.toml`, then name `igtrends` in `JOBS_SOURCES_ON` (infra/jobs/jobs.env) and run `bash infra/jobs/install-cron.sh`, or by hand `bash deploy/trends-cron.sh nairobi --install` (hourly, through the job runner so a failure alerts; not installed by any build) |
 | Kill now | `discovery trends kill` (a kill file; checked before every request). `--off` removes it. Or `enabled = false`, or pause the source `ig:trends` in the console |
 | See state | `discovery trends status` |
 | Clear a halt | log in to the account in a browser and clear what Instagram asks, then `discovery trends resume --reviewer <your id>` |

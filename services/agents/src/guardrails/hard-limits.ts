@@ -31,7 +31,17 @@ export function checkPlace(p: Place, l: HardLimits): LimitCheck {
   if (l.ageYears !== undefined && l.ageYears < 18 && p.ageMin === undefined && p.alcoholFocus) reasons.push('18+ likely');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes !== undefined && p.avgSpendKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && p.avgSpendKes === undefined) cautions.push('Price not listed.');
+  checkArea(p.areaId, l, reasons, cautions);
   return { ok: reasons.length === 0, reasons, cautions };
+}
+
+/** A no-go area is a reason; an area we cannot place is never shown as fine, it gets a caution. */
+export const AREA_NOT_CONFIRMED = 'Area not confirmed. Check it is somewhere you can get to.';
+export function checkArea(areaId: string | undefined, l: HardLimits, reasons: string[], cautions: string[]): void {
+  const noGo = l.cantTravelAreaIds ?? [];
+  if (noGo.length === 0) return;
+  if (areaId === undefined) cautions.push(AREA_NOT_CONFIRMED);
+  else if (noGo.includes(areaId)) reasons.push('in an area you can\'t travel to');
 }
 
 export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): LimitCheck {
@@ -44,9 +54,10 @@ export function checkEvent(e: TonightEvent, l: HardLimits, venue?: Place): Limit
   if (l.budgetMaxKes !== undefined && e.priceMinKes !== undefined && e.priceMinKes > l.budgetMaxKes) reasons.push('over budget');
   if (l.budgetMaxKes !== undefined && e.priceMinKes === undefined) cautions.push('Price not listed.');
   if (l.noAlcohol && venue?.alcoholFocus) reasons.push('at a drinks venue');
+  checkArea(venue?.areaId, l, reasons, cautions);
   return { ok: reasons.length === 0, reasons, cautions };
 }
 
 export function hasLimits(l: HardLimits): boolean {
-  return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined;
+  return l.diet.length > 0 || l.allergies.length > 0 || l.noAlcohol || l.ageYears !== undefined || l.budgetMaxKes !== undefined || (l.cantTravelAreaIds ?? []).length > 0;
 }

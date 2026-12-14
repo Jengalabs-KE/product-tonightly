@@ -82,6 +82,8 @@ Switch one on, with one line in `infra/jobs/jobs.env` (server only, mode 600; th
 
     JOBS_SOURCES_ON="tiktok youtube"
 
+The discovery and trends env files (`DISCOVERY_ENV_FILE`) follow the same rule: owned by the job user and mode 600, or `tick.sh` and `trends-tick.sh` exit 2 and do not start. The Instagram session file is checked the same way (`read_session` refuses a file not owned by the job user or with group or other bits). An Instagram challenge halt also sets `sources.paused` for `ig:trends`; only a person clears it, with `update sources set paused = false`.
+
 then run `bash infra/jobs/install-cron.sh` again. Switch one off by taking its name out and installing again.
 Run one by hand even when it is off: `JOB_FORCE=1 bash infra/jobs/run-job.sh src-tiktok`.
 See what a source would do: `bash infra/jobs/run-job.sh src-tiktok --dry-run`.

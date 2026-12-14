@@ -1,12 +1,20 @@
 # Status
 
+<<<<<<< HEAD
 ## 13 Dec 2026: the organiser's note and change alerts (T37), dishes and quick reactions (T31) (on `oracle/sob-pt37-pt31`, not merged)
 
 **T37:** the organiser pins, changes or removes a note of up to 280 characters on the plan (web and phone). Going and Maybe hear when the note, time, place or booking changes; the person who made the change is not told. The alert says what changed but not the details. A person gets no second alert of the same kind while one is still waiting, and many note edits leave one unread note. Quiet hours and the daily limit still apply. Nothing is sent by WhatsApp.
 
 **T31:** a Take tags up to 3 dishes or drinks (web and phone). The place page shows "Popular here": dishes ranked by how many Takes name them. A dish shows only once two different people name it, and never with anyone's name. Hidden or taken-down places and Takes, and friends-only Takes, never count. Quick reactions (Yummy, Helpful, Found it) are on each Take on the web place page and the phone's Takes tab.
 
-One migration, `20261213160000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`. API, web, phone and notify lint, typecheck and tests pass. Not tried in a browser or on a phone.
+One migration, `20261214110000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`. API, web, phone and notify lint, typecheck and tests pass. Not tried in a browser or on a phone.
+=======
+## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
+
+Tilly suggests places it can book and prepares the request; nothing goes until the organiser taps Send request. The booking agent then asks the venue, reads the reply and shows a live status (asked, seen, answered, booked), with taps to take another time, keep waiting, withdraw or cancel. It books demo venues only: made-up "(demo)" places whose answers come from a script. No model key, no real venue. New migration `20261214100000`. The phone uses it only with `EXPO_PUBLIC_TILLY_BOOKING=1`. Agents, pgTAP, the full API suite and the new phone tests pass. One Opus review: 2 majors fixed. Details and open minors in `.handover/pb5.md`.
+
+**Not built:** no demo venues are seeded anywhere; no new screens beyond the existing booking tracker; desk hand-off and organiser alerts are only logged; an organiser handover strands the booking.
+>>>>>>> origin/main
 
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 

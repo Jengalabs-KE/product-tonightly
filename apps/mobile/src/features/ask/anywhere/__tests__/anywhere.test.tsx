@@ -569,7 +569,7 @@ describe("placement", () => {
   it("Today and Explore keep their Tilly bar and get no button", async () => {
     const s = await hubSetup();
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Events tonight");
+    await screen.findByText("Picks for you");
     expect(screen.queryByRole("button", { name: "Ask Tilly" })).toBeNull();
     cleanup();
     render(s.wrap(<ExploreScreen />));

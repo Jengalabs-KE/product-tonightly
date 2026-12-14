@@ -58,7 +58,7 @@ select ok(private.place_takes_plansy_bookings(pg_temp.fa('T')), 'a live, open Wh
 select ok(not private.place_takes_plansy_bookings(pg_temp.fa('W')), 'a walk-in place does not');
 select ok(not private.place_takes_plansy_bookings(pg_temp.id('P2')), 'a hidden place does not');
 
-select pg_temp.service();
+-- The refusals below run as the migration owner: the triggers hold them for every role.
 select throws_like(format($$insert into public.freed_alerts (user_id, kind, place_id, day, from_min, to_min, party_size, expires_at)
   values (%L, 'table', %L, %L, 1140, 1260, 2, now())$$, pg_temp.uid('carol'), pg_temp.fa('W'), pg_temp.day(2)),
   'freed_alert_target%', 'no table alert on a walk-in place');
@@ -100,11 +100,12 @@ select lives_ok(format($$update public.freed_alerts set off_at = now() where use
   'it can be switched off');
 select throws_ok(format($$update public.freed_alerts set off_at = now() where user_id = %L and place_id = %L$$, pg_temp.uid('carol'), pg_temp.fa('H')),
   '42501', null, 'and only once');
+select pg_temp.service();
 select throws_ok($$delete from public.freed_alerts$$, '42501', null, 'the service key cannot delete alerts');
+reset role;
 select lives_ok(format($$insert into public.freed_alerts (user_id, kind, place_id, day, from_min, to_min, party_size, expires_at)
   values (%L, 'table', %L, %L, 1140, 1260, 2, now())$$, pg_temp.uid('carol'), pg_temp.fa('T'), pg_temp.day(5)),
   'with one off, a new one fits');
-reset role;
 
 -- Others asking about the same table: bob is in the plan whose booking is cancelled; dave wants a bigger
 -- table; fran wants another window; sam is the stranger whose alert fits.
@@ -124,11 +125,13 @@ select set_eq($$ select user_id from public.notifications where type = 'freed_up
   array[pg_temp.uid('carol'), pg_temp.uid('sam')],
   'cancelled: only the people whose day, window and party size fit hear it; not the plan, not a bigger table, not another window');
 select is((select payload from public.notifications where type = 'freed_up' and user_id = pg_temp.uid('carol')),
-  jsonb_build_object('kind', 'table', 'alertId', (select id from public.freed_alerts where user_id = pg_temp.uid('carol') and day = pg_temp.day(2)),
-                     'placeId', pg_temp.fa('T'), 'when', pg_temp.at(2, '20:00'), 'partySize', 4, 'expiresAt', pg_temp.at(2, '20:00')),
+  jsonb_build_object('kind', 'table', 'alertId', (select id from public.freed_alerts where user_id = pg_temp.uid('carol') and place_id = pg_temp.fa('T') and day = pg_temp.day(2)),
+                     'placeId', pg_temp.fa('T'), 'when', pg_temp.at(2, '20:00'), 'tz', 'Africa/Nairobi', 'partySize', 4,
+                     'expiresAt', now() + interval '6 hours'),
   'the payload carries the alert, the place, the time and her own party size, nothing about who cancelled');
-select ok((select bool_and(dedupe_key = 'freed_up:table:' || md5(pg_temp.fa('B1')::text) and dedupe_key not like '%' || pg_temp.fa('B1')::text || '%')
-             from public.notifications where type = 'freed_up'),
+select ok((select bool_and(n.dedupe_key = 'freed_up:table:' || md5(pg_temp.fa('B1')::text || ':' || (n.payload ->> 'alertId'))
+                          and n.dedupe_key not like '%' || pg_temp.fa('B1')::text || '%')
+             from public.notifications n where n.type = 'freed_up'),
   'one per freed slot per person; the booking ID is not written into their rows');
 
 -- A place under a takedown request sends nothing.
@@ -142,10 +145,25 @@ insert into public.takedown_requests (channel, scope, received_at, state, target
 values ('email', 'item', now(), 'received', jsonb_build_array(jsonb_build_object('table', 'places', 'id', pg_temp.fa('T')::text)));
 select ok(not private.place_takes_plansy_bookings(pg_temp.fa('T')), 'a takedown request in hand stops the place offering alerts');
 update public.bookings set state = 'cancelled_by_user' where id = pg_temp.fa('B2');
-select is((select count(*)::int from public.notifications where dedupe_key = 'freed_up:table:' || md5(pg_temp.fa('B2')::text)), 0,
+select is((select count(*)::int from public.notifications where dedupe_key like 'freed_up:table:%' and (payload ->> 'when')::timestamptz = pg_temp.at(2, '20:30')), 0,
   'a place under a takedown request sends nothing');
 
+-- A walk-in held no table, so its cancellation frees nothing (the takedown request is still open, so use a fresh place).
+insert into public.places (id, name, category, location, listing_status, status, booking_method, source_ids, city_id) values
+  ('00000000-0000-4000-8000-0000000fa004', 'Test Second Table Place', 'food', extensions.st_setsrid(extensions.st_makepoint(36.80, -1.26), 4326)::extensions.geography,
+   'live', 'open', 'whatsapp', '{}', (select id from public.cities where slug = 'nairobi'));
+insert into public.freed_alerts (user_id, kind, place_id, day, from_min, to_min, party_size, expires_at)
+values (pg_temp.uid('fran'), 'table', '00000000-0000-4000-8000-0000000fa004', pg_temp.day(3), 1140, 1260, 2, now());
+insert into public.bookings (id, place_id, attempt, route, state, confirmed_by, requested_slot, confirmed_slot, party_size, code) values
+  ('00000000-0000-4000-8000-0000000fa203', '00000000-0000-4000-8000-0000000fa004', 1, 'walk_in', 'confirmed', 'walk_in',
+   pg_temp.at(3, '20:00'), pg_temp.at(3, '20:00'), 4, 'TNL-PT28C');
+update public.bookings set state = 'cancelled_by_user' where id = '00000000-0000-4000-8000-0000000fa203';
+select is((select count(*)::int from public.notifications where type = 'freed_up' and payload ->> 'placeId' = '00000000-0000-4000-8000-0000000fa004'), 0,
+  'a cancelled walk-in frees no table');
+
 -- 6. A ticket frees up --------------------------------------------------------------------------------
+-- The event's venue is place T, still under the takedown request above: close it first.
+delete from public.takedown_requests;
 update public.events set status = 'scheduled' where id = pg_temp.fa('E');
 select is((select count(*)::int from public.notifications where type = 'freed_up' and payload ->> 'kind' = 'ticket' and user_id = pg_temp.uid('carol')), 1,
   'back on sale: the person who asked hears it once');

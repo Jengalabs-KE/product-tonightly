@@ -7,7 +7,8 @@
 --
 --   1. public.freed_alerts: one row per alert the person switched on. API only (service role); the app
 --      roles get nothing. At most 3 switched on per person at a time (decision #50 point 3), counted
---      under a per-person lock so two taps at once cannot make a fourth. Only "switch off" may change a
+--      under a per-person lock so two taps at once cannot make a fourth (every alert on and not yet
+--      ended counts, a hidden listing's too, so hiding and relisting cannot open a fourth slot). Only "switch off" may change a
 --      row afterwards. The account's rows go with the account (on delete cascade, so they are also in
 --      the data export through private.user_columns()).
 --   2. private.place_takes_plansy_bookings(place): the button shows only on these places (decision #50
@@ -60,7 +61,7 @@ comment on table public.freed_alerts is
   'pt28: "tell me if a table or ticket frees up". Alerts only: nothing is booked or held. API only.';
 
 alter table public.freed_alerts enable row level security;
-revoke all on public.freed_alerts from public, anon, authenticated;
+revoke all on public.freed_alerts from public, anon, authenticated, service_role;
 grant select, insert, update on public.freed_alerts to service_role;
 
 -- 2. Which places offer the table alert ---------------------------------------------------------------
@@ -75,6 +76,20 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.place_takes_plansy_bookings(uuid) from public, anon, authenticated;
 grant execute on function private.place_takes_plansy_bookings(uuid) to service_role;
+
+-- An event a ticket alert may fire for, now: listed, on sale, not started, its venue (if any) listed, and
+-- no takedown request in hand on the event or the venue. Used when the alert fires and again when it is
+-- sent (services/notify), as an event may sell out again or be taken down while the alert waits.
+create or replace function private.event_on_sale_for_alert(e uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.events ev
+                  where ev.id = e and ev.listing_status = 'live' and ev.status = 'scheduled' and ev.starts_at > now()
+                    and private.admin_takedown_hold('events', ev.id) is null
+                    and (ev.place_id is null or (private.place_is_live(ev.place_id)
+                         and private.admin_takedown_hold('places', ev.place_id) is null)))
+$$;
+revoke execute on function private.event_on_sale_for_alert(uuid) from public, anon, authenticated;
+grant execute on function private.event_on_sale_for_alert(uuid) to service_role;
 
 -- The most alerts one person may have switched on at a time (decision #50 point 3).
 create or replace function private.freed_alerts_max() returns integer
@@ -105,7 +120,8 @@ begin
     select e.starts_at, e.status, e.place_id into ev from public.events e
      where e.id = new.event_id and e.listing_status = 'live';
     if not found or ev.status <> 'sold_out' or (ev.place_id is not null and not private.place_is_live(ev.place_id))
-       or private.admin_takedown_hold('events', new.event_id) is not null then
+       or private.admin_takedown_hold('events', new.event_id) is not null
+       or (ev.place_id is not null and private.admin_takedown_hold('places', ev.place_id) is not null) then
       raise exception 'freed_alert_target: this event is not sold out' using errcode = 'check_violation';
     end if;
     new.expires_at := ev.starts_at;
@@ -116,8 +132,7 @@ begin
   -- Under a per-person lock to the end of the transaction, so two taps at once cannot make a fourth.
   perform pg_advisory_xact_lock(hashtextextended('freed_alerts:' || new.user_id::text, 0));
   select count(*)::int into n from public.freed_alerts a
-   where a.user_id = new.user_id and a.off_at is null and a.expires_at > now()
-     and (private.place_is_live(a.place_id) or private.event_is_live(a.event_id));
+   where a.user_id = new.user_id and a.off_at is null and a.expires_at > now();
   if n >= private.freed_alerts_max() then
     raise exception 'freed_alert_limit: at most % alerts on at a time', private.freed_alerts_max() using errcode = 'check_violation';
   end if;
@@ -155,7 +170,8 @@ declare
   local_at timestamp;
   local_min integer;
 begin
-  if slot <= now() or not private.place_takes_plansy_bookings(new.place_id) then
+  -- A walk-in held no table with the venue, so its cancellation frees nothing.
+  if new.route = 'walk_in' or slot <= now() or not private.place_takes_plansy_bookings(new.place_id) then
     return null;
   end if;
   select coalesce(c.time_zone, 'Africa/Nairobi') into tz
@@ -165,9 +181,10 @@ begin
   insert into public.notifications (user_id, type, payload, dedupe_key)
   select a.user_id, 'freed_up',
          jsonb_build_object('kind', 'table', 'alertId', a.id, 'placeId', new.place_id, 'when', slot,
-                            'partySize', a.party_size, 'expiresAt', slot),
-         -- One per freed slot per person; the booking's ID itself is not written into anyone's row.
-         'freed_up:table:' || md5(new.id::text)
+                            'tz', coalesce(tz, 'Africa/Nairobi'), 'partySize', a.party_size,
+                            'expiresAt', least(slot, now() + interval '6 hours')),
+         -- One per freed slot per person. Hashed with the alert, so the key links to no booking.
+         'freed_up:table:' || md5(new.id::text || ':' || a.id::text)
     from public.freed_alerts a
    where a.kind = 'table' and a.place_id = new.place_id and a.off_at is null and a.expires_at > now()
      and a.day = local_at::date and local_min between a.from_min and a.to_min
@@ -186,14 +203,13 @@ create trigger bookings_freed_table after update of state on public.bookings
 create or replace function private.freed_ticket() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
-  if new.listing_status <> 'live' or new.starts_at <= now()
-     or (new.place_id is not null and not private.place_is_live(new.place_id))
-     or private.admin_takedown_hold('events', new.id) is not null then
+  if not private.event_on_sale_for_alert(new.id) then
     return null;
   end if;
   insert into public.notifications (user_id, type, payload, dedupe_key)
   select a.user_id, 'freed_up',
-         jsonb_build_object('kind', 'ticket', 'alertId', a.id, 'eventId', new.id, 'expiresAt', new.starts_at),
+         jsonb_build_object('kind', 'ticket', 'alertId', a.id, 'eventId', new.id,
+                            'expiresAt', least(new.starts_at, now() + interval '6 hours')),
          -- One per time it comes back on sale.
          'freed_up:ticket:' || new.id::text || ':' || floor(extract(epoch from clock_timestamp()))::bigint::text
     from public.freed_alerts a

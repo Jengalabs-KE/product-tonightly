@@ -92,7 +92,14 @@ describe("the freed_up words", () => {
     });
   });
 
-  it("a ticket: the event, and that nothing is held", () => {
+  it("a table's time is told in the place's city, not the reader's", () => {
+    const when = zoned("2027-02-05", "20:00", TZ).toISOString();
+    const c = render(ctx({ kind: "table", when, partySize: 2, tz: "Africa/Lagos" }, { tz: "Africa/Nairobi" }));
+    expect(c.body).toContain("at 6pm");
+    expect(render(ctx({ kind: "table", when, partySize: 2, tz: "Not/AZone" })).body).toContain("at 8pm");
+  });
+
+    it("a ticket: the event, and that nothing is held", () => {
     const c = render(ctx({ kind: "ticket", eventId: "00000000-0000-4000-8000-000000000003" }));
     expect(c).toEqual({
       title: "Tickets are back",

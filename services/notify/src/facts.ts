@@ -172,9 +172,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
           select ${alertId}::uuid is null
               or not exists (select 1 from public.freed_alerts a where a.id = ${alertId}::uuid and a.user_id = ${row.userId} and a.off_at is null)
               or (${placeId}::uuid is not null and not private.place_takes_plansy_bookings(${placeId}::uuid))
-              or (${eventId}::uuid is not null and (not private.event_is_live(${eventId}::uuid)
-                  or exists (select 1 from public.events e where e.id = ${eventId}::uuid and e.place_id is not null
-                              and not private.place_is_live(e.place_id)))) as gone`
+              -- A ticket: still on sale, still listed, and no takedown request on the event or its venue.
+              or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
       : [];
   const crewId = idIn(p, "crewId");
   const [crew] = crewId ? await tx<{ id: string; name: string }[]>`select id, name from public.crews where id = ${crewId} and deleted_at is null` : [];

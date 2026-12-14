@@ -77,21 +77,24 @@ describe("table and ticket alerts", () => {
     const ids: string[] = [];
     for (const n of [1, 2, 3]) ids.push((await me.client.call("createFreedAlert", { body: table(placeId, n) })).alert.id);
     const err = await expectApiError(me.client.call("createFreedAlert", { body: table(placeId, 4) }), 409);
-    expect(JSON.stringify(err)).toContain("3 alerts on at a time");
+    expect(err.message).toContain("3 alerts on at a time");
     await me.client.call("turnOffFreedAlert", { params: { alertId: ids[0]! } });
     await me.client.call("createFreedAlert", { body: table(placeId, 4) });
     expect((await me.client.call("listFreedAlerts")).alerts).toHaveLength(3);
   });
 
-  it("a taken-down place leaves the list and stops counting", async () => {
+  it("a taken-down place's alert stays listed without its name, so it can be switched off", async () => {
     const me = await signIn(env);
     const [a, b] = (await seedPlaces(env, 2)) as [string, string];
-    await me.client.call("createFreedAlert", { body: table(a) });
+    const first = (await me.client.call("createFreedAlert", { body: table(a) })).alert;
     await me.client.call("createFreedAlert", { body: table(b) });
     await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${a}`;
     const list = await me.client.call("listFreedAlerts");
-    expect(list.alerts.map((x) => x.placeId)).toEqual([b]);
-    expect(JSON.stringify(list)).not.toContain(a);
+    expect(list.alerts).toHaveLength(2);
+    expect(list.alerts.find((x) => x.id === first.id)?.name).toBe("A listing that is no longer shown");
+    expect(JSON.stringify(list)).not.toContain(first.name);
+    await me.client.call("turnOffFreedAlert", { params: { alertId: first.id } });
+    expect((await me.client.call("listFreedAlerts")).alerts).toHaveLength(1);
   });
 });
 
@@ -103,8 +106,14 @@ describe("the alert reaches the person", () => {
     await env.admin.sql`insert into public.devices (user_id, push_token, platform)
                         values (${userId}, ${`ExponentPushToken[test-${userId.slice(0, 8)}]`}, 'ios')`;
   }
-  // Tomorrow noon in Nairobi, so quiet hours do not come into it whenever the test runs.
-  const notifier = () => new Notifier({ db: env.deps.db, push: new MockPush(), clock: () => at(1, "12:00") });
+  // Tomorrow noon in Nairobi, so quiet hours do not come into it whenever the test runs. The database
+  // gives an alert at most 6 hours to go out; that limit is checked in supabase/tests, so here it is
+  // moved past the test's clock.
+  const notifier = async (userId: string) => {
+    await env.admin.sql`update public.notifications set payload = payload || ${env.admin.sql.json({ expiresAt: at(2, "18:00").toISOString() })}
+                         where user_id = ${userId} and type = 'freed_up'`;
+    return new Notifier({ db: env.deps.db, push: new MockPush(), clock: () => at(1, "12:00") });
+  };
 
   it("a cancelled Plansy booking: one alert to the person who asked, none to the canceller", async () => {
     const me = await signIn(env);
@@ -125,7 +134,7 @@ describe("the alert reaches the person", () => {
     expect(rows.map((r) => r.userId)).toEqual([me.userId]);
     expect(rows[0]!.payload).toMatchObject({ kind: "table", alertId: alert.id, partySize: 4 });
 
-    await notifier().drain(100, { userId: me.userId });
+    await (await notifier(me.userId)).drain(100, { userId: me.userId });
     const [sent] = await env.admin.sql<{ state: string; class: string; content: { title: string; body: string; url: string } }[]>`
       select state, class, content from public.notifications where user_id = ${me.userId} and type = 'freed_up'`;
     expect(sent).toMatchObject({ state: "sent", class: "alert" });
@@ -146,7 +155,7 @@ describe("the alert reaches the person", () => {
       returning id`;
     await env.admin.sql`update public.bookings set state = 'cancelled_by_user' where id = ${b!.id}`;
     await me.client.call("turnOffFreedAlert", { params: { alertId: alert.id } });
-    await notifier().drain(100, { userId: me.userId });
+    await (await notifier(me.userId)).drain(100, { userId: me.userId });
     const [row] = await env.admin.sql<{ state: string; suppressionReason: string }[]>`
       select state, suppression_reason from public.notifications where user_id = ${me.userId} and type = 'freed_up'`;
     expect(row).toEqual({ state: "suppressed", suppressionReason: "stale" });
@@ -164,7 +173,7 @@ describe("the alert reaches the person", () => {
     expect((await me.client.call("createFreedAlert", { body: { kind: "ticket", eventId } })).alert.id).toBe(alert.id);
 
     await env.admin.sql`update public.events set status = 'scheduled' where id = ${eventId}`;
-    await notifier().drain(100, { userId: me.userId });
+    await (await notifier(me.userId)).drain(100, { userId: me.userId });
     const rows = await env.admin.sql<{ state: string; content: { title: string; url: string } }[]>`
       select state, content from public.notifications where user_id = ${me.userId} and type = 'freed_up'`;
     expect(rows).toHaveLength(1);

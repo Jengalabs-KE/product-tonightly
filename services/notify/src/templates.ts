@@ -90,6 +90,15 @@ function when(p: RenderPlan | null, now: Date, tz: string): string {
   return `${dayLabel(p.start, now, tz)}, ${clockLabel(p.start, tz)}`;
 }
 
+function validZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function fit(title: string, body: string, url: string): Content {
   const t = title.length > LIMITS.title ? title.slice(0, LIMITS.title - 1).trimEnd() + "…" : title;
   const b = body.length > LIMITS.body ? body.slice(0, LIMITS.body - 1).trimEnd() + "…" : body;
@@ -285,7 +294,9 @@ const RENDER: Record<string, Renderer> = {
     const p = c.place;
     const at = typeof c.payload.when === "string" ? new Date(c.payload.when) : null;
     const n = typeof c.payload.partySize === "number" && Number.isInteger(c.payload.partySize) ? c.payload.partySize : null;
-    const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, c.tz)} at ${clockLabel(at, c.tz)}` : "";
+    // The table's time in the place's own city (payload.tz, set by the database), not the reader's.
+    const tz = typeof c.payload.tz === "string" && validZone(c.payload.tz) ? c.payload.tz : c.tz;
+    const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, tz)} at ${clockLabel(at, tz)}` : "";
     const name = clean(p?.name) || "A place you asked about";
     const what = [n ? `a table for ${n}` : "a table", slot].filter(Boolean).join(", ");
     return fit("A table freed up", `${name} has ${what}. It isn't held for you.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");

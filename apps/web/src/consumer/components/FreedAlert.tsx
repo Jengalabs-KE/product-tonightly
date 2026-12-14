@@ -90,7 +90,7 @@ export function FreedAlertButton({ target, name }: { target: Target; name: strin
       {mine ? (
         <>
           <Text variant="label" as="p">Alert on</Text>
-          <Text variant="caption" color="muted" as="p">{alertLine(mine)}. We tell you once if one frees up. We don&apos;t book or hold it.</Text>
+          <Text variant="caption" color="muted" as="p">{alertLine(mine)}. We tell you if one frees up. We don&apos;t book or hold it.</Text>
           <div><Button size="sm" variant="ghost" icon="x" onClick={turnOff} loading={busy}>Turn off alert</Button></div>
         </>
       ) : (

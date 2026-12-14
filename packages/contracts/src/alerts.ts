@@ -20,7 +20,7 @@ const PLANSY_BOOKED = ["whatsapp", "call"];
 /**
  * The table alert is offered only on places that take Plansy bookings (decision #50 point 4): open (or
  * not yet checked) and booked by WhatsApp or by phone. The same rule as
- * private.place_takes_plansy_bookings in supabase/migrations/20261213900000_pt28_01_freed_alerts.sql.
+ * private.place_takes_plansy_bookings in supabase/migrations/20261213150000_pt28_01_freed_alerts.sql.
  */
 export function takesPlansyBookings(place: { status: string; bookingMethod: string | null }): boolean {
   return (place.status === "open" || place.status === "unverified") && PLANSY_BOOKED.includes(place.bookingMethod ?? "");

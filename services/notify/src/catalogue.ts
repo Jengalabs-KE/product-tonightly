@@ -187,7 +187,7 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "group_memory", label: "Back to a great night", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 30 }, later: true }),
   // pt28 (DECISIONS #50): "tell me if a table or ticket frees up". The person asked for it, but it is
   // an alert: the 1-a-day and 5-a-week limits and the consent-wording gate apply. Queued by the database
-  // (supabase/migrations/20261213900000_pt28_01_freed_alerts.sql) when a Plansy booking at the place is
+  // (supabase/migrations/20261213150000_pt28_01_freed_alerts.sql) when a Plansy booking at the place is
   // cancelled or an event comes back on sale; payload.expiresAt is the table time or the event start.
   // Push only. Dropped if the alert was switched off or the place or event was taken down meanwhile.
   T({ type: "freed_up", label: "A table or ticket you asked about frees up", group: "bookings", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 6 * 60 }),

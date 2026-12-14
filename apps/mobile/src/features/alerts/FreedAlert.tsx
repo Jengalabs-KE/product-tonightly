@@ -121,7 +121,7 @@ export function FreedAlertRow({ target, name }: { target: Target; name: string }
       {mine ? (
         <Surface flat style={{ padding: space[4], gap: space[2] }}>
           <Text variant="headline">Alert on</Text>
-          <Text variant="footnote" color="text-2">{`${alertLine(mine)}. We tell you once if one frees up. We don't book or hold it.`}</Text>
+          <Text variant="footnote" color="text-2">{`${alertLine(mine)}. We tell you if one frees up. We don't book or hold it.`}</Text>
           <Button kind="plain" size="sm" icon="x" loading={busy} onPress={() => void turnOff()} testID="freed-alert-off">Turn off alert</Button>
         </Surface>
       ) : (

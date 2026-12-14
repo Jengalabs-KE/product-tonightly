@@ -184,6 +184,10 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   }, [deadlineChoice, startIso, now]);
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
+  // Join and pitch is for the open vote only, and must end before the vote's cutoff (the API refuses it otherwise).
+  const pitchFits = (h: number) => now.getTime() + h * 3600_000 < deadline.getTime();
+  const pitchOffered = decide === "open";
+  const pitchEffective: 0 | 1 | 3 = pitchOffered && pitchFor && pitchFits(pitchFor) ? pitchFor : 0;
 
   const pickOccasion = (o: Occasion) => {
     setOccasion(o);
@@ -215,7 +219,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
         },
       });
       // Set after the plan exists: the vote opens at this time; Not tonight is private to you.
-      if (pitchFor) await api.call("updatePlan", { params: { planId: plan.id }, body: { pitchUntil: new Date(now.getTime() + pitchFor * 3600_000).toISOString() } }).catch(() => undefined);
+      if (pitchEffective) await api.call("updatePlan", { params: { planId: plan.id }, body: { pitchUntil: new Date(now.getTime() + pitchEffective * 3600_000).toISOString() } }).catch(() => undefined);
       if (notTonight.length) await api.call("putNeeds", { params: { planId: plan.id }, body: { notTonight } }).catch(() => undefined);
       router.replace(`/plan/${plan.id}/members?new=1` as never);
     } catch (e) {
@@ -311,16 +315,19 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           </View>
           <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{decide === "simple" ? "You get a strong pick and a second best. You choose; people can say not this one." : "Everyone votes In, Maybe or Pass. It decides when all have voted or time is up."}</Text>
         </View>
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="join-pitch-until">
-          <Text variant="label">Join and add places first</Text>
-          <View style={{ marginTop: 8 }}>
-            <ChipRow label="Join and add places first">
-              <Chip size="sm" selected={pitchFor === 0} onPress={() => setPitchFor(0)}>Vote right away</Chip>
-              <Chip size="sm" selected={pitchFor === 1} onPress={() => setPitchFor(1)}>For 1 hour</Chip>
-              <Chip size="sm" selected={pitchFor === 3} onPress={() => setPitchFor(3)}>For 3 hours</Chip>
-            </ChipRow>
+        {pitchOffered ? (
+          <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="join-pitch-until">
+            <Text variant="label">Join and add places first</Text>
+            <View style={{ marginTop: 8 }}>
+              <ChipRow label="Join and add places first">
+                <Chip size="sm" selected={pitchEffective === 0} onPress={() => setPitchFor(0)}>Vote right away</Chip>
+                {pitchFits(1) ? <Chip size="sm" selected={pitchEffective === 1} onPress={() => setPitchFor(1)}>For 1 hour</Chip> : null}
+                {pitchFits(3) ? <Chip size="sm" selected={pitchEffective === 3} onPress={() => setPitchFor(3)}>For 3 hours</Chip> : null}
+              </ChipRow>
+            </View>
+            {!pitchFits(1) ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>The vote closes too soon to add places first.</Text> : null}
           </View>
-        </View>
+        ) : null}
         <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="not-tonight">
           <Text variant="label">Not tonight</Text>
           <Text variant="caption" color="muted">Things you don't want. Only you see this.</Text>

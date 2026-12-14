@@ -138,22 +138,33 @@ describe("pitching", () => {
 });
 
 describe("Make a plan", () => {
-  it("sends the way to decide, the join-and-pitch time and Not tonight; recents show; no contacts read", async () => {
+  const NOW = new Date("2027-02-05T06:00:00Z");
+  it("Simply decide: no join-and-pitch time is offered or sent (the API refuses it); Not tonight is sent; no contacts read", async () => {
     const h = await planHarness();
-    render(h.wrap(<NewPlanScreen now={new Date("2027-02-05T06:00:00Z")} />));
+    render(h.wrap(<NewPlanScreen now={NOW} />));
     await find("new-plan");
     fireEvent.click(await screen.findByText("Simply decide"));
-    fireEvent.click(await screen.findByText("For 1 hour"));
+    expect(screen.queryByTestId("join-pitch-until")).toBeNull();
     fireEvent.change(await find("not-tonight-input"), { target: { value: "loud bars" } });
     fireEvent.click(await find("not-tonight-add"));
     fireEvent.click(screen.getByTestId("new-plan-next"));
     await waitFor(() => expect(router.replace).toHaveBeenCalled());
-    const body = h.api.writes("/plans")[0]!.body as Record<string, unknown>;
-    expect(body).toMatchObject({ mode: "simple" });
+    expect(h.api.writes("/plans")[0]!.body).toMatchObject({ mode: "simple" });
     const planId = [...h.api.plans.keys()][0]!;
-    expect(h.api.writes(`/plans/${planId}`)[0]!.body).toHaveProperty("pitchUntil");
+    expect(h.api.writes(`/plans/${planId}`)).toHaveLength(0);
     expect(h.api.writes(`/plans/${planId}/needs`)[0]!.body).toMatchObject({ notTonight: ["loud bars"] });
     expect(Contacts.getContactsAsync).not.toHaveBeenCalled();
+  });
+  it("Vote together: the join-and-pitch time is sent once it fits before the cutoff", async () => {
+    const h = await planHarness();
+    render(h.wrap(<NewPlanScreen now={NOW} />));
+    await find("new-plan");
+    fireEvent.click(await screen.findByText("For 1 hour"));
+    fireEvent.click(screen.getByTestId("new-plan-next"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalled());
+    expect(h.api.writes("/plans")[0]!.body).toMatchObject({ mode: "open" });
+    const planId = [...h.api.plans.keys()][0]!;
+    expect(h.api.writes(`/plans/${planId}`)[0]!.body).toHaveProperty("pitchUntil");
   });
 });
 

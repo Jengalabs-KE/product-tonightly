@@ -53,7 +53,7 @@ export function FlowView({ plan, pitches, busy, err, onAct, now }: {
 
   return (
     <section className="g-card" data-testid="flow-panel" aria-labelledby="g-flow-title">
-      {simple ? <Text variant="overline" color="primary" as="p">{organiser ? "Our pick for you" : "The suggestion"}</Text> : <Text variant="overline" color="primary" as="p">Deciding</Text>}
+      {simple ? <Text variant="overline" color="primary" as="p">{organiser ? "Our pick for you" : "The suggestion"}</Text> : <Text variant="overline" color="primary" as="p" id="g-flow-title">Deciding</Text>}
       {!simple && wait ? <div data-testid="waiting-line"><Text variant="caption" color="text-2" as="p">{wait}</Text></div> : null}
       {simple && pick ? (
         <div data-testid="suggestion">

@@ -466,6 +466,7 @@ describe("the event page", () => {
   it("event: Nairobi day and time, venue, tag, checked time, price and source", () => {
     const v = buildEventView(ev("Benga Thursday", at(11, 21), { ticketState: "few_left" }), ALL_ON, NOW);
     expect(v).toEqual({
+      staleLine: null,
       name: "Benga Thursday", when: "Fri 11 Dec · 9pm · Sauti Lounge", venueName: "Sauti Lounge", placeId: "p-sauti",
       tag: "Few left", checked: "Checked today 4pm", price: "KES 1,500", source: "From the ticket seller's page · checked 11 Dec", tickets: true,
     });
@@ -490,5 +491,25 @@ describe("low data", () => {
     expect(showPhoto(true, false)).toBe(false);
     expect(showPhoto(true, true)).toBe(true);
     expect(LOW_DATA_BANNER).toBe("Low data is on. Photos load when you tap them.");
+  });
+});
+
+describe("pu1b review fixes", () => {
+  it("with the hours source paused, the page makes no open claim", () => {
+    const v = buildPlaceView(fullPlace(), pause(ALL_ON, "venue_site"), NOW, { offline: false });
+    expect(v.openLine).toBe("Hours not known");
+  });
+  it("a place whose events are all hidden counts as bare when nothing else is known", () => {
+    const p = fullPlace({ photos: [], rating: null, menu: null, eventIds: ["e1"] });
+    const events = [ev("e1", at(12, 20))].map((e) => ({ ...e, id: "e1" }));
+    const v = buildPlaceView(p, pause(ALL_ON, "ticket_seller"), NOW, { offline: false, events });
+    expect(v.eventIds).toEqual([]);
+    expect(v.actions).toEqual(["Add to plan", "Directions"]);
+    expect(buildPlaceView(p, ALL_ON, NOW, { offline: false, events }).eventIds).toEqual(["e1"]);
+  });
+  it("the event page warns when the daily run did not finish today", () => {
+    const e = ev("Benga Thursday", at(11, 21));
+    expect(buildEventView(e, ALL_ON, NOW, "start", at(10, 6))!.staleLine).toBe("Events were last updated yesterday at 6am. Times and prices may have changed.");
+    expect(buildEventView(e, ALL_ON, NOW, "start", at(11, 6))!.staleLine).toBeNull();
   });
 });

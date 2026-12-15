@@ -1,5 +1,15 @@
 # Status
 
+## 15 Dec 2026: pu1b, the place page, events and low data on the full data (on `oracle/pu1a`, not merged)
+
+The web now has the U1 place page set (place, where this comes from, photos, bare, stale, error), the events list (by Nairobi day, 14 days, six chips; empty, stale, ticket seller paused, error and offline) and the event page, under `/u1/`, on the made-up fixture and only with `TONIGHTLY_U1=fixtures` (never indexed). The live `/places` and `/events` pages are unchanged. Every rule is in `packages/contracts/src/data-rules.ts`: no open claim when stale, offline or when the hours source is paused; every photo credited; missing blocks left out; facts from paused sources hidden; no review text (the place record has no room for it); the "Tell me if a table frees up" button stays on places that take bookings. On the phone, low data (the one existing switch) now shows a banner on the place and event pages ("Change" opens Me), and the place photo and its credit load only on tap.
+
+Tests: contracts 183 passed; web 1,036 passed; mobile 1,501 passed and 3 failed (the same 3 Tonight `screens.test` failures as on main; the night `screens.test` file is flaky, about 1 run in 3, on base too). Lint and typecheck clean. One Opus review: no blocker, 1 major (an open claim stayed when the hours source was paused), fixed with tests; 5 minors fixed.
+
+**Not built:** Today's four new states (pb3's Today); the phone U1 screens other than low data; trending-why on screen; "Report a problem" and "Claim the page" rows (no web route for either yet; brief Question 6); a Tickets link (needs the seller's link in the live route); the decision 50 alert on sold-out U1 events; the hero fallback under low data has not been looked at in dark mode. **Needs Nilay:** a live route or view for per-fact sources, photo credits, run times and source states (brief Questions 2 and 10) before these screens leave the fixture.
+
+
+<<<<<<< HEAD
 ## 15 Dec 2026: pu1a, shared data rules plus the trending and sources screens on the web (on `oracle/pu1a`, not merged)
 
 One set of rules now decides, for every full-data screen: "Checked 8 Dec", stale limits (place over 7 days, trends over 2 hours, events not run today), "Usually open" when stale, no open status offline, social counts rounded down ("120+"), exact Takes, credit lines, the source registry with its per-source pause, the 20-post trend threshold, Rising and New, and a 14-day events list by Nairobi day with its chips and a paused ticket seller (`packages/contracts/src/data-rules.ts`). The web has `/trending` (U1 `trending`, stale, error, none, TikTok paused, both paused) and `/sources`, on a made-up fixture, hidden unless `TONIGHTLY_U1=fixtures`, never indexed. Branch name: `oracle/pu1` already held an old plan-19 branch, so this is `oracle/pu1a`.
@@ -7,6 +17,11 @@ One set of rules now decides, for every full-data screen: "Checked 8 Dec", stale
 Tests: contracts 170 passed; web 1,017 passed; mobile 1,496 passed and 3 failed, the same 3 Tonight `screens.test` failures as on main. Lint and typecheck clean on contracts, web and mobile. One Opus review: no blocker, 1 major ("Tonight" after midnight ran to the next morning), fixed with tests, plus 4 minors fixed.
 
 **Not built (pu1b and the rest):** Today's new states, the place page set, the events screens, low data, the phone screens, trending-why on screen. **Open for Nilay:** counts under 10 show exactly (brief Question 4) although the checklist says every social count ends in "+"; "Tonight" has no start time, so a lunch event at 9am counts as tonight; a live route or view for the source registry and trend run times (brief Question 10, a database-access decision).
+=======
+## 16 Dec 2026: pb3b, Explore first slice behind `TONIGHTLY_EXPLORE=v3` (landed on main)
+
+The v3 Explore is a first slice only. With `TONIGHTLY_EXPLORE` unset or not `v3`, `/explore` is unchanged. **pb3c holds the rest** of Explore (the parts pb3b did not build). Opus review found 8 majors, all fixed.
+>>>>>>> origin/main
 
 ## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
 

@@ -56,7 +56,7 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
   const hit = find(data, placeId);
   if (!hit) return <PlaceErrorView name={null} placeId={placeId} />;
   const { place } = hit;
-  const v = buildPlaceView(place, hit.data.registry, now, { offline: false });
+  const v = buildPlaceView(place, hit.data.registry, now, { offline: false, events: hit.data.events });
   const events = v.eventIds
     .map((id) => hit.data.events.find((e) => e.id === id))
     .flatMap((e) => (e ? [{ id: e.id, view: buildEventView(e, hit.data.registry, now) }] : []))

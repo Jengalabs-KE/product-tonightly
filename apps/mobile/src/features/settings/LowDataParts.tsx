@@ -27,7 +27,17 @@ export function LowDataPhoto({ lowData, uri, credit, alt, height, radius = 0, to
 }) {
   const [tapped, setTapped] = useState(false);
   const shown = showPhoto(lowData, tapped) && !!uri;
-  const photo = <Photo height={height} radius={radius} uri={shown ? uri : null} topScrim={shown && topScrim} alt={alt} />;
+  const waiting = !!uri && !shown;
+  // Waiting for a tap: say so, never "No photo yet" for a place that has one.
+  const photo = (
+    <Photo height={height} radius={radius} uri={shown ? uri : null} topScrim={shown && topScrim} alt={alt} quiet={waiting}>
+      {waiting ? (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+          <Text variant="footnote" color="text-muted">Tap to load the photo</Text>
+        </View>
+      ) : null}
+    </Photo>
+  );
   return (
     <View>
       {uri && !shown ? (

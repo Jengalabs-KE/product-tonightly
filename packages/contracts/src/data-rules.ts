@@ -457,11 +457,7 @@ export function buildEventsList(input: {
   };
 
   const stale = input.savedAt === undefined && isEventsStale(input.runFinishedAt, now);
-  const staleLine = !stale
-    ? null
-    : input.runFinishedAt
-      ? `Events were last updated ${relativeDay(input.runFinishedAt, now)} at ${clock(input.runFinishedAt)}. Times and prices may have changed.`
-      : "Events have not been updated yet. Times and prices may have changed.";
+  const staleLine = stale ? eventsStaleLine(input.runFinishedAt, now) : null;
   const last = addDays(today, EVENT_WINDOW_DAYS - 1);
   const firstLabel = parts(nairobiDayStart(today, 12));
   const lastLabel = parts(nairobiDayStart(last, 12));
@@ -518,13 +514,21 @@ export function buildEventsList(input: {
   };
 }
 
+function eventsStaleLine(runFinishedAt: string | null, now: Date): string {
+  return runFinishedAt
+    ? `Events were last updated ${relativeDay(runFinishedAt, now)} at ${clock(runFinishedAt)}. Times and prices may have changed.`
+    : "Events have not been updated yet. Times and prices may have changed.";
+}
+
 /** The event page (U1 `event`). Null when its source is paused or it has gone (same rule as the list). */
-export function buildEventView(e: EventRecord, registry: readonly DataSource[], now: Date, dropAt: "start" | "end" = "start"): {
+export function buildEventView(e: EventRecord, registry: readonly DataSource[], now: Date, dropAt: "start" | "end" = "start", runFinishedAt?: string | null): {
+  staleLine: string | null;
   name: string; when: string; venueName: string; placeId: string | null; tag: EventRow["tag"]; checked: string; price: string; source: string; tickets: boolean;
 } | null {
   if (!isLive(registry, e.source)) return null;
   if (Date.parse(dropAt === "end" && e.endsAt ? e.endsAt : e.startsAt) <= now.getTime()) return null;
   return {
+    staleLine: runFinishedAt !== undefined && isEventsStale(runFinishedAt, now) ? eventsStaleLine(runFinishedAt, now) : null,
     name: e.name,
     when: `${weekdayDayMonth(e.startsAt)} · ${clock(e.startsAt)} · ${e.venueName}`,
     venueName: e.venueName,
@@ -591,7 +595,7 @@ export type PlaceView = {
   facts: ReturnType<typeof livePlaceFacts>;
 };
 
-export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], now: Date, ctx: { offline: boolean }): PlaceView {
+export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], now: Date, ctx: { offline: boolean; events?: readonly EventRecord[] }): PlaceView {
   const checked = checkedPlace(p.lastCheckedAt, now);
   const stale = checked.stale;
   const photos = p.photos.filter((ph) => isLive(registry, ph.source)).map((ph) => ({ url: ph.url, alt: ph.alt, credit: photoCredit(ph.source) }));
@@ -611,7 +615,10 @@ export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], 
         note: "Prices can change",
       }
     : null;
-  const eventIds = isLive(registry, "ticket_seller") || isLive(registry, "venue_site") ? p.eventIds : [];
+  // With the events at hand, only those still listed and from live sources count; without, by source state.
+  const eventIds = ctx.events
+    ? p.eventIds.filter((id) => ctx.events!.some((e) => e.id === id && buildEventView(e, registry, now) !== null))
+    : isLive(registry, "ticket_seller") || isLive(registry, "venue_site") ? p.eventIds : [];
   const bare = !photos.length && !rating && !menu && !eventIds.length;
   const days = p.lastCheckedAt ? Math.floor((now.getTime() - Date.parse(p.lastCheckedAt)) / DAY) : null;
   const staleBanner = !stale
@@ -623,7 +630,8 @@ export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], 
     name: p.name,
     kindLine: [p.kind, p.area, p.distanceM !== null ? distance(p.distanceM) : null].filter(Boolean).join(" · "),
     checked,
-    openLine: openLine(p.openStatus, { stale, offline: ctx.offline }),
+    // The open status comes from the hours: with their source paused, no open claim.
+    openLine: openLine(p.hours && !hours ? null : p.openStatus, { stale, offline: ctx.offline }),
     staleBanner,
     hero: photos.length ? { kind: "photo", url: photos[0]!.url, alt: photos[0]!.alt, count: `1 of ${photos.length}`, credit: photos[0]!.credit } : { kind: "art", tag: NO_PHOTO_TAG },
     photos,

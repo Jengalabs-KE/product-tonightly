@@ -20,6 +20,8 @@ describe("low data", () => {
     render(wrap(<LowDataPhoto lowData uri="https://example.com/u1/a.jpg" credit="Photo: the venue's own site" alt="The terrace" height={200} />));
     expect(screen.queryByText("Photo: the venue's own site")).toBeNull();
     expect(document.querySelector('img[src="https://example.com/u1/a.jpg"]')).toBeNull();
+    expect(screen.getByText("Tap to load the photo")).toBeTruthy();
+    expect(screen.queryByText("No photo yet")).toBeNull();
     fireEvent.click(screen.getByLabelText("Load the photo"));
     expect(screen.getByText("Photo: the venue's own site")).toBeTruthy();
   });

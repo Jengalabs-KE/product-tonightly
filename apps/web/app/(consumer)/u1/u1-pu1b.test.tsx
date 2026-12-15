@@ -144,7 +144,7 @@ describe("events (U1)", () => {
 
   it("event: day, time and venue, Few left, checked time, price, venue link and source", async () => {
     const html = renderToStaticMarkup(<EventPageView data={await ready()} eventId="u1-benga" now={NOW} />);
-    for (const t of ["Benga Thursday", "Fri 11 Dec · 9pm · Sauti Lounge", "Few left", "Checked today 6am", "Add to plan", "Tickets", "KES 1,500", "From the ticket seller&#x27;s page · checked 11 Dec"]) expect(html).toContain(t);
+    for (const t of ["Benga Thursday", "Fri 11 Dec · 9pm · Sauti Lounge", "Few left", "Checked today 6am", "Add to plan", "KES 1,500", "From the ticket seller&#x27;s page · checked 11 Dec"]) expect(html).toContain(t);
     await expect(html).toMatchFileSnapshot(saved("event"));
   });
 
@@ -164,5 +164,19 @@ describe("the /u1 screens are hidden unless the server setting is on", () => {
     vi.stubEnv("TONIGHTLY_U1", "fixtures");
     expect(() => U1Layout({ children: null })).not.toThrow();
     vi.unstubAllEnvs();
+  });
+});
+
+describe("pu1b review fixes on the web", () => {
+  it("the event page shows the stale warning when the daily run did not finish today", async () => {
+    const html = renderToStaticMarkup(<EventPageView data={await ready("stale")} eventId="u1-benga" now={NOW} />);
+    expect(html).toContain("Events were last updated yesterday at 6am.");
+  });
+  it("with the venue site paused, the place makes no open claim", async () => {
+    const d = await ready();
+    const off = { ...d, registry: d.registry.map((s) => (s.id === "venue_site" ? { ...s, state: "paused" as const } : s)) };
+    const html = renderToStaticMarkup(<PlacePageView data={off} placeId="u1-mlima" now={NOW} alert={ALERT} />);
+    expect(html).not.toContain("Open till");
+    expect(html).toContain("Hours not known");
   });
 });

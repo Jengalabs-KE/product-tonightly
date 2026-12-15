@@ -138,7 +138,6 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           </View>
         </View>
         <View style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
-          {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[3] }}>
             <View accessible aria-label={`${DAY_SHORT[start.dow]} ${start.day} ${MONTH_SHORT[start.month - 1]}`}
               style={{ width: DATE_TILE, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, overflow: "hidden", alignItems: "center" }}>
@@ -154,6 +153,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               {ended ? <Tag>Ended</Tag> : event.ageLimit && event.ageLimit >= 18 ? <Tag>{`${event.ageLimit}+`}</Tag> : null}
             </View>
           </View>
+          {/* Below the date tile, so it never sits over the hero (U1 low-data). */}
+          {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <Text variant="title-1" heading>{event.title}</Text>
           <Text variant="body" color="text-2">{[where || "Venue to be confirmed", whenText(event.startsAt, event.endsAt, now, event.timeZone)].join(" · ")}</Text>
           <Surface flat style={{ padding: space[4], gap: space[1] }}>

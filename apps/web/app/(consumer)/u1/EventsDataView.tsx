@@ -80,7 +80,7 @@ function Body({ data, chip, now }: { data: U1Data; chip: EventChip; now: Date })
 
 export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: string; now: Date }) {
   const e = data.status === "ready" ? data.events.find((x) => x.id === eventId) : undefined;
-  const v = e && data.status === "ready" ? buildEventView(e, data.registry, now) : null;
+  const v = e && data.status === "ready" ? buildEventView(e, data.registry, now, "start", data.runFinishedAt) : null;
   if (!v) {
     return (
       <div className="c-wrap" data-testid="event-page" data-state="event-missing">
@@ -99,13 +99,14 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
       <div style={{ marginTop: "0.75rem" }}><Illustration kind="music" /></div>
       <Text variant="title-1" as="h1" style={{ marginTop: "0.75rem" }}>{v.name}</Text>
       <Text variant="body" color="text-2" as="p">{v.when}</Text>
+      {v.staleLine ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning" icon="clock">{v.staleLine}</Notice></div> : null}
       <div className="c-row" style={{ gap: "0.5rem", marginTop: "0.4rem" }}>
         {v.tag ? <Badge tone="warning">{v.tag}</Badge> : null}
         <Badge tone="success">{v.checked}</Badge>
       </div>
       <div className="c-row" style={{ gap: "0.5rem", marginTop: "1rem" }}>
         <ButtonLink href="/plans/new" size="sm">Add to plan</ButtonLink>
-        {v.tickets ? <ButtonLink href="/sources" size="sm" variant="secondary">Tickets</ButtonLink> : null}
+        {/* Tickets links to the seller's page once the live route carries that link. */}
       </div>
       <ul style={{ ...LIST, marginTop: "1rem" }} className="tn-card">
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Price</Text><Text as="span">{v.price}</Text></li>

@@ -12,11 +12,12 @@ export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "http://127.0.0.1:5
 
 /**
  * Where /explore reads from. A server setting, unset by default: /explore is then the place search it has
- * always been. TONIGHTLY_EXPLORE=fixtures turns on the new Explore (time switch, kinds, why lines) on a
+ * always been. TONIGHTLY_EXPLORE=v3 turns on the v3 Explore screens (pb3b) on made-up data. TONIGHTLY_EXPLORE=fixtures turns on the new Explore (time switch, kinds, why lines) on a
  * fixture reply, until the real Explore route exists. Read on each request, so no rebuild is needed.
  */
-export function exploreSource(): "fixtures" | null {
-  return process.env.TONIGHTLY_EXPLORE === "fixtures" ? "fixtures" : null;
+export function exploreSource(): "fixtures" | "v3" | null {
+  const v = process.env.TONIGHTLY_EXPLORE;
+  return v === "fixtures" || v === "v3" ? v : null;
 }
 
 /**

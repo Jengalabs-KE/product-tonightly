@@ -44,7 +44,7 @@ describe("dry run: what a person would get this week", () => {
     expect(report.totals).toMatchObject({ sent: 3, byChannel: { push: 3 } });
     const text = formatReport(report);
     expect(text).toContain("Friday 5 Feb");
-    expect(text).toContain("18:00  push     plan_reminder: Tomorrow | Saffron Yard, tomorrow at 8pm.");
+    expect(text).toContain("18:00  push     plan_reminder: Tomorrow | Saffron Yard, tomorrow at 8pm. Still coming? Yes, no or running late.");
   });
 
   it("a plan made the same day: the friend gets leave-now only, no 2-hours-before reminder", async () => {

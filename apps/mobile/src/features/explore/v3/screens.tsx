@@ -1,23 +1,25 @@
 // The Explore screens of pb3b on the v3 kit (phone). Presentational: data and the clock come in as props, every tap is a plain callback.
-import { countLabel, rowLines, type AreaCount, type ExploreArea as AreaInfo, type ExplorePlace, type SavedPlace } from "@tonightly/contracts";
+import { QUICK_CHIPS, VIBE_CHIPS, countLabel, rowLines, type AreaCount, type ExploreArea as AreaInfo, type ExplorePlace, type SavedPlace, searchExplore } from "@tonightly/contracts";
 import {
-  ArtCard, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, NavBar, SearchField, Skeleton, Text, tokens, useTheme,
+  ArtCard, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, NavBar, SearchField, Skeleton, Text, tokens, typeStyle, useTheme,
   Art, MatchScore,
 } from "@tonightly/ui-native/v2";
-import { Pressable, View, useWindowDimensions } from "react-native";
-import { AreaChips, Foot, MapCanvas, Page, PlaceRow, PlaceStatus, SavedRow, artFor, pointerFor } from "./parts";
+import { useState } from "react";
+import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { AreaChips, Foot, MapCanvas, Page, PlaceRow, PlaceStatus, RemovableChip, SavedRow, artFor, pointerFor } from "./parts";
 
 const { space } = tokens;
 const pad = tokens.space.gutter;
+type SearchData = ReturnType<typeof searchExplore>;
 
-const QUICK = ["Filters", "Open now", "This area", "Under KES 2,000", "4+"] as const;
-const VIBES = ["Live music", "Rooftop", "Chill", "Dates", "Big groups", "Choma"] as const;
 const MAP_CHIPS = ["Open now", "Tonight", "Live music", "Rooftop"] as const;
 const mapButton = (onMap?: () => void) => <GlassButton size={36} icon="map-trifold" label="Map" onPress={onMap} />;
 
 /* 1. the home */
-export function ExploreHome({ areas, chosenArea, onMap, onSearch, onChip, onArea }: {
-  areas: readonly AreaInfo[]; chosenArea: string; onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void;
+type Shelf = { id: string; title: string; items: ReadonlyArray<{ placeId: string; tag?: string; reason: string }> };
+export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now, onMap, onSearch, onChip, onArea, onAllAreas, onPlace }: {
+  areas: readonly AreaInfo[]; chosenArea: string; shelves?: readonly Shelf[]; places?: readonly ExplorePlace[]; now?: Date;
+  onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void; onAllAreas?: () => void; onPlace?: (id: string) => void;
 }) {
   const w = useWindowDimensions().width - 2 * pad;
   const chosen = areas.find((a) => a.name === chosenArea);
@@ -25,8 +27,8 @@ export function ExploreHome({ areas, chosenArea, onMap, onSearch, onChip, onArea
     <Page testID="explore-home">
       <LargeTitleHeader title="Explore" right={mapButton(onMap)} />
       <View style={{ paddingHorizontal: pad }}><SearchField placeholder="Places, food, events, areas" onPress={onSearch} /></View>
-      <ChipRow scroll label="Quick filters">{QUICK.map((q) => <Chip key={q} size="sm" onPress={() => onChip?.(q)}>{q}</Chip>)}</ChipRow>
-      <ChipRow scroll label="Vibes">{VIBES.map((v) => <Chip key={v} size="sm" onPress={() => onChip?.(v)}>{v}</Chip>)}</ChipRow>
+      <ChipRow scroll label="Quick filters">{QUICK_CHIPS.map((q) => <Chip key={q} size="sm" onPress={() => onChip?.(q)}>{q}</Chip>)}</ChipRow>
+      <ChipRow scroll label="Vibes">{VIBE_CHIPS.map((v) => <Chip key={v} size="sm" onPress={() => onChip?.(v)}>{v}</Chip>)}</ChipRow>
       <View style={{ paddingHorizontal: pad }}>
         <ArtCard title="Open map" meta="Westlands, Kilimani, Karen and more" art="matatu-art" width={w} artHeight={120} onPress={onMap}
           tag={chosen ? `${countLabel(chosen.openNow)} open in ${chosen.name}` : undefined} />
@@ -38,6 +40,20 @@ export function ExploreHome({ areas, chosenArea, onMap, onSearch, onChip, onArea
             art={artFor(a.art)} width={w} artHeight={96} onPress={() => onArea?.(a.name)} />
         ))}
       </View>
+      <View style={{ paddingHorizontal: space[2] }}><Button kind="plain" size="sm" onPress={onAllAreas}>All areas</Button></View>
+      {shelves.map((sh) => (
+        <View key={sh.id} testID={`shelf-${sh.id}`} accessibilityLabel={sh.title} style={{ gap: space[2] }}>
+          <Text variant="title-3" style={{ paddingHorizontal: pad }}>{sh.title}</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space[3], paddingHorizontal: pad }}>
+            {sh.items.flatMap((it) => {
+              const p = places.find((x) => x.id === it.placeId);
+              if (!p) return [];
+              const r = rowLines(p, now ?? new Date(), false);
+              return [<ArtCard key={p.id} title={p.name} meta={`${r.meta} · ${r.checked}`} art={artFor(p.kind)} match={p.match} reason={{ lead: it.reason }} tag={it.tag} onPress={() => onPlace?.(p.id)} />];
+            })}
+          </ScrollView>
+        </View>
+      ))}
       <Foot>Counts are rounded down. Places refresh every week.</Foot>
     </Page>
   );
@@ -93,9 +109,9 @@ function Sheet({ children }: { children: React.ReactNode }) {
 }
 
 /* 4. the map */
-export function ExploreMap({ pins, openNow, firstRow, now, located, onBack, onList, onPin, onLocate }: {
-  pins: Array<{ id: string; label: string }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean;
-  onBack?: () => void; onList?: () => void; onPin?: (id: string) => void; onLocate?: () => void;
+export function ExploreMap({ pins, openNow, firstRow, now, located, chips = [], onChip, onBack, onList, onPin, onLocate }: {
+  pins: Array<{ id: string; label: string }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean; chips?: readonly string[];
+  onChip?: (chip: string) => void; onBack?: () => void; onList?: () => void; onPin?: (id: string) => void; onLocate?: () => void;
 }) {
   const c = useTheme().colors;
   return (
@@ -105,11 +121,10 @@ export function ExploreMap({ pins, openNow, firstRow, now, located, onBack, onLi
           <GlassButton size={36} icon="caret-left" label="Back" onPress={onBack} />
           <View style={{ flex: 1 }}><SearchField placeholder="Search the map" /></View>
         </View>
-        <ChipRow scroll label="Map filters">{MAP_CHIPS.map((m) => <Chip key={m} size="sm">{m}</Chip>)}</ChipRow>
+        <ChipRow scroll label="Map filters">{MAP_CHIPS.map((m) => <Chip key={m} size="sm" selected={chips.includes(m)} onPress={() => onChip?.(m)}>{m}</Chip>)}</ChipRow>
       </View>
       <MapCanvas pins={pins} height={420} onPin={onPin} />
       <View style={{ position: "absolute", right: space[2], top: 120, gap: space[2], zIndex: 1 }}>
-        <GlassButton size={36} icon="compass" label="Layers" />
         <GlassButton size={36} icon="navigation-arrow" label="Locate me" onPress={onLocate} />
       </View>
       <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: space[2], paddingVertical: space[1] }}>© OpenStreetMap contributors</Text>
@@ -142,14 +157,14 @@ export function ExploreMapPin({ place, now, located, onBack, onOpen }: { place: 
 }
 
 /* 6. empty */
-export function ExploreEmpty({ area, chips, areas, onBack, onDropChip, onShowArea, onOpenMap }: {
-  area: string; chips: readonly string[]; areas: readonly AreaCount[];
+export function ExploreEmpty({ area, chips, areas, words, onBack, onDropChip, onShowArea, onOpenMap }: {
+  area: string; chips: readonly string[]; areas: readonly AreaCount[]; words?: string | null;
   onBack?: () => void; onDropChip?: (chip: string) => void; onShowArea?: (a: string) => void; onOpenMap?: () => void;
 }) {
   const open = chips.includes("Open now");
   const others = chips.filter((x) => x !== "Open now").map((x) => x.toLowerCase());
   const title = `Nothing ${open ? "open " : ""}${others.length ? `with ${others.join(" and ")} ` : ""}in ${area}${open ? " now" : ""}`;
-  const pointer = pointerFor(areas, area);
+  const pointer = pointerFor(areas, area, words);
   const drop = open ? "Open now" : chips[0];
   return (
     <Page testID="explore-empty">
@@ -168,8 +183,8 @@ export function ExploreEmpty({ area, chips, areas, onBack, onDropChip, onShowAre
 }
 
 /* 7. map empty */
-export function ExploreMapEmpty({ area, areas, onBack, onShowArea }: { area: string; areas: readonly AreaCount[]; onBack?: () => void; onShowArea?: (a: string) => void }) {
-  const pointer = pointerFor(areas, area);
+export function ExploreMapEmpty({ area, areas, words, onBack, onShowArea }: { area: string; areas: readonly AreaCount[]; words?: string | null; onBack?: () => void; onShowArea?: (a: string) => void }) {
+  const pointer = pointerFor(areas, area, words);
   return (
     <View testID="explore-map-empty" style={{ flex: 1 }}>
       <NavBar title="Map" onBack={onBack} />
@@ -266,6 +281,111 @@ export function ExploreLoading() {
             <Skeleton width="40%" height={12} />
           </View>
         ))}
+      </View>
+    </Page>
+  );
+}
+
+/* 13. location consent: asked in context, with a plain Not now */
+export function LocationConsent({ onAllow, onNotNow }: { onAllow?: () => void; onNotNow?: () => void }) {
+  return (
+    <Page testID="location-consent">
+      <View style={{ alignItems: "center", paddingHorizontal: space[6], paddingTop: space[8], gap: space[3] }}>
+        <Text variant="title-2" style={{ textAlign: "center" }}>Show how far places are?</Text>
+        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>Plansy uses your position only for distances. It is not saved.</Text>
+        <Button kind="filled" full onPress={onAllow}>Allow while using Plansy</Button>
+        <Button kind="plain" onPress={onNotNow}>Not now</Button>
+      </View>
+    </Page>
+  );
+}
+
+/* the search field with Cancel, shared by 14 and 15 */
+function SearchBar({ q, onSubmit, onCancel }: { q: string; onSubmit?: (q: string) => void; onCancel?: () => void }) {
+  const theme = useTheme();
+  const c = theme.colors;
+  const [draft, setDraft] = useState(q);
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: space[2], paddingHorizontal: pad }}>
+      <View style={{ flex: 1, height: 44, borderRadius: tokens.radius.pill, backgroundColor: c.fill, justifyContent: "center", paddingHorizontal: space[3] }}>
+        <TextInput role="searchbox" aria-label="Search places, food, events, areas" value={draft} onChangeText={setDraft} onSubmitEditing={() => onSubmit?.(draft)}
+          returnKeyType="search" autoCorrect={false} placeholder="Places, food, events, areas" placeholderTextColor={c["text-muted"]} style={[typeStyle(theme, "body-lg"), { color: c.text, minHeight: 44 }]} />
+      </View>
+      <Button kind="plain" size="sm" onPress={onCancel}>Cancel</Button>
+    </View>
+  );
+}
+
+function Looking({ result, onRemove }: { result: SearchData; onRemove?: (chip: string) => void }) {
+  if (!result.looking.length) return null;
+  return (
+    <View style={{ gap: space[1] }}>
+      <Text variant="footnote" color="text-muted" style={{ paddingHorizontal: pad }}>Looking for</Text>
+      <ChipRow scroll label="Looking for">{result.looking.map((l) => <RemovableChip key={l} onRemove={() => onRemove?.(l)}>{l}</RemovableChip>)}</ChipRow>
+    </View>
+  );
+}
+
+/* 14. search with results */
+export function ExploreSearch({ q, result, now, located, onSubmit, onCancel, onRemove, onPlace }: {
+  q: string; result: SearchData; now: Date; located: boolean;
+  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onPlace?: (id: string) => void;
+}) {
+  return (
+    <Page testID="explore-search">
+      <SearchBar q={q} onSubmit={onSubmit} onCancel={onCancel} />
+      <Looking result={result} onRemove={onRemove} />
+      {result.places.map((p) => <PlaceRow key={p.id} place={p} now={now} located={located} onPress={onPlace} />)}
+      {result.also.length ? (
+        <View style={{ gap: space[1] }}>
+          <Text variant="title-3" style={{ paddingHorizontal: pad }}>Also</Text>
+          <ListGroup lead>{result.also.map((a) => <ListRow key={a.title} title={a.title} subtitle={a.kind} />)}</ListGroup>
+        </View>
+      ) : null}
+      <Foot>Showing going-out places only.</Foot>
+    </Page>
+  );
+}
+
+/* 15. search with nothing */
+export function ExploreSearchEmpty({ q, result, area, onSubmit, onCancel, onRemove, onSearchArea }: {
+  q: string; result: SearchData; area: string;
+  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onSearchArea?: (area: string) => void;
+}) {
+  return (
+    <Page testID="explore-search-empty">
+      <SearchBar q={q} onSubmit={onSubmit} onCancel={onCancel} />
+      <Looking result={result} onRemove={onRemove} />
+      <View style={{ alignItems: "center", paddingHorizontal: space[6], gap: space[2] }}>
+        <Art name="empty-search" width={200} height={160} label={null} />
+        <Text variant="title-3" style={{ textAlign: "center" }}>No going-out places match</Text>
+        {result.unmatched.length ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{`We did not find: ${result.unmatched.join(", ")}`}</Text> : null}
+        <Button kind="tinted" onPress={() => onSearchArea?.(area)}>{`Search ${area} instead`}</Button>
+      </View>
+      <Foot>Showing going-out places only.</Foot>
+    </Page>
+  );
+}
+
+/* 16. the filters sheet */
+const WHEN = ["Open now", "Tonight"] as const;
+const MORE = QUICK_CHIPS.filter((c) => c !== "Filters" && c !== "Open now");
+export function ExploreFilters({ chips, onToggle, onApply, onClear, onBack }: {
+  chips: readonly string[]; onToggle?: (chip: string) => void; onApply?: () => void; onClear?: () => void; onBack?: () => void;
+}) {
+  return (
+    <Page testID="explore-filters">
+      <NavBar title="Filters" onBack={onBack} />
+      <ListGroup lead>
+        {WHEN.map((w) => <ListRow key={w} title={w} accessory={chips.includes(w) ? "tick" : undefined} selected={chips.includes(w)} onPress={() => onToggle?.(w)} />)}
+      </ListGroup>
+      <Text variant="title-3" style={{ paddingHorizontal: pad }}>Good to know</Text>
+      <ChipRow label="Good to know">{MORE.map((m) => <Chip key={m} size="sm" selected={chips.includes(m)} onPress={() => onToggle?.(m)}>{m}</Chip>)}</ChipRow>
+      <Text variant="title-3" style={{ paddingHorizontal: pad }}>Vibe</Text>
+      <ChipRow label="Vibe">{VIBE_CHIPS.map((v) => <Chip key={v} size="sm" selected={chips.includes(v)} onPress={() => onToggle?.(v)}>{v}</Chip>)}</ChipRow>
+      <View style={{ paddingHorizontal: pad, gap: space[1] }}>
+        <Button kind="filled" full onPress={onApply}>Show results</Button>
+        <Button kind="plain" onPress={onClear}>Clear all</Button>
       </View>
     </Page>
   );

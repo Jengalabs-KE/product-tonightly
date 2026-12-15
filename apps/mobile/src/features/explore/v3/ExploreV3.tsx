@@ -1,0 +1,92 @@
+// The v3 Explore on the phone: it keeps the V3State, draws the screen for it, and moves with `step` (contracts).
+// The two taps that leave Explore go to the app's own routes: the place page, and the low-data setting in Settings.
+import { AREA_CHIPS, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES, SAVED_LIST, chipWords, parseV3, searchExplore, step, type Action, type V3State } from "@tonightly/contracts";
+import { useRouter } from "expo-router";
+import { useState } from "react";
+import { nav } from "../../me/nav";
+import { areaCounts, areaPlaces, effectiveScreen, visible, withoutLooking } from "./derive";
+import {
+  ExploreArea, ExploreEmpty, ExploreError, ExploreFilters, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty,
+  ExploreMapOffline, ExploreMapPin, ExploreOffline, ExploreSearch, ExploreSearchEmpty, LocationConsent,
+} from "./screens";
+
+const NOW = new Date(EXPLORE_NOW);
+const openCount = (rows: ReadonlyArray<{ openUntil: string | null }>) => rows.filter((p) => p.openUntil !== null).length;
+
+export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Date }) {
+  const router = useRouter();
+  const [state, setState] = useState<V3State>(() => initial ?? parseV3({}));
+  // The filters sheet works on a copy of the chips until Show results.
+  const [draft, setDraft] = useState<string[]>([]);
+
+  const go = (a: Action) => {
+    const next = step(state, a);
+    // The two exits: stay where we are, and open the app's own page.
+    if (next.screen === "place") { router.push(`/place/${encodeURIComponent(state.pin ?? "")}?from=map` as never); return; }
+    if (next.screen === "me-low-data") { router.push(nav.settings() as never); return; }
+    if (next.screen === "filters") setDraft(state.chips);
+    setState(next);
+  };
+
+  const { area, chips, located } = state;
+  const screen = effectiveScreen(state);
+  const areaRows = areaPlaces(area, chips);
+  const onPlace = (id: string) => go({ type: "pin", id });
+  const back = () => go({ type: "back" });
+
+  switch (screen) {
+    case "explore":
+      return <ExploreHome areas={EXPLORE_AREAS} chosenArea={area} shelves={EXPLORE_SHELVES} places={EXPLORE_PLACES} now={now}
+        onMap={() => go({ type: "map" })} onSearch={() => go({ type: "search" })} onArea={(a) => go({ type: "area", area: a })} onAllAreas={() => go({ type: "all-areas" })} onPlace={onPlace}
+        onChip={(c) => go(c === "Filters" ? { type: "filters" } : { type: "chip", chip: c })} />;
+    case "explore-filtered": {
+      const rows = visible(null, chips);
+      return <ExploreFiltered chips={chips} rows={rows} now={now} located={located} onBack={back} onReset={() => go({ type: "reset" })} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
+    }
+    case "explore-area":
+      return <ExploreArea area={area} areaChips={AREA_CHIPS} rows={areaRows} openNow={openCount(areaRows)} now={now} located={located}
+        onBack={back} onMap={() => go({ type: "map" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace} />;
+    case "explore-map":
+      return <ExploreMap pins={areaRows.map((p) => ({ id: p.id, label: p.name }))} openNow={openCount(areaRows)} firstRow={areaRows[0]!} now={now} located={located} chips={chips}
+        onChip={(c) => setState((s) => ({ ...s, chips: s.chips.includes(c) ? s.chips.filter((x) => x !== c) : [...s.chips, c] }))}
+        onBack={back} onList={() => go({ type: "list" })} onPin={onPlace} onLocate={() => go({ type: "locate" })} />;
+    case "explore-map-pin": {
+      const place = EXPLORE_PLACES.find((p) => p.id === state.pin) ?? areaRows[0] ?? areaPlaces(area)[0];
+      if (!place) return <ExploreError area={area} areaChips={AREA_CHIPS} onBack={back} onArea={(a) => go({ type: "area", area: a })} onTryAgain={() => go({ type: "retry" })} onAllAreas={() => go({ type: "all-areas" })} />;
+      return <ExploreMapPin place={place} now={now} located={located} onBack={back} onOpen={() => go({ type: "open-place" })} />;
+    }
+    case "explore-empty":
+      return <ExploreEmpty area={area} chips={chips} areas={areaCounts(chips)} words={chipWords(chips)} onBack={back}
+        onDropChip={(c) => go({ type: "drop", chip: c })} onShowArea={(a) => go({ type: "show-area", area: a })} onOpenMap={() => go({ type: "map" })} />;
+    case "explore-map-empty":
+      return <ExploreMapEmpty area={area} areas={areaCounts(chips)} words={chipWords(chips)} onBack={back} onShowArea={(a) => go({ type: "show-area-map", area: a })} />;
+    case "explore-offline":
+      return <ExploreOffline saved={SAVED_LIST} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
+    case "explore-map-offline":
+      return <ExploreMapOffline saved={SAVED_LIST} onBack={back} onTryAgain={() => go({ type: "retry" })} onPlace={onPlace} />;
+    case "explore-error":
+      return <ExploreError area={area} areaChips={AREA_CHIPS} onBack={back} onArea={(a) => go({ type: "area", area: a })} onTryAgain={() => go({ type: "retry" })} onAllAreas={() => go({ type: "all-areas" })} />;
+    case "low-data":
+      return <ExploreLowData rows={areaPlaces(area, chips)} now={now} located={located} onChange={() => go({ type: "change-low-data" })} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
+    case "search":
+    case "search-empty": {
+      const q = state.q ?? "";
+      const result = searchExplore(q);
+      const common = {
+        q, result, onSubmit: (v: string) => go({ type: "search-submit", q: v }), onCancel: () => go({ type: "back" }),
+        onRemove: (chip: string) => go({ type: "search-submit", q: withoutLooking(q, chip) }),
+      };
+      return screen === "search"
+        ? <ExploreSearch key={q} {...common} now={now} located={located} onPlace={onPlace} />
+        : <ExploreSearchEmpty key={q} {...common} area={area} onSearchArea={(a) => go({ type: "area", area: a })} />;
+    }
+    case "filters":
+      return <ExploreFilters chips={draft} onBack={back}
+        onToggle={(c) => setDraft((d) => (d.includes(c) ? d.filter((x) => x !== c) : [...d, c]))}
+        onApply={() => go({ type: "set-chips", chips: draft })} onClear={() => go({ type: "set-chips", chips: [] })} />;
+    case "location-consent":
+      return <LocationConsent onAllow={() => go({ type: "allow-location" })} onNotNow={() => go({ type: "not-now" })} />;
+    default:
+      return <ExploreLoading />;
+  }
+}

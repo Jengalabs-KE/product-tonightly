@@ -1,0 +1,120 @@
+/**
+ * pb3c, phone: the container keeps the V3State, draws the screen for it, moves with `step`, and sends the two
+ * exits (the place page, the Me low-data setting) to the app's own routes.
+ */
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { ThemeProvider } from "@tonightly/ui-native/v2";
+import type { ReactElement } from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const push = vi.hoisted(() => vi.fn());
+vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
+
+const { ExploreV3 } = await import("../ExploreV3");
+const { parseV3 } = await import("@tonightly/contracts");
+
+beforeEach(() => push.mockClear());
+afterEach(cleanup);
+const themed = (el: ReactElement) => <ThemeProvider theme="light">{el}</ThemeProvider>;
+const show = (raw: Record<string, string> = {}) => render(themed(<ExploreV3 initial={parseV3(raw)} />));
+const press = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("button", { name })[0]!);
+const has = (id: string) => screen.queryByTestId(id) !== null;
+
+describe("ExploreV3", () => {
+  it("starts on the home and opens an area, then back", () => {
+    show();
+    expect(has("explore-home")).toBe(true);
+    press(/^Kilimani/);
+    expect(has("explore-area")).toBe(true);
+    press("Back");
+    expect(has("explore-home")).toBe(true);
+  });
+
+  it("the Filters chip opens the sheet; Show results applies the chips and Clear all clears them", () => {
+    show();
+    press("Filters");
+    expect(has("explore-filters")).toBe(true);
+    press("Rooftop"); press("Show results");
+    expect(has("explore-filtered")).toBe(true);
+    expect(document.body.textContent).toContain("Skyline Terrace");
+    press("Reset");
+    expect(has("explore-home")).toBe(true);
+    press("Filters"); press("Clear all");
+    expect(has("explore-home")).toBe(true);
+  });
+
+  it("a chip on the home narrows the list; Reset returns", () => {
+    show();
+    press("Live music");
+    expect(has("explore-filtered")).toBe(true);
+    press("Reset");
+    expect(has("explore-home")).toBe(true);
+  });
+
+  it("an area with no match for the chips shows the empty screen, and Drop brings the list back", () => {
+    show({ screen: "explore-area", area: "Karen", chips: "Open now,Live music" });
+    expect(has("explore-empty")).toBe(true);
+    expect(document.body.textContent).toContain("Westlands has 2 places with live music open now.");
+    press('Drop "Open now"');
+    expect(has("explore-empty")).toBe(true);
+    press("Show Westlands");
+    expect(has("explore-area")).toBe(true);
+  });
+
+  it("the map with no match shows the map-empty screen", () => {
+    show({ screen: "explore-map", area: "Karen", chips: "Live music" });
+    expect(has("explore-map-empty")).toBe(true);
+  });
+
+  it("map chips change the chips, and Locate me goes through the consent", () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    press("Rooftop");
+    expect(screen.getByRole("button", { name: "Rooftop" }).getAttribute("aria-pressed")).toBe("true");
+    press("Locate me");
+    expect(has("location-consent")).toBe(true);
+    press("Not now");
+    expect(has("explore-map")).toBe(true);
+    press("Locate me"); press("Allow while using Plansy");
+    expect(has("explore-map")).toBe(true);
+  });
+
+  it("search: type, see results, remove a chip, cancel; no match shows the empty search", () => {
+    show();
+    press(/Places, food/);
+    expect(has("explore-search")).toBe(true);
+    const box = screen.getByRole("searchbox");
+    fireEvent.change(box, { target: { value: "live music" } });
+    fireEvent.keyDown(box, { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(document.body.textContent).toContain("Looking for");
+    press("Remove Live music");
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zzzz" } });
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(has("explore-search-empty")).toBe(true);
+    press("Search Westlands instead");
+    expect(has("explore-area")).toBe(true);
+    cleanup();
+    show({ screen: "search", q: "rooftop" });
+    press("Cancel");
+    expect(has("explore-home")).toBe(true);
+  });
+
+  it("a pin card opens the app's place page; the Low data Change opens Settings", () => {
+    show({ screen: "explore-map-pin", pin: "p-sky" });
+    press(/Skyline Terrace/);
+    expect(push).toHaveBeenCalledWith("/place/p-sky?from=map");
+    expect(has("explore-map-pin")).toBe(true);
+    cleanup();
+    show({ screen: "low-data" });
+    press("Change");
+    expect(push).toHaveBeenCalledWith("/settings");
+  });
+
+  it("offline, map offline and error reach their exits", () => {
+    show({ screen: "explore-offline" });
+    press("Map"); expect(has("explore-map-offline")).toBe(true);
+    press("Try again"); expect(has("explore-map")).toBe(true);
+    cleanup();
+    show({ screen: "explore-error", area: "Kilimani" });
+    press("Back to all areas"); expect(has("explore-home")).toBe(true);
+  });
+});

@@ -366,6 +366,8 @@ img||
 ||CBD
 ||130+ places · 17 open now
 ||Quick bites, culture, late nights
+button|All areas|
+||All areas
 ||Counts are rounded down. Places refresh every week."
 `;
 
@@ -433,6 +435,8 @@ img||
 ||CBD
 ||130+ places · 17 open now
 ||Quick bites, culture, late nights
+button|All areas|
+||All areas
 ||Counts are rounded down. Places refresh every week."
 `;
 
@@ -636,7 +640,6 @@ button|Acacia Grill|
 button|Blue Door Jazz|
 button|Old Mill Bistro|
 button|Corner Stop|
-button|Layers|
 button|Locate me|
 ||© OpenStreetMap contributors
 ||30+ places open now
@@ -671,7 +674,6 @@ button|Acacia Grill|
 button|Blue Door Jazz|
 button|Old Mill Bistro|
 button|Corner Stop|
-button|Layers|
 button|Locate me|
 ||© OpenStreetMap contributors
 ||30+ places open now

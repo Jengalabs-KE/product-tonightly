@@ -30,9 +30,6 @@ export {
   tillyBookingRoutes, TillyBooking, TillyBookingMaybeResponse, TillyBookingResponse, BookablePlacesResponse,
   type TillyBookingT, type TillyBookingRouteName, type TillyBookingRoutes,
 } from "./tilly-bookings";
-<<<<<<< HEAD
 export * from "./data-rules"; // pu1
-=======
 export * from "./exploreRules";
 export * from "./exploreFixture";
->>>>>>> origin/main

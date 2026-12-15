@@ -189,7 +189,7 @@ export function savedLine(savedAt: string, lastCheckedAt: string | null): string
 export type OpenStatus = { state: "open" | "opens" | "closed" | "unknown"; time: string | null };
 
 /** The open line. Stale never claims open ("Usually open till …"); offline shows nothing. */
-export function openLine(status: OpenStatus | null, ctx: { stale: boolean; offline: boolean }): string | null {
+export function openStatusLine(status: OpenStatus | null, ctx: { stale: boolean; offline: boolean }): string | null {
   if (ctx.offline) return null;
   if (!status || status.state === "unknown" || (status.state !== "closed" && !status.time)) return "Hours not known";
   const usually = ctx.stale ? "Usually " : "";
@@ -631,7 +631,7 @@ export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], 
     kindLine: [p.kind, p.area, p.distanceM !== null ? distance(p.distanceM) : null].filter(Boolean).join(" · "),
     checked,
     // The open status comes from the hours: with their source paused, no open claim.
-    openLine: openLine(p.hours && !hours ? null : p.openStatus, { stale, offline: ctx.offline }),
+    openLine: openStatusLine(p.hours && !hours ? null : p.openStatus, { stale, offline: ctx.offline }),
     staleBanner,
     hero: photos.length ? { kind: "photo", url: photos[0]!.url, alt: photos[0]!.alt, count: `1 of ${photos.length}`, credit: photos[0]!.credit } : { kind: "art", tag: NO_PHOTO_TAG },
     photos,

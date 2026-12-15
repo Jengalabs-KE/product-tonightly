@@ -2,8 +2,10 @@
 // Rules: counts round down; a place not checked for over 7 days is stale ("Usually open", amber date);
 // distances show only after location is allowed; offline rows never claim an open status.
 
-export const STALE_AFTER_DAYS = 7;
-const DAY_MS = 86_400_000;
+import { STALE_LIMITS, dayMonth, isPlaceStale } from "./data-rules";
+
+/** The place stale limit, from the one shared rule (data-rules, pu1). */
+export const STALE_AFTER_DAYS = STALE_LIMITS.placeMs / 86_400_000;
 
 /** Counts are rounded down to a ten once they reach 30 ("30+"); small counts stay exact. Never rounds up. */
 export function countLabel(n: number): string {
@@ -12,18 +14,12 @@ export function countLabel(n: number): string {
 }
 
 export function isStale(checkedAt: string | null | undefined, now: Date): boolean {
-  if (!checkedAt) return true;
-  const t = Date.parse(checkedAt);
-  if (Number.isNaN(t)) return true;
-  return now.getTime() - t > STALE_AFTER_DAYS * DAY_MS;
+  if (!checkedAt || Number.isNaN(Date.parse(checkedAt))) return true;
+  return isPlaceStale(checkedAt, now);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "8 Dec", in Nairobi time (UTC+3, no daylight saving). */
-function shortDate(iso: string): string {
-  const d = new Date(Date.parse(iso) + 3 * 3_600_000);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
+/** "8 Dec", in Nairobi time, from the shared rule. */
+const shortDate = dayMonth;
 export function checkedLabel(checkedAt: string | null | undefined): string {
   return checkedAt && !Number.isNaN(Date.parse(checkedAt)) ? `Checked ${shortDate(checkedAt)}` : "Not checked yet";
 }

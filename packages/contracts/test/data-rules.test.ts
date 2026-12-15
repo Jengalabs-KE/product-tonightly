@@ -16,7 +16,7 @@ import {
   isTrendStale,
   livePlaceFacts,
   nairobiDayKey,
-  openLine,
+  openStatusLine,
   photoCredit,
   roundDownCount,
   savedLine,
@@ -93,19 +93,19 @@ describe("checked dates", () => {
 
 describe("open status", () => {
   it("says open only when checked and online", () => {
-    expect(openLine({ state: "open", time: "1am" }, { stale: false, offline: false })).toBe("Open till 1am");
-    expect(openLine({ state: "opens", time: "5pm" }, { stale: false, offline: false })).toBe("Opens 5pm");
-    expect(openLine({ state: "closed", time: null }, { stale: false, offline: false })).toBe("Closed now");
-    expect(openLine({ state: "unknown", time: null }, { stale: false, offline: false })).toBe("Hours not known");
-    expect(openLine(null, { stale: false, offline: false })).toBe("Hours not known");
+    expect(openStatusLine({ state: "open", time: "1am" }, { stale: false, offline: false })).toBe("Open till 1am");
+    expect(openStatusLine({ state: "opens", time: "5pm" }, { stale: false, offline: false })).toBe("Opens 5pm");
+    expect(openStatusLine({ state: "closed", time: null }, { stale: false, offline: false })).toBe("Closed now");
+    expect(openStatusLine({ state: "unknown", time: null }, { stale: false, offline: false })).toBe("Hours not known");
+    expect(openStatusLine(null, { stale: false, offline: false })).toBe("Hours not known");
   });
   it("a stale place never claims open: usually", () => {
-    expect(openLine({ state: "open", time: "midnight" }, { stale: true, offline: false })).toBe("Usually open till midnight");
-    expect(openLine({ state: "opens", time: "5pm" }, { stale: true, offline: false })).toBe("Usually opens 5pm");
-    expect(openLine({ state: "closed", time: null }, { stale: true, offline: false })).toBe("Hours may have changed");
+    expect(openStatusLine({ state: "open", time: "midnight" }, { stale: true, offline: false })).toBe("Usually open till midnight");
+    expect(openStatusLine({ state: "opens", time: "5pm" }, { stale: true, offline: false })).toBe("Usually opens 5pm");
+    expect(openStatusLine({ state: "closed", time: null }, { stale: true, offline: false })).toBe("Hours may have changed");
   });
   it("offline shows no open status at all", () => {
-    expect(openLine({ state: "open", time: "1am" }, { stale: false, offline: true })).toBeNull();
+    expect(openStatusLine({ state: "open", time: "1am" }, { stale: false, offline: true })).toBeNull();
     expect(savedLine(at(11, 17, 12), at(8, 10))).toBe("Saved at 5:12pm · checked 8 Dec");
   });
 });

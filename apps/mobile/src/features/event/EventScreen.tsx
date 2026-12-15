@@ -13,6 +13,7 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
 import { LoadError, Loading } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
+import { LowDataBanner } from "../settings/LowDataParts";
 import type { ViewFrom } from "../explore/hub/nav";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
@@ -125,9 +126,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
       <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: space[6] }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {/* No poster in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
-        {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
-          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
-        )}
+        {/* The drawn fallback is a small file, so it stays with low data on (U1 low-data). */}
+        <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
@@ -137,7 +137,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               onPress={() => (saves.canSave ? void saves.toggle(target, event.title) : router.push("/welcome"))} />
           </View>
         </View>
-        <View style={{ paddingHorizontal: space.gutter, marginTop: lowData ? 0 : -space[10], gap: space[3] }}>
+        <View style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
+          {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[3] }}>
             <View accessible aria-label={`${DAY_SHORT[start.dow]} ${start.day} ${MONTH_SHORT[start.month - 1]}`}
               style={{ width: DATE_TILE, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, overflow: "hidden", alignItems: "center" }}>

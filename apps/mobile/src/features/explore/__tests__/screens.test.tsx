@@ -638,6 +638,37 @@ describe("Place page", () => {
   });
 });
 
+describe("Low data on the place and event pages (pu1b, U1 low-data)", () => {
+  it("the banner shows, Change opens Me, and the place still shows its name and checked date", async () => {
+    const { setLowData, resetLowData } = await import("../../settings/lowData");
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    await act(async () => setLowData(true, memoryKv()));
+    try {
+      const p = s.api.places[0]!;
+      params.value = { placeId: p.id };
+      render(s.wrap(<PlaceScreen />));
+      await screen.findAllByText(p.name);
+      expect(screen.getByText(/Low data is on\. Photos load when you tap them\./)).toBeTruthy();
+      expect(screen.getByText(/^Checked \d{1,2} [A-Z][a-z]{2} \d{4}$/)).toBeTruthy();
+      fireEvent.click(screen.getByTestId("low-data-change"));
+      expect(router.push).toHaveBeenCalledWith("/me");
+    } finally {
+      resetLowData();
+    }
+  });
+
+  it("with low data off there is no banner", async () => {
+    const s = await setup({ signedIn: false });
+    restore = s.restore;
+    const p = s.api.places[0]!;
+    params.value = { placeId: p.id };
+    render(s.wrap(<PlaceScreen />));
+    await screen.findAllByText(p.name);
+    expect(screen.queryByTestId("low-data-banner")).toBeNull();
+  });
+});
+
 describe("Event page", () => {
   it("Plan this opens New plan with it", async () => {
     // Signed out there is no open plan, so the button is "Plan this" and not "Pitch".

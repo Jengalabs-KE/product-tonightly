@@ -29,7 +29,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
 }
 
 # pdgtr: hourly search-trend counts have their own job; registered so a configured adapter is never missing.
-from ..search_trends import SearchTrendsAdapter  # noqa: E402
+from .search_trends import SearchTrendsAdapter  # noqa: E402
 
 REGISTRY["search_trends"] = SearchTrendsAdapter
 

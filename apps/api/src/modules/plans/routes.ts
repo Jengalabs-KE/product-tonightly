@@ -17,7 +17,7 @@ import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
-import { alertChange, nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
@@ -481,9 +481,12 @@ export const planHandlers: Handlers = {
       const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`);
       if (!seated) {
+        // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
+        await keepMatchingStillComing(tx, row.id, { userId: user.userId }, "in");
         waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
         return;
       }
+      await keepMatchingStillComing(tx, row.id, { userId: user.userId }, body.state);
       // Can't go: out of the line too. A seat given up goes to the next in line.
       if (body.state === "out") await leaveLine(tx, row.id, { userId: user.userId });
       if (was.state === "in" && body.state !== "in") await settleSeats(tx, row.id);

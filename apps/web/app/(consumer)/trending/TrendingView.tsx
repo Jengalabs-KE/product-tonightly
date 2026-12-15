@@ -7,6 +7,7 @@ import { buildTrendFeed } from "@tonightly/contracts";
 import { ButtonLink, ChipLink } from "@/src/consumer/components/links";
 import { U1_AREAS } from "../_lib/u1/fixture";
 import type { U1Data } from "../_lib/u1/load";
+import { placeHref } from "../u1/PlaceDataView";
 
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
 
@@ -22,7 +23,7 @@ export function TrendingView({ data, area, now }: { data: U1Data; area: string |
         <Text variant="title-1" as="h1">Trending in Nairobi</Text>
         <nav className="tn-chips" aria-label="Places or events">
           <ChipLink href="/trending" selected size="sm">Places</ChipLink>
-          <ChipLink href="/events" size="sm">Events</ChipLink>
+          <ChipLink href="/u1/events" size="sm">Events</ChipLink>
         </nav>
         <nav className="tn-chips" aria-label="Area">
           <ChipLink href={trendingHref(null)} selected={area === null} size="sm">All Nairobi</ChipLink>
@@ -83,7 +84,7 @@ function Body({ data, area, now, here }: { data: U1Data; area: string | null; no
             <li key={r.placeId} className="c-row" style={{ padding: "0.75rem 1rem", gap: "0.75rem", alignItems: "center" }}>
               <Text variant="title-3" as="span" color="muted">{r.rank}</Text>
               <div style={{ flex: 1, minWidth: 0 }}>
-                <Text variant="label" as="p">{r.name}</Text>
+                <Link href={placeHref(r.placeId)}><Text variant="label" as="span">{r.name}</Text></Link>
                 <Text variant="caption" color="muted" as="p">{r.kind} · {r.area}</Text>
                 <Text variant="caption" as="p">{r.countLine} · {r.sourcesLine}</Text>
               </div>

@@ -143,121 +143,253 @@ exports[`each screen renders in light and dark > Me (signed out): a snapshot in 
 exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=me bg=rgb(23,24,28)
   role=heading ink=rgb(243,244,246) "Me"
-  role=button name="Settings and privacy" bg=rgba(32,34,39,0.8)
-    id=phosphor-react-native-sliders-horizontal-regular
-  id=me-card bg=rgb(32,34,39)
-    bg=rgb(42,44,50)
-      ink=rgb(211,214,220) "Y"
-    role=heading id=me-name ink=rgb(243,244,246) "You"
-    ink=rgb(158,162,170) "Student · <when>"
-    role=button name="Add your name" bg=rgba(0,0,0,0)
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(147,178,255) "Add your name"
-    role=link name="1 Followers"
-      role=heading ink=rgb(243,244,246) "1"
-      ink=rgb(158,162,170) "Followers"
-    role=link name="1 Following"
-      role=heading ink=rgb(243,244,246) "1"
-      ink=rgb(158,162,170) "Following"
-    role=link name="0 Plans"
-      role=heading ink=rgb(243,244,246) "0"
-      ink=rgb(158,162,170) "Plans"
-  bg=rgb(32,34,39)
-    role=button id=open-seen name="Seen, Friends' visits and Takes"
-      id=phosphor-react-native-eyes-regular
-      ink=rgb(243,244,246) "Seen"
-      ink=rgb(158,162,170) "Friends' visits and Takes"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-takes name="Your Takes"
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(243,244,246) "Your Takes"
-      id=phosphor-react-native-caret-right-regular
-  role=heading ink=rgb(158,162,170) "Saved and crews"
-  bg=rgb(32,34,39)
-    role=button id=open-spots name="Saved places"
-      id=phosphor-react-native-bookmark-simple-regular
-      ink=rgb(243,244,246) "Saved places"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-lists name="Lists"
-      id=phosphor-react-native-list-bullets-regular
-      ink=rgb(243,244,246) "Lists"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-crews name="Crews"
-      id=phosphor-react-native-users-three-regular
-      ink=rgb(243,244,246) "Crews"
-      id=phosphor-react-native-caret-right-regular
-  role=heading ink=rgb(158,162,170) "About me"
-  bg=rgb(32,34,39)
-    ink=rgb(243,244,246) "About me"
-    ink=rgb(158,162,170) "Nothing yet"
-    ink=rgb(243,244,246) "Favourite food"
-    ink=rgb(158,162,170) "Not set"
-    ink=rgb(243,244,246) "I'm mostly"
-    ink=rgb(158,162,170) "Student"
-    role=button id=edit-profile name="Edit profile"
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(243,244,246) "Edit profile"
-      id=phosphor-react-native-caret-right-regular"
+  role=button name="Share Plansy" bg=rgba(32,34,39,0.8)
+    id=phosphor-react-native-export-regular
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=me-card name="You, 1 Take, Your Takes"
+        bg=rgb(42,44,50)
+          ink=rgb(211,214,220) "Y"
+        role=heading id=me-name ink=rgb(243,244,246) "You"
+        ink=rgb(158,162,170) "1 Take · <when>"
+        id=phosphor-react-native-caret-right-regular
+  role=button name="Add your name" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-pencil-simple-line-regular
+    ink=rgb(147,178,255) "Add your name"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=open-spots name="Want to go, 1"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(243,244,246) "Want to go"
+        ink=rgb(158,162,170) "1"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-lists name="Lists"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-flag-banner-regular
+        ink=rgb(243,244,246) "Lists"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-takes name="Your Takes, 1"
+        bg=rgb(168,87,0)
+          id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(243,244,246) "Your Takes"
+        ink=rgb(158,162,170) "1"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-crews name="Groups, 2"
+        bg=rgb(31,157,85)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(243,244,246) "Groups"
+        ink=rgb(158,162,170) "2"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-seen name="Friends' Takes, Where friends went, and what they said"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-eyes-regular
+        ink=rgb(243,244,246) "Friends' Takes"
+        ink=rgb(158,162,170) "Where friends went, and what they said"
+        id=phosphor-react-native-caret-right-regular
+  ink=rgb(158,162,170) "Settings"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=me-appearance name="Appearance, System"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-moon-stars-regular
+        ink=rgb(243,244,246) "Appearance"
+        ink=rgb(158,162,170) "System"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+        bg=rgb(31,157,85)
+          id=phosphor-react-native-wifi-slash-regular
+        ink=rgb(243,244,246) "Low data"
+        ink=rgb(158,162,170) "No photos until you tap; art stays"
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=me-food name="Taste and food needs"
+        bg=rgb(168,87,0)
+          id=phosphor-react-native-fork-knife-regular
+        ink=rgb(243,244,246) "Taste and food needs"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=me-privacy name="Privacy and consents"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-lock-simple-regular
+        ink=rgb(243,244,246) "Privacy and consents"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=me-notifications name="Notifications"
+        bg=rgb(212,42,54)
+          id=phosphor-react-native-bell-regular
+        ink=rgb(243,244,246) "Notifications"
+        id=phosphor-react-native-caret-right-regular
+  ink=rgb(158,162,170) "Account"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=edit-profile name="Name and profile"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-user-circle-regular
+        ink=rgb(243,244,246) "Name and profile"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-following name="Following"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(243,244,246) "Following"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-followers name="Followers"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-users-regular
+        ink=rgb(243,244,246) "Followers"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-seal-check-regular
+        ink=rgb(243,244,246) "Your data, sign out and more"
+        ink=rgb(158,162,170) "Download or delete your data, signed-in phones"
+        id=phosphor-react-native-caret-right-regular"
 `;
 
 exports[`each screen renders in light and dark > Me: a snapshot in each theme, and the two differ > light 1`] = `
 "id=me bg=rgb(245,246,248)
   role=heading ink=rgb(23,24,28) "Me"
-  role=button name="Settings and privacy" bg=rgba(255,255,255,0.78)
-    id=phosphor-react-native-sliders-horizontal-regular
-  id=me-card bg=rgb(255,255,255)
-    bg=rgb(236,237,241)
-      ink=rgb(71,74,81) "Y"
-    role=heading id=me-name ink=rgb(23,24,28) "You"
-    ink=rgb(103,106,114) "Student · <when>"
-    role=button name="Add your name" bg=rgba(0,0,0,0)
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(27,70,209) "Add your name"
-    role=link name="1 Followers"
-      role=heading ink=rgb(23,24,28) "1"
-      ink=rgb(103,106,114) "Followers"
-    role=link name="1 Following"
-      role=heading ink=rgb(23,24,28) "1"
-      ink=rgb(103,106,114) "Following"
-    role=link name="0 Plans"
-      role=heading ink=rgb(23,24,28) "0"
-      ink=rgb(103,106,114) "Plans"
-  bg=rgb(255,255,255)
-    role=button id=open-seen name="Seen, Friends' visits and Takes"
-      id=phosphor-react-native-eyes-regular
-      ink=rgb(23,24,28) "Seen"
-      ink=rgb(103,106,114) "Friends' visits and Takes"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-takes name="Your Takes"
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(23,24,28) "Your Takes"
-      id=phosphor-react-native-caret-right-regular
-  role=heading ink=rgb(103,106,114) "Saved and crews"
-  bg=rgb(255,255,255)
-    role=button id=open-spots name="Saved places"
-      id=phosphor-react-native-bookmark-simple-regular
-      ink=rgb(23,24,28) "Saved places"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-lists name="Lists"
-      id=phosphor-react-native-list-bullets-regular
-      ink=rgb(23,24,28) "Lists"
-      id=phosphor-react-native-caret-right-regular
-    role=button id=open-crews name="Crews"
-      id=phosphor-react-native-users-three-regular
-      ink=rgb(23,24,28) "Crews"
-      id=phosphor-react-native-caret-right-regular
-  role=heading ink=rgb(103,106,114) "About me"
-  bg=rgb(255,255,255)
-    ink=rgb(23,24,28) "About me"
-    ink=rgb(103,106,114) "Nothing yet"
-    ink=rgb(23,24,28) "Favourite food"
-    ink=rgb(103,106,114) "Not set"
-    ink=rgb(23,24,28) "I'm mostly"
-    ink=rgb(103,106,114) "Student"
-    role=button id=edit-profile name="Edit profile"
-      id=phosphor-react-native-pencil-simple-line-regular
-      ink=rgb(23,24,28) "Edit profile"
-      id=phosphor-react-native-caret-right-regular"
+  role=button name="Share Plansy" bg=rgba(255,255,255,0.78)
+    id=phosphor-react-native-export-regular
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=me-card name="You, 1 Take, Your Takes"
+        bg=rgb(236,237,241)
+          ink=rgb(71,74,81) "Y"
+        role=heading id=me-name ink=rgb(23,24,28) "You"
+        ink=rgb(103,106,114) "1 Take · <when>"
+        id=phosphor-react-native-caret-right-regular
+  role=button name="Add your name" bg=rgba(0,0,0,0)
+    id=phosphor-react-native-pencil-simple-line-regular
+    ink=rgb(27,70,209) "Add your name"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=open-spots name="Want to go, 1"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-bookmark-simple-regular
+        ink=rgb(23,24,28) "Want to go"
+        ink=rgb(103,106,114) "1"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-lists name="Lists"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-flag-banner-regular
+        ink=rgb(23,24,28) "Lists"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-takes name="Your Takes, 1"
+        bg=rgb(168,87,0)
+          id=phosphor-react-native-pencil-simple-line-regular
+        ink=rgb(23,24,28) "Your Takes"
+        ink=rgb(103,106,114) "1"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-crews name="Groups, 2"
+        bg=rgb(31,157,85)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(23,24,28) "Groups"
+        ink=rgb(103,106,114) "2"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-seen name="Friends' Takes, Where friends went, and what they said"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-eyes-regular
+        ink=rgb(23,24,28) "Friends' Takes"
+        ink=rgb(103,106,114) "Where friends went, and what they said"
+        id=phosphor-react-native-caret-right-regular
+  ink=rgb(103,106,114) "Settings"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=me-appearance name="Appearance, System"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-moon-stars-regular
+        ink=rgb(23,24,28) "Appearance"
+        ink=rgb(103,106,114) "System"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+        bg=rgb(31,157,85)
+          id=phosphor-react-native-wifi-slash-regular
+        ink=rgb(23,24,28) "Low data"
+        ink=rgb(103,106,114) "No photos until you tap; art stays"
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=me-food name="Taste and food needs"
+        bg=rgb(168,87,0)
+          id=phosphor-react-native-fork-knife-regular
+        ink=rgb(23,24,28) "Taste and food needs"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=me-privacy name="Privacy and consents"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-lock-simple-regular
+        ink=rgb(23,24,28) "Privacy and consents"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=me-notifications name="Notifications"
+        bg=rgb(212,42,54)
+          id=phosphor-react-native-bell-regular
+        ink=rgb(23,24,28) "Notifications"
+        id=phosphor-react-native-caret-right-regular
+  ink=rgb(103,106,114) "Account"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=edit-profile name="Name and profile"
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-user-circle-regular
+        ink=rgb(23,24,28) "Name and profile"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-following name="Following"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(23,24,28) "Following"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-followers name="Followers"
+        bg=rgb(155,60,217)
+          id=phosphor-react-native-users-regular
+        ink=rgb(23,24,28) "Followers"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+        bg=rgb(103,106,114)
+          id=phosphor-react-native-seal-check-regular
+        ink=rgb(23,24,28) "Your data, sign out and more"
+        ink=rgb(103,106,114) "Download or delete your data, signed-in phones"
+        id=phosphor-react-native-caret-right-regular"
 `;
 
 exports[`each screen renders in light and dark > Place Takes: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -640,6 +772,90 @@ exports[`each screen renders in light and dark > Settings: allergies, diet and f
   ink=rgb(103,106,114) "Never shown to friends or venues, and never used for ads. Always tell staff about allergies when you order.""
 `;
 
+exports[`each screen renders in light and dark > Settings: appearance: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-appearance-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(243,244,246,0.09)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Appearance"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=theme-system name="System, Follows the phone, selected" selected=true
+        ink=rgb(243,244,246) "System"
+        ink=rgb(158,162,170) "Follows the phone"
+        role=img name="Selected"
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=theme-light name="Light, Always light, not selected" selected=false
+        ink=rgb(243,244,246) "Light"
+        ink=rgb(158,162,170) "Always light"
+        role=img name="Not selected"
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false
+        ink=rgb(243,244,246) "Dark"
+        ink=rgb(158,162,170) "Always dark"
+        role=img name="Not selected"
+  ink=rgb(158,162,170) "System follows the phone's own light or dark setting. Dark is grey, never black."
+  ink=rgb(158,162,170) "Data"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false
+        ink=rgb(243,244,246) "Low data"
+        ink=rgb(158,162,170) "Photos load only when you tap them. Art and lists stay."
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+  ink=rgb(158,162,170) "Motion"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=switch id=reduce-motion name="Reduce motion" checked=false
+        ink=rgb(243,244,246) "Reduce motion"
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+  ink=rgb(158,162,170) "Follows the phone.""
+`;
+
+exports[`each screen renders in light and dark > Settings: appearance: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-appearance-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(23,24,28,0.07)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Appearance"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=theme-system name="System, Follows the phone, selected" selected=true
+        ink=rgb(23,24,28) "System"
+        ink=rgb(103,106,114) "Follows the phone"
+        role=img name="Selected"
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=theme-light name="Light, Always light, not selected" selected=false
+        ink=rgb(23,24,28) "Light"
+        ink=rgb(103,106,114) "Always light"
+        role=img name="Not selected"
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false
+        ink=rgb(23,24,28) "Dark"
+        ink=rgb(103,106,114) "Always dark"
+        role=img name="Not selected"
+  ink=rgb(103,106,114) "System follows the phone's own light or dark setting. Dark is grey, never black."
+  ink=rgb(103,106,114) "Data"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false
+        ink=rgb(23,24,28) "Low data"
+        ink=rgb(103,106,114) "Photos load only when you tap them. Art and lists stay."
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+  ink=rgb(103,106,114) "Motion"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=switch id=reduce-motion name="Reduce motion" checked=false
+        ink=rgb(23,24,28) "Reduce motion"
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+  ink=rgb(103,106,114) "Follows the phone.""
+`;
+
 exports[`each screen renders in light and dark > Settings: download my data: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=settings-data-page bg=rgb(23,24,28)
   role=button name="Back" bg=rgba(32,34,39,0.8)
@@ -658,6 +874,150 @@ exports[`each screen renders in light and dark > Settings: download my data: a s
   ink=rgb(71,74,81) "Get a copy of everything Plansy keeps about you: your account, profile, plans, votes, messages, Takes, saves and consents. Never anyone else's. It comes as one zip file."
   role=button id=export-download name="Download my data" bg=rgb(36,87,245)
     ink=rgb(255,255,255) "Download my data""
+`;
+
+exports[`each screen renders in light and dark > Settings: health facts back on: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-food-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Allergies, diet and faith"
+  ink=rgb(211,214,220) "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order."
+  ink=rgb(243,244,246) "Diet and faith"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Halal"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Vegetarian"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Vegan"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Jain"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Hindu vegetarian"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Pescatarian"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "No pork"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "No alcohol"
+  role=button selected=false
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(243,244,246) "Kosher"
+  ink=rgb(243,244,246) "Allergies"
+  role=checkbox id=allergen-Peanuts name="Peanuts" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Peanuts"
+  role=checkbox id=allergen-Tree nuts name="Tree nuts" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Tree nuts"
+  role=checkbox id=allergen-Gluten name="Gluten" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Gluten"
+  role=checkbox id=allergen-Dairy name="Dairy" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Dairy"
+  role=checkbox id=allergen-Shellfish name="Shellfish" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Shellfish"
+  role=checkbox id=allergen-Eggs name="Eggs" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Eggs"
+  role=checkbox id=allergen-Soy name="Soy" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Soy"
+  role=checkbox id=allergen-Sesame name="Sesame" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Sesame"
+  role=checkbox id=allergen-Fish name="Fish" checked=false bg=rgb(32,34,39)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(243,244,246) "Fish"
+  role=checkbox id=food-consent name="I agree that Plansy can use this information to filter places for me." checked=false
+    bg=rgb(32,34,39)
+    ink=rgb(243,244,246) "I agree that Plansy can use this information to filter places for me."
+  role=button name="Skip" bg=rgba(0,0,0,0)
+    ink=rgb(147,178,255) "Skip"
+  bg=rgb(23,24,28)
+    role=button id=food-save name="Save" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Save""
+`;
+
+exports[`each screen renders in light and dark > Settings: health facts back on: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-food-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Allergies, diet and faith"
+  ink=rgb(71,74,81) "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order."
+  ink=rgb(23,24,28) "Diet and faith"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Halal"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Vegetarian"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Vegan"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Jain"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Hindu vegetarian"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Pescatarian"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "No pork"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "No alcohol"
+  role=button selected=false
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(23,24,28) "Kosher"
+  ink=rgb(23,24,28) "Allergies"
+  role=checkbox id=allergen-Peanuts name="Peanuts" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Peanuts"
+  role=checkbox id=allergen-Tree nuts name="Tree nuts" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Tree nuts"
+  role=checkbox id=allergen-Gluten name="Gluten" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Gluten"
+  role=checkbox id=allergen-Dairy name="Dairy" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Dairy"
+  role=checkbox id=allergen-Shellfish name="Shellfish" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Shellfish"
+  role=checkbox id=allergen-Eggs name="Eggs" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Eggs"
+  role=checkbox id=allergen-Soy name="Soy" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Soy"
+  role=checkbox id=allergen-Sesame name="Sesame" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Sesame"
+  role=checkbox id=allergen-Fish name="Fish" checked=false bg=rgb(255,255,255)
+    id=phosphor-react-native-plus-regular
+    ink=rgb(23,24,28) "Fish"
+  role=checkbox id=food-consent name="I agree that Plansy can use this information to filter places for me." checked=false
+    bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "I agree that Plansy can use this information to filter places for me."
+  role=button name="Skip" bg=rgba(0,0,0,0)
+    ink=rgb(27,70,209) "Skip"
+  bg=rgb(245,246,248)
+    role=button id=food-save name="Save" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Save""
 `;
 
 exports[`each screen renders in light and dark > Settings: notifications: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -838,6 +1198,100 @@ exports[`each screen renders in light and dark > Settings: permissions: a snapsh
       ink=rgb(103,106,114) "Occasional messages about new features and deals."
       ink=rgb(103,106,114) "Off"
   ink=rgb(103,106,114) "Your phone has its own switches for location, contacts, microphone and notifications too. If you turn one on here, the phone asks once.""
+`;
+
+exports[`each screen renders in light and dark > Settings: privacy and consents: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=settings-consents-page bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(243,244,246,0.09)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Privacy and consents"
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(243,244,246) "Contacts"
+        ink=rgb(158,162,170) "Used to find friends already on Plansy."
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-navigation-arrow-regular
+        ink=rgb(243,244,246) "Location"
+        ink=rgb(158,162,170) "Used for "near me" and fair travel."
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-fork-knife-regular
+        ink=rgb(243,244,246) "Health facts"
+        ink=rgb(158,162,170) "Allergies, diet and faith. Only used to filter places."
+        bg=rgba(243,244,246,0.15)
+          bg=rgb(255,255,255)
+  ink=rgb(158,162,170) "Turn any of these off in one tap. Saying no never stops the rest of the app working."
+  role=list bg=rgb(32,34,39)
+    role=listitem
+      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages"
+        ink=rgb(243,244,246) "More permissions"
+        ink=rgb(158,162,170) "Microphone, Tilly, picks and messages"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(243,244,246,0.12)
+      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans"
+        ink=rgb(243,244,246) "Who sees what"
+        ink=rgb(158,162,170) "Your visits, Takes and plans"
+        id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each screen renders in light and dark > Settings: privacy and consents: a snapshot in each theme, and the two differ > light 1`] = `
+"id=settings-consents-page bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(23,24,28,0.07)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Privacy and consents"
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-users-three-regular
+        ink=rgb(23,24,28) "Contacts"
+        ink=rgb(103,106,114) "Used to find friends already on Plansy."
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-navigation-arrow-regular
+        ink=rgb(23,24,28) "Location"
+        ink=rgb(103,106,114) "Used for "near me" and fair travel."
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false
+        bg=rgb(36,87,245)
+          id=phosphor-react-native-fork-knife-regular
+        ink=rgb(23,24,28) "Health facts"
+        ink=rgb(103,106,114) "Allergies, diet and faith. Only used to filter places."
+        bg=rgba(23,24,28,0.12)
+          bg=rgb(255,255,255)
+  ink=rgb(103,106,114) "Turn any of these off in one tap. Saying no never stops the rest of the app working."
+  role=list bg=rgb(255,255,255)
+    role=listitem
+      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages"
+        ink=rgb(23,24,28) "More permissions"
+        ink=rgb(103,106,114) "Microphone, Tilly, picks and messages"
+        id=phosphor-react-native-caret-right-regular
+    role=listitem
+      bg=rgba(23,24,28,0.12)
+      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans"
+        ink=rgb(23,24,28) "Who sees what"
+        ink=rgb(103,106,114) "Your visits, Takes and plans"
+        id=phosphor-react-native-caret-right-regular"
 `;
 
 exports[`each screen renders in light and dark > Settings: who sees what: a snapshot in each theme, and the two differ > dark 1`] = `

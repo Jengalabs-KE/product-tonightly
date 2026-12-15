@@ -6,10 +6,12 @@ import { useLocalSearchParams } from "expo-router";
 import { useSession } from "@/src/shell/Shell";
 import { param, type SettingsPage } from "../me/nav";
 import { AccountPage, InterestsPage, LanguagePage } from "./Account";
+import { AppearancePage } from "./Appearance";
+import { ConsentsPage } from "./Consents";
 import { DataPage, DeletePage } from "./Data";
 import { SettingsHome } from "./Home";
 import { NotificationsPage } from "./Notifications";
-import { BlockedPage, FoodPage, PermissionsPage, PrivacyPage, SessionsPage } from "./Privacy";
+import { BlockedPage, FoodOnPage, FoodPage, PermissionsPage, PrivacyPage, SessionsPage } from "./Privacy";
 
 export { useLowData, setLowData } from "./lowData";
 
@@ -25,6 +27,9 @@ const PAGES: Record<SettingsPage, () => React.JSX.Element | null> = {
   delete: DeletePage,
   blocked: BlockedPage,
   sessions: SessionsPage,
+  appearance: AppearancePage,
+  consents: ConsentsPage,
+  "food-on": FoodOnPage,
 };
 
 /** One settings page by name; an unknown name shows the list. */

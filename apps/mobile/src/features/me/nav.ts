@@ -24,7 +24,10 @@ export type SettingsPage =
   | "data"
   | "delete"
   | "blocked"
-  | "sessions";
+  | "sessions"
+  | "appearance"
+  | "consents"
+  | "food-on";
 
 export type TakeTarget = { kind: "place" | "event"; id: string; name?: string };
 

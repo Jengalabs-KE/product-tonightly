@@ -5,7 +5,7 @@
  */
 import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { PLATFORM } from "@/src/shell/config";
@@ -162,8 +162,16 @@ export function PermissionsPage() {
   );
 }
 
+/**
+ * Turning health facts back on from Privacy and consents (pb6): the form opens at once, with nothing ticked,
+ * behind the C-SEN words and their separate tick. Nothing is saved until Save.
+ */
+export function FoodOnPage() {
+  return <FoodPage start="edit" />;
+}
+
 /** Allergies, diet and faith (C-SEN): edit with the separate tick, or delete everything at once. */
-export function FoodPage() {
+export function FoodPage({ start }: { start?: "edit" } = {}) {
   const api = useApi();
   const analytics = useAnalytics();
   const sen = plansy(C_SEN);
@@ -172,6 +180,7 @@ export function FoodPage() {
   const senRow = latestConsents(consents.data?.consents ?? []).get("sensitive_profile");
   const agreed = senRow?.granted === true;
   const [edit, setEdit] = useState<{ diet: string[]; allergies: string[] } | null>(null);
+  const [started, setStarted] = useState(start !== "edit");
   const [tick, setTick] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const once = useOnce();
@@ -219,6 +228,12 @@ export function FoodPage() {
   };
 
   const loading = sensitive.loading || consents.loading;
+  // Opened to turn health facts on: start the form from what is saved (nothing, once they were turned off).
+  useEffect(() => {
+    if (started || loading || sensitive.error || consents.error) return;
+    setStarted(true);
+    setEdit({ diet: current.diet, allergies: current.allergies });
+  }, [started, loading, sensitive.error, consents.error, current.diet, current.allergies]);
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>
       <PageHeader title="Allergies, diet and faith" />

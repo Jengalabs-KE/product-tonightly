@@ -4,10 +4,14 @@
  * and About me. Takes, Saved places and Lists open inside Me. Settings and privacy sit behind the
  * top-right button. Stamps, badges and an area line wait for data the app does not hold yet.
  */
-import { Avatar, Button, Card, Chip, EmptyState, IconButton, Notice, Sheet, space, Stars, TAP, Text, TextField, Thumb } from "./kit";
+import { Avatar, Button, Card, Chip, EmptyState, Icon, IconButton, Notice, Sheet, space, Stars, TAP, Text, TextField, Thumb, useTheme } from "./kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { Pressable, Share, View } from "react-native";
+import { IconTile, ListGroup, ListRow } from "@/src/ui";
+import { THEME_LABEL } from "../settings/Appearance";
+import { useThemeChoice } from "../settings/appearance";
+import { setLowData, useLowData } from "../settings/lowData";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -34,12 +38,16 @@ export function MeProfile() {
   const api = useApi();
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
-  const member = me?.kind === "member";
+  const b17 = useB17();
+  const c = useTheme().colors;
+  const theme = useThemeChoice();
+  const lowData = useLowData();
   const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
-  const profile = useLoad(() => api.call("getMyProfile"), "my-profile", !!me);
-  const follows = useFollows();
-  const plans = useLoad(() => api.call("listPlans"), "my-plans", !!me);
+  // Real counts only: one that fails shows "–", never a made-up number (pb6).
+  const saveCount = countOf(useLoad(() => api.call("listSaves"), "saves", !!me), (d) => [d.saves.length, false]);
+  const crewCount = countOf(useLoad(() => api.call("listCrews"), "crews", !!me), (d) => [d.crews.length, false]);
+  const takeCount = countOf(useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", !!me), (d) => [d.takes.length, d.nextBefore !== null]);
 
   if (!me) {
     return (
@@ -52,9 +60,7 @@ export function MeProfile() {
   }
 
   const name = me.firstName ?? (me.handle ? `@${me.handle}` : "You");
-  const persona = profile.data?.persona ? PERSONA_LABEL[profile.data.persona] : null;
   const joined = new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" });
-  const plansCount = plans.data?.plans.length;
 
   // Takes, Spots and Lists open inside Me (no new route): a back button returns to the grouped list.
   if (view) {
@@ -73,64 +79,75 @@ export function MeProfile() {
     );
   }
 
+  const takesLine = takeCount.value === undefined ? null : `${takeCount.value} ${takeCount.value === "1" ? "Take" : "Takes"}`;
+  const go = (href: string) => () => router.push(href as never);
+
   return (
-    <Screen testID="me">
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[1] }}>
+    <Screen testID="me" padded={false}>
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: space[1], paddingHorizontal: space.gutter }}>
         <Text variant="large-title" heading>Me</Text>
-        <IconButton icon="sliders-horizontal" label="Settings and privacy" onPress={() => router.push(nav.settings())} />
+        <IconButton icon="export" label="Share Plansy" onPress={() => void Share.share({ message: SHARE_LINE }).catch(() => undefined)} />
       </View>
 
-      <Card flat testID="me-card" style={{ marginTop: space[3], padding: space[4], gap: space[4] }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: space[4] }}>
-          <Avatar name={name} size={space[16]} decorative />
-          <View style={{ flex: 1 }}>
-            <Text variant="title-3" heading testID="me-name">{name}</Text>
-            <Text variant="footnote" color="muted">{[me.handle ? `@${me.handle}` : null, persona, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
-            {!me.firstName ? <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={() => router.push(nav.settings("account") as never)}>Add your name</Button> : null}
+      <View style={{ gap: space.section, marginTop: space[3] }}>
+        <ListGroup>
+          <Pressable testID="me-card" role="button" aria-label={[name, takesLine, "Your Takes"].filter(Boolean).join(", ")} onPress={() => setView("takes")}
+            style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: space[3], padding: space[4], minHeight: TAP }, pressed ? { opacity: 0.7 } : null]}>
+            <Avatar name={name} size={space[12]} decorative />
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text variant="title-3" heading testID="me-name">{name}</Text>
+              <Text variant="footnote" color="muted">{[takesLine, `Joined ${joined}`].filter(Boolean).join(" · ")}</Text>
+            </View>
+            <Icon name="caret-right" size={17} color={c["control-edge"]} />
+          </Pressable>
+        </ListGroup>
+        {!me.firstName ? (
+          <View style={{ paddingHorizontal: space.gutter }}>
+            <Button variant="ghost" size="xs" icon="pencil-simple-line" onPress={go(nav.settings("account"))}>Add your name</Button>
           </View>
-        </View>
-        <View style={{ flexDirection: "row", justifyContent: "space-around" }}>
-          <Stat n={follows.lists.followers.data ? String(follows.followers.size) : "–"} label="Followers" onPress={member ? () => router.push(nav.people("followers") as never) : undefined} />
-          <Stat n={follows.lists.following.data ? String(follows.following.size) : "–"} label="Following" onPress={member ? () => router.push(nav.people("following") as never) : undefined} />
-          <Stat n={plansCount === undefined ? "–" : String(plansCount)} label="Plans" onPress={() => router.push("/plans")} />
-        </View>
-      </Card>
+        ) : null}
 
-      <Section>
-        <Row icon="eyes" label="Seen" detail="Friends' visits and Takes" onPress={() => router.push(nav.seen())} testID="open-seen" />
-        <Row icon="pencil-simple-line" label="Your Takes" onPress={() => setView("takes")} testID="open-takes" last />
-      </Section>
+        <ListGroup lead>
+          <ListRow testID="open-spots" title="Want to go" value={saveCount.value} lead={<IconTile icon="bookmark-simple" />} accessory="chevron" onPress={() => setView("spots")} />
+          <ListRow testID="open-lists" title="Lists" lead={<IconTile icon="flag-banner" color="accent" />} accessory="chevron" onPress={() => setView("lists")} />
+          <ListRow testID="open-takes" title="Your Takes" value={takeCount.value} lead={<IconTile icon="pencil-simple-line" color="warning" />} accessory="chevron" onPress={() => setView("takes")} />
+          <ListRow testID="open-crews" title="Groups" value={crewCount.value} lead={<IconTile icon="users-three" color="switch-on" />} accessory="chevron" onPress={go(nav.crews())} />
+          <ListRow testID="open-seen" title="Friends' Takes" subtitle="Where friends went, and what they said" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onPress={go(nav.seen())} />
+        </ListGroup>
 
-      <Section title="Saved and crews">
-        <Row icon="bookmark-simple" label="Saved places" onPress={() => setView("spots")} testID="open-spots" />
-        <Row icon="list-bullets" label="Lists" onPress={() => setView("lists")} testID="open-lists" />
-        <Row icon="users-three" label="Crews" onPress={() => router.push(nav.crews() as never)} testID="open-crews" last />
-      </Section>
+        <ListGroup header="Settings" lead>
+          <ListRow testID="me-appearance" title="Appearance" value={THEME_LABEL[theme]} lead={<IconTile icon="moon-stars" color="text-muted" />} accessory="chevron" onPress={go(nav.settings("appearance"))} />
+          <ListRow testID="me-low-data" title="Low data" subtitle="No photos until you tap; art stays" lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: (v) => void setLowData(v) }} />
+          <ListRow testID="me-food" title="Taste and food needs" lead={<IconTile icon="fork-knife" color="warning" />} accessory="chevron" onPress={go(nav.settings("food"))} />
+          <ListRow testID="me-privacy" title="Privacy and consents" lead={<IconTile icon="lock-simple" />} accessory="chevron" onPress={go(nav.settings("consents"))} />
+          <ListRow testID="me-notifications" title="Notifications" lead={<IconTile icon="bell" color="error" />} accessory="chevron" onPress={go(nav.settings("notifications"))} />
+        </ListGroup>
 
-      <Section title="About me">
-        {profile.loading ? <Loading /> : profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : (
-          <>
-            <Row label="About me" detail={profile.data?.bio ?? "Nothing yet"} />
-            <Row label="Favourite food" detail={profile.data?.favouriteCuisine ?? "Not set"} />
-            <Row label="I'm mostly" detail={persona ?? "Not set"} />
-            <Row icon="pencil-simple-line" label="Edit profile" onPress={() => router.push(nav.settings("account") as never)} testID="edit-profile" last />
-          </>
-        )}
-      </Section>
+        <ListGroup header="Account" lead>
+          <ListRow testID="edit-profile" title="Name and profile" lead={<IconTile icon="user-circle" />} accessory="chevron" onPress={go(nav.settings("account"))} />
+          <ListRow testID="open-following" title="Following" lead={<IconTile icon="users-three" color="accent" />} accessory="chevron" onPress={go(nav.people("following"))} />
+          <ListRow testID="open-followers" title="Followers" lead={<IconTile icon="users" color="accent" />} accessory="chevron" onPress={go(nav.people("followers"))} />
+          <ListRow testID="open-settings" title="Your data, sign out and more" subtitle="Download or delete your data, signed-in phones" lead={<IconTile icon="seal-check" color="text-muted" />} accessory="chevron" onPress={go(nav.settings())} />
+        </ListGroup>
+      </View>
     </Screen>
   );
 }
 
+const SHARE_LINE = "I plan nights out with friends on Plansy.";
+
+/** A count for a row: the number (with "+" when there are more pages), "–" when it failed, nothing while loading. */
+export function countOf<T>(l: { data: T | null | undefined; error: string | null; notServed: boolean; loading: boolean }, n: (d: T) => [number, boolean]): { value: string | undefined } {
+  if (l.data) {
+    const [count, more] = n(l.data);
+    return { value: more ? `${count}+` : String(count) };
+  }
+  if (l.error || l.notServed) return { value: "–" };
+  return { value: undefined };
+}
+
 const VIEW_TITLE: Record<"takes" | "spots" | "lists", string> = { takes: "Your Takes", spots: "Saved places", lists: "Lists" };
 
-function Stat({ n, label, onPress }: { n: string; label: string; onPress?: () => void }) {
-  return (
-    <Pressable onPress={onPress} disabled={!onPress} role={onPress ? "link" : undefined} aria-label={`${n} ${label}`} style={{ alignItems: "center", minWidth: space[16], minHeight: TAP }}>
-      <Text variant="title-2" heading>{n}</Text>
-      <Text variant="caption" color="muted">{label}</Text>
-    </Pressable>
-  );
-}
 
 /** Your Takes, newest first, hidden and removed ones included (only you see those). */
 function MyTakes() {

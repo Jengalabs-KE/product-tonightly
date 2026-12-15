@@ -1,5 +1,13 @@
 # Status
 
+## 15 Dec 2026: pu1a, shared data rules plus the trending and sources screens on the web (on `oracle/pu1a`, not merged)
+
+One set of rules now decides, for every full-data screen: "Checked 8 Dec", stale limits (place over 7 days, trends over 2 hours, events not run today), "Usually open" when stale, no open status offline, social counts rounded down ("120+"), exact Takes, credit lines, the source registry with its per-source pause, the 20-post trend threshold, Rising and New, and a 14-day events list by Nairobi day with its chips and a paused ticket seller (`packages/contracts/src/data-rules.ts`). The web has `/trending` (U1 `trending`, stale, error, none, TikTok paused, both paused) and `/sources`, on a made-up fixture, hidden unless `TONIGHTLY_U1=fixtures`, never indexed. Branch name: `oracle/pu1` already held an old plan-19 branch, so this is `oracle/pu1a`.
+
+Tests: contracts 170 passed; web 1,017 passed; mobile 1,496 passed and 3 failed, the same 3 Tonight `screens.test` failures as on main. Lint and typecheck clean on contracts, web and mobile. One Opus review: no blocker, 1 major ("Tonight" after midnight ran to the next morning), fixed with tests, plus 4 minors fixed.
+
+**Not built (pu1b and the rest):** Today's new states, the place page set, the events screens, low data, the phone screens, trending-why on screen. **Open for Nilay:** counts under 10 show exactly (brief Question 4) although the checklist says every social count ends in "+"; "Tonight" has no start time, so a lunch event at 9am counts as tonight; a live route or view for the source registry and trend run times (brief Question 10, a database-access decision).
+
 ## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
 
 Phone app and web now follow v3: Create account (number, unticked terms box, 18+) or Sign in ("Welcome back"), a six-digit code with real help when it fails (codes last 5 minutes), then for a new account a first name, the taste pick (six tiles, usual spend, areas, C-PER) and three quick taps (food needs, most I'll spend, areas I avoid). Food needs are saved only after the C-SEN tick, with the exact docs/legal/07 words. The taste tiles go to the new `PUT /me/taste`, which sets the suggestion engine's starting taste (used only after a C-PER yes; never replaces a learned profile). Without an account people can look around and save; saves stay on the phone or in the browser and move to the account at sign-in, and a stop names what moved. Me without an account shows "On this phone only" (web: "In this browser only"). Pages that need an account ask "Create account" or "Sign in" and come back.

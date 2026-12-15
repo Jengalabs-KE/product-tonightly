@@ -1,0 +1,87 @@
+// Explore v3 navigation: the address holds the state (screen, area, chips, location, low data), a tap is an
+// action, and `step` is the one place that says where an action goes. Pure, for tests.
+import { AREA_CHIPS, QUICK_CHIPS, VIBE_CHIPS } from "@tonightly/contracts";
+
+export const SCREENS = [
+  "explore", "explore-filtered", "explore-area", "explore-map", "explore-map-pin", "explore-empty", "explore-map-empty",
+  "explore-offline", "explore-map-offline", "explore-error", "low-data", "search", "search-empty", "location-consent", "place", "me-low-data",
+] as const;
+export type ScreenId = (typeof SCREENS)[number];
+
+export type V3State = { screen: ScreenId; area: string; chips: string[]; located: boolean; lowData: boolean; pin?: string };
+
+export type Action =
+  | { type: "area"; area: string } | { type: "map" } | { type: "pin"; id: string } | { type: "open-place" }
+  | { type: "chip"; chip: string } | { type: "reset" } | { type: "search" } | { type: "back" } | { type: "drop"; chip: string }
+  | { type: "show-area"; area: string } | { type: "show-area-map"; area: string } | { type: "retry" } | { type: "all-areas" }
+  | { type: "locate" } | { type: "not-now" } | { type: "allow-location" } | { type: "change-low-data" } | { type: "list" };
+
+/** The tap that leaves each screen (back, a tab, or a button): a screen with none would be a dead end. */
+export const EXITS: Record<ScreenId, Array<Action["type"]>> = {
+  explore: ["area", "map", "chip", "search"],
+  "explore-filtered": ["reset", "back"],
+  "explore-area": ["back", "map", "area"],
+  "explore-map": ["back", "list"],
+  "explore-map-pin": ["back", "open-place"],
+  "explore-empty": ["drop", "show-area", "map", "back"],
+  "explore-map-empty": ["show-area-map", "back"],
+  "explore-offline": ["map"],
+  "explore-map-offline": ["retry", "back"],
+  "explore-error": ["retry", "all-areas"],
+  "low-data": ["change-low-data", "area"],
+  search: ["back"],
+  "search-empty": ["back"],
+  "location-consent": ["not-now", "allow-location"],
+  place: ["back"],
+  "me-low-data": ["back"],
+};
+
+const AREAS: readonly string[] = AREA_CHIPS;
+const CHIPS: readonly string[] = [...QUICK_CHIPS, ...VIBE_CHIPS];
+const DEFAULT_AREA = "Westlands";
+const without = (a: string[], c: string) => a.filter((x) => x !== c);
+
+export function step(s: V3State, a: Action): V3State {
+  switch (a.type) {
+    case "area": case "show-area": return { ...s, screen: "explore-area", area: a.area, pin: undefined };
+    case "show-area-map": return { ...s, screen: "explore-map", area: a.area };
+    case "map": return { ...s, screen: s.screen === "explore-empty" ? "explore-map-empty" : s.screen === "explore-offline" ? "explore-map-offline" : "explore-map" };
+    case "list": return { ...s, screen: "explore-area" };
+    case "pin": return { ...s, screen: "explore-map-pin", pin: a.id };
+    case "open-place": return { ...s, screen: "place" };
+    case "chip": return { ...s, screen: "explore-filtered", chips: s.chips.includes(a.chip) ? without(s.chips, a.chip) : [...s.chips, a.chip] };
+    case "drop": return { ...s, screen: "explore-area", chips: without(s.chips, a.chip) };
+    case "reset": return { ...s, screen: "explore", chips: [] };
+    case "search": return { ...s, screen: "search" };
+    case "back": return { ...s, screen: s.screen === "explore-map-pin" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };
+    case "retry": return { ...s, screen: s.screen === "explore-map-offline" ? "explore-map" : "explore-area" };
+    case "all-areas": return { ...s, screen: "explore" };
+    case "locate": return { ...s, screen: "location-consent" };
+    case "not-now": return { ...s, screen: "explore-map", located: false };
+    case "allow-location": return { ...s, screen: "explore-map", located: true };
+    case "change-low-data": return { ...s, screen: "me-low-data" };
+  }
+}
+
+type Raw = Record<string, string | string[] | undefined>;
+const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined);
+
+/** The address as a state. Unknown screens, areas and chips are dropped, never trusted. */
+export function parseV3(raw: Raw): V3State {
+  const screen = SCREENS.find((s) => s === one(raw.screen)) ?? "explore";
+  const area = AREAS.includes(one(raw.area) ?? "") ? one(raw.area)! : DEFAULT_AREA;
+  const chips = (one(raw.chips) ?? "").split(",").map((c) => c.trim()).filter((c, i, all) => CHIPS.includes(c) && all.indexOf(c) === i);
+  const pin = one(raw.pin);
+  return { screen, area, chips, located: one(raw.located) === "1", lowData: screen === "low-data" || one(raw.lowdata) === "1", ...(pin && /^[\w-]{1,40}$/.test(pin) ? { pin } : {}) };
+}
+
+export function hrefV3(s: V3State): string {
+  const qs = new URLSearchParams();
+  if (s.screen !== "explore") qs.set("screen", s.screen);
+  if (s.area !== DEFAULT_AREA) qs.set("area", s.area);
+  if (s.chips.length) qs.set("chips", s.chips.join(","));
+  if (s.located) qs.set("located", "1");
+  if (s.pin) qs.set("pin", s.pin);
+  const str = qs.toString().replace(/%2C/g, ",");
+  return str ? `/explore?${str}` : "/explore";
+}

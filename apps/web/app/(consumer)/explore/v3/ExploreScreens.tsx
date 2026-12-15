@@ -1,0 +1,289 @@
+// Explore on the v3 kit (pb3b): one component per screen of the prototype, drawn from made-up data and the
+// shared Explore rules (counts round down, stale places say "Usually open", no distance before consent,
+// offline rows carry no open status). Presentational: every tap calls `go` with an action; nav.ts says where it leads.
+import {
+  AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, LIVE_MUSIC_OPEN, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
+  areaPointer, countLabel, offlineRow, rowLines, type ExplorePlace,
+} from "@tonightly/contracts";
+import {
+  Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
+  SearchField, Skeleton, Tag, Text, type ArtName,
+} from "@tonightly/ui-web/v2";
+import type { ReactNode } from "react";
+import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
+import { DEFAULT_CITY } from "@/src/consumer/lib/config";
+import type { Action } from "./nav";
+
+export type Go = (a: Action) => void;
+export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string };
+
+const KIND_ART: Record<string, ArtName> = {
+  "Rooftop bar": "rooftop", Choma: "nyama-choma", "Live music": "live-music", Restaurant: "garden", Cafe: "brunch", "Garden cafe": "garden", "Cocktail bar": "dj-night",
+};
+/** Made-up spots for the fixture places (no real venue positions). */
+const SPOT: Record<string, { lat: number; lng: number }> = {
+  "p-sky": { lat: -1.2641, lng: 36.8027 }, "p-acacia": { lat: -1.2669, lng: 36.8101 }, "p-jazz": { lat: -1.2603, lng: 36.8062 },
+  "p-old": { lat: -1.2688, lng: 36.8004 }, "p-nohrs": { lat: -1.2622, lng: 36.8119 }, "p-garden": { lat: -1.2899, lng: 36.7872 }, "p-lamp": { lat: -1.2931, lng: 36.7905 },
+};
+const pinsOf = (list: ExplorePlace[]) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: `/explore?screen=explore-map-pin&pin=${p.id}`, meta: p.kind, ...SPOT[p.id]! }] : []));
+const artOf = (p: Pick<ExplorePlace, "kind">): ArtName => KIND_ART[p.kind] ?? "matatu-art";
+const areaPlaces = (area: string) => EXPLORE_PLACES.filter((p) => p.area === area);
+const areaInfo = (area: string) => EXPLORE_AREAS.find((a) => a.name === area);
+const openCount = (area: string) => countLabel(areaInfo(area)?.openNow ?? 0);
+
+/* ---------- parts ---------- */
+
+/** One place row: art, name, meta (area, or distance once allowed), the open line, the checked date (amber when stale) and the match. */
+export function PlaceRow({ p, now, located, go, icon }: { p: ExplorePlace; now: Date; located: boolean; go: Go; icon?: boolean }) {
+  const r = rowLines(p, now, located);
+  return (
+    <button type="button" className="li3" onClick={() => go({ type: "pin", id: p.id })} data-testid="place-row" data-stale={r.checkedStale ? "1" : undefined}>
+      {icon ? <IconTile icon="map-pin" /> : <Art name={artOf(p)} width={64} height={64} radius={12} label={null} />}
+      <span className="tt">
+        <Text variant="body-lg" lines={1}>{p.name}</Text>
+        <Text variant="footnote" color="muted" lines={1}>{r.meta}</Text>
+        <span className="t-footnote" style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+          <Tag kind={r.status.tone === "open" ? "live" : r.status.tone === "stale" ? "warning" : "neutral"}>{r.status.text}</Tag>
+          <span className="c-muted" style={r.checkedStale ? { color: "var(--warning)" } : undefined} data-testid="checked">{r.checked}</span>
+        </span>
+      </span>
+      <MatchScore value={p.match} flat />
+    </button>
+  );
+}
+
+function AreaChips({ area, go }: { area: string; go: Go }) {
+  return (
+    <ChipRow scroll label="Area">
+      {AREA_CHIPS.map((a) => <Chip key={a} size="sm" selected={a === area} onPress={() => go({ type: "area", area: a })}>{a}</Chip>)}
+    </ChipRow>
+  );
+}
+
+function QuickChips({ chips, go }: { chips: string[]; go: Go }) {
+  return (
+    <ChipRow scroll label="Quick filters">
+      {QUICK_CHIPS.map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
+    </ChipRow>
+  );
+}
+
+const Foot = ({ children }: { children: ReactNode }) => <Text variant="footnote" color="muted" as="p" className="lg3-f">{children}</Text>;
+const Page = ({ id, children }: { id: string; children: ReactNode }) => <div data-testid={id} className="p2-screen">{children}</div>;
+const MapButton = ({ go }: { go: Go }) => <GlassButton small icon="map-trifold" label="Map" onClick={() => go({ type: "map" })} />;
+
+/* ---------- screens ---------- */
+
+/** 1. The Explore home: search, chips, the map card, then By area. */
+export function ExploreHome({ go, now, area, chips }: ScreenProps) {
+  return (
+    <Page id="explore-home">
+      <LargeTitleHeader title="Explore" right={<MapButton go={go} />} />
+      <SearchField placeholder="Places, food, events, areas" onClick={() => go({ type: "search" })} />
+      <QuickChips chips={chips} go={go} />
+      <ChipRow scroll label="Vibe">
+        {VIBE_CHIPS.map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
+      </ChipRow>
+      <ArtCard width={358} artHeight={180} art="rooftop" title="Open the map" meta={`${AREA_CHIPS[0]} and around`} tag={`${openCount(area)} open in ${area}`} onClick={() => go({ type: "map" })} />
+      <Button kind="tinted" size="sm" onClick={() => go({ type: "map" })}>Open map</Button>
+      <ListGroup header="By area" footer="Counts are rounded down. Places refresh every week.">
+        {EXPLORE_AREAS.map((a) => (
+          <ListRow key={a.id} title={a.name} subtitle={`${countLabel(a.places)} places · ${countLabel(a.openNow)} open now · ${a.goodFor}`} accessory="chevron"
+            lead={<Art name={a.art as ArtName} width={56} height={56} radius={12} label={null} />} onClick={() => go({ type: "area", area: a.name })} />
+        ))}
+      </ListGroup>
+      <Text variant="footnote" color="muted" as="p" data-now={now.toISOString()} className="sr">Checked dates are shown on every place.</Text>
+    </Page>
+  );
+}
+
+/** 2. Chips on: the list narrowed, with Reset. */
+export function ExploreFiltered({ go, now, area, chips, located }: ScreenProps) {
+  const list = areaPlaces(area);
+  return (
+    <Page id="explore-filtered">
+      <NavBar title={chips.join(" · ") || "Filters"} onBack={() => go({ type: "back" })} right={<Button kind="plain" size="sm" onClick={() => go({ type: "reset" })}>Reset</Button>} />
+      <QuickChips chips={chips} go={go} />
+      <div className="c-row-between"><Text variant="footnote" color="muted">{`${list.length} places · best match first`}</Text><Button kind="plain" size="sm" onClick={() => go({ type: "map" })}>Map</Button></div>
+      <ListGroup>{list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} />)}</ListGroup>
+    </Page>
+  );
+}
+
+/** 3. One area, with a checked date on every row. */
+export function ExploreArea({ go, now, area, chips, located, icons }: ScreenProps & { icons?: boolean }) {
+  const list = areaPlaces(area);
+  return (
+    <Page id="explore-area">
+      <NavBar title={area} onBack={() => go({ type: "back" })} right={<MapButton go={go} />} />
+      <AreaChips area={area} go={go} />
+      <QuickChips chips={chips} go={go} />
+      <Text variant="footnote" color="muted" as="p">{`${openCount(area)} open now · Best match first`}</Text>
+      <ListGroup footer="Checked this week: most places on 8 Dec.">
+        {list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} icon={icons} />)}
+      </ListGroup>
+    </Page>
+  );
+}
+
+/** 4. The map: pins, glass chips, the credit, and a sheet with the count. */
+export function ExploreMap({ go, now, area, located }: ScreenProps) {
+  const list = areaPlaces(area);
+  return (
+    <Page id="explore-map">
+      <NavBar onBack={() => go({ type: "back" })} right={<><GlassButton small icon="map-pin" label="Locate me" onClick={() => go({ type: "locate" })} /></>} />
+      <ChipRow scroll label="Map filters">
+        {["Open now", "Tonight", "Live music", "Rooftop"].map((c) => <Chip key={c} size="sm" onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
+      </ChipRow>
+      <ExploreMapLoader pins={pinsOf(list)} centre={DEFAULT_CITY.centre} />
+      <ul className="tn-sr" aria-label="Pins">
+        {list.slice(0, 3).map((p) => <li key={p.id}><button type="button" aria-label={`${p.name}, ${p.kind}`} onClick={() => go({ type: "pin", id: p.id })}>{p.name}</button></li>)}
+      </ul>
+      <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
+      <Text variant="headline" as="h2">{`${openCount(area)} places open now`}</Text>
+      <Button kind="plain" size="sm" onClick={() => go({ type: "list" })}>List</Button>
+      {list[0] ? <ListGroup><PlaceRow p={list[0]} now={now} located={located} go={go} /></ListGroup> : null}
+    </Page>
+  );
+}
+
+/** 5. A tapped pin: its card rises. The card opens the place page. */
+export function ExploreMapPin({ go, now, area, located, pin }: ScreenProps) {
+  const p = EXPLORE_PLACES.find((x) => x.id === pin) ?? areaPlaces(area)[0];
+  if (!p) return <ExploreError go={go} now={now} area={area} chips={[]} located={located} />;
+  const r = rowLines(p, now, located);
+  return (
+    <Page id="explore-map-pin">
+      <NavBar onBack={() => go({ type: "back" })} />
+      <ExploreMapLoader pins={pinsOf([p])} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} />
+      <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
+      <button type="button" className="ac" data-testid="pin-card" onClick={() => go({ type: "open-place" })}>
+        <Art name={artOf(p)} height={120} topRight={<MatchScore value={p.match} />} />
+        <Text variant="headline" as="span" lines={1}>{p.name}</Text>
+        <Text variant="footnote" color="muted" lines={1}>{r.meta}</Text>
+        <span className="t-footnote"><Tag kind={r.status.tone === "open" ? "live" : r.status.tone === "stale" ? "warning" : "neutral"}>{r.status.text}</Tag>{" "}<span className="c-muted" style={r.checkedStale ? { color: "var(--warning)" } : undefined} data-testid="checked">{r.checked}</span></span>
+      </button>
+    </Page>
+  );
+}
+
+/** 6. Chips with no result: the area to try comes from data, and is hidden when none has a match. */
+export function ExploreEmpty({ go, area, chips }: ScreenProps) {
+  const pointer = areaPointer(LIVE_MUSIC_OPEN, area);
+  const title = `Nothing open${chips.includes("Live music") ? " with live music" : ""} in ${area} now`;
+  return (
+    <Page id="explore-empty">
+      <NavBar title={area} onBack={() => go({ type: "back" })} right={<MapButton go={go} />} />
+      <QuickChips chips={chips} go={go} />
+      <ArtEmptyState art="empty-search" title={title} body={pointer?.text} />
+      <div className="tn-state-actions">
+        <Button kind="tinted" size="sm" onClick={() => go({ type: "drop", chip: "Open now" })}>Drop &quot;Open now&quot;</Button>
+        {pointer ? <Button kind="plain" size="sm" onClick={() => go({ type: "show-area", area: pointer.area })}>{`Show ${pointer.area}`}</Button> : null}
+        <Button kind="plain" size="sm" onClick={() => go({ type: "map" })}>See it on the map</Button>
+      </div>
+    </Page>
+  );
+}
+
+/** 7. The map with the same chips and no pins. */
+export function ExploreMapEmpty({ go, area, chips }: ScreenProps) {
+  const pointer = areaPointer(LIVE_MUSIC_OPEN, area);
+  return (
+    <Page id="explore-map-empty">
+      <NavBar onBack={() => go({ type: "back" })} />
+      <ChipRow scroll label="Map filters">{chips.map((c) => <Chip key={c} size="sm" selected>{c}</Chip>)}</ChipRow>
+      <ExploreMapLoader pins={[]} centre={DEFAULT_CITY.centre} />
+      <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
+      <Text variant="headline" as="h2">{`No pins in ${area}`}</Text>
+      <Text variant="body" color="2" as="p">Nothing here matches those filters right now.</Text>
+      {pointer ? <Button kind="tinted" size="sm" onClick={() => go({ type: "show-area-map", area: pointer.area })}>{`Show ${pointer.area} on the map`}</Button> : null}
+    </Page>
+  );
+}
+
+/** 8. Offline: the saved list, with no open status. */
+export function ExploreOffline({ go }: ScreenProps) {
+  const rows = SAVED_LIST.rows.map((r) => offlineRow(r, SAVED_LIST.savedAt));
+  return (
+    <Page id="explore-offline">
+      <LargeTitleHeader title="Explore" right={<MapButton go={go} />} />
+      <Callout tone="warning" title="You're offline">{`This is the ${SAVED_LIST.area} list from ${SAVED_LIST.savedAt}. Hours and open status may have changed.`}</Callout>
+      <ListGroup>{rows.map((r) => <ListRow key={r.id} title={r.name} subtitle={`${r.meta} · ${r.status}`} accessory="chevron" lead={<IconTile icon="map-pin" />} />)}</ListGroup>
+    </Page>
+  );
+}
+
+/** 9. The map cannot load: the saved list, and Try again. */
+export function ExploreMapOffline({ go }: ScreenProps) {
+  const rows = SAVED_LIST.rows.map((r) => offlineRow(r, SAVED_LIST.savedAt));
+  return (
+    <Page id="explore-map-offline">
+      <NavBar title="Map" onBack={() => go({ type: "back" })} />
+      <Callout tone="warning" action="Try again" onAction={() => go({ type: "retry" })}>{`The map can't load without a connection. Here is the list saved at ${SAVED_LIST.savedAt}.`}</Callout>
+      <ListGroup footer={`Hours and open status may have changed since ${SAVED_LIST.savedAt}.`}>
+        {rows.map((r) => <ListRow key={r.id} title={r.name} subtitle={`${r.meta} · ${r.status}`} lead={<IconTile icon="map-pin" />} />)}
+      </ListGroup>
+    </Page>
+  );
+}
+
+/** 10. The area did not load. Nothing made up in its place. */
+export function ExploreError({ go, area }: ScreenProps) {
+  return (
+    <Page id="explore-error">
+      <NavBar title={area} onBack={() => go({ type: "back" })} />
+      <AreaChips area={area} go={go} />
+      <ArtEmptyState art="offline" title={`${area} didn't load`} body="Something went wrong on our side. Your connection is fine." />
+      <div className="tn-state-actions">
+        <Button kind="tinted" size="sm" onClick={() => go({ type: "retry" })}>Try again</Button>
+        <Button kind="plain" size="sm" onClick={() => go({ type: "all-areas" })}>Back to all areas</Button>
+      </div>
+    </Page>
+  );
+}
+
+/** 11. Low data: icon tiles in place of photos, and the one switch in Me. */
+export function ExploreLowData({ go, now, area, chips, located }: ScreenProps) {
+  return (
+    <Page id="explore-low-data">
+      <LargeTitleHeader title="Explore" right={<MapButton go={go} />} />
+      <Callout tone="info" action="Change" onAction={() => go({ type: "change-low-data" })}>Low data is on. Photos load when you tap them.</Callout>
+      <ExploreArea go={go} now={now} area={area} chips={chips} located={located} icons pin={undefined} />
+    </Page>
+  );
+}
+
+/** Loading: skeleton cards. One that fails says so alone. */
+export function ExploreLoading() {
+  return (
+    <Page id="explore-loading">
+      <LargeTitleHeader title="Explore" loading />
+      <div role="progressbar" aria-label="Loading places" aria-busy="true">
+        {[0, 1, 2].map((i) => <div key={i} style={{ marginBottom: 12 }}><Skeleton height={72} radius={12} /></div>)}
+      </div>
+    </Page>
+  );
+}
+
+/** Search (reskin only): the existing search stays as it is; this is its screen frame. */
+export function ExploreSearch({ go }: ScreenProps) {
+  return (
+    <Page id="search">
+      <NavBar title="Search" onBack={() => go({ type: "back" })} />
+      <SearchField placeholder="Places, food, events, areas" />
+      <Foot>Showing going-out places only.</Foot>
+    </Page>
+  );
+}
+
+/** Asked before the locate button does anything. "Not now" is always there. */
+export function LocationConsent({ go }: ScreenProps) {
+  return (
+    <Page id="location-consent">
+      <NavBar title="Use your location?" onBack={() => go({ type: "not-now" })} close />
+      <Text variant="body" as="p">Plansy uses your position only to show how far places are. It is not saved.</Text>
+      <Button full onClick={() => go({ type: "allow-location" })}>Allow while using Plansy</Button>
+      <Button kind="plain" full onClick={() => go({ type: "not-now" })}>Not now</Button>
+    </Page>
+  );
+}

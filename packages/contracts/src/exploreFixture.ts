@@ -33,4 +33,4 @@ export const SAVED_LIST: { area: string; savedAt: string; rows: SavedPlace[] } =
   area: "Westlands", savedAt: "5:12pm",
   rows: EXPLORE_PLACES.filter((x) => x.area === "Westlands").slice(0, 3).map(({ id, name, kind, area, checkedAt }) => ({ id, name, kind, area, checkedAt })),
 };
-export const EXPLORE_NOW = "2026-12-15T10:00:00+03:00";
+export const EXPLORE_NOW = "2026-12-14T10:00:00+03:00";

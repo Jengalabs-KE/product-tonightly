@@ -172,6 +172,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.event_source_live(uuid) from public;
 grant execute on function private.event_source_live(uuid) to anon, authenticated;
+-- The API's service key reads events too (Tilly) and skips row-level security, so it calls the helper itself.
+-- B08's "grant ... on all functions in schema private" ran before this function existed.
+grant execute on function private.event_source_live(uuid) to service_role;
 
 create or replace function private.event_is_live(e uuid) returns boolean
 language sql stable security definer set search_path = '' as $$

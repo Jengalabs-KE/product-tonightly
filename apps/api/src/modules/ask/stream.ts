@@ -84,7 +84,7 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
       select id from public.places where id = any(${ids}::uuid[]) and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')
       union all
       select e.id from public.events e left join public.places p on p.id = e.place_id
-       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live' and (e.place_id is null or p.listing_status = 'live')`);
+       where e.id = any(${ids}::uuid[]) and private.event_is_live(e.id) and (e.place_id is null or p.listing_status = 'live')`);
     for (const r of rows) live.add(r.id);
   }
   const keep: FinderOption[] = [];

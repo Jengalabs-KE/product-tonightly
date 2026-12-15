@@ -14,6 +14,10 @@ import {
   type Criteria, type CriterionKey, type Draft, type Photo, type TagGroups, type Target,
 } from "../_lib/compose";
 import { MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
+import { UNDO_MS } from "../_lib/feed";
+
+// Module scope: the clock is read in event handlers, never while drawing.
+const nowMs = () => Date.now();
 
 const SESSION_KEY = "tn.session.v1";
 function storedToken(): string | null {
@@ -76,6 +80,9 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
   const [error, setError] = useState<string | null>(null);
   const [discardAsk, setDiscardAsk] = useState(false);
   const postingRef = useRef(false);
+  // "Your Take is up": Undo stays open for UNDO_MS, then the page moves on to the Take.
+  const [posted, setPosted] = useState<{ id: string; at: number } | null>(null);
+  const [undoing, setUndoing] = useState(false);
   const files = useRef<HTMLInputElement>(null);
   const previews = useRef(new Set<string>());
 
@@ -134,7 +141,7 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     setError(null);
     try {
       const { take } = await calls.createTake(createBody(d, target, planId));
-      router.replace(`/takes/${take.id}`);
+      setPosted({ id: take.id, at: nowMs() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work on our side. Try again in a moment.");
     } finally {
@@ -143,11 +150,31 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     }
   };
 
+  useEffect(() => {
+    if (!posted || undoing) return undefined;
+    const t = setTimeout(() => router.replace(`/takes/${posted.id}`), Math.max(0, posted.at + UNDO_MS - nowMs()));
+    return () => clearTimeout(t);
+  }, [posted, undoing, router]);
+
+  const undo = async () => {
+    if (!posted || undoing) return;
+    setUndoing(true);
+    setError(null);
+    try {
+      await calls.deleteTake(posted.id);
+      setPosted(null);
+    } catch (e) {
+      setError(e instanceof Error ? `We couldn't undo it: ${e.message}` : "We couldn't undo it. Open the Take to delete it.");
+    } finally {
+      setUndoing(false);
+    }
+  };
+
   const untouched = JSON.stringify({ ...d, photos: [] }) === JSON.stringify(EMPTY) && d.photos.length === 0;
   const crit = criteria && criteria !== "error" ? criteria : null;
   return (
     <ComposerView
-      view={{ name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS }}
+      view={{ name: label, from: planId ? "From your plan" : target.kind === "event" ? "Event" : "Place", d, quick, tagLabel, groups, tagsFailed: tags === "error", crit, critFailed: criteria === "error", showDetails, showTags, customTag, posting, error, why, discardAsk, photosFull: d.photos.length >= MAX_PHOTOS, posted: !!posted, undoing }}
       on={{
         stars: (v) => setD((x) => ({ ...x, overall: v })),
         tag: (slug) => setD((x) => ({ ...x, tags: toggle(x.tags, slug, MAX_TAGS) })),
@@ -175,6 +202,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
         close: () => (untouched ? router.back() : setDiscardAsk(true)),
         keep: () => setDiscardAsk(false),
         drop: () => router.back(),
+        undo: () => void undo(),
+        see: () => posted && router.replace(`/takes/${posted.id}`),
       }}
       fileInput={<input ref={files} type="file" accept="image/*" multiple hidden onChange={(e) => void pick(e)} data-testid="photo-input" />}
     />
@@ -185,13 +214,26 @@ export type ComposerViewState = {
   name: string; from: string; d: Draft; quick: string[]; tagLabel: Map<string, string>; groups: TagGroups["groups"]; tagsFailed: boolean;
   crit: Criteria | null; critFailed: boolean; showDetails: boolean; showTags: boolean; customTag: string; posting: boolean;
   error: string | null; why: string | null; discardAsk: boolean; photosFull: boolean;
+  /** Just posted: the toast with Undo replaces the Post button. */
+  posted?: boolean; undoing?: boolean;
 };
 export type ComposerActions = {
   stars: (v: number) => void; tag: (slug: string) => void; removeCustom: (t: string) => void; addCustom: () => void; customTag: (s: string) => void;
   criterion: (k: CriterionKey, v: number | undefined) => void; text: (t: string) => void; addPhotos: () => void; removePhoto: (id: string) => void;
   consent: (v: boolean) => void; safety: (v: boolean) => void; toggleDetails: () => void; toggleTags: () => void; post: () => void;
-  close: () => void; keep: () => void; drop: () => void;
+  close: () => void; keep: () => void; drop: () => void; undo?: () => void; see?: () => void;
 };
+
+/** v3 `take-posted`: the Take is up; Undo for ten seconds, or go and see it. Announced politely. */
+export function PostedToast({ undoing, onUndo, onSee }: { undoing: boolean; onUndo: () => void; onSee: () => void }) {
+  return (
+    <div role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
+      <Text variant="body" as="p" style={{ flex: "1 1 14rem" }}>Your Take is up. Friends see it in Takes.</Text>
+      <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo">Undo</Button>
+      <Button size="sm" variant="secondary" disabled={undoing} onClick={onSee}>See your Take</Button>
+    </div>
+  );
+}
 
 /** The whole form, drawn from plain values (tests render it). */
 export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewState; on: ComposerActions; fileInput?: React.ReactNode }) {
@@ -291,7 +333,11 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
 
       {v.error ? <Notice tone="error">{v.error}</Notice> : null}
       {v.why && d.overall !== null ? <Text variant="caption" color="muted" as="p">{v.why}</Text> : null}
-      <Button loading={v.posting} disabled={!!v.why || v.posting} onClick={on.post}>Post Take</Button>
+      {v.posted ? (
+        <PostedToast undoing={!!v.undoing} onUndo={() => on.undo?.()} onSee={() => on.see?.()} />
+      ) : (
+        <Button loading={v.posting} disabled={!!v.why || v.posting} onClick={on.post}>Post Take</Button>
+      )}
     </div>
   );
 }

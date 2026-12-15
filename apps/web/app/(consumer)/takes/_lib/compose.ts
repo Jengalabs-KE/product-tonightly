@@ -8,7 +8,7 @@
  * place page. Not on the web yet: voice notes (the API has no voice upload) and the Visited check.
  */
 import { VIBE_TAGS } from "@tonightly/contracts";
-import { CallError, UUID } from "./takes";
+import { CallError, UUID, type Take } from "./takes";
 
 export const MAX_TEXT = 2000;
 export const MAX_TAGS = 15;
@@ -133,7 +133,7 @@ export type UploadLink = { bucket: string; path: string; uploadUrl: string; meth
 /** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
 export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
   const root = base.replace(/\/$/, "");
-  async function call<R>(method: "GET" | "POST", path: string, body?: unknown, signedIn = true): Promise<R> {
+  async function call<R>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
     const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
     if (signedIn) {
       const token = await getToken();
@@ -172,6 +172,10 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
       if (!res.ok) throw new CallError(res.status, `upload failed (${res.status})`);
     },
     createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string } }>("POST", "/takes", body),
+    /** Undo straight after posting (pb7): the Take goes, the form stays. */
+    deleteTake: (id: string) => call<{ ok: true }>("DELETE", `/takes/${encodeURIComponent(id)}`),
+    /** Your own Takes, newest first (the Takes feed's Yours tab). */
+    myTakes: () => call<{ takes: Take[]; nextBefore: string | null }>("GET", "/me/takes?limit=30"),
   };
 }
 

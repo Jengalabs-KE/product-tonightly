@@ -27,7 +27,7 @@ describe("Me on the web (v3)", () => {
 
   it("shows the profile row, the groups and the account rows; no Kit or Art rows", () => {
     const t = text(renderToStaticMarkup(<Me />));
-    for (const w of ["Amani", "Want to go", "Groups", "Plans", "Friends' Takes", "Appearance", "System", "Light", "Dark", "Dark is grey, never black", "Low data", "Privacy and consents", "Your profile", "Signed in on", "Sign out"]) {
+    for (const w of ["Amani", "Want to go", "Groups", "Plans", "Takes", "What friends said, and your own", "Seen", "Appearance", "System", "Light", "Dark", "Dark is grey, never black", "Low data", "Privacy and consents", "Your profile", "Signed in on", "Sign out"]) {
       expect(t, w).toContain(w);
     }
     expect(t).not.toMatch(/Nairobi art set|\bKit\b/);

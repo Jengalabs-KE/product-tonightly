@@ -23,6 +23,8 @@ describe("Me > Privacy on the web", () => {
     const t = text(renderToStaticMarkup(<PrivacyScreen />));
     expect(t).toContain("Contacts");
     expect(t).toContain("Location");
+    expect(t).toContain("Health facts");
+    expect(t).toContain("Privacy and consents");
     expect(t).toContain("Download my data");
     expect(t).toContain("Delete my account");
     expect(t).toContain("Sign out everywhere");

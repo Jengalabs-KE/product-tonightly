@@ -316,7 +316,9 @@ export function buildTrendFeed(input: {
     .filter((x) => x.week >= TREND_THRESHOLD)
     .sort((a, b) => b.week - a.week || a.t.name.localeCompare(b.t.name));
 
-  if (!scored.length && !paused.length) {
+  const stale = input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now);
+  // "Nothing trending" is a claim about this week: never make it from stale counts.
+  if (!scored.length && !paused.length && !stale) {
     const where = input.area ?? "Nairobi";
     return { state: "none", title: `Nothing trending in ${where}`, body: `A place needs ${TREND_THRESHOLD}+ public posts this week to show here. No source is paused.` };
   }
@@ -331,7 +333,6 @@ export function buildTrendFeed(input: {
     sourcesLine: x.has.map((s) => TREND_SHORT[s]).join(", "),
     badge: x.t.newOnFeed ? "New" : x.lastWeek > 0 && x.week >= RISING_RATIO * x.lastWeek ? "Rising" : null,
   }));
-  const stale = input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now);
   const pausedNote = paused.length
     ? `${paused.map((s) => TREND_SHORT[s]).join(" and ")} counts are paused for now. These use ${live.map((s) => SOURCE_CREDIT_NAME[s]).join(" and ")} only.`
     : null;
@@ -340,7 +341,11 @@ export function buildTrendFeed(input: {
     rows,
     headLine: `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : updatedAgo(input.lastRunAt, input.now)} · Counts this week`,
     stale,
-    staleLine: stale && input.lastRunAt ? `These counts are from ${clock(input.lastRunAt)}. Trends normally refresh every hour.` : null,
+    staleLine: !stale
+      ? null
+      : input.lastRunAt
+        ? `These counts are from ${relativeDay(input.lastRunAt, input.now) === "today" ? "" : `${relativeDay(input.lastRunAt, input.now)} at `}${clock(input.lastRunAt)}. Trends normally refresh every hour.`
+        : "Trend counts have not been updated yet.",
     pausedNote,
     fewerLine: paused.length ? "Fewer places than usual have counts this week." : null,
   };
@@ -395,10 +400,19 @@ export type EventsList =
   | { state: "empty"; title: string; body: string; action: "next14" | null }
   | { state: "source-off"; body: string; days: EventDay[]; headLine: string; staleLine: string | null };
 
+const EMPTY_TITLE: Record<EventChip, string> = {
+  next14: "Nothing listed yet",
+  tonight: "Nothing listed for tonight",
+  tickets: "No ticketed events listed",
+  weekend: "Nothing listed for this weekend",
+  free: "No free events listed",
+  live_music: "No live music listed",
+};
+
 const SOURCE_SHORT: Record<EventRecord["source"], string> = { ticket_seller: "ticket seller", venue_site: "venue site" };
 
 function price(e: EventRecord): string {
-  if (e.priceMinor === null) return "Free";
+  if (e.priceMinor === null || e.priceMinor === 0) return "Free";
   return `${e.currency} ${grouped(Math.floor(e.priceMinor / 100))}`;
 }
 
@@ -422,7 +436,8 @@ export function buildEventsList(input: {
     .filter((e) => isLive(input.registry, e.source))
     .sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt) || a.name.localeCompare(b.name));
 
-  const nightEnd = nairobiDayStart(addDays(today, 1), NIGHT_ENDS_HOUR).getTime();
+  // Before 5am it is still last night: tonight ends at 5am this morning, not tomorrow.
+  const nightEnd = nairobiDayStart(parts(now).h < NIGHT_ENDS_HOUR ? today : addDays(today, 1), NIGHT_ENDS_HOUR).getTime();
   // This weekend: Friday to Sunday night of the current week (to 5am Monday); on a weekend day, from now.
   const wdIndex = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].indexOf(parts(now).wd);
   const weekendStart = nairobiDayStart(addDays(today, Math.max(0, 4 - wdIndex))).getTime();
@@ -432,9 +447,9 @@ export function buildEventsList(input: {
     switch (input.chip) {
       case "next14": return true;
       case "tonight": return s < nightEnd;
-      case "tickets": return e.priceMinor !== null && e.source === "ticket_seller";
+      case "tickets": return !!e.priceMinor && e.source === "ticket_seller";
       case "weekend": return s >= weekendStart && s < weekendEnd;
-      case "free": return e.priceMinor === null;
+      case "free": return e.priceMinor === null || e.priceMinor === 0;
       case "live_music": return e.tags.includes("live_music");
     }
   };
@@ -469,7 +484,7 @@ export function buildEventsList(input: {
     return {
       state: "source-off",
       body: "Ticket seller pages are paused for now, so ticketed events are not shown. Free events from venue sites are below.",
-      days: group(upcoming.filter((e) => e.priceMinor === null && e.source === "venue_site")),
+      days: group(upcoming.filter((e) => !e.priceMinor && e.source === "venue_site")),
       headLine,
       staleLine,
     };
@@ -487,7 +502,7 @@ export function buildEventsList(input: {
     }
     return {
       state: "empty",
-      title: input.chip === "next14" ? "Nothing listed yet" : `Nothing listed for ${EVENT_CHIPS[input.chip].toLowerCase()}`,
+      title: EMPTY_TITLE[input.chip],
       body: input.chip === "next14" ? "Nothing is listed for the next 14 days. Check back tomorrow." : "Try the next 14 days.",
       action: input.chip === "next14" ? null : "next14",
     };

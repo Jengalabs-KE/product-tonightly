@@ -228,6 +228,18 @@ describe("the trending feed", () => {
     expect(f.state === "ready" && [f.stale, f.staleLine, f.rows.length]).toEqual([true, "These counts are from 2pm. Trends normally refresh every hour.", 3]);
   });
 
+  it("stale counts from another day name the day; a feed never run is stale with a banner", () => {
+    const f = buildTrendFeed({ trends, registry: ALL_ON, lastRunAt: at(10, 14), area: null, now: NOW });
+    expect(f.state === "ready" && f.staleLine).toBe("These counts are from yesterday at 2pm. Trends normally refresh every hour.");
+    const g = buildTrendFeed({ trends, registry: ALL_ON, lastRunAt: null, area: null, now: NOW });
+    expect(g.state === "ready" && [g.stale, g.staleLine]).toEqual([true, "Trend counts have not been updated yet."]);
+  });
+
+  it("stale data never claims nothing is trending: it keeps the stale banner instead", () => {
+    const f = buildTrendFeed({ trends: [], registry: ALL_ON, lastRunAt: at(10, 20), area: null, now: NOW });
+    expect(f.state === "ready" && [f.rows.length, f.stale]).toEqual([0, true]);
+  });
+
   it("offline shows the saved list with its time and makes no Updated claim", () => {
     const f = buildTrendFeed({ trends, registry: ALL_ON, lastRunAt: RUN, area: null, now: NOW, savedAt: at(11, 17, 12) });
     expect(f.state === "ready" && f.headLine).toBe("Saved at 5:12pm · Counts this week");
@@ -302,6 +314,19 @@ describe("the events list", () => {
   it("Tonight runs until 5am, so a 2:30am set counts", () => {
     const l = buildEventsList({ events, registry: ALL_ON, runFinishedAt: at(11, 6), now: NOW, chip: "tonight" });
     expect(l.state === "ready" && l.days.flatMap((d) => d.rows.map((r) => r.name))).toEqual(["Benga Thursday", "Late set"]);
+  });
+
+  it("after midnight, Tonight still ends at 5am this morning, not tomorrow", () => {
+    const lateNow = new Date(at(12, 2));
+    const l = buildEventsList({ events: [ev("Still on", at(12, 3)), ev("Sat lunch", at(12, 14)), ev("Sat night", at(12, 21))], registry: ALL_ON, runFinishedAt: at(12, 1), now: lateNow, chip: "tonight" });
+    expect(l.state === "ready" && l.days.flatMap((d) => d.rows.map((r) => r.name))).toEqual(["Still on"]);
+  });
+
+  it("a zero price is free; an empty Tickets chip says so plainly", () => {
+    const l = buildEventsList({ events: [ev("Zero", at(12, 20), { priceMinor: 0, source: "venue_site" })], registry: ALL_ON, runFinishedAt: at(11, 6), now: NOW, chip: "free" });
+    expect(l.state === "ready" && l.days[0]!.rows[0]!.price).toBe("Free");
+    const t = buildEventsList({ events: [], registry: ALL_ON, runFinishedAt: at(11, 6), now: NOW, chip: "tickets" });
+    expect(t.state === "empty" && t.title).toBe("No ticketed events listed");
   });
 
   it("a run that did not finish today is stale; past events still drop by time", () => {

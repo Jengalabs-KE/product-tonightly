@@ -64,6 +64,8 @@ describe("Take composer", () => {
     press(tid("post-take"));
     await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(1));
     expect(h.world.callsTo("POST", "/takes")[0]!.body).toEqual({ placeId: PLACE, overall: 4, criteria: { food: 5 }, text: "Lamb chops were unreal.", tags: ["delicious"] });
+    // pb7: "Your Take is up" with Undo first; See your Take opens it.
+    press(within(await screen.findByTestId("take-posted")).getByText("See your Take"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/)));
     expect(await h.events()).toContainEqual(["review_started", { mode: "text" }]);
   });
@@ -358,31 +360,29 @@ describe("Seen, Me and people", () => {
     expect(router.push).toHaveBeenCalledWith(nav.seen());
   });
 
-  it("Me is a large title, a profile card and grouped rows, with no tabs, and every place is still reachable", async () => {
+  it("Me is a large title, a profile row and grouped rows, with no tabs, and every place is still reachable", async () => {
     const h = await b17Harness();
     render(h.wrap(<MeProfile />));
     await screen.findByTestId("me-name");
     expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(screen.queryByRole("tablist")).toBeNull();
-    // The card holds the counts; the rows come after it, grouped.
-    expect(within(tid("me-card")).getByText("Followers")).toBeTruthy();
-    expect(within(tid("me-card")).getByText("Following")).toBeTruthy();
-    expect(within(tid("me-card")).getByText("Plans")).toBeTruthy();
-    expect(screen.getByText("Saved and crews")).toBeTruthy();
+    // v3: the profile row, then grouped rows (pb6).
+    expect(screen.getByText("Settings")).toBeTruthy();
+    expect(screen.getByText("Account")).toBeTruthy();
     for (const id of ["open-seen", "open-takes", "open-spots", "open-lists", "open-crews"]) expect(tid(id)).toBeTruthy();
     press(tid("open-crews"));
     expect(router.push).toHaveBeenCalledWith(nav.crews());
-    press(screen.getByLabelText("Settings and privacy"));
+    press(tid("open-settings"));
     expect(router.push).toHaveBeenCalledWith(nav.settings());
     press(tid("edit-profile"));
     expect(router.push).toHaveBeenCalledWith(nav.settings("account"));
-    press(screen.getByLabelText(/Plans$/));
-    expect(router.push).toHaveBeenCalledWith("/plans");
-    press(screen.getByLabelText(/Followers$/));
+    press(tid("open-followers"));
     expect(router.push).toHaveBeenCalledWith(nav.people("followers"));
-    press(screen.getByLabelText(/Following$/));
+    press(tid("open-following"));
     expect(router.push).toHaveBeenCalledWith(nav.people("following"));
+    press(tid("me-notifications"));
+    expect(router.push).toHaveBeenCalledWith(nav.settings("notifications"));
   });
 
   it("Me: Lists opens the saves grouped in lists, and Remove from saved still works", async () => {

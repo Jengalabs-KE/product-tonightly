@@ -1,6 +1,7 @@
 "use client";
 // Privacy (screen 45): who sees what, each consent with its own switch, and your rights under the
 // Kenya Data Protection Act 2019, with download and delete on the API's privacy routes (B37r).
+// pb6: contacts, location and health facts moved to PrivacyConsents (v3, asks before off, words before on).
 // Copied from src/consumer/me/Privacy.tsx (B18), which this part may not edit; that file is now
 // unused and can be deleted by its owner.
 import { useEffect, useState } from "react";
@@ -10,6 +11,7 @@ import { Button, Notice, SegmentedControl, Text, Toggle } from "@tonightly/ui-we
 import { Card } from "@/src/consumer/plan/PlanSections";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { DataRights } from "./DataRights";
+import { PrivacyConsents } from "./PrivacyConsents";
 
 type Profile = ResponseOf<"getMyProfile">;
 type ConsentType = ResponseOf<"listConsents">["consents"][number]["type"];
@@ -17,12 +19,9 @@ type Audience = "everyone" | "friends" | "only_me";
 
 const WORDING = "web-2026-11-30";
 const CONSENTS: Array<{ type: ConsentType; label: string; description: string }> = [
-  { type: "contacts", label: "Contacts", description: "Find friends already on Plansy. Switching this off deletes your matches." },
-  { type: "location", label: "Location", description: "Show what's near you and travel times. Only while you use Plansy." },
   { type: "notifications", label: "Notifications", description: "Votes closing, “It's on”, reminders on the day." },
   { type: "whatsapp_reminders", label: "WhatsApp reminders", description: "Plan reminders on WhatsApp on the day of a plan." },
   { type: "personalisation", label: "Suggestions for you", description: "Use your saves and plans to pick what to show first." },
-  { type: "sensitive_profile", label: "Allergies, diet and faith rules", description: "Keep them so plans never suggest the wrong place. Switching this off deletes them at once." },
   { type: "marketing", label: "News from Plansy", description: "Now and then: new features and city guides." },
 ];
 
@@ -66,13 +65,20 @@ export function PrivacyScreen() {
   const member = state.status === "signed-in" && state.me.kind === "member";
   const [profile, setProfile] = useState<Profile | null>(null);
   const [granted, setGranted] = useState<Partial<Record<ConsentType, boolean>>>({});
+  const [versions, setVersions] = useState<Partial<Record<ConsentType, string>>>({});
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
   useEffect(() => {
     let gone = false;
     api.call("getMyProfile").then((p) => !gone && setProfile(p), () => undefined);
-    api.call("listConsents").then((r) => !gone && setGranted(Object.fromEntries(r.consents.map((c) => [c.type, c.granted]))), () => undefined);
+    api.call("listConsents").then((r) => {
+      if (gone) return;
+      // Newest answer per type wins (rows are append-only).
+      const latest = [...r.consents].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+      setGranted(Object.fromEntries(latest.map((c) => [c.type, c.granted])));
+      setVersions(Object.fromEntries(latest.map((c) => [c.type, c.wordingVersion])));
+    }, () => undefined);
     return () => { gone = true; };
   }, [api]);
 
@@ -98,7 +104,9 @@ export function PrivacyScreen() {
     const before = granted[type];
     setGranted((g) => ({ ...g, [type]: v }));
     try {
-      await api.call("recordConsent", { body: { type, granted: v, wordingVersion: WORDING, surface: "web.privacy" } });
+      // A withdrawal is recorded against the words that were agreed to (docs/legal/07 rule 7).
+      await api.call("recordConsent", { body: { type, granted: v, wordingVersion: v ? WORDING : versions[type] ?? WORDING, surface: "web.privacy" } });
+      if (v) setVersions((x) => ({ ...x, [type]: WORDING }));
       setSaved(v ? "Thanks. You can change this any time." : "Done. We've stopped.");
     } catch (e) {
       setGranted((g) => ({ ...g, [type]: before ?? false }));
@@ -127,7 +135,8 @@ export function PrivacyScreen() {
           </div>
         </Card>
       ) : null}
-      <Card id="consents" title="What you allow" note="Each one is separate. Saying no never stops you using Plansy.">
+      <PrivacyConsents />
+      <Card id="allow" title="What else you allow" note="Each one is separate. Saying no never stops you using Plansy.">
         <div className="c-stack">
           {CONSENTS.map((c) => <Toggle key={c.type} checked={!!granted[c.type]} onChange={(v) => void setConsent(c.type, v)} label={c.label} description={c.description} />)}
         </div>

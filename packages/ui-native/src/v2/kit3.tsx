@@ -199,6 +199,7 @@ export type ListRowProps = {
   onPress?: () => void;
   /** Set when the row is a choice (a Radio or Check accessory): the row's spoken name says whether it is chosen. */
   selected?: boolean;
+  testID?: string;
 };
 
 /** The 51 by 31 switch track and knob, drawn for a ListRow toggle (off has a 3:1 edge, as the kit Switch). */
@@ -212,11 +213,11 @@ function SwitchMark({ on, disabled }: { on: boolean; disabled?: boolean }) {
 }
 
 /** One row of a ListGroup, at least 48 pt tall. */
-export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onPress, selected }: ListRowProps) {
+export function ListRow({ title, subtitle, value, lead, accessory, toggle, danger, onPress, selected, testID }: ListRowProps) {
   const c = useTheme().colors;
   if (toggle) {
     return (
-      <Pressable role="switch" aria-checked={toggle.checked} aria-label={subtitle ? `${title}, ${subtitle}` : title} disabled={toggle.disabled}
+      <Pressable testID={testID} role="switch" aria-checked={toggle.checked} aria-label={subtitle ? `${title}, ${subtitle}` : title} disabled={toggle.disabled}
         onPress={() => toggle.onChange?.(!toggle.checked)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 8, paddingHorizontal: 16 }}>
         {lead}
@@ -246,9 +247,9 @@ export function ListRow({ title, subtitle, value, lead, accessory, toggle, dange
   const state = selected === undefined ? (accessory === "tick" ? "chosen" : null) : selected ? "selected" : "not selected";
   const spoken = [title, subtitle, value, state].filter(Boolean).join(", ");
   return onPress ? (
-    <Pressable role="button" aria-label={spoken} aria-selected={selected} onPress={onPress} style={({ pressed }) => [style, pressed ? { backgroundColor: c.fill } : null]}>{body}</Pressable>
+    <Pressable testID={testID} role="button" aria-label={spoken} aria-selected={selected} onPress={onPress} style={({ pressed }) => [style, pressed ? { backgroundColor: c.fill } : null]}>{body}</Pressable>
   ) : (
-    <View style={style}>{body}</View>
+    <View testID={testID} style={style}>{body}</View>
   );
 }
 

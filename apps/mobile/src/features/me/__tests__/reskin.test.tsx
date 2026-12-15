@@ -16,6 +16,7 @@ import { Composer } from "../../takes/Composer";
 import { PlaceTakes } from "../../takes/PlaceTakes";
 import { PlanTake } from "../../takes/PlanTake";
 import { TakeView } from "../../takes/TakeView";
+import { TakesFeed } from "../../takes/Feed";
 import { SeenFeedScreen } from "../../seen/Feed";
 import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
@@ -58,12 +59,16 @@ describe("each screen renders in light and dark", () => {
     { name: "Settings: who sees what", element: () => <SettingsPageView page="privacy" />, ready: () => screen.findByText("Who sees what") },
     { name: "Settings: permissions", element: () => <SettingsPageView page="permissions" />, ready: () => screen.findByText("Permissions") },
     { name: "Settings: allergies, diet and faith", element: () => <SettingsPageView page="food" />, ready: () => screen.findByText("Allergies, diet and faith") },
+    { name: "Settings: appearance", element: () => <SettingsPageView page="appearance" />, ready: () => screen.findByTestId("theme-system") },
+    { name: "Settings: privacy and consents", element: () => <SettingsPageView page="consents" />, ready: () => screen.findByTestId("consent-health") },
+    { name: "Settings: health facts back on", element: () => <SettingsPageView page="food-on" />, ready: () => screen.findByTestId("food-consent") },
     { name: "Settings: download my data", element: () => <SettingsPageView page="data" />, ready: () => screen.findByTestId("export-download") },
     { name: "Take (someone's)", element: () => <TakeView takeId={TAKE} />, ready: () => screen.findByTestId("take-view") },
     { name: "Take (mine)", element: () => <TakeView takeId={MY_TAKE} />, ready: () => screen.findByTestId("take-view") },
     { name: "Write a Take", element: () => <Composer target={{ kind: "place", id: PLACE }} />, ready: () => screen.findByText("How was Saffron Yard?") },
     { name: "Place Takes", element: () => <PlaceTakes target={{ kind: "place", id: PLACE }} />, ready: () => screen.findByRole("tab", { name: "People you follow" }).catch(() => screen.findByRole("tablist")) },
     { name: "Take after a plan", element: () => <PlanTake planId={PLAN} />, ready: () => screen.findByText("How was Saffron Yard?") },
+    { name: "Takes feed", element: () => <TakesFeed />, ready: () => screen.findByTestId(`takes-card-${TAKE}`) },
     { name: "Seen", element: () => <SeenFeedScreen />, ready: () => screen.findByTestId("seen") },
     { name: "Activity", element: () => <ActivityScreen />, ready: () => screen.findByTestId("activity") },
   ];

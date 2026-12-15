@@ -1,0 +1,150 @@
+/**
+ * pb7 Takes (prototype v3 `takes`, `takes-empty`, `take-posted`), on the fake API.
+ *   - The feed: Friends first, Near you, Yours; vibe chips filter the feed in place; the empty state asks for a Take.
+ *   - Posting: "Your Take is up" with Undo for 10 seconds; Undo deletes it and keeps the words.
+ */
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { router } from "@/src/shell/__tests__/setup";
+import { Composer } from "../Composer";
+import { TakesFeed, UNDO_MS, undoOpen, vibesIn } from "../Feed";
+import { MY_TAKE, PLACE, TAKE, take } from "../../me/__tests__/b17Fake";
+import { b17Harness } from "../../me/__tests__/harness";
+
+vi.mock("expo-audio", () => ({
+  RecordingPresets: { HIGH_QUALITY: {} },
+  requestRecordingPermissionsAsync: vi.fn(async () => ({ granted: true })),
+  setAudioModeAsync: vi.fn(async () => undefined),
+  useAudioRecorder: () => ({ prepareToRecordAsync: async () => undefined, record: () => undefined, stop: async () => undefined, uri: "file:///voice.m4a" }),
+}));
+vi.mock("expo-image-picker", () => ({ launchImageLibraryAsync: vi.fn(async () => ({ canceled: true, assets: [] })) }));
+vi.mock("expo-image-manipulator", () => ({ ImageManipulator: {}, SaveFormat: { JPEG: "jpeg" } }));
+vi.mock("expo-file-system/legacy", () => ({ cacheDirectory: "file:///cache/", deleteAsync: vi.fn(async () => undefined) }));
+vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
+vi.setConfig({ testTimeout: 20_000 });
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+const press = (el: HTMLElement) => fireEvent.click(el);
+const tid = (id: string) => screen.getByTestId(id);
+
+describe("rules", () => {
+  it("Undo is open for 10 seconds after posting", () => {
+    expect(UNDO_MS).toBe(10_000);
+    expect(undoOpen(1_000, 1_000 + 9_999)).toBe(true);
+    expect(undoOpen(1_000, 1_000 + 10_000)).toBe(false);
+  });
+
+  it("the vibe chips come from the Takes on screen, each once, in first-seen order", () => {
+    const a = take({ id: "a", tags: ["live-music", "chill"] });
+    const b = take({ id: "b", tags: ["chill", "rooftop"] });
+    expect(vibesIn([a, b])).toEqual(["live-music", "chill", "rooftop"]);
+  });
+});
+
+describe("the Takes feed", () => {
+  it("opens on Friends with friends' Takes; Yours shows your own; Near you says it opens soon", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakesFeed />));
+    expect(await screen.findByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.getByRole("tab", { name: "Friends" }).getAttribute("aria-selected")).toBe("true");
+    press(screen.getByRole("tab", { name: "Yours" }));
+    expect(await screen.findByTestId(`takes-card-${MY_TAKE}`)).toBeTruthy();
+    expect(screen.queryByTestId(`takes-card-${TAKE}`)).toBeNull();
+    press(screen.getByRole("tab", { name: "Near you" }));
+    expect(await screen.findByText(/Takes near you open soon/)).toBeTruthy();
+  });
+
+  it("a vibe chip filters the feed in place, and tapping it again clears it", async () => {
+    const h = await b17Harness();
+    h.world.takes.set("ffffffff-0000-4000-8000-000000000001", take({ id: "ffffffff-0000-4000-8000-000000000001", tags: ["rooftop"] }));
+    render(h.wrap(<TakesFeed />));
+    await screen.findByTestId(`takes-card-${TAKE}`);
+    const chips = screen.getByRole("group", { name: "Vibes" });
+    const rooftop = "takes-card-ffffffff-0000-4000-8000-000000000001";
+    expect(screen.getByTestId(rooftop)).toBeTruthy();
+    press(within(chips).getByText("Vegan options"));
+    expect(screen.getByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.queryByTestId(rooftop)).toBeNull();
+    press(within(chips).getByText("Vegan options"));
+    expect(screen.getByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.getByTestId(rooftop)).toBeTruthy();
+  });
+
+  it("with no friends' Takes, shows the empty art and Leave a Take", async () => {
+    const h = await b17Harness();
+    h.world.seenEmpty = true;
+    render(h.wrap(<TakesFeed />));
+    expect(await screen.findByText("No Takes from friends yet")).toBeTruthy();
+    press(screen.getByText("Leave a Take"));
+    expect(router.push).toHaveBeenCalledWith("/explore");
+  });
+
+  it("the plus button leads to a place to write about", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakesFeed />));
+    press(await screen.findByLabelText("Leave a Take"));
+    expect(router.push).toHaveBeenCalledWith("/explore");
+  });
+});
+
+describe("posting with Undo", () => {
+  it("says the Take is up, and See your Take opens it", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    fireEvent.change(tid("take-text"), { target: { value: "Great nyama." } });
+    press(tid("post-take"));
+    const toast = await screen.findByTestId("take-posted");
+    expect(within(toast).getByText("Your Take is up. Friends see it in Takes.")).toBeTruthy();
+    press(within(toast).getByText("See your Take"));
+    expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/));
+  });
+
+  it("Undo deletes the Take and keeps the words in the form", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    fireEvent.change(tid("take-text"), { target: { value: "Great nyama." } });
+    press(tid("post-take"));
+    press(within(await screen.findByTestId("take-posted")).getByText("Undo"));
+    await waitFor(() => expect(h.world.calls.some((c) => c.method === "DELETE" && c.path.startsWith("/takes/"))).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great nyama.");
+    expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+  });
+
+  it("a slow Undo is never cut off by the 10 seconds running out", async () => {
+    const h = await b17Harness();
+    let release = () => undefined as void;
+    h.world.deleteGate = new Promise<void>((r) => { release = r; });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    fireEvent.change(tid("take-text"), { target: { value: "Great nyama." } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    press(tid("post-take"));
+    press(within(await screen.findByTestId("take-posted")).getByText("Undo"));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 2_000);
+    expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+    release();
+    await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great nyama.");
+    expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+  });
+
+  it("after 10 seconds the toast goes and the Take opens", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    press(tid("post-take"));
+    await screen.findByTestId("take-posted");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/)), { timeout: UNDO_MS + 3_000 });
+  });
+});

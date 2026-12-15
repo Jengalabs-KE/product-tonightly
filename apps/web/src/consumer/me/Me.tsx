@@ -1,10 +1,14 @@
 "use client";
-// Me (screens 40, 44 basics): name and handle, 18+ answer, theme, signed-in devices, sign out.
+// Me (prototype v3 `me` and `me-theme`, pb6; screens 40, 44 basics): the profile row, real counts, Appearance,
+// Low data, Privacy and consents, then name and handle, 18+ answer, signed-in devices and sign out.
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { IconTile, ListGroup, ListRow, Text as Text3 } from "@tonightly/ui-web/v2";
 import type { ResponseOf } from "@tonightly/contracts";
-import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
-import { LowDataSwitch } from "../components/LowDataSwitch";
+import { Avatar, Button, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { useLowData } from "../components/LowDataSwitch";
+import { applyLowData, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
 import { PlanRow } from "../plus/Plus";
@@ -32,6 +36,18 @@ function applyTheme(t: Theme) {
   else document.documentElement.setAttribute("data-theme", t);
 }
 
+/** A row's count: the number, "–" when it failed (never a made-up number), nothing while it loads. */
+export function countText(c: { n?: number; failed?: boolean }): string | undefined {
+  if (c.n !== undefined) return String(c.n);
+  return c.failed ? "–" : undefined;
+}
+
+const THEMES: Array<{ value: Theme; label: string; note: string }> = [
+  { value: "system", label: "System", note: "Follows this device" },
+  { value: "light", label: "Light", note: "Always light" },
+  { value: "dark", label: "Dark", note: "Always dark" },
+];
+
 export function Me() {
   const { state, api, signOut, setMe } = useSession();
   const me = state.status === "signed-in" ? state.me : null;
@@ -42,12 +58,23 @@ export function Me() {
   // Me renders only in the browser (after the session loads), so reading storage here is safe.
   const [theme, setTheme] = useState<Theme>(() => (typeof window === "undefined" ? "system" : readTheme()));
   const [sessions, setSessions] = useState<Sess[]>([]);
+  const [saves, setSaves] = useState<{ n?: number; failed?: boolean }>({});
+  const [crews, setCrews] = useState<{ n?: number; failed?: boolean }>({});
+  const router = useRouter();
+  const lowData = useLowData();
 
   useEffect(() => {
     let gone = false;
     api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => undefined);
+    // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
+    if (me?.kind === "member") api.call("listSaves").then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
+    api.call("listCrews").then((r) => !gone && setCrews({ n: r.crews.length }), () => !gone && setCrews({ failed: true }));
     return () => { gone = true; };
-  }, [api]);
+  }, [api, me?.kind]);
+  const setLow = (v: boolean) => {
+    writeChoice(v ? "on" : "off");
+    applyLowData(resolveLowData(v ? "on" : "off", saveDataSignal()));
+  };
   if (!me) return null;
 
   const save = async () => {
@@ -83,13 +110,33 @@ export function Me() {
 
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1.5rem", maxWidth: 640 }}>
-      <div className="c-wrap-row" style={{ gap: "1rem" }}>
-        <Avatar name={me.firstName ?? "You"} size={64} decorative />
-        <div>
-          <Text variant="title-1" as="h1">{me.firstName ?? "You"}</Text>
-          <Text variant="body" color="muted" as="p">{me.handle ? `@${me.handle}` : me.kind === "guest" ? "Guest account from a plan link" : "Member"}</Text>
+      <Text3 variant="large-title" as="h1">Me</Text3>
+      <ListGroup>
+        <div className="li3" data-testid="me-card">
+          <Avatar name={me.firstName ?? "You"} size={56} decorative />
+          <span className="tt">
+            <Text3 variant="title-3" as="p">{me.firstName ?? "You"}</Text3>
+            <Text3 variant="footnote" color="muted" as="p">{[me.handle ? `@${me.handle}` : me.kind === "guest" ? "Guest account from a plan link" : null, me.createdAt ? `Joined ${new Date(me.createdAt).toLocaleDateString("en-KE", { month: "short", year: "numeric", timeZone: "Africa/Nairobi" })}` : null].filter(Boolean).join(" · ")}</Text3>
+          </span>
         </div>
-      </div>
+      </ListGroup>
+      <ListGroup lead>
+        {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} /> : null}
+        <ListRow title="Groups" value={countText(crews)} lead={<IconTile icon="users-three" color="switch-on" />} />
+        <ListRow title="Plans" lead={<IconTile icon="calendar-check" color="warning" />} accessory="chevron" onClick={() => router.push("/plans")} />
+        <ListRow title="Takes" subtitle="What friends said, and your own" lead={<IconTile icon="chat-circle-text" color="accent" />} accessory="chevron" onClick={() => router.push("/takes")} />
+        <ListRow title="Seen" subtitle="Where friends went" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
+        <ListRow title="Save a place from a link" subtitle="Saw it on TikTok or Instagram? Paste the link." lead={<IconTile icon="export" color="accent" />} accessory="chevron" onClick={() => router.push("/save-link")} />
+      </ListGroup>
+      <ListGroup header="Appearance" footer="System follows this device's own light or dark setting. Dark is grey, never black.">
+        {THEMES.map((t) => (
+          <ListRow key={t.value} title={t.label} subtitle={t.note} accessory={theme === t.value ? "tick" : undefined} onClick={() => { setTheme(t.value); applyTheme(t.value); }} />
+        ))}
+      </ListGroup>
+      <ListGroup header="Settings" lead>
+        <ListRow title="Low data" subtitle={lowData && readChoice() === null && saveDataSignal() ? "On because your browser asks to save data." : "No photos until you tap; art stays"} lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
+        <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
+      </ListGroup>
       {me.kind === "guest" ? <Notice tone="dusk">You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}
       {me.kind === "member" ? <PlanRow /> : null}
       <Card id="profile" title="Your profile">
@@ -100,13 +147,6 @@ export function Me() {
           <div className="c-wrap-row"><Button type="submit" size="sm" loading={saving}>Save</Button></div>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
-      </Card>
-      <Card id="want-to-go" title="Want to go" note="Saw a place on TikTok or Instagram? Paste the link and save it.">
-        <div className="c-wrap-row"><Link href="/save-link" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Paste a link</Link></div>
-      </Card>
-      <Card id="look" title="Look">
-        <LowDataSwitch />
-        <SegmentedControl label="Theme" value={theme} onChange={(v) => { setTheme(v as Theme); applyTheme(v as Theme); }} options={[{ value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Card>
       <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">
         <ul className="c-stack" style={{ listStyle: "none", padding: 0, margin: 0, gap: "0.5rem" }}>

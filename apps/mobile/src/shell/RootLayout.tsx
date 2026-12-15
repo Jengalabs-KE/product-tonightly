@@ -37,8 +37,11 @@ import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
+import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
 
 holdSplash();
+// Read the saved theme choice while the splash is up, so a saved Dark never flashes light first.
+void loadAppearance();
 
 /** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {
@@ -52,6 +55,9 @@ export function RootLayout() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
+  // The person's Appearance choice (System follows the phone) and the in-app Reduce motion switch (pb6).
+  const themeChoice = useThemeChoice();
+  const reduceMotion = useReduceMotionSwitch();
   const [shell, setShell] = useState<ColdOpen["shell"]>("booting");
   const fonts: ColdOpen["fonts"] = loaded ? "loaded" : error ? "failed" : "loading";
   // The splash goes once the first screen can draw: no timer, and a failed load still lets it go.
@@ -59,7 +65,7 @@ export function RootLayout() {
   if (fonts === "loading") return null;
   return (
     <SafeAreaProvider>
-      <AppTheme theme="system">
+      <AppTheme theme={themeChoice} reduceMotion={reduceMotion}>
         <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
           <ErrorBoundary>
             <LiveBookingPort>

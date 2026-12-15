@@ -2,7 +2,7 @@
 // (streak, stamp-earned, challenges, crew-board, drop, reactions, feed-live, level) and the motions of motion.html.
 // Colours come from the theme and tokens only. The flame is the one warm colour (warning-300 to error-300).
 // Every part reads correctly with motion off: animations are decoration, and Reduce Motion swaps each for a fade.
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { AccessibilityInfo, Animated, Easing as RNEasing, Pressable, View, type ViewStyle } from "react-native";
 import Svg, { Circle } from "react-native-svg";
 import { useHaptics } from "./haptics";
@@ -28,11 +28,19 @@ const Busy = ({ label = "Loading", style, children }: { label?: string; style?: 
 
 /* ---------------- motion ---------------- */
 
+/** The app's own Reduce motion switch (Me, Appearance). On, it stops motion everywhere; off, the phone decides. */
+const ReduceMotionCtx = createContext(false);
+
+export function ReduceMotionProvider({ on, children }: { on: boolean; children: ReactNode }) {
+  return <ReduceMotionCtx.Provider value={on}>{children}</ReduceMotionCtx.Provider>;
+}
+
 /**
- * Reduce Motion: iOS "Reduce Motion", Android "Remove animations". `override` forces it (stories, tests, an in-app switch).
- * Starts as false and follows the system once it answers.
+ * Reduce Motion: iOS "Reduce Motion", Android "Remove animations". `override` forces it (stories, tests). The app's
+ * switch (`ReduceMotionProvider`) turns it on whatever the phone says. Starts as false and follows the system once it answers.
  */
 export function useReducedMotion(override?: boolean): boolean {
+  const app = useContext(ReduceMotionCtx);
   const [system, setSystem] = useState(false);
   useEffect(() => {
     if (override !== undefined) return undefined;
@@ -51,7 +59,7 @@ export function useReducedMotion(override?: boolean): boolean {
     })();
     return () => { live = false; sub?.remove?.(); };
   }, [override]);
-  return override ?? system;
+  return override ?? (app || system);
 }
 
 const EASE: Record<Easing, (t: number) => number> = {

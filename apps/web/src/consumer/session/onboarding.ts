@@ -78,6 +78,28 @@ export const C_SEN = {
   ifNo: "You can still search and filter by diet each time, without saving it.",
 };
 
+/** C-LOC, for turning location back on in Privacy (pb6). Same words as the phone. */
+export const C_LOC = {
+  type: "location" as const,
+  version: "c-loc-1",
+  title: "Use your location?",
+  body: "Plansy uses your location while the app is open to show what's near you and to find places that are fair for everyone in your plan. We don't keep a history of where you've been. Friends never see your location unless you share it for a night.",
+  yes: "Allow while using the app",
+  no: "Not now",
+  ifNo: "You can type an area instead, like \"Westlands\".",
+};
+
+/** C-CON, for turning contacts back on in Privacy (pb6). Same words as the phone. */
+export const C_CON = {
+  type: "contacts" as const,
+  version: "c-con-1",
+  title: "Find friends from your contacts?",
+  body: "Your phone scrambles each number before anything leaves it, and we throw away every number that doesn't match a Plansy user. We never see names or other details. We only learn which of your contacts already use Plansy. We never message anyone unless you pick them and tap Send.",
+  yes: "Find my friends",
+  no: "Invite by link instead",
+  ifNo: "Share a plan link on WhatsApp or anywhere else.",
+};
+
 /** The v3 steps in order. A new account walks them all; a returning one stops after the code. */
 export type Step = "phone" | "code" | "name" | "taste" | "needs" | "food-consent" | "done";
 

@@ -8,6 +8,7 @@ import { ApiCallError } from "@tonightly/contracts";
 import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, Thumb, TillyAvatar, Toggle, useTheme } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { UNDO_MS, undoOpen } from "./Feed";
 import { Image, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
@@ -25,6 +26,9 @@ import {
   blocker, cleanDish, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, toggleDish, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
   cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
+
+/** The clock, read in handlers and effects only. */
+const nowMs = () => Date.now();
 
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
@@ -334,13 +338,38 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         return;
       }
       const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
-      router.replace(nav.take(take.id) as never);
+      // v3 `take-posted`: say it is up, with Undo for 10 seconds; then the Take opens (see the effect below).
+      setPosted({ id: take.id, at: nowMs() });
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
     } finally {
       postingRef.current = false;
       setPosting(false);
+    }
+  };
+
+  // Posted: Undo stays open for UNDO_MS, then the Take opens. Undo deletes it and keeps every word in the form.
+  const [posted, setPosted] = useState<{ id: string; at: number } | null>(null);
+  const [undoing, setUndoing] = useState(false);
+  useEffect(() => {
+    // Paused while Undo is on its way: the page must not move on to a Take that is being deleted.
+    if (!posted || undoing) return undefined;
+    const t = setTimeout(() => router.replace(nav.take(posted.id) as never), Math.max(0, UNDO_MS - (nowMs() - posted.at)));
+    return () => clearTimeout(t);
+  }, [posted, undoing, router]);
+  const undo = async () => {
+    if (!posted || undoing || !undoOpen(posted.at, nowMs())) return;
+    setUndoing(true);
+    try {
+      await b17.call("deleteTake", { params: { takeId: posted.id } });
+      setPosted(null);
+    } catch (e) {
+      // The Take is still up: say so, and give the person the full window again to read it or retry.
+      setError(messageFor(e));
+      setPosted((p) => (p ? { ...p, at: nowMs() } : p));
+    } finally {
+      setUndoing(false);
     }
   };
 
@@ -373,18 +402,30 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     <Screen
       testID="take-composer"
       bottom={
-        <View style={{ gap: space[2] }}>
-          {why && d.overall !== null ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
-          <Button full loading={posting} disabled={!!why || posting} onPress={() => void post()} testID="post-take">
-            {editId ? "Save changes" : "Post Take"}
-          </Button>
-        </View>
+        posted ? (
+          <View role="status" aria-live="polite" testID="take-posted" style={{ gap: space[2] }}>
+            <Text variant="body" style={{ textAlign: "center" }}>Your Take is up. Friends see it in Takes.</Text>
+            <View style={{ flexDirection: "row", gap: space[2], justifyContent: "center" }}>
+              <Button variant="secondary" size="sm" loading={undoing} onPress={() => void undo()} testID="take-undo">Undo</Button>
+              <Button variant="ghost" size="sm" disabled={undoing} onPress={() => router.replace(nav.take(posted.id) as never)}>See your Take</Button>
+            </View>
+          </View>
+        ) : (
+          <View style={{ gap: space[2] }}>
+            {why && d.overall !== null ? <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{why}</Text> : null}
+            <Button full loading={posting} disabled={!!why || posting} onPress={() => void post()} testID="post-take">
+              {editId ? "Save changes" : "Post Take"}
+            </Button>
+          </View>
+        )
       }
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: space[3], marginTop: space[1] }}>
         <Text variant="title-3" heading style={{ flex: 1 }}>{editId ? "Edit your Take" : "Your Take"}</Text>
         <IconButton icon="x" label="Close" onPress={() => {
           // Never throw away written words, photos or a voice draft without asking.
+          // Already posted: leaving keeps it, so go to the Take rather than ask about discarding.
+          if (posted) return void router.replace(nav.take(posted.id) as never);
           const untouched = editId && editing.data ? updateBody(d, editing.data.take) === null : JSON.stringify(d) === JSON.stringify(EMPTY);
           if (untouched) leave();
           else setDiscardAsk(true);

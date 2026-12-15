@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TASTE_TILES, tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
 import { BROWSER_SAVES_KEY, isKept, moveBrowserSaves, readBrowserSaves, toggleBrowserSave, type KeptStore } from "../session/browserKept";
-import { C_PER, C_SEN, FOOD_NEEDS, TASTES, afterCode, codeHelp, sensitiveFromNeeds, toggle } from "../session/onboarding";
+import { C_CON, C_LOC, C_PER, C_SEN, FOOD_NEEDS, TASTES, afterCode, codeHelp, sensitiveFromNeeds, toggle } from "../session/onboarding";
 
 const flat = (s: string) => s.replace(/\s+/g, " ");
 const legal = flat(readFileSync(new URL("../../../../../docs/legal/07-consent-wording.md", import.meta.url), "utf8").replace(/\*\*/g, ""));
@@ -47,6 +47,10 @@ describe("consent words", () => {
     for (const w of [C_PER.title, C_PER.body, C_PER.yes, C_PER.no, C_SEN.body, C_SEN.checkbox, C_SEN.ifNo]) expect(legal).toContain(flat(w));
     expect(C_PER.version).toBe("c-per-1");
     expect(C_SEN.version).toBe("c-sen-1");
+    // pb6: the words Privacy shows when contacts or location are turned back on.
+    for (const w of [C_LOC, C_CON]) for (const t of [w.title, w.body, w.yes, w.no, w.ifNo]) expect(legal).toContain(flat(t));
+    expect(C_LOC.version).toBe("c-loc-1");
+    expect(C_CON.version).toBe("c-con-1");
   });
 });
 

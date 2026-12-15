@@ -23,7 +23,7 @@ function storedSession(): { accessToken: string; expiresAt: string } | null {
 }
 
 /** Reads the session's access token; one contract call first makes the provider refresh a nearly spent one. */
-function tokenGetter(api: ReturnType<typeof useSession>["api"]): () => Promise<string | null> {
+export function tokenGetter(api: ReturnType<typeof useSession>["api"]): () => Promise<string | null> {
   return async () => {
     let s = storedSession();
     if (s && Date.parse(s.expiresAt) - Date.now() < 30_000) {

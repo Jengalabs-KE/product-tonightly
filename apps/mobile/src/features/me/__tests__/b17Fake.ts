@@ -64,6 +64,8 @@ export function b17World() {
   let seenEmpty = false;
   /** pb7 tests: DELETE /takes/:id waits for this before answering (a slow Undo). */
   let deleteGate: Promise<void> | null = null;
+  /** pb7 tests: the friends' feed answers in this many pages; page 1 holds one older friend's Take. */
+  let seenPages = 1;
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   let plusAskedAt: string | null = null;
@@ -210,8 +212,13 @@ export function b17World() {
     if (method === "GET" && path === "/me/seen") {
       if (seenEmpty) return json(200, { items: [], coldStart: false, nextPage: null });
       // Friends' Takes (not mine), newest first, each with its place name.
-      const items = [...takes.values()].filter((t) => !t.mine).map((t) => ({ kind: "take", id: t.id, at: t.createdAt, take: t, name: "Saffron Yard", category: "food", why: null }));
-      return json(200, { items, coldStart: false, nextPage: null });
+      const row = (t: Take) => ({ kind: "take", id: t.id, at: t.createdAt, take: t, name: "Saffron Yard", category: "food", why: null });
+      if (query.get("page") === "1") {
+        const older = take({ id: "eeeeeeee-0000-4000-8000-000000000002", text: "An older one.", createdAt: iso(5000) });
+        return json(200, { items: [row(older)], coldStart: false, nextPage: null });
+      }
+      const items = [...takes.values()].filter((t) => !t.mine).map(row);
+      return json(200, { items, coldStart: false, nextPage: seenPages > 1 ? 1 : null });
     }
     return null;
   }
@@ -226,6 +233,8 @@ export function b17World() {
     get seenEmpty() { return seenEmpty; },
     set seenEmpty(v: boolean) { seenEmpty = v; },
     get deleteGate() { return deleteGate; },
+    get seenPages() { return seenPages; },
+    set seenPages(v: number) { seenPages = v; },
     set deleteGate(v: Promise<void> | null) { deleteGate = v; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {

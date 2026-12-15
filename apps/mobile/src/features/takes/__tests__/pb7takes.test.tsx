@@ -4,6 +4,7 @@
  *   - Posting: "Your Take is up" with Undo for 10 seconds; Undo deletes it and keeps the words.
  */
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { Composer } from "../Composer";
@@ -91,6 +92,33 @@ describe("the Takes feed", () => {
   });
 });
 
+describe("Friends pages on, and your own Takes have a menu", () => {
+  it("More Takes brings the next page of the friends' feed", async () => {
+    const h = await b17Harness();
+    h.world.seenPages = 2;
+    render(h.wrap(<TakesFeed />));
+    await screen.findByTestId(`takes-card-${TAKE}`);
+    press(screen.getByText("More Takes"));
+    expect(await screen.findByTestId("takes-card-eeeeeeee-0000-4000-8000-000000000002")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("More Takes")).toBeNull());
+  });
+
+  it("Yours: the … menu edits, or deletes after asking", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TakesFeed />));
+    press(await screen.findByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    press(screen.getByLabelText("More for your Take at Saffron Yard"));
+    press(await screen.findByText("Edit"));
+    expect(router.push).toHaveBeenCalledWith(expect.stringContaining(`edit=${MY_TAKE}`));
+    press(screen.getByLabelText("More for your Take at Saffron Yard"));
+    press(await screen.findByTestId("your-take-delete"));
+    press(await screen.findByTestId("your-take-delete-confirm"));
+    await waitFor(() => expect(screen.queryByTestId(`takes-card-${MY_TAKE}`)).toBeNull());
+    expect(h.world.calls.some((c) => c.method === "DELETE" && c.path === `/takes/${MY_TAKE}`)).toBe(true);
+  });
+});
+
 describe("posting with Undo", () => {
   it("says the Take is up, and See your Take opens it", async () => {
     const h = await b17Harness();
@@ -136,6 +164,21 @@ describe("posting with Undo", () => {
     await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
     expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great nyama.");
     expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+  });
+
+  it("once posted, the form is locked and the news is read out", async () => {
+    const say = vi.spyOn(AccessibilityInfo, "announceForAccessibility").mockImplementation(() => undefined);
+    const h = await b17Harness();
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    press(tid("post-take"));
+    await screen.findByTestId("take-posted");
+    expect(say).toHaveBeenCalledWith("Your Take is up. Friends see it in Takes.");
+    expect(tid("take-text").closest('[aria-hidden="true"]')).toBeTruthy();
+    press(within(tid("take-posted")).getByText("Undo"));
+    await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
+    expect(tid("take-text").closest('[aria-hidden="true"]')).toBeNull();
   });
 
   it("after 10 seconds the toast goes and the Take opens", async () => {

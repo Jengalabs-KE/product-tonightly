@@ -475,9 +475,9 @@ describe("contrast", () => {
       const pill = field().parentElement!;
       const behind = backdrop(pill.parentElement);
       expect(behind).toBe(c.sheet.toUpperCase());
-      // Placeholder: muted text on the field's fill.
+      // Placeholder: text-2 on the field's fill (muted falls under 4.5:1 on the v3 light sheet).
       expect(hex(pill.style.backgroundColor)).toBe(c.fill.toUpperCase());
-      expect(contrast(c["text-muted"], c.fill, c.sheet)).toBeGreaterThanOrEqual(AA.text);
+      expect(contrast(c["text-2"], c.fill, c.sheet)).toBeGreaterThanOrEqual(AA.text);
       // Focus: the field's edge turns Cobalt.
       fireEvent.focus(field());
       expect(hex(pill.style.borderColor)).toBe(c.primary.toUpperCase());

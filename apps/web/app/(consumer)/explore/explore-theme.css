@@ -39,16 +39,28 @@ html[data-theme="dark"] .p2.xpl-root {
   --on-toast: var(--xpl-dark-on-toast);
   --toast-icon: var(--xpl-dark-toast-icon);
   --toast-action: var(--xpl-dark-toast-action);
-  /* the kit's night-first depth (v2.css, .p2.p2-dark), written with variables */
-  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  /* kit v3 roles (prototype v3), from the wrapper like the roles above */
+  --success-soft: var(--xpl-dark-success-soft);
+  --warning-soft: var(--xpl-dark-warning-soft);
+  --error-soft: var(--xpl-dark-error-soft);
+  --card: var(--xpl-dark-card);
+  --card-raised: var(--xpl-dark-card-raised);
+  --sheet: var(--xpl-dark-sheet);
+  --fill: var(--xpl-dark-fill);
+  --fill-2: var(--xpl-dark-fill-2);
+  --hair: var(--xpl-dark-hair);
+  --glass: var(--xpl-dark-glass);
+  --skel: var(--xpl-dark-skel);
+  --map-land: var(--xpl-dark-map-land);
+  --map-road: var(--xpl-dark-map-road);
+  --map-park: var(--xpl-dark-map-park);
+  --map-water: var(--xpl-dark-map-water);
+  --elev: var(--xpl-dark-elev);
+  /* the depth roles the kit still derives (v2.css) */
   --glass-edge: color-mix(in srgb, var(--color-neutral-white) 10%, transparent);
   --dim: color-mix(in srgb, var(--color-neutral-grey-950) 55%, transparent);
-  --hair: color-mix(in srgb, var(--text) 14%, transparent);
-  --elev: 0 0 0 0.5px var(--hair);
   --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);
-  --sheet: var(--color-neutral-grey-900);
   --sheet-row: var(--color-neutral-grey-800);
-  --card: var(--surface-2);
   color-scheme: dark;
 }
 html[data-theme="light"] .p2.xpl-root {
@@ -87,15 +99,28 @@ html[data-theme="light"] .p2.xpl-root {
   --on-toast: var(--xpl-light-on-toast);
   --toast-icon: var(--xpl-light-toast-icon);
   --toast-action: var(--xpl-light-toast-action);
-  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  /* kit v3 roles (prototype v3), from the wrapper like the roles above */
+  --success-soft: var(--xpl-light-success-soft);
+  --warning-soft: var(--xpl-light-warning-soft);
+  --error-soft: var(--xpl-light-error-soft);
+  --card: var(--xpl-light-card);
+  --card-raised: var(--xpl-light-card-raised);
+  --sheet: var(--xpl-light-sheet);
+  --fill: var(--xpl-light-fill);
+  --fill-2: var(--xpl-light-fill-2);
+  --hair: var(--xpl-light-hair);
+  --glass: var(--xpl-light-glass);
+  --skel: var(--xpl-light-skel);
+  --map-land: var(--xpl-light-map-land);
+  --map-road: var(--xpl-light-map-road);
+  --map-park: var(--xpl-light-map-park);
+  --map-water: var(--xpl-light-map-water);
+  --elev: var(--xpl-light-elev);
+  /* the depth roles the kit still derives (v2.css) */
   --glass-edge: color-mix(in srgb, var(--color-neutral-white) 55%, transparent);
   --dim: color-mix(in srgb, var(--color-neutral-grey-950) 40%, transparent);
-  --hair: color-mix(in srgb, var(--text) 12%, transparent);
-  --elev: var(--shadow-md);
   --elev-lg: var(--shadow-lg);
-  --sheet: var(--surface);
   --sheet-row: var(--surface);
-  --card: var(--surface);
   color-scheme: light;
 }
 
@@ -103,9 +128,6 @@ html[data-theme="light"] .p2.xpl-root {
    these they would come from :root, which follows data-theme on its own, and could pair one theme's
    background with the other's text. Here each is made from the roles above, so all follow one theme. */
 .p2.xpl-root {
-  --success-soft: color-mix(in srgb, var(--success) 14%, var(--bg));
-  --warning-soft: color-mix(in srgb, var(--warning) 14%, var(--bg));
-  --error-soft: color-mix(in srgb, var(--error) 14%, var(--bg));
   --error-strong: var(--error-text);
   --on-glass: var(--text);
   --scrim: var(--dim);

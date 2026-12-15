@@ -2,23 +2,17 @@
    Every colour, size and radius is a token variable from src/v2/tokens.css (brand/v2/tokens.json, Cobalt).
    Everything is scoped under .p2 (the ThemeProvider root), so it never touches the v1 kit. */
 
-/* ---------- derived roles (same formulas as the prototype) ---------- */
+/* ---------- derived roles. Kit v3 roles (card, card-raised, sheet, fill, fill-2, hair, glass, skel, elev, the soft status fills)
+   come from tokens.css (prototype v3); only the roles prototype v3 does not name are derived here. ---------- */
 .p2 {
   --gutter: var(--space-gutter);
-  --fill: color-mix(in srgb, var(--text) 6%, transparent);
-  --fill-2: color-mix(in srgb, var(--text) 10%, transparent);
-  --hair: color-mix(in srgb, var(--text) 12%, transparent);
-  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
   --glass-edge: color-mix(in srgb, #fff 55%, transparent);
   --dim: color-mix(in srgb, var(--color-neutral-grey-950) 40%, transparent);
-  --elev: var(--shadow-md);
   --elev-lg: var(--shadow-lg);
   --on-photo: var(--color-neutral-white);
   --on-photo-2: color-mix(in srgb, var(--color-neutral-white) 82%, transparent);
   --photo-glass: color-mix(in srgb, var(--color-neutral-grey-950) 45%, transparent);
-  --sheet: var(--surface);
   --sheet-row: var(--surface);
-  --card: var(--surface);
   background: var(--bg);
   color: var(--text);
   font: 400 1.0625rem/1.375rem var(--font-family-body);
@@ -28,27 +22,17 @@
 .p2 *, .p2 *::before, .p2 *::after { box-sizing: border-box; }
 /* night-first: depth from lighter surfaces, not shadows */
 .p2.p2-dark {
-  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
   --glass-edge: color-mix(in srgb, #fff 10%, transparent);
   --dim: color-mix(in srgb, #000 55%, transparent);
-  --hair: color-mix(in srgb, var(--text) 14%, transparent);
-  --elev: 0 0 0 0.5px var(--hair);
   --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px #000;
-  --sheet: var(--color-neutral-grey-900);
   --sheet-row: var(--color-neutral-grey-800);
-  --card: var(--surface-2);
 }
 @media (prefers-color-scheme: dark) {
   .p2.p2-system {
-    --glass: color-mix(in srgb, var(--surface) 70%, transparent);
     --glass-edge: color-mix(in srgb, #fff 10%, transparent);
     --dim: color-mix(in srgb, #000 55%, transparent);
-    --hair: color-mix(in srgb, var(--text) 14%, transparent);
-    --elev: 0 0 0 0.5px var(--hair);
     --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px #000;
-    --sheet: var(--color-neutral-grey-900);
     --sheet-row: var(--color-neutral-grey-800);
-    --card: var(--surface-2);
   }
 }
 
@@ -72,7 +56,7 @@
 .p2 .btn:active:not([disabled]) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
 @media (prefers-reduced-motion: reduce) { .p2 .btn:active:not([disabled]) { transform: none; } }
 .p2 .btn.full { width: 100%; }
-.p2 .btn.tinted { background: var(--secondary); color: var(--on-secondary); }
+.p2 .btn.tinted { background: var(--fill); color: var(--text); }
 .p2 .btn.plain { background: none; color: var(--primary-text); height: 44px; padding: 0 8px; }
 .p2 .btn.sm { height: 36px; padding: 0 16px; }
 .p2 .btn.on-photo { background: var(--color-neutral-white); color: var(--color-neutral-ink); }
@@ -84,7 +68,7 @@
 .p2 .gb.sm { width: 36px; height: 36px; background: var(--fill); box-shadow: none; backdrop-filter: none; }
 
 /* ---------- tags: at most one per card ---------- */
-.p2 .tag { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 9px; border-radius: var(--radius-pill); font: 600 0.75rem/1 var(--font-family-body); letter-spacing: 0; white-space: nowrap; background: var(--fill); color: var(--text-2); }
+.p2 .tag { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 8px; border-radius: var(--radius-pill); font: 600 0.75rem/1 var(--font-family-body); letter-spacing: 0; white-space: nowrap; background: var(--fill); color: var(--text-2); }
 .p2 .tag.live::before { content: ""; width: 6px; height: 6px; border-radius: 3px; background: currentColor; }
 .p2 .tag.live, .p2 .tag.new { background: var(--primary-soft); color: var(--primary-text); }
 .p2 .tag.tilly { background: var(--accent-soft); color: var(--accent-text); }
@@ -113,13 +97,14 @@
 /* static on purpose: nothing loops (design fix spec, rule 3) */
 
 /* ---------- tab bar: floating glass, the five tabs ---------- */
-.p2 .tabbar { margin: 0 20px 25px; height: 64px; border-radius: 32px; display: flex; align-items: center; padding: 0 6px; background: var(--glass); box-shadow: inset 0 0 0 0.5px var(--glass-edge), var(--elev-lg); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
-.p2 .tab { flex: 1; height: 54px; border-radius: 27px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font: 600 0.625rem/0.75rem var(--font-family-body); letter-spacing: 0; color: var(--text); position: relative; text-align: center; transition: color var(--motion-duration-press) var(--motion-easing-standard), background-color var(--motion-duration-press) var(--motion-easing-standard), transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+/* v3: a flat glass bar across the bottom with a hairline on top (prototype v3 .tb), not a floating pill. */
+.p2 .tabbar { height: 83px; display: flex; align-items: flex-start; justify-content: space-around; padding: 7px 6px 0; background: var(--glass); border-top: 0.5px solid var(--hair); -webkit-backdrop-filter: blur(24px) saturate(180%); backdrop-filter: blur(24px) saturate(180%); }
+.p2 .tab { flex: 1; max-width: 76px; height: 48px; border-radius: var(--radius-md); display: flex; flex-direction: column; align-items: center; justify-content: center; font: 600 0.625rem/0.75rem var(--font-family-body); letter-spacing: 0; gap: 3px; color: var(--text-muted); position: relative; text-align: center; transition: color var(--motion-duration-press) var(--motion-easing-standard), background-color var(--motion-duration-press) var(--motion-easing-standard), transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
 /* The colour swaps in 120 ms on the kit curve: no bounce, no slide. Press is the kit press. */
-.p2 .tab[aria-selected="true"] { color: var(--primary-text); background: var(--fill); }
+.p2 .tab[aria-selected="true"] { color: var(--primary-text); }
 .p2 .tab:active { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
 @media (prefers-reduced-motion: reduce) { .p2 .tab:active { transform: none; } }
-.p2 .tab .tdot { position: absolute; top: 7px; left: calc(50% + 7px); width: 8px; height: 8px; border-radius: 4px; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
+.p2 .tab .tdot { position: absolute; top: 0; left: calc(50% + 7px); width: 8px; height: 8px; border-radius: 4px; background: var(--primary); box-shadow: 0 0 0 2px var(--surface); }
 .p2 .tab .tav { width: 26px; height: 26px; border-radius: 13px; object-fit: cover; }
 .p2 .tab[aria-selected="true"] .tav { box-shadow: 0 0 0 2px var(--primary); }
 
@@ -439,7 +424,7 @@
 .p2 .tl-note { padding: 0 4px; color: var(--text-muted); }
 .p2 .tl-bar { display: flex; align-items: center; gap: 8px; }
 .p2 .tl-field { flex: 1; min-width: 0; height: 44px; margin: 0; padding: 0 16px; border: 0; border-radius: var(--radius-pill); background: var(--fill); color: var(--text); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 50%, transparent); }
-.p2 .tl-field::placeholder { color: var(--text-muted); opacity: 1; }
+.p2 .tl-field::placeholder { color: var(--text-2); opacity: 1; }
 .p2 .tl-cb, .p2 .tl-send { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; }
 .p2 .tl-cb { background: var(--fill); color: var(--text); }
 .p2 .tl-cb:hover:not([disabled]) { background: var(--fill-2); }
@@ -448,8 +433,9 @@
 .p2 .tl-send[disabled] { background: var(--fill-2); color: var(--text-muted); cursor: default; }
 .p2 .tl-prompt[disabled], .p2 .tl-cb[disabled], .p2 .tl-field:disabled { opacity: 0.4; cursor: default; }
 /* The small close button (sheet and panel header) is drawn 36 wide; this gives it the 44 tap area the kit asks for. */
-.p2 .sheet .sheet-h .gb.sm, .p2 .tl-head .gb.sm { position: relative; }
-.p2 .sheet .sheet-h .gb.sm::after, .p2 .tl-head .gb.sm::after { content: ""; position: absolute; inset: -4px; }
+/* Small glass buttons draw at 36px but answer taps over 44px. */
+.p2 .gb.sm { position: relative; }
+.p2 .gb.sm::after { content: ""; position: absolute; inset: -4px; }
 /* ---------- end Tilly panel ---------- */
 
 /* ---------- good-for chips and buzz parts (UI plan row pui04): classes .gf- and .bz- only ----------
@@ -486,9 +472,6 @@
 /* ---------- kit controls and states (UI plan row pui29), from prototype v2's styles.css ---------- */
 /* kit v3 roles: the fixed ones are theme tokens (brand/v2/tokens.json, tokens.css); these are mixed from them as the prototype does */
 .p2 {
-  --success-soft: color-mix(in srgb, var(--success) 14%, var(--surface));
-  --warning-soft: color-mix(in srgb, var(--warning) 14%, var(--surface));
-  --error-soft: color-mix(in srgb, var(--error) 12%, var(--surface));
   --seg-track: color-mix(in srgb, var(--text) 9%, transparent);
 }
 .p2.p2-dark { --seg-track: color-mix(in srgb, var(--text) 12%, transparent); }
@@ -608,6 +591,54 @@
 .p2 .steps .s.done { color: var(--text-2); }
 .p2 .steps .s.locked .d { background: var(--fill); box-shadow: none; }
 .p2 .steps .s .sub { margin-top: -4px; color: var(--text-muted); font-weight: 400; }
+
+/* ---------- kit v3 parts (prototype v3, approved 13 Dec 2026): art, match score, reason, inset grouped list, radio and check, nav bar, dock ---------- */
+/* Art: the Nairobi art set, standing in for venue photos (labelled "Stand-in art" for screen readers). */
+.p2 .art3 { position: relative; overflow: hidden; border-radius: var(--radius-lg); background: var(--skel); flex: none; }
+.p2 .art3 > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.p2 .art3 > .scrim { position: absolute; inset: 0; background: var(--scrim); }
+.p2 .art3 > .ov { position: absolute; left: 12px; right: 12px; bottom: 12px; color: var(--on-photo); }
+.p2 .art3 > .tl { position: absolute; left: 10px; top: 10px; }
+.p2 .art3 > .tr { position: absolute; right: 10px; top: 10px; }
+/* Match score: a small white pill on the art; .flat sits on a list row. Not counted as the card's one tag. */
+.p2 .match { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 24px; padding: 0 7px; border-radius: var(--radius-pill); background: color-mix(in srgb, var(--color-neutral-white) 90%, transparent); color: var(--color-neutral-ink); font: 700 0.8125rem/1 var(--font-family-ui-title); font-variant-numeric: tabular-nums; flex: none; }
+.p2 .match.flat { background: var(--fill); color: var(--text); }
+.p2 .reason { font: 400 0.8125rem/1.125rem var(--font-family-body); letter-spacing: -0.08px; color: var(--text-2); margin-top: 2px; }
+.p2 .reason b { font-weight: 600; color: var(--text); }
+/* Art card: art on top, name, one meta line, one reason line. */
+.p2 .ac { display: block; text-align: left; flex: none; align-self: flex-start; }
+.p2 .ac .nm { margin-top: 8px; }
+/* Inset grouped list with a header and a footer (Apple settings style). */
+.p2 .lg3-h { padding: 0 32px 6px; color: var(--text-muted); }
+.p2 .lg3-f { padding: 6px 32px 0; color: var(--text-muted); }
+.p2 .lg3 { margin: 0 var(--gutter); background: var(--card); border-radius: var(--radius-md); overflow: hidden; list-style: none; padding: 0; }
+.p2 .sheet .lg3 { background: var(--card-raised); }
+.p2 .lg3 > li { position: relative; }
+.p2 .lg3 > li + li::before { content: ""; position: absolute; top: 0; right: 0; left: 16px; height: 0.5px; background: var(--hair); }
+.p2 .lg3.lead > li + li::before { left: 58px; }
+.p2 .li3 { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; padding: 8px 16px; color: var(--text); text-align: left; }
+.p2 .li3 .tt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.p2 .li3 .val { color: var(--text-muted); }
+.p2 .li3 .chev { color: var(--control-edge); display: inline-flex; }
+.p2 .li3 .tick { color: var(--primary-text); display: inline-flex; }
+.p2 .li3.danger .tt > :first-child { color: var(--error-text); }
+.p2 button.li3:active { background: var(--fill); }
+.p2 .itile { width: 30px; height: 30px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; color: var(--on-primary-fill); flex: none; }
+/* Radio and check: 24 px marks in a 44 px row. */
+.p2 .rad, .p2 .ck { width: 24px; height: 24px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--control-edge); flex: none; display: inline-flex; align-items: center; justify-content: center; }
+.p2 .rad.on { box-shadow: inset 0 0 0 7px var(--primary-fill); }
+.p2 .ck.on { background: var(--primary-fill); color: var(--on-primary-fill); box-shadow: none; }
+/* Nav bar for pushed screens: back on the left, a centred title, actions on the right. */
+.p2 .nb3 { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 8px; position: relative; }
+.p2 .nb3 .ttl { position: absolute; left: 70px; right: 70px; text-align: center; }
+.p2 .nb3 .sp { flex: 1; }
+/* Dock: the bottom action area, above the tab bar or the home bar. */
+.p2 .dock { position: sticky; bottom: 0; padding: 16px var(--gutter) 34px; background: linear-gradient(180deg, transparent 0, var(--bg) 22px); z-index: 20; display: grid; gap: 8px; }
+.p2 .dock.tabbed { padding-bottom: 12px; }
+.p2 .dock .note { text-align: center; color: var(--text-muted); }
+/* Empty state with art: a 200 by 160 drawing instead of the disc. */
+.p2 .empty .eart { width: 200px; height: 160px; display: block; }
+
 
 /* ---------- Explore card (row pui03): one card for a place, an event or a thing to do ----------
    Every class here starts .xc- and uses kit variables only. Cobalt and neutral roles; no Jacaranda.

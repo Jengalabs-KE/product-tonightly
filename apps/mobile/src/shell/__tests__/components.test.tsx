@@ -111,19 +111,19 @@ describe("shell parts", () => {
     render(<KitV2ThemeProvider theme={theme}><TabBar active="plans" /></KitV2ThemeProvider>);
     expect(screen.getAllByRole("tab").map((t) => t.textContent)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
     expect(screen.getAllByRole("tab").map((t) => t.getAttribute("aria-label"))).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
-    // The label takes its colour from the theme: Cobalt text on the chosen tab, the theme's ink on the rest.
+    // The label takes its colour from the theme: Cobalt text on the chosen tab, the theme's muted text on the rest (kit v3).
     const colours = themeColors[theme];
     const label = (name: string) => within(screen.getByRole("tab", { name })).getByText(name);
     expect(rgb(getComputedStyle(label("Plans")).color)).toBe(rgb(colours["primary-text"]));
-    expect(rgb(getComputedStyle(label("Today")).color)).toBe(rgb(colours.text));
-    expect(themeColors.light.text).not.toBe(themeColors.dark.text);
+    expect(rgb(getComputedStyle(label("Today")).color)).toBe(rgb(colours["text-muted"]));
+    expect(themeColors.light["text-muted"]).not.toBe(themeColors.dark["text-muted"]);
   });
 
-  it("every tab is tall enough to tap: 54 points high, above the 44 point floor", () => {
+  it("every tab is tall enough to tap: 48 points high, above the 44 point floor", () => {
     render(<KitV2ThemeProvider theme="light"><TabBar active="today" /></KitV2ThemeProvider>);
     for (const tab of screen.getAllByRole("tab")) expect(parseFloat(getComputedStyle(tab).height)).toBeGreaterThanOrEqual(44);
-    // Five tabs share the bar: on a 320 point phone each is (320 - 40 margin - 12 padding) / 5 = 53.6 wide.
-    expect((320 - 40 - 12) / TABS.length).toBeGreaterThanOrEqual(44);
+    // Five tabs share the bar (kit v3: edge to edge, 6 point padding each side): on a 320 point phone each is (320 - 12) / 5 = 61.6 wide.
+    expect((320 - 12) / TABS.length).toBeGreaterThanOrEqual(44);
   });
 
   it("a new-item dot is said aloud, and the chosen tab never shows one", () => {

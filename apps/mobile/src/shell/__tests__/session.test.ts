@@ -242,7 +242,8 @@ describe("where the app opens", () => {
   it("shows the first-open moment once, onboarding to a new account, Tonight otherwise", async () => {
     expect(await decideStart({ firstOpenSeen: false, signedInUserId: null, pendingFor: null })).toBe("/first-open");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: null, pendingFor: null })).toBe("/tonight");
-    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1" })).toBe("/persona");
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1" })).toBe("/name");
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", hasName: true })).toBe("/taste");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u2", pendingFor: "u1" })).toBe("/tonight");
   });
 

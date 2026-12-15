@@ -1,0 +1,111 @@
+// No-account mode on the web: what someone saves before they have an account stays in this browser
+// (prototype v3 "no-account-me": "On this phone only"), and moves to the account when they sign in.
+// Only place and event IDs and the name shown are kept; nothing about the person.
+import { useMemo, useSyncExternalStore } from "react";
+import type { Client } from "@tonightly/contracts";
+
+export const BROWSER_SAVES_KEY = "tonightly.browser.saves";
+export const MAX_BROWSER_SAVES = 100;
+
+export type KeptTarget = { kind: "place"; placeId: string } | { kind: "event"; eventId: string };
+export interface BrowserSave { target: KeptTarget; name: string; savedAt: string }
+
+/** The part of localStorage this needs, so tests can pass a plain object. */
+export interface KeptStore { getItem(k: string): string | null; setItem(k: string, v: string): void; removeItem(k: string): void }
+
+export function browserStore(): KeptStore | null {
+  try {
+    return typeof window === "undefined" ? null : window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const idOf = (t: KeptTarget) => (t.kind === "place" ? t.placeId : t.eventId);
+
+export function readBrowserSaves(s: KeptStore | null): BrowserSave[] {
+  if (!s) return [];
+  try {
+    const raw = JSON.parse(s.getItem(BROWSER_SAVES_KEY) ?? "[]") as unknown;
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((x): x is BrowserSave => !!x && typeof x === "object" && typeof (x as BrowserSave).name === "string" && !!(x as BrowserSave).target);
+  } catch {
+    return [];
+  }
+}
+
+const listeners = new Set<() => void>();
+
+function write(s: KeptStore, list: BrowserSave[]): void {
+  try {
+    if (list.length === 0) s.removeItem(BROWSER_SAVES_KEY);
+    else s.setItem(BROWSER_SAVES_KEY, JSON.stringify(list.slice(0, MAX_BROWSER_SAVES)));
+  } catch {
+    // Storage full or blocked: the save simply isn't kept.
+  }
+  for (const l of listeners) l();
+}
+
+function subscribe(cb: () => void): () => void {
+  listeners.add(cb);
+  // Another tab saving or unsaving.
+  if (typeof window !== "undefined") window.addEventListener("storage", cb);
+  return () => {
+    listeners.delete(cb);
+    if (typeof window !== "undefined") window.removeEventListener("storage", cb);
+  };
+}
+
+function snapshot(): string {
+  try {
+    return browserStore()?.getItem(BROWSER_SAVES_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** The saves in this browser, kept up to date as they change here or in another tab. Empty on the server. */
+export function useBrowserSaves(): BrowserSave[] {
+  const raw = useSyncExternalStore(subscribe, snapshot, () => "");
+  return useMemo(() => (raw ? readBrowserSaves({ getItem: () => raw, setItem: () => undefined, removeItem: () => undefined }) : []), [raw]);
+}
+
+export function isKept(s: KeptStore | null, id: string): boolean {
+  return readBrowserSaves(s).some((x) => idOf(x.target) === id);
+}
+
+/** Save or unsave in this browser. Returns whether it is saved now. Newest first; at most 100. */
+export function toggleBrowserSave(s: KeptStore | null, t: KeptTarget, name: string, now = new Date()): boolean {
+  if (!s) return false;
+  const list = readBrowserSaves(s);
+  if (list.some((x) => idOf(x.target) === idOf(t))) {
+    write(s, list.filter((x) => idOf(x.target) !== idOf(t)));
+    return false;
+  }
+  write(s, [{ target: t, name, savedAt: now.toISOString() }, ...list]);
+  return true;
+}
+
+/**
+ * After sign-in: each browser save becomes an account save. Already saved (409) counts as moved;
+ * a place or event that has gone (404) is dropped; anything else stays here to try next time.
+ * Returns the names that moved.
+ */
+export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<string[]> {
+  const list = readBrowserSaves(s);
+  if (!s || list.length === 0) return [];
+  const moved: string[] = [];
+  const left: BrowserSave[] = [];
+  for (const x of list) {
+    try {
+      await api.call("createSave", { body: x.target.kind === "place" ? { placeId: x.target.placeId } : { eventId: x.target.eventId } });
+      moved.push(x.name);
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      if (status === 409) moved.push(x.name);
+      else if (status !== 404) left.push(x);
+    }
+  }
+  write(s, left);
+  return moved;
+}

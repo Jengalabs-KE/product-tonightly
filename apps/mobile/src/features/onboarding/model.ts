@@ -55,67 +55,101 @@ export const AREAS: Array<{ slug: string; name: string }> = [
 /** The contract allows five start areas. */
 export const MAX_AREAS = 5;
 
-/** Taste picks (docs/product/11 screen 6): going-out tiles across categories. */
-export const TASTES: Array<{ key: string; label: string }> = [
-  { key: "rooftops", label: "Rooftops" },
-  { key: "live_music", label: "Live music" },
-  { key: "brunch", label: "Brunch" },
-  { key: "nyama_choma", label: "Nyama choma" },
-  { key: "cocktails", label: "Cocktails" },
-  { key: "coffee", label: "Coffee" },
-  { key: "clubs", label: "Clubs" },
-  { key: "comedy", label: "Comedy" },
-  { key: "art_culture", label: "Art and culture" },
+/**
+ * The taste pick (prototype v3 "taste", pb2): six tiles. Keys are packages/ranking TASTE_TILES ids, so
+ * PUT /me/taste turns them into the starting taste the suggestion engine reads.
+ */
+export const TASTES: Array<{ key: string; label: string; icon: IconName }> = [
+  { key: "rooftops", label: "Rooftops", icon: "buildings" },
+  { key: "nyama-choma", label: "Choma", icon: "fire" },
+  { key: "live-music", label: "Live music", icon: "music-notes" },
+  { key: "brunch", label: "Brunch", icon: "sun-horizon" },
+  { key: "gardens", label: "Gardens", icon: "fork-knife" },
+  { key: "late-nights", label: "Late nights", icon: "moon-stars" },
 ];
 
 /**
- * Spend a head, as one-tap bands (whole shillings). `usual` is what is saved: the top of the band,
- * which the huddle engine reads as the everyday spend and marks places above it.
+ * Usual spend each (v3 "taste"), as one-tap bands (whole shillings). `usual` is what is kept: the top
+ * of the band, which the huddle engine reads as the everyday spend.
  */
 export const BUDGET_BANDS = [
-  { key: "under_1000", label: "Under KSh 1,000", usual: 1000 },
-  { key: "1000_2500", label: "KSh 1,000 – 2,500", usual: 2500 },
-  { key: "2500_5000", label: "KSh 2,500 – 5,000", usual: 5000 },
-  { key: "5000_plus", label: "KSh 5,000+", usual: 10000 },
+  { key: "under_1000", short: "Under 1,000", label: "Under KSh 1,000", usual: 1000 },
+  { key: "1000_2000", short: "1–2,000", label: "KSh 1,000 – 2,000", usual: 2000 },
+  { key: "2000_4000", short: "2–4,000", label: "KSh 2,000 – 4,000", usual: 4000 },
+  { key: "4000_plus", short: "More", label: "KSh 4,000+", usual: 8000 },
 ] as const;
 export type BudgetKey = (typeof BUDGET_BANDS)[number]["key"];
 
+/** Most I'll spend each (v3 "three quick taps"): a cap, or no limit. */
+export const SPEND_CAPS = [
+  { key: "1000", label: "1,000", cap: 1000 },
+  { key: "2000", label: "2,000", cap: 2000 },
+  { key: "4000", label: "4,000", cap: 4000 },
+  { key: "none", label: "No limit", cap: null },
+] as const;
+export type SpendCapKey = (typeof SPEND_CAPS)[number]["key"];
+
+/** Can't travel to (v3). "Anywhere is fine" is the empty list. */
+export const AVOID_AREAS: Array<{ key: string; label: string }> = [
+  { key: "karen", label: "Karen" },
+  { key: "cbd-night", label: "CBD at night" },
+  { key: "ruaka", label: "Ruaka" },
+];
+
+/**
+ * Food needs (v3 "three quick taps"). Health and belief facts: saved only after the C-SEN yes. Each
+ * maps onto the slugs the huddle engine filters on (DIETS and ALLERGENS above).
+ */
+export const FOOD_NEEDS: Array<{ key: string; label: string; diet?: string[]; allergies?: string[] }> = [
+  { key: "halal", label: "Halal", diet: ["halal"] },
+  { key: "vegetarian", label: "Vegetarian", diet: ["vegetarian"] },
+  { key: "no_pork", label: "No pork", diet: ["no_pork"] },
+  { key: "nut_allergy", label: "Nut allergy", allergies: ["peanut", "tree_nut"] },
+  { key: "gluten_free", label: "Gluten-free", allergies: ["gluten"] },
+];
+
+/** The diet and allergy slugs for the ticked food needs. */
+export function needsToSensitive(needs: string[]): { diet: string[]; allergies: string[] } {
+  const diet: string[] = [];
+  const allergies: string[] = [];
+  for (const n of FOOD_NEEDS.filter((x) => needs.includes(x.key))) {
+    for (const d of n.diet ?? []) if (!diet.includes(d)) diet.push(d);
+    for (const a of n.allergies ?? []) if (!allergies.includes(a)) allergies.push(a);
+  }
+  return { diet, allergies };
+}
+
+/** The food needs a saved profile already covers (each of its slugs is there). */
+export function sensitiveToNeeds(s: { diet: string[]; faithRules: string[]; allergies: string[] }): string[] {
+  const have = new Set([...s.diet, ...s.faithRules, ...s.allergies]);
+  return FOOD_NEEDS.filter((n) => [...(n.diet ?? []), ...(n.allergies ?? [])].every((k) => have.has(k))).map((n) => n.key);
+}
+
 export interface Draft {
-  persona: PersonaKey | null;
-  diet: string[];
-  allergies: string[];
-  /** C-SEN: the separate, unticked box. Null until the person answers. */
+  /** Food needs ticked (FOOD_NEEDS keys). Memory only, never stored on the phone. */
+  needs: string[];
+  /** C-SEN: null until the person answers the health-facts screen. Memory only. */
   sensitiveConsent: boolean | null;
-  /** Null until the person picks a band; nothing is saved without a pick. */
+  /** A food need tapped before the yes: ticked only if the person allows. */
+  pendingNeed: string | null;
+  /** Null until the person picks a band; nothing is kept without a pick. */
   budget: BudgetKey | null;
+  spendCap: SpendCapKey | null;
+  avoid: string[];
   areas: string[];
   tastes: string[];
-  skipped: Step[];
-  /** Steps saved and left: a restart resumes at the first one not in here. */
-  done: Step[];
 }
-
-export const STEPS = ["persona", "diet", "night", "asks"] as const;
-export type Step = (typeof STEPS)[number];
 
 export const EMPTY_DRAFT: Draft = {
-  persona: null,
-  diet: [],
-  allergies: [],
+  needs: [],
   sensitiveConsent: null,
+  pendingNeed: null,
   budget: null,
+  spendCap: null,
+  avoid: [],
   areas: [],
   tastes: [],
-  skipped: [],
-  done: [],
 };
-
-export const STEP_PATHS: Record<Step, "/persona" | "/diet" | "/night" | "/asks"> = { persona: "/persona", diet: "/diet", night: "/night", asks: "/asks" };
-
-/** Where a person who left half-way picks up again. */
-export function resumeStep(done: Step[]): Step {
-  return STEPS.find((s) => !done.includes(s)) ?? "asks";
-}
 
 export function toggle(list: string[], key: string, max = Infinity): string[] {
   if (list.includes(key)) return list.filter((k) => k !== key);
@@ -123,7 +157,7 @@ export function toggle(list: string[], key: string, max = Infinity): string[] {
 }
 
 /** The sensitive profile body (PUT /me/sensitive), split into diet and faith rules. */
-export function sensitiveBody(d: Pick<Draft, "diet" | "allergies">): { allergies: string[]; diet: string[]; faithRules: string[] } {
+export function sensitiveBody(d: { diet: string[]; allergies: string[] }): { allergies: string[]; diet: string[]; faithRules: string[] } {
   const faith = new Set(DIETS.filter((x) => x.faith).map((x) => x.key));
   return {
     allergies: [...d.allergies],

@@ -44,16 +44,28 @@ html[data-theme="dark"] .p2.plw-root {
   --on-toast: var(--plw-dark-on-toast);
   --toast-icon: var(--plw-dark-toast-icon);
   --toast-action: var(--plw-dark-toast-action);
-  /* the kit's night-first depth (v2.css, .p2.p2-dark), written with variables */
-  --glass: color-mix(in srgb, var(--surface) 70%, transparent);
+  /* kit v3 roles (prototype v3), from the wrapper like the roles above */
+  --success-soft: var(--plw-dark-success-soft);
+  --warning-soft: var(--plw-dark-warning-soft);
+  --error-soft: var(--plw-dark-error-soft);
+  --card: var(--plw-dark-card);
+  --card-raised: var(--plw-dark-card-raised);
+  --sheet: var(--plw-dark-sheet);
+  --fill: var(--plw-dark-fill);
+  --fill-2: var(--plw-dark-fill-2);
+  --hair: var(--plw-dark-hair);
+  --glass: var(--plw-dark-glass);
+  --skel: var(--plw-dark-skel);
+  --map-land: var(--plw-dark-map-land);
+  --map-road: var(--plw-dark-map-road);
+  --map-park: var(--plw-dark-map-park);
+  --map-water: var(--plw-dark-map-water);
+  --elev: var(--plw-dark-elev);
+  /* the depth roles the kit still derives (v2.css) */
   --glass-edge: color-mix(in srgb, var(--color-neutral-white) 10%, transparent);
   --dim: color-mix(in srgb, var(--color-neutral-grey-950) 55%, transparent);
-  --hair: color-mix(in srgb, var(--text) 14%, transparent);
-  --elev: 0 0 0 0.5px var(--hair);
   --elev-lg: 0 0 0 0.5px var(--hair), 0 20px 50px -12px var(--color-neutral-grey-950);
-  --sheet: var(--color-neutral-grey-900);
   --sheet-row: var(--color-neutral-grey-800);
-  --card: var(--surface-2);
   color-scheme: dark;
 }
 html[data-theme="light"] .p2.plw-root {
@@ -92,15 +104,28 @@ html[data-theme="light"] .p2.plw-root {
   --on-toast: var(--plw-light-on-toast);
   --toast-icon: var(--plw-light-toast-icon);
   --toast-action: var(--plw-light-toast-action);
-  --glass: color-mix(in srgb, var(--surface) 72%, transparent);
+  /* kit v3 roles (prototype v3), from the wrapper like the roles above */
+  --success-soft: var(--plw-light-success-soft);
+  --warning-soft: var(--plw-light-warning-soft);
+  --error-soft: var(--plw-light-error-soft);
+  --card: var(--plw-light-card);
+  --card-raised: var(--plw-light-card-raised);
+  --sheet: var(--plw-light-sheet);
+  --fill: var(--plw-light-fill);
+  --fill-2: var(--plw-light-fill-2);
+  --hair: var(--plw-light-hair);
+  --glass: var(--plw-light-glass);
+  --skel: var(--plw-light-skel);
+  --map-land: var(--plw-light-map-land);
+  --map-road: var(--plw-light-map-road);
+  --map-park: var(--plw-light-map-park);
+  --map-water: var(--plw-light-map-water);
+  --elev: var(--plw-light-elev);
+  /* the depth roles the kit still derives (v2.css) */
   --glass-edge: color-mix(in srgb, var(--color-neutral-white) 55%, transparent);
   --dim: color-mix(in srgb, var(--color-neutral-grey-950) 40%, transparent);
-  --hair: color-mix(in srgb, var(--text) 12%, transparent);
-  --elev: var(--shadow-md);
   --elev-lg: var(--shadow-lg);
-  --sheet: var(--surface);
   --sheet-row: var(--surface);
-  --card: var(--surface);
   color-scheme: light;
 }
 

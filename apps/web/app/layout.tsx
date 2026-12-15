@@ -13,12 +13,15 @@ const display = Bricolage_Grotesque({
   weight: ["700", "800"],
   variable: "--nf-display",
   display: "swap",
+  // Not preloaded (T50): a preload puts the file on the first screen's critical path. Text shows in the fallback font, then swaps.
+  preload: false,
 });
 const body = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--nf-body",
   display: "swap",
+  preload: false,
 });
 
 export const metadata: Metadata = {

@@ -6,7 +6,7 @@ import {
   ListBullets, MagnifyingGlass, MapPin, Microphone, MoonStars, MusicNotes, NavigationArrow, PencilSimpleLine, Plus, Repeat,
   SealCheck, ShareFat, SlidersHorizontal, Sparkle, Star, Storefront, SunHorizon, ThumbsUp, Ticket, Timer, UserCircle, Users,
   UsersThree, Warning, WarningCircle, WhatsappLogo, WifiSlash, X,
-} from "@phosphor-icons/react/ssr";
+} from "../icons/phosphor-lite";
 import { CUSTOM_ICONS, customIconSvg, type CustomIconName } from "../icons/custom";
 
 type PhosphorProps = { size?: number | string; weight?: "regular" | "fill" | "bold"; color?: string; "aria-hidden"?: boolean };

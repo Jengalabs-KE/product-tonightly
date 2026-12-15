@@ -6,6 +6,14 @@ Tilly suggests places it can book and prepares the request; nothing goes until t
 
 **Not built:** no demo venues are seeded anywhere; no new screens beyond the existing booking tracker; desk hand-off and organiser alerts are only logged; an organiser handover strands the booking.
 
+## 13 Dec 2026: UI kit at prototype v3 (pb1, on `oracle/sob-pb1`, not merged)
+
+Both kits (`ui-web`, `ui-native`, import path still `/v2`) now draw prototype v3 in light and dark. The v3 roles (card, sheet, fills, hairline, glass, skeleton, map colours, elevation, soft status fills) and the 13 Nairobi art files come from `design/prototype-v3` through `@tonightly/tokens/v3`. The tab bar is the v3 flat glass bar; avatars are initials. New parts in both kits: Art, ArtCard, MatchScore, Reason, ListGroup, ListRow (with a toggle row), IconTile, Radio, Check, NavBar, Dock, ArtEmptyState. The web plan and Explore pages take the v3 roles. Every screen on the kit changes look with no code change; no screen was redesigned. Tokens, both kits, web and mobile: lint, typecheck and tests pass. Not tried on a phone.
+
+**For pb2 to pb7:** use the new parts rather than drawing rows, cards or empty states by hand. Art stands in for venue photos and is labelled "Stand-in art". Explore's own `--scrim` (a flat dim for the old kit's tones) overrides the v3 gradient inside `.xpl-root`, so an `Art` with `scrim` there shows a flat dim until Explore moves off the old kit. The app test runs need `pnpm build` in `packages/*` and `services/payments` first in a fresh checkout.
+
+**Landing check (14 Dec, `oracle/sob-pb1-land`):** main and the cloud's later commits merged in. Review fixes: every small glass button (the web NavBar's back and close) now answers taps over 44 px; a native ListRow takes `selected` so a Radio or Check row says "selected" or "not selected"; a text `tag` on an ArtCard is drawn as a glass tag on both kits; art cards in a row line up at the top. Left as minors: `.btn.sm` 36 vs 34, avatar font and ring, tab width, the dark segmented thumb colour, the native Dock without its fade, `TAB_BAR_HEIGHT` in `apps/mobile/src/shell/frame.tsx` still 64 (about 9 pt too much room).
+
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 
 Web and phone search now find things to do by words and filter them by kind, free, the most a head, group size, kids, youngest age, indoor or outdoor, and booking, through `GET /activities`. Area warnings and hides apply to that list. No migration. Not tried on a phone or in a browser.

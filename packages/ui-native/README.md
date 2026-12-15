@@ -99,6 +99,32 @@ Next:
 - TODO: read colours from `packages/tokens`, fold `extra.json` into `brand/tokens.json`, move the shared files into one package.
 - Filled custom icons; real photo treatment; the "moon rises" motion for It's on and the stamp award.
 
+## Kit v3: prototype v3 (plan/19 P4 step 1, approved 13 Dec 2026)
+
+The kit now draws prototype v3 (`design/prototype-v3`). The import path stays `/v2`, so a screen moves with no import change.
+
+**What changed for every screen on the kit**
+
+- **Roles.** Card, card-raised, sheet, fill, fill-2, hairline, glass, skeleton, map colours, elevation and the soft status fills now come from prototype v3 (`packages/tokens/src/v3`, made from `design/prototype-v3/tokens.css`). In dark mode a card is grey 900 and a raised card grey 800. Dark is grey, never black.
+- **Tab bar.** A flat glass bar across the bottom with a hairline on top, not a floating pill. Tabs are muted; the selected one is primary text with a filled icon.
+- **Tinted button** sits on the fill, not on the secondary grey. **Tags** are 22 tall.
+- **Avatars** show up to two initials ("AK"), never a portrait.
+- **Tilly's field placeholder** is second-line text: muted text fell under 4.5:1 on the v3 light sheet.
+
+**New parts** (same names in both kits; the web takes `onClick`, the phone `onPress`)
+
+| Part | What it is |
+| --- | --- |
+| `Art`, `ART_NAMES`, `ART_SVG`, `ART_USE` | The 13 Nairobi art files. Art standing in for a venue photo is labelled "Stand-in art"; pass `label={null}` for decorative art. |
+| `ArtCard` | Art with the match score, then name, one meta line, one reason line. One tag at most. |
+| `MatchScore`, `Reason` | The match pill (white on art, `flat` on a row) and the one-line reason with its strong part first. |
+| `ListGroup`, `ListRow`, `IconTile`, `Radio`, `Check` | Inset grouped lists with a header and footer; rows at least 48 tall with a chevron, tick, value or control. Tile colours stay the same in both themes so the white glyph keeps 3:1. |
+| `NavBar`, `Dock` | A pushed screen's bar (back or close, centred title) and the bottom action area. |
+| `ArtEmptyState` | An empty state with a drawing from the art set, a title, one line and one button. |
+| `kitV3`, `initials` | The v3 roles as data, and the initials rule. |
+
+**Change the roles or the art:** edit prototype v3 (`python3 design/prototype-v3/build-tokens.py`), then run `pnpm generate` in `packages/tokens` and `pnpm tokens:v2` here. A test fails if a copy is stale.
+
 ## v2: prototype v2 (UI-1, decision 41)
 
 The kit for the approved prototype v2 lives in `src/v2` and is imported from `@tonightly/ui-native/v2`. The v1 kit above stays as it is until the app screens move over.

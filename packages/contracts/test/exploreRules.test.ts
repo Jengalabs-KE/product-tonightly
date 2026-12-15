@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  matchesChips,
+  matchesChips, searchExplore,
   STALE_AFTER_DAYS, areaPointer, checkedLabel, countLabel, distanceLabel, isStale, offlineRow, openLine, rowLines, type AreaCount,
 } from "../src/exploreRules";
 
@@ -95,4 +95,18 @@ describe("pointer wording follows the chips", () => {
 });
 describe("small distances", () => {
   it("never shows 1000 m", () => expect(distanceLabel({ area: "W", distanceM: 995 }, true)).toBe("1.0 km"));
+});
+
+describe("search fixture", () => {
+  it("reads chips out of words and lists matching places", () => {
+    const r = searchExplore("rooftop live music");
+    expect(r.looking).toEqual(expect.arrayContaining(["Rooftop", "Live music"]));
+    expect(r.places.length).toBeGreaterThan(0);
+  });
+  it("says what it did not match, and finds nothing for nonsense", () => {
+    const r = searchExplore("zzzz");
+    expect(r.total).toBe(0);
+    expect(r.unmatched).toEqual(["zzzz"]);
+  });
+  it("finds a dish under Also", () => expect(searchExplore("choma").also.map((a) => a.kind)).toContain("Dish"));
 });

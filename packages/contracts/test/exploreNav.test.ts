@@ -59,6 +59,21 @@ describe("taps that must work", () => {
   });
 });
 
+describe("filters and search", () => {
+  it("filters sheet applies chips, and none returns home", () => {
+    expect(walk(start, { type: "filters" }).screen).toBe("filters");
+    expect(walk(start, { type: "filters" }, { type: "set-chips", chips: ["Rooftop", "Bogus"] })).toMatchObject({ screen: "explore-filtered", chips: ["Rooftop"] });
+    expect(walk(start, { type: "filters" }, { type: "set-chips", chips: [] }).screen).toBe("explore");
+  });
+  it("search with a hit stays on search, with none goes to search-empty, and the words ride in the address", () => {
+    const hit = walk(start, { type: "search" }, { type: "search-submit", q: "rooftop" });
+    expect(hit).toMatchObject({ screen: "search", q: "rooftop" });
+    const none = walk(start, { type: "search" }, { type: "search-submit", q: "zzzz" });
+    expect(none).toMatchObject({ screen: "search-empty", q: "zzzz" });
+    expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(none)}`).searchParams)).q).toBe("zzzz");
+  });
+});
+
 describe("every screen has a way out", () => {
   for (const s of SCREENS) it(s, () => expect(EXITS[s].length).toBeGreaterThan(0));
 });

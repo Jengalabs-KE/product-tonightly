@@ -4,7 +4,7 @@
  * only; nothing reaches a real venue. No model key: the one reply the rules cannot read is recorded.
  */
 import { randomUUID } from "node:crypto";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { Worker } from "../../src/worker/worker";
 import { deliverDemo } from "../../src/modules/bookings/agent/jobs";
 import { nairobi, signIn, testEnv, type TestEnv } from "../helpers";
@@ -18,6 +18,26 @@ afterAll(async () => env.close());
 beforeEach(async () => {
   await env.admin.sql`delete from public.rate_limits`;
 });
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/**
+ * The agent sends to a venue only from 09:00 to 21:00 Nairobi (K6; the API's rules do not apply desk hours): at night a
+ * first request is queued for 09:00 and a cancel is not sent at all (the organiser is told to call the venue). A test that
+ * counts those messages must therefore run inside the window, whatever the real time. Outside 10:00 to 19:00 Nairobi
+ * (the margin is for the agent's own timers, which move its clock forward) this moves `Date` (nothing else: no timers)
+ * back to 12:00 the same or the day before, never forward, so rows the database stamps with its own clock are never
+ * later than the test's clock. While pinned, timers the agent schedules are already due by the database clock, so one
+ * worker tick may run more than the one `fireNext` meant; their order is kept.
+ */
+function inSendingHours() {
+  const real = new Date();
+  const hour = (real.getUTCHours() + 3) % 24;
+  if (hour >= 10 && hour < 19) return;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - ((hour - 12 + 24) % 24) * 3600_000) });
+}
 
 type Script = "confirms" | "counter" | "full" | "asks_name" | "unsure" | "silent";
 
@@ -226,6 +246,7 @@ describe("the booking agent on demo venues", () => {
   });
 
   it("cancel a confirmed table: only with its own tap; the venue is told and the plan goes back", async () => {
+    inSendingHours();
     const c = await lockedPlan(env);
     const d = await draft(c, await demoVenue("confirms"));
     await send(c, d);
@@ -279,6 +300,7 @@ describe("the booking agent on demo venues", () => {
   });
 
   it("a demo venue taken off the list mid-booking: the guard stops the next message", async () => {
+    inSendingHours();
     const c = await lockedPlan(env);
     const demo = await demoVenue("silent");
     const d = await draft(c, demo);

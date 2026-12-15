@@ -6,6 +6,7 @@ import type { ResponseOf } from "@tonightly/contracts";
 import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
+import { PlanRow } from "../plus/Plus";
 import { errorText, useSession } from "../session/SessionProvider";
 
 type Sess = ResponseOf<"listSessions">["sessions"][number];
@@ -89,6 +90,7 @@ export function Me() {
         </div>
       </div>
       {me.kind === "guest" ? <Notice tone="dusk">You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}
+      {me.kind === "member" ? <PlanRow /> : null}
       <Card id="profile" title="Your profile">
         <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <TextField label="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={40} autoComplete="given-name" />

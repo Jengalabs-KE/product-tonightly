@@ -11,6 +11,7 @@ import { askTilly, type AskAnswer } from "@/src/consumer/lib/ask";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
 import { ReportProblem } from "@/src/consumer/components/PlaceActions";
 import { AskCard } from "./AskCard";
+import { TillyLimitPanel } from "@/src/consumer/plus/Plus";
 import { toCards } from "./model";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,8 @@ export default async function AskPage({ searchParams }: { searchParams: Promise<
         {view ? <TillyBubble><span>{view.words}</span></TillyBubble> : null}
       </div>
       {result.status === "failed" ? <div style={{ marginTop: "1rem" }}><Notice tone="warning">{result.message}</Notice></div> : null}
+      {/* pb2b: Tilly says today's asks are used: the limit, and Plus offered here only. */}
+      {result.status === "answer" && result.answer.kind === "rate_limited" ? <div className="c-narrow" style={{ marginTop: "1rem" }}><TillyLimitPanel /></div> : null}
       {view?.notes.map((n) => <div key={n} style={{ marginTop: "0.75rem" }}><Notice tone="dusk">{n}</Notice></div>)}
 
       {pick ? (

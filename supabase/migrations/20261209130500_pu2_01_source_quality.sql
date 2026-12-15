@@ -172,6 +172,9 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke execute on function private.event_source_live(uuid) from public;
 grant execute on function private.event_source_live(uuid) to anon, authenticated;
+-- The API's service key reads events too (Tilly) and skips row-level security, so it calls the helper itself.
+-- B08's "grant ... on all functions in schema private" ran before this function existed.
+grant execute on function private.event_source_live(uuid) to service_role;
 
 create or replace function private.event_is_live(e uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -251,9 +254,13 @@ create trigger sources_pu2_switched after update of paused, opted_out on public.
   for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
   execute function private.pu2_source_switched();
 
--- Plans keep the places they chose (pu2 fix1a, review finding 2) ------------------------------------------
--- A place this switch hid stays readable to the approved members of a plan that already chose it: the plan
--- has an active pitch for it, or a booking for it. Nobody else new can read it. A place staff hid, a
+-- Plans keep the places they chose (pu2 fix1a; narrowed in pu2 fix2, review finding 2) -----------------------
+-- A place this switch hid stays readable to the members of a plan that is still running and chose it. The
+-- plan must not be happened, cancelled or expired, and not more than 12 hours past its night (the end of its
+-- agreed or proposed window, else the end of its plan date; a plan with no date has no time limit). The
+-- place counts only through the plan's winning pitch (plans.decided_pitch_id, which the lock writes and a
+-- re-pick clears) or, before any winner, an active pitch; or through a booking that is still live. The reader
+-- must be an approved member who has not said "out". Nobody else new can read it. A place staff hid, a
 -- takedown holds, or a merge removed is not covered: it must still be in the switched-off list and hidden.
 create or replace function private.plan_kept_place(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -262,10 +269,22 @@ language sql stable security definer set search_path = '' as $$
                  where h.place_id = p and pl.listing_status = 'hidden'
                    and private.admin_takedown_hold('places', p) is null
                    and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null))
-     and (exists (select 1 from public.pitches pi
-                   where pi.place_id = p and pi.status = 'active' and private.is_plan_member(pi.plan_id))
-          or exists (select 1 from public.bookings b
-                      where b.place_id = p and b.plan_id is not null and private.is_plan_member(b.plan_id)))
+     and exists (
+       select 1 from public.plans pn
+        where pn.status not in ('happened', 'cancelled', 'expired')
+          and (coalesce(upper(pn.agreed_window), upper(pn.proposed_window), (pn.plan_date + 1)::timestamptz) is null
+               or coalesce(upper(pn.agreed_window), upper(pn.proposed_window), (pn.plan_date + 1)::timestamptz)
+                  + interval '12 hours' > now())
+          and private.is_plan_member(pn.id)
+          and not exists (select 1 from public.plan_members m
+                           where m.plan_id = pn.id and m.user_id = auth.uid() and m.state = 'out')
+          and (exists (select 1 from public.pitches pi
+                        where pi.plan_id = pn.id and pi.place_id = p and pi.status = 'active'
+                          and (pn.decided_pitch_id is null or pn.decided_pitch_id = pi.id))
+               or exists (select 1 from public.bookings b
+                           where b.plan_id = pn.id and b.place_id = p
+                             and b.state not in ('declined', 'no_reply', 'expired', 'send_failed', 'withdrawn', 'cancelled_by_user',
+                                                 'cancelled_by_venue', 'venue_opted_out', 'completed', 'no_show'))))
 $$;
 revoke execute on function private.plan_kept_place(uuid) from public;
 grant execute on function private.plan_kept_place(uuid) to anon, authenticated;

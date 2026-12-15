@@ -57,8 +57,9 @@ const NOW = new Date("2026-12-04T15:00:00Z");
 
 type Theme = "light" | "dark";
 
-async function harness(theme: Theme, opts: { hub?: boolean } = {}) {
-  const hub = opts.hub ? hubFake({ now: NOW }) : null;
+async function harness(theme: Theme, opts: { hub?: boolean; feeds?: boolean } = {}) {
+  // Today (pb3) reads one GET /today call, which the hub fake serves only when its ranked feeds are mounted.
+  const hub = opts.hub ? hubFake({ now: NOW, ...(opts.feeds ? { mount: { feeds: true } } : {}) }) : null;
   const api = hub ?? fakeApi();
   const kv = memoryKv();
   const cd = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
@@ -129,8 +130,8 @@ const THEMES: Theme[] = ["light", "dark"];
 /* ---------- 1. every screen, light and dark ---------- */
 
 describe("each screen renders in light and dark", () => {
-  const SCREENS: Array<{ name: string; ready: () => Promise<unknown>; element: () => ReactNode; params?: () => Record<string, string>; hub?: boolean }> = [
-    { name: "Tonight", hub: true, element: () => <TonightScreen />, ready: () => screen.findByText("Events tonight") },
+  const SCREENS: Array<{ name: string; ready: () => Promise<unknown>; element: () => ReactNode; params?: () => Record<string, string>; hub?: boolean; feeds?: boolean }> = [
+    { name: "Tonight", hub: true, feeds: true, element: () => <TonightScreen />, ready: () => screen.findByText("Picks for you") },
     { name: "Explore", hub: true, element: () => <ExploreScreen />, ready: () => screen.findByTestId("explore-search") },
     { name: "Explore feed (New this week)", hub: true, element: () => <ExploreScreen />, params: () => ({ feed: "new_this_week" }), ready: () => screen.findByRole("button", { name: "Back" }) },
     { name: "Place", hub: true, element: () => <PlaceScreen />, params: () => ({ placeId: "__first_place__" }), ready: () => screen.findByText("Checked 1 Dec 2026") },
@@ -145,7 +146,7 @@ describe("each screen renders in light and dark", () => {
     it(`${s.name}: a snapshot in each theme, and the two differ`, async () => {
       const pages: Record<string, string> = {};
       for (const theme of THEMES) {
-        const h = await harness(theme, { hub: s.hub });
+        const h = await harness(theme, { hub: s.hub, feeds: s.feeds });
         restore = h.restore;
         const p = s.params?.() ?? {};
         const fake = h.api as ReturnType<typeof hubFake>;
@@ -231,8 +232,8 @@ describe("tap targets are at least 44 points", () => {
   });
 
   it("Tonight and Explore: search, filter, chips, list and map switch", async () => {
-    for (const [el, ready] of [[<TonightScreen key="t" />, "Events tonight"], [<ExploreScreen key="e" />, null]] as const) {
-      const h = await harness("light", { hub: true });
+    for (const [el, ready] of [[<TonightScreen key="t" />, "Picks for you"], [<ExploreScreen key="e" />, null]] as const) {
+      const h = await harness("light", { hub: true, feeds: el.key === "t" });
       restore = h.restore;
       const { container } = render(h.wrap(el));
       if (ready) await screen.findByText(ready);
@@ -299,12 +300,12 @@ describe("re-skinned files draw from the kit only", () => {
     expect(bad).toEqual([]);
   });
 
-  it("Trending sits one gutter in: no gutter wrapper on Today or Explore, only the switch is padded", () => {
-    for (const f of ["features/tonight/TonightScreen.tsx", "features/explore/ExploreScreen.tsx"]) {
-      const lines = code(join(SRC, f)).split("\n").filter((l) => l.includes("<TrendingNow"));
-      expect(lines.length).toBe(1);
-      expect(lines[0]).not.toMatch(/padding|space\.gutter/);
-    }
+  it("Trending sits one gutter in: no gutter wrapper on Explore (Today's trending is a row of its feed), only the switch is padded", () => {
+    // pb3: Today draws trending as one row of the one feed (today/TodayRowsView), not as the strip.
+    expect(code(join(SRC, "features/tonight/TonightScreen.tsx"))).not.toContain("<TrendingNow");
+    const lines = code(join(SRC, "features/explore/ExploreScreen.tsx")).split("\n").filter((l) => l.includes("<TrendingNow"));
+    expect(lines.length).toBe(1);
+    expect(lines[0]).not.toMatch(/padding|space\.gutter/);
     const t = code(join(SRC, "features/explore/components/TrendingNow.tsx"));
     expect(t).toMatch(/@\/src\/ui/);
     // The one gutter padding in the strip belongs to the segmented control's wrapper.

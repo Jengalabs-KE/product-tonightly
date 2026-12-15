@@ -213,7 +213,7 @@ describe("Opening an invite link", () => {
     expect(await screen.findByTestId("invite-following")).toBeTruthy();
     expect(calls).toContain(`POST /seen/invites/${TOKEN}/accept`);
     fireEvent.click(screen.getByTestId("open-seen"));
-    expect(router.replace).toHaveBeenCalledWith("/seen");
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/seen"));
   });
 
   it("takes a pasted full link too", async () => {

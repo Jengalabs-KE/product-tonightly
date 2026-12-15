@@ -1,5 +1,25 @@
 # Status
 
+## 16 Dec 2026: Takes follow-ups, phone and web (pb7, on `oracle/pb7-takes`, not merged)
+
+Builds on the Takes feed that landed in `ae8eaeb5` (despite that commit's message, the feed and the posted toast are on main).
+- **Friends:** a "More Takes" button loads older friends' Takes, with no repeats.
+- **Your own Takes:** a "…" menu on each card. On the phone: Edit, or Delete after one more tap. On the web: Open, or Delete after one more tap. Web Yours cards now show the place name, filled in after the cards appear.
+- **Reactions on web cards:** Yummy and Helpful, plus any kind already used. The friends-only kinds show only when already yours, because the web feed cannot tell a mutual follow. One call per Take at a time.
+- **After posting:** on the web, the toast stands in for the form until Undo, and Undo takes focus. On the phone, the keyboard goes, the fields stop taking text, and the form is hidden from screen readers. VoiceOver and TalkBack read "Your Take is up".
+- **Leave a Take** now goes to Explore on the web too.
+
+No migration. One Opus review: no blockers. One major fixed: on the phone, typing could still reach the locked form after posting (tested). Minors fixed: crossed reaction answers, friends-only reactions failing for non-friends, raw "HTTP 403" error lines, Yours waiting for every place name, a misplaced doc comment.
+
+Checks: typecheck and lint are clean on web and mobile. Web 1,621 tests pass, plus 48 Takes and 11 Seen. Mobile 1,657 pass, 2 skipped. The Yours menu test failed once in a full run while files were being edited, then passed in two runs on its own and in a full run.
+
+Open minors:
+- Phone: More Takes pages drop back to page 0 when the screen comes back into view.
+- Web: focus drops to the page after Undo and after deleting from the menu. The Yours menu does not close on Escape.
+- Reaction chips are 30 px tall (the kit's small chip).
+- The web feed container has no component test: the web tests have no browser DOM.
+- v3's Agree / Want to go / Useful still need Nilay's call.
+
 ## 15 Dec 2026: Me, Privacy and Activity on the v3 kit, phone (pb6 and part of pb7, on `oracle/pb6-pb7`, not merged)
 
 On the phone, Me now follows prototype v3. It has a profile row, then Want to go, Lists, Your Takes and Groups with real counts. A count that fails shows "–". Below that are a Settings group (Appearance, Low data, Taste and food needs, Privacy and consents, Notifications) and an Account group. New Appearance page: System, Light or Dark, kept on the phone and applied to the whole app; the one Low data switch; and Reduce motion, which stops kit motion everywhere. New Privacy and consents page: Contacts, Location and Health facts show their real state. Turning one off asks first, then records the withdrawal; the API deletes contact matches and the saved food needs. Turning one back on asks for the yes again; health facts go back through the food form with its own tick and nothing ticked. Activity now shows "Needs you" (unread invites, votes, Still coming?, How was it?, money asks) above "Earlier", with an icon tile per kind. Main (pb1, 72b280c4) is merged in. No migration. One Opus review: no blockers, 2 majors fixed (a "Not now" no longer records a decline; the theme and Reduce motion wiring is now tested through AppTheme). Open minors: Reduce motion does not yet stop screen slide-ins or the old kit's sheet; withdrawals use the same analytics event as a No; the share button shares a line with no link; Me no longer shows About me or a Plans count. Mobile and kit lint, typecheck and tests pass, apart from the 3 Tonight failures already on main. Not tried on a phone.

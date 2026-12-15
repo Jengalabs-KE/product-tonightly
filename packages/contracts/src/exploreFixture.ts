@@ -3,10 +3,10 @@ import type { AreaCount, ExplorePlace, SavedPlace } from "./exploreRules";
 
 export type ExploreArea = { id: string; name: string; art: string; places: number; openNow: number; goodFor: string };
 export const EXPLORE_AREAS: ExploreArea[] = [
-  { id: "westlands", name: "Westlands", art: "nairobi-night", places: 243, openNow: 34, goodFor: "Rooftops, live music, big groups" },
-  { id: "kilimani", name: "Kilimani", art: "nairobi-day", places: 181, openNow: 22, goodFor: "Brunch, dates, quiet drinks" },
-  { id: "karen", name: "Karen", art: "nairobi-green", places: 96, openNow: 9, goodFor: "Gardens, long lunches, family" },
-  { id: "cbd", name: "CBD", art: "nairobi-street", places: 130, openNow: 17, goodFor: "Quick bites, culture, late nights" },
+  { id: "westlands", name: "Westlands", art: "rooftop", places: 243, openNow: 34, goodFor: "Rooftops, live music, big groups" },
+  { id: "kilimani", name: "Kilimani", art: "brunch", places: 181, openNow: 22, goodFor: "Brunch, dates, quiet drinks" },
+  { id: "karen", name: "Karen", art: "garden", places: 96, openNow: 9, goodFor: "Gardens, long lunches, family" },
+  { id: "cbd", name: "CBD", art: "matatu-art", places: 130, openNow: 17, goodFor: "Quick bites, culture, late nights" },
 ];
 export const AREA_CHIPS = ["Westlands", "Kilimani", "Karen", "CBD", "Kileleshwa", "Lavington"] as const;
 export const QUICK_CHIPS = ["Filters", "Open now", "This area", "Under KES 2,000", "4+"] as const;

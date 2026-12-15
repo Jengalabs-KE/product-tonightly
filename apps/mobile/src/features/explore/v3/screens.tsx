@@ -101,7 +101,7 @@ function Sheet({ children }: { children: React.ReactNode }) {
   const c = useTheme().colors;
   return (
     <View style={{ backgroundColor: c["card-raised"], borderTopLeftRadius: tokens.radius.lg, borderTopRightRadius: tokens.radius.lg, paddingBottom: space[4], gap: space[2] }}>
-      <View aria-hidden style={{ alignSelf: "center", width: 36, height: 5, borderRadius: 3, marginTop: space[2], backgroundColor: c["control-edge"] }} />
+      <View aria-hidden style={{ alignSelf: "center", width: 36, height: 5, borderRadius: tokens.radius.xs, marginTop: space[2], backgroundColor: c["control-edge"] }} />
       {children}
     </View>
   );

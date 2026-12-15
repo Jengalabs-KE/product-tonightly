@@ -98,7 +98,7 @@ export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins:
     <View style={{ height, backgroundColor: c["surface-2"], overflow: "hidden" }}>
       {pins.map((p, i) => {
         const on = p.id === selected;
-        const dot = <View style={{ width: on ? 22 : 14, height: on ? 22 : 14, borderRadius: 11, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} />;
+        const dot = <View style={{ width: on ? 22 : 14, height: on ? 22 : 14, borderRadius: tokens.radius.pill, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} />;
         const pos = { position: "absolute", left: `${12 + ((i * 29) % 60)}%`, top: `${30 + ((i * 17) % 40)}%`, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" } as const;
         if (decorative) return <View key={p.id} aria-hidden style={pos}>{dot}{on ? <Text variant="footnote-em" lines={1}>{p.label}</Text> : null}</View>;
         return (

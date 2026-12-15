@@ -224,3 +224,59 @@ export const PitchIdea = z.object({
   match: EngineMatch,
 });
 export const PitchIdeas = z.object({ ideas: z.array(PitchIdea), advisories: z.array(z.string()) });
+
+// Today (plan/17 F7, T22, T24; plan/19 step 3) ----------------------------------------------------
+
+export const TODAY_CHIP_KEYS = ["right_now", "tonight", "tomorrow", "weekend", "late"] as const;
+export const TODAY_ROW_KEYS = ["right_now", "trending_near", "social", "whats_on", "picks", "new_rising", "reliable", "visited", "want_to_go"] as const;
+
+export const TodayQuery = z
+  .strictObject({
+    ...WhereFields,
+    /** One area of the city (T25 area switcher). Missing: every area. */
+    areaId: Uuid.optional(),
+    /** The time chip. Missing: the one the city clock suggests. */
+    chip: z.enum(TODAY_CHIP_KEYS).optional(),
+  })
+  .refine(bothOrNeither, LAT_LNG);
+
+/** One card in a Today row. `match` is the one engine's score and reason; `facts` are real counts only. */
+export const TodayCard = z.object({
+  kind: z.enum(["place", "event"]),
+  id: Uuid,
+  name: z.string(),
+  area: z.string().nullable(),
+  category: z.string(),
+  startsAt: IsoTime.nullable(),
+  priceFromKes: z.number().int().nullable(),
+  flags: z.array(z.string()),
+  match: EngineMatch.nullable(),
+  /** Counts we hold, each with its source ("12 saves on Plansy", "4 public mentions"). Never invented. */
+  facts: z.array(z.string()),
+});
+
+export const TodayRow = z.object({
+  key: z.enum(TODAY_ROW_KEYS),
+  title: z.string(),
+  cards: z.array(TodayCard),
+  /** Said when the row has no cards (never made-up cards). */
+  empty: z.string().nullable(),
+  /** The row could not be read this time: the screen shows its own error line and a retry. */
+  failed: z.boolean(),
+});
+
+export const TodayResponse = z.object({
+  at: IsoTime,
+  chip: z.enum(TODAY_CHIP_KEYS),
+  chips: z.array(z.object({ key: z.enum(TODAY_CHIP_KEYS), label: z.string() })),
+  rows: z.array(TodayRow),
+  /** Area advisories on at that time; a hidden area's cards are left out. */
+  advisories: z.array(AreaAdvisory),
+  /** True when a position was used (location consent on); false when the area or the city centre was. */
+  usedPosition: z.boolean(),
+  /** True when personal rows (friends, for you, visited, want to go) were allowed. */
+  personal: z.boolean(),
+});
+export type TodayCard = z.infer<typeof TodayCard>;
+export type TodayRow = z.infer<typeof TodayRow>;
+export type TodayResponse = z.infer<typeof TodayResponse>;

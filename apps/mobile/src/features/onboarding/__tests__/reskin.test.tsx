@@ -8,13 +8,15 @@ import type { ReactNode } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { describePage, words } from "../../me/__tests__/describePage";
 import { useOnboarding } from "../Onboarding";
-import { AsksScreen } from "../screens/Asks";
+import { NoAccountMe } from "../NoAccountMe";
 import { CodeScreen } from "../screens/Code";
-import { DietScreen } from "../screens/Diet";
 import { FirstOpenScreen } from "../screens/FirstOpen";
-import { NightScreen } from "../screens/Night";
-import { PersonaScreen } from "../screens/Persona";
-import { PhoneScreen } from "../screens/Phone";
+import { FoodConsentScreen } from "../screens/FoodConsent";
+import { MovedScreen } from "../screens/Moved";
+import { NameScreen } from "../screens/Name";
+import { NeedsScreen } from "../screens/Needs";
+import { PhoneScreen, SignInScreen } from "../screens/Phone";
+import { TasteScreen } from "../screens/Taste";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
@@ -40,13 +42,16 @@ function codeScreen(h: H) {
 
 const SCREENS: Array<{ name: string; signedIn?: boolean; newAccount?: boolean; element: (h: H) => ReactNode; ready: () => Promise<unknown> }> = [
   { name: "First open", signedIn: false, element: () => <FirstOpenScreen holdMs={600_000} />, ready: () => screen.findByTestId("first-open") },
-  { name: "Welcome", signedIn: false, element: () => <WelcomeScreen />, ready: () => screen.findByTestId("welcome") },
+  { name: "Welcome", signedIn: false, element: () => <WelcomeScreen />, ready: () => screen.findByTestId("create-account") },
   { name: "Phone number", signedIn: false, element: () => <PhoneScreen />, ready: () => screen.findByTestId("phone") },
   { name: "Code", signedIn: false, newAccount: true, element: (h) => codeScreen(h), ready: () => screen.findByTestId("code-input") },
-  { name: "Persona", element: () => <PersonaScreen />, ready: () => screen.findByTestId("persona-family") },
-  { name: "Diet and allergies", element: () => <DietScreen />, ready: () => screen.findByTestId("sen-words") },
-  { name: "Night", element: () => <NightScreen />, ready: () => screen.findByTestId("budget-value") },
-  { name: "Asks", element: () => <AsksScreen />, ready: () => screen.findByTestId("consent-personalisation-yes") },
+  { name: "Sign in", signedIn: false, element: () => <SignInScreen />, ready: () => screen.findByTestId("sign-in") },
+  { name: "Name", element: () => <NameScreen />, ready: () => screen.findByTestId("name-input") },
+  { name: "Taste pick", element: () => <TasteScreen />, ready: () => screen.findByTestId("taste-rooftops") },
+  { name: "Three quick taps", element: () => <NeedsScreen />, ready: () => screen.findByTestId("needs") },
+  { name: "Health facts consent", element: () => <FoodConsentScreen />, ready: () => screen.findByTestId("consent-tick") },
+  { name: "Moved", element: () => <MovedScreen />, ready: () => screen.findByTestId("go-today") },
+  { name: "Me without an account", signedIn: false, element: () => <NoAccountMe />, ready: () => screen.findByTestId("me-phone-saves") },
 ];
 
 describe("each onboarding screen renders in light and dark", () => {

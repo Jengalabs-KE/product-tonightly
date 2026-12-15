@@ -4,7 +4,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Did you
 "id=did-you-go
   role=heading id=did-you-go-question ink=rgb(243,244,246) "Did you go to Saffron Yard?"
   ink=rgb(211,214,220) "Tell your crew how it was in 20 seconds."
-  role=button name="Not now" bg=rgba(32,34,39,0.7)
+  role=button name="Not now" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-x-regular
   role=button id=did-you-go-yes name="Yes, rate it" bg=rgb(147,178,255)
     ink=rgb(23,24,28) "Yes, rate it"
@@ -16,7 +16,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Did you
 "id=did-you-go
   role=heading id=did-you-go-question ink=rgb(23,24,28) "Did you go to Saffron Yard?"
   ink=rgb(71,74,81) "Tell your crew how it was in 20 seconds."
-  role=button name="Not now" bg=rgba(255,255,255,0.72)
+  role=button name="Not now" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-x-regular
   role=button id=did-you-go-yes name="Yes, rate it" bg=rgb(36,87,245)
     ink=rgb(255,255,255) "Yes, rate it"
@@ -26,21 +26,21 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Did you
 
 exports[`Find friends, Invite and Did you go? render in light and dark > Find friends: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=find-friends bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Find friends"
   ink=rgb(158,162,170) "From your crews and plans, or by link"
   role=heading ink=rgb(158,162,170) "People you plan with"
-  bg=rgb(42,44,50)
-    bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
+    bg=rgb(32,34,39)
       role=button id=friend-<id> name="Zawadi, In 2 crews · 1 plan with you"
         ink=rgb(243,244,246) "Zawadi"
         ink=rgb(158,162,170) "In 2 crews · 1 plan with you"
       role=button id=follow-<id> name="Follow" bg=rgb(147,178,255)
         ink=rgb(23,24,28) "Follow"
   role=heading ink=rgb(158,162,170) "Your invite link"
-  bg=rgb(42,44,50)
-    bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
+    bg=rgb(32,34,39)
       role=button id=get-invite name="Get my invite link" bg=rgb(42,44,50)
         ink=rgb(243,244,246) "Get my invite link"
   ink=rgb(158,162,170) "Anyone with the link can follow you for 30 days. Plansy never reads your phone's contacts.""
@@ -48,7 +48,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Find fr
 
 exports[`Find friends, Invite and Did you go? render in light and dark > Find friends: a snapshot in each theme, and the two differ > light 1`] = `
 "id=find-friends bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Find friends"
   ink=rgb(103,106,114) "From your crews and plans, or by link"
@@ -70,10 +70,10 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Find fr
 
 exports[`Find friends, Invite and Did you go? render in light and dark > Invite: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=invite bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Invite"
-  bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
     bg=rgb(42,44,50)
       ink=rgb(211,214,220) "Z"
     role=heading ink=rgb(243,244,246) "Zawadi invited you to Plansy"
@@ -84,7 +84,7 @@ exports[`Find friends, Invite and Did you go? render in light and dark > Invite:
 
 exports[`Find friends, Invite and Did you go? render in light and dark > Invite: a snapshot in each theme, and the two differ > light 1`] = `
 "id=invite bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Invite"
   bg=rgb(255,255,255)

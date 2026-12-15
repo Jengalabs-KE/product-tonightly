@@ -199,7 +199,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
           <TextInput
             aria-label="Ask Tilly"
             placeholder="Ask Tilly…"
-            placeholderTextColor={c["text-muted"]}
+            placeholderTextColor={c["text-2"]}
             value={text}
             onChangeText={change}
             onSubmitEditing={send}

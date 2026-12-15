@@ -3,8 +3,12 @@
  *
  * - T34: reminders to people who have not answered, at half-time and 1 hour before the cutoff, each
  *   once (timer kind `plan_nudge`); the organiser's "Nudge N people", each person at most once an hour.
- * - T35: "Still coming? Yes / No / Late" about 2.5 hours before the table, once (timer kind `reminder`).
- *   A "No" makes the person Can't, the head count drops, and the organiser is offered "Resize the booking?".
+ * - T35: "Still coming? Yes / No / Late". It has no push of its own (DECISIONS #49): it rides on the
+ *   one plan reminder each friend gets (services/notify `plan_reminder`, the day before for a plan made
+ *   ahead, "leave now" for a same-day one). About 2.5 hours before the table (timer kind `reminder`) the
+ *   question opens in the app for everyone, with no message; a member whose reminder has gone out can
+ *   answer before that. Light guests answer from their plan link. A "No" makes the person Can't, the
+ *   head count drops, and the organiser and co-organiser are offered "Resize the booking?".
  * - T37: the organiser's pinned note, and a change of place or booking, reach the people Going and Maybe.
  *
  * Reminders and alerts go to members (push). Light guests are reached by lines the organiser posts
@@ -19,7 +23,8 @@ import { queueNotification } from "../whatsapp/notify-lib";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
-import { joinLine, takeSeatOr } from "./seats";
+import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
+import { clearSlotAnswers } from "./slots";
 
 const LIVE = ["locked", "booking", "booked"];
 /** Booking states that hold a table or a request for one (the party size the venue has). */
@@ -117,12 +122,17 @@ async function attendees(tx: Tx, planId: string): Promise<v2.Attendee[]> {
     select m.user_id as id, m.state, s.answer as still_coming from public.plan_members m
       left join public.plan_still_coming s on s.plan_id = m.plan_id and s.user_id = m.user_id
      where m.plan_id = ${planId} and m.join_approved`;
-  const guests = await tx<{ id: string; kind: "light" | "named"; state: string; reachable: boolean }[]>`
-    select id, kind, state, reachable from public.plan_guests where plan_id = ${planId} and join_approved`;
+  const guests = await tx<{ id: string; kind: "light" | "named"; state: string; reachable: boolean; stillComing: v2.StillComing | null }[]>`
+    select g.id, g.kind, g.state, g.reachable, s.answer as still_coming from public.plan_guests g
+      left join public.plan_guest_still_coming s on s.plan_id = g.plan_id and s.guest_id = g.id
+     where g.plan_id = ${planId} and g.join_approved`;
   const att = (s: string): v2.Attendance => (s === "in" ? "going" : s === "maybe" ? "maybe" : "cant");
   return [
     ...rows.map((r) => ({ id: r.id, kind: "member" as const, reachable: true, attendance: att(r.state), ...(r.stillComing ? { stillComing: r.stillComing } : {}) })),
-    ...guests.map((g) => ({ id: g.id, kind: g.kind === "light" ? ("light_guest" as const) : ("named_guest" as const), reachable: g.reachable, attendance: att(g.state) })),
+    ...guests.map((g) => ({
+      id: g.id, kind: g.kind === "light" ? ("light_guest" as const) : ("named_guest" as const), reachable: g.reachable, attendance: att(g.state),
+      ...(g.stillComing ? { stillComing: g.stillComing } : {}),
+    })),
   ];
 }
 
@@ -131,23 +141,89 @@ export function stillComingDue(table: number, decidedAt: number): number | undef
   return v2.stillComingAt(table, decidedAt);
 }
 
-/** The `reminder` timer of a decided plan: ask the people Going "Still coming?", once each. */
-export async function askStillComing(tx: Tx, planId: string): Promise<{ asked: number } | { skipped: string }> {
+/**
+ * The `reminder` timer of a decided plan: "Still coming?" opens in the app for the people Going. It
+ * sends nothing (DECISIONS #49: the question rides on the plan reminder, inside the cap). The row
+ * per member records that it was opened for them, once.
+ */
+export async function openStillComing(tx: Tx, planId: string): Promise<{ opened: number } | { skipped: string }> {
   const row = await lockPlanRow(tx, planId, true).catch(() => null);
   if (!row) return { skipped: "gone" };
   if (!LIVE.includes(row.status)) return { skipped: row.status };
   const people = await attendees(tx, planId);
   const ask = v2.stillComingAsk(people).filter((id) => people.find((p) => p.id === id)?.kind === "member");
-  let asked = 0;
+  let opened = 0;
   for (const id of ask) {
     const [r] = await tx<{ id: string }[]>`
       insert into public.plan_reminders_sent (plan_id, user_id, slot) values (${planId}, ${id}, 'still_coming')
       on conflict (plan_id, user_id, slot) where slot <> 'manual' do nothing returning id`;
-    if (!r) continue;
-    await notify(tx, [id], "plan_still_coming", { planId });
-    asked++;
+    if (r) opened++;
   }
-  return { asked };
+  return { opened };
+}
+
+/**
+ * Is "Still coming?" open for this person? On a decided plan: from about 2.5 hours before the table
+ * for everyone; before that, for a member whose plan reminder for this table time has gone out (or
+ * been kept in Activity by the cap). The table time is the one notify's reminders use.
+ */
+async function stillComingOpen(tx: Tx, planId: string, userId: string | null): Promise<boolean> {
+  const [r] = await tx<{ open: boolean }[]>`
+    with p as (
+      select pl.id, pl.status,
+             coalesce(b.confirmed_slot, lower(pl.agreed_window), lower(pl.proposed_window)) as start
+        from public.plans pl
+        left join lateral (select bk.confirmed_slot from public.bookings bk
+                            where bk.plan_id = pl.id and bk.state in ('confirmed', 'completed') and bk.confirmed_slot is not null
+                            order by bk.updated_at desc limit 1) b on true
+       where pl.id = ${planId})
+    select p.status = any(${LIVE}::text[]) and (
+             (p.start is not null and now() >= p.start - make_interval(secs => ${v2.FLOW_TIMES.stillComingBeforeTableMs / 1000}))
+             or (${userId}::uuid is not null and exists (
+                   select 1 from public.plan_reminders_sent s
+                    where s.plan_id = p.id and s.user_id = ${userId}::uuid and s.slot = 'still_coming'))
+             or (${userId}::uuid is not null and p.start is not null and exists (
+                   -- notify's own key for this plan's reminder at this table time (producers.ts), so a
+                   -- dry run ("dry:" keys) or a reminder for an old time never opens it. Seen means
+                   -- sent, or held by the cap and kept in Activity.
+                   select 1 from public.notifications n
+                    where n.user_id = ${userId}::uuid
+                      and n.dedupe_key in (
+                        'plan_reminder:day_before:' || p.id::text || ':' || to_char(p.start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+                        'plan_reminder:leave_now:' || p.id::text || ':' || to_char(p.start at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'))
+                      and (n.state in ('sent', 'delivered', 'opened') or (n.state = 'suppressed' and n.suppression_reason = 'limit'))))) as open
+      from p`;
+  return r?.open ?? false;
+}
+
+/** "Still coming?" as a member sees it on the plan: whether it is open for them, and their answer. */
+export async function memberStillComing(tx: Tx, planId: string, userId: string): Promise<{ open: boolean; answer: v2.StillComing | null }> {
+  const [a] = await tx<{ answer: v2.StillComing }[]>`
+    select answer from public.plan_still_coming where plan_id = ${planId} and user_id = ${userId}`;
+  return { open: (await stillComingOpen(tx, planId, userId)) || !!a, answer: a?.answer ?? null };
+}
+
+/**
+ * "Still coming?" as a guest sees it on their card: open from about 2.5 hours before the table, for
+ * a guest who is in (a guest who is out or has not answered says "I'm in" first).
+ */
+export async function guestStillComing(tx: Tx, planId: string, guestId: string, state: string): Promise<{ open: boolean; answer: v2.StillComing | null }> {
+  const [a] = await tx<{ answer: v2.StillComing }[]>`
+    select answer from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${guestId}`;
+  return { open: state === "in" && (await stillComingOpen(tx, planId, null)), answer: a?.answer ?? null };
+}
+
+/**
+ * A "Still coming?" answer is kept only while it still matches the person's state (Going or Maybe
+ * keeps yes and late, Can't keeps no), so saying "I'm in" after a No does not leave the No showing.
+ */
+export async function keepMatchingStillComing(tx: Tx, planId: string, who: { userId: string } | { guestId: string }, state: string): Promise<void> {
+  const out = state === "out";
+  if ("userId" in who) {
+    await tx`delete from public.plan_still_coming where plan_id = ${planId} and user_id = ${who.userId} and (answer = 'no') <> ${out}`;
+  } else {
+    await tx`delete from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${who.guestId} and (answer = 'no') <> ${out}`;
+  }
 }
 
 /** The party size a venue has for this plan (the latest booking that asked for a table), if any. */
@@ -169,16 +245,23 @@ export async function offerResize(tx: Tx, row: PlanRow, people: v2.Attendee[], p
     ...(row.headCount != null ? { headCountOverride: row.headCount } : {}),
     ...(size !== undefined ? { bookedFor: size } : {}),
   });
-  if (r.offerResize && row.organiserId && row.organiserId !== personId) {
-    await queueNotification(tx, {
-      userId: row.organiserId, type: "plan_resize_offer", payload: { planId: row.id, ...r.offerResize },
-      dedupeKey: `plan_resize_offer:${row.id}:${r.offerResize.to}`,
-    });
+  if (r.offerResize) {
+    // The organiser and the co-organiser (both can change the head count, plan/12), never the one who dropped.
+    for (const to of new Set([row.organiserId, row.coOrganiserId])) {
+      if (!to || to === personId) continue;
+      await queueNotification(tx, {
+        userId: to, type: "plan_resize_offer", payload: { planId: row.id, ...r.offerResize },
+        dedupeKey: `plan_resize_offer:${row.id}:${r.offerResize.to}`,
+      });
+    }
   }
   return r;
 }
 
-/** Can't after the lock (setMyState "out"): the same head-count drop and resize offer as a "No" (T35). */
+/**
+ * Can't after the lock (a member's setMyState "out", or a guest's answer "out"): the same head-count
+ * drop and resize offer as a "No" (T35). `userId` is the member's user id or the guest's id.
+ */
 export async function offerResizeAfterOut(tx: Tx, row: PlanRow, userId: string): Promise<void> {
   if (!LIVE.includes(row.status)) return;
   const people = await attendees(tx, row.id);
@@ -197,6 +280,9 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
            on conflict (plan_id, user_id) do update set answer = excluded.answer, answered_at = now()`;
   if (answer === "no") {
     await tx`update public.plan_members set state = 'out', updated_at = now() where plan_id = ${planId} and user_id = ${userId}`;
+    // T36: a seat given up goes to the next in line (as with Can't).
+    await leaveLine(tx, planId, { userId });
+    await settleSeats(tx, planId);
   } else if (me.attendance === "maybe") {
     // T36: with the most people going, a maybe who says yes waits in line for a seat.
     const seated = await takeSeatOr(tx, (sp) =>
@@ -208,6 +294,40 @@ async function answerStillComingAs(tx: Tx, planId: string, userId: string, answe
   }
   const r = await offerResize(tx, row, before, userId, answer);
   return { answer, headCount: r.headCountAfter, offerResize: r.offerResize ?? null };
+}
+
+/**
+ * A guest answers "Still coming?" from their plan link (the guest routes hold the plan and guest
+ * rows, and have checked the token). The same rules as a member: "No" makes them Can't (their pick
+ * and time taps go, as with the guest's own Can't), "Yes" or "Late" keeps them Going. A named guest
+ * cannot say no: only the organiser takes a name off (plan/12 1.4).
+ */
+export async function answerGuestStillComing(
+  tx: Tx, planId: string, guest: { id: string; kind?: "light" | "named" }, answer: v2.StillComing,
+): Promise<void> {
+  const row = await lockPlanRow(tx, planId, true);
+  if (!LIVE.includes(row.status)) throw new ApiError(409, "plan_closed", "\"Still coming?\" is for a decided plan.");
+  const before = await attendees(tx, planId);
+  const me = before.find((p) => p.id === guest.id);
+  if (!me) throw new ApiError(409, "conflict", "The organiser has not let you in yet.");
+  // Guests are invited, in or out (no Maybe): only a guest who is in is asked.
+  if (me.attendance !== "going") throw new ApiError(409, "conflict", "Say you're in first.");
+  if (answer === "no" && (guest.kind ?? (me.kind === "named_guest" ? "named" : "light")) === "named")
+    throw new ApiError(409, "conflict", "The organiser added your name. Ask them if you can't make it.");
+  await tx`insert into public.plan_guest_still_coming (plan_id, guest_id, answer) values (${planId}, ${guest.id}, ${answer})
+           on conflict (plan_id, guest_id) do update set answer = excluded.answer, answered_at = now()`;
+  if (answer === "no") {
+    await tx`delete from public.votes where plan_id = ${planId} and guest_id = ${guest.id} and kind = 'pick'`;
+    await clearSlotAnswers(tx, planId, { guestId: guest.id });
+    await tx`update public.plan_guests set state = 'out', answered_at = now(), updated_at = now() where id = ${guest.id}`;
+    // T36: a seat given up goes to the next in line (as with the guest's Can't).
+    await leaveLine(tx, planId, { guestId: guest.id });
+    await settleSeats(tx, planId);
+  }
+  if (answer === "late" && row.organiserId) {
+    await queueNotification(tx, { userId: row.organiserId, type: "plan_running_late", payload: { planId }, dedupeKey: `plan_running_late:${planId}:${guest.id}` });
+  }
+  await offerResize(tx, row, before, guest.id, answer);
 }
 
 // ---------------------------------------------------------------------------

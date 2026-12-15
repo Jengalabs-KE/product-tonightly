@@ -80,6 +80,8 @@ export type GuestCard = {
   plusGuests: number;
   /** Can this reader suggest a place now? Left out by an API without pitching and Ask, so the page offers neither. */
   suggest?: Suggest;
+  /** T35 "Still coming? Yes / No / Late" on a decided plan (API only for now; the page does not show it yet). */
+  stillComing?: { open: boolean; answer: "yes" | "no" | "late" | null };
   /** T39: the organiser hides votes until the vote closes; counts are null meanwhile. */
   votesHidden?: boolean;
   /** T36, "Most people": the limit, who is going and waiting, and this guest's own place in line. */

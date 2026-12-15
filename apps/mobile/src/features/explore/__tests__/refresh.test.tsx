@@ -139,14 +139,13 @@ describe("pull to refresh", () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Friday dinner");
-    await waitFor(() => {
-      for (const f of ["events_tonight", "right_now", "new_this_week", "for_you"]) expect(feedHits(s, f).length).toBe(1);
-    });
+    await screen.findByText("Picks for you");
+    const today = () => s.api.hits.filter((h) => h.startsWith("GET /today")).length;
+    await waitFor(() => expect(today()).toBe(1));
+    await waitFor(() => expect(feedHits(s, "for_you").length).toBe(1));
     await pull();
-    await waitFor(() => {
-      for (const f of ["events_tonight", "right_now", "new_this_week", "for_you"]) expect(feedHits(s, f).length).toBe(2);
-    });
+    await waitFor(() => expect(today()).toBe(2));
+    await waitFor(() => expect(feedHits(s, "for_you").length).toBe(2));
   });
 
   it("a pull on Explore loads the rows again, collections included", async () => {

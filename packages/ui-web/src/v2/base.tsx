@@ -11,6 +11,7 @@ import {
   CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "@phosphor-icons/react/ssr";
 import type { Person } from "./feed";
+import type { kitV3 } from "./kitV3";
 import type { tokens } from "./tokens";
 
 /* ---------------- icons: Phosphor, as in prototype v2 ---------------- */
@@ -40,7 +41,8 @@ export function Icon({ name, size = 20, fill, color }: { name: IconName; size?: 
 
 /* ---------------- text: Apple text styles from the tokens ---------------- */
 
-export type TypeStyle = keyof typeof tokens.typography;
+/** Brand v2's text styles plus the four kit v3 adds (footnote-em, caption-em, tab, num). */
+export type TypeStyle = keyof typeof tokens.typography | keyof typeof kitV3.typography;
 export type TextColor = "text" | "muted" | "2" | "primary" | "on-photo" | "on-photo-2";
 export type TextProps = {
   children: ReactNode;
@@ -133,10 +135,18 @@ export function Photo({ uri, width = "100%", height, radius, scrim, alt, quiet, 
 
 /* ---------------- avatars ---------------- */
 
+/**
+ * Initials, "Amani K" gives "AK" (prototype v3: people are initials on grey, no portraits).
+ * Avatars under 32 show one letter, so the next avatar in a stack never covers the second.
+ */
+export function initials(name: string, max: 1 | 2 = 2): string {
+  return name.trim().split(/\s+/).filter(Boolean).map((w) => Array.from(w)[0]!.toUpperCase()).join("").slice(0, max) || "?";
+}
+
 export function Avatar({ person, size = 32 }: { person: Person; size?: number }) {
   return (
     <span className={person.out ? "av out" : "av"} aria-hidden style={{ width: size, height: size, fontSize: Math.round(size * 0.4) }}>
-      {person.photo ? <img src={person.photo} alt="" /> : person.name.slice(0, 1)}
+      {person.photo ? <img src={person.photo} alt="" /> : initials(person.name, size < 32 ? 1 : 2)}
     </span>
   );
 }

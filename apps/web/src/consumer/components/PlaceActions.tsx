@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Notice, Sheet, Text } from "@tonightly/ui-web";
 import { errorText, useSession } from "../session/SessionProvider";
+import { browserStore, toggleBrowserSave, useBrowserSaves } from "../session/browserKept";
 import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
 
@@ -19,6 +20,9 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   const [error, setError] = useState<string | null>(null);
   const member = state.status === "signed-in" && state.me.kind === "member";
   const targetId = target.kind === "place" ? target.placeId : target.eventId;
+  const signedOut = state.status === "signed-out";
+  // No account: the save is kept in this browser and moves to the account at sign-in.
+  const kept = useBrowserSaves().some((x) => (x.target.kind === "place" ? x.target.placeId : x.target.eventId) === targetId);
 
   useEffect(() => {
     if (!member) return;
@@ -32,6 +36,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   }, [api, member, targetId]);
 
   const toggle = async () => {
+    if (signedOut) return void toggleBrowserSave(browserStore(), target, name);
     if (state.status !== "signed-in") return router.push(`/sign-in?next=${encodeURIComponent(location.pathname + location.search)}`);
     setBusy(true);
     setError(null);
@@ -50,11 +55,17 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
     }
   };
   if (state.status === "signed-in" && !member) return null;
+  const on = signedOut ? kept : !!saved;
   return (
     <>
-      <Button size={size} variant="ghost" icon="heart" iconWeight={saved ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={!!saved} aria-label={saved ? `Saved ${name}. Unsave` : `Save ${name}`}>
-        {saved ? "Saved" : "Save"}
+      <Button size={size} variant="ghost" icon="heart" iconWeight={on ? "fill" : "regular"} onClick={toggle} loading={busy} aria-pressed={on} aria-label={on ? `Saved ${name}. Unsave` : `Save ${name}`}>
+        {on ? "Saved" : "Save"}
       </Button>
+      {signedOut && kept ? (
+        <span className="c-muted" role="status">
+          Saved in this browser. <a href={`/sign-in?mode=create&next=${encodeURIComponent(typeof location === "undefined" ? "/" : location.pathname + location.search)}`}>Create an account</a> to keep it everywhere.
+        </span>
+      ) : null}
       {error ? <span className="c-error" role="alert">{error}</span> : null}
     </>
   );

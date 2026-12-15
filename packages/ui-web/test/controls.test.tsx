@@ -23,15 +23,9 @@ function d(selector: string): Record<string, string> {
   return Object.assign({}, ...found.map((r) => r.decl));
 }
 
-/** The soft status fills and the segment track, as v2.css mixes them (color-mix in srgb). */
+/** The soft status fills: fixed kit v3 roles (prototype v3, tokens.css). */
 function mixRole(theme: "light" | "dark", name: string): string {
-  const m = { "success-soft": ["success", 0.14], "warning-soft": ["warning", 0.14], "error-soft": ["error", 0.12] } as const;
-  const spec = m[name as keyof typeof m];
-  if (!spec) return role(theme, name);
-  const fg = role(theme, spec[0]);
-  const bg = role(theme, "surface");
-  const ch = (h: string, i: number) => parseInt(h.slice(1 + i * 2, 3 + i * 2), 16);
-  return `#${[0, 1, 2].map((i) => Math.round(ch(fg, i) * spec[1] + ch(bg, i) * (1 - spec[1])).toString(16).padStart(2, "0")).join("")}`;
+  return role(theme, name);
 }
 
 /** No hex colour, raw palette token, px font size or px radius. (rem font sizes follow the browser's text size, as the kit's own rules do.) */

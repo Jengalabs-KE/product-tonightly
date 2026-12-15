@@ -4,11 +4,11 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { IconTile, ListGroup, ListRow, Radio, Text as Text3 } from "@tonightly/ui-web/v2";
+import { IconTile, ListGroup, ListRow, Text as Text3 } from "@tonightly/ui-web/v2";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Avatar, Button, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { useLowData } from "../components/LowDataSwitch";
-import { applyLowData, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
+import { applyLowData, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -65,10 +65,11 @@ export function Me() {
   useEffect(() => {
     let gone = false;
     api.call("listSessions").then((r) => !gone && setSessions(r.sessions), () => undefined);
-    api.call("listSaves").then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
+    // Saves are members only: a guest gets no Want to go row, rather than a "–" that looks like an error.
+    if (me?.kind === "member") api.call("listSaves").then((r) => !gone && setSaves({ n: r.saves.length }), () => !gone && setSaves({ failed: true }));
     api.call("listCrews").then((r) => !gone && setCrews({ n: r.crews.length }), () => !gone && setCrews({ failed: true }));
     return () => { gone = true; };
-  }, [api]);
+  }, [api, me?.kind]);
   const setLow = (v: boolean) => {
     writeChoice(v ? "on" : "off");
     applyLowData(resolveLowData(v ? "on" : "off", saveDataSignal()));
@@ -119,7 +120,7 @@ export function Me() {
         </div>
       </ListGroup>
       <ListGroup lead>
-        <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} />
+        {me.kind === "member" ? <ListRow title="Want to go" value={countText(saves)} lead={<IconTile icon="bookmark-simple" />} /> : null}
         <ListRow title="Groups" value={countText(crews)} lead={<IconTile icon="users-three" color="switch-on" />} />
         <ListRow title="Plans" lead={<IconTile icon="calendar-check" color="warning" />} accessory="chevron" onClick={() => router.push("/plans")} />
         <ListRow title="Friends' Takes" subtitle="Where friends went, and what they said" lead={<IconTile icon="eyes" color="text-muted" />} accessory="chevron" onClick={() => router.push("/seen")} />
@@ -127,11 +128,11 @@ export function Me() {
       </ListGroup>
       <ListGroup header="Appearance" footer="System follows this device's own light or dark setting. Dark is grey, never black.">
         {THEMES.map((t) => (
-          <ListRow key={t.value} title={t.label} subtitle={t.note} accessory={<Radio on={theme === t.value} />} onClick={() => { setTheme(t.value); applyTheme(t.value); }} />
+          <ListRow key={t.value} title={t.label} subtitle={t.note} accessory={theme === t.value ? "tick" : undefined} onClick={() => { setTheme(t.value); applyTheme(t.value); }} />
         ))}
       </ListGroup>
       <ListGroup header="Settings" lead>
-        <ListRow title="Low data" subtitle="No photos until you tap; art stays" lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
+        <ListRow title="Low data" subtitle={lowData && readChoice() === null && saveDataSignal() ? "On because your browser asks to save data." : "No photos until you tap; art stays"} lead={<IconTile icon="wifi-slash" color="switch-on" />} toggle={{ checked: lowData, onChange: setLow }} />
         <ListRow title="Privacy and consents" subtitle="Contacts, location, health facts and your data" lead={<IconTile icon="lock-simple" />} accessory="chevron" onClick={() => router.push("/me/privacy#consents")} />
       </ListGroup>
       {me.kind === "guest" ? <Notice tone="dusk">You joined from a plan link. Get the app with the same number and your plans come with you.</Notice> : null}

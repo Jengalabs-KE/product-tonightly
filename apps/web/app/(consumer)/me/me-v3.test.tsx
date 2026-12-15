@@ -35,6 +35,10 @@ describe("Me on the web (v3)", () => {
 
   it("System is the chosen theme on the first paint", () => {
     const html = renderToStaticMarkup(<Me />);
-    expect(html).toMatch(/System[\s\S]{0,400}aria-label="Selected"/);
+    // The chosen row carries the kit's tick and its spoken ", chosen"; the others do not.
+    const rows = html.split('class="li3"').filter((r) => /(System|Light|Dark)<\//.test(r));
+    const chosen = rows.filter((r) => r.includes(", chosen"));
+    expect(chosen).toHaveLength(1);
+    expect(chosen[0]).toContain("System");
   });
 });

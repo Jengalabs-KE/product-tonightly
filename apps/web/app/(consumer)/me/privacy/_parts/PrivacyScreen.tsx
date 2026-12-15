@@ -106,6 +106,7 @@ export function PrivacyScreen() {
     try {
       // A withdrawal is recorded against the words that were agreed to (docs/legal/07 rule 7).
       await api.call("recordConsent", { body: { type, granted: v, wordingVersion: v ? WORDING : versions[type] ?? WORDING, surface: "web.privacy" } });
+      if (v) setVersions((x) => ({ ...x, [type]: WORDING }));
       setSaved(v ? "Thanks. You can change this any time." : "Done. We've stopped.");
     } catch (e) {
       setGranted((g) => ({ ...g, [type]: before ?? false }));

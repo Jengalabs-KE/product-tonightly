@@ -88,7 +88,7 @@ export function chipWords(chips: readonly string[]): string | null {
 // Search (reskin only): what a made-up search returns, so both apps draw the same screens. The real search
 // stays as it is; this reads the fixture.
 import { EXPLORE_PLACES, EXPLORE_ALSO } from "./exploreFixture";
-export type SearchResult = {
+export type ExploreSearchResult = {
   /** Words the search understood, drawn as removable "Looking for" chips. */
   looking: string[];
   /** Words it did not match. */
@@ -98,7 +98,7 @@ export type SearchResult = {
   total: number;
 };
 const LOOKING: Record<string, string> = { "live music": "Live music", jazz: "Live music", rooftop: "Rooftop", choma: "Choma", chill: "Chill", "open now": "Open now" };
-export function searchExplore(q: string): SearchResult {
+export function searchExplore(q: string): ExploreSearchResult {
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const looking = [...new Set(words.flatMap((w, i) => [LOOKING[w], LOOKING[`${w} ${words[i + 1] ?? ""}`]].filter((x): x is string => !!x)))];
   const unmatched = words.filter((w) => !Object.keys(LOOKING).some((k) => k.split(" ").includes(w)) && !EXPLORE_PLACES.some((p) => `${p.name} ${p.kind} ${p.area}`.toLowerCase().includes(w)) && !EXPLORE_ALSO.some((a) => a.title.toLowerCase().includes(w)));

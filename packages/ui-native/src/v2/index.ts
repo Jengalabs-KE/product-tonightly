@@ -23,7 +23,7 @@ export * from "./play";
 export {
   ChallengeCard, ChallengeFeedCard, ChallengeList, Confetti, CrewBoard, DropCard, DropStreak, Flame, FriendStreakCard, FriendsOutCard, LevelCard, LevelChip,
   NewFromFriendsPill, PlayTip, Pop, ProgressBar, ProgressRing, ReactionBar, ReactionSummary, StampBadge, StampEarned, StreakCard, WeekDots, WrappedDrop, XPChip,
-  useReducedMotion, type ChallengeCardProps, type ChallengeListProps, type CrewBoardProps, type DropCardProps, type ProgressRingProps, type ReactionBarProps,
+  ReduceMotionProvider, useReducedMotion, type ChallengeCardProps, type ChallengeListProps, type CrewBoardProps, type DropCardProps, type ProgressRingProps, type ReactionBarProps,
   type StampEarnedProps, type StreakCardProps,
 } from "./playParts";
 export {

@@ -37,6 +37,7 @@ import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
+import { useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
 
 holdSplash();
 
@@ -52,6 +53,9 @@ export function RootLayout() {
     PlusJakartaSans_700Bold,
     PlusJakartaSans_800ExtraBold,
   });
+  // The person's Appearance choice (System follows the phone) and the in-app Reduce motion switch (pb6).
+  const themeChoice = useThemeChoice();
+  const reduceMotion = useReduceMotionSwitch();
   const [shell, setShell] = useState<ColdOpen["shell"]>("booting");
   const fonts: ColdOpen["fonts"] = loaded ? "loaded" : error ? "failed" : "loading";
   // The splash goes once the first screen can draw: no timer, and a failed load still lets it go.
@@ -59,7 +63,7 @@ export function RootLayout() {
   if (fonts === "loading") return null;
   return (
     <SafeAreaProvider>
-      <AppTheme theme="system">
+      <AppTheme theme={themeChoice} reduceMotion={reduceMotion}>
         <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
           <ErrorBoundary>
             <LiveBookingPort>

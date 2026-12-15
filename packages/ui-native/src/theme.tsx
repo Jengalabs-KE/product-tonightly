@@ -52,6 +52,8 @@ export type ThemeProviderProps = {
   /** "system" follows the device setting. */
   theme?: ThemeName | "system";
   fonts?: FontMap | "system";
+  /** The app's Reduce motion switch: true stops motion even when the phone allows it. */
+  reduceMotion?: boolean;
   children: ReactNode;
 };
 
@@ -73,9 +75,10 @@ export function makeTheme(name: ThemeName, fonts: FontMap | "system" = EXPO_GOOG
   return { name, colors: themeColors[name], space: tokens.space, radius: tokens.radius, fonts, maxScale: { display: 1.3, body: 2 }, reduceMotion };
 }
 
-export function ThemeProvider({ theme = "system", fonts = EXPO_GOOGLE_FONTS, children }: ThemeProviderProps) {
+export function ThemeProvider({ theme = "system", fonts = EXPO_GOOGLE_FONTS, reduceMotion: forced, children }: ThemeProviderProps) {
   const scheme = useColorScheme();
-  const reduceMotion = useReduceMotion();
+  // The app's own Reduce motion switch turns motion off whatever the phone says; off, the phone decides.
+  const reduceMotion = useReduceMotion() || !!forced;
   const name: ThemeName = theme === "system" ? (scheme === "dark" ? "dark" : "light") : theme;
   return <Ctx.Provider value={makeTheme(name, fonts, reduceMotion)}>{children}</Ctx.Provider>;
 }

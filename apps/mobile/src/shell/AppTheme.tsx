@@ -1,5 +1,5 @@
 import { ThemeProvider as ThemeV1 } from "@tonightly/ui-native";
-import { ThemeProvider as ThemeV2 } from "@tonightly/ui-native/v2";
+import { ReduceMotionProvider, ThemeProvider as ThemeV2 } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 
 /**
@@ -8,12 +8,15 @@ import type { ReactNode } from "react";
  * or dark setting the same way, so a screen never changes theme halfway.
  *
  * This is the one shell file that imports the old kit (a named exception in the kit-only scan): it is the bridge.
+ * `theme` is the person's Appearance choice (System follows the phone); `reduceMotion` is the in-app switch.
  * The v2 theme gets no display font here: Figtree is not loaded yet, and no shell part uses a display style.
  */
-export function AppTheme({ theme = "system", fonts, children }: { theme?: "light" | "dark" | "system"; fonts?: "system"; children: ReactNode }) {
+export function AppTheme({ theme = "system", fonts, reduceMotion = false, children }: { theme?: "light" | "dark" | "system"; fonts?: "system"; reduceMotion?: boolean; children: ReactNode }) {
   return (
-    <ThemeV1 theme={theme} fonts={fonts}>
-      <ThemeV2 theme={theme}>{children}</ThemeV2>
+    <ThemeV1 theme={theme} fonts={fonts} reduceMotion={reduceMotion}>
+      <ThemeV2 theme={theme}>
+        <ReduceMotionProvider on={reduceMotion}>{children}</ReduceMotionProvider>
+      </ThemeV2>
     </ThemeV1>
   );
 }

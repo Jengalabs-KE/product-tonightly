@@ -2,12 +2,14 @@
  * pb3c, phone: the container keeps the V3State, draws the screen for it, moves with `step`, and sends the two
  * exits (the place page, the Me low-data setting) to the app's own routes.
  */
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, waitFor, render, screen } from "@testing-library/react";
 import { ThemeProvider } from "@tonightly/ui-native/v2";
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.hoisted(() => vi.fn());
+const ask = vi.hoisted(() => vi.fn());
+vi.mock("../../hub/location", () => ({ deviceLocation: { ask } }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
 
 const { ExploreV3 } = await import("../ExploreV3");
@@ -74,8 +76,19 @@ describe("ExploreV3", () => {
     expect(has("location-consent")).toBe(true);
     press("Not now");
     expect(has("explore-map")).toBe(true);
+  });
+
+  it("Allow asks the phone; a yes turns distances on, a no keeps them off", async () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    ask.mockResolvedValueOnce(false);
     press("Locate me"); press("Allow while using Plansy");
-    expect(has("explore-map")).toBe(true);
+    await waitFor(() => expect(has("explore-map")).toBe(true));
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(document.body.textContent).not.toMatch(/\d(\.\d)? km/);
+    ask.mockResolvedValueOnce(true);
+    press("Locate me"); press("Allow while using Plansy");
+    await waitFor(() => expect(document.body.textContent).toMatch(/\d(\.\d)? km|\d+ m\b/));
+    expect(ask).toHaveBeenCalledTimes(2);
   });
 
   it("search: type, see results, remove a chip, cancel; no match shows the empty search", () => {

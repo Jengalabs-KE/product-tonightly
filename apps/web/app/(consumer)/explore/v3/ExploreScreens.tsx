@@ -9,7 +9,7 @@ import {
   Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
   SearchField, Skeleton, Tag, Text, type ArtName,
 } from "@tonightly/ui-web/v2";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { hrefV3, type Action } from "@tonightly/contracts";
@@ -298,7 +298,6 @@ function SearchForm({ q, state }: { q?: string; state: Pick<ScreenProps, "area" 
       <input type="hidden" name="screen" value="search" />
       {state.area !== "Westlands" ? <input type="hidden" name="area" value={state.area} /> : null}
       {state.chips.length ? <input type="hidden" name="chips" value={state.chips.join(",")} /> : null}
-      {state.located ? <input type="hidden" name="located" value="1" /> : null}
       {state.lowData ? <input type="hidden" name="lowdata" value="1" /> : null}
       <input className="search" name="q" defaultValue={q ?? ""} placeholder="Places, food, events, areas" aria-label="Search places, food, events and areas" maxLength={80} />
       <a className="btn plain sm" href="/explore"><span className="t-label">Cancel</span></a>
@@ -338,13 +337,16 @@ export function ExploreSearchEmpty({ go, area, chips, located, lowData, q = "" }
 
 /** The Filters sheet: every choice is a row with a tick; one filled button shows the results. */
 export function ExploreFilters({ go, chips }: ScreenProps) {
-  const row = (c: string) => <ListRow key={c} title={c} accessory={chips.includes(c) ? "tick" : undefined} onClick={() => go({ type: "toggle-filter", chip: c })} />;
+  // The sheet works on a draft: nothing changes until "Show results"; Close leaves the chips as they were.
+  const [draft, setDraft] = useState<string[]>(chips);
+  const toggle = (c: string) => setDraft((d) => (d.includes(c) ? d.filter((x) => x !== c) : [...d, c]));
+  const row = (c: string) => <ListRow key={c} title={c} accessory={draft.includes(c) ? "tick" : undefined} onClick={() => toggle(c)} />;
   return (
     <Page id="filters">
-      <NavBar title="Filters" onBack={() => go({ type: "back" })} close right={<Button kind="plain" size="sm" onClick={() => go({ type: "set-chips", chips: [] })}>Clear all</Button>} />
+      <NavBar title="Filters" onBack={() => go({ type: "back" })} close right={<Button kind="plain" size="sm" onClick={() => setDraft([])}>Clear all</Button>} />
       <ListGroup header="Show">{QUICK_CHIPS.filter((c) => c !== "Filters").map(row)}</ListGroup>
       <ListGroup header="Vibe">{VIBE_CHIPS.map(row)}</ListGroup>
-      <Button full onClick={() => go({ type: "set-chips", chips })}>Show results</Button>
+      <Button full onClick={() => go({ type: "set-chips", chips: draft })}>Show results</Button>
     </Page>
   );
 }

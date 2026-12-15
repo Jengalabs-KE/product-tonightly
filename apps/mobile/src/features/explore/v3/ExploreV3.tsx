@@ -4,6 +4,7 @@ import { AREA_CHIPS, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { nav } from "../../me/nav";
+import { deviceLocation } from "../hub/location";
 import { areaCounts, areaPlaces, effectiveScreen, visible, withoutLooking } from "./derive";
 import {
   ExploreArea, ExploreEmpty, ExploreError, ExploreFilters, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty,
@@ -85,7 +86,7 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
         onToggle={(c) => setDraft((d) => (d.includes(c) ? d.filter((x) => x !== c) : [...d, c]))}
         onApply={() => go({ type: "set-chips", chips: draft })} onClear={() => go({ type: "set-chips", chips: [] })} />;
     case "location-consent":
-      return <LocationConsent onAllow={() => go({ type: "allow-location" })} onNotNow={() => go({ type: "not-now" })} />;
+      return <LocationConsent onAllow={() => { void deviceLocation.ask().then((ok) => go({ type: ok ? "allow-location" : "not-now" })); }} onNotNow={() => go({ type: "not-now" })} />;
     default:
       return <ExploreLoading />;
   }

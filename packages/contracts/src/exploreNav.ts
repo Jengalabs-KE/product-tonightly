@@ -72,14 +72,15 @@ export function step(s: V3State, a: Action): V3State {
 type Raw = Record<string, string | string[] | undefined>;
 const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : Array.isArray(v) ? v[0] : undefined);
 
-/** The address as a state. Unknown screens, areas and chips are dropped, never trusted. */
+/** The address as a state. `located` is never read from it: only this device, after the browser or phone says yes, can set it. */
+/** (see above) Unknown screens, areas and chips are dropped, never trusted. */
 export function parseV3(raw: Raw): V3State {
   const screen = SCREENS.find((s) => s === one(raw.screen)) ?? "explore";
   const area = AREAS.includes(one(raw.area) ?? "") ? one(raw.area)! : DEFAULT_AREA;
   const chips = (one(raw.chips) ?? "").split(",").map((c) => c.trim()).filter((c, i, all) => CHIPS.includes(c) && all.indexOf(c) === i);
   const pin = one(raw.pin);
   const q = (one(raw.q) ?? "").trim().slice(0, 80);
-  return { screen, area, chips, located: one(raw.located) === "1", lowData: screen === "low-data" || one(raw.lowdata) === "1", ...(pin && /^[\w-]{1,40}$/.test(pin) ? { pin } : {}), ...(q ? { q } : {}) };
+  return { screen, area, chips, located: false, lowData: screen === "low-data" || one(raw.lowdata) === "1", ...(pin && /^[\w-]{1,40}$/.test(pin) ? { pin } : {}), ...(q ? { q } : {}) };
 }
 
 export function hrefV3(s: V3State): string {
@@ -87,7 +88,6 @@ export function hrefV3(s: V3State): string {
   if (s.screen !== "explore") qs.set("screen", s.screen);
   if (s.area !== DEFAULT_AREA) qs.set("area", s.area);
   if (s.chips.length) qs.set("chips", s.chips.join(","));
-  if (s.located) qs.set("located", "1");
   if (s.lowData && s.screen !== "low-data") qs.set("lowdata", "1");
   if (s.pin) qs.set("pin", s.pin);
   if (s.q) qs.set("q", s.q);

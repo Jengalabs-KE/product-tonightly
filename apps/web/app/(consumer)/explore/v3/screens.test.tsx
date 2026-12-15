@@ -172,8 +172,9 @@ describe("filters sheet, shelves, search", () => {
   });
   it("the search form carries area, chips, location and low data, and Cancel is a plain link", () => {
     const html = draw(<S.ExploreSearch {...base} area="Karen" chips={["Rooftop"]} located lowData q="x" />);
-    for (const n of ['name="area" value="Karen"', 'name="chips" value="Rooftop"', 'name="located" value="1"', 'name="lowdata" value="1"']) expect(html).toContain(n);
+    for (const n of ['name="area" value="Karen"', 'name="chips" value="Rooftop"', 'name="lowdata" value="1"']) expect(html).toContain(n);
     expect(html).toMatch(/<a class="btn plain sm" href="\/explore"/);
+    expect(html).not.toContain('name="located"'); // location is never carried in an address
   });
   it("a search with no match says so, with the words it did not match", () => {
     const t = text(draw(<S.ExploreSearchEmpty {...base} q="zzzz" />));

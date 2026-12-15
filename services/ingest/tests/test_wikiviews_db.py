@@ -186,9 +186,12 @@ def test_held_place_link_is_blocked_and_not_fetched(db_conn):
                                now() + interval '1 day')""", (pid,))
     out = wv.cmd_run(store, "nairobi", ENV, make_client=no_network, now=NOW)
     assert out.code == 0
+    # pr1d: a takedown hold deletes the place's link (its views go with it), and the link may not be written again.
     with db_conn.cursor() as cur:
-        cur.execute("select blocked from ranking.wikipedia_article_links where place_id = %s", (pid,))
-        assert cur.fetchone() == (True,)
+        cur.execute("select count(*) from ranking.wikipedia_article_links where place_id = %s", (pid,))
+        assert cur.fetchone() == (0,)
+    got = store.apply_links([Link("place", pid, "en", "Pdwpv Test Cafe", 9_000_005, "geo+name", 20.0, 1.0)], [], src, NOW)
+    assert got["links_added"] == 0 and got["links_refused_opted_out"] == 1
 
 
 def test_ineligible_items_and_status_count_active_links_only(db_conn):

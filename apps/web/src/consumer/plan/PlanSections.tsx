@@ -368,3 +368,137 @@ export function DeadlineControl({ plan, onChange, initial }: { plan: Plan; onCha
     </Card>
   );
 }
+
+// ---------- most people and the line (T36; prototype v3 `waitlist`) ----------
+
+const ORDINAL = ["First", "Second", "Third", "Fourth", "Fifth"];
+/** "First in line", "Second in line", then "6th in line". */
+export const lineWords = (position: number): string => `${ORDINAL[position - 1] ?? `${position}th`} in line`;
+/** "8 of 8 going · 2 waiting", or "5 going" without a limit. */
+export function seatsLine(seats: NonNullable<Plan["seats"]>): string {
+  const going = seats.limit !== null ? `${seats.going} of ${seats.limit} going` : `${seats.going} going`;
+  return seats.waiting > 0 ? `${going} · ${seats.waiting} waiting` : going;
+}
+
+export type SeatsInitial = { msg?: DeadlineMsg; draft?: string };
+
+/**
+ * The organiser sets "Most people" and sees the line; anyone waiting sees their place, and takes a
+ * seat offered to them or leaves the line. Others see the counts only.
+ */
+export function Seats({ plan, onChange, initial }: { plan: Plan; onChange: () => void; initial?: SeatsInitial }) {
+  const { api } = useSession();
+  const [draft, setDraft] = useState(initial?.draft ?? "");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [msg, setMsg] = useState<DeadlineMsg | null>(initial?.msg ?? null);
+  const organiser = plan.myRole === "organiser";
+  const seats = plan.seats ?? null;
+  const live = !["cancelled", "expired", "happened"].includes(plan.status);
+  if (!live || (!seats && !organiser)) return null;
+
+  const run = async (key: string, fn: () => Promise<unknown>, done?: string) => {
+    setBusy(key);
+    setMsg(null);
+    try {
+      await fn();
+      if (done) setMsg({ tone: "success", text: done });
+      onChange();
+    } catch (e) {
+      setMsg({ tone: "error", text: errorText(e) });
+    } finally {
+      setBusy(null);
+    }
+  };
+  const setLimit = (limit: number | null) =>
+    run("limit", () => api.call("updatePlan", { params: { planId: plan.id }, body: { seatLimit: limit } }),
+      limit === null ? "No limit now. Anyone in line is offered a seat." : `Most people: ${limit}.`);
+  const parsed = Number.parseInt(draft, 10);
+  const draftOk = Number.isInteger(parsed) && parsed >= 1 && parsed <= 40;
+  const you = seats?.you ?? null;
+
+  return (
+    <Card id="seats" title="Most people" note={seats ? seatsLine(seats) : "No limit. Set one for a big table or a ticketed night."}>
+      {you ? (
+        you.offerUntil ? (
+          <div className="plw-gap-top">
+            <Notice tone="success">A seat came free. It&apos;s yours until {clock(you.offerUntil)}.</Notice>
+            <div className="plw-row plw-gap-top">
+              <ActionButton onClick={() => void run("take", () => api.call("takePlanSeat", { params: { planId: plan.id } }), "You're going.")} loading={busy === "take"}>Take the seat</ActionButton>
+              <Button kind="plain" onClick={() => void run("leave", () => api.call("leavePlanLine", { params: { planId: plan.id } }))} disabled={!!busy}>Not this time</Button>
+            </div>
+          </div>
+        ) : (
+          <div className="plw-gap-top">
+            <Text variant="body" as="p">You&apos;re {lineWords(you.position).toLowerCase()}. If someone can&apos;t go, the first in line moves up and is told.</Text>
+            <div className="plw-row plw-gap-top">
+              <Button kind="plain" onClick={() => void run("leave", () => api.call("leavePlanLine", { params: { planId: plan.id } }))} disabled={!!busy}>Leave the line</Button>
+            </div>
+          </div>
+        )
+      ) : null}
+      {organiser && seats?.line && seats.line.length > 0 ? (
+        <>
+        <Text variant="footnote" color="muted" as="p" className="plw-gap-top">Waiting in line · {seats.line.length}</Text>
+        <GroupedList inset={16}>
+          {seats.line.map((l) => (
+            <div key={`${l.kind}:${l.id}`} className="li plw-wrap">
+              <span className="grow t-label">{l.firstName ?? "Guest"}</span>
+              <span className="t-label">{l.offerUntil ? `Seat offered until ${clock(l.offerUntil)}` : lineWords(l.position)}</span>
+            </div>
+          ))}
+        </GroupedList>
+        </>
+      ) : null}
+      {organiser ? (
+        <form className="plw-formrow plw-gap-top" onSubmit={(e) => { e.preventDefault(); if (draftOk) void setLimit(parsed); }}>
+          <TextField id="seat-limit" label="Most people" hideLabel inputMode="numeric" value={draft}
+            onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 2))}
+            placeholder={seats?.limit != null ? String(seats.limit) : "8"} />
+          <ActionButton type="submit" kind="tinted" loading={busy === "limit"} disabled={!draftOk}>{seats?.limit != null ? "Change" : "Set"}</ActionButton>
+          {seats?.limit != null && seats.waiting > 0 && seats.limit + seats.waiting <= 40 ? (
+            <Button kind="plain" onClick={() => void setLimit(seats.limit! + seats.waiting)} disabled={!!busy}>{`Raise the limit to ${seats.limit + seats.waiting}`}</Button>
+          ) : null}
+          {seats?.limit != null ? <Button kind="plain" onClick={() => void setLimit(null)} disabled={!!busy}>No limit</Button> : null}
+        </form>
+      ) : null}
+      {organiser && seats?.limit != null ? (
+        <Text variant="footnote" color="muted" as="p" className="plw-gap-top">If someone can&apos;t go, the first in line is offered the seat and has up to 2 hours to take it.</Text>
+      ) : null}
+      {msg ? <div className="plw-gap-top"><Notice tone={msg.tone}>{msg.text}</Notice></div> : null}
+    </Card>
+  );
+}
+
+// ---------- hide votes until the vote closes (T39) ----------
+
+/** The organiser's switch. While on and the vote is open, members and guests see no counts. */
+export function HideVotes({ plan, onChange }: { plan: Plan; onChange: () => void }) {
+  const { api } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (plan.myRole !== "organiser" || !(voteIsOpen(plan.status) || plan.status === "draft")) return null;
+  const on = plan.settings.hideVotes === true;
+  const flip = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await api.call("updatePlan", { params: { planId: plan.id }, body: { settings: { hideVotes: !on } } });
+      onChange();
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card id="hide-votes" title="Hide votes until the vote closes" note={on ? "On: the crew sees no counts until the vote closes. You still see them." : "Off: everyone sees the counts as votes come in."}>
+      <div className="plw-row plw-gap-top">
+        <label className="plw-row">
+          <input type="checkbox" role="switch" aria-label="Hide votes" aria-checked={on} checked={on} disabled={busy} onChange={() => void flip()} />
+          <span className="t-label">Hide votes</span>
+        </label>
+      </div>
+      {error ? <p className="plw-err t-label plw-gap-top" role="alert">{error}</p> : null}
+    </Card>
+  );
+}

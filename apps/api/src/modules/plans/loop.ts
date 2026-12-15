@@ -18,7 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
-import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
+import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -119,6 +119,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     const scored = scoreAll({
       plan: state.plan,
       members: state.profiles,
+      limitOnly: state.guestLimits,
       places: state.places,
       pitches: state.pool,
       votes: [],
@@ -573,6 +574,9 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     select id, position, starts_at from public.plan_slots where plan_id = ${planId} order by position`;
   const works = worksBySlot(loop);
   const [note] = await tx<{ thenNote: string | null }[]>`select then_note from public.plans where id = ${planId}`;
+  // T39: while votes are hidden, nobody but the organiser sees the slot counts or the standing result.
+  const hidden = loop.row.settings.hide_votes === true && isOpen(loop.row.status) && callerId !== loop.row.organiserId;
+  const result = resultOf(loop);
   return {
     thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
@@ -583,12 +587,15 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     rsvpBy: loop.row.rsvpBy ? loop.row.rsvpBy.toISOString() : iso(t.rsvpBy),
     lockReason: (loop.row.lockReason ?? null) as v2.LockReason | null,
     decidedPitchId: loop.row.decidedPitchId,
-    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), works: works.get(s.id) ?? 0 })),
+    slots: slots.map((s) => ({ id: s.id, position: s.position, startsAt: s.startsAt.toISOString(), ...(hidden ? {} : { works: works.get(s.id) ?? 0 }) })),
     limitHiding: callerId === loop.row.organiserId ? organiserLimitLine(loop.state) : null,
     card: await planCard(tx, loop.row, callerId),
     pitchUntil: loop.pitchUntil !== null ? new Date(loop.pitchUntil).toISOString() : null,
-    result: resultOf(loop),
+    // The next step's place would name the leader, so it goes too.
+    result: hidden ? { ...result, winner: null, reason: null, runnerUp: null, next: { ...result.next, pitchId: null } } : result,
     pinnedNote: await pinnedNoteOf(tx, planId),
     nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
+    // T35: "Still coming?" for the caller, on a decided plan only.
+    ...(["locked", "booking", "booked"].includes(loop.row.status) ? { stillComing: await memberStillComing(tx, planId, callerId) } : {}),
   };
 }

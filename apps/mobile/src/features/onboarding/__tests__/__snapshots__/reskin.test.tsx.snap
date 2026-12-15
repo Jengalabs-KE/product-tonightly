@@ -2,24 +2,24 @@
 
 exports[`each onboarding screen renders in light and dark > Code: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=code bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Enter the code"
   ink=rgb(211,214,220) "Sent to +254 000 100 002."
   role=link id=change-number
     ink=rgb(147,178,255) "Change"
   name="6-digit code"
-    id=code-cell-0 bg=rgba(243,244,246,0.06)
+    id=code-cell-0 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
-    id=code-cell-1 bg=rgba(243,244,246,0.06)
+    id=code-cell-1 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
-    id=code-cell-2 bg=rgba(243,244,246,0.06)
+    id=code-cell-2 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
-    id=code-cell-3 bg=rgba(243,244,246,0.06)
+    id=code-cell-3 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
-    id=code-cell-4 bg=rgba(243,244,246,0.06)
+    id=code-cell-4 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
-    id=code-cell-5 bg=rgba(243,244,246,0.06)
+    id=code-cell-5 bg=rgba(243,244,246,0.09)
       role=heading ink=rgb(243,244,246)
     id=code-input name="6-digit code" ink=rgba(0,0,0,0)
   role=link id=resend-code
@@ -28,24 +28,24 @@ exports[`each onboarding screen renders in light and dark > Code: a snapshot in 
 
 exports[`each onboarding screen renders in light and dark > Code: a snapshot in each theme, and the two differ > light 1`] = `
 "id=code bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Enter the code"
   ink=rgb(71,74,81) "Sent to +254 000 100 002."
   role=link id=change-number
     ink=rgb(27,70,209) "Change"
   name="6-digit code"
-    id=code-cell-0 bg=rgba(23,24,28,0.06)
+    id=code-cell-0 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
-    id=code-cell-1 bg=rgba(23,24,28,0.06)
+    id=code-cell-1 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
-    id=code-cell-2 bg=rgba(23,24,28,0.06)
+    id=code-cell-2 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
-    id=code-cell-3 bg=rgba(23,24,28,0.06)
+    id=code-cell-3 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
-    id=code-cell-4 bg=rgba(23,24,28,0.06)
+    id=code-cell-4 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
-    id=code-cell-5 bg=rgba(23,24,28,0.06)
+    id=code-cell-5 bg=rgba(23,24,28,0.07)
       role=heading ink=rgb(23,24,28)
     id=code-input name="6-digit code" ink=rgba(0,0,0,0)
   role=link id=resend-code
@@ -70,14 +70,14 @@ exports[`each onboarding screen renders in light and dark > First open: a snapsh
 
 exports[`each onboarding screen renders in light and dark > Health facts consent: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=food-consent bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Allergies, diet and faith"
   bg=rgb(29,39,71)
     id=phosphor-react-native-bowl-food-fill
   id=consent-body ink=rgb(243,244,246) "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order."
   role=checkbox id=consent-tick name="I agree that Plansy can use this information to filter places for me." checked=false
-    bg=rgb(42,44,50)
+    bg=rgb(32,34,39)
     ink=rgb(243,244,246) "I agree that Plansy can use this information to filter places for me."
   ink=rgb(158,162,170) "You can still search and filter by diet each time, without saving it."
   bg=rgb(29,39,71)
@@ -92,7 +92,7 @@ exports[`each onboarding screen renders in light and dark > Health facts consent
 
 exports[`each onboarding screen renders in light and dark > Health facts consent: a snapshot in each theme, and the two differ > light 1`] = `
 "id=food-consent bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Allergies, diet and faith"
   bg=rgb(223,232,255)
@@ -115,7 +115,7 @@ exports[`each onboarding screen renders in light and dark > Health facts consent
 exports[`each onboarding screen renders in light and dark > Me without an account: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=me-no-account bg=rgb(23,24,28)
   role=heading ink=rgb(243,244,246) "Me"
-  bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
     ink=rgb(243,244,246) "On this phone only"
     ink=rgb(158,162,170) "If you delete the app, these go too. Make an account to keep them and plan with friends."
     role=button id=me-create-account name="Create account" bg=rgb(147,178,255)
@@ -123,7 +123,7 @@ exports[`each onboarding screen renders in light and dark > Me without an accoun
     role=button id=me-sign-in name="Sign in" bg=rgba(0,0,0,0)
       ink=rgb(147,178,255) "Sign in"
   ink=rgb(158,162,170) "Kept on this phone"
-  bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
     id=me-phone-saves name="Want to go, 0"
       bg=rgb(29,39,71)
         id=phosphor-react-native-heart-fill
@@ -131,7 +131,7 @@ exports[`each onboarding screen renders in light and dark > Me without an accoun
       ink=rgb(158,162,170) "0"
   ink=rgb(158,162,170) "Tap the heart on a place or event to keep it here."
   ink=rgb(158,162,170) "Settings"
-  bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
     role=button id=me-settings name="Appearance, low data and privacy"
       bg=rgb(29,39,71)
         id=phosphor-react-native-sliders-horizontal-fill
@@ -193,7 +193,7 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
   role=heading ink=rgb(243,244,246) "What do friends call you?"
   ink=rgb(211,214,220) "Shown on plans and Takes."
   ink=rgb(158,162,170) "First name"
-  bg=rgba(243,244,246,0.06)
+  bg=rgba(243,244,246,0.09)
     id=name-input name="First name" ink=rgb(243,244,246)
   bg=rgb(23,24,28)
     role=button id=next name="Next" bg=rgb(147,178,255)
@@ -205,7 +205,7 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
   role=heading ink=rgb(23,24,28) "What do friends call you?"
   ink=rgb(71,74,81) "Shown on plans and Takes."
   ink=rgb(103,106,114) "First name"
-  bg=rgba(23,24,28,0.06)
+  bg=rgba(23,24,28,0.07)
     id=name-input name="First name" ink=rgb(23,24,28)
   bg=rgb(245,246,248)
     role=button id=next name="Next" bg=rgb(36,87,245)
@@ -214,12 +214,12 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
 
 exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=phone bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Create your account"
   ink=rgb(211,214,220) "Your number is how friends find you. We send a 6-digit code."
   ink=rgb(158,162,170) "Mobile number"
-  bg=rgba(243,244,246,0.06)
+  bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-device-mobile-regular
     id=phone-input name="Mobile number" ink=rgb(243,244,246)
   ink=rgb(158,162,170) "07…, 01…, +254 or 254: all fine."
@@ -229,7 +229,7 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
       ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
   id=terms-line
     role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
-      bg=rgb(42,44,50)
+      bg=rgb(32,34,39)
       ink=rgb(243,244,246) "I agree to the Terms of use and Community rules"
     role=link id=terms-link
       ink=rgb(147,178,255) "Read the Terms of use"
@@ -243,12 +243,12 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
 
 exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > light 1`] = `
 "id=phone bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Create your account"
   ink=rgb(71,74,81) "Your number is how friends find you. We send a 6-digit code."
   ink=rgb(103,106,114) "Mobile number"
-  bg=rgba(23,24,28,0.06)
+  bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-device-mobile-regular
     id=phone-input name="Mobile number" ink=rgb(23,24,28)
   ink=rgb(103,106,114) "07…, 01…, +254 or 254: all fine."
@@ -272,12 +272,12 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
 
 exports[`each onboarding screen renders in light and dark > Sign in: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=sign-in bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(243,244,246) "Welcome back"
   ink=rgb(211,214,220) "Sign in with your number."
   ink=rgb(158,162,170) "Mobile number"
-  bg=rgba(243,244,246,0.06)
+  bg=rgba(243,244,246,0.09)
     id=phosphor-react-native-device-mobile-regular
     id=phone-input name="Mobile number" ink=rgb(243,244,246)
   ink=rgb(158,162,170) "07…, 01…, +254 or 254: all fine."
@@ -291,12 +291,12 @@ exports[`each onboarding screen renders in light and dark > Sign in: a snapshot 
 
 exports[`each onboarding screen renders in light and dark > Sign in: a snapshot in each theme, and the two differ > light 1`] = `
 "id=sign-in bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=heading ink=rgb(23,24,28) "Welcome back"
   ink=rgb(71,74,81) "Sign in with your number."
   ink=rgb(103,106,114) "Mobile number"
-  bg=rgba(23,24,28,0.06)
+  bg=rgba(23,24,28,0.07)
     id=phosphor-react-native-device-mobile-regular
     id=phone-input name="Mobile number" ink=rgb(23,24,28)
   ink=rgb(103,106,114) "07…, 01…, +254 or 254: all fine."
@@ -310,39 +310,39 @@ exports[`each onboarding screen renders in light and dark > Sign in: a snapshot 
 
 exports[`each onboarding screen renders in light and dark > Taste pick: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=taste bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=link id=taste-skip
     ink=rgb(147,178,255) "Skip"
   role=heading ink=rgb(243,244,246) "What's your kind of night?"
   ink=rgb(211,214,220) "Pick a few. Change it any time in Me."
   role=group name="What you like"
-    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-rooftops name="Rooftops" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-buildings-fill
       ink=rgb(243,244,246) "Rooftops"
-    role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-nyama-choma name="Choma" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-fire-fill
       ink=rgb(243,244,246) "Choma"
-    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-live-music name="Live music" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-music-notes-fill
       ink=rgb(243,244,246) "Live music"
-    role=checkbox id=taste-brunch name="Brunch" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-brunch name="Brunch" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-sun-horizon-fill
       ink=rgb(243,244,246) "Brunch"
-    role=checkbox id=taste-gardens name="Gardens" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-gardens name="Gardens" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-fork-knife-fill
       ink=rgb(243,244,246) "Gardens"
-    role=checkbox id=taste-late-nights name="Late nights" checked=false bg=rgb(42,44,50)
+    role=checkbox id=taste-late-nights name="Late nights" checked=false bg=rgb(32,34,39)
       bg=rgb(29,39,71)
         id=phosphor-react-native-moon-stars-fill
       ink=rgb(243,244,246) "Late nights"
   ink=rgb(158,162,170) "Usual spend each (KSh)"
-  role=tablist name="Usual spend each" bg=rgba(243,244,246,0.06)
+  role=tablist name="Usual spend each" bg=rgba(243,244,246,0.09)
     role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
       ink=rgb(211,214,220) "Under 1,000"
     role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
@@ -354,31 +354,31 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   ink=rgb(158,162,170) "Your areas"
   role=group name="Your areas"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Westlands"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Kilimani"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Lavington"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Karen"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "CBD"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Kileleshwa"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Parklands"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Gigiri"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "South B/C"
   id=consent-personalisation bg=rgb(32,34,39)
     bg=rgb(42,44,50)
@@ -396,7 +396,7 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
 
 exports[`each onboarding screen renders in light and dark > Taste pick: a snapshot in each theme, and the two differ > light 1`] = `
 "id=taste bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=link id=taste-skip
     ink=rgb(27,70,209) "Skip"
@@ -428,7 +428,7 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
         id=phosphor-react-native-moon-stars-fill
       ink=rgb(23,24,28) "Late nights"
   ink=rgb(103,106,114) "Usual spend each (KSh)"
-  role=tablist name="Usual spend each" bg=rgba(23,24,28,0.06)
+  role=tablist name="Usual spend each" bg=rgba(23,24,28,0.07)
     role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
       ink=rgb(71,74,81) "Under 1,000"
     role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
@@ -440,31 +440,31 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
   ink=rgb(103,106,114) "Your areas"
   role=group name="Your areas"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Westlands"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Kilimani"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Lavington"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Karen"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "CBD"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Kileleshwa"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Parklands"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Gigiri"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "South B/C"
   id=consent-personalisation bg=rgb(255,255,255)
     bg=rgb(236,237,241)
@@ -482,7 +482,7 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
 
 exports[`each onboarding screen renders in light and dark > Three quick taps: a snapshot in each theme, and the two differ > dark 1`] = `
 "id=needs bg=rgb(23,24,28)
-  role=button name="Back" bg=rgba(32,34,39,0.7)
+  role=button name="Back" bg=rgba(32,34,39,0.8)
     id=phosphor-react-native-caret-left-regular
   role=link id=needs-skip
     ink=rgb(147,178,255) "Skip"
@@ -491,24 +491,24 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(158,162,170) "Food needs"
   role=group name="Food needs"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Halal"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Vegetarian"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "No pork"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Nut allergy"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Gluten-free"
   id=phosphor-react-native-lock-simple-regular
   ink=rgb(158,162,170) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(158,162,170) "Most I'll spend each (KSh)"
-  role=tablist name="Most I'll spend each" bg=rgba(243,244,246,0.06)
+  role=tablist name="Most I'll spend each" bg=rgba(243,244,246,0.09)
     role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
       ink=rgb(211,214,220) "1,000"
     role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
@@ -520,13 +520,13 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(158,162,170) "Can't travel to"
   role=group name="Can't travel to"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Karen"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "CBD at night"
     role=button selected=false
-      bg=rgba(243,244,246,0.06)
+      bg=rgba(243,244,246,0.09)
         ink=rgb(243,244,246) "Ruaka"
     role=button selected=true
       bg=rgb(29,39,71)
@@ -538,7 +538,7 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
 
 exports[`each onboarding screen renders in light and dark > Three quick taps: a snapshot in each theme, and the two differ > light 1`] = `
 "id=needs bg=rgb(245,246,248)
-  role=button name="Back" bg=rgba(255,255,255,0.72)
+  role=button name="Back" bg=rgba(255,255,255,0.78)
     id=phosphor-react-native-caret-left-regular
   role=link id=needs-skip
     ink=rgb(27,70,209) "Skip"
@@ -547,24 +547,24 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(103,106,114) "Food needs"
   role=group name="Food needs"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Halal"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Vegetarian"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "No pork"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Nut allergy"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Gluten-free"
   id=phosphor-react-native-lock-simple-regular
   ink=rgb(103,106,114) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(103,106,114) "Most I'll spend each (KSh)"
-  role=tablist name="Most I'll spend each" bg=rgba(23,24,28,0.06)
+  role=tablist name="Most I'll spend each" bg=rgba(23,24,28,0.07)
     role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
       ink=rgb(71,74,81) "1,000"
     role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
@@ -576,13 +576,13 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(103,106,114) "Can't travel to"
   role=group name="Can't travel to"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Karen"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "CBD at night"
     role=button selected=false
-      bg=rgba(23,24,28,0.06)
+      bg=rgba(23,24,28,0.07)
         ink=rgb(23,24,28) "Ruaka"
     role=button selected=true
       bg=rgb(223,232,255)
@@ -596,7 +596,7 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
 "id=account-ask bg=rgb(23,24,28)
   bg=rgb(23,24,28)
     role=img id=plansy-wordmark name="Plansy"
-  bg=rgb(42,44,50)
+  bg=rgb(32,34,39)
     role=heading ink=rgb(243,244,246) "Plan this with friends?"
     ink=rgb(211,214,220) "Plans, votes, Takes and friends need an account. It takes a minute: your number and a code. What you saved on this phone comes with you."
     role=button id=create-account name="Create account" bg=rgb(147,178,255)

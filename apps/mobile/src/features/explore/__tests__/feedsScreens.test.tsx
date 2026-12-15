@@ -108,16 +108,12 @@ describe("the five feeds, each on its own screen", () => {
     await waitFor(() => expect(feedHits(s, feed).length).toBeGreaterThan(0));
   });
 
-  it("Tonight reads Events tonight, Right now and New this week from the route, and Seen reads friends", async () => {
+  it("Tonight reads its rows from GET /today, and Seen reads friends", async () => {
     const s = await setup();
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Events tonight");
-    await screen.findByRole("heading", { name: "Right now" });
-    await screen.findByText("New this week");
-    await waitFor(() => {
-      for (const f of ["events_tonight", "right_now", "new_this_week"]) expect(feedHits(s, f).length).toBeGreaterThan(0);
-    });
+    await screen.findByText("Picks for you");
+    await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /today"))).toBe(true));
     fireEvent.click(screen.getByText("Seen"));
     await waitFor(() => expect(feedHits(s, "friends").length).toBeGreaterThan(0));
   });
@@ -188,11 +184,10 @@ describe("a feed that returns nothing", () => {
   it("Tonight and Explore rows say so under their title instead of vanishing", async () => {
     const s = await setup();
     restore = s.restore;
-    for (const f of ["events_tonight", "right_now", "new_this_week", "this_weekend", "collections"]) s.api.feedState[f] = "empty";
+    for (const f of ["this_weekend", "collections"]) s.api.feedState[f] = "empty";
+    s.api.feedState.today = "empty";
     render(s.wrap(<TonightScreen />));
-    await screen.findByTestId("tonight-events-empty");
-    await screen.findByTestId("tonight-right-now-empty");
-    await screen.findByTestId("tonight-new-empty");
+    await screen.findByText("Nothing for this row yet.");
     cleanup();
     render(s.wrap(<ExploreScreen />));
     await screen.findByTestId("row-this_weekend-empty");
@@ -200,14 +195,11 @@ describe("a feed that returns nothing", () => {
     expect(screen.getByText("No collections yet. Come back soon.")).toBeTruthy();
   });
 
-  it("a feed the route does not have says it is coming soon", async () => {
+  it("a Today the route does not have shows the error, and builds nothing from the places and events routes", async () => {
     const s = await setup({ mount: { feeds: false } });
     restore = s.restore;
     render(s.wrap(<TonightScreen />));
-    await screen.findByTestId("tonight-events-empty");
-    expect(screen.getByText("Events tonight is coming soon.")).toBeTruthy();
-    expect(screen.getByText("Right now is coming soon.")).toBeTruthy();
-    // Nothing is built from the places and events routes in its place.
+    await screen.findByText("Try again");
     expect(s.api.hits.some((h) => h.startsWith("GET /places") || h.startsWith("GET /events"))).toBe(false);
   });
 });
@@ -228,17 +220,15 @@ describe("a failed call", () => {
     expect(feedHits(s, feed).length).toBe(2);
   });
 
-  it("a Tonight row shows the error with Try again, and the other rows still load", async () => {
+  it("Today shows the error with Try again, and loads after it", async () => {
     const s = await setup();
     restore = s.restore;
-    s.api.feedState.events_tonight = "error";
+    s.api.feedState.today = "error";
     render(s.wrap(<TonightScreen />));
     await screen.findByText("Try again");
-    expect(screen.getByText("New this week")).toBeTruthy();
-    await screen.findByTestId("tonight-new");
-    s.api.feedState.events_tonight = "ok";
+    s.api.feedState.today = "ok";
     fireEvent.click(screen.getByText("Try again"));
-    await waitFor(() => expect(screen.queryByText("Try again")).toBeNull());
+    await screen.findByText("Picks for you");
   });
 });
 
@@ -260,7 +250,7 @@ describe("Friends' picks with no friends", () => {
     restore = s.restore;
     s.api.friends.trusted = true;
     render(s.wrap(<TonightScreen />));
-    await screen.findByText("Friday dinner");
+    await screen.findByText("Picks for you");
     fireEvent.click(screen.getByText("Seen"));
     await screen.findByText("Follow your crew");
     await screen.findByText(/here's what trusted locals say/);

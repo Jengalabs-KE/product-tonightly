@@ -171,7 +171,7 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
       const pitches: EnginePitch[] = ids
         .filter((id) => placeById.has(id))
         .map((id, i) => ({ id: `tilly-${i}`, placeId: id, by: CONCIERGE, source: "concierge", at: state.now }));
-      const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
+      const scored = scoreAll({ plan: state.plan, members: state.profiles ?? [], limitOnly: state.guestLimits, places: state.places ?? [], pitches, votes: [], credits: state.credits, now: state.now });
       // The one engine orders what the group check let through and gives the reason (plan/19 3b.2).
       const now = new Date();
       const win = { start: new Date(req.proposedWindow.start), end: new Date(req.proposedWindow.end) };
@@ -228,7 +228,7 @@ export async function addConciergePitch(tx: Tx, planId: string, placeId: string,
   const ins = new Set(inMemberIds(state.plan));
   const members = (state.profiles ?? []).filter((m) => ins.has(m.id));
   const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
-  const filter = place ? checkPlace(place, { members, window }) : { failures: [], unknowns: [] };
+  const filter = place ? checkPlace(place, { members, limitOnly: state.guestLimits, window }) : { failures: [], unknowns: [] };
   const flags = flagsOf(filter.failures, "unknowns" in filter ? filter.unknowns : []);
   await tx`
     insert into public.pitches (plan_id, place_id, event_id, pitched_by, by_tilly, source, reason, hard_limit_flags)

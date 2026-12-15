@@ -9,6 +9,7 @@ import {
   tokens, themeColors, type TabKey,
 } from "../src/v2";
 import { StoryFrame, stories, storyBuzz } from "../src/v2/stories";
+import { kitV3 } from "../src/v2/kitV3";
 
 const pkg = resolve(import.meta.dirname, "..");
 
@@ -19,8 +20,11 @@ describe("v2 tokens", () => {
     expect(() => execFileSync("node", ["scripts/sync-v2-tokens.mjs", "--check"], { cwd: pkg, stdio: "pipe" })).not.toThrow();
   });
 
-  it("derive the prototype's roles from token colours only", () => {
-    expect(themeColors.light.fill).toBe("#17181C0F");
+  it("take the kit v3 roles from prototype v3 and derive the rest from token colours only", () => {
+    for (const name of ["light", "dark"] as const) {
+      for (const [k, v] of Object.entries(kitV3.theme[name])) if (k !== "elev") expect([k, (themeColors[name] as Record<string, string>)[k]]).toEqual([k, v]);
+    }
+    expect(themeColors.light.fill).toBe("#17181C12");
     expect(themeColors.dark["on-photo"]).toBe("#FFFFFF");
     expect(themeColors.light.glass.startsWith(tokens.theme.light.surface)).toBe(true);
   });

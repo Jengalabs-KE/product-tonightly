@@ -17,6 +17,11 @@ export interface FilterContext {
   window: TimeRange;
   /** Group size, if known. Defaults to the number of members. */
   groupSize?: number;
+  /**
+   * People whose limits count (diet, allergy, budget, "not tonight", area) but who are not scored and
+   * do not change the group size: guests. Anyone who said "Can't go" must not be passed here.
+   */
+  limitOnly?: Member[];
   config?: EngineConfig;
 }
 
@@ -114,9 +119,11 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
     failures.push({ kind: "hours", status: "fail", memberIds: [], publicText: "closed for part of the time" });
   }
 
+  // Limit-only people (for example guests) count for every limit but not for group size or age.
+  const limitMembers = [...ctx.members, ...(ctx.limitOnly ?? [])];
   const safe = safeMap(place.allergenSafe);
   const tags = new Set(place.tags.map(normKey));
-  for (const m of ctx.members) {
+  for (const m of limitMembers) {
     for (const rawDiet of m.diets ?? []) {
       const diet = normKey(rawDiet) as Diet;
       const s = dietSupport(place, diet);
@@ -133,10 +140,15 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
       const tag = normKey(rawTag);
       if (tags.has(tag)) add(failures, "not_tonight", "fail", m.id, tag, `someone said no ${tag.replace(/_/g, " ")} tonight`);
     }
+    const areas = m.cantTravelTo ?? [];
+    if (areas.length > 0) {
+      if (place.areaId === undefined) add(unknowns, "area", "unknown", m.id, undefined, "area not confirmed");
+      else if (areas.includes(place.areaId)) add(failures, "area", "fail", m.id, place.areaId, "in an area someone can't travel to");
+    }
   }
 
   // Budget: price at or below the lowest private cap, with a margin.
-  const caps = ctx.members
+  const caps = limitMembers
     .map((m) => ({ id: m.id, cap: finite(m.budget?.cap) }))
     .filter((x): x is { id: string; cap: number } => x.cap !== undefined);
   const price = finite(place.pricePerHead);
@@ -167,10 +179,16 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
   return { eligible: failures.length === 0, failures, unknowns };
 }
 
-/** True when an unknown should cost the "not confirmed" penalty (diet, faith, allergy data). */
+/** True when an unknown should cost the "not confirmed" penalty (diet, faith, allergy data, and an area not known). */
 export function hasUnconfirmedNeeds(r: FilterResult): boolean {
-  return r.unknowns.some((u) => u.kind === "diet" || u.kind === "allergy");
+  return r.unknowns.some((u) => u.kind === "diet" || u.kind === "allergy" || u.kind === "area");
 }
+
+/**
+ * What to do when nothing passes. No limit is dropped: the group adds places, changes the time or splits,
+ * and every limit still holds on the next try.
+ */
+export type NextAction = "add_places" | "change_time" | "split_group";
 
 const KIND_WORDS: Record<ConstraintKind, string> = {
   hours: "opening hours",
@@ -180,13 +198,14 @@ const KIND_WORDS: Record<ConstraintKind, string> = {
   budget: "budget",
   capacity: "group size",
   age: "age rules",
+  area: "places people can't travel to",
 };
 
 /**
  * When no place passes: which limits block most, in general terms, without
  * naming anyone, and a shared setting to loosen.
  */
-export function explainBlockers(results: FilterResult[]): { blockers: ConstraintKind[]; help: string } {
+export function explainBlockers(results: FilterResult[]): { blockers: ConstraintKind[]; help: string; nextAction: NextAction } {
   const counts = new Map<ConstraintKind, number>();
   for (const r of results) {
     for (const k of new Set(r.failures.map((f) => f.kind))) counts.set(k, (counts.get(k) ?? 0) + 1);
@@ -202,5 +221,6 @@ export function explainBlockers(results: FilterResult[]): { blockers: Constraint
   return {
     blockers,
     help: `Nothing pitched fits everyone: ${what} rule out every place. ${loosen}.`,
+    nextAction: blockers.includes("hours") ? "change_time" : blockers.includes("capacity") ? "split_group" : "add_places",
   };
 }

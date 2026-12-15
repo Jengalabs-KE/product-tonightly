@@ -11,7 +11,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, takesPlansyBookings } from "@tonightly/contracts";
+import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError, Loading } from "../explore/components/Parts";
 import { isMissingRoute } from "../explore/hub/call";
@@ -250,6 +251,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <Ratings ratings={ratings.status === "ready" ? ratings.data : null} state={ratings.status === "error" ? "failed" : ratings.status === "loading" ? "loading" : ratings.data === null ? "missing" : "ready"} signedIn={signedIn} onOpen={() => setTab("reviews")} />
 
           <PlaceVibes vibes={place.vibes} />
+
+          {/* pt28: only on places that take Plansy bookings (DECISIONS #50). */}
+          {takesPlansyBookings(place) ? <FreedAlertRow target={{ kind: "table", placeId: place.id }} name={place.name} /> : null}
 
           {summary ? (
             <View style={{ gap: space[2] }} testID="allergy-notice">

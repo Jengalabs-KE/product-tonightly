@@ -73,7 +73,8 @@ describe("you", () => {
     expect(t0).toEqual({ saved: true, categoryWeights: { drinks: 0.8, food: 0.8 }, topTags: ["rooftop", "garden", "outdoor"], personalised: false });
     const row = async () => (await env.admin.sql<{ cw: Record<string, number>; tags: string[]; on: boolean; source: string }[]>`
       select category_weights as cw, top_tags as tags, personalisation as on, source from public.taste_profiles where user_id = ${a.userId}`)[0];
-    expect(await row()).toMatchObject({ cw: { drinks: 0.8, food: 0.8 }, tags: ["rooftop", "garden", "outdoor"], on: false, source: "onboarding" });
+    // the stored list is a set: ranking.set_onboarding_taste dedupes with `select distinct`, so it comes back sorted
+    expect(await row()).toMatchObject({ cw: { drinks: 0.8, food: 0.8 }, tags: ["garden", "outdoor", "rooftop"], on: false, source: "onboarding" });
     await a.client.call("recordConsent", { body: { type: "personalisation", granted: true, wordingVersion: "c-per-1", surface: "ios.onboarding" } });
     const t1 = await a.client.call("putMyTaste", { body: { tiles: ["late-nights"] } });
     expect(t1).toMatchObject({ saved: true, personalised: true });

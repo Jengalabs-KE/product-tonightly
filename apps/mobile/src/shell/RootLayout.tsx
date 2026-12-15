@@ -36,6 +36,7 @@ import { setupNotificationChannels, useNotificationTaps } from "./notifications"
 import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
+import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
 
 holdSplash();
 
@@ -61,7 +62,9 @@ export function RootLayout() {
       <AppTheme theme="system">
         <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
           <ErrorBoundary>
-            <AppStack />
+            <LiveBookingPort>
+              <AppStack />
+            </LiveBookingPort>
           </ErrorBoundary>
         </ShellProvider>
       </AppTheme>

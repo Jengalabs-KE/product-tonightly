@@ -1,10 +1,12 @@
 import type { Deps } from "../deps";
+import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
-import { askStillComing } from "../modules/plans/night";
+import { openStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
+import { settleSeats } from "../modules/plans/seats";
 import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
 import type { Job } from "./queue";
@@ -59,7 +61,7 @@ export const jobHandlers: Record<string, JobHandler> = {
   "plan.repick_ask_lapse": (deps, job) => deps.db.service(null, (tx) => lapseAsks(tx, str(job.payload.planId))),
 
   /** ps34 T35: "Still coming?" about 2.5 hours before the table, to the people Going, once. */
-  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => askStillComing(tx, str(job.payload.planId))),
+  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => openStillComing(tx, str(job.payload.planId))),
 
   /** 50% and 85% of the way to the deadline (a group-loop Plan: half-time and 1 hour before, ps34 T34). */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
@@ -147,14 +149,18 @@ export const jobHandlers: Record<string, JobHandler> = {
       return { refreshed: r!.n };
     }),
   // B31: party reminders, submission drafts and unsent posters.
+  /** T36: a seat came free or an offered seat ran out: offer the free seats to the next in line. */
+  "plan.seats": (deps, job) => deps.db.service(null, (tx) => settleSeats(tx, str(job.payload.planId))),
+
   ...partyJobHandlers,
+  ...agentJobHandlers, // pb5 the booking agent on demo venues
   ...submissionJobHandlers,
   // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
   ...trendingJobHandlers,
 };
 
 /**
- * job_timers kinds this worker fires, and the job each becomes. B29's booking timers are not here.
+ * job_timers kinds this worker fires, and the job each becomes. B29's booking machine timers run as `booking_agent` (pb5, demo venues).
  * `booking_selfcheck` is the self route's "Did they say yes?" (K12); its target is the booking, so
  * the job's `planId` is a booking id.
  */
@@ -171,4 +177,7 @@ export const TIMER_JOBS: Record<string, string> = {
   // ps34 T35: "Still coming?" on a decided plan (the night timers).
   reminder: "plan.still_coming",
   booking_selfcheck: "booking.selfcheck",
+  // pb5: the booking machine's timers and the demo venues' statuses and replies.
+  booking_agent: "booking.agent_timer",
+  demo_venue_delivery: "booking.demo_delivery",
 };

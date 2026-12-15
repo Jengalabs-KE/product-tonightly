@@ -10,12 +10,14 @@ import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
 import { authHandlers } from "./modules/auth/routes";
 import { mountSelfBookings, selfBookingRoutes } from "./modules/bookings/self";
+import { mountTillyBookings, tillyBookingRoutes } from "./modules/bookings/agent";
 import { buzzHandlers } from "./modules/buzz/routes";
 import { chatHandlers } from "./modules/chat/routes";
 import { consentHandlers } from "./modules/consents/routes";
 import { askRoutes, askStreamRoutes, mountAsk } from "./modules/ask";
 import { crewHandlers, plannedWithHandlers } from "./modules/crews/routes";
 import { followHandlers } from "./modules/follows/routes";
+import { freedAlertHandlers } from "./modules/alerts/routes";
 import { areaHandlers } from "./modules/freshness/routes";
 import { nightHandlers } from "./modules/night/routes";
 import { albumHandlers } from "./modules/night/album";
@@ -25,6 +27,7 @@ import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { activityHandlers } from "./modules/activities/routes";
 import { discoveryHandlers } from "./modules/places/discovery";
+import { todayHandlers } from "./modules/places/today";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
 import { saveHandlers } from "./modules/saves/routes";
@@ -64,6 +67,7 @@ export const allHandlers: Handlers = {
   ...areaHandlers, // ps25 GET /areas
   ...buzzHandlers, // pui41 buzz on place and event, and its sheet
   ...discoveryHandlers, // B25 search and feeds, wired in B42
+  ...todayHandlers, // pb3: Today rows from the one engine
   ...approvalHandlers,
   ...guestHandlers, // guest page v2
   ...partyHandlers, // B31
@@ -77,6 +81,7 @@ export const allHandlers: Handlers = {
 
   ...editorialHandlers, // ps29 editorial lane: GET /editorial
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
+  ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
 };
 
 /**
@@ -91,6 +96,7 @@ export const extraRouteTables = {
   linkouts: linkoutRoutes, // LO link-out redirect and staff counts, mounted by mountLinkouts
   admin: adminActionRoutes, // the admin console's staff actions, mounted by mountAdmin
   selfBookings: selfBookingRoutes, // G4 self-booking, mounted by mountSelfBookings
+  tillyBookings: tillyBookingRoutes, // pb5 Tilly books on demo venues, mounted by mountTillyBookings
   seen: seenRoutes, // the Seen feed and invite links, mounted by mountSeen
   venue: venueListingRoutes, // ps2010 venue listing (claims as a source), mounted by mountVenue
 } as const;
@@ -132,6 +138,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
   mountSeen(app, deps); // the Seen feed and invite links (extraRouteTables.seen)
   mountAsk(app, deps); // B28's table and the /ask stream (extraRouteTables.ask, askStream)
   mountSelfBookings(app, deps); // G4's table (extraRouteTables.selfBookings)
+  mountTillyBookings(app, deps); // pb5's table (extraRouteTables.tillyBookings)
   mountPrivacy(app, deps); // B37r data rights (extraRouteTables.privacy)
   mountAdmin(app, deps); // staff actions (extraRouteTables.admin); closed until ADMIN_AUTH_* is set
   mountVenue(app, deps); // ps2010 venue listing (extraRouteTables.venue)

@@ -6,6 +6,8 @@ import { Badge, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web
 import { FreshLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
+import { ticketAlertOffered } from "@tonightly/contracts";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
@@ -100,6 +102,8 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             {!past ? <SuggestToPlan target={target} name={e.title} /> : null}
             {venue ? <DirectionsLink lat={venue.location.lat} lng={venue.location.lng} name={venue.name} /> : null}
           </div>
+          {/* pt28: only on sold-out events that have not started (DECISIONS #50). */}
+          {!past && ticketAlertOffered(e, now) ? <FreedAlertButton target={{ kind: "ticket", eventId: e.id }} name={e.title} /> : null}
           {e.description ? <Text variant="body-lg" color="text-2" as="p">{e.description}</Text> : null}
           <dl className="c-facts">
             <div><dt>When</dt><dd>{dayLabel(e.startsAt)}, {clock(e.startsAt)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</dd></div>

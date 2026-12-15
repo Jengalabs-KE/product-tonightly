@@ -263,6 +263,137 @@ def served_answer_cache(c):
     return one(c, "select exists (select 1 from answer_cache where %s::uuid = any (result_ids) or %s::uuid = any (result_ids))", p, e)[0]
 
 
+# ------------------------------------------------------------------ venue-keyed counts, photos and ratings (minor 11)
+# One fixture row per table the takedown must reach. Written with the writers' own insert shape, after the source is
+# switched on in this throwaway database; the re-import step writes the same rows again.
+
+COUNT_SOURCES = {
+    "youtube_data_api": ("YouTube Data API v3 (trend counts)", "https://www.googleapis.com/youtube/v3#youtube_data_api", "feed", "public_page"),
+    "tiktok_creative_center": ("TikTok Creative Center", "https://ads.tiktok.com/business/creativecenter/#tiktok_creative_center", "feed", "public_page"),
+    "wikipedia_pageviews": ("Wikipedia page views", "https://wikimedia.org/api/rest_v1/metrics/pageviews", "feed", "open"),
+    "wikimedia_commons": ("Wikimedia Commons (photo links)", "https://commons.wikimedia.org#wikimedia_commons", "dataset", "open"),
+}
+
+
+def _source_id(c, key):
+    name, url, typ, licence = COUNT_SOURCES[key]
+    c.execute("""insert into sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, schedule, paused)
+                 values (%s, %s, %s, %s, %s, 3, 0.5, 'drill', false) on conflict (key) do update set paused = false""",
+              (key, typ, name, url, licence))
+    return one(c, "select id from sources where key = %s", key)[0]
+
+
+def write_youtube(place_id, source_id, today):
+    """The real YouTube writer. Returns how many rows it wrote (0 when it refused the place)."""
+    from tonightly_ingest.youtube import CountRow
+    from tonightly_ingest.youtube_db import YoutubeDb
+
+    now = datetime.now(UTC)
+    row = CountRow(kind="place", item_id=place_id, day=today, source_id=str(source_id), video_count=3, view_total=900,
+                   query="drill", api_method="search.list", fetched_at=now, expires_at=now + timedelta(days=1))
+    with psycopg.connect(URL) as conn:
+        n = YoutubeDb(conn, URL).save([row])
+        conn.commit()
+    return n
+
+
+def write_counts_photos_ratings(c, place_id):
+    """Every writer that keys rows by the venue. Returns the tables that refused the write (a trigger said no)."""
+    refused = []
+    today = datetime.now(UTC).date()
+    gm = one(c, "select id from sources where key = 'google_maps_web'")[0]
+    c.execute("update sources set paused = false where key = 'google_maps_web'")
+    sid = {k: _source_id(c, k) for k in COUNT_SOURCES}
+    refused_early = []
+    link_id = None
+    try:
+        link = one(c, """insert into ranking.wikipedia_article_links (kind, place_id, lang, title, page_id, how, distance_m, source_id, fetched_at)
+                         values ('place', %s, 'en', 'Drill Venue', 9120001, 'geo+name', 40, %s, now())
+                         on conflict do nothing returning id""", place_id, sid["wikipedia_pageviews"])
+        link_id = link[0] if link else one(c, "select id from ranking.wikipedia_article_links where place_id = %s", place_id)[0]
+    except psycopg.Error as exc:
+        refused_early.append(f"wikipedia_article_links: {str(exc).splitlines()[0]}")
+    c.execute("""insert into discovery_sources (id, adapter, source_type, licence, risk_tier, onboarded)
+                 values ('ig:trends', 'ig_trends', 'curated_social', 'public_page', 'high', false) on conflict (id) do nothing""")
+    statements = {
+        "discovery_trend_venue_days": ("""insert into discovery_trend_venue_days (source_id, venue_id, place_id, day, posts, posters, read_target,
+                run_id, licence, tool, fetched_at) values ('ig:trends', 'drill-venue', %s, %s, 4, 3, 'drill', 'drill-run', 'public_page', 'drill', now())
+                on conflict do nothing""", (place_id, today)),
+        "wikipedia_views": ("""insert into ranking.wikipedia_views (link_id, day, views, api_url, source_id, fetched_at)
+                values (%s, %s, 120, 'https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/en.wikipedia.org/all-access/user/Drill/daily/20260101/20260102', %s, now()) on conflict do nothing""",
+                            (link_id, today, sid["wikipedia_pageviews"])),
+        "tiktok_trend_counts": ("""insert into ranking.tiktok_trend_counts (kind, item_id, hashtag, country, day, posts, rank, page_url, source_id, fetched_at)
+                values ('place', %s, 'drillvenue', 'KE', %s, 50, 1, 'https://ads.tiktok.com/drill', %s, now()) on conflict do nothing""",
+                                (place_id, today, sid["tiktok_creative_center"])),
+        "place_photos": ("""insert into place_photos (place_id, outside_url, origin, source_id, credit, licence, page_url)
+                select %s, 'https://upload.wikimedia.org/drill.jpg', 'link_only', %s, 'Drill', 'CC BY-SA 4.0', 'https://commons.wikimedia.org/drill'
+                 where not exists (select 1 from place_photos where place_id = %s and outside_url = 'https://upload.wikimedia.org/drill.jpg')""",
+                         (place_id, sid["wikimedia_commons"], place_id)),
+        "place_ratings_external": ("""insert into place_ratings_external (place_id, source_id, rating, rating_count, as_of)
+                values (%s, %s, 4.4, 120, %s) on conflict do nothing""", (place_id, gm, today)),
+    }
+    refused += refused_early
+    if link_id is None:
+        del statements["wikipedia_views"]   # no link, so no view row to write
+    for table, (sql, args) in statements.items():
+        try:
+            c.execute(sql, args)
+        except psycopg.Error as exc:
+            refused.append(f"{table}: {str(exc).splitlines()[0]}")
+    # YouTube goes through the job's own writer (YoutubeDb.save), not a plain insert: it must refuse a blocked item itself.
+    if write_youtube(place_id, sid["youtube_data_api"], today) == 0:
+        refused.append("youtube_counts: the writer wrote no row")
+    return refused
+
+
+def served_trend_venue_days(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from discovery_trend_venue_days where place_id = %s)", p)[0]
+
+
+def served_youtube(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from ranking.youtube_counts where kind = 'place' and item_id = %s)", p)[0]
+
+
+def served_wikipedia_views(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from ranking.wikipedia_views v join ranking.wikipedia_article_links l on l.id = v.link_id
+                                     where l.place_id = %s)""", p)[0]
+
+
+def served_tiktok(c):
+    p, _ = _ids()
+    return one(c, "select exists (select 1 from ranking.tiktok_trend_counts where kind = 'place' and item_id = %s)", p)[0]
+
+
+def served_commons_photo(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from place_photos ph join sources s on s.id = ph.source_id
+                                     where ph.place_id = %s and s.key = 'wikimedia_commons' and ph.removed_at is null)""", p)[0]
+
+
+def served_gmaps_rating(c):
+    p, _ = _ids()
+    return one(c, """select exists (select 1 from place_ratings_external r join sources s on s.id = r.source_id
+                                     where r.place_id = %s and s.key = 'google_maps_web')""", p)[0]
+
+
+# Gaps the drill found and later closed (pr1c found three; migration 20261214110000_pr1d closed them). Add a name here
+# only for a gap that is open: the test is an expected failure while the gap is open and fails as soon as the gap
+# is closed, so the name must then be removed.
+KNOWN_GAPS_AFTER_TAKEDOWN: set[str] = set()
+KNOWN_GAPS_AFTER_REIMPORT: set[str] = set(KNOWN_GAPS_AFTER_TAKEDOWN)
+
+
+def _expect_gone(name, known, db, when):
+    served = CHECKS[name](db)
+    if name in known:
+        if served:
+            pytest.xfail(f"known gap: {name} is still served {when} (needs a migration; see KNOWN_GAPS in this file)")
+        pytest.fail(f"{name} is gone {when} now: remove it from the known gaps")
+    assert not served, f"{name} serves the taken-down item {when}"
+
 CHECKS = {
     "Overture row": served_overture,
     "OpenStreetMap row": served_osm,
@@ -280,6 +411,12 @@ CHECKS = {
     "trending": served_trending,
     "good-for": served_good_for,
     "answer cache": served_answer_cache,
+    "Instagram venue days": served_trend_venue_days,
+    "YouTube counts": served_youtube,
+    "Wikipedia views": served_wikipedia_views,
+    "TikTok counts": served_tiktok,
+    "Commons photo": served_commons_photo,
+    "Google Maps rating": served_gmaps_rating,
 }
 
 
@@ -313,6 +450,8 @@ def test_seed_every_source_serves_the_venue_and_the_event(db, tmp_path_factory):
     assert one(db, "select count(*) from discovery_item_sources where item_id = %s", EVENT_ITEM)[0] > 0
 
     p, e = _ids()
+    refused = write_counts_photos_ratings(db, p)
+    assert not refused, f"the fixture writes were refused before the takedown: {refused}"
     db.execute("update places set city_id = coalesce(city_id, %s) where id = %s", (STATE["city"], p))
     # Caches the app reads from, filled the way their jobs fill them.
     STATE["collection"] = str(one(db, """insert into curated_collections (city_id, occasion, title, items, published)
@@ -371,7 +510,7 @@ def test_the_worker_refreshes_the_search_docs_within_a_minute(db):
 
 @pytest.mark.parametrize("name", list(CHECKS))
 def test_gone_after_takedown(db, name):
-    assert not CHECKS[name](db), f"{name} still serves the taken-down item"
+    _expect_gone(name, KNOWN_GAPS_AFTER_TAKEDOWN, db, "after the takedown")
 
 
 def test_discovery_store_copy_is_emptied(db):
@@ -405,13 +544,15 @@ def test_reimport_on_the_same_fixtures(db, tmp_path_factory):
     assert rep.state == "done", rep.message
     sync = import_event(datetime.now(UTC) + timedelta(hours=1))
     assert not sync.errors, sync.errors
+    # Every venue-keyed writer runs again; a refusal by the database is fine, a row served again is not.
+    write_counts_photos_ratings(db, STATE["place"])
     # The search docs refresh the way the worker does.
     db.execute("select ranking.refresh_dirty()")
 
 
 @pytest.mark.parametrize("name", list(CHECKS))
 def test_still_gone_after_reimport(db, name):
-    assert not CHECKS[name](db), f"{name} serves the taken-down item again after the re-import"
+    _expect_gone(name, KNOWN_GAPS_AFTER_REIMPORT, db, "after the re-import")
 
 
 def test_the_request_stays_removed_and_on_time(db):

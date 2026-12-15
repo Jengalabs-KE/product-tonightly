@@ -40,6 +40,11 @@ export const PlanSettings = z.object({
   pitchLimit: z.number().int().min(1).max(5).nullable(),
   anyoneWithLink: z.boolean(),
   approvalNeeded: z.boolean(),
+  /**
+   * T39: "Hide votes until the vote closes". While the plan is open, members and guests see no counts
+   * and nobody's votes; the organiser sees them. Off by default (and when left out, from an older server).
+   */
+  hideVotes: z.boolean().optional(),
 });
 export const PlanSettingsInput = PlanSettings.partial().strict();
 
@@ -130,6 +135,9 @@ export const PlanLoopResult = z.object({
 });
 export type PlanLoopResult = z.infer<typeof PlanLoopResult>;
 
+/** T35: "Still coming?" as one person sees it (a member on the plan view, a guest on their card). */
+export const StillComingState = z.object({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() });
+
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -162,7 +170,39 @@ export const PlanLoop = z.object({
   pinnedNote: z.object({ text: z.string(), at: IsoTime }).nullable().optional(),
   /** Organiser and co-organiser only: how many people "Nudge N people" would reach now (T34). Null for everyone else. */
   nudgeable: z.number().int().nullable().optional(),
+  /**
+   * T35 "Still coming? Yes / No / Late" for the caller. `open`: show the question (from about 2.5 hours
+   * before the table, or once the caller's plan reminder has gone out, DECISIONS #49). `answer`: theirs, or null.
+   */
+  stillComing: StillComingState.optional(),
 });
+
+/** One person waiting for a seat, as the organiser sees the line (T36). */
+export const SeatLineEntry = z.object({
+  kind: z.enum(["member", "guest"]),
+  /** The member's user id or the guest's id. */
+  id: Uuid,
+  firstName: z.string().nullable(),
+  /** 1 is first in line. */
+  position: z.number().int().min(1),
+  /** Set while a seat is offered to them: they have until then to take it. */
+  offerUntil: IsoTime.nullable(),
+});
+/**
+ * "Most people" and the line (T36). Present when the organiser set a limit, or when someone is still
+ * in line after the limit was taken off. `line` is the organiser's alone (null for everyone else);
+ * `you` is the caller's own place in it.
+ */
+export const PlanSeats = z.object({
+  /** The most people; null once the organiser took the limit off. */
+  limit: z.number().int().nullable(),
+  /** People going now (members and guests who are in). */
+  going: z.number().int(),
+  waiting: z.number().int(),
+  you: z.object({ position: z.number().int().min(1), offerUntil: IsoTime.nullable() }).nullable(),
+  line: z.array(SeatLineEntry).nullable(),
+});
+export type PlanSeats = z.infer<typeof PlanSeats>;
 
 export const MemberRole = z.enum(["organiser", "co_organiser", "cohost", "member"]);
 export const MemberState = z.enum(["invited", "in", "maybe", "out"]);
@@ -289,6 +329,8 @@ export const Plan = z.object({
   loop: PlanLoop.nullable().optional(),
   /** Present on a Plan made from an Ask (pbp62); null or left out on every other Plan. */
   request: PlanRequest.nullable().optional(),
+  /** "Most people" and the line (T36); null or left out when there is no limit and nobody waits. */
+  seats: PlanSeats.nullable().optional(),
 });
 export type Plan = z.infer<typeof Plan>;
 export const PlanResponse = z.object({ plan: Plan });
@@ -442,6 +484,11 @@ export const UpdatePlanBody = z
      * votes; the vote opens at this time. Must be in the future and before the cutoff. null clears it.
      */
     pitchUntil: IsoTime.nullable(),
+    /**
+     * T36, "Most people": at most this many going; anyone after waits in line. null takes the limit
+     * off. It cannot go below the people already going. Also after the lock, until the night.
+     */
+    seatLimit: z.number().int().min(1).max(40).nullable(),
   })
   .partial()
   .refine((b) => !(b.lock || b.repick) || Object.keys(b).length === 1, {
@@ -572,11 +619,17 @@ export const JoinPlanResponse = z.object({
    * If the fork needs approval, `true` is refused with 409 and nothing changes.
    */
   leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
+  /** T36: the plan had its most people going, so you joined and wait in line (1 is first). */
+  waitingPosition: z.number().int().min(1).nullable().optional(),
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
 export const SetMyStateBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
-export const MembershipResponse = z.object({ member: PlanMember });
+export const MembershipResponse = z.object({
+  member: PlanMember,
+  /** T36: you said you're in, but the plan has its most people going: you wait in line (1 is first). */
+  waitingPosition: z.number().int().min(1).nullable().optional(),
+});
 
 // Availability -------------------------------------------------------------------------------
 
@@ -628,6 +681,18 @@ export const PrivateNeeds = z.object({
   startAreaId: Uuid.nullable(),
   /** Rounded to about 500 m when stored. */
   startPoint: LatLng.nullable(),
+  /** pt38: food needs and allergies for this plan, and areas they can't travel to. Hard limits; yours alone. */
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  cantTravelAreaIds: z.array(Uuid),
+});
+/** What the taste profile already holds, to pre-fill the three limits (pt38). Yours alone. */
+export const NeedsPrefill = z.object({
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  maxSpendMinor: z.number().int().nonnegative().nullable(),
+  currency: CurrencyCode.nullable(),
+  cantTravelAreaIds: z.array(Uuid),
 });
 export const PutNeedsBody = z.strictObject({
   budgetCapMinor: z.number().int().nonnegative().max(100_000_000).nullable().optional(),
@@ -635,8 +700,12 @@ export const PutNeedsBody = z.strictObject({
   notTonight: z.array(z.string().trim().min(1).max(40)).max(20).optional(),
   startAreaId: Uuid.nullable().optional(),
   startPoint: LatLng.nullable().optional(),
+  /** pt38. An empty list clears it for this plan. Saving diet or allergies needs the sensitive_profile consent. */
+  diet: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  allergies: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  cantTravelAreaIds: z.array(Uuid).max(20).optional(),
 });
-export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable() });
+export const NeedsResponse = z.object({ needs: PrivateNeeds.nullable(), prefill: NeedsPrefill.nullable().optional() });
 
 // Pitches -------------------------------------------------------------------------------------
 
@@ -770,6 +839,11 @@ export const PlanTotals = z.object({
   planId: Uuid,
   pitches: z.array(PitchTotals),
   voters: z.number().int(),
+  /**
+   * T39: votes are hidden until the vote closes. Then `pitches` is empty and `voters` is 0: show
+   * "Votes are hidden until the vote closes". The organiser always gets the real counts.
+   */
+  hidden: z.boolean().optional(),
 });
 export const RealtimeChannel = z.object({
   topic: z.string(),

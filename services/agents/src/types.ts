@@ -32,6 +32,8 @@ export interface HardLimits {
   noAlcohol: boolean; // faith or personal choice
   ageYears?: number; // only used to filter age-limited events
   budgetMaxKes?: number; // per person
+  /** Areas (ids) the person can't travel to. A place in one is out; a place with no known area is never shown as clear of them. */
+  cantTravelAreaIds?: string[];
 }
 
 export const NO_LIMITS: HardLimits = { diet: [], allergies: [], noAlcohol: false };
@@ -60,6 +62,8 @@ export interface Place {
   name: string;
   city: string;
   area: string;
+  /** The area's id, when known; the no-go areas of a person are ids. */
+  areaId?: string;
   category: Category;
   tags: string[]; // normalised vocabulary: "biryani", "rooftop", "karaoke"
   /** "Rooftop bar", "Sushi": the place's own type, when the data has one. */

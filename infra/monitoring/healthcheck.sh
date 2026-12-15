@@ -68,7 +68,7 @@ BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
 BACKUP_FRESH_MINUTES=${BACKUP_FRESH_MINUTES:-10}       # a dump written in the last N minutes may still be being written: not judged unreadable
 DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
 PLACES_JOB_MAX_HOURS=${PLACES_JOB_MAX_HOURS:-192}      # places refresh weekly: red after 8 days without a good run
-EVENTS_JOB_MAX_HOURS=${EVENTS_JOB_MAX_HOURS:-2}        # the events job wakes every 15 minutes
+EVENTS_JOB_MAX_HOURS=${EVENTS_JOB_MAX_HOURS:-7}        # the events job wakes every 15 minutes; a night tick may hold the lock up to 6 h (+15 min)
 EVENTS_NIGHT_MAX_HOURS=${EVENTS_NIGHT_MAX_HOURS:-30}   # events refresh nightly: red when the newest night report is older
 TRENDS_MAX_MINUTES=${TRENDS_MAX_MINUTES:-130}          # trends refresh hourly
 JOBS_STATE_DIR=${JOBS_STATE_DIR:-${XDG_STATE_HOME:-$HOME/.local/state}/plansy-jobs}
@@ -168,6 +168,17 @@ src_job_age_cmd() {
 }
 src_job_places() { src job-places.age_hours src_job_age_cmd places; }
 src_job_events() { src job-events.age_hours src_job_age_cmd events; }
+# Data sources (infra/jobs/sources.conf) switched on in JOBS_SOURCES_ON. All are off unless named there.
+src_sources_on_cmd() {
+  if [ -n "${JOBS_SOURCES_ON:-}" ]; then echo "$JOBS_SOURCES_ON"; return 0; fi
+  local f=${JOBS_ENV_FILE:-$ROOT/infra/jobs/jobs.env}
+  [ -f "$f" ] && sed -n 's/^JOBS_SOURCES_ON=//p' "$f" | tail -1 | tr -d "\"'" || true
+}
+src_sources_on() { src jobs.sources_on src_sources_on_cmd; }
+src_sources_paused() { # keys (from the list given) that are paused or opted out in public.sources, one per line
+  local keys; keys=$(printf "'%s'," "$@"); keys=${keys%,}
+  src sources.paused sh_psql "select key from public.sources where key in ($keys) and (paused or opted_out) order by key"
+}
 src_events_night() { src events-night.age_hours sh_psql "select coalesce((extract(epoch from now() - max(finished_at)) / 3600)::bigint::text, 'none')
   from public.discovery_nights where finished_at is not null"; }
 src_trends() { src trends.age_minutes sh_psql "select coalesce((extract(epoch from now() - max(last_run_at)) / 60)::bigint::text, 'none') from ranking.trending_runs"; }
@@ -190,6 +201,8 @@ CHECKS=(
  "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|state from the latest PASS or FAIL line: FAIL if that is a FAIL. WARN if a NOTRUN is newer than the last PASS (and no FAIL came after it), if only NOTRUN lines exist, if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days, or none"
  "places_job|the places job's last good run (infra/jobs: \$JOBS_STATE_DIR/places.last_ok)|FAIL if older than ${PLACES_JOB_MAX_HOURS}h, or never ran while the schedule is installed; OK (not switched on) if never ran and not installed"
  "events_job|the events job's last good run (events.last_ok) and the newest finished night in public.discovery_nights|FAIL if the job's last good run is older than ${EVENTS_JOB_MAX_HOURS}h or the newest night report older than ${EVENTS_NIGHT_MAX_HOURS}h (once switched on)"
+ "places_<source>|per-source marks (places-<source>.last_ok): Overture, OSM, FSQ, Wikidata, judged once they have loaded|FAIL if a source that loaded before was not loaded or confirmed current within ${PLACES_JOB_MAX_HOURS}h"
+ "src_<name>|each data source named in JOBS_SOURCES_ON (infra/jobs/sources.conf): its last good run, and whether public.sources has it paused|FAIL if older than that source's grace (daily 50h, weekly 192h, hourly 3h); WARN if switched on but paused; none are on by default"
  "trends|newest hour stored in ranking.trending_runs (the worker's trending_hourly schedule)|FAIL if older than ${TRENDS_MAX_MINUTES} min; WARN if none yet"
 )
 
@@ -315,6 +328,34 @@ if [ "${RESULTS[-1]%%|*}" = events_job ] && [ "$(cut -d'|' -f2 <<<"${RESULTS[-1]
   elif [ "$night" = none ]; then RESULTS[-1]="events_job|FAIL|no night report on record in public.discovery_nights"
   elif num "$night"; then RESULTS[-1]="${RESULTS[-1]}; newest night report ${night}h ago"
   else RESULTS[-1]="events_job|SKIP|could not read public.discovery_nights"; fi
+fi
+# Per source, not per group: a source that loaded before but has not been confirmed current within the grace is red,
+# even when the places job as a whole kept exiting 0. Judged only once the source has a mark (the group line covers "never").
+for ps in overture osm fsq wikidata; do
+  pa=$(src job-places-$ps.age_hours src_job_age_cmd "places-$ps" 2>/dev/null || echo unreadable)
+  if num "$pa"; then
+    if [ "$pa" -gt "$PLACES_JOB_MAX_HOURS" ]; then add "places_$ps" FAIL "last loaded or confirmed current ${pa}h ago (limit ${PLACES_JOB_MAX_HOURS}h): paused, skipped or failing while the rest of the job ran; see docs/runbooks/scheduled-jobs.md"
+    else add "places_$ps" OK "last loaded or confirmed current ${pa}h ago"; fi
+  fi
+done
+# Data sources switched on in JOBS_SOURCES_ON: each has its own freshness line (grace from sources.conf).
+on=$(src_sources_on 2>/dev/null || true); on=${on//,/ }
+if [ -z "${on// /}" ]; then add sources_on OK "no per-source job is switched on (JOBS_SOURCES_ON is empty)"
+else
+  keys=(); declare -A keyof
+  for sname in $on; do
+    row=$(grep -v '^#' "$ROOT/infra/jobs/sources.conf" 2>/dev/null | awk -F'|' -v n="$sname" '$1==n {print; exit}')
+    if [ -z "$row" ]; then add "src_$sname" FAIL "named in JOBS_SOURCES_ON but not in infra/jobs/sources.conf"; continue; fi
+    IFS='|' read -r _ _ grace _ _ skey _ <<<"$row"
+    if ! num "$grace"; then add "src_$sname" WARN "switched on but has no schedule or freshness rule (by hand only)"; continue; fi
+    job_line "src_$sname" "$(src job-src-$sname.age_hours src_job_age_cmd "src-$sname" 2>/dev/null || echo unreadable)" "$grace" "$sname run"
+    if [ "$skey" != "-" ]; then keys+=("$skey"); keyof[$skey]=$sname; fi
+  done
+  if [ ${#keys[@]} -gt 0 ]; then
+    if pz=$(src_sources_paused "${keys[@]}" 2>/dev/null); then
+      for k in $pz; do add "src_${keyof[$k]}_switch" WARN "switched on in JOBS_SOURCES_ON but paused or opted out in public.sources ($k): it runs and loads nothing"; done
+    else add sources_paused SKIP "could not read public.sources"; fi
+  fi
 fi
 tr=$(src_trends 2>/dev/null || echo unreadable)
 if num "$tr"; then

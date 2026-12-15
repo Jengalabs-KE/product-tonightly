@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Uuid } from "./common";
+import { CurrencyCode, Uuid } from "./common";
 import type { RouteDef } from "./routes";
 
 /**
@@ -128,13 +128,50 @@ export const GuestCard = z.strictObject({
   /** "Are you Brian?": only for a visitor with no token, and only when there is one to show. */
   chips: z.array(z.strictObject({ chipId: z.uuid(), firstName: z.string() })).optional(),
   suggest: GuestSuggest.optional(),
+  /** T35 "Still coming? Yes / No / Late" on a decided plan, for a guest with a token. Left out otherwise. */
+  stillComing: z.strictObject({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() }).optional(),
+  /** T39: the organiser hides votes until the vote closes. Counts are null while it is true. */
+  votesHidden: z.boolean().optional(),
+  /**
+   * T36, "Most people": the limit and how many are going and waiting. `you` is this guest's own place
+   * in the line, with the time an offered seat is held until. Left out when the plan has no limit and
+   * nobody waits.
+   */
+  seats: z
+    .strictObject({
+      limit: Count.nullable(),
+      going: Count,
+      waiting: Count,
+      you: z.strictObject({ position: z.number().int().min(1), offerUntil: z.string().nullable() }).nullable(),
+    })
+    .optional(),
 });
 export type GuestCard = z.infer<typeof GuestCard>;
+/** PUT /guest/plans/:linkCode/still-coming. "No" is for a light guest only. */
+export const GuestStillComingBody = z.strictObject({ answer: z.enum(["yes", "no", "late"]) });
 
 /** A first name: 1 to 40 characters once trimmed (G2: plan_guests.first_name). */
 export const GuestFirstName = z.string().trim().min(1).max(40);
 
-export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional() });
+/** pt38: a guest's own limits. Only they can read or change them (header x-guest-token). */
+export const GuestLimits = z.strictObject({
+  diet: z.array(z.string()),
+  allergies: z.array(z.string()),
+  maxSpendMinor: z.number().int().nonnegative().nullable(),
+  currency: CurrencyCode.nullable(),
+  cantTravelAreaIds: z.array(z.uuid()),
+});
+export const PutGuestLimitsBody = z.strictObject({
+  diet: z.array(z.string().trim().min(1).max(40)).max(10).optional(),
+  allergies: z.array(z.string().trim().min(1).max(40)).max(30).optional(),
+  maxSpendMinor: z.number().int().nonnegative().max(100_000_000).nullable().optional(),
+  currency: CurrencyCode.nullable().optional(),
+  cantTravelAreaIds: z.array(z.uuid()).max(20).optional(),
+  /** The guest says yes to keeping this. Needed to save a diet, an allergy, a spend or an area. */
+  consent: z.boolean().optional(),
+});
+export const GuestLimitsResponse = z.strictObject({ limits: GuestLimits.nullable() });
+export const GuestJoinBody = z.strictObject({ firstName: GuestFirstName.optional(), limits: PutGuestLimitsBody.optional() });
 export const GuestJoinResult = z.strictObject({ token: z.string().min(16), card: GuestCard });
 export const GuestVoteBody = z.strictObject({ pitchId: z.uuid(), value: GuestVoteValue });
 export const GuestAnswerBody = z.strictObject({ state: z.enum(["in", "out"]) });
@@ -207,6 +244,12 @@ export const guestRoutes = {
     response: GuestCard, status: 200, summary: "The guest's card for a plan link; header x-guest-token is optional." }),
   joinGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/join", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestJoinBody, response: GuestJoinResult, status: 201, summary: "Join as a light guest: returns the guest token (shown once) and the card." }),
+  getGuestLimits: r({ method: "GET", path: "/guest/plans/:linkCode/limits", access: "public", limit: "read", params: GuestLinkParams,
+    response: GuestLimitsResponse, status: 200, summary: "The guest's own limits: food needs, allergies, max spend, areas (header x-guest-token; theirs alone)." }),
+  putGuestLimits: r({ method: "PUT", path: "/guest/plans/:linkCode/limits", access: "public", limit: "write", params: GuestLinkParams,
+    body: PutGuestLimitsBody, response: GuestLimitsResponse, status: 200, summary: "A guest sets, changes or clears their limits (header x-guest-token). Needs consent: true to save a need." }),
+  deleteGuestLimits: r({ method: "DELETE", path: "/guest/plans/:linkCode/limits", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestLimitsResponse, status: 200, summary: "A guest clears all their limits (header x-guest-token)." }),
   voteGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/vote", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestVoteBody, response: GuestCard, status: 200, summary: "A guest's In, Maybe or Pass on an option (header x-guest-token)." }),
   answerGuestPlan: r({ method: "PUT", path: "/guest/plans/:linkCode/answer", access: "public", limit: "write", params: GuestLinkParams,
@@ -214,6 +257,9 @@ export const guestRoutes = {
   answerGuestSlots: r({ method: "PUT", path: "/guest/plans/:linkCode/slots", access: "public", limit: "vote", params: GuestLinkParams,
     body: GuestSlotsBody, response: GuestCard, status: 200,
     summary: "A guest taps the time slots that work (header x-guest-token). Shapes B and C only; a tap also marks them in." }),
+  answerGuestStillComing: r({ method: "PUT", path: "/guest/plans/:linkCode/still-coming", access: "public", limit: "write", params: GuestLinkParams,
+    body: GuestStillComingBody, response: GuestCard, status: 200,
+    summary: "A guest's \"Still coming?\" Yes, No or Late on a decided plan (header x-guest-token). No drops the head count (T35)." }),
   renameGuest: r({ method: "PUT", path: "/guest/plans/:linkCode/name", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestNameBody, response: GuestCard, status: 200, summary: "A guest changes their first name (header x-guest-token)." }),
   claimGuestName: r({ method: "POST", path: "/guest/plans/:linkCode/claim", access: "public", limit: "write", params: GuestLinkParams,
@@ -224,6 +270,10 @@ export const guestRoutes = {
     query: GuestSpotsQuery, response: GuestSpotList, status: 200, summary: "Listed places by name, for a guest to suggest (header x-guest-token)." }),
   pitchGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/pitches", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestPitchBody, response: GuestCard, status: 201, summary: "A guest suggests a place or event (header x-guest-token)." }),
+  takeGuestSeat: r({ method: "POST", path: "/guest/plans/:linkCode/seat", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest in line takes the seat offered to them (header x-guest-token; T36)." }),
+  leaveGuestLine: r({ method: "DELETE", path: "/guest/plans/:linkCode/line", access: "public", limit: "write", params: GuestLinkParams,
+    response: GuestCard, status: 200, summary: "A guest leaves the line, or turns down the seat offered (header x-guest-token; T36)." }),
   askGuestPlan: r({ method: "POST", path: "/guest/plans/:linkCode/ask", access: "public", limit: "write", params: GuestLinkParams,
     body: GuestAskBody, response: GuestAskResult, status: 200, summary: "A guest asks Tilly about the plan's area and time (header x-guest-token)." }),
 } as const;

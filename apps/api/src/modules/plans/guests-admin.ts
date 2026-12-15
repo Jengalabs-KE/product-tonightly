@@ -11,6 +11,7 @@ import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
 import { requireOrganiser } from "./read";
+import { organiserSeat, takeSeatOr } from "./seats";
 
 async function asOrganiser(tx: Tx, planId: string, userId: string, lock = true): Promise<PlanRow> {
   const row = await lockPlanRow(tx, planId, lock);
@@ -48,9 +49,12 @@ async function unclaim(tx: Tx, planId: string, guestId: string) {
   await tx`delete from public.votes where plan_id = ${planId} and guest_id = ${guestId}`;
   await tx`delete from public.plan_cants where plan_id = ${planId} and guest_id = ${guestId}`;
   await tx`delete from public.plan_slot_answers where plan_id = ${planId} and guest_id = ${guestId}`;
-  await tx`update public.plan_guests set token_hash = null, state = 'in', joined_via = 'added_by_organiser',
+  await tx`delete from public.plan_guest_still_coming where plan_id = ${planId} and guest_id = ${guestId}`;
+  await tx`update public.plan_guests set token_hash = null, joined_via = 'added_by_organiser',
                   reachable = false, answered_at = null, updated_at = now()
             where plan_id = ${planId} and id = ${guestId}`;
+  // T36: a name waiting in line keeps its place there when the plan has its most people going.
+  await takeSeatOr(tx, (sp) => sp`update public.plan_guests set state = 'in', updated_at = now() where plan_id = ${planId} and id = ${guestId}`);
 }
 
 export const guestAdminHandlers: Handlers = {
@@ -68,8 +72,8 @@ export const guestAdminHandlers: Handlers = {
         select (select count(*) from public.plan_members where plan_id = ${row.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${row.id})::int as n`;
       if (c!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `A plan has at most ${row.maxMembers} people.`);
-      await tx`insert into public.plan_guests (plan_id, kind, first_name, they_know, state, joined_via, added_by)
-               values (${row.id}, 'named', ${body.firstName}, ${body.theyKnow ?? false}, 'in', 'added_by_organiser', ${user.userId})`;
+      await organiserSeat(tx, (sp) => sp`insert into public.plan_guests (plan_id, kind, first_name, they_know, state, joined_via, added_by)
+               values (${row.id}, 'named', ${body.firstName}, ${body.theyKnow ?? false}, 'in', 'added_by_organiser', ${user.userId})`);
       return list(tx, row.id);
     })),
 
@@ -100,7 +104,7 @@ export const guestAdminHandlers: Handlers = {
       requireLive(row);
       await find(tx, row.id, params.guestId);
       // The database lets only the organiser flip this; `service(user.userId)` names them.
-      await tx`update public.plan_guests set join_approved = true, updated_at = now() where id = ${params.guestId}`;
+      await organiserSeat(tx, (sp) => sp`update public.plan_guests set join_approved = true, updated_at = now() where id = ${params.guestId}`);
       return list(tx, row.id);
     })),
 

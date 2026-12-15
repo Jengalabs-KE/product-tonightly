@@ -1,0 +1,303 @@
+/**
+ * The booking agent on the database (pb5; services/agents/src/booking/DESIGN.md part 3).
+ *
+ * One event at a time, in the caller's transaction, with the booking row locked:
+ * 1. Load the row and the machine's state (`bookings.agent_memory`).
+ * 2. Run the executor: `next` for the event, then each action in order.
+ * 3. For every step that moved or stayed, write in this order: the `bookings` row (state, version,
+ *    counters, the machine's state), one `booking_events` row, then the step's sends
+ *    (`booking_messages`, `agent_actions`), its timers, and `audit_log` last.
+ *
+ * Demo venues only (the database refuses anything else). A send goes to the demo venue: its statuses
+ * and its reply are written as `demo_venue_delivery` timers and arrive through the worker, as a real
+ * gateway's webhooks would. The venue's words are read by rules, then the reply model: the recorded
+ * stand-in unless `TILLY_BOOKING_READER=live` switches to the configured provider.
+ */
+import { randomInt } from "node:crypto";
+import type { Tx } from "../../../lib/db";
+import { isoReq } from "../../../lib/db";
+import { ApiError, notFound } from "../../../lib/errors";
+import { alertChange } from "../../plans/night";
+import { tillyBooking as TB, providerFromEnv, withRedaction, type ModelProvider } from "../../ask/agents";
+
+type Machine = TB.Booking;
+
+export interface AgentRow {
+  id: string;
+  planId: string;
+  placeId: string;
+  placeName: string;
+  state: TB.BookingState;
+  code: string;
+  stateVersion: number;
+  agentMemory: Machine;
+  updatedAt: Date;
+}
+
+/** States after which the plan has no live booking attempt (as the G4 routes count them). */
+const ENDED: readonly string[] = ["confirmed", "declined", "no_reply", "expired", "send_failed", "withdrawn", "cancelled_by_user",
+  "cancelled_by_venue", "venue_opted_out", "completed", "no_show", "released"];
+/** States in which the venue has, or may get, the request: the plan is "booking". */
+const LIVE: readonly string[] = ["approved", "sending", "sent", "delivered", "read", "waiting", "followed_up", "clarifying", "needs_info",
+  "counter_offered", "deposit_info", "human_review"];
+
+/** The reply reader's model: the recorded stand-in, or the configured provider when switched on. */
+let readerOverride: ModelProvider | null = null;
+export function replyModel(): ModelProvider {
+  if (readerOverride) return readerOverride;
+  return process.env.TILLY_BOOKING_READER === "live" ? withRedaction(providerFromEnv()) : TB.demoReplyModel();
+}
+/** Tests only: read replies with this model. Pass null to go back to the default. */
+export function setReplyModelForTests(m: ModelProvider | null): void {
+  readerOverride = m;
+}
+
+export function newCode(): string {
+  const abc = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let s = "";
+  for (let i = 0; i < 6; i++) s += abc[randomInt(0, abc.length)];
+  return `TNL-${s}`;
+}
+
+const SELECT = (tx: Tx) => tx`b.id, b.plan_id, b.place_id, p.name as place_name, b.state, b.code, b.state_version, b.agent_memory, b.updated_at`;
+
+export async function loadAgentBooking(tx: Tx, planId: string, bookingId: string, forUpdate: boolean): Promise<AgentRow> {
+  const rows = forUpdate
+    ? await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id
+        where b.id = ${bookingId} and b.plan_id = ${planId} and b.agent_memory is not null for update of b`
+    : await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id
+        where b.id = ${bookingId} and b.plan_id = ${planId} and b.agent_memory is not null`;
+  if (!rows[0]) throw notFound("No such booking.");
+  return forUpdate ? settleIfMovedElsewhere(tx, rows[0]) : rows[0];
+}
+
+/**
+ * Another module moved this booking (G4's self booking withdraws it; a check-in completes it) without the
+ * machine. The row's state wins: the machine is told it is over and its timers and the venue's scripted
+ * answers are cancelled, so nothing writes the old state back. Call with the booking row locked.
+ */
+export async function settleIfMovedElsewhere(tx: Tx, row: AgentRow): Promise<AgentRow> {
+  if (row.state === row.agentMemory.state) return row;
+  await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
+            where target_id = ${row.id} and kind in ('booking_agent', 'demo_venue_delivery') and fired_at is null`;
+  const memory = { ...row.agentMemory, state: row.state, timers: [] };
+  await tx`update public.bookings set agent_memory = ${tx.json(memory as never)} where id = ${row.id}`;
+  return { ...row, agentMemory: memory as Machine };
+}
+
+/** The plan's latest Tilly booking, or null. */
+export async function latestAgentBooking(tx: Tx, planId: string): Promise<AgentRow | null> {
+  const [row] = await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id
+    where b.plan_id = ${planId} and b.agent_memory is not null order by b.created_at desc, b.id desc limit 1`;
+  return row ?? null;
+}
+
+/** Writes a new draft: the machine's state and the row together. */
+export async function insertDraft(tx: Tx, input: {
+  planId: string; placeId: string; userId: string; attempt: number; details: TB.RequestDetails;
+}): Promise<AgentRow> {
+  const id = (await tx<{ id: string }[]>`select gen_random_uuid() as id`)[0]!.id;
+  const machine = TB.createBooking({ id, planId: input.planId, organiserId: input.userId, attempt: input.attempt, details: input.details });
+  await tx`
+    insert into public.bookings (id, plan_id, place_id, requested_by, attempt, route, state, requested_slot, acceptable_window,
+                                 party_size, table_name, notes, code, demo, agent_memory)
+    values (${id}, ${input.planId}, ${input.placeId}, ${input.userId}, ${input.attempt}, 'whatsapp', 'draft',
+            ${new Date(input.details.slot)}, tstzrange(${new Date(input.details.windowFrom)}, ${new Date(input.details.windowTo)}, '[]'),
+            ${input.details.partySize}, ${input.details.tableName}, ${input.details.notes}, ${newCode()}, true, ${tx.json(machine as never)})`;
+  await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
+           values (${id}, ${input.planId}, null, 'draft', 'user', jsonb_build_object('what', 'tilly_draft', 'demo', true, 'by', private.actor()))`;
+  return loadAgentBooking(tx, input.planId, id, true);
+}
+
+export interface RunOptions {
+  cause: "user" | "venue" | "timer" | "agent";
+  /** Who tapped, for the group alert; null for the venue or a timer. */
+  by: string | null;
+  now?: Date;
+  /**
+   * The new tap this event carries (the request, a counter acceptance, a cancel). The caller spends it
+   * with `useApproval` in the same transaction once the step used it; until then the send port lets
+   * only this one through unspent. Every other send must go out under an approval already spent.
+   */
+  freshApprovalId?: string;
+}
+
+/** The send context of 8.1 for a demo venue: opted in while it is still on the demo list. */
+async function demoFacts(tx: Tx, placeId: string): Promise<{ venue: TB.VenueOptIn; pauses: TB.Pauses }> {
+  const [d] = await tx<{ n: number }[]>`select count(*)::int as n from public.demo_venues where place_id = ${placeId}`;
+  return { venue: { exists: (d?.n ?? 0) > 0, optedOut: false, paused: false }, pauses: { agent: false, venue: false, city: false } };
+}
+
+async function scriptOf(tx: Tx, placeId: string): Promise<TB.DemoScript | null> {
+  const [d] = await tx<{ script: string }[]>`select script from public.demo_venues where place_id = ${placeId}`;
+  return d && TB.isDemoScript(d.script) ? d.script : null;
+}
+
+async function sendContext(tx: Tx, m: Machine): Promise<TB.SendContext> {
+  const f = await demoFacts(tx, m.details.placeId);
+  const others = await tx<{ id: string; intent: "request" | "hold"; state: string }[]>`
+    select id, intent, state from public.bookings where plan_id = ${m.planId} and id <> ${m.id}`;
+  return { venue: { ...f.venue, openNow: true }, pauses: f.pauses, attempt: m.attempt, others: others.map((o) => ({ bookingId: o.id, kind: o.intent, state: o.state })) };
+}
+
+/** The machine's state for an approve or timer event, read from the database now. */
+export async function contextFor(tx: Tx, row: AgentRow): Promise<TB.SendContext> {
+  return sendContext(tx, row.agentMemory);
+}
+
+/** Only ids, states and names of steps leave the machine for the log: never words or names. */
+function eventDetail(ev: TB.BookingEvent, r: TB.StepResult): Record<string, unknown> {
+  const d: Record<string, unknown> = { what: ev.type, outcome: r.outcome };
+  if ("key" in ev) d.key = ev.key;
+  if (ev.type === "venue_reply") Object.assign(d, { messageId: ev.messageId, answer: ev.answer, confidence: ev.confidence });
+  if (ev.type === "timer_fired") d.timerId = ev.timerId;
+  if ("approval" in ev && ev.approval) d.approvalId = ev.approval.id;
+  const notices = r.actions.filter((a) => a.type === "notify_organiser").map((a) => (a as { notice: string }).notice);
+  if (notices.length) d.notices = notices;
+  if (r.reason) d.reason = r.reason.slice(0, 120);
+  return d;
+}
+
+function confirmedBy(m: Machine): "venue" | "user_reported" | "human" | null {
+  return m.confirmed?.by ?? null;
+}
+
+/**
+ * Runs one event and everything it sets off, in the caller's transaction. The row must have been
+ * loaded `for update`. Returns the row as it now is, and the first step's outcome.
+ */
+export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<{ row: AgentRow; first: TB.StepResult; steps: TB.StepRecord[] }> {
+  const now = opts.now ?? new Date();
+  let version = row.stateVersion;
+  const script = await scriptOf(tx, row.placeId);
+  const startState = row.state;
+
+  const ports: TB.ExecutorPorts = {
+    sendFacts: (b) => demoFacts(tx, b.details.placeId),
+    send: async (b, a) => {
+      // A covered send goes out under the request's spent tap: that tap must exist, be this booking's, and be spent.
+      const fresh = a.approvalId === opts.freshApprovalId;
+      const [ap] = await tx<{ ok: boolean }[]>`select exists (select 1 from public.user_approvals where id = ${a.approvalId}
+        and target_table = 'bookings' and target_id = ${b.id} and user_id = ${b.organiserId}
+        and (used_at is not null or ${fresh})) as ok`;
+      if (!ap?.ok) {
+        await tx`insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, approval_id, result, refusal_reason)
+                 values ('booking_agent', ${b.organiserId}, ${"send:" + a.step}, 'bookings', ${b.id}, ${a.approvalId}, 'refused', 'no spent approval')`;
+        return "failed_perm";
+      }
+      const inserted = await tx`insert into public.booking_messages (booking_id, direction, template_name, dedupe_key, status)
+        values (${b.id}, 'outbound', ${a.template ?? "freeform"}, ${a.key}, 'sent') on conflict (dedupe_key) do nothing returning id`;
+      await tx`insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, approval_id, request_digest, result)
+               values ('booking_agent', ${b.organiserId}, ${"send:" + a.step}, 'bookings', ${b.id}, ${a.approvalId},
+                       ${a.key + (a.sequence > 1 ? ":covered_by:" + a.coveredBy : "")}, 'done')`;
+      // A repeat key sends nothing new: the venue's side was already scheduled for it.
+      if (inserted.length && script) {
+        for (const d of TB.demoDeliveries(script, b, a, now)) {
+          await tx`insert into public.job_timers (kind, target_id, due_at, payload)
+                   values ('demo_venue_delivery', ${b.id}, ${new Date(d.at)}, ${tx.json({ delivery: d } as never)})`;
+        }
+      }
+      return "accepted";
+    },
+    schedule: async (b, t) => {
+      await tx`insert into public.job_timers (kind, target_id, due_at, expected_version, payload)
+               values ('booking_agent', ${b.id}, ${new Date(t.dueAt)}, ${t.expectedVersion}, ${tx.json({ timerId: t.id, kind: t.kind } as never)})`;
+    },
+    cancelTimer: async (b, timerId) => {
+      await tx`update public.job_timers set fired_at = now(), result = 'cancelled', updated_at = now()
+                where target_id = ${b.id} and kind = 'booking_agent' and fired_at is null and payload ->> 'timerId' = ${timerId}`;
+    },
+    record: async (b, a) => {
+      if (a.type === "log_refusal") {
+        await tx`insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, approval_id, result, refusal_reason)
+                 values ('booking_agent', ${b.organiserId}, 'send', 'bookings', ${b.id}, ${a.approvalId}, 'refused', ${a.reason.slice(0, 200)})`;
+        return;
+      }
+      const detail: Record<string, unknown> = { action: a.type, demo: true };
+      if (a.type === "notify_organiser") Object.assign(detail, { notice: a.notice, options: a.options });
+      if (a.type === "hand_to_desk" || a.type === "replan" || a.type === "offer_self_route" || a.type === "flag_venue_ops") detail.reason = a.reason.slice(0, 160);
+      await tx`select private.log(${"booking_agent." + a.type}, 'bookings', ${b.id}, ${tx.json(detail as never)})`;
+    },
+  };
+
+  const result = await TB.drive(row.agentMemory, event, now, ports, {
+    onStep: async (s) => {
+      if (s.result.outcome !== "moved" && s.result.outcome !== "stayed") {
+        if (s.result.outcome === "refused")
+          await tx`select private.log('booking_agent.refused', 'bookings', ${row.id}, ${tx.json(eventDetail(s.event, s.result) as never)})`;
+        return;
+      }
+      const m = s.result.booking;
+      const updated = await tx`
+        update public.bookings set
+          state = ${m.state}, state_version = state_version + 1, agent_memory = ${tx.json(m as never)},
+          message_count = ${m.messagesSent}, party_size = ${m.details.partySize}, requested_slot = ${new Date(m.details.slot)},
+          confirmed_slot = ${m.confirmed ? new Date(m.confirmed.slot) : null}, confirmed_by = ${confirmedBy(m)},
+          deposit_asked_minor = ${m.deposit?.amountMinor ?? null}, currency = ${m.deposit?.currency ?? null},
+          hard_stop_at = ${new Date(new Date(m.details.slot).getTime() - TB.LIMITS.hardStopBeforeMs)}, updated_at = now()
+        where id = ${row.id} and state_version = ${version} returning id`;
+      if (!updated.length) throw new ApiError(409, "conflict", "This booking changed. Try again.");
+      version += 1;
+      await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
+               values (${row.id}, ${row.planId}, ${s.before.state}, ${m.state}, ${opts.cause}, ${tx.json(eventDetail(s.event, s.result) as never)})`;
+    },
+  });
+
+  const end = result.booking.state;
+  if (end !== startState) await syncPlan(tx, row.planId, startState, end, opts.by);
+  const [fresh] = await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id where b.id = ${row.id}`;
+  return { row: fresh!, first: result.first, steps: result.steps };
+}
+
+/** The plan follows its booking: booking while the venue has it, booked when confirmed, back to locked when it ends. */
+async function syncPlan(tx: Tx, planId: string, from: string, to: string, by: string | null): Promise<void> {
+  const [p] = await tx<{ status: string }[]>`select status from public.plans where id = ${planId} for update`;
+  if (!p) return;
+  let status: string | null = null;
+  if (to === "confirmed" && (p.status === "locked" || p.status === "booking")) status = "booked";
+  else if (LIVE.includes(to) && p.status === "locked") status = "booking";
+  else if (ENDED.includes(to) && to !== "confirmed" && to !== "completed" && (p.status === "booking" || p.status === "booked")) status = "locked";
+  if (status && status !== p.status)
+    await tx`update public.plans set status = ${status}, state_version = state_version + 1, updated_at = now() where id = ${planId}`;
+  // The group hears when the table is booked, and when a booked table is lost.
+  if (to === "confirmed" || (from === "confirmed" && to !== "completed"))
+    await alertChange(tx, planId, "booking", by, { bookingState: to });
+}
+
+// ---------- what leaves the server ----------
+
+export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetails | null; counter_accept: TB.ApprovalDetails | null; booking_cancel: TB.ApprovalDetails | null } {
+  const c = m.counter && !m.counter.acceptKey ? m.counter : null;
+  return {
+    booking_send: m.state === "draft" ? TB.requestApprovalDetails(m) : null,
+    counter_accept: m.state === "counter_offered" && c ? { placeId: m.details.placeId, slot: c.slot, partySize: c.partySize, tableName: m.details.tableName } : null,
+    booking_cancel: m.state === "confirmed" && m.confirmed ? { placeId: m.details.placeId, slot: m.confirmed.slot, partySize: m.confirmed.partySize } : null,
+  };
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean) {
+  // Moved by another module and not yet settled: show the row's state, not the machine's.
+  const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
+  const status = TB.bookingStatus(m);
+  return {
+    id: row.id,
+    planId: row.planId,
+    placeId: row.placeId,
+    placeName: row.placeName,
+    demo: true as const,
+    state: row.state,
+    code: row.code,
+    slot: m.confirmed?.slot ?? m.details.slot,
+    partySize: m.confirmed?.partySize ?? m.details.partySize,
+    status: { ...status, actions: isOrganiser ? status.actions : [] },
+    approvalDetails: isOrganiser ? approvalDetailsFor(m) : null,
+    updatedAt: isoReq(row.updatedAt),
+  };
+}
+
+export { ENDED as AGENT_ENDED_STATES };
+/**
+ * States that free the plan for a new draft. Not `no_reply` (the venue may still answer, and the
+ * organiser can keep waiting or withdraw) and not `confirmed` or `completed` (the plan has its table).
+ */
+export const AGENT_FREE_FOR_DRAFT: readonly string[] = ENDED.filter((s) => !["no_reply", "confirmed", "completed"].includes(s));

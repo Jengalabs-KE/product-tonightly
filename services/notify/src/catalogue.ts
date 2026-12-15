@@ -91,6 +91,8 @@ export const CATALOGUE: readonly TypeDef[] = [
   // Plans (queued by B09 in apps/api) ------------------------------------------------------------
   T({ type: "plan_invite", label: "Invites to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 24 * 60, canBeTonight: false, planCap: "outside" }),
   T({ type: "plan_join_request", label: "Someone asks to join your plan", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
+  // T36: a seat came free and is held for you for a while (two hours at most).
+  T({ type: "plan_seat_offer", label: "A seat comes free on a full plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 120, planCap: "outside", reachesOut: true }),
   T({ type: "plan_join_approved", label: "You're let in to a plan", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, canBeTonight: false }),
   T({ type: "plan_nudge", label: "Nudges to answer, pitch or vote", group: "plans", base: "plan", planBound: true, liveStates: ["gathering", "voting"], whatsapp: "guest", staleAfterMin: 3 * 60 }),
   T({ type: "plan_extended", label: "More time to vote", group: "plans", base: "plan", planBound: true, liveStates: ["voting"], whatsapp: "never", staleAfterMin: 30 }),
@@ -145,11 +147,12 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_changed", label: "Notes and changes", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: { counts: ["friend", "organiser"], change: true } }),
   // A later note on the same plan: shown in the app, never pushed.
   T({ type: "plan_note_updated", label: "Note changed", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
-  // T35: asked once, a few hours before the table. The night itself, so outside the cap.
-  T({ type: "plan_still_coming", label: "Still coming?", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 2 * 60, planCap: "outside" }),
-  // To the organiser: they act on these, so they are outside the cap.
-  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
-  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
+  // T35 (DECISIONS #49): "Still coming? Yes / No / Late" has no message of its own. It rides on the
+  // one plan reminder the friend gets (plan_reminder above), so it takes no extra slot.
+  // The resize offer goes to the organiser and the co-organiser (a friend's slot for them); "running
+  // late" to the organiser. Both are counted in the per-plan cap like any other group-loop message.
+  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["friend", "organiser"] } }),
+  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: { counts: ["organiser"] } }),
   // Simple mode's "Not this one": the organiser sees it in the app, never who. In-app only.
   T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // K12: the organiser's self booking has no answer yet. It uses one of their slots (plan/12 1.7).
@@ -185,6 +188,12 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "opening_soon", label: "A place you saved opens tomorrow", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 18 * 60 }),
   T({ type: "deal_alert", label: "Deals at places you saved", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 2, windowDays: 7 }, marketing: true, later: true }),
   T({ type: "group_memory", label: "Back to a great night", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 30 }, later: true }),
+  // pt28 (DECISIONS #50): "tell me if a table or ticket frees up". The person asked for it, but it is
+  // an alert: the 1-a-day and 5-a-week limits and the consent-wording gate apply. Queued by the database
+  // (supabase/migrations/20261213150000_pt28_01_freed_alerts.sql) when a Plansy booking at the place is
+  // cancelled or an event comes back on sale; payload.expiresAt is the table time or the event start.
+  // Push only. Dropped if the alert was switched off or the place or event was taken down meanwhile.
+  T({ type: "freed_up", label: "A table or ticket you asked about frees up", group: "bookings", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 6 * 60 }),
   T({ type: "win_back", label: "One idea when you've been away", group: "ideas", base: "alert", planBound: false, whatsapp: "never", staleAfterMin: 24 * 60, perType: { max: 1, windowDays: 21 }, later: true }),
 
   // Account ---------------------------------------------------------------------------------------

@@ -2,7 +2,7 @@
 // check sizes and colours from the rules the browser will apply (jsdom does no layout).
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { tokens } from "../src/v2";
+import { kitV3, tokens } from "../src/v2";
 
 export const pkg = resolve(import.meta.dirname, "..");
 export const native = resolve(pkg, "../ui-native");
@@ -58,12 +58,12 @@ export const THEMES: ThemeName[] = ["light", "dark"];
 /** Hex colour with an alpha byte, as the kit's color-mix(… N%, transparent) gives. */
 const alpha = (hex: string, a: number) => `${hex}${Math.round(a * 255).toString(16).padStart(2, "0").toUpperCase()}`;
 
-/** The colour a role has in a theme: the token roles, plus the roles v2.css derives from them. */
+/** The colour a role has in a theme: the kit v3 roles (prototype v3), the brand token roles, and the roles v2.css derives. */
 export function role(theme: ThemeName, name: string): string {
   const t = tokens.theme[theme] as Record<string, string>;
+  const k = kitV3.theme[theme] as Record<string, string>;
   const n = tokens.color.neutral;
-  if (name === "fill") return alpha(t.text!, 0.06);
-  if (name === "sheet") return theme === "dark" ? n["grey-900"] : t.surface!;
+  if (name in k && !name.startsWith("elev")) return k[name]!;
   if (name === "sheet-row") return theme === "dark" ? n["grey-800"] : t.surface!;
   if (name === "grouped-sheet") return theme === "dark" ? n["grey-900"] : t.bg!;
   if (name === "on-photo") return n.white;

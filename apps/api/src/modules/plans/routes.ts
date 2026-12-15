@@ -17,7 +17,7 @@ import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
 import { guestAdminHandlers } from "./guests-admin";
-import { nightFlowHandlers, offerResizeAfterOut } from "./night";
+import { keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
@@ -27,6 +27,7 @@ import { membership, readPlanView, requireMember, requireOpen, requireOrganiser,
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
+import { joinLine, leaveLine, setSeatLimit, settleSeats, takeOfferedSeat, takeSeatOr } from "./seats";
 
 /** A decided Plan that is still going: invites are still taken. */
 const DECIDED_LIVE = ["locked", "booking", "booked"];
@@ -229,6 +230,14 @@ export const planHandlers: Handlers = {
         await setThenNote(tx, row, body.thenNote);
         if (Object.keys(body).length === 1) return;
       }
+      if (body.seatLimit !== undefined) {
+        // T36: "Most people" can change until the night, also after the lock (a table or tickets for N).
+        if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+        await setSeatLimit(tx, row.id, body.seatLimit, row.maxMembers);
+        await bumpVersion(tx, row.id);
+        const rest = Object.keys(body).filter((k) => k !== "seatLimit" && k !== "thenNote");
+        if (rest.length === 0) return;
+      }
       requireOpen(row);
       // pbp63: a plan made from an event keeps the event's date and time.
       if (body.proposedWindow) requireSameTime(row, body.proposedWindow);
@@ -373,8 +382,18 @@ export const planHandlers: Handlers = {
       // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
       const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
       if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
-      await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
-               values (${row.id}, ${user.userId}, 'member', 'in', ${"keycode" in body ? "keycode" : "link"}, ${approved})`;
+      const via = "keycode" in body ? "keycode" : "link";
+      // T36: with its most people going, the joiner is added and waits in line for a seat.
+      const seated = await takeSeatOr(tx, (sp) => sp`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+               values (${row.id}, ${user.userId}, 'member', 'in', ${via}, ${approved})`);
+      if (!seated) {
+        await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+                 values (${row.id}, ${user.userId}, 'member', 'invited', ${via}, ${approved})`;
+        const waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
+        await privateVotingForBigGroups(tx, row.id);
+        if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
+        return { planId: row.id, joinApproved: approved, state: "invited" as const, waitingPosition };
+      }
       if (!approved && row.organiserId)
         await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
       if (approved) await privateVotingForBigGroups(tx, row.id);
@@ -401,8 +420,17 @@ export const planHandlers: Handlers = {
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireOrganiser(tx, row, user.userId);
-      const rows = await tx`update public.plan_members set join_approved = true, updated_at = now()
-                             where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+      let rows: readonly unknown[] = [];
+      const seated = await takeSeatOr(tx, async (sp) => {
+        rows = await sp`update public.plan_members set join_approved = true, updated_at = now()
+                         where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+      });
+      if (!seated) {
+        // T36: let in, but with its most people going they wait in line for a seat.
+        rows = await tx`update public.plan_members set join_approved = true, state = 'invited', updated_at = now()
+                         where plan_id = ${row.id} and user_id = ${params.userId} returning user_id`;
+        if (rows.length > 0) await joinLine(tx, row.id, { userId: params.userId });
+      }
       if (rows.length === 0) throw notFound("They haven't asked to join.");
       await privateVotingForBigGroups(tx, row.id);
       await tx`insert into public.notifications (user_id, type, payload) values (${params.userId}, 'plan_join_approved', ${tx.json({ planId: row.id })})`;
@@ -429,19 +457,32 @@ export const planHandlers: Handlers = {
       }
       // Pitches, the organiser hand-over and the lock check: plans/fork.ts (also used by "Leave the first plan?").
       await afterMemberLeaves(tx, row, params.userId);
+      await settleSeats(tx, row.id);
     });
     return { ok: true as const };
   }),
 
   setMyState: handler("setMyState", async ({ deps, user, params, body }) => {
+    let waitingPosition: number | null = null;
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, true);
       const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
-      await tx`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
-                where plan_id = ${row.id} and user_id = ${user.userId}`;
+      // T36: "I'm in" on a plan with its most people going puts you in line instead; you keep your answer.
+      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+                where plan_id = ${row.id} and user_id = ${user.userId}`);
+      if (!seated) {
+        // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
+        await keepMatchingStillComing(tx, row.id, { userId: user.userId }, "in");
+        waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
+        return;
+      }
+      await keepMatchingStillComing(tx, row.id, { userId: user.userId }, body.state);
+      // Can't go: out of the line too. A seat given up goes to the next in line.
+      if (body.state === "out") await leaveLine(tx, row.id, { userId: user.userId });
+      if (was.state === "in" && body.state !== "in") await settleSeats(tx, row.id);
       if (body.state === "out") {
         await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
                  on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
@@ -453,7 +494,32 @@ export const planHandlers: Handlers = {
       if (body.state === "out") await askKeepOrCancel(tx, row);
     });
     const view = await readPlanView(deps, params.planId, user.userId);
-    return { member: view.plan.members.find((m) => m.userId === user.userId)! };
+    return { member: view.plan.members.find((m) => m.userId === user.userId)!, ...(waitingPosition ? { waitingPosition } : {}) };
+  }),
+
+  // "Most people" and the line (T36) -------------------------------------------------------------
+
+  takePlanSeat: handler("takePlanSeat", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      await takeOfferedSeat(tx, row.id, { userId: user.userId });
+      await bumpVersion(tx, row.id);
+      if (isOpen(row.status)) await queueLockCheck(tx, row.id);
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+
+  leavePlanLine: handler("leavePlanLine", async ({ deps, user, params }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const row = await lockPlanRow(tx, params.planId, true);
+      await requireMember(tx, row.id, user.userId);
+      if (!(await leaveLine(tx, row.id, { userId: user.userId }))) throw notFound("You're not in line for this plan.");
+      // A seat offered and turned down goes to the next in line.
+      await settleSeats(tx, row.id);
+    });
+    return readPlanView(deps, params.planId, user.userId);
   }),
 
   // Availability --------------------------------------------------------------------------------
@@ -527,12 +593,6 @@ export const planHandlers: Handlers = {
   // Private needs: owner only, read and written as the owner -----------------------------------------
 
   putNeeds: handler("putNeeds", async ({ deps, user, params, body }) => {
-    if (body.startPoint) {
-      // A point is location data: it needs the location consent (Kenya Data Protection Act 2019).
-      const consent = await deps.db.asUser(user.userId, (tx) => latestConsent(tx, user.userId, "location"));
-      if (!consent?.granted)
-        throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
-    }
     await deps.db.service(user.userId, async (tx) => {
       const row = await lockPlanRow(tx, params.planId, false);
       await requireMember(tx, row.id, user.userId);
@@ -542,33 +602,58 @@ export const planHandlers: Handlers = {
     const needs = await deps.db.service(user.userId, async (tx) => {
       // The Plan row is locked while the cap is written and the ask is made, so two calls at once cannot write two asks.
       await lockPlanRow(tx, params.planId, true);
-      const [cur] = await tx<{ budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]>`
-        select budget_cap_minor, currency, not_tonight, start_area_id,
+      // The consent is read in the write's own transaction, so a withdrawal in between cannot slip past.
+      if (body.startPoint) {
+        // A point is location data: it needs the location consent (Kenya Data Protection Act 2019).
+        const consent = await latestConsent(tx, user.userId, "location");
+        if (!consent?.granted)
+          throw new ApiError(403, "consent_needed", "Say yes to sharing your location first, or pick an area instead.");
+      }
+      if ((body.diet && body.diet.length) || (body.allergies && body.allergies.length)) {
+        // Food needs and allergies are sensitive data: kept only with the person's say (Kenya Data Protection Act 2019).
+        const consent = await latestConsent(tx, user.userId, "sensitive_profile");
+        if (!consent?.granted)
+          throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
+      }
+      const [cur] = await tx<{ budgetCapMinor: number | null; budgetCapSet: boolean; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
+                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]>`
+        select budget_cap_minor, budget_cap_set, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
                extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
           from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
       const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
+      // Each limit is its own answer. A field that was never sent stays null ("use my profile", read when the Plan is
+      // checked), so one edit never wipes the others and a profile allergy added later still applies. Only a field sent
+      // explicitly, even empty, overrides.
       const next = {
         budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
+        budgetCapSet: Boolean(cur?.budgetCapSet) || body.budgetCapMinor !== undefined,
         currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
         notTonight: body.notTonight ?? cur?.notTonight ?? [],
         startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
+        diet: body.diet ?? cur?.diet ?? null,
+        allergies: body.allergies ?? cur?.allergies ?? null,
+        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? null,
       };
-      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point)
+      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
+                                                      diet, allergies, cant_travel_areas, budget_cap_set)
                values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
-                       ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null})
+                       ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
+                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.budgetCapSet})
                on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
-                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point, updated_at = now()`;
+                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
+                 diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
+                 budget_cap_set = excluded.budget_cap_set, updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;
     });
     void needs;
-    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId), prefill: await readPrefill(deps, user.userId) };
   }),
 
   getNeeds: handler("getNeeds", async ({ deps, user, params }) => {
     await deps.db.service(user.userId, (tx) => requireMember(tx, params.planId, user.userId));
-    return { needs: await readOwnNeeds(deps, params.planId, user.userId) };
+    return { needs: await readOwnNeeds(deps, params.planId, user.userId), prefill: await readPrefill(deps, user.userId) };
   }),
 
   deleteNeeds: handler("deleteNeeds", async ({ deps, user, params }) => {
@@ -717,19 +802,49 @@ async function setSlots(tx: Tx, row: PlanRow, slots: string[], nowMs: number): P
   await syncSlots(tx, row.id, times);
 }
 
+/** The caller's saved taste profile as a starting point for the three limits. Own row only, and only with the consent. */
+async function readPrefill(deps: Deps, userId: string) {
+  return deps.db.asUser(userId, async (tx) => {
+    const [s] = await tx<{ diet: string[]; allergies: string[]; maxSpendMinor: number | null; currency: string | null; cantTravelAreaIds: string[] }[]>`
+      select diet, allergies, max_spend_minor, currency, cant_travel_areas as cant_travel_area_ids
+        from public.user_sensitive where user_id = ${userId}`;
+    if (!s) return null;
+    const consent = await latestConsent(tx, userId, "sensitive_profile");
+    return {
+      diet: consent?.granted ? s.diet : [],
+      allergies: consent?.granted ? s.allergies : [],
+      maxSpendMinor: s.maxSpendMinor,
+      currency: s.currency,
+      cantTravelAreaIds: s.cantTravelAreaIds,
+    };
+  });
+}
+
 /** Only ever the caller's own row: read as the caller, under the owner-only policy. */
 async function readOwnNeeds(deps: Deps, planId: string, userId: string) {
   const [n] = await deps.db.asUser(userId, (tx) => tx<
-    { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null }[]
-  >`select budget_cap_minor, currency, not_tonight, start_area_id,
-           extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
-      from public.plan_private_needs where plan_id = ${planId} and user_id = ${userId}`);
+    { budgetCapMinor: number | null; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
+      diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]
+  >`-- A limit never said for this Plan shows the profile's value (the same rule the Plan's check uses).
+    select n.budget_cap_minor, n.currency, n.not_tonight, n.start_area_id,
+           coalesce(n.diet, case when sc.granted then s.diet end) as diet,
+           coalesce(n.allergies, case when sc.granted then s.allergies end) as allergies,
+           coalesce(n.cant_travel_areas, case when sc.granted then s.cant_travel_areas end) as cant_travel_areas,
+           extensions.st_y(n.start_point::extensions.geometry) as lat, extensions.st_x(n.start_point::extensions.geometry) as lng
+      from public.plan_private_needs n
+      left join lateral (select c.granted from public.consents c where c.user_id = n.user_id and c.type = 'sensitive_profile'
+                          order by c.at desc, c.created_at desc limit 1) sc on true
+      left join public.user_sensitive s on s.user_id = n.user_id
+     where n.plan_id = ${planId} and n.user_id = ${userId}`);
   if (!n) return null;
   return {
     budgetCapMinor: n.budgetCapMinor,
     currency: n.currency,
     notTonight: n.notTonight,
     startAreaId: n.startAreaId,
+    diet: n.diet ?? [],
+    allergies: n.allergies ?? [],
+    cantTravelAreaIds: n.cantTravelAreas ?? [],
     startPoint: n.lat != null && n.lng != null ? { lat: n.lat, lng: n.lng } : null,
   };
 }

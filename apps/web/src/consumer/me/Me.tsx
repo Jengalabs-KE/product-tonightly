@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
 import { Avatar, Button, Notice, SegmentedControl, Text, TextField, Toggle } from "@tonightly/ui-web";
+import { LowDataSwitch } from "../components/LowDataSwitch";
 import { ago } from "../lib/format";
 import { Card } from "../plan/PlanSections";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -98,7 +99,11 @@ export function Me() {
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>
       </Card>
+      <Card id="want-to-go" title="Want to go" note="Saw a place on TikTok or Instagram? Paste the link and save it.">
+        <div className="c-wrap-row"><Link href="/save-link" className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Paste a link</Link></div>
+      </Card>
       <Card id="look" title="Look">
+        <LowDataSwitch />
         <SegmentedControl label="Theme" value={theme} onChange={(v) => { setTheme(v as Theme); applyTheme(v as Theme); }} options={[{ value: "system", label: "Device" }, { value: "light", label: "Light" }, { value: "dark", label: "Dark" }]} />
       </Card>
       <Card id="devices" title="Signed in on" note="Sign out anywhere you don't recognise.">

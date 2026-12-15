@@ -384,3 +384,111 @@ describe("place facts", () => {
     ]);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------
+// pu1b: the place page, the event page, events offline and low data.
+import { LOW_DATA_BANNER, PlaceRecord, buildEventView, buildPlaceView, showPhoto } from "../src/data-rules";
+
+const fullPlace = (extra: Partial<PlaceRecord> = {}): PlaceRecord =>
+  PlaceRecord.parse({
+    id: "p-mlima", name: "Mlima Rooftop", kind: "Rooftop bar", area: "Westlands", distanceM: 1200,
+    openStatus: { state: "open", time: "1am" },
+    hours: { days: [{ day: "Mon", range: "4pm to midnight" }, { day: "Fri", range: "4pm to 1am" }], source: "venue_site", checkedAt: at(8, 10) },
+    rating: { value: 4.43, count: 1234, source: "gmaps_public", checkedAt: at(8, 10) },
+    photos: [{ url: "https://example.com/u1/a.jpg", source: "venue_site", alt: "The roof terrace" }, { url: "https://example.com/u1/b.jpg", source: "venue_claim", alt: "The bar" }],
+    menu: { items: [{ item: "Masala fries", priceMinor: 65_000 }], avgPerPersonMinor: 180_000, currency: "KES", source: "venue_site", checkedAt: at(8, 10) },
+    eventIds: ["e-sundowner"],
+    facts: [{ field: "address", sources: ["overture", "openstreetmap"], checkedAt: at(8, 10) }, { field: "phone", sources: [], checkedAt: null }],
+    lastCheckedAt: at(8, 10),
+    takesPlansyBookings: true,
+    ...extra,
+  });
+
+describe("the place page", () => {
+  it("place: open status with its checked date, rating with source and rounded count, hours with today, menu, credit on the photo", () => {
+    const v = buildPlaceView(fullPlace(), ALL_ON, NOW, { offline: false });
+    expect(v.kindLine).toBe("Rooftop bar · Westlands · 1.2 km");
+    expect([v.openLine, v.checked]).toEqual(["Open till 1am", { text: "Checked 8 Dec", stale: false }]);
+    expect(v.hero).toEqual({ kind: "photo", url: "https://example.com/u1/a.jpg", alt: "The roof terrace", count: "1 of 2", credit: "Photo: the venue's own site" });
+    expect(v.rating).toEqual({ value: "4.4", count: "1,200+ ratings", credit: "From Google Maps public page · checked 8 Dec" });
+    expect(v.hours!.rows.map((r) => [r.day, r.today])).toEqual([["Mon", false], ["Fri", true]]);
+    expect(v.hours!.foot).toBe("From the venue's own site · checked 8 Dec");
+    expect(v.menu).toEqual({ items: [{ item: "Masala fries", price: "KES 650" }], avg: "About KES 1,800 a person", foot: "From the venue's own site · checked 8 Dec", note: "Prices can change" });
+    expect(v.staleBanner).toBeNull();
+    expect(v.bareNote).toBeNull();
+    expect(v.actions).toEqual(["Add to plan", "Book with Tilly"]);
+    expect(v.tableAlert).toBe(true);
+    expect(v.photos.map((p) => p.credit)).toEqual(["Photo: the venue's own site", "Photo: the venue (claimed page)"]);
+  });
+
+  it("place-stale: never says open, and says how long since the check on the page and the hours", () => {
+    const v = buildPlaceView(fullPlace({ lastCheckedAt: at(19, 10).replace("2026-12-19", "2026-11-19"), openStatus: { state: "open", time: "midnight" } }), ALL_ON, NOW, { offline: false });
+    expect(v.openLine).toBe("Usually open till midnight");
+    expect(v.checked).toEqual({ text: "Checked 19 Nov", stale: true });
+    expect(v.staleBanner).toBe("We haven't checked this place for 3 weeks. Hours and prices may have changed.");
+    expect(v.hours!.foot).toBe("From the venue's own site · checked 8 Dec · may have changed");
+  });
+
+  it("place-bare: drawn art, missing blocks left out, the bare note, Add to plan and Directions", () => {
+    const v = buildPlaceView(fullPlace({ photos: [], rating: null, menu: null, hours: null, eventIds: [], openStatus: null, distanceM: null, takesPlansyBookings: false }), ALL_ON, NOW, { offline: false });
+    expect(v.hero).toEqual({ kind: "art", tag: "Drawn art, no photo yet" });
+    expect([v.rating, v.menu, v.hours]).toEqual([null, null, null]);
+    expect(v.openLine).toBe("Hours not known");
+    expect(v.kindLine).toBe("Rooftop bar · Westlands");
+    expect(v.bareNote).toBe("We know little about this place yet. Going? Leave a Take and help others.");
+    expect(v.actions).toEqual(["Add to plan", "Directions"]);
+    expect(v.tableAlert).toBe(false);
+  });
+
+  it("a fact from a switched-off source does not show", () => {
+    const v = buildPlaceView(fullPlace(), pause(ALL_ON, "gmaps_public", "venue_site"), NOW, { offline: false });
+    expect(v.rating).toBeNull();
+    expect(v.menu).toBeNull();
+    expect(v.hours).toBeNull();
+    expect(v.photos.map((p) => p.credit)).toEqual(["Photo: the venue (claimed page)"]);
+    expect(v.hero).toMatchObject({ kind: "photo", count: "1 of 1", credit: "Photo: the venue (claimed page)" });
+    expect(JSON.stringify(v)).not.toMatch(/Google|4\.4|Masala/);
+  });
+
+  it("offline: no open status", () => {
+    expect(buildPlaceView(fullPlace(), ALL_ON, NOW, { offline: true }).openLine).toBeNull();
+  });
+
+  it("a place record has no room for review text or people", () => {
+    const raw = PlaceRecord.parse(fullPlace());
+    expect(PlaceRecord.safeParse({ ...raw, reviews: [{ text: "Great" }] }).success).toBe(false);
+    expect(PlaceRecord.safeParse({ ...raw, rating: { ...raw.rating, text: "Great" } }).success).toBe(false);
+    expect(PlaceRecord.safeParse({ ...raw, photos: [{ url: "https://example.com/x.jpg", source: "instagram_public", alt: "x" }] }).success).toBe(false);
+  });
+});
+
+describe("the event page", () => {
+  it("event: Nairobi day and time, venue, tag, checked time, price and source", () => {
+    const v = buildEventView(ev("Benga Thursday", at(11, 21), { ticketState: "few_left" }), ALL_ON, NOW);
+    expect(v).toEqual({
+      name: "Benga Thursday", when: "Fri 11 Dec · 9pm · Sauti Lounge", venueName: "Sauti Lounge", placeId: "p-sauti",
+      tag: "Few left", checked: "Checked today 4pm", price: "KES 1,500", source: "From the ticket seller's page · checked 11 Dec", tickets: true,
+    });
+  });
+  it("an event from a paused source or already started is not shown", () => {
+    expect(buildEventView(ev("X", at(11, 21)), pause(ALL_ON, "ticket_seller"), NOW)).toBeNull();
+    expect(buildEventView(ev("X", at(11, 17)), ALL_ON, NOW)).toBeNull();
+  });
+});
+
+describe("events offline", () => {
+  it("shows the saved list with its time and no Updated claim", () => {
+    const l = buildEventsList({ events: [ev("A", at(12, 20))], registry: ALL_ON, runFinishedAt: at(11, 6), now: NOW, chip: "next14", savedAt: at(11, 17, 12) });
+    expect(l.state === "ready" && l.headLine).toBe("Saved at 5:12pm · Fri 11 to Thu 24 Dec");
+    expect(l.state === "ready" && l.staleLine).toBeNull();
+  });
+});
+
+describe("low data", () => {
+  it("photos wait for a tap; the banner points to Me", () => {
+    expect(showPhoto(false, false)).toBe(true);
+    expect(showPhoto(true, false)).toBe(false);
+    expect(showPhoto(true, true)).toBe(true);
+    expect(LOW_DATA_BANNER).toBe("Low data is on. Photos load when you tap them.");
+  });
+});

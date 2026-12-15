@@ -424,6 +424,8 @@ export function buildEventsList(input: {
   chip: EventChip;
   /** T25 is open: drop an event at its start (today's rule) or keep it until its end. */
   dropAt?: "start" | "end";
+  /** Offline: when the list was saved. No "Updated" claim and no stale banner then. */
+  savedAt?: string;
 }): EventsList {
   const { now } = input;
   const today = nairobiDayKey(now);
@@ -454,7 +456,7 @@ export function buildEventsList(input: {
     }
   };
 
-  const stale = isEventsStale(input.runFinishedAt, now);
+  const stale = input.savedAt === undefined && isEventsStale(input.runFinishedAt, now);
   const staleLine = !stale
     ? null
     : input.runFinishedAt
@@ -464,7 +466,7 @@ export function buildEventsList(input: {
   const firstLabel = parts(nairobiDayStart(today, 12));
   const lastLabel = parts(nairobiDayStart(last, 12));
   const span = firstLabel.m === lastLabel.m ? `${firstLabel.wd} ${firstLabel.d}` : weekdayDayMonth(nairobiDayStart(today, 12));
-  const headLine = `${input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
+  const headLine = `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
 
   const group = (list: EventRecord[]): EventDay[] => {
     const days = new Map<string, EventDay>();
@@ -514,4 +516,133 @@ export function buildEventsList(input: {
     staleLine,
     pausedNote: ticketsLive ? null : "Ticket seller pages are paused for now, so ticketed events are not shown.",
   };
+}
+
+/** The event page (U1 `event`). Null when its source is paused or it has gone (same rule as the list). */
+export function buildEventView(e: EventRecord, registry: readonly DataSource[], now: Date, dropAt: "start" | "end" = "start"): {
+  name: string; when: string; venueName: string; placeId: string | null; tag: EventRow["tag"]; checked: string; price: string; source: string; tickets: boolean;
+} | null {
+  if (!isLive(registry, e.source)) return null;
+  if (Date.parse(dropAt === "end" && e.endsAt ? e.endsAt : e.startsAt) <= now.getTime()) return null;
+  return {
+    name: e.name,
+    when: `${weekdayDayMonth(e.startsAt)} · ${clock(e.startsAt)} · ${e.venueName}`,
+    venueName: e.venueName,
+    placeId: e.placeId,
+    tag: e.ticketState === "few_left" ? "Few left" : e.ticketState === "sold_out" ? "Sold out" : null,
+    checked: checkedEvent(e.checkedAt, now),
+    price: price(e),
+    source: creditLine(e.source, e.checkedAt),
+    tickets: e.source === "ticket_seller" && !!e.priceMinor && e.ticketState !== "sold_out",
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// The place page (U1 `place`, `place-sources`, `place-photos`, `place-bare`, `place-stale`)
+
+const Weekday = z.enum(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
+
+/** One place as the place page needs it. Strict: no review text, no people, photos from venues only. */
+export const PlaceRecord = z.strictObject({
+  id: z.string().min(1).max(64),
+  name: z.string().min(1).max(120),
+  kind: z.string().min(1).max(60),
+  area: z.string().min(1).max(60),
+  /** Only after location consent; otherwise null and the area shows alone. */
+  distanceM: z.number().int().nonnegative().nullable(),
+  openStatus: z.strictObject({ state: z.enum(["open", "opens", "closed", "unknown"]), time: z.string().max(20).nullable() }).nullable(),
+  hours: z.strictObject({ days: z.array(z.strictObject({ day: Weekday, range: z.string().min(1).max(60) })), source: DataSourceId, checkedAt: IsoTime }).nullable(),
+  /** From Google Maps public pages only: the number and how many, never review text (decisions 24, 47). */
+  rating: z.strictObject({ value: z.number().min(0).max(5), count: Count, source: z.literal("gmaps_public"), checkedAt: IsoTime }).nullable(),
+  photos: z.array(z.strictObject({ url: z.url(), source: z.enum(["venue_site", "venue_claim"]), alt: z.string().min(1).max(160) })),
+  menu: z.strictObject({
+    items: z.array(z.strictObject({ item: z.string().min(1).max(120), priceMinor: Count })),
+    avgPerPersonMinor: Count.nullable(),
+    currency: z.string().regex(/^[A-Z]{3}$/),
+    source: DataSourceId,
+    checkedAt: IsoTime,
+  }).nullable(),
+  eventIds: z.array(z.string().min(1).max(64)),
+  facts: z.array(PlaceFact),
+  lastCheckedAt: IsoTime.nullable(),
+  /** Decision 50: "Tell me if a table frees up" shows only on places that take Plansy bookings. */
+  takesPlansyBookings: z.boolean(),
+});
+export type PlaceRecord = z.infer<typeof PlaceRecord>;
+
+const money = (currency: string, minor: number) => `${currency} ${grouped(Math.floor(minor / 100))}`;
+const distance = (m: number) => (m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(Math.round(m / 100) / 10).toString()} km`);
+
+export type PlaceView = {
+  name: string;
+  kindLine: string;
+  checked: { text: string; stale: boolean };
+  openLine: string | null;
+  staleBanner: string | null;
+  hero: { kind: "photo"; url: string; alt: string; count: string; credit: string } | { kind: "art"; tag: string };
+  photos: Array<{ url: string; alt: string; credit: string }>;
+  rating: { value: string; count: string; credit: string } | null;
+  hours: { rows: Array<{ day: string; range: string; today: boolean }>; foot: string } | null;
+  menu: { items: Array<{ item: string; price: string }>; avg: string | null; foot: string; note: string } | null;
+  eventIds: string[];
+  bareNote: string | null;
+  actions: Array<"Add to plan" | "Book with Tilly" | "Directions">;
+  tableAlert: boolean;
+  facts: ReturnType<typeof livePlaceFacts>;
+};
+
+export function buildPlaceView(p: PlaceRecord, registry: readonly DataSource[], now: Date, ctx: { offline: boolean }): PlaceView {
+  const checked = checkedPlace(p.lastCheckedAt, now);
+  const stale = checked.stale;
+  const photos = p.photos.filter((ph) => isLive(registry, ph.source)).map((ph) => ({ url: ph.url, alt: ph.alt, credit: photoCredit(ph.source) }));
+  const rating = p.rating && isLive(registry, p.rating.source)
+    ? { value: (Math.floor(p.rating.value * 10) / 10).toFixed(1), count: `${roundDownCount(p.rating.count)} ratings`, credit: creditLine(p.rating.source, p.rating.checkedAt) }
+    : null;
+  const todayWd = parts(now).wd;
+  const mayHaveChanged = stale ? " · may have changed" : "";
+  const hours = p.hours && isLive(registry, p.hours.source)
+    ? { rows: p.hours.days.map((d) => ({ day: d.day, range: d.range, today: d.day === todayWd })), foot: `${creditLine(p.hours.source, p.hours.checkedAt)}${mayHaveChanged}` }
+    : null;
+  const menu = p.menu && isLive(registry, p.menu.source) && p.menu.items.length
+    ? {
+        items: p.menu.items.map((i) => ({ item: i.item, price: money(p.menu!.currency, i.priceMinor) })),
+        avg: p.menu.avgPerPersonMinor !== null ? `About ${money(p.menu.currency, p.menu.avgPerPersonMinor)} a person` : null,
+        foot: `${creditLine(p.menu.source, p.menu.checkedAt)}${mayHaveChanged}`,
+        note: "Prices can change",
+      }
+    : null;
+  const eventIds = isLive(registry, "ticket_seller") || isLive(registry, "venue_site") ? p.eventIds : [];
+  const bare = !photos.length && !rating && !menu && !eventIds.length;
+  const days = p.lastCheckedAt ? Math.floor((now.getTime() - Date.parse(p.lastCheckedAt)) / DAY) : null;
+  const staleBanner = !stale
+    ? null
+    : days === null
+      ? "We haven't checked this place yet. Hours and prices may be wrong."
+      : `We haven't checked this place for ${days >= 14 ? `${Math.floor(days / 7)} weeks` : "over a week"}. Hours and prices may have changed.`;
+  return {
+    name: p.name,
+    kindLine: [p.kind, p.area, p.distanceM !== null ? distance(p.distanceM) : null].filter(Boolean).join(" · "),
+    checked,
+    openLine: openLine(p.openStatus, { stale, offline: ctx.offline }),
+    staleBanner,
+    hero: photos.length ? { kind: "photo", url: photos[0]!.url, alt: photos[0]!.alt, count: `1 of ${photos.length}`, credit: photos[0]!.credit } : { kind: "art", tag: NO_PHOTO_TAG },
+    photos,
+    rating,
+    hours,
+    menu,
+    eventIds,
+    bareNote: bare ? "We know little about this place yet. Going? Leave a Take and help others." : null,
+    actions: bare ? ["Add to plan", "Directions"] : ["Add to plan", "Book with Tilly"],
+    tableAlert: p.takesPlansyBookings,
+    facts: livePlaceFacts(p.facts, registry),
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Low data (U1 `low-data`): one switch on the phone (settings/lowData); this is what it does.
+
+export const LOW_DATA_BANNER = "Low data is on. Photos load when you tap them.";
+/** A photo loads when low data is off, or when the person tapped it. Drawn art always shows. */
+export function showPhoto(lowData: boolean, tapped: boolean): boolean {
+  return !lowData || tapped;
 }

@@ -21,8 +21,16 @@ Majors: 2
 8. [minor] apps/mobile/src/features/takes/Feed.tsx:129 The feed's error line is not cleared when the tab changes, so a More Takes or delete error from one tab still shows on the other. The web feed clears it (TakesFeed.tsx `onSeg`). Fix: add `setError(null)` to the segment `onChange`.
 9. [minor] STATUS.md:3 Kit paperwork is missing (this alone is a minor): no builder brief, no definition of done with a test named per edge case, no `.handover`. The STATUS entry does cover the test and check runs (typecheck and lint on both apps, web 1,621 + 48 Takes + 11 Seen, mobile 1,657) and a self-check with known limits. Fix: next time, add a definition of done that names a test per edge case.
 
-Tests: (running; see the hand-over)
+Tests: fail
 Verdict: fix needed
+
+About `Tests: fail`: no targeted test gave a result at dfea672, so none passed. This is not a failure caused by the
+change. The one run that got a gate slot stopped before any test ran: in a fresh checkout, `@tonightly/ui-web` has no
+`dist/` until the workspace packages are built. The build and the mobile run then waited about 45 minutes for a slot
+and never got one. Two orphaned processes hold both gate locks (`sleep 9871176789`, PID 1176849, and `sleep
+9871846763`, PID 1846801, parent PID 1, held for 2 h and 44 min when checked). They are not this session's, so they
+were left alone. The commands and their output lines are in `.handover/pb7rev-rev1.md`. Round 2 should run the same
+targeted set once the gate is free.
 
 ## Look for 5, point by point
 

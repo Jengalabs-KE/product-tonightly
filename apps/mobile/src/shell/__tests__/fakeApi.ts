@@ -24,6 +24,10 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const used = new Set<string>();
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
+  let firstName: string | null = null;
+  const saves = new Map<string, { id: string; placeId?: string; eventId?: string }>();
+  /** Targets the fake answers 404 for (a place that is gone). */
+  const gone = new Set<string>();
   let refreshGate: Promise<void> | null = null;
   const userId = "7d4e79da-7d92-406c-b496-ccbc7378f047";
 
@@ -100,7 +104,24 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       sensitive = { allergies: [], intolerances: [], diet: [], faithRules: [], dateOfBirth: null, usualStartAreas: [], usualSpendMinor: null, currency: null, maxSpendMinor: null, cantTravelAreaIds: [], ...(sensitive ?? {}), ...body };
       return json(200, { sensitive });
     }
-    if (path === "/me") return json(200, session(false).user);
+    if (path === "/me/taste") {
+      const tiles = (body.tiles as string[]).filter((t) => ["rooftops", "nyama-choma", "live-music", "brunch", "gardens", "late-nights"].includes(t));
+      const per = (consents.get("personalisation") as { granted?: boolean } | undefined)?.granted === true;
+      return json(200, { saved: true, categoryWeights: tiles.length ? { food: 0.8 } : {}, topTags: tiles, personalised: per });
+    }
+    if (path === "/me/saves" && method === "PUT") {
+      const key = body.placeId ?? body.eventId;
+      if (gone.has(key)) return err(404, "not_found", "No such place.");
+      const s = saves.get(key) ?? { id: `9a0b1c2d-0000-4000-8000-${String(saves.size + 1).padStart(12, "0")}`, ...body };
+      saves.set(key, s);
+      return json(200, { save: { id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() } });
+    }
+    if (path === "/me/saves" && method === "GET") return json(200, { saves: [...saves.values()].map((s) => ({ id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() })) });
+    if (path === "/me" && method === "PATCH") {
+      if (typeof body.firstName === "string") firstName = body.firstName;
+      return json(200, { ...session(false).user, firstName });
+    }
+    if (path === "/me") return json(200, { ...session(false).user, firstName });
     return err(404, "not_found", "No such route in the fake.");
   }) as typeof fetch;
 
@@ -122,6 +143,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     },
     liveTokens: () => live.size,
     savedSensitive: () => sensitive,
+    savedTargets: () => [...saves.keys()],
+    markGone: (id: string) => void gone.add(id),
     /** Ends every session on the server (signed out elsewhere). */
     endAll() {
       live.clear();

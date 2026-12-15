@@ -1,9 +1,15 @@
 "use client";
-// Sign in (screen 2): phone number, a 6-digit code, then a first name for a new account.
-// Google and Apple sign-in appear once the founder's credentials exist (plan/00 accounts #15).
+// Create account and sign in, built to prototype v3 (DECISIONS #48): phone number, the six-digit
+// code, then for a new account a first name, the taste pick and three quick taps, then a stop that
+// names what moved from this browser. /sign-in?mode=create is Create account (with the terms box);
+// /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
+// (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
+// before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, CrewArt, Notice, Text, TextField } from "@tonightly/ui-web";
+import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
+import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
+import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, sensitiveFromNeeds, toggle, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
 
 /**
@@ -27,20 +33,44 @@ export function safeNext(raw: string | null): string {
   return u.pathname + u.search + u.hash;
 }
 
-type Step = "phone" | "code" | "name";
+const CODE_SECONDS = 300;
+const SURFACE = "web.onboarding";
+
+/** The terms answer, kept in this browser under the account (the API has no terms route yet). */
+export function termsKey(userId: string): string {
+  return `tonightly.terms.${userId}`;
+}
+
+/** The answers the API has no place for yet (usual spend, start areas), kept in this browser. */
+export const LOCAL_ANSWERS_KEY = "tonightly.web.answers";
 
 export function SignIn() {
   const { state, api, signedIn, setMe } = useSession();
   const router = useRouter();
-  const next = safeNext(useSearchParams().get("next"));
+  const params = useSearchParams();
+  const next = safeNext(params.get("next"));
+  const create = params.get("mode") === "create";
   const [step, setStep] = useState<Step>("phone");
   const [phone, setPhone] = useState("");
+  const [terms, setTerms] = useState(false);
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
+  const [tastes, setTastes] = useState<string[]>([]);
+  const [budget, setBudget] = useState<string | null>(null);
+  const [areas, setAreas] = useState<string[]>([]);
+  const [personal, setPersonal] = useState<boolean | null>(null);
+  const [needs, setNeeds] = useState<string[]>([]);
+  const [pendingNeed, setPendingNeed] = useState<string | null>(null);
+  const [foodYes, setFoodYes] = useState<boolean | null>(null);
+  const [foodTick, setFoodTick] = useState(false);
+  const [moved, setMoved] = useState<string[]>([]);
+  const [isNew, setIsNew] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [codeWrong, setCodeWrong] = useState(false);
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
+  const kept = useBrowserSaves().length;
 
   useEffect(() => {
     if (state.status === "signed-in" && step === "phone") router.replace(next);
@@ -51,19 +81,24 @@ export function SignIn() {
     return () => clearInterval(t);
   }, [step]);
 
-  const sendCode = async () => {
+  const run = async (f: () => Promise<void>) => {
     setBusy(true);
     setError(null);
     try {
-      const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
-      setResendAt(Date.now() + r.resendAfterSeconds * 1000);
-      setStep("code");
+      await f();
     } catch (e) {
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const sendCode = () => run(async () => {
+    const r = await api.call("otpStart", { body: { phone: phone.trim(), deviceId: deviceId() } });
+    setResendAt(Date.now() + r.resendAfterSeconds * 1000);
+    setCodeWrong(false);
+    setStep("code");
+  });
 
   const verify = async () => {
     setBusy(true);
@@ -71,70 +106,200 @@ export function SignIn() {
     try {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
+      if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+      const names = s.user.deleteAt ? [] : await moveBrowserSaves(api, browserStore()).catch(() => []);
+      setMoved(names);
+      const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
-      if (s.user.deleteAt) router.replace("/me/privacy#rights");
-      else if (!s.user.firstName) setStep("name");
+      if (to === "privacy") router.replace("/me/privacy#rights");
+      else if (to === "name") { setIsNew(true); setStep("name"); }
+      else if (to === "done") setStep("done");
       else router.replace(next);
     } catch (e) {
+      setCodeWrong(true);
       setError(errorText(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const saveName = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const me = await api.call("updateMe", { body: { firstName: name.trim() } });
-      setMe(me);
-      router.replace(next);
-    } catch (e) {
-      setError(errorText(e));
-    } finally {
-      setBusy(false);
-    }
+  const saveName = () => run(async () => {
+    const me = await api.call("updateMe", { body: { firstName: name.trim() } });
+    setMe(me);
+    if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+    setStep("taste");
+  });
+
+  const saveTaste = () => run(async () => {
+    keep(LOCAL_ANSWERS_KEY, { budget, areas });
+    if (personal !== null) await api.call("recordConsent", { body: { type: C_PER.type, granted: personal, wordingVersion: C_PER.version, surface: SURFACE } });
+    // The tiles feed the suggestion engine's starting taste; the API uses them only after a C-PER yes.
+    if (tastes.length > 0) await api.call("putMyTaste", { body: { tiles: tastes } });
+    setStep("needs");
+  });
+
+  const tapNeed = (key: string) => {
+    if (needs.includes(key)) return setNeeds(needs.filter((k) => k !== key));
+    if (foodYes) return setNeeds([...needs, key]);
+    setPendingNeed(key);
+    setFoodTick(false);
+    setStep("food-consent");
   };
+
+  const answerFood = (yes: boolean) => {
+    if (yes && !foodTick) return setError("Tick the box first to save these, or tap Skip.");
+    return run(async () => {
+    await api.call("recordConsent", { body: { type: C_SEN.type, granted: yes, wordingVersion: C_SEN.version, surface: SURFACE } });
+    setFoodYes(yes);
+    setNeeds(yes && pendingNeed ? [...needs, pendingNeed] : []);
+    setPendingNeed(null);
+    setStep("needs");
+    });
+  };
+
+  const saveNeeds = () => run(async () => {
+    if (foodYes && needs.length > 0) await api.call("putMySensitive", { body: sensitiveFromNeeds(needs) });
+    setStep("done");
+  });
 
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  const first = state.status === "signed-in" ? state.me.firstName ?? name.trim() : name.trim();
   return (
     <div className="c-wrap c-narrow" style={{ maxWidth: 440, paddingTop: "2rem" }}>
-      <div className="c-center"><CrewArt width={150} /></div>
+      <div className="c-center"><Wordmark /></div>
       {step === "phone" ? (
-        <form className="c-form" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
+        <form className="c-form" data-step="phone" onSubmit={(e) => { e.preventDefault(); void sendCode(); }}>
           <div>
-            <Text variant="title-1" as="h1">Sign in</Text>
-            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your plans, votes and saves, on every device. We text you a 6-digit code.</Text>
+            <Text variant="title-1" as="h1">{create ? "Create your account" : "Welcome back"}</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>{create ? "Plan with friends, vote and book. We text you a six-digit code." : "Sign in with your number. We text you a six-digit code."}</Text>
           </div>
-          <TextField label="Phone number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="07XX XXX XXX or +254..." value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
-          <Button type="submit" full loading={busy} disabled={phone.trim().length < 9}>Send code</Button>
+          <TextField label="Mobile number" name="phone" type="tel" inputMode="tel" autoComplete="tel" placeholder="0712 345 678" value={phone} onChange={(e) => setPhone(e.target.value)} required minLength={9} maxLength={20} icon="device-mobile" error={error ?? undefined} />
+          {create ? (
+            <label className="c-check" data-testid="terms">
+              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
+              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+            </label>
+          ) : null}
+          {kept > 0 ? <Notice tone="plain">{`Your ${kept} save${kept === 1 ? "" : "s"} in this browser move to your account.`}</Notice> : null}
+          <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
           <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
-          <Button variant="ghost" type="button" onClick={() => router.push(next)}>Skip for now</Button>
+          <Text variant="body" as="p" className="c-center">
+            {create ? <>Have an account? <a href={`/sign-in?next=${encodeURIComponent(next)}`}>Sign in</a></> : <>New to Plansy? <a href={`/sign-in?mode=create&next=${encodeURIComponent(next)}`}>Create account</a></>}
+          </Text>
+          <Button variant="ghost" type="button" onClick={() => router.push(next)}>Look around first, no account</Button>
         </form>
       ) : step === "code" ? (
-        <form className="c-form" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
+        <form className="c-form" data-step="code" onSubmit={(e) => { e.preventDefault(); void verify(); }}>
           <div>
             <Text variant="title-1" as="h1">Enter the code</Text>
-            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>We sent 6 digits to {phone}. It works for 5 minutes.</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>We sent six digits to {phone}. It works for {Math.round(CODE_SECONDS / 60)} minutes.</Text>
           </div>
-          <TextField autoFocus label="6-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} error={error ?? undefined} />
-          <Button type="submit" full loading={busy} disabled={code.length !== 6}>Sign in</Button>
+          <TextField autoFocus label="Six-digit code" name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+          {codeWrong && error ? (
+            <Notice tone="warning">
+              <strong>That code didn&apos;t work.</strong> {error} {codeHelp(CODE_SECONDS)}
+            </Notice>
+          ) : null}
+          <Button type="submit" full loading={busy} disabled={code.length !== 6}>{create ? "Create account" : "Sign in"}</Button>
           <div className="c-row-between">
-            <button type="button" className="c-link-btn" onClick={() => { setStep("phone"); setCode(""); setError(null); }}>Change number</button>
-            <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send again in ${wait}s` : "Send again"}</button>
+            <button type="button" className="c-link-btn" onClick={() => { setStep("phone"); setCode(""); setError(null); setCodeWrong(false); }}>Change number</button>
+            <button type="button" className="c-link-btn" disabled={wait > 0 || busy} onClick={() => void sendCode()}>{wait > 0 ? `Send a new code in ${wait}s` : "Send a new code"}</button>
           </div>
         </form>
-      ) : (
-        <form className="c-form" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
+      ) : step === "name" ? (
+        <form className="c-form" data-step="name" onSubmit={(e) => { e.preventDefault(); void saveName(); }}>
           <div>
-            <Text variant="title-1" as="h1">What should your crew call you?</Text>
+            <Text variant="title-1" as="h1">What should friends call you?</Text>
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your first name shows on plans you join.</Text>
           </div>
           <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={error ?? undefined} />
-          <Button type="submit" full loading={busy} disabled={!name.trim()}>Continue</Button>
+          {!create ? (
+            // A new account made from Sign in hasn't seen the terms yet.
+            <label className="c-check" data-testid="terms">
+              <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
+              I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
+            </label>
+          ) : null}
+          <Button type="submit" full loading={busy} disabled={!name.trim() || !terms}>Next</Button>
         </form>
+      ) : step === "taste" ? (
+        <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>
+          <div>
+            <Text variant="title-1" as="h1">What do you like?</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Pick a few. It shapes your first suggestions.</Text>
+          </div>
+          <div className="c-grid-3" role="group" aria-label="Things you like">
+            {TASTES.map((t) => (
+              <Chip key={t.key} selected={tastes.includes(t.key)} onClick={() => setTastes(toggle(tastes, t.key))}>{t.label}</Chip>
+            ))}
+          </div>
+          <Text variant="title-3" as="h2">Usual spend each</Text>
+          <ChipRow>
+            {BUDGET_BANDS.map((b) => <Chip key={b.key} size="sm" selected={budget === b.key} onClick={() => setBudget(budget === b.key ? null : b.key)}>{b.label}</Chip>)}
+          </ChipRow>
+          <Text variant="title-3" as="h2">Where do you go out?</Text>
+          <ChipRow>
+            {AREAS.map((a) => <Chip key={a} size="sm" selected={areas.includes(a)} onClick={() => setAreas(toggle(areas, a, MAX_AREAS))}>{a}</Chip>)}
+          </ChipRow>
+          <section className="c-ask-card" data-testid="c-per" aria-label={C_PER.title}>
+            <Text variant="title-3" as="h2">{C_PER.title}</Text>
+            <Text variant="body" color="text-2" as="p">{C_PER.body}</Text>
+            <ChipRow>
+              <Chip selected={personal === true} onClick={() => setPersonal(true)}>{C_PER.yes}</Chip>
+              <Chip selected={personal === false} onClick={() => setPersonal(false)}>{C_PER.no}</Chip>
+            </ChipRow>
+          </section>
+          {error ? <Notice tone="warning">{error}</Notice> : null}
+          <Button type="submit" full loading={busy}>Next</Button>
+          <Button variant="ghost" type="button" onClick={() => setStep("done")}>Skip</Button>
+        </form>
+      ) : step === "needs" ? (
+        <form className="c-form" data-step="needs" onSubmit={(e) => { e.preventDefault(); void saveNeeds(); }}>
+          <div>
+            <Text variant="title-1" as="h1">Three quick taps</Text>
+            <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Anything we should always filter for?</Text>
+          </div>
+          <ChipRow>
+            {FOOD_NEEDS.map((n) => <Chip key={n.key} selected={needs.includes(n.key)} onClick={() => tapNeed(n.key)}>{n.label}</Chip>)}
+          </ChipRow>
+          {foodYes === true ? <Text variant="caption" color="muted" as="p">Saved only to filter places. Change it any time in Me, Privacy.</Text> : null}
+          {foodYes === false ? <Text variant="caption" color="muted" as="p">{C_SEN.ifNo}</Text> : null}
+          {error ? <Notice tone="warning">{error}</Notice> : null}
+          <Button type="submit" full loading={busy}>Done</Button>
+          <Button variant="ghost" type="button" onClick={() => setStep("done")}>Skip</Button>
+        </form>
+      ) : step === "food-consent" ? (
+        <form className="c-form" data-step="food-consent" onSubmit={(e) => { e.preventDefault(); void answerFood(true); }}>
+          <Text variant="title-1" as="h1">{C_SEN.title}</Text>
+          <Text variant="body" color="text-2" as="p">{C_SEN.body}</Text>
+          <label className="c-check">
+            <input type="checkbox" checked={foodTick} onChange={(e) => setFoodTick(e.target.checked)} /> {C_SEN.checkbox}
+          </label>
+          {error ? <Notice tone="warning">{error}</Notice> : null}
+          <Button type="submit" full loading={busy}>{C_SEN.yes}</Button>
+          <Button variant="ghost" type="button" onClick={() => void answerFood(false)}>{C_SEN.no}</Button>
+        </form>
+      ) : (
+        <div className="c-form" data-step="done">
+          <Text variant="title-1" as="h1">{isNew ? `You're set${first ? `, ${first}` : ""}.` : `Welcome back${first ? `, ${first}` : ""}.`}</Text>
+          {moved.length > 0 ? (
+            <>
+              <Text variant="body" color="text-2" as="p">{`Moved to your account from this browser:`}</Text>
+              <ul className="c-list" data-testid="moved">{moved.map((m, i) => <li key={`${m}-${i}`}>{m}</li>)}</ul>
+            </>
+          ) : null}
+          <Button full onClick={() => router.replace(next)}>Go to Today</Button>
+        </div>
       )}
       <noscript><Notice tone="warning">Sign-in needs JavaScript.</Notice></noscript>
     </div>
   );
+}
+
+function keep(key: string, value: unknown): void {
+  try {
+    browserStore()?.setItem(key, JSON.stringify(value));
+  } catch {
+    // Storage blocked: nothing kept.
+  }
 }

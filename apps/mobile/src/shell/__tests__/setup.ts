@@ -2,6 +2,8 @@
 // about one (the router, permissions) override it with vi.mocked(...).
 import { vi } from "vitest";
 
+/** The route's search params, as `useLocalSearchParams` gives them; tests set and clear keys. */
+export const searchParams: Record<string, string> = {};
 export const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => true), canDismiss: vi.fn(() => true), dismissAll: vi.fn(), dismissTo: vi.fn() };
 
 vi.mock("expo-router", async () => {
@@ -9,6 +11,7 @@ vi.mock("expo-router", async () => {
   return {
   router,
   useRouter: () => router,
+  useLocalSearchParams: () => searchParams,
   useFocusEffect: (fn: () => void | (() => void)) => React.useEffect(fn, [fn]),
   usePathname: () => "/",
   Redirect: ({ href }: { href: string }) => `redirect:${href}`,

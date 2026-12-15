@@ -45,7 +45,7 @@ describe("deep links (B24's list)", () => {
     expect(pathFromLink(`tonightly://event/${ID.toUpperCase()}`)).toBe(`/event/${ID}`);
     expect(pathFromLink("tonightly://explore")).toBe("/explore");
     expect(pathFromLink("tonightly://tonight?from=push#x")).toBe("/tonight");
-    expect(pathFromLink("tonightly://sign-in")).toBe("/welcome");
+    expect(pathFromLink("tonightly://sign-in")).toBe("/sign-in");
     expect(pathFromLink(`/plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
   });
 
@@ -75,7 +75,7 @@ describe("deep links (B24's list)", () => {
     expect(safeSystemPath(`/plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
     expect(safeSystemPath(`tonightly:///plan/${ID}`)).toBe(`/plan/${ID}`);
     expect(safeSystemPath("/tonight")).toBe("/tonight");
-    expect(safeSystemPath("/sign-in")).toBe("/welcome");
+    expect(safeSystemPath("/sign-in")).toBe("/sign-in");
     expect(safeSystemPath("tonightly:///?utm=x")).toBe("/");
   });
 
@@ -90,8 +90,9 @@ describe("screen names for track()", () => {
   it("names screens from the tracking plan, never with IDs", () => {
     expect(screenFor("/first-open")).toBe("first_open");
     expect(screenFor("/code")).toBe("sign_in");
-    expect(screenFor("/diet")).toBe("onboarding/allergies");
-    expect(screenFor("/asks")).toBe("permissions");
+    expect(screenFor("/needs")).toBe("onboarding/allergies");
+    expect(screenFor("/sign-in")).toBe("sign_in");
+    expect(screenFor("/taste")).toBe("onboarding/taste");
     expect(screenFor(`/plan/${ID}/vote`)).toBe("plan/vote");
     expect(screenFor(`/plan/${ID}`)).toBe("plan");
     expect(screenFor("/plans")).toBe("crews");

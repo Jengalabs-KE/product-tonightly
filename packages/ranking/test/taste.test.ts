@@ -14,6 +14,12 @@ describe("tasteFromOnboarding", () => {
     expect(t.categoryWeights).toEqual({ business: 0.9 });
     expect(t.topTags).toEqual([]);
   });
+  it("has the six tiles of the prototype v3 taste pick", () => {
+    for (const id of ["rooftops", "nyama-choma", "live-music", "brunch", "gardens", "late-nights"]) expect(TASTE_TILES.map((t) => t.id)).toContain(id);
+    const t = tasteFromOnboarding({ tiles: ["gardens", "late-nights"] });
+    expect(t.categoryWeights).toEqual({ food: 0.8, nightlife: 0.8 });
+    expect(t.topTags).toEqual(["garden", "outdoor", "late-night", "club"]);
+  });
   it("every tile names a real category and slug-like words", () => {
     for (const tile of TASTE_TILES) {
       expect(["food", "drinks", "nightlife", "events", "hospitality", "business", "family", "culture", "wellness", "getaways"]).toContain(tile.category);

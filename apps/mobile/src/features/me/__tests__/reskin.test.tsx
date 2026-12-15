@@ -49,7 +49,7 @@ afterEach(() => {
 describe("each screen renders in light and dark", () => {
   const SCREENS: Array<{ name: string; signedIn?: boolean; element: () => ReactNode; ready: () => Promise<unknown> }> = [
     { name: "Me", element: () => <MeProfile />, ready: () => screen.findByTestId("me-name") },
-    { name: "Me (signed out)", signedIn: false, element: () => <MeProfile />, ready: () => screen.findByText("Your nights, in one place.") },
+    { name: "Me (signed out)", signedIn: false, element: () => <MeProfile />, ready: () => screen.findByText("On this phone only") },
     { name: "Someone else's profile", element: () => <UserProfile userId={FRIEND} />, ready: () => screen.findAllByText("Wanjiru") },
     { name: "Crews", element: () => <CrewsList />, ready: () => screen.findByText("Crews") },
     { name: "Settings", element: () => <SettingsPageView />, ready: () => screen.findByTestId("settings") },

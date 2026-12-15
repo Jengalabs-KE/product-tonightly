@@ -396,14 +396,16 @@ describe("Seen, Me and people", () => {
     expect(await screen.findByTestId("me-name")).toBeTruthy();
   });
 
-  it("signed-out Me keeps its title, the sign-in and Settings", async () => {
+  it("signed-out Me is no-account mode: what is kept on this phone, Create account, Sign in and Settings", async () => {
     const h = await b17Harness({ signedIn: false });
     render(h.wrap(<MeProfile />));
-    expect(await screen.findByText("Your nights, in one place.")).toBeTruthy();
+    expect(await screen.findByText("On this phone only")).toBeTruthy();
     expect(screen.getByRole("heading", { name: "Me" })).toBeTruthy();
-    press(screen.getByText("Sign in"));
-    expect(router.push).toHaveBeenCalledWith("/welcome");
-    press(screen.getByText("Settings"));
+    press(screen.getByTestId("me-create-account"));
+    expect(router.push).toHaveBeenCalledWith("/phone");
+    press(screen.getByTestId("me-sign-in"));
+    expect(router.push).toHaveBeenCalledWith("/sign-in");
+    press(screen.getByTestId("me-settings"));
     expect(router.push).toHaveBeenCalledWith(nav.settings());
   });
 

@@ -1,0 +1,95 @@
+// The v3 account steps on the web (prototype v3: sign-up, code, name, taste pick, three quick taps),
+// as plain data and functions so they can be tested without a browser. The phone app has the same
+// lists in apps/mobile/src/features/onboarding/model.ts; the tile keys are the suggestion engine's
+// taste tiles (packages/ranking/src/taste.ts), checked by a test.
+
+export const TERMS_VERSION = "TOU-1";
+
+/** The six taste tiles of the v3 taste pick. */
+export const TASTES = [
+  { key: "rooftops", label: "Rooftops" },
+  { key: "nyama-choma", label: "Choma" },
+  { key: "live-music", label: "Live music" },
+  { key: "brunch", label: "Brunch" },
+  { key: "gardens", label: "Gardens" },
+  { key: "late-nights", label: "Late nights" },
+] as const;
+
+/** Usual spend each, in whole shillings. Kept in this browser only: no consent wording covers money yet. */
+export const BUDGET_BANDS = [
+  { key: "under_1000", label: "Under KSh 1,000" },
+  { key: "1000_2000", label: "KSh 1,000 – 2,000" },
+  { key: "2000_4000", label: "KSh 2,000 – 4,000" },
+  { key: "4000_plus", label: "KSh 4,000+" },
+] as const;
+
+export const AREAS = ["Westlands", "Kilimani", "Karen", "CBD", "Lavington", "Kileleshwa", "Gigiri", "Parklands"] as const;
+export const MAX_AREAS = 5;
+
+/** Food needs (v3 "three quick taps"); each maps to the diet or allergy slugs of PUT /me/sensitive. */
+export const FOOD_NEEDS: ReadonlyArray<{ key: string; label: string; diet?: string[]; allergies?: string[] }> = [
+  { key: "halal", label: "Halal", diet: ["halal"] },
+  { key: "vegetarian", label: "Vegetarian", diet: ["vegetarian"] },
+  { key: "no_pork", label: "No pork", diet: ["no_pork"] },
+  { key: "nut_allergy", label: "Nut allergy", allergies: ["peanut", "tree_nut"] },
+  { key: "gluten_free", label: "Gluten-free", allergies: ["gluten"] },
+];
+
+/** Diet slugs that are faith rules (the API keeps those apart). Same list as the phone app. */
+const FAITH = new Set(["halal", "jain", "hindu_vegetarian", "no_pork", "kosher"]);
+
+/** The body for PUT /me/sensitive from the ticked food needs. */
+export function sensitiveFromNeeds(needs: readonly string[]): { allergies: string[]; diet: string[]; faithRules: string[] } {
+  const diet: string[] = [];
+  const allergies: string[] = [];
+  for (const n of FOOD_NEEDS.filter((x) => needs.includes(x.key))) {
+    for (const d of n.diet ?? []) if (!diet.includes(d)) diet.push(d);
+    for (const a of n.allergies ?? []) if (!allergies.includes(a)) allergies.push(a);
+  }
+  return { allergies, diet: diet.filter((d) => !FAITH.has(d)), faithRules: diet.filter((d) => FAITH.has(d)) };
+}
+
+export function toggle(list: readonly string[], key: string, max = Infinity): string[] {
+  if (list.includes(key)) return list.filter((k) => k !== key);
+  return list.length >= max ? [...list] : [...list, key];
+}
+
+/**
+ * Consent words, exactly as docs/legal/07-consent-wording.md v1. Store the version with each answer.
+ * Change them only with a new version there (a test compares them with the document).
+ */
+export const C_PER = {
+  type: "personalisation" as const,
+  version: "c-per-1",
+  title: "Picks made for you?",
+  body: "Plansy can learn what you like from what you open, save, vote for and book, and use it to suggest places and events. Turn this off and you'll see what's popular in your city instead.",
+  yes: "Personalise for me",
+  no: "Show popular picks",
+};
+
+export const C_SEN = {
+  type: "sensitive_profile" as const,
+  version: "c-sen-1",
+  title: "Allergies, diet and faith",
+  body: "Tell us about allergies or food rules so we can filter places and flag dishes. This can be sensitive information about your health or beliefs. It is used only to filter places. It is never shown to friends or venues, and never used for ads. Allergen information comes from venues; always tell staff about allergies when you order.",
+  checkbox: "I agree that Plansy can use this information to filter places for me.",
+  yes: "Save",
+  no: "Skip",
+  ifNo: "You can still search and filter by diet each time, without saving it.",
+};
+
+/** The v3 steps in order. A new account walks them all; a returning one stops after the code. */
+export type Step = "phone" | "code" | "name" | "taste" | "needs" | "food-consent" | "done";
+
+/** Where to go once the code is right. */
+export function afterCode(user: { firstName: string | null; deleteAt?: string | null }, moved: number): "privacy" | "name" | "done" | "next" {
+  if (user.deleteAt) return "privacy";
+  if (!user.firstName) return "name";
+  return moved > 0 ? "done" : "next";
+}
+
+/** The code-error help (v3 "code-error"), with the API's real numbers: codes last 5 minutes. */
+export function codeHelp(codeSeconds: number): string {
+  const min = Math.max(1, Math.round(codeSeconds / 60));
+  return `Check the last text from Plansy. Codes last ${min} minute${min === 1 ? "" : "s"}, so ask for a new one if it's older.`;
+}

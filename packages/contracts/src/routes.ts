@@ -129,6 +129,8 @@ export const routes = {
     response: P.SensitiveResponse, status: 200, summary: "Your allergies, diet, faith rules and the rest. Only you see this." }),
   putMySensitive: r({ method: "PUT", path: "/me/sensitive", access: "user", limit: "write", body: P.PutSensitiveBody,
     response: P.SensitiveResponse, status: 200, summary: "Set your sensitive profile. Needs the sensitive_profile consent." }),
+  putMyTaste: r({ method: "PUT", path: "/me/taste", access: "member", limit: "write", body: P.PutTasteBody,
+    response: P.TasteResponse, status: 200, summary: "Set your starting taste from the sign-up taste pick." }),
   getUser: r({ method: "GET", path: "/users/:userId", access: "user", limit: "read", params: UserParams,
     response: P.PublicProfile, status: 200, summary: "Someone's public profile, if their settings allow it." }),
   registerDevice: r({ method: "POST", path: "/me/devices", access: "member", limit: "write",

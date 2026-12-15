@@ -228,11 +228,11 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
   };
 
   const loading = sensitive.loading || consents.loading;
-  // Opened to turn health facts on: start the form from what is saved (nothing, once they were turned off).
+  // Opened to turn health facts on: the form starts with nothing ticked, whatever is saved.
   // Set during render, once, when both loads are in (React's "adjust state on a prop change" pattern).
   if (!started && !loading && !sensitive.error && !consents.error) {
     setStarted(true);
-    setEdit({ diet: current.diet, allergies: current.allergies });
+    setEdit({ diet: [], allergies: [] });
   }
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>

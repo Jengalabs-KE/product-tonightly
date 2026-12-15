@@ -37,9 +37,11 @@ import { OfflineBanner, useOffline } from "./OfflineBanner";
 import { useSavedAt } from "./savedAt";
 import { ShellProvider, useSession, useShell } from "./Shell";
 import { LiveBookingPort } from "@/src/features/plan/data/bookingPort";
-import { useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
+import { loadAppearance, useReduceMotionSwitch, useThemeChoice } from "@/src/features/settings/appearance";
 
 holdSplash();
+// Read the saved theme choice while the splash is up, so a saved Dark never flashes light first.
+void loadAppearance();
 
 /** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {

@@ -188,9 +188,14 @@ describe("Privacy and consents", () => {
     const sheet = await screen.findByTestId("turn-off-location");
     press(within(sheet).getByText("Turn off"));
     expect(await screen.findByText(/Location is off\. Distances stop showing/)).toBeTruthy();
+    const before = h.api.calls.length;
     press(tid("consent-location"));
     press(within(await screen.findByTestId("ask-location")).getByText("Not now"));
-    await waitFor(() => expect(tid("consent-location").getAttribute("aria-checked")).toBe("false"));
+    await waitFor(() => expect(screen.queryByTestId("ask-location")).toBeNull());
+    expect(tid("consent-location").getAttribute("aria-checked")).toBe("false");
+    // A No records nothing: it was already off.
+    expect(h.api.calls.slice(before).some((c) => c.path === "/me/consents" && c.method === "POST")).toBe(false);
+    expect(screen.getByText(/type an area instead/)).toBeTruthy();
   });
 
   it("turning health facts on goes through the consent first, with no need ticked", async () => {

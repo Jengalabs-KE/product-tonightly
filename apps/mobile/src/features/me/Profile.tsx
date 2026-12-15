@@ -37,6 +37,7 @@ export function MeProfile() {
   const api = useApi();
   const session = useSession();
   const me = session.status === "signedIn" ? session.user : null;
+  const member = me?.kind === "member";
   const b17 = useB17();
   const c = useTheme().colors;
   const theme = useThemeChoice();
@@ -78,7 +79,7 @@ export function MeProfile() {
     );
   }
 
-  const takesLine = takeCount.value === undefined ? null : `${takeCount.value} ${takeCount.value === "1" ? "Take" : "Takes"}`;
+  const takesLine = takeCount.value === undefined || takeCount.value === "–" ? null : `${takeCount.value} ${takeCount.value === "1" ? "Take" : "Takes"}`;
   const go = (href: string) => () => router.push(href as never);
 
   return (
@@ -124,8 +125,10 @@ export function MeProfile() {
 
         <ListGroup header="Account" lead>
           <ListRow testID="edit-profile" title="Name and profile" lead={<IconTile icon="user-circle" />} accessory="chevron" onPress={go(nav.settings("account"))} />
-          <ListRow testID="open-following" title="Following" lead={<IconTile icon="users-three" color="accent" />} accessory="chevron" onPress={go(nav.people("following"))} />
-          <ListRow testID="open-followers" title="Followers" lead={<IconTile icon="users" color="accent" />} accessory="chevron" onPress={go(nav.people("followers"))} />
+          {member ? [
+              <ListRow key="following" testID="open-following" title="Following" lead={<IconTile icon="users-three" color="accent" />} accessory="chevron" onPress={go(nav.people("following"))} />,
+              <ListRow key="followers" testID="open-followers" title="Followers" lead={<IconTile icon="users" color="accent" />} accessory="chevron" onPress={go(nav.people("followers"))} />,
+            ] : null}
           <ListRow testID="open-settings" title="Your data, sign out and more" subtitle="Download or delete your data, signed-in phones" lead={<IconTile icon="seal-check" color="text-muted" />} accessory="chevron" onPress={go(nav.settings())} />
         </ListGroup>
       </View>

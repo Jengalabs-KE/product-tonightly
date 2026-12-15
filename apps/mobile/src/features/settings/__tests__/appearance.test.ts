@@ -5,7 +5,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import {
-  REDUCE_MOTION_KEY, THEME_KEY, loadAppearance, motionReduced, resetAppearance, resolveTheme, setReduceMotion, setThemeChoice, themeChoice, reduceMotionOn,
+  REDUCE_MOTION_KEY, THEME_KEY, loadAppearance, resetAppearance, setReduceMotion, setThemeChoice, themeChoice, reduceMotionOn,
 } from "../appearance";
 
 afterEach(() => resetAppearance());
@@ -35,23 +35,9 @@ describe("theme choice", () => {
     await loadAppearance(kv);
     expect(themeChoice()).toBe("system");
   });
-
-  it("System follows the phone; Light and Dark override it", () => {
-    expect(resolveTheme("system", "dark")).toBe("dark");
-    expect(resolveTheme("system", "light")).toBe("light");
-    expect(resolveTheme("system", null)).toBe("light");
-    expect(resolveTheme("light", "dark")).toBe("light");
-    expect(resolveTheme("dark", "light")).toBe("dark");
-  });
 });
 
 describe("reduce motion", () => {
-  it("off follows the phone; on always stops motion", () => {
-    expect(motionReduced(false, false)).toBe(false);
-    expect(motionReduced(false, true)).toBe(true);
-    expect(motionReduced(true, false)).toBe(true);
-  });
-
   it("is saved and read back after a restart", async () => {
     const kv = memoryKv();
     await setReduceMotion(true, kv);

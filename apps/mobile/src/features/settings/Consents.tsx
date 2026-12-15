@@ -94,6 +94,8 @@ export function ConsentsPage() {
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
       setOff(null);
+      // The withdrawal may be on record even if the answer failed: reload, so a retry does not record it twice.
+      await consents.reload();
     } finally {
       setBusy(false);
     }
@@ -102,16 +104,22 @@ export function ConsentsPage() {
   const answer = (yes: boolean) => once(async () => {
     const words = ask ? ASKS[ask as ConsentType] : undefined;
     if (!words) return;
+    // A No changes nothing: it is already off, so nothing is recorded. Say what still works (rule 4).
+    if (!yes) {
+      setAsk(null);
+      if (words.ifNo) setNote({ tone: "plain", text: words.ifNo });
+      return;
+    }
     setBusy(true);
     try {
-      await recordAnswer({ api, analytics }, words, yes, "settings");
+      await recordAnswer({ api, analytics }, words, true, "settings");
       setAsk(null);
       await consents.reload();
-      // After a No, say what still works (rule 4).
-      if (!yes && words.ifNo) setNote({ tone: "plain", text: words.ifNo });
     } catch (e) {
       setAsk(null);
       setNote({ tone: "error", text: messageFor(e) });
+      // The yes may be on record even if the answer failed: reload, so the switch shows the truth.
+      await consents.reload();
     } finally {
       setBusy(false);
     }

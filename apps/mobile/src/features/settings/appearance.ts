@@ -48,14 +48,6 @@ export async function setReduceMotion(on: boolean, store: Kv = defaultKv): Promi
 export const themeChoice = (): ThemeChoice => theme;
 export const reduceMotionOn = (): boolean => reduce;
 
-/** The theme to draw: System takes the phone's own setting (light when the phone does not say). */
-export function resolveTheme(choice: ThemeChoice, phone: "light" | "dark" | null | undefined): "light" | "dark" {
-  return choice === "system" ? (phone === "dark" ? "dark" : "light") : choice;
-}
-
-/** Motion stops when the in-app switch is on, or when the phone asks for less motion. */
-export const motionReduced = (switchOn: boolean, phone: boolean): boolean => switchOn || phone;
-
 function useStore<T>(read: () => T): T {
   useEffect(() => {
     if (!loaded) void loadAppearance();

@@ -10,6 +10,7 @@
  *   fixture pages can never reach a real person.
  */
 import { randomUUID } from "node:crypto";
+import { asksPerDayFor } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { HttpEmbeddingProvider } from "../../../../../packages/ranking/src/index";
 import {
@@ -42,6 +43,9 @@ import {
 import { DbCatalog, eventsOf, linkMaps } from "./catalog";
 import { AnonUsage, DbBudget, DbUsage } from "./store";
 import { MemoryVoiceStore, voiceStoreFrom, type VoiceStore } from "./voice";
+
+/** pb2b: members' daily asks come from the one tier settings file, so the screens and the refusal agree. */
+export const MEMBER_LIMITS = { ...MVP_LIMITS, requestsPerDay: asksPerDayFor("free") };
 
 export interface AskRuntime {
   tilly: Tilly;
@@ -217,7 +221,7 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
     clock,
     ids,
     tz: NAIROBI,
-    limits: MVP_LIMITS,
+    limits: MEMBER_LIMITS,
     usage: new MixedUsage(deps, usage),
     budget,
     stt,
@@ -231,7 +235,7 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
   const sttPrice = Number(env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
   const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MVP_LIMITS, clock, est, sttPricePerMin };
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

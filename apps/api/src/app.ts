@@ -35,6 +35,7 @@ import { notifyHandlers, systemHandlers, uploadHandlers } from "./modules/system
 import { mountPrivacy, privacyRoutes } from "./modules/privacy";
 import { mountTakes, takeRoutes } from "./modules/takes";
 import { userHandlers } from "./modules/users/routes";
+import { tierHandlers } from "./modules/tiers/routes";
 import { mountVenue, venueListingRoutes } from "./modules/venue";
 import { voteHandlers } from "./modules/votes/routes";
 // ps29 editorial lane
@@ -76,6 +77,7 @@ export const allHandlers: Handlers = {
   ...advisoryHandlers, // ps30 area advisories: GET /advisories
 
   ...editorialHandlers, // ps29 editorial lane: GET /editorial
+  ...tierHandlers, // pb2b the Plansy plan page and "Tell me when it opens"
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
 };
 

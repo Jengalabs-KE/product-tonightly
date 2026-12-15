@@ -38,6 +38,13 @@ export interface NotifyConfig {
    * `notify.thursday_whatsapp`; off until Meta approves the marketing template `weekend_ideas`.
    */
   thursdayWhatsApp: boolean;
+  /**
+   * pb2b: Tilly's plan reminders and nudges go only to the reminded set (the organiser, then the first
+   * added, up to the organiser's tier limit in packages/contracts/src/tiers.ts). app_config
+   * `notify.limits.remind_limit_on`; off until Nilay says yes (brief pb2b question 11), so production
+   * keeps reminding everyone. Nobody is ever kept out of a plan by it.
+   */
+  remindLimitOn: boolean;
   schedule: {
     dayBeforeAt: string;
     beforeH: number;
@@ -63,6 +70,7 @@ export const DEFAULT_CONFIG: NotifyConfig = {
   alertWordings: ["c-not-2"],
   whatsappWordings: ["c-war-2"],
   thursdayWhatsApp: false,
+  remindLimitOn: false,
   schedule: {
     dayBeforeAt: "18:00",
     beforeH: 2,
@@ -115,6 +123,7 @@ export function configFrom(limits: Json | null | undefined, schedule: Json | nul
     alertWordings: words(l.alert_wordings, d.alertWordings),
     whatsappWordings: words(l.whatsapp_wordings, d.whatsappWordings),
     thursdayWhatsApp: thursdayWhatsApp === true,
+    remindLimitOn: l.remind_limit_on === true,
     schedule: {
       dayBeforeAt: hhmm(s.day_before_at, d.schedule.dayBeforeAt),
       beforeH: num(s.before_h, d.schedule.beforeH, 0.5, 12),

@@ -4,6 +4,7 @@ import type { Tx } from "./db";
 import { type Counts, type Facts, type PlanFacts, type Pref } from "./policy";
 import type { RenderCtx, RenderPlan } from "./templates";
 import { DEFAULT_TZ, parseQuietRange, startOfLocalDay } from "./time";
+import { remindLimitFor } from "@tonightly/contracts";
 
 /** A notification row as services/notify reads it. */
 export interface Row {
@@ -96,6 +97,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
       memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
+      remindRank: number | null;
     }[]>`
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
@@ -111,7 +113,13 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
              (select count(distinct v.user_id)::int from public.votes v
                 join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
                where v.plan_id = p.id) as voted_count,
-             b.party_size
+             b.party_size,
+             -- pb2b: the recipient's place in the reminder order: the organiser first, then by when added.
+             -- Members who said no are not counted, so the next person moves up.
+             (select q.rk from (select x.user_id, row_number() over (order by (x.user_id = p.organiser_id) desc, x.created_at, x.user_id)::int as rk
+                                  from public.plan_members x
+                                 where x.plan_id = p.id and x.join_approved and x.state <> 'out') q
+               where q.user_id = ${row.userId}) as remind_rank
         from public.plans p
         left join public.cities ct on ct.id = p.city_id
         left join public.plan_members m on m.plan_id = p.id and m.user_id = ${row.userId}
@@ -134,7 +142,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       // A reminder carries the start it was made for; if the Plan moved, it is not for this time.
       const madeFor = dateIn(p, "start");
       const startMoved = madeFor !== null && (start === null || Math.abs(madeFor.getTime() - start.getTime()) > 60_000);
-      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved };
+      // pb2b: nobody is on Plus yet (no payment exists), so every organiser's plan is Free.
+      plan = { status: r.status, start, date: r.planDate, member, isOrganiser, startMoved, remind: { rank: r.remindRank, limit: remindLimitFor("free") } };
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
         organiserFirstName: r.organiserFirstName, inCount: r.inCount, votedCount: r.votedCount, partySize: r.partySize,

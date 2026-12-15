@@ -1,5 +1,5 @@
 /** New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. */
-import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
+import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
@@ -9,6 +9,7 @@ import { useApi, useSession } from "@/src/shell/Shell";
 import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
 import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, rangeText, relativeDay } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
+import { candidates, type Candidate } from "../data/people";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
 import { thingWindow } from "../../thing/words";
 
@@ -90,6 +91,13 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const [win, setWin] = useState<[number, number]>(() => suggestWindow("dinner", today, now));
   const [deadlineChoice, setDeadlineChoice] = useState<"default" | "1h" | "before1h">("default");
   const [tilly, setTilly] = useState(true);
+  // How the group decides, and how long people join and pitch before the vote opens (F12, F20).
+  const [decide, setDecide] = useState<"open" | "simple">("open");
+  const [pitchFor, setPitchFor] = useState<0 | 1 | 3>(0);
+  const [notTonight, setNotTonight] = useState<string[]>([]);
+  const [notDraft, setNotDraft] = useState("");
+  const [recents, setRecents] = useState<Candidate[]>([]);
+  const [extraIds, setExtraIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
@@ -134,13 +142,25 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       }
     }).catch((e) => setErr(messageFor(e)));
   }, [api, eventId, today, now]);
+  const meId = s.status === "signedIn" ? s.user.id : null;
+  useEffect(() => {
+    if (!meId) return;
+    // Recent people come from your own crews and plans; contacts are never read here.
+    void candidates(api, meId, new Set()).then((l) => setRecents(l.filter((x) => x.from === "A recent plan").slice(0, 8))).catch(() => setRecents([]));
+  }, [api, meId]);
   useEffect(() => {
     api.call("listCrews").then((r) => setCrews(r.crews)).catch(() => setCrews([]));
   }, [api]);
 
   const myId = s.status === "signedIn" ? s.user.id : null;
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
-  const people = others.length + 1;
+  const memberIds = [...new Set([...others.map((m) => m.userId), ...extraIds])];
+  const people = memberIds.length + 1;
+  const addNot = () => {
+    const t = notDraft.trim().slice(0, 40);
+    if (t && !notTonight.includes(t) && notTonight.length < 20) setNotTonight([...notTonight, t]);
+    setNotDraft("");
+  };
   // A thing to do can be at any time of day, so its slider covers the whole day.
   const slider = item?.window ? { min: 6 * 60, max: 26 * 60 } : sliderFor(occasion);
   const fixed = item?.fixed;
@@ -164,6 +184,10 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   }, [deadlineChoice, startIso, now]);
   const startsTooSoon = new Date(startIso).getTime() < now.getTime() + 30 * 60_000;
   const deadlineBad = deadline.getTime() <= now.getTime() + 10 * 60_000;
+  // Join and pitch is for the open vote only, and must end before the vote's cutoff (the API refuses it otherwise).
+  const pitchFits = (h: number) => now.getTime() + h * 3600_000 < deadline.getTime();
+  const pitchOffered = decide === "open";
+  const pitchEffective: 0 | 1 | 3 = pitchOffered && pitchFor && pitchFits(pitchFor) ? pitchFor : 0;
 
   const pickOccasion = (o: Occasion) => {
     setOccasion(o);
@@ -182,7 +206,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
         body: {
           occasion,
           // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
-          mode: "open",
+          mode: decide,
           ...(crewId ? { crewId } : {}),
           ...(crew?.cityId ? { cityId: crew.cityId } : {}),
           // Only its ID is sent, never its name: a takedown must be able to remove it from the plan.
@@ -191,9 +215,12 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             : { planDate: day, proposedWindow: { start: startIso, end: endIso } }),
           deadline: deadline.toISOString(),
           settings: { tillyPicks: tilly },
-          ...(others.length ? { memberIds: others.map((m) => m.userId) } : {}),
+          ...(memberIds.length ? { memberIds } : {}),
         },
       });
+      // Set after the plan exists: the vote opens at this time; Not tonight is private to you.
+      if (pitchEffective) await api.call("updatePlan", { params: { planId: plan.id }, body: { pitchUntil: new Date(now.getTime() + pitchEffective * 3600_000).toISOString() } }).catch(() => undefined);
+      if (notTonight.length) await api.call("putNeeds", { params: { planId: plan.id }, body: { notTonight } }).catch(() => undefined);
       router.replace(`/plan/${plan.id}/members?new=1` as never);
     } catch (e) {
       setErr(messageFor(e));
@@ -278,6 +305,40 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           </View>
           {deadlineBad ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>That's too soon for votes. Pick another closing time.</Text> : null}
         </View>
+        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
+          <Text variant="label">How do we decide?</Text>
+          <View style={{ marginTop: 8 }}>
+            <ChipRow label="How do we decide?">
+              <Chip size="sm" selected={decide === "open"} onPress={() => setDecide("open")}>Vote together</Chip>
+              <Chip size="sm" selected={decide === "simple"} onPress={() => setDecide("simple")}>Simply decide</Chip>
+            </ChipRow>
+          </View>
+          <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{decide === "simple" ? "You get a strong pick and a second best. You choose; people can say not this one." : "Everyone votes In, Maybe or Pass. It decides when all have voted or time is up."}</Text>
+        </View>
+        {pitchOffered ? (
+          <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="join-pitch-until">
+            <Text variant="label">Join and add places first</Text>
+            <View style={{ marginTop: 8 }}>
+              <ChipRow label="Join and add places first">
+                <Chip size="sm" selected={pitchEffective === 0} onPress={() => setPitchFor(0)}>Vote right away</Chip>
+                {pitchFits(1) ? <Chip size="sm" selected={pitchEffective === 1} onPress={() => setPitchFor(1)}>For 1 hour</Chip> : null}
+                {pitchFits(3) ? <Chip size="sm" selected={pitchEffective === 3} onPress={() => setPitchFor(3)}>For 3 hours</Chip> : null}
+              </ChipRow>
+            </View>
+            {!pitchFits(1) ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>The vote closes too soon to add places first.</Text> : null}
+          </View>
+        ) : null}
+        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="not-tonight">
+          <Text variant="label">Not tonight</Text>
+          <Text variant="caption" color="muted">Things you don't want. Only you see this.</Text>
+          <View style={{ marginTop: 8 }}>
+            <TextField label="Not tonight" hideLabel value={notDraft} onChangeText={setNotDraft} onSubmitEditing={addNot} placeholder="For example: loud bars" testID="not-tonight-input" />
+          </View>
+          <Button variant="secondary" size="sm" onPress={addNot} disabled={!notDraft.trim()} testID="not-tonight-add">Add</Button>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
+            {notTonight.map((t) => <Chip key={t} size="sm" selected onPress={() => setNotTonight(notTonight.filter((x) => x !== t))}>{`${t}  x`}</Chip>)}
+          </View>
+        </View>
         <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4 }}>
           <Toggle checked={tilly} onChange={setTilly} label="Tilly adds picks" description="Up to 3, from your crew's taste" />
         </View>
@@ -290,6 +351,12 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           {(crews ?? []).map((cr) => (
             <Row key={cr.id} left={<IconTile icon="users-three" />} title={cr.name} detail={`${cr.memberCount} people`} onPress={() => { setCrewId(cr.id); setPickOpen(false); }} testID={`pick-${cr.id}`}
               right={cr.id === crewId ? <Icon name="check" size={18} weight="bold" /> : null} />
+          ))}
+          {recents.length ? <SectionLabel>Recent people</SectionLabel> : null}
+          {recents.map((p) => (
+            <Row key={p.userId} left={<IconTile icon="user-circle" tone="plain" />} title={p.name} detail="From a recent plan" testID={`recent-${p.userId}`}
+              onPress={() => setExtraIds(extraIds.includes(p.userId) ? extraIds.filter((x) => x !== p.userId) : [...extraIds, p.userId])}
+              right={extraIds.includes(p.userId) ? <Icon name="check" size={18} weight="bold" /> : null} />
           ))}
           {crews && crews.length === 0 ? <Text variant="caption" color="muted" style={{ marginTop: 10 }}>No crews yet. You can save this group as a crew later.</Text> : null}
         </View>

@@ -12,6 +12,7 @@ import { messageFor } from "@/src/shell/api";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { BookingSheetHost, openBookingSheet, type BookingItem } from "../booking";
 import { artFor, pitchMeta } from "../logic/huddle";
+import { loopResultOf } from "../logic/flow";
 import { isDecided, isOpen, tallyText } from "../logic/rules";
 import { dayText, deadlineText, windowText } from "../logic/time";
 import type { Pitch, Result } from "../logic/types";
@@ -110,6 +111,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const winCount = result?.counts?.find((x) => x.pitchId === result.winningPitchId);
   const winVotes = winScore?.votes ?? (winCount ? { love: 0, in: winCount.in, maybe: winCount.maybe, pass: winCount.pass } : null);
   const iOrganise = plan.myRole === "organiser";
+  const loopRes = loopResultOf(plan);
+  const loopRunnerUp = result && !result.runnerUpIds.length ? loopRes?.runnerUp ?? null : null;
   const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
   const day = plan.planDate;
   const window = plan.agreedWindow ?? plan.proposedWindow;
@@ -192,6 +195,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                     ))}
                   </View>
                 ) : null}
+                {loopRes?.reason && !result?.reasons.length ? <Text variant="caption" color="text-2" style={{ marginTop: 12 }} testID="loop-reason">{loopRes.reason}</Text> : null}
                 {winScore?.flags.length ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>{winScore.flags[0]}</Text> : null}
               </View>
             </Card>
@@ -232,6 +236,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
             </View>
           ) : null}
 
+          {loopRunnerUp ? <Text variant="caption" color="inherit" style={[white, { alignSelf: "stretch", marginTop: 12 }]} testID="loop-runner-up">{`Runner-up: ${loopRunnerUp.name}`}</Text> : null}
           {err ? <View style={{ alignSelf: "stretch", marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
 
           {winner && result?.status === "decided" ? (

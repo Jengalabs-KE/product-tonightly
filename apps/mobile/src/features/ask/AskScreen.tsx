@@ -8,6 +8,8 @@ import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 import { Chip, Icon, IconButton, Notice, TAP, Text, TillyAvatar, TillyBubble, radius, space, useTheme } from "@/src/ui";
 import { openLink, openOption, planHref, saveOption } from "./components/actions";
 import { Composer, type ComposerHandle } from "./components/Composer";
+import { asksLine } from "@tonightly/contracts";
+import { AsksLeftLine, TillyLimitSheet } from "../plus";
 import { FeedbackSheet } from "./components/FeedbackSheet";
 import { CHAT_STARTERS, EXAMPLES, INDENT, QuotaLine, TurnView } from "./components/TurnView";
 import type { AskOption, AskStreamEvent, VoiceNote } from "./model/contract";
@@ -206,6 +208,16 @@ export function AskScreen() {
   // Clarify buttons sit in the answer itself, so only follow-ups go in the bar.
   const chips = last?.status === "done" && (last.answer?.kind === "options" || last.answer?.kind === "no_results") ? (last.answer.followUps ?? []) : [];
   const outOfAsks = thread.quota?.asksLeft === 0;
+  // pb2b: the limit sheet opens when the server refuses an ask over the limit (even if the app
+  // thought some were left), or when a send is tried with none left.
+  const [limitOpen, setLimitOpen] = useState(false);
+  // Only the daily refusal (the server's quota says none left), never the burst limit's plain 429.
+  const refusedId = last?.status === "done" && last.answer?.kind === "rate_limited" && outOfAsks ? last.id : null;
+  const [seenRefusal, setSeenRefusal] = useState<string | null>(null);
+  if (refusedId && refusedId !== seenRefusal) {
+    setSeenRefusal(refusedId);
+    setLimitOpen(true);
+  }
 
   async function onConsent(yes: boolean) {
     await answerMic({ kv, who, api: signedIn ? api : null, analytics, surface: `${PLATFORM}.ask` }, yes);
@@ -236,6 +248,9 @@ export function AskScreen() {
     <Screen scroll={false} padded={false} testID="ask"
       bottom={
         <Composer ref={composer} chips={busy ? [] : chips} busy={busy}
+          line={<AsksLeftLine text={asksLine(thread.quota)} />}
+          sendOff={outOfAsks}
+          onBlocked={() => setLimitOpen(true)}
           placeholder={outOfAsks ? "No Asks left today" : thread.turns.length ? "Ask Tilly a follow-up" : "Ask for anything"}
           autoFocus={!params.q && params.voice !== "1" && params.poster !== "1" && Platform.OS !== "web"}
           onSend={(t, o) => {
@@ -283,6 +298,7 @@ export function AskScreen() {
 
       {/* The one host for the Ask screen: a card that arrives while the sheet is open does not move it. */}
       <BookingSheetHost />
+      <TillyLimitSheet open={limitOpen} onClose={() => setLimitOpen(false)} perDay={thread.quota?.asksPerDay ?? null} member={signedIn} />
       <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
         onNote={(note) => {
           setVoiceOpen(false);

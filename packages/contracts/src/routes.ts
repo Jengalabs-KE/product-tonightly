@@ -14,6 +14,7 @@ import * as S from "./system";
 import * as T from "./trending";
 import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./night";
 import { notifyRoutes } from "./notify";
+import { tierRoutes } from "./tiers";
 import { guestAdminRoutes, guestRoutes } from "./guests";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
@@ -413,6 +414,8 @@ export const routes = {
   // pt41: the shared album on a happened Plan (members, and joined guests by their own token)
   ...albumRoutes,
   ...guestAlbumRoutes,
+  // pb2b: the Plansy plan page in Me and "Tell me when it opens" (packages/contracts/src/tiers.ts)
+  ...tierRoutes,
   // pt28: "tell me if a table or ticket frees up" (packages/contracts/src/alerts.ts)
   ...freedAlertRoutes,
 } as const;

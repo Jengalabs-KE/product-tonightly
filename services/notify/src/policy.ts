@@ -48,6 +48,12 @@ export interface PlanFacts {
   isOrganiser: boolean;
   /** The message was made for another start time (the Plan moved since). */
   startMoved: boolean;
+  /**
+   * pb2b: the recipient's place in the reminder order (1 is the organiser, then by when added), and
+   * the reminder limit of the organiser's tier. Absent or null: not counted (a party RSVP, a caller
+   * that does not count), and the message is not held back by it.
+   */
+  remind?: { rank: number | null; limit: number } | null;
 }
 
 export interface Counts {
@@ -104,6 +110,9 @@ export type Decision =
 
 const H = 3_600_000;
 const M = 60_000;
+
+/** pb2b: the messages the plan reminder limit covers: Tilly's reminders and nudges (brief section 2). */
+export const REMINDER_TYPES: ReadonlySet<string> = new Set(["plan_reminder", "plan_nudge"]);
 
 /** A Plan is "tonight" from a few hours before it starts until it is well over. */
 export function isTonight(start: Date | null, now: Date, cfg: NotifyConfig): boolean {
@@ -184,6 +193,12 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
     if (!asOrganiser) {
       if (!m || !m.approved) return suppress("stale", "no longer in the plan");
       if (m.state === "out" && !def.reachesOut) return suppress("stale", "said they can't make it");
+    }
+    // pb2b: on a free plan Tilly reminds only the first people in a plan. Everyone else still joins,
+    // sees the plan and votes; the organiser shares the link with them.
+    const r = f.plan.remind;
+    if (cfg.remindLimitOn && REMINDER_TYPES.has(def.type) && r && r.rank !== null && r.rank > r.limit) {
+      return suppress("limit", `outside the ${r.limit} people Tilly reminds in this plan`);
     }
   }
 

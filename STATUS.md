@@ -1,5 +1,19 @@
 # Status
 
+## 16 Dec 2026: known red on main
+
+Two API database tests in `apps/api/test/integration/pb5-tilly-booking.test.ts` fail on main ("cancel a confirmed table: only with its own tap" and "a demo venue taken off the list mid-booking: the guard stops the next message"). They fail the same way without pt37, pb2b or any 15-16 Dec landing after pb5, so they belong to pb5. Needs an owner.
+
+## 15 Dec 2026: pb2b, free and paid limits (row B2, on `oracle/pb2b-limits`, not merged; main merged in)
+
+Every price and limit now lives in one file, `packages/contracts/src/tiers.ts`, read by the phone app, the web, the API and the notify service. Every figure shows an "Example" tag until `decided` is true. Nobody can pay: there is no payment code and no payment state, and every upgrade tap ends at "Payment is not open yet". Phone and web have Plansy plans (the comparison), Plansy Plus (monthly or yearly, with the yearly saving worked out from the two prices), "Payment is not open yet" and the plan page in Me (today's asks come live from the server, with a dash if they did not load). Tilly shows "2 asks left today", and a limit sheet when the server refuses an ask for the day (sending is off, typing still works). The plan's people list shows the reminder line, and a sheet once per plan when an add goes past 15. On web, Tilly is always asked without an account, so the limit offers a free account, not Plus. Notify: Tilly's plan reminders and nudges go only to the organiser and the first 15 added (`notify.limits.remind_limit_on`, **off by default**, so production reminds everyone until Nilay says yes). Since main's pt35b, "Still coming?" rides on the reminder, so people past 15 do not get it either (brief question 4 default). New `GET /me/plan` and `PUT /me/plan/notify-when-open`; the second saves a date only (migration `20261215900000`, service-only table) and sends nothing.
+
+**Free asks are 20, not the prototype's 10:** 20 is the cap the server already keeps, and no screen may show a number the server does not keep. Change it in `tiers.ts` once Nilay decides (pbb1).
+
+Tests: contracts 139, notify 267, the API route table, web and mobile full suites (mobile: only the 3 Tonight `screens.test` failures already on main). Lint and typecheck are clean. **Not run here (no Docker):** pgTAP `001_coverage_test.sql`, the API database test `test/contract/tiers-pb2b.test.ts` (the 16th, 20th and 40th person vote; voting uses no ask), and the notify database tests for the rank query. Run them on the server before landing. One Opus review: 0 blockers and 2 majors (a wrong ask number for visitors; the people count not matching the server's), both fixed; minors 1, 2 and 4 fixed.
+
+**Not built:** the "Tilly's asks are back" item in Activity (needs a notify producer); the asks line in Tilly Anywhere; the Plus user view (nobody can reach it). The suppression log reuses the reason `limit` for the reminder limit (its `why` says which limit).
+
 ## 13 Dec 2026: the organiser's note and change alerts (T37), dishes and quick reactions (T31) (on `oracle/sob-pt37-land`, ready to land)
 
 **T37:** the organiser pins, changes or removes a note of up to 280 characters on the plan (web and phone). Going and Maybe hear when the note, time, place or booking changes; the person who made the change is not told. The alert says what changed but not the details. A person gets no second alert of the same kind while one is still waiting, and many note edits leave one unread note. Quiet hours and the daily limit still apply. Nothing is sent by WhatsApp.

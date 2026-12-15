@@ -1,4 +1,4 @@
-import { forwardRef, useImperativeHandle, useState } from "react";
+import { forwardRef, useImperativeHandle, useState, type ReactNode } from "react";
 import { View } from "react-native";
 import { Chip, ChipRow, Field, IconButton, space } from "@/src/ui";
 
@@ -17,7 +17,12 @@ export const Composer = forwardRef<ComposerHandle, {
   onVoice: () => void;
   onPoster: () => void;
   autoFocus?: boolean;
-}>(function Composer({ chips, busy, placeholder, onSend, onChip, onVoice, onPoster, autoFocus }, ref) {
+  /** pb2b: a quiet line above the field ("2 asks left today"). */
+  line?: ReactNode;
+  /** pb2b: no asks left today. The field still shows; sending opens the limit sheet instead. */
+  sendOff?: boolean;
+  onBlocked?: () => void;
+}>(function Composer({ chips, busy, placeholder, onSend, onChip, onVoice, onPoster, autoFocus, line, sendOff, onBlocked }, ref) {
   const [text, setText] = useState("");
   // A new key mounts the field again with the keyboard up.
   const [focusKey, setFocusKey] = useState(0);
@@ -33,12 +38,17 @@ export const Composer = forwardRef<ComposerHandle, {
   const send = () => {
     const t = text.trim();
     if (t.length < 2) return;
+    if (sendOff) {
+      onBlocked?.();
+      return;
+    }
     onSend(t, { fresh });
     setText("");
     setFresh(false);
   };
   return (
     <View style={{ gap: space[3] }}>
+      {line ?? null}
       {chips.length ? (
         // The bar already has the page gutter; the chip row brings its own, so step out of it.
         <View style={{ marginHorizontal: -space.gutter }}>
@@ -71,7 +81,7 @@ export const Composer = forwardRef<ComposerHandle, {
             maxLength={200}
             autoFocus={autoFocus || focusKey > 0}
             testID="ask-input"
-            trailing={text.trim().length >= 2 ? <IconButton icon="sparkle" label="Ask Tilly" onPress={send} /> : null}
+            trailing={text.trim().length >= 2 && !sendOff ? <IconButton icon="sparkle" label="Ask Tilly" onPress={send} /> : null}
           />
         </View>
         <IconButton icon="microphone" filled label="Ask by voice" onPress={onVoice} />

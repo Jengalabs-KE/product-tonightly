@@ -103,7 +103,9 @@ select set_eq(
         -- pb5: the made-up places the booking agent may book are API-only.
         'demo_venues',
         -- pt35b: guests' "Still coming?" answers are API-only, like members'.
-        'plan_guest_still_coming'],
+        'plan_guest_still_coming',
+        -- pb2b: "Tell me when it opens" dates are API-only.
+        'plus_open_requests'],
 
   'service-only tables are not granted to anyone');
 

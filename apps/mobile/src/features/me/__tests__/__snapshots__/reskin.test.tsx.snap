@@ -18,23 +18,25 @@ exports[`each screen renders in light and dark > Activity: a snapshot in each th
       ink=rgb(158,162,170) "<when>"
       role=button id=appeal-<id> name="Appeal" bg=rgb(42,44,50)
         ink=rgb(243,244,246) "Appeal"
-  role=heading ink=rgb(158,162,170) "Today"
-  bg=rgb(32,34,39)
-    role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-users-three-fill
-      ink=rgb(243,244,246) "You in?"
-        ink=rgb(243,244,246) "Wanjiru pitched Kiko's Kitchen."
-      ink=rgb(158,162,170) "<when>"
-      bg=rgb(147,178,255)
-  role=heading ink=rgb(158,162,170) "This week"
-  bg=rgb(32,34,39)
-    role=link id=activity-<id> name="Wanjiru commented on your Take.. "
-      bg=rgb(29,39,71)
-        id=phosphor-react-native-pencil-simple-line-fill
-      ink=rgb(243,244,246)
-        ink=rgb(243,244,246) "Wanjiru commented on your Take."
-      ink=rgb(158,162,170) "<when>""
+  id=activity-needs
+    ink=rgb(158,162,170) "Needs you"
+    role=list bg=rgb(32,34,39)
+      role=listitem
+        role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
+          bg=rgb(168,87,0)
+            id=phosphor-react-native-timer-regular
+          ink=rgb(243,244,246) "Wanjiru pitched Kiko's Kitchen."
+          ink=rgb(158,162,170) "You in? · <when>"
+          bg=rgb(147,178,255)
+  id=activity-earlier
+    ink=rgb(158,162,170) "Earlier"
+    role=list bg=rgb(32,34,39)
+      role=listitem
+        role=link id=activity-<id> name="Wanjiru commented on your Take.. "
+          bg=rgb(155,60,217)
+            id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(243,244,246) "Wanjiru commented on your Take."
+          ink=rgb(158,162,170) "<when>""
 `;
 
 exports[`each screen renders in light and dark > Activity: a snapshot in each theme, and the two differ > light 1`] = `
@@ -55,23 +57,25 @@ exports[`each screen renders in light and dark > Activity: a snapshot in each th
       ink=rgb(103,106,114) "<when>"
       role=button id=appeal-<id> name="Appeal" bg=rgb(236,237,241)
         ink=rgb(23,24,28) "Appeal"
-  role=heading ink=rgb(103,106,114) "Today"
-  bg=rgb(255,255,255)
-    role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-users-three-fill
-      ink=rgb(23,24,28) "You in?"
-        ink=rgb(23,24,28) "Wanjiru pitched Kiko's Kitchen."
-      ink=rgb(103,106,114) "<when>"
-      bg=rgb(36,87,245)
-  role=heading ink=rgb(103,106,114) "This week"
-  bg=rgb(255,255,255)
-    role=link id=activity-<id> name="Wanjiru commented on your Take.. "
-      bg=rgb(223,232,255)
-        id=phosphor-react-native-pencil-simple-line-fill
-      ink=rgb(23,24,28)
-        ink=rgb(23,24,28) "Wanjiru commented on your Take."
-      ink=rgb(103,106,114) "<when>""
+  id=activity-needs
+    ink=rgb(103,106,114) "Needs you"
+    role=list bg=rgb(255,255,255)
+      role=listitem
+        role=link id=activity-<id> name="New. Wanjiru pitched Kiko's Kitchen.. You in?"
+          bg=rgb(168,87,0)
+            id=phosphor-react-native-timer-regular
+          ink=rgb(23,24,28) "Wanjiru pitched Kiko's Kitchen."
+          ink=rgb(103,106,114) "You in? · <when>"
+          bg=rgb(36,87,245)
+  id=activity-earlier
+    ink=rgb(103,106,114) "Earlier"
+    role=list bg=rgb(255,255,255)
+      role=listitem
+        role=link id=activity-<id> name="Wanjiru commented on your Take.. "
+          bg=rgb(155,60,217)
+            id=phosphor-react-native-thumbs-up-regular
+          ink=rgb(23,24,28) "Wanjiru commented on your Take."
+          ink=rgb(103,106,114) "<when>""
 `;
 
 exports[`each screen renders in light and dark > Crews: a snapshot in each theme, and the two differ > dark 1`] = `

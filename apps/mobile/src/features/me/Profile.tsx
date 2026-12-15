@@ -18,7 +18,6 @@ import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
-import { useFollows } from "./data/social";
 import { nav } from "./nav";
 import { ago, LoadError, Loading, OpensSoon, Row, Section } from "./ui";
 

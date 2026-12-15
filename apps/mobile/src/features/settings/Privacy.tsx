@@ -5,7 +5,7 @@
  */
 import { Button, Chip, Notice, Sheet, space, Text, Toggle } from "../me/kit";
 import { useRouter } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { PLATFORM } from "@/src/shell/config";
@@ -229,11 +229,11 @@ export function FoodPage({ start }: { start?: "edit" } = {}) {
 
   const loading = sensitive.loading || consents.loading;
   // Opened to turn health facts on: start the form from what is saved (nothing, once they were turned off).
-  useEffect(() => {
-    if (started || loading || sensitive.error || consents.error) return;
+  // Set during render, once, when both loads are in (React's "adjust state on a prop change" pattern).
+  if (!started && !loading && !sensitive.error && !consents.error) {
     setStarted(true);
     setEdit({ diet: current.diet, allergies: current.allergies });
-  }, [started, loading, sensitive.error, consents.error, current.diet, current.allergies]);
+  }
   return (
     <Screen testID="settings-food-page" bottom={edit ? <Button full loading={busy} disabled={!agreed && !tick} onPress={() => void save()} testID="food-save">Save</Button> : undefined}>
       <PageHeader title="Allergies, diet and faith" />

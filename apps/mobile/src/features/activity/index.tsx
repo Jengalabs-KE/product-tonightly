@@ -1,9 +1,9 @@
 /**
- * Activity (docs/product/11 screen 43; prototype "Notifications"): everything Plansy told you,
- * newest first, including what was held back from the lock screen (B24). Above it, anything our
+ * Activity (docs/product/11 screen 43; prototype v3 `activity`, pb7): "Needs you" first (unread asks), then
+ * "Earlier", each newest first, including what was held back from the lock screen (B24). Above it, anything our
  * team hid or removed of yours, with the reason and one appeal (docs/product/06 G13).
  */
-import { Button, Card, EmptyState, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, useTheme, type IconName } from "../me/kit";
+import { Button, Card, EmptyState, IconButton, Notice, radius, Sheet, space, TAP, Text, TextField, useTheme, type IconName } from "../me/kit";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, View } from "react-native";
@@ -18,6 +18,8 @@ import { useOnce } from "../me/data/once";
 import type { ActivityItem, Notice as ModNotice } from "../me/data/types";
 import { isUuid, nav } from "../me/nav";
 import { ago, LoadError, Loading, OpensSoon } from "../me/ui";
+import { IconTile, ListGroup } from "@/src/ui";
+import { splitActivity, tileFor } from "./kinds";
 
 const ICONS: Array<[RegExp, IconName]> = [
   [/^take_|^review/, "pencil-simple-line"],
@@ -125,13 +127,12 @@ export function ActivityScreen() {
   }
 
   const items = feed.data?.items ?? [];
-  const groups: Array<[string, ActivityItem[]]> = [];
-  for (const it of items) {
-    const b = bucket(it.at);
-    const last = groups[groups.length - 1];
-    if (last && last[0] === b) last[1].push(it);
-    else groups.push([b, [it]]);
-  }
+  // v3: what asks for an answer first, then everything else (pb7).
+  const { needs, earlier } = splitActivity(items);
+  const groups: Array<{ id: "needs" | "earlier"; label: string; rows: ActivityItem[] }> = [
+    { id: "needs" as const, label: "Needs you", rows: needs },
+    { id: "earlier" as const, label: "Earlier", rows: earlier },
+  ].filter((g) => g.rows.length > 0);
   const unread = items.filter((i) => !i.opened);
   const markAll = async () => {
     const done = new Set<string>();
@@ -172,28 +173,32 @@ export function ActivityScreen() {
       <View style={{ marginTop: space[4] }}>
         {feed.loading ? <Loading /> : feed.notServed ? <OpensSoon what="Activity" still="Plan updates still reach you as notifications." /> : feed.error ? <LoadError message={feed.error} onRetry={() => void feed.reload()} /> :
           items.length === 0 ? (
-            <EmptyState kind="no-plans" title="All quiet." body="Votes, plan updates and replies to your Takes show up here." action="Start a plan" onAction={() => router.push("/plans")} />
-          ) : groups.map(([label, rows]) => (
-            <View key={label} style={{ marginBottom: space[2] }}>
-              <Text variant="footnote" color="muted" weight={600} heading style={{ marginTop: space[3], marginBottom: space[2], marginHorizontal: space[1] }}>{label}</Text>
-              <Card flat style={{ paddingHorizontal: space[4] }}>
-              {rows.map((it, i) => (
-                <Pressable key={it.id} role={hrefFor(it.url) ? "link" : undefined} onPress={() => void open(it)} testID={`activity-${it.id}`}
-                  aria-label={`${it.opened ? "" : "New. "}${it.title}. ${it.body}`}
-                  style={({ pressed }) => [{ flexDirection: "row", gap: space[3], paddingVertical: space[3], alignItems: "flex-start", minHeight: TAP, borderBottomWidth: i === rows.length - 1 ? 0 : 0.5, borderBottomColor: c.hair }, pressed && { opacity: 0.7 }]}>
-                  <View style={{ width: space[10], height: space[10], borderRadius: radius.pill, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center" }}>
-                    <Icon name={iconFor(it.type)} size={20} color={c["primary-text"]} weight="fill" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text variant="body-lg"><Text variant="body-lg" weight={600}>{it.title}</Text>{it.body ? ` ${it.body}` : ""}</Text>
-                    <Text variant="caption" color="muted" style={{ marginTop: space[1] }}>{ago(it.at)}</Text>
-                  </View>
-                  {!it.opened ? <View aria-hidden style={{ width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.primary, marginTop: space[2] }} /> : null}
-                </Pressable>
+            <EmptyState kind="no-plans" title="Nothing needs you" body="Invites, votes and plan updates show up here." action="Start a plan" onAction={() => router.push("/plans")} />
+          ) : (
+            <View style={{ gap: space.section, marginHorizontal: -space.gutter }}>
+              {groups.map((g) => (
+                <View key={g.id} testID={`activity-${g.id}`}>
+                  <ListGroup header={g.label} lead>
+                    {g.rows.map((it) => {
+                      const tile = tileFor(it.type);
+                      return (
+                        <Pressable key={it.id} role={hrefFor(it.url) ? "link" : "button"} onPress={() => void open(it)} testID={`activity-${it.id}`}
+                          aria-label={`${it.opened ? "" : "New. "}${it.title}. ${it.body}`}
+                          style={({ pressed }) => [{ flexDirection: "row", gap: space[3], paddingVertical: space[3], paddingHorizontal: space[4], alignItems: "center", minHeight: TAP }, pressed && { backgroundColor: c.fill }]}>
+                          <IconTile icon={tile.icon} color={tile.color} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text variant="body-lg" weight={it.opened ? 400 : 600}>{it.title}</Text>
+                            <Text variant="footnote" color="muted">{[it.body || null, ago(it.at)].filter(Boolean).join(" · ")}</Text>
+                          </View>
+                          {!it.opened ? <View aria-hidden style={{ width: space[2], height: space[2], borderRadius: radius.pill, backgroundColor: c.primary }} /> : null}
+                        </Pressable>
+                      );
+                    })}
+                  </ListGroup>
+                </View>
               ))}
-              </Card>
             </View>
-          ))}
+          )}
         {feed.data?.nextBefore ? <Button variant="secondary" loading={more} onPress={() => void loadMore()} style={{ marginTop: space[2] }}>Show more</Button> : null}
         {notices.error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{notices.error}</Notice></View> : null}
         {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}

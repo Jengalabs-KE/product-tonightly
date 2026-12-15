@@ -2,7 +2,7 @@
  * B17's screens on a fake API (react-native-web in jsdom): what each one sends, what it never
  * sends, and what a person sees when a route is not switched on yet.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";

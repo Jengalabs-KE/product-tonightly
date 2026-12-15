@@ -1,10 +1,13 @@
 // Brand v2 tokens for the web kit, from packages/tokens (built from brand/v2/tokens.json):
 // - src/v2/tokens.ts: a copy of packages/tokens/src/v2/generated.ts;
 // - src/v2/tokens.css: packages/tokens/src/v2/tokens.css scoped to the kit's .p2 root, plus one class per text style.
-// --check fails when either file is stale.
+// - kit v3 (prototype v3, approved 13 Dec 2026): src/v2/kitV3.ts and src/v2/art.ts are copies of packages/tokens/src/v3,
+//   and the kit v3 roles are appended to src/v2/tokens.css under the same .p2 scope (they win over v2's own roles).
+// --check fails when any file is stale.
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { buildKitCss, parseKitRoles, PROTO } from "../../tokens/scripts/v3.mjs";
 
 const pkg = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const tokensDir = resolve(pkg, "../tokens/src/v2");
@@ -29,12 +32,24 @@ const scoped = readFileSync(resolve(tokensDir, "tokens.css"), "utf8")
   .replace(':root:not([data-theme="light"]) {', ".p2.p2-system {")
   .replace(':root[data-theme="dark"] {', ".p2.p2-dark {");
 if (!scoped.includes(".p2.p2-dark {") || !scoped.includes(".p2.p2-system {")) throw new Error("tokens.css changed shape; update sync-v2-tokens.mjs");
-const css = `${scoped}\n/* Text styles (Apple text styles; Figtree only for display) */\n${typeRules.join("\n")}\n`;
+// Kit v3 roles, scoped like the brand tokens above, plus a class for each text style v3 adds.
+const v3Dir = resolve(pkg, "../tokens/src/v3");
+const roles = parseKitRoles(readFileSync(resolve(pkg, "../..", PROTO, "tokens.css"), "utf8"));
+const kitCss = buildKitCss(roles, { root: ".p2", light: ".p2", dark: ".p2.p2-dark", system: ".p2.p2-system" }, `/* Kit v3 roles (prototype v3), from ${PROTO}/tokens.css. */`);
+const kitTypes = Object.keys(roles.root).filter((k) => k.startsWith("t-")).map((k) => {
+  const [, w, size, lh, fam] = roles.root[k].match(/^(\d+) (\d+)px\/(\d+)px var\(--font-([\w-]+)\)$/);
+  const ls = roles.root[`ls-${k.slice(2)}`] ?? "0px";
+  return `.p2 .${k} { font: ${w} ${size / 16}rem/${lh / 16}rem var(--font-family-${fam}); letter-spacing: ${ls}; }`;
+});
+const css = `${scoped}\n/* Text styles (Apple text styles; Figtree only for display) */\n${typeRules.join("\n")}\n${kitCss}${kitTypes.join("\n")}\n`;
+const copied = (f) => `// Copy of packages/tokens/src/v3/${f} (run \`pnpm tokens:v2\`). Do not edit.\n${readFileSync(resolve(v3Dir, f), "utf8")}`;
+const outKit = resolve(pkg, "src/v2/kitV3.ts");
+const outArt = resolve(pkg, "src/v2/art.ts");
 
 const outTs = resolve(pkg, "src/v2/tokens.ts");
 const outCss = resolve(pkg, "src/v2/tokens.css");
 if (process.argv.includes("--check")) {
-  const stale = [[outTs, ts], [outCss, css]].filter(([p, want]) => {
+  const stale = [[outTs, ts], [outCss, css], [outKit, copied("generated.ts")], [outArt, copied("art.ts")]].filter(([p, want]) => {
     try { return readFileSync(p, "utf8") !== want; } catch { return true; }
   });
   if (stale.length) {
@@ -44,5 +59,7 @@ if (process.argv.includes("--check")) {
 } else {
   writeFileSync(outTs, ts);
   writeFileSync(outCss, css);
-  console.log("Wrote src/v2/tokens.ts and src/v2/tokens.css");
+  writeFileSync(outKit, copied("generated.ts"));
+  writeFileSync(outArt, copied("art.ts"));
+  console.log("Wrote src/v2/tokens.ts, src/v2/tokens.css, src/v2/kitV3.ts and src/v2/art.ts");
 }

@@ -4,7 +4,7 @@ import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
 import { weeklyPrompt } from "../modules/plans/repeat";
-import { askStillComing } from "../modules/plans/night";
+import { openStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
 import { settleSeats } from "../modules/plans/seats";
 import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
@@ -61,7 +61,7 @@ export const jobHandlers: Record<string, JobHandler> = {
   "plan.repick_ask_lapse": (deps, job) => deps.db.service(null, (tx) => lapseAsks(tx, str(job.payload.planId))),
 
   /** ps34 T35: "Still coming?" about 2.5 hours before the table, to the people Going, once. */
-  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => askStillComing(tx, str(job.payload.planId))),
+  "plan.still_coming": (deps, job) => deps.db.service(null, (tx) => openStillComing(tx, str(job.payload.planId))),
 
   /** 50% and 85% of the way to the deadline (a group-loop Plan: half-time and 1 hour before, ps34 T34). */
   "plan.nudge": (deps, job) => deps.db.service(null, (tx) => nudgePlan(tx, str(job.payload.planId), num(job.payload.expectedVersion))),

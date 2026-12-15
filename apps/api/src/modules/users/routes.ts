@@ -4,7 +4,9 @@ import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { loadMe, loadMeTx } from "../auth/accounts";
+import { tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
 import { latestConsent } from "../consents/routes";
+import { lockPersonalisation, personalisationCopy, syncPersonalisationCopy } from "../consents/switch";
 
 type ProfileT = z.infer<typeof Profile>;
 type SensitiveT = z.infer<typeof Sensitive>;
@@ -132,6 +134,21 @@ export const userHandlers: Handlers = {
         return readSensitive(tx, user.userId);
       }),
     };
+  }),
+
+  // The sign-up taste pick (pb2). Stored through ranking.set_onboarding_taste, which never replaces a
+  // learned profile. The profile's personalisation copy then follows the person's latest C-PER answer
+  // (no answer means not used), so a taste pick alone never turns personalisation on.
+  putMyTaste: handler("putMyTaste", async ({ deps, user, body }) => {
+    const p = tasteFromOnboarding({ tiles: body.tiles, ...(body.persona ? { persona: body.persona } : {}) });
+    return deps.db.service(user.userId, async (tx) => {
+      await lockPersonalisation(tx, user.userId);
+      const [r] = await tx<{ ok: boolean }[]>`
+        select ranking.set_onboarding_taste(${user.userId}, ${tx.json(p.categoryWeights)}, ${p.topTags}::text[], false) as ok`;
+      const personalised = personalisationCopy(await latestConsent(tx, user.userId, "personalisation"));
+      await syncPersonalisationCopy(tx, user.userId, personalised);
+      return { saved: r?.ok === true, categoryWeights: p.categoryWeights, topTags: p.topTags, personalised };
+    });
   }),
 
   getUser: handler("getUser", async ({ deps, user, params }) => {

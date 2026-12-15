@@ -135,6 +135,9 @@ export const PlanLoopResult = z.object({
 });
 export type PlanLoopResult = z.infer<typeof PlanLoopResult>;
 
+/** T35: "Still coming?" as one person sees it (a member on the plan view, a guest on their card). */
+export const StillComingState = z.object({ open: z.boolean(), answer: z.enum(["yes", "no", "late"]).nullable() });
+
 /** The group-loop part of a Plan. Null on a Plan made before the group loop (B09). */
 export const PlanLoop = z.object({
   mode: PlanMode,
@@ -167,6 +170,11 @@ export const PlanLoop = z.object({
   pinnedNote: z.object({ text: z.string(), at: IsoTime }).nullable().optional(),
   /** Organiser and co-organiser only: how many people "Nudge N people" would reach now (T34). Null for everyone else. */
   nudgeable: z.number().int().nullable().optional(),
+  /**
+   * T35 "Still coming? Yes / No / Late" for the caller. `open`: show the question (from about 2.5 hours
+   * before the table, or once the caller's plan reminder has gone out, DECISIONS #49). `answer`: theirs, or null.
+   */
+  stillComing: StillComingState.optional(),
 });
 
 /** One person waiting for a seat, as the organiser sees the line (T36). */

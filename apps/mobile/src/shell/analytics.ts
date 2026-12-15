@@ -19,11 +19,9 @@ export function makeAnalytics(getToken: () => Promise<string | null>, transport?
 const ID = "[^/]+";
 const SCREEN_PATHS: Array<[RegExp, Screen]> = [
   [/^\/first-open$/, "first_open"],
-  [/^\/(welcome|phone|code)$/, "sign_in"],
-  [/^\/persona$/, "onboarding/persona"],
-  [/^\/diet$/, "onboarding/allergies"],
-  [/^\/night$/, "onboarding/taste"],
-  [/^\/asks$/, "permissions"],
+  [/^\/(welcome|phone|sign-in|code|name)$/, "sign_in"],
+  [/^\/(taste|moved)$/, "onboarding/taste"],
+  [/^\/(needs|food-consent)$/, "onboarding/allergies"],
   [/^\/tonight$/, "tonight"],
   [/^\/explore$/, "explore"],
   [/^\/plans$/, "crews"],

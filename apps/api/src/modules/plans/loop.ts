@@ -18,7 +18,7 @@ import { planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
 import { agreeSlot, worksBySlot } from "./slots";
-import { nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
+import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
 
 export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
@@ -595,5 +595,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     result: hidden ? { ...result, winner: null, reason: null, runnerUp: null, next: { ...result.next, pitchId: null } } : result,
     pinnedNote: await pinnedNoteOf(tx, planId),
     nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
+    // T35: "Still coming?" for the caller, on a decided plan only.
+    ...(["locked", "booking", "booked"].includes(loop.row.status) ? { stillComing: await memberStillComing(tx, planId, callerId) } : {}),
   };
 }

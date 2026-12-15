@@ -22,7 +22,7 @@ const PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [new RegExp(`^party/(new|${ID})$`), (m) => `/party/${m[1]!.toLowerCase()}`],
   [/^parties$/, () => "/parties"],
   [/^(tonight|explore)$/, (m) => `/${m[1]}`],
-  [/^sign-in$/, () => "/welcome"],
+  [/^sign-in$/, () => "/sign-in"],
 ];
 
 export const HOME_PATH = "/tonight";

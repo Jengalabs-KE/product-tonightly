@@ -1,10 +1,30 @@
 # Status
 
+## 16 Dec 2026: pb3b, Explore first slice behind `TONIGHTLY_EXPLORE=v3` (landed on main)
+
+The v3 Explore is a first slice only. With `TONIGHTLY_EXPLORE` unset or not `v3`, `/explore` is unchanged. **pb3c holds the rest** of Explore (the parts pb3b did not build). Opus review found 8 majors, all fixed.
+
+## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
+
+Phone app and web now follow v3: Create account (number, unticked terms box, 18+) or Sign in ("Welcome back"), a six-digit code with real help when it fails (codes last 5 minutes), then for a new account a first name, the taste pick (six tiles, usual spend, areas, C-PER) and three quick taps (food needs, most I'll spend, areas I avoid). Food needs are saved only after the C-SEN tick, with the exact docs/legal/07 words. The taste tiles go to the new `PUT /me/taste`, which sets the suggestion engine's starting taste (used only after a C-PER yes; never replaces a learned profile). Without an account people can look around and save; saves stay on the phone or in the browser and move to the account at sign-in, and a stop names what moved. Me without an account shows "On this phone only" (web: "In this browser only"). Pages that need an account ask "Create account" or "Sign in" and come back.
+
+Tests: mobile 1465 passed, web 967 passed, ranking and contracts passed; lint and typecheck clean on both apps. **Not run here (no Docker):** the API database test for `PUT /me/taste` and the mobile API integration test. Run them on the server before landing.
+
+**Not built:** the "Welcome back" note on Today (Today is pb3); keeping a no-account organiser's plan on the phone (needs a guest-organiser API, pb4); the v3 art (icon stand-ins until pb1's art set lands); v3's shorter health-consent words (need a new C-SEN version in docs/legal/07 first).
+
 ## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
 
 Tilly suggests places it can book and prepares the request; nothing goes until the organiser taps Send request. The booking agent then asks the venue, reads the reply and shows a live status (asked, seen, answered, booked), with taps to take another time, keep waiting, withdraw or cancel. It books demo venues only: made-up "(demo)" places whose answers come from a script. No model key, no real venue. New migration `20261214100000`. The phone uses it only with `EXPO_PUBLIC_TILLY_BOOKING=1`. Agents, pgTAP, the full API suite and the new phone tests pass. One Opus review: 2 majors fixed. Details and open minors in `.handover/pb5.md`.
 
 **Not built:** no demo venues are seeded anywhere; no new screens beyond the existing booking tracker; desk hand-off and organiser alerts are only logged; an organiser handover strands the booking.
+
+## 13 Dec 2026: UI kit at prototype v3 (pb1, on `oracle/sob-pb1`, not merged)
+
+Both kits (`ui-web`, `ui-native`, import path still `/v2`) now draw prototype v3 in light and dark. The v3 roles (card, sheet, fills, hairline, glass, skeleton, map colours, elevation, soft status fills) and the 13 Nairobi art files come from `design/prototype-v3` through `@tonightly/tokens/v3`. The tab bar is the v3 flat glass bar; avatars are initials. New parts in both kits: Art, ArtCard, MatchScore, Reason, ListGroup, ListRow (with a toggle row), IconTile, Radio, Check, NavBar, Dock, ArtEmptyState. The web plan and Explore pages take the v3 roles. Every screen on the kit changes look with no code change; no screen was redesigned. Tokens, both kits, web and mobile: lint, typecheck and tests pass. Not tried on a phone.
+
+**For pb2 to pb7:** use the new parts rather than drawing rows, cards or empty states by hand. Art stands in for venue photos and is labelled "Stand-in art". Explore's own `--scrim` (a flat dim for the old kit's tones) overrides the v3 gradient inside `.xpl-root`, so an `Art` with `scrim` there shows a flat dim until Explore moves off the old kit. The app test runs need `pnpm build` in `packages/*` and `services/payments` first in a fresh checkout.
+
+**Landing check (14 Dec, `oracle/sob-pb1-land`):** main and the cloud's later commits merged in. Review fixes: every small glass button (the web NavBar's back and close) now answers taps over 44 px; a native ListRow takes `selected` so a Radio or Check row says "selected" or "not selected"; a text `tag` on an ArtCard is drawn as a glass tag on both kits; art cards in a row line up at the top. Left as minors: `.btn.sm` 36 vs 34, avatar font and ring, tab width, the dark segmented thumb colour, the native Dock without its fade, `TAB_BAR_HEIGHT` in `apps/mobile/src/shell/frame.tsx` still 64 (about 9 pt too much room).
 
 ## 11 Dec 2026: search and filters for things to do (on `oracle/sob-thingsave`, not merged)
 

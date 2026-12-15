@@ -1,7 +1,7 @@
 import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Animated, Image, Modal, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useHaptics } from "./haptics";
-import { MOTION, timing, usePress } from "./motion";
+import { MOTION, usePress } from "./motion";
 import { useReducedMotion } from "./playParts";
 import { tokens } from "./tokens";
 import { elevation, useTheme } from "./theme";
@@ -36,8 +36,9 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
   const c = theme.colors;
   const play = useHaptics();
   return (
+    // v3: a flat glass bar across the bottom with a hairline on top (prototype v3 .tb), not a floating pill.
     <View role="tablist" aria-label="Main"
-      style={[{ marginHorizontal: 20, marginBottom: Math.max(bottomInset, 25), height: 64, borderRadius: 32, flexDirection: "row", alignItems: "center", paddingHorizontal: 6, backgroundColor: c.glass, borderWidth: 0.5, borderColor: c["glass-edge"] }, elevation(theme, "lg")]}>
+      style={{ paddingBottom: Math.max(bottomInset, 25), paddingTop: 7, paddingHorizontal: 6, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-around", backgroundColor: c.glass, borderTopWidth: 0.5, borderTopColor: c.hair }}>
       {TABS.map((t) => {
         const on = t.key === active;
         const dot = dots.includes(t.key) && !on;
@@ -54,31 +55,23 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
 }
 
 /**
- * One tab. The selected pill fades in and out in 120 ms on the kit curve (opacity only, no bounce, no slide)
- * and the icon and label take the selected colour with it; press feedback is the kit press
- * (scale 0.97, opacity 0.85; Reduce Motion keeps only the opacity).
+ * One tab (prototype v3): the selected tab takes the primary text colour and a filled icon; the others are muted.
+ * No pill behind it. Press feedback is the kit press (scale 0.97, opacity 0.85; Reduce Motion keeps only the opacity).
  */
 function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean; dot: boolean; mePhoto?: string | null; onPress: () => void }) {
   const c = useTheme().colors;
   const press = usePress();
-  const v = useRef(new Animated.Value(on ? 1 : 0)).current;
-  useEffect(() => {
-    const anim = timing(v, on ? 1 : 0, MOTION.press);
-    anim.start();
-    return () => anim.stop();
-  }, [on, v]);
-  const col = on ? c["primary-text"] : c.text;
+  const col = on ? c["primary-text"] : c["text-muted"];
   return (
     <Pressable role="tab" aria-selected={on} aria-label={dot ? `${t.label}, new` : t.label}
-      onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={{ flex: 1, height: 54 }}>
-      <Animated.View style={[{ flex: 1, borderRadius: 27, alignItems: "center", justifyContent: "center", gap: 2 }, press.style]}>
-        <Animated.View aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, borderRadius: 27, backgroundColor: c.fill, opacity: v }} />
+      onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={{ flex: 1, maxWidth: 76, height: 48 }}>
+      <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }, press.style]}>
         {t.key === "me" && mePhoto ? (
           <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 2 : 0, borderColor: c.primary }} />
         ) : (
-          <Icon name={t.icon} size={24} color={col} fill={on} />
+          <Icon name={t.icon} size={25} color={col} fill={on} />
         )}
-        {dot ? <View aria-hidden style={{ position: "absolute", top: 7, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
+        {dot ? <View aria-hidden style={{ position: "absolute", top: 0, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
         <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
       </Animated.View>
     </Pressable>

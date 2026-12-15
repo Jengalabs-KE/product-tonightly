@@ -6,7 +6,7 @@
 import Link from "next/link";
 import { useEffect, useId, useRef, type CSSProperties, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { EMPTY_COPY, ERROR_COPY, Icon as OldIcon, Text as OldText, type EmptyKind, type ErrorKind, type IconName } from "@tonightly/ui-web";
-import { EmptyState as KitEmptyState, Sheet as KitSheet, ThemeProvider, tokens, type SheetProps } from "@tonightly/ui-web/v2";
+import { EmptyState as KitEmptyState, Sheet as KitSheet, ThemeProvider, kitV3, tokens, type SheetProps } from "@tonightly/ui-web/v2";
 
 export type { IconName };
 /** The plan's icon. It draws with the shell's icon set and keeps the `p2-icon` class that plan.css
@@ -53,6 +53,9 @@ export function OldCard({ title, id, children, note }: { title: string; id: stri
 
 type Role = keyof typeof tokens.theme.light;
 const ROLES = Object.keys(tokens.theme.light) as Role[];
+/** The kit v3 roles (prototype v3) the brand tokens do not already carry: card, sheet, fills, hairline, glass and the rest. */
+type KitRole = keyof typeof kitV3.theme.light;
+const KIT_ROLES = (Object.keys(kitV3.theme.light) as KitRole[]).filter((r) => !(r in tokens.theme.light));
 
 /** Both themes' colour roles as --plw-light-* and --plw-dark-*, straight from the kit's tokens.
  * plan.css maps them onto the kit's roles when <html data-theme> is set. */
@@ -61,6 +64,10 @@ export function themeVars(): Record<string, string> {
   for (const r of ROLES) {
     out[`--plw-light-${r}`] = tokens.theme.light[r];
     out[`--plw-dark-${r}`] = tokens.theme.dark[r];
+  }
+  for (const r of KIT_ROLES) {
+    out[`--plw-light-${r}`] = kitV3.theme.light[r];
+    out[`--plw-dark-${r}`] = kitV3.theme.dark[r];
   }
   return out;
 }

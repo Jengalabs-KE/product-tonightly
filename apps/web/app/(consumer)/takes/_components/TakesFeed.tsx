@@ -39,8 +39,8 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
     setFailed(null);
     try {
       await onDelete(take);
-    } catch (e) {
-      setFailed(e instanceof Error ? e.message : "That didn't work. Try again.");
+    } catch {
+      setFailed("We couldn't delete it. Check your connection and try again.");
       setBusy(false);
     }
   };
@@ -156,17 +156,26 @@ export function TakesFeed() {
     let gone = false;
     const load: Promise<Loaded> = seg === "friends"
       ? seen.feed(0).then((f) => ({ rows: friendTakes(f as Parameters<typeof friendTakes>[0]), next: f.nextPage }))
-      : calls.myTakes().then(async (r) => {
-          // Your Takes carry no place name: look each place or event up once.
-          const keys = [...new Map(r.takes.map((t) => {
-            const target = t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId };
-            return [`${target.kind}:${target.id}`, target];
-          })).values()];
-          const names = new Map(await Promise.all(keys.map(async (k) => [`${k.kind}:${k.id}`, await calls.name(k).catch(() => null)] as const)));
-          return { rows: r.takes.map((take) => ({ take, where: names.get(take.target.kind === "place" ? `place:${take.target.placeId}` : `event:${take.target.eventId}`) ?? undefined })), next: null };
-        });
+      : calls.myTakes().then((r) => ({ rows: r.takes.map((take) => ({ take })), next: null }));
     load.then(
-      (r) => { if (!gone) setData((x) => ({ ...x, [seg]: r })); },
+      (r) => {
+        if (gone) return;
+        setData((x) => ({ ...x, [seg]: r }));
+        if (seg !== "yours" || r === "failed") return;
+        // Your Takes carry no place name: they show at once, then each place or event name fills in as it arrives.
+        const keyOf = (t: Take) => (t.target.kind === "place" ? `place:${t.target.placeId}` : `event:${t.target.eventId}`);
+        const targets = new Map(r.rows.map(({ take: t }) => [keyOf(t), t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId }]));
+        for (const [key, target] of targets) {
+          void calls.name(target).then((name) => {
+            // No "gone" check: this effect's cleanup runs as soon as the rows land. The update only touches Yours.
+            if (!name) return;
+            setData((x) => {
+              const v = x.yours;
+              return v && v !== "failed" ? { ...x, yours: { ...v, rows: v.rows.map((row) => (keyOf(row.take) === key ? { ...row, where: name } : row)) } } : x;
+            });
+          }, () => undefined);
+        }
+      },
       () => { if (!gone) setData((x) => ({ ...x, [seg]: "failed" })); },
     );
     return () => { gone = true; };
@@ -191,20 +200,26 @@ export function TakesFeed() {
         const ids = new Set(old.rows.map((r) => r.take.id));
         return { ...x, friends: { rows: [...old.rows, ...fresh.filter((r) => !ids.has(r.take.id))], next: f.nextPage } };
       });
-    } catch (e) {
-      setError(e instanceof Error ? `We couldn't load more Takes: ${e.message}` : "We couldn't load more Takes.");
+    } catch {
+      setError("We couldn't load more Takes. Try again in a moment.");
     } finally {
       setMoreBusy(false);
     }
   };
 
+  // One reaction call per Take at a time: a second tap waits for the first answer, so answers never cross.
+  const [reacting, setReacting] = useState<ReadonlySet<string>>(new Set());
   const react = async (take: Take, kind: string, on: boolean) => {
+    if (reacting.has(take.id)) return;
+    setReacting((s) => new Set(s).add(take.id));
     setError(null);
     try {
       const summary = await calls.react(take.id, kind, on);
       update("friends", (r) => withReactions(r, take.id, summary));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "That reaction didn't go through.");
+    } catch {
+      setError("That reaction didn't go through. Try again in a moment.");
+    } finally {
+      setReacting((s) => { const n = new Set(s); n.delete(take.id); return n; });
     }
   };
 

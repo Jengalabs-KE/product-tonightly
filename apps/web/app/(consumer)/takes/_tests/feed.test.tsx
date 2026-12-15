@@ -45,8 +45,13 @@ describe("feed rules", () => {
 describe("reactions on a card", () => {
   it("offers Yummy and Helpful, plus any kind already used, with counts and mine marked", () => {
     expect(cardReactions(take("a")).map((r) => r.kind)).toEqual(["yummy", "helpful"]);
-    const used = cardReactions(take("b", { reactions: { counts: { want_to_go: 2, helpful: 1 }, mine: ["helpful"] } }));
-    expect(used.map((r) => [r.kind, r.count, r.on])).toEqual([["yummy", 0, false], ["helpful", 1, true], ["want_to_go", 2, false]]);
+    const used = cardReactions(take("b", { reactions: { counts: { found_it: 2, helpful: 1 }, mine: ["helpful"] } }));
+    expect(used.map((r) => [r.kind, r.count, r.on])).toEqual([["yummy", 0, false], ["helpful", 1, true], ["found_it", 2, false]]);
+  });
+
+  it("a friends-only kind shows only when it is already yours (the web feed cannot tell a mutual follow)", () => {
+    expect(cardReactions(take("c", { reactions: { counts: { want_to_go: 2 }, mine: [] } })).map((r) => r.kind)).toEqual(["yummy", "helpful"]);
+    expect(cardReactions(take("d", { reactions: { counts: { want_to_go: 2 }, mine: ["want_to_go"] } })).map((r) => r.kind)).toEqual(["yummy", "helpful", "want_to_go"]);
   });
 
   it("a new reaction summary replaces only that Take's", () => {

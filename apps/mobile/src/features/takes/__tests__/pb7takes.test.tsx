@@ -176,9 +176,11 @@ describe("posting with Undo", () => {
     await screen.findByTestId("take-posted");
     expect(say).toHaveBeenCalledWith("Your Take is up. Friends see it in Takes.");
     expect(tid("take-text").closest('[aria-hidden="true"]')).toBeTruthy();
+    expect((tid("take-text") as HTMLTextAreaElement).readOnly).toBe(true);
     press(within(tid("take-posted")).getByText("Undo"));
     await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
     expect(tid("take-text").closest('[aria-hidden="true"]')).toBeNull();
+    expect((tid("take-text") as HTMLTextAreaElement).readOnly).toBe(false);
   });
 
   it("after 10 seconds the toast goes and the Take opens", async () => {

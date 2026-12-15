@@ -198,10 +198,10 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
     createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string } }>("POST", "/takes", body),
     /** Undo straight after posting (pb7): the Take goes, the form stays. */
     deleteTake: (id: string) => call<{ ok: true }>("DELETE", `/takes/${encodeURIComponent(id)}`),
-    /** Your own Takes, newest first (the Takes feed's Yours tab). */
     /** React to a friend's Take, or take the reaction back. Answers with the Take's new reaction summary. */
     react: (id: string, kind: string, on: boolean) =>
       call<Take["reactions"]>(on ? "PUT" : "DELETE", `/takes/${encodeURIComponent(id)}/reactions/${encodeURIComponent(kind)}`),
+    /** Your own Takes, newest first (the Takes feed's Yours tab). */
     myTakes: () => call<{ takes: Take[]; nextBefore: string | null }>("GET", "/me/takes?limit=30"),
   };
 }

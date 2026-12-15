@@ -9,7 +9,7 @@ import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
-import { AccessibilityInfo, Image, Pressable, View } from "react-native";
+import { AccessibilityInfo, Image, Keyboard, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -340,6 +340,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       }
       const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
       // v3 `take-posted`: say it is up, with Undo for 10 seconds; then the Take opens (see the effect below).
+      // The keyboard goes and the fields stop taking text: words typed now would be lost when the Take opens.
+      Keyboard.dismiss();
       setPosted({ id: take.id, at: nowMs() });
       // VoiceOver and TalkBack do not read a live region that appears; say it (a no-op on web, where the region speaks).
       AccessibilityInfo.announceForAccessibility?.(POSTED_LINE);
@@ -486,7 +488,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {d.dishes.length < MAX_DISHES ? (
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[2] }}>
             <View style={{ flex: 1 }}>
-              <TextField label="What did you have?" value={dishInput} onChangeText={setDishInput} maxLength={MAX_DISH_CHARS} placeholder="Like “Mbuzi choma”" testID="dish-input" />
+              <TextField label="What did you have?" value={dishInput} onChangeText={setDishInput} maxLength={MAX_DISH_CHARS} placeholder="Like “Mbuzi choma”" testID="dish-input" editable={!posted} />
             </View>
             <Button size="sm" variant="secondary" disabled={!cleanDish(dishInput)} testID="dish-add"
               onPress={() => {
@@ -559,7 +561,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Words */}
       <View style={{ marginTop: space[3], gap: space[2] }}>
-        <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
+        <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4} editable={!posted}
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
         {tillyOffer ? (

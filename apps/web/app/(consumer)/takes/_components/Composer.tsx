@@ -244,9 +244,9 @@ export type ComposerActions = {
 export function PostedToast({ undoing, onUndo, onSee }: { undoing: boolean; onUndo: () => void; onSee: () => void }) {
   return (
     <div role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
-      <Text variant="body" as="p" style={{ flex: "1 1 14rem" }}>Your Take is up. Friends see it in Takes.</Text>
+      <Text variant="body" as="p" id="take-posted-line" style={{ flex: "1 1 14rem" }}>Your Take is up. Friends see it in Takes.</Text>
       {/* The form has gone, so focus lands on Undo rather than falling back to the page. */}
-      <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo" autoFocus>Undo</Button>
+      <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo" aria-describedby="take-posted-line" autoFocus>Undo</Button>
       <Button size="sm" variant="secondary" disabled={undoing} onClick={onSee}>See your Take</Button>
     </div>
   );

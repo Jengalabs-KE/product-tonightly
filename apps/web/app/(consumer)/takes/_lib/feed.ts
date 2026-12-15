@@ -30,7 +30,11 @@ export function byVibe<R extends { take: Pick<Take, "tags"> }>(rows: readonly R[
   return vibe ? rows.filter((r) => r.take.tags.includes(vibe)) : [...rows];
 }
 
-/** The kinds a feed card offers: the two everyday ones, plus any already used (the friends-only ones need a mutual follow). */
+/**
+ * The kinds a feed card offers: the two everyday ones, plus any already used. The friends-only kinds need a mutual
+ * follow, which the web feed does not know, so one shows only when it is already yours (so you can take it back).
+ */
+const FRIENDS_ONLY = ["want_to_go", "happy_you_went", "love_your_writing"];
 export const CARD_KINDS = ["yummy", "helpful"] as const;
 const KIND_LABEL: Record<string, string> = {
   yummy: "Yummy", helpful: "Helpful", found_it: "Thanks to you, I found this", want_to_go: "I want to go",
@@ -42,7 +46,8 @@ export function cardReactions(t: Pick<Take, "reactions">): CardReaction[] {
   const kinds: string[] = [...CARD_KINDS];
   for (const k of Object.keys(KIND_LABEL)) {
     if (kinds.includes(k)) continue;
-    if ((t.reactions.counts[k] ?? 0) > 0 || t.reactions.mine.includes(k)) kinds.push(k);
+    const used = FRIENDS_ONLY.includes(k) ? t.reactions.mine.includes(k) : (t.reactions.counts[k] ?? 0) > 0 || t.reactions.mine.includes(k);
+    if (used) kinds.push(k);
   }
   return kinds.map((k) => ({ kind: k, label: KIND_LABEL[k] ?? k, count: t.reactions.counts[k] ?? 0, on: t.reactions.mine.includes(k) }));
 }

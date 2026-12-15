@@ -3,7 +3,7 @@
 // offline rows carry no open status). Presentational: every tap calls `go` with an action; nav.ts says where it leads.
 import {
   AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, EXPLORE_SHELVES, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
-  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, searchExplore, type ExplorePlace,
+  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, searchExplore, withoutLooking, type ExplorePlace,
 } from "@tonightly/contracts";
 import {
   Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
@@ -99,7 +99,6 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
             lead={<Art name={a.art as ArtName} width={56} height={56} radius={12} />} onClick={() => go({ type: "area", area: a.name })} />
         ))}
       </ListGroup>
-      <Button kind="plain" size="sm" onClick={() => go({ type: "all-areas" })}>All areas</Button>
       {EXPLORE_SHELVES.map((sh) => (
         <section key={sh.id} aria-label={sh.title} data-testid={`shelf-${sh.id}`}>
           <Text variant="title-3" as="h2">{sh.title}</Text>
@@ -293,28 +292,31 @@ export function ExploreLoading() {
 }
 
 /** The search box: a plain form, so it works with no script. Cancel goes back to Explore. */
-function SearchForm({ q, go }: { q?: string; go: Go }) {
+function SearchForm({ q, state }: { q?: string; state: Pick<ScreenProps, "area" | "chips" | "located" | "lowData"> }) {
   return (
     <form action="/explore" method="get" role="search" className="c-searchrow">
       <input type="hidden" name="screen" value="search" />
+      {state.area !== "Westlands" ? <input type="hidden" name="area" value={state.area} /> : null}
+      {state.chips.length ? <input type="hidden" name="chips" value={state.chips.join(",")} /> : null}
+      {state.located ? <input type="hidden" name="located" value="1" /> : null}
+      {state.lowData ? <input type="hidden" name="lowdata" value="1" /> : null}
       <input className="search" name="q" defaultValue={q ?? ""} placeholder="Places, food, events, areas" aria-label="Search places, food, events and areas" maxLength={80} />
-      <Button kind="plain" size="sm" onClick={() => go({ type: "back" })}>Cancel</Button>
+      <a className="btn plain sm" href="/explore"><span className="t-label">Cancel</span></a>
     </form>
   );
 }
 
 /** Search (reskin only): the words it understood as removable chips, places, then "Also". */
-export function ExploreSearch({ go, now, located, q = "" }: ScreenProps) {
+export function ExploreSearch({ go, now, area, chips, located, lowData, q = "" }: ScreenProps) {
   const r = searchExplore(q);
   return (
     <Page id="search">
-      <SearchForm q={q} go={go} />
+      <SearchForm q={q} state={{ area, chips, located, lowData }} />
       {r.looking.length ? (
         <ChipRow scroll label="Looking for">
-          {r.looking.map((c) => <Chip key={c} size="sm" selected icon="x" onPress={() => go({ type: "search-submit", q: q.split(/\s+/).filter((w) => !c.toLowerCase().split(" ").includes(w.toLowerCase())).join(" ") })}>{c}</Chip>)}
+          {r.looking.map((c) => <Chip key={c} size="sm" selected icon="x" onPress={() => go({ type: "search-submit", q: withoutLooking(q, c) })}>{c}</Chip>)}
         </ChipRow>
       ) : null}
-      {r.looking.length ? <Text variant="footnote" color="muted" as="p">Looking for</Text> : null}
       <ListGroup header="Places">{r.places.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} />)}</ListGroup>
       {r.also.length ? <ListGroup header="Also">{r.also.map((a) => <ListRow key={a.title} title={a.title} subtitle={a.kind} accessory="chevron" />)}</ListGroup> : null}
       <Foot>Showing going-out places only.</Foot>
@@ -323,11 +325,11 @@ export function ExploreSearch({ go, now, located, q = "" }: ScreenProps) {
 }
 
 /** Nothing matched: the words it did not match, and a way to search the area instead. */
-export function ExploreSearchEmpty({ go, area, q = "" }: ScreenProps) {
+export function ExploreSearchEmpty({ go, area, chips, located, lowData, q = "" }: ScreenProps) {
   const r = searchExplore(q);
   return (
     <Page id="search-empty">
-      <SearchForm q={q} go={go} />
+      <SearchForm q={q} state={{ area, chips, located, lowData }} />
       <ArtEmptyState art="empty-search" title="No going-out places match" body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
       <div className="tn-state-actions"><Button kind="tinted" size="sm" onClick={() => go({ type: "area", area })}>{`Search ${area} instead`}</Button></div>
     </Page>

@@ -146,10 +146,10 @@ describe("chips filter, and empty results route to the empty state", () => {
 });
 
 describe("filters sheet, shelves, search", () => {
-  it("the home shows the shelves, one tag per card, and an All areas link", () => {
+  it("the home shows the shelves, one tag per card", () => {
     const html = draw(<S.ExploreHome {...base} />);
     const t = text(html);
-    for (const h of ["Trending places and events", "Picks for your taste", "This weekend", "All areas"]) expect(t).toContain(h);
+    for (const h of ["Trending places and events", "Picks for your taste", "This weekend"]) expect(t).toContain(h);
     expect(t).toContain("Up 3x this week");
     expect(t).toContain("You said: chill and green");
   });
@@ -165,10 +165,15 @@ describe("filters sheet, shelves, search", () => {
     expect(html).toContain('action="/explore"');
     expect(html).toContain('name="q"');
     const t = text(html);
-    expect(t).toContain("Looking for");
+    expect(html).toContain('aria-label="Looking for"');
     expect(t).toContain("Skyline Terrace");
     expect(t).toContain("Cancel");
     expect(t).toContain("Showing going-out places only.");
+  });
+  it("the search form carries area, chips, location and low data, and Cancel is a plain link", () => {
+    const html = draw(<S.ExploreSearch {...base} area="Karen" chips={["Rooftop"]} located lowData q="x" />);
+    for (const n of ['name="area" value="Karen"', 'name="chips" value="Rooftop"', 'name="located" value="1"', 'name="lowdata" value="1"']) expect(html).toContain(n);
+    expect(html).toMatch(/<a class="btn plain sm" href="\/explore"/);
   });
   it("a search with no match says so, with the words it did not match", () => {
     const t = text(draw(<S.ExploreSearchEmpty {...base} q="zzzz" />));

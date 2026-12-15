@@ -37,7 +37,7 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   switch (screen) {
     case "explore":
       return <ExploreHome areas={EXPLORE_AREAS} chosenArea={area} shelves={EXPLORE_SHELVES} places={EXPLORE_PLACES} now={now}
-        onMap={() => go({ type: "map" })} onSearch={() => go({ type: "search" })} onArea={(a) => go({ type: "area", area: a })} onAllAreas={() => go({ type: "all-areas" })} onPlace={onPlace}
+        onMap={() => go({ type: "map" })} onSearch={() => go({ type: "search" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace}
         onChip={(c) => go(c === "Filters" ? { type: "filters" } : { type: "chip", chip: c })} />;
     case "explore-filtered": {
       const rows = visible(null, chips);

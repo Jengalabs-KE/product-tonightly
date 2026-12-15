@@ -24,18 +24,7 @@ export function effectiveScreen(s: V3State): ScreenId {
   return s.screen;
 }
 
-/** The search text without the words behind one "Looking for" chip. */
-export function withoutLooking(q: string, chip: string): string {
-  const words = q.split(/\s+/).filter(Boolean);
-  const out: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const w = words[i]!;
-    if (searchExplore(w).looking.includes(chip)) continue;
-    if (words[i + 1] && searchExplore(`${w} ${words[i + 1]}`).looking.includes(chip)) { i++; continue; }
-    out.push(w);
-  }
-  return out.join(" ");
-}
+export { withoutLooking } from "@tonightly/contracts";
 
 /** The setting `EXPO_PUBLIC_EXPLORE_V3=1`: on only for "1". */
 export function exploreV3From(value: string | undefined): boolean {

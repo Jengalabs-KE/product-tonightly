@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  matchesChips, searchExplore,
+  matchesChips, searchExplore, withoutLooking,
   STALE_AFTER_DAYS, areaPointer, checkedLabel, countLabel, distanceLabel, isStale, offlineRow, openLine, rowLines, type AreaCount,
 } from "../src/exploreRules";
 
@@ -109,4 +109,12 @@ describe("search fixture", () => {
     expect(r.unmatched).toEqual(["zzzz"]);
   });
   it("finds a dish under Also", () => expect(searchExplore("choma").also.map((a) => a.kind)).toContain("Dish"));
+});
+
+describe("removing a Looking-for chip", () => {
+  it("drops the words behind the chip, including a one-word alias", () => {
+    expect(withoutLooking("jazz rooftop", "Live music")).toBe("rooftop");
+    expect(withoutLooking("live music rooftop", "Live music")).toBe("rooftop");
+    expect(withoutLooking("rooftop", "Live music")).toBe("rooftop");
+  });
 });

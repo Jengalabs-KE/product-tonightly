@@ -44,22 +44,21 @@ describe("empty screens read the chips", () => {
 });
 
 describe("home shelves", () => {
-  const home = (onPlace = vi.fn(), onAllAreas = vi.fn()) => render(themed(
-    <ExploreHome areas={EXPLORE_AREAS} chosenArea="Westlands" shelves={EXPLORE_SHELVES} places={EXPLORE_PLACES} now={NOW} onPlace={onPlace} onAllAreas={onAllAreas} />,
+  const home = (onPlace = vi.fn()) => render(themed(
+    <ExploreHome areas={EXPLORE_AREAS} chosenArea="Westlands" shelves={EXPLORE_SHELVES} places={EXPLORE_PLACES} now={NOW} onPlace={onPlace} />,
   ));
-  it("draws the three shelves below By area, with an All areas link", () => {
+  it("draws the three shelves below By area, and no dead All areas link", () => {
     const { container } = home();
     const t = container.textContent ?? "";
     for (const s of EXPLORE_SHELVES) expect(t).toContain(s.title);
     expect(t.indexOf("By area")).toBeLessThan(t.indexOf("Trending places and events"));
     expect(t).toContain("Up 3x this week");
-    expect(screen.getByRole("button", { name: "All areas" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "All areas" })).toBeNull();
   });
-  it("a shelf card opens its place; All areas fires", () => {
-    const onPlace = vi.fn(); const onAll = vi.fn();
-    home(onPlace, onAll);
+  it("a shelf card opens its place", () => {
+    const onPlace = vi.fn();
+    home(onPlace);
     press(/^Garden House/); expect(onPlace).toHaveBeenCalledWith("p-garden");
-    press("All areas"); expect(onAll).toHaveBeenCalled();
   });
   it("no card carries more than one tag", () => {
     const { container } = home();

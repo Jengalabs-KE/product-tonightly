@@ -106,3 +106,16 @@ export function searchExplore(q: string): SearchResult {
   const also = EXPLORE_ALSO.filter((a) => words.some((w) => a.title.toLowerCase().includes(w)));
   return { looking, unmatched, places, also, total: places.length + also.length };
 }
+
+/** The search text without the words behind one "Looking for" chip. */
+export function withoutLooking(q: string, chip: string): string {
+  const words = q.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i]!;
+    if (searchExplore(w).looking.includes(chip)) continue;
+    if (words[i + 1] && searchExplore(`${w} ${words[i + 1]}`).looking.includes(chip)) { i++; continue; }
+    out.push(w);
+  }
+  return out.join(" ");
+}

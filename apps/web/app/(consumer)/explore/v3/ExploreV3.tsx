@@ -27,6 +27,13 @@ export function ExploreV3({ state, nowIso }: { state: V3State; nowIso?: string }
   const screen = state.screen === "search" && state.q && searchExplore(state.q).total === 0 ? "search-empty" : state.screen;
   const View = SCREEN_VIEW[screen] ?? ExploreLoading;
   const go = (a: Action) => {
+    // "Allow" is only a yes to our own question: the browser must say yes too before any distance shows.
+    if (a.type === "allow-location") {
+      const to = (allowed: boolean) => router.push(hrefV3({ ...step(state, { type: "not-now" }), located: allowed }));
+      if (typeof navigator === "undefined" || !navigator.geolocation) return to(false);
+      navigator.geolocation.getCurrentPosition(() => to(true), () => to(false), { maximumAge: 600_000, timeout: 10_000 });
+      return;
+    }
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };

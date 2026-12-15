@@ -17,9 +17,9 @@ const mapButton = (onMap?: () => void) => <GlassButton size={36} icon="map-trifo
 
 /* 1. the home */
 type Shelf = { id: string; title: string; items: ReadonlyArray<{ placeId: string; tag?: string; reason: string }> };
-export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now, onMap, onSearch, onChip, onArea, onAllAreas, onPlace }: {
+export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now, onMap, onSearch, onChip, onArea, onPlace }: {
   areas: readonly AreaInfo[]; chosenArea: string; shelves?: readonly Shelf[]; places?: readonly ExplorePlace[]; now?: Date;
-  onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void; onAllAreas?: () => void; onPlace?: (id: string) => void;
+  onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void; onPlace?: (id: string) => void;
 }) {
   const w = useWindowDimensions().width - 2 * pad;
   const chosen = areas.find((a) => a.name === chosenArea);
@@ -40,7 +40,6 @@ export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now,
             art={artFor(a.art)} width={w} artHeight={96} onPress={() => onArea?.(a.name)} />
         ))}
       </View>
-      <View style={{ paddingHorizontal: space[2] }}><Button kind="plain" size="sm" onPress={onAllAreas}>All areas</Button></View>
       {shelves.map((sh) => (
         <View key={sh.id} testID={`shelf-${sh.id}`} accessibilityLabel={sh.title} style={{ gap: space[2] }}>
           <Text variant="title-3" style={{ paddingHorizontal: pad }}>{sh.title}</Text>

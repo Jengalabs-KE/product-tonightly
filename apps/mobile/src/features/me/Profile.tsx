@@ -9,7 +9,7 @@ import { useRouter } from "expo-router";
 import { useState } from "react";
 import { Pressable, Share, View } from "react-native";
 import { IconTile, ListGroup, ListRow } from "@/src/ui";
-import { THEME_LABEL } from "../settings/Appearance";
+import { THEME_LABEL } from "../settings/AppearancePage";
 import { useThemeChoice } from "../settings/appearance";
 import { setLowData, useLowData } from "../settings/lowData";
 import { sayError as messageFor } from "@/src/features/me/data/say";

@@ -2,7 +2,7 @@
  * B17's screens on a fake API (react-native-web in jsdom): what each one sends, what it never
  * sends, and what a person sees when a route is not switched on yet.
  */
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
@@ -64,6 +64,8 @@ describe("Take composer", () => {
     press(tid("post-take"));
     await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(1));
     expect(h.world.callsTo("POST", "/takes")[0]!.body).toEqual({ placeId: PLACE, overall: 4, criteria: { food: 5 }, text: "Lamb chops were unreal.", tags: ["delicious"] });
+    // pb7: "Your Take is up" with Undo first; See your Take opens it.
+    press(within(await screen.findByTestId("take-posted")).getByText("See your Take"));
     await waitFor(() => expect(router.replace).toHaveBeenCalledWith(expect.stringMatching(/^\/seen\?view=take&id=/)));
     expect(await h.events()).toContainEqual(["review_started", { mode: "text" }]);
   });

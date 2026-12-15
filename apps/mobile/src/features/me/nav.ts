@@ -3,6 +3,7 @@
  * B17 today: the Me and Activity tabs, `/seen` and `/settings`. Until B12 adds the routes asked for
  * in STATUS.md, B17's other screens are pages of those two, picked by a query parameter:
  *
+ *   /seen?view=feed                                  the Takes feed           (wanted: /takes)
  *   /seen?view=take&id=<takeId>                      a Take, with comments    (wanted: /take/<id>)
  *   /seen?view=write&kind=place&id=<placeId>&name=…  write a Take             (wanted: /take/new?…)
  *   /seen?view=takes&kind=place&id=<placeId>&name=…  Takes on a place/event   (wanted: /place/<id>/takes)
@@ -39,6 +40,8 @@ const q = (o: Record<string, string | undefined>) =>
 
 export const nav = {
   seen: () => "/seen",
+  /** The v3 Takes feed: Friends, Near you, Yours (pb7). */
+  takesFeed: () => "/seen?view=feed",
   take: (takeId: string) => `/seen?${q({ view: "take", id: takeId })}`,
   write: (t: TakeTarget, o: { planId?: string; takeId?: string } = {}) =>
     `/seen?${q({ view: "write", kind: t.kind, id: t.id, name: t.name, plan: o.planId, edit: o.takeId })}`,

@@ -60,6 +60,8 @@ export function b17World() {
   let deletion: { scheduled: boolean; deleteAt: string | null; keepTakes: boolean; dueBy: string | null } = { scheduled: false, deleteAt: null, keepTakes: false, dueBy: null };
   let signedOutEverywhere = 0;
   const notServed = new Set<string>();
+  /** pb7 tests: the friends' feed answers with nothing. */
+  let seenEmpty = false;
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
@@ -193,7 +195,12 @@ export function b17World() {
       else blocks.delete(m[1]!);
       return json(200, { blocked: method === "PUT" });
     }
-    if (method === "GET" && path === "/me/seen") return json(200, { items: [{ kind: "take", id: TAKE, at: iso(60), take: takes.get(TAKE), name: "Saffron Yard", category: "food", why: null }], coldStart: false, nextPage: null });
+    if (method === "GET" && path === "/me/seen") {
+      if (seenEmpty) return json(200, { items: [], coldStart: false, nextPage: null });
+      // Friends' Takes (not mine), newest first, each with its place name.
+      const items = [...takes.values()].filter((t) => !t.mine).map((t) => ({ kind: "take", id: t.id, at: t.createdAt, take: t, name: "Saffron Yard", category: "food", why: null }));
+      return json(200, { items, coldStart: false, nextPage: null });
+    }
     return null;
   }
 
@@ -203,6 +210,8 @@ export function b17World() {
     get deleted() { return deleted; },
     get deletion() { return deletion; },
     get signedOutEverywhere() { return signedOutEverywhere; },
+    get seenEmpty() { return seenEmpty; },
+    set seenEmpty(v: boolean) { seenEmpty = v; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {
       return (async (url: string, init?: RequestInit) => {

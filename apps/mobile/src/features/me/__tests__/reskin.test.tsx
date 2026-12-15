@@ -16,6 +16,7 @@ import { Composer } from "../../takes/Composer";
 import { PlaceTakes } from "../../takes/PlaceTakes";
 import { PlanTake } from "../../takes/PlanTake";
 import { TakeView } from "../../takes/TakeView";
+import { TakesFeed } from "../../takes/Feed";
 import { SeenFeedScreen } from "../../seen/Feed";
 import { CrewsList, UserProfile } from "../People";
 import { MeProfile } from "../Profile";
@@ -67,6 +68,7 @@ describe("each screen renders in light and dark", () => {
     { name: "Write a Take", element: () => <Composer target={{ kind: "place", id: PLACE }} />, ready: () => screen.findByText("How was Saffron Yard?") },
     { name: "Place Takes", element: () => <PlaceTakes target={{ kind: "place", id: PLACE }} />, ready: () => screen.findByRole("tab", { name: "People you follow" }).catch(() => screen.findByRole("tablist")) },
     { name: "Take after a plan", element: () => <PlanTake planId={PLAN} />, ready: () => screen.findByText("How was Saffron Yard?") },
+    { name: "Takes feed", element: () => <TakesFeed />, ready: () => screen.findByTestId(`takes-card-${TAKE}`) },
     { name: "Seen", element: () => <SeenFeedScreen />, ready: () => screen.findByTestId("seen") },
     { name: "Activity", element: () => <ActivityScreen />, ready: () => screen.findByTestId("activity") },
   ];

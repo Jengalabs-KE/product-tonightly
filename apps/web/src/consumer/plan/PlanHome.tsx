@@ -11,6 +11,7 @@ import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
 import { Pitches, type PitchesInitial } from "./Pitches";
+import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
@@ -30,6 +31,7 @@ export type PlanHomeInitial = {
   deadline?: ComponentProps<typeof DeadlineControl>["initial"];
   seats?: SeatsInitial;
   chat?: ComponentProps<typeof Chat>["initial"];
+  note?: PinnedNoteInitial;
   /** Just called off: the Undo line shows. */
   undo?: boolean;
   /** Just brought back: what the API said. */
@@ -155,6 +157,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {justMade && open && organiser ? <Notice tone="success">Your plan is ready. Share the link so the crew can pitch and vote.</Notice> : null}
       {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
+      <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />
       {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} /> : null}
       {open && organiser ? <Invite plan={plan} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />

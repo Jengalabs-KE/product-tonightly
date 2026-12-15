@@ -1,5 +1,15 @@
 # Status
 
+## 13 Dec 2026: the organiser's note and change alerts (T37), dishes and quick reactions (T31) (on `oracle/sob-pt37-land`, ready to land)
+
+**T37:** the organiser pins, changes or removes a note of up to 280 characters on the plan (web and phone). Going and Maybe hear when the note, time, place or booking changes; the person who made the change is not told. The alert says what changed but not the details. A person gets no second alert of the same kind while one is still waiting, and many note edits leave one unread note. Quiet hours and the daily limit still apply. Nothing is sent by WhatsApp.
+
+**T31:** a Take tags up to 3 dishes or drinks (web and phone). The place page shows "Popular here": dishes ranked by how many Takes name them. A dish shows only once two different people name it, and never with anyone's name. Hidden or taken-down places and Takes, and friends-only Takes, never count. Quick reactions (Yummy, Helpful, Found it) are on each Take on the web place page and the phone's Takes tab.
+
+One migration, `20261214130000_pt31_01_take_dishes.sql`. Its one new right lets the API's service key run `private.place_popular_dishes`; a takedown of a Take now also empties its dishes.
+
+**Land check paused (14 Dec, usage line):** main 88c262d2 merged in, migration renumbered to `20261214130000` (after pt35b took 120000 on main). Last full run (on main cb6f7c3c): pgTAP 62 files pass; Takes DB tests 129/130 (one moderation test timed out under load, passed in every earlier run); plans DB tests 173 pass; notify, web unit pass; api, notify, web, mobile typecheck and lint clean; mobile 6 fail, 5 of them fail on main too (onboarding, place page) and the sixth (thing.test) is not touched here. Next: rerun the full set on this head, then hand over to land. Not tried in a browser or on a phone.
+
 ## 16 Dec 2026: pb3b, Explore first slice behind `TONIGHTLY_EXPLORE=v3` (landed on main)
 
 The v3 Explore is a first slice only. With `TONIGHTLY_EXPLORE` unset or not `v3`, `/explore` is unchanged. **pb3c holds the rest** of Explore (the parts pb3b did not build). Opus review found 8 majors, all fixed.

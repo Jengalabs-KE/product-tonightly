@@ -31,6 +31,7 @@ export type CreateTakeBody = In<typeof T.CreateTakeBody>;
 export type UpdateTakeBody = In<typeof T.UpdateTakeBody>;
 export type CriteriaResponse = Out<typeof T.CriteriaResponse>;
 export type TagGroups = Out<typeof T.TagGroups>;
+export type PopularDishes = Out<typeof T.PopularDishes>;
 export type ReactionSummary = Out<typeof T.ReactionSummary>;
 export type Comment = Out<typeof T.Comment>;
 export type CommentList = Out<typeof T.CommentList>;

@@ -19,6 +19,7 @@ import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
+import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
 
 export function PlanScreen() {
@@ -45,6 +46,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const steps = planSteps(plan, pitchCount);
   const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
+  const organiser = plan.members.find((m) => m.role === "organiser");
   const [err, setErr] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -139,6 +141,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
           <Notice tone="plain">{alone ? "It's just you so far. Pitch a place, then lock it. Or invite friends to pitch and vote." : "Nobody has answered yet. Pitch a place, then lock it."}</Notice>
         </View>
       ) : null}
+      <PinnedNote q={q} d={d} organiserName={organiser ? nameOf(organiser) : null} />
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}

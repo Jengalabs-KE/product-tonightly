@@ -15,6 +15,11 @@ type View = { as?: string; search?: string; el: () => ReactElement };
 
 const home = (initial: PlanHomeInitial) => <PlanHome planId={PLAN} initial={{ time: { list: makeAvailability(), answer: "works" }, needs: { saved: "none" }, chat: { messages: makeMessages() }, ...initial }} />;
 const locked = { status: "locked" as const, agreedWindow: makePlan().proposedWindow, deadline: null };
+// T37: a group-loop plan with the organiser's pinned note.
+const NOTE = { text: "Budget around 1,500 each. We start at 8 so everyone can make it.", at: "2026-12-04T09:00:00.000Z" };
+const noted = (pinnedNote: typeof NOTE | null) => ({
+  loop: { mode: "simple" as const, shape: "pick_place" as const, headCount: null, cutoff: null, lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [], pinnedNote },
+});
 
 export const VIEWS: Record<string, View> = {
   "plans-list": { el: () => <PlansList initial={{ plans: makeSummaries() }} /> },
@@ -39,6 +44,10 @@ export const VIEWS: Record<string, View> = {
   "plan-itson-member": { as: OTIENO, el: () => home({ data: makeData({ as: OTIENO, planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace() } }) },
   "plan-itson-confirm": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", canPickOther: true, needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace({ whatsapp: null }) } }) },
   "plan-no-winner": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ status: "nothing_passes", winningPitchId: null, runnerUpIds: [], reasons: [], summary: null, help: "Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again." }) }) }) },
+  "plan-note-member": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, planOver: noted(NOTE) }) }) },
+  "plan-note-organiser": { el: () => home({ data: makeData({ planOver: noted(NOTE) }), note: { msg: { tone: "success", text: "Note pinned. 2 people who are Going or Maybe were told." } } }) },
+  "plan-note-empty": { el: () => home({ data: makeData({ planOver: noted(null) }) }) },
+  "plan-note-editing": { el: () => home({ data: makeData({ planOver: noted(NOTE) }), note: { editing: true, draft: NOTE.text } }) },
   "plan-cancelled": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null } }) }) },
   // F17: right after calling it off, Undo; a friend sees no way back; the time has passed; back on after a booking.
   "plan-cancelled-undo": { el: () => home({ data: makeData({ planOver: { status: "cancelled", deadline: null } }), undo: true }) },

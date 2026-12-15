@@ -1387,6 +1387,15 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
       bg=rgba(243,244,246,0.09)
         id=phosphor-react-native-plus-regular
         ink=rgb(243,244,246) "More tags"
+  id=dish-picker
+    role=heading ink=rgb(243,244,246) "Tag a dish (optional)"
+    role=group name="Dishes"
+    ink=rgb(158,162,170) "What did you have?"
+    bg=rgba(243,244,246,0.09)
+      id=dish-input name="What did you have?" ink=rgb(243,244,246)
+    role=button id=dish-add name="Add dish" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Add dish"
+    ink=rgb(158,162,170) "Up to 3. Dishes count towards "Popular here", never with your name."
   role=button id=details-toggle
     id=phosphor-react-native-sliders-horizontal-regular
     ink=rgb(147,178,255) "Rate the details (optional)"
@@ -1464,6 +1473,15 @@ exports[`each screen renders in light and dark > Take after a plan: a snapshot i
       bg=rgba(23,24,28,0.07)
         id=phosphor-react-native-plus-regular
         ink=rgb(23,24,28) "More tags"
+  id=dish-picker
+    role=heading ink=rgb(23,24,28) "Tag a dish (optional)"
+    role=group name="Dishes"
+    ink=rgb(103,106,114) "What did you have?"
+    bg=rgba(23,24,28,0.07)
+      id=dish-input name="What did you have?" ink=rgb(23,24,28)
+    role=button id=dish-add name="Add dish" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Add dish"
+    ink=rgb(103,106,114) "Up to 3. Dishes count towards "Popular here", never with your name."
   role=button id=details-toggle
     id=phosphor-react-native-sliders-horizontal-regular
     ink=rgb(27,70,209) "Rate the details (optional)"
@@ -1541,6 +1559,15 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
       bg=rgba(243,244,246,0.09)
         id=phosphor-react-native-plus-regular
         ink=rgb(243,244,246) "More tags"
+  id=dish-picker
+    role=heading ink=rgb(243,244,246) "Tag a dish (optional)"
+    role=group name="Dishes"
+    ink=rgb(158,162,170) "What did you have?"
+    bg=rgba(243,244,246,0.09)
+      id=dish-input name="What did you have?" ink=rgb(243,244,246)
+    role=button id=dish-add name="Add dish" bg=rgb(42,44,50)
+      ink=rgb(243,244,246) "Add dish"
+    ink=rgb(158,162,170) "Up to 3. Dishes count towards "Popular here", never with your name."
   role=button id=details-toggle
     id=phosphor-react-native-sliders-horizontal-regular
     ink=rgb(147,178,255) "Rate the details (optional)"
@@ -1618,6 +1645,15 @@ exports[`each screen renders in light and dark > Write a Take: a snapshot in eac
       bg=rgba(23,24,28,0.07)
         id=phosphor-react-native-plus-regular
         ink=rgb(23,24,28) "More tags"
+  id=dish-picker
+    role=heading ink=rgb(23,24,28) "Tag a dish (optional)"
+    role=group name="Dishes"
+    ink=rgb(103,106,114) "What did you have?"
+    bg=rgba(23,24,28,0.07)
+      id=dish-input name="What did you have?" ink=rgb(23,24,28)
+    role=button id=dish-add name="Add dish" bg=rgb(236,237,241)
+      ink=rgb(23,24,28) "Add dish"
+    ink=rgb(103,106,114) "Up to 3. Dishes count towards "Popular here", never with your name."
   role=button id=details-toggle
     id=phosphor-react-native-sliders-horizontal-regular
     ink=rgb(27,70,209) "Rate the details (optional)"

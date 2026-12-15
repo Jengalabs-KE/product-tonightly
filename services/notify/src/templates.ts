@@ -218,10 +218,16 @@ const RENDER: Record<string, Renderer> = {
     return fit("Made it?", `Tap "We're here" when you arrive${place ? ` at ${place}` : ""}.`, planUrl(c.plan, "/here"));
   },
   // The note's words stay in the app: the push only says there is one.
-  plan_changed: (c) =>
-    c.payload.change === "note"
-      ? fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan))
-      : fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
+  // T37: each kind of change says what changed, never the new details (they are read in the app).
+  plan_changed: (c) => {
+    switch (c.payload.change) {
+      case "note": return fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan));
+      case "time": return fit("New time", `The time for ${occasion(c.plan)} changed. See the plan.`, planUrl(c.plan));
+      case "place": return fit("New place", `The place for ${occasion(c.plan)} changed. See the plan.`, planUrl(c.plan));
+      case "booking": return fit("Booking changed", `The booking for ${occasion(c.plan)} changed. See the plan.`, planUrl(c.plan, "/booking"));
+      default: return fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan));
+    }
+  },
   plan_note_updated: (c) => fit("Note changed", `The organiser changed the note on the ${occasion(c.plan)} plan.`, planUrl(c.plan)),
   plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
   plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),

@@ -4,9 +4,10 @@ import { useState } from "react";
 import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { useSession } from "@/src/shell/Shell";
-import { Button, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
+import { Button, Chip, ChipRow, Notice, Segmented, Surface, TakeCard, Text, radius, space, useTheme } from "@/src/ui";
 import { isMissingRoute } from "../explore/hub/call";
-import type { PlaceRatings, Take, TakeList } from "../explore/hub/routes";
+import type { PlaceRatings, PopularDishes, Take, TakeList } from "../explore/hub/routes";
+import { useB17 } from "../me/data/client";
 import { agoText } from "../explore/hub/time";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
 import { brandWords, ratingText } from "../explore/hub/words";
@@ -87,6 +88,36 @@ export function OutsideExcerpts({ outside }: { outside: Outside }) {
   );
 }
 
+/** T31: the three quick reactions anyone signed in may give; the friends-only ones live on the Take's own page. */
+export const QUICK_REACTIONS = [
+  { kind: "yummy", label: "Yummy", icon: "fork-knife" },
+  { kind: "helpful", label: "Helpful", icon: "thumbs-up" },
+  { kind: "found_it", label: "Found it", icon: "magnifying-glass" },
+] as const;
+
+/** "22 Takes" */
+export const takesCount = (n: number) => `${n} ${n === 1 ? "Take" : "Takes"}`;
+
+/** "Had: Mbuzi choma · Dawa", or null for a Take with no dish. */
+export const dishLine = (t: Pick<Take, "dishes">) => (t.dishes?.length ? `Had: ${t.dishes.join(" · ")}` : null);
+
+/** T31 "Popular here": dishes and drinks people tagged in Takes, most first. Nothing when there are none. */
+export function PopularHere({ dishes }: { dishes: PopularDishes["dishes"] }) {
+  if (!dishes.length) return null;
+  return (
+    <Surface flat style={{ padding: space[4], gap: space[2] }} testID="popular-here">
+      <Text variant="headline" heading>Popular here</Text>
+      <Text variant="footnote" color="text-muted">Dishes and drinks tagged in Takes</Text>
+      {dishes.slice(0, 10).map((d) => (
+        <View key={d.name} style={{ flexDirection: "row", justifyContent: "space-between", gap: space[2] }} accessible aria-label={`${d.name}, ${takesCount(d.takes)}`}>
+          <Text variant="body" style={{ flex: 1 }}>{d.name}</Text>
+          <Text variant="footnote" color="text-muted">{takesCount(d.takes)}</Text>
+        </View>
+      ))}
+    </Surface>
+  );
+}
+
 const authorName = (t: Take) => (t.formerUser || !t.author ? "Former member" : t.author.firstName ?? (t.author.handle ? `@${t.author.handle}` : "A member"));
 
 /** The spread behind the Plansy rating, shown under the tiles (count and spread on tap: B30). */
@@ -120,6 +151,7 @@ export function RatingSpread({ r }: { r: PlaceRatings }) {
 
 export function ReviewsTab({ target, ratings, where = "this place" }: { target: { placeId: string } | { eventId: string }; ratings?: PlaceRatings | null; where?: string }) {
   const src = useHubSource();
+  const b17 = useB17();
   const session = useSession();
   const router = useRouter();
   const [view, setView] = useState<"all" | "network">("all");
@@ -137,6 +169,29 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
       throw e;
     }
   });
+  const placeId = "placeId" in target ? target.placeId : null;
+  const dishes = useAsync(placeId ? `dishes:${placeId}` : null, async (): Promise<PopularDishes["dishes"]> => {
+    try {
+      return (await src.hub("getPopularDishes", { params: { placeId: placeId! } })).dishes;
+    } catch {
+      // A strip that can't load just doesn't show; the Takes below still do.
+      return [];
+    }
+  });
+  // Reactions given on this screen, by Take, from the server's answer.
+  const [reacted, setReacted] = useState<Record<string, Take["reactions"]>>({});
+  const [reactError, setReactError] = useState<string | null>(null);
+  const react = async (t: Take, kind: (typeof QUICK_REACTIONS)[number]["kind"]) => {
+    if (!signedIn) return router.push("/welcome");
+    const on = !(reacted[t.id] ?? t.reactions).mine.includes(kind);
+    setReactError(null);
+    try {
+      const summary = await b17.call(on ? "reactToTake" : "unreactToTake", { params: { takeId: t.id, kind } });
+      setReacted((m) => ({ ...m, [t.id]: summary }));
+    } catch (e) {
+      setReactError(brandWords(messageFor(e)));
+    }
+  };
   // Older pages, for this list only.
   const [older, setOlder] = useState<{ key: string; takes: Take[]; next: string | null }>({ key: "", takes: [], next: null });
   // The cursor comes only from this list's own answer, never from a list still on screen from before.
@@ -165,6 +220,7 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
   return (
     <View style={{ gap: space[3] }} testID="reviews-tab">
       {ratings && ratings.tonightly.count > 0 ? <RatingSpread r={ratings} /> : null}
+      {dishes.status === "ready" ? <PopularHere dishes={dishes.data} /> : null}
       <Segmented label="Whose Takes" value={view} onChange={setView} options={[{ value: "all", label: "Everyone" }, { value: "network", label: "People I follow" }]} />
       {view === "network" && !signedIn ? (
         <View style={{ gap: space[2] }}>
@@ -198,6 +254,20 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
                   text={t.text ?? (t.tags.length ? t.tags.map((x) => x.replace(/-/g, " ")).join(", ") : "Rated without words.")}
                 />
               </View>
+              {dishLine(t) ? <Text variant="footnote" color="text-2">{dishLine(t)!}</Text> : null}
+              {!t.mine ? (
+                <ChipRow label="React to this Take">
+                  {QUICK_REACTIONS.map((r) => {
+                    const sum = reacted[t.id] ?? t.reactions;
+                    const n = sum.counts[r.kind] ?? 0;
+                    return (
+                      <Chip key={r.kind} icon={r.icon} selected={sum.mine.includes(r.kind)} onPress={() => void react(t, r.kind)}>
+                        {n ? `${r.label} · ${n}` : r.label}
+                      </Chip>
+                    );
+                  })}
+                </ChipRow>
+              ) : null}
               {t.reply ? (
                 <View style={{ marginLeft: space[4] }}>
                   <Surface flat raised style={{ padding: space[3], gap: space[1] }}>
@@ -208,6 +278,7 @@ export function ReviewsTab({ target, ratings, where = "this place" }: { target: 
               ) : null}
             </View>
           ))}
+          {reactError ? <Notice tone="error" icon="warning-circle">{reactError}</Notice> : null}
           {moreError ? <Notice tone="error" icon="warning-circle">{moreError}</Notice> : null}
           {next ? <Button kind="tinted" loading={busy} onPress={() => void loadMore()}>More Takes</Button> : null}
         </>

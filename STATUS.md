@@ -10,6 +10,10 @@ Tests: contracts 139, notify 267, the API route table, web and mobile full suite
 
 **Not built:** the "Tilly's asks are back" item in Activity (needs a notify producer); the asks line in Tilly Anywhere; the Plus user view (nobody can reach it). The suppression log reuses the reason `limit` for the reminder limit (its `why` says which limit).
 
+## 16 Dec 2026: pb3b, Explore first slice behind `TONIGHTLY_EXPLORE=v3` (landed on main)
+
+The v3 Explore is a first slice only. With `TONIGHTLY_EXPLORE` unset or not `v3`, `/explore` is unchanged. **pb3c holds the rest** of Explore (the parts pb3b did not build). Opus review found 8 majors, all fixed.
+
 ## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
 
 Phone app and web now follow v3: Create account (number, unticked terms box, 18+) or Sign in ("Welcome back"), a six-digit code with real help when it fails (codes last 5 minutes), then for a new account a first name, the taste pick (six tiles, usual spend, areas, C-PER) and three quick taps (food needs, most I'll spend, areas I avoid). Food needs are saved only after the C-SEN tick, with the exact docs/legal/07 words. The taste tiles go to the new `PUT /me/taste`, which sets the suggestion engine's starting taste (used only after a C-PER yes; never replaces a learned profile). Without an account people can look around and save; saves stay on the phone or in the browser and move to the account at sign-in, and a stop names what moved. Me without an account shows "On this phone only" (web: "In this browser only"). Pages that need an account ask "Create account" or "Sign in" and come back.

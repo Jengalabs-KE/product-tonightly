@@ -24,10 +24,13 @@ afterEach(() => {
 });
 
 /**
- * The agent sends to a venue only from 09:00 to 21:00 Nairobi (K6, desk hours): at night a first request is queued for
- * 09:00 and a cancel is not sent at all. A test that counts those messages must therefore run inside the window, whatever
- * the real time. Outside 10:00 to 19:00 Nairobi this moves `Date` (nothing else: no timers) back to 12:00 the same or the
- * day before, never forward, so rows the database stamps with its own clock are never later than the test's clock.
+ * The agent sends to a venue only from 09:00 to 21:00 Nairobi (K6; the API's rules do not apply desk hours): at night a
+ * first request is queued for 09:00 and a cancel is not sent at all (the organiser is told to call the venue). A test that
+ * counts those messages must therefore run inside the window, whatever the real time. Outside 10:00 to 19:00 Nairobi
+ * (the margin is for the agent's own timers, which move its clock forward) this moves `Date` (nothing else: no timers)
+ * back to 12:00 the same or the day before, never forward, so rows the database stamps with its own clock are never
+ * later than the test's clock. While pinned, timers the agent schedules are already due by the database clock, so one
+ * worker tick may run more than the one `fireNext` meant; their order is kept.
  */
 function inSendingHours() {
   const real = new Date();

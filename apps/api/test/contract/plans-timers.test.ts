@@ -151,8 +151,10 @@ describe("K13 walk-in offer", () => {
     expect(walk).toBeDefined(); // a due time of "now" is not skipped
     // The due time comes from the database clock, which can run a few milliseconds ahead of this
     // process's clock (the database runs in a container), so compare with the database's own now.
-    const [{ dbNow }] = await env.admin.sql<{ dbNow: number }[]>`select (extract(epoch from clock_timestamp()) * 1000)::float8 as "dbNow"`;
-    expect(walk!.dueAt.getTime()).toBeLessThanOrEqual(dbNow);
+    // (Compared with this process's clock the check failed by about 28 ms, and the stale pending
+    // timer then fired in the next test, which read its result.)
+    const [clock] = await env.admin.sql<{ dbNow: number }[]>`select (extract(epoch from clock_timestamp()) * 1000)::float8 as "dbNow"`;
+    expect(walk!.dueAt.getTime()).toBeLessThanOrEqual(clock!.dbNow);
     await env.worker.tick();
     expect(await notes(plan.id, "plan_walkin_offer")).toHaveLength(1);
   });

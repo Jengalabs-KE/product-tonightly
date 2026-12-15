@@ -4,7 +4,7 @@ import { LAUNCH_AREAS, PEOPLE } from "@tonightly/fixtures";
 import { Persona, Sensitive } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import { C_CON, C_LOC, C_PER, C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
-import { ALLERGENS, AREAS, BUDGET_BANDS, DIETS, MAX_AREAS, PERSONAS, sensitiveBody, spendMinor, toggle } from "../model";
+import { ALLERGENS, AREAS, BUDGET_BANDS, DIETS, FOOD_NEEDS, MAX_AREAS, needsToSensitive, PERSONAS, sensitiveBody, sensitiveToNeeds, spendMinor, TASTES, toggle } from "../model";
 
 // Tests run from apps/mobile; the documents live at the repo root.
 const read = (p: string) => readFileSync(resolve(process.cwd(), "../..", p), "utf8");
@@ -59,10 +59,26 @@ describe("choices match the API and the engine", () => {
   });
 
   it("saves the top of the budget band in cents, and nothing without a pick", () => {
-    expect(spendMinor("1000_2500")).toBe(250_000);
-    expect(spendMinor("5000_plus")).toBe(1_000_000);
+    expect(spendMinor("1000_2000")).toBe(200_000);
+    expect(spendMinor("4000_plus")).toBe(800_000);
     expect(spendMinor(null)).toBeNull();
     expect(BUDGET_BANDS).toHaveLength(4);
+  });
+
+  it("the six taste tiles are packages/ranking taste tiles, so the engine reads them", () => {
+    const ranking = read("packages/ranking/src/taste.ts");
+    expect(TASTES.map((t) => t.label)).toEqual(["Rooftops", "Choma", "Live music", "Brunch", "Gardens", "Late nights"]);
+    for (const t of TASTES) expect(ranking).toContain(`id: "${t.key}"`);
+  });
+
+  it("food needs map to the engine's diet, faith and allergen words, and back", () => {
+    const types = read("packages/huddle-engine/src/types.ts");
+    for (const n of FOOD_NEEDS) for (const k of [...(n.diet ?? []), ...(n.allergies ?? [])]) expect(types).toContain(`"${k}"`);
+    const all = FOOD_NEEDS.map((n) => n.key);
+    const body = sensitiveBody(needsToSensitive(all));
+    expect(body).toEqual({ allergies: ["peanut", "tree_nut", "gluten"], diet: ["vegetarian"], faithRules: ["halal", "no_pork"] });
+    expect(sensitiveToNeeds({ ...body, diet: body.diet })).toEqual(all);
+    expect(sensitiveToNeeds({ diet: [], faithRules: [], allergies: ["peanut"] })).toEqual([]);
   });
 
   it("toggles and caps lists", () => {

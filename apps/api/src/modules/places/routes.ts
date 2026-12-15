@@ -77,7 +77,7 @@ export const placeHandlers: Handlers = {
                p.currency, p.status, p.is_claimed,
                ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
           from public.places p
-         where true
+         where p.listing_status = 'live' -- a place the source switch hid is not searchable, even for a plan that keeps it
            ${query.category ? tx`and p.category = ${query.category}` : tx``}
            ${query.cityId ? tx`and p.city_id = ${query.cityId}` : tx``}
            ${query.q ? tx`and (p.name ilike ${"%" + query.q.replace(/[%_\\]/g, "\\$&") + "%"} or p.name operator(extensions.%) ${query.q})` : tx``}

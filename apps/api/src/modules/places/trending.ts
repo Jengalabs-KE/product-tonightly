@@ -50,7 +50,7 @@ async function placeCards(tx: Tx, ids: string[]) {
     select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
            extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
            p.currency, p.status, p.is_claimed
-      from public.places p where p.id = any(${ids}::uuid[])`;
+      from public.places p where p.id = any(${ids}::uuid[]) and p.listing_status = 'live'`;
   return new Map(
     rows.map((r) => [
       r.id,

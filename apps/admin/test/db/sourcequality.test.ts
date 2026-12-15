@@ -271,6 +271,110 @@ describe("a paused source's data stops showing", () => {
       expect(await seen("member", place)).toBe(1);
     });
 
+    // pu2 fix2 (review finding 2): the rule is limited to plans still running, the winning or still-open pitch,
+    // live bookings and members who are not "out".
+    const bookingFor = (plan: string, place: string, state: string) =>
+      db.q(
+        `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+         values ($1, $2, $3, 1, 'whatsapp', $4, now() + interval '6 hours', 4, $5)`,
+        [plan, place, db.world.users.member, state, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`],
+      );
+
+    it("a member of a running plan whose winning pitch is the place reads it; so does one with only an active pitch before a winner", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(1); // no winner yet: the active pitch counts
+      const winner = (await db.one<{ id: string }>(`select id from public.pitches where plan_id = $1 and place_id = $2`, [plan, place])).id;
+      await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, winner]);
+      expect(await seen("member", place)).toBe(1); // it won
+    });
+
+    for (const state of ["happened", "cancelled", "expired"]) {
+      it(`a plan that is ${state} no longer keeps the place`, async () => {
+        const place = await placeWithPhone();
+        const plan = await planFor("member");
+        await pitch(plan, place, "member");
+        await pause(db.world.page);
+        expect(await seen("member", place)).toBe(1);
+        await db.q(`update public.plans set status = $2 where id = $1`, [plan, state]);
+        expect(await seen("member", place)).toBe(0);
+      });
+    }
+
+    it("a plan more than 12 hours past its night no longer keeps the place", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member");
+      await pause(db.world.page);
+      await db.q(`update public.plans set agreed_window = tstzrange(now() - interval '40 hours', now() - interval '30 hours') where id = $1`, [plan]);
+      expect(await seen("member", place)).toBe(0);
+      await db.q(`update public.plans set agreed_window = tstzrange(now() + interval '1 hour', now() + interval '5 hours') where id = $1`, [plan]);
+      expect(await seen("member", place)).toBe(1);
+    });
+
+    it("an active pitch that lost the vote does not keep the place; the winner does", async () => {
+      const lost = await placeWithPhone();
+      const won = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, lost, "member");
+      await pitch(plan, won, "member");
+      await pause(db.world.page);
+      expect(await seen("member", lost)).toBe(1);
+      const winner = (await db.one<{ id: string }>(`select id from public.pitches where plan_id = $1 and place_id = $2`, [plan, won])).id;
+      await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, winner]);
+      expect(await seen("member", lost)).toBe(0); // still an active pitch, but it lost
+      expect(await seen("member", won)).toBe(1);
+    });
+
+    for (const state of ["declined", "no_reply", "expired", "send_failed", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed", "no_show"]) {
+      it(`a booking in the state ${state} does not keep the place`, async () => {
+        const place = await placeWithPhone();
+        const plan = await planFor("member");
+        await bookingFor(plan, place, state);
+        await pause(db.world.page);
+        expect(await seen("member", place)).toBe(0);
+      });
+    }
+
+    it("a confirmed booking keeps the place", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await bookingFor(plan, place, "confirmed");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(1);
+    });
+
+    it("a member who said out does not read the place", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(1);
+      await db.q(`update public.plan_members set state = 'out' where plan_id = $1 and user_id = $2`, [plan, db.world.users.member]);
+      expect(await seen("member", place)).toBe(0);
+    });
+
+    it("a place a merge removed stays hidden for the plan member too", async () => {
+      const place = await placeWithPhone();
+      const other = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(1);
+      await db.q(`insert into public.merges (kind, kept_id, merged_id) values ('place', $1, $2)`, [other, place]);
+      expect(await seen("member", place)).toBe(0);
+    });
+
+    it("a place a plan only replaced is not kept", async () => {
+      const place = await placeWithPhone();
+      const plan = await planFor("member");
+      await pitch(plan, place, "member", "replaced");
+      await pause(db.world.page);
+      expect(await seen("member", place)).toBe(0);
+    });
+
     it("a place staff hid, or a takedown holds, stays hidden for the plan member too", async () => {
       const staffHid = await placeWithPhone();
       const planA = await planFor("member");

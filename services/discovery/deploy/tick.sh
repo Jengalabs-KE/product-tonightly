@@ -10,6 +10,10 @@ CITY="${1:-nairobi}"
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
 ENV_FILE="${DISCOVERY_ENV_FILE:-$HOME/.config/plansy/discovery-$CITY.env}"
 [[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE" >&2; exit 1; }
+# The settings file holds database addresses: refuse one that others can read, or that is not ours.
+if [[ -n "$(find "$ENV_FILE" -maxdepth 0 -perm /077 2>/dev/null)" || ! -O "$ENV_FILE" ]]; then
+  echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
+fi
 set -a; source "$ENV_FILE"; set +a
 mkdir -p "$HERE/var/log"
 LOG="$HERE/var/log/tick-$CITY-$(date +%F).log"
@@ -22,7 +26,8 @@ status=0
 if [[ $status -ne 0 ]]; then
   echo "$(date -Iseconds) tick failed (exit $status)" >>"$LOG"
   # The tick could not even record an alert: say so where ops will see it.
-  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" ]]; then
+  # Under run-job.sh (PLANSY_UNDER_RUNJOB=1) the runner sends the one alert; this one would be a second.
+  if [[ -n "${DISCOVERY_ALERT_WEBHOOK:-}" && "${PLANSY_UNDER_RUNJOB:-0}" != 1 ]]; then
     curl -fsS -m 10 -H 'Content-Type: application/json' \
       -d "{\"service\":\"Plansy discovery\",\"severity\":\"critical\",\"key\":\"tick_crashed:$CITY\",\"message\":\"The discovery tick for $CITY exited with $status; see $LOG\"}" \
       "$DISCOVERY_ALERT_WEBHOOK" >/dev/null 2>&1 || true

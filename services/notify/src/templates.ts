@@ -90,6 +90,15 @@ function when(p: RenderPlan | null, now: Date, tz: string): string {
   return `${dayLabel(p.start, now, tz)}, ${clockLabel(p.start, tz)}`;
 }
 
+function validZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-GB", { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function fit(title: string, body: string, url: string): Content {
   const t = title.length > LIMITS.title ? title.slice(0, LIMITS.title - 1).trimEnd() + "…" : title;
   const b = body.length > LIMITS.body ? body.slice(0, LIMITS.body - 1).trimEnd() + "…" : body;
@@ -110,6 +119,10 @@ const RENDER: Record<string, Renderer> = {
   plan_join_request: (c) => {
     const who = clean(c.personFirstName) || "Someone";
     return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
+  },
+  plan_seat_offer: (c) => {
+    const until = typeof c.payload.until === "string" ? ` Take it by ${clockLabel(new Date(c.payload.until), c.tz)}.` : "";
+    return fit("A seat came free", `You're first in line for the ${occasion(c.plan)} plan.${until}`, planUrl(c.plan));
   },
   plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
   plan_nudge: (c) => {
@@ -210,7 +223,6 @@ const RENDER: Record<string, Renderer> = {
       ? fit("A new note", `The organiser pinned a note to the ${occasion(c.plan)} plan.`, planUrl(c.plan))
       : fit("The plan changed", `Something changed for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
   plan_note_updated: (c) => fit("Note changed", `The organiser changed the note on the ${occasion(c.plan)} plan.`, planUrl(c.plan)),
-  plan_still_coming: (c) => fit("Still coming?", `Yes, no or late for ${occasion(c.plan)}? Tap to answer.`, planUrl(c.plan)),
   plan_resize_offer: (c) => fit("Resize the booking?", `Someone can't make ${occasion(c.plan)} now. Check the table size.`, planUrl(c.plan, "/booking")),
   plan_running_late: (c) => fit("Running late", `Someone is running late for ${occasion(c.plan)}.`, planUrl(c.plan, "/members")),
   plan_option_turned_down: (c) => fit("Next best is up", `The top pick for ${occasion(c.plan)} was turned down. Have a look.`, planUrl(c.plan, "/vote")),
@@ -274,19 +286,43 @@ const RENDER: Record<string, Renderer> = {
   deal_alert: (c) => fit("A deal at a place you saved", `${clean(c.place?.name) || "A place you saved"} has an offer this week.`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://explore"),
   group_memory: (c) => fit("Back again?", `Back to ${clean(c.place?.name) || "that great night"}${c.crew ? ` with ${clean(c.crew.name, 30)}` : ""}?`, c.crew ? `tonightly://crew/${c.crew.id}/new-plan` : "tonightly://tonight"),
   win_back: (c) => fit("Tonight, sorted", `${clean(c.place?.name) || "Something good"} is on tonight. Take a look?`, c.place ? `tonightly://place/${c.place.id}` : "tonightly://tonight"),
+  // pt28. Alerts only: the words say nothing is held, and never who cancelled. The party size is the
+  // person's own ask.
+  freed_up: (c) => {
+    if (c.payload.kind === "ticket") {
+      const e = c.event;
+      if (!e) return fit("Tickets are back", "An event you asked about is on sale again. Tickets aren't held for you.", "tonightly://explore");
+      return fit("Tickets are back", `${clean(e.title)} is on sale again. Tickets aren't held for you.`, `tonightly://event/${e.id}`);
+    }
+    const p = c.place;
+    const at = typeof c.payload.when === "string" ? new Date(c.payload.when) : null;
+    const n = typeof c.payload.partySize === "number" && Number.isInteger(c.payload.partySize) ? c.payload.partySize : null;
+    // The table's time in the place's own city (payload.tz, set by the database), not the reader's.
+    const tz = typeof c.payload.tz === "string" && validZone(c.payload.tz) ? c.payload.tz : c.tz;
+    const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, tz)} at ${clockLabel(at, tz)}` : "";
+    const name = clean(p?.name) || "A place you asked about";
+    const what = [n ? `a table for ${n}` : "a table", slot].filter(Boolean).join(", ");
+    return fit("A table freed up", `${name} has ${what}. It isn't held for you.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
+  },
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
+
+/** The T35 question a plan reminder carries (DECISIONS #49). */
+export const STILL_COMING = "Still coming? Yes, no or running late.";
 
 function reminder(c: RenderCtx, kind: "plan" | "party"): Content {
   const p = c.plan;
   const place = clean(p?.placeName);
   const time = p?.start ? clockLabel(p.start, c.tz) : "";
   const name = kind === "party" ? occasion(p) : place;
+  // T35 (DECISIONS #49): a plan's one reminder to a friend also asks "Still coming?". The plan page
+  // shows Yes / No / Late once this reminder has gone out. A party's reminders do not ask.
+  const ask = kind === "plan" ? ` ${STILL_COMING}` : "";
   switch (c.payload.when) {
     case "day_before":
-      return fit("Tomorrow", name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow.", planUrl(p));
+      return fit("Tomorrow", `${name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow."}${ask}`, planUrl(p));
     case "leave_now":
-      return fit("Time to go", time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out.", planUrl(p, "/directions"));
+      return fit("Time to go", `${time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out."}${ask}`, planUrl(p, "/directions"));
     default:
       return fit(
         kind === "party" ? "Party soon" : "See you soon",

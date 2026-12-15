@@ -19,6 +19,7 @@ import { usePlan } from "../data/usePlan";
 import { candidates, matchContacts, type Candidate, type MatchOutcome } from "../data/people";
 import { CantMakeIt, IconTile, MemberRow, PlanFrame, PlanHeader, Row, SectionLabel, nameOf, useBack } from "../ui/parts";
 import { NotifyAsk } from "../ui/NotifyAsk";
+import { HideVotesToggle, SeatsCard } from "../ui/Seats";
 import { planTitle } from "./Plans";
 
 export function PlanMembersScreen() {
@@ -218,6 +219,8 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       {open && iOrganise ? (
         <Row left={<IconTile icon="device-mobile" />} title="Add from contacts" detail="Asks first. Only matched friends are kept." onPress={() => void openContacts()} testID="add-contacts" right={<Icon name="caret-right" size={18} />} />
       ) : null}
+      <SeatsCard plan={plan} onChanged={() => void q.refresh()} />
+      <HideVotesToggle plan={plan} onChanged={() => void q.refresh()} />
       {err ? <View style={{ marginTop: 12 }}><Notice tone="error">{err}</Notice></View> : null}
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
 

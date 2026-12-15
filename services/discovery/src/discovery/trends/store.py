@@ -77,6 +77,17 @@ class TrendStore:
                 return "opted out"
         return None
 
+    def pause_source(self) -> bool:
+        """Set the shared kill switch (public.sources.paused) for this source. Only a person clears it, by hand
+        in the console; `trends resume` never does. False when there is no shared table (the SQLite store)."""
+        if not self.db.is_pg:
+            return False
+        self.db.execute(
+            """update sources set paused = true where id = (select source_ref from discovery_sources where id = ?)
+                   and paused is distinct from true""", (self.source_id,))
+        self.db.commit()
+        return True
+
     # ------------------------------------------------------------ targets, least recently read first
 
     def targets(self, items: list[tuple[str, str]]) -> list[tuple[str, str]]:

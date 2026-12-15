@@ -41,6 +41,11 @@ export interface DecideInput {
   slot?: TimeRange;
   /** Known party size, if different from the number of members in. */
   groupSize?: number;
+  /**
+   * People who are not members (guests) whose limits count on every path. Their needs are checked like a
+   * member's but they are not scored. Leave out anyone who said "Can't go".
+   */
+  limitOnly?: Member[];
   /** Set when the lock came after an extension without quorum. */
   lockedWithoutQuorum?: boolean;
 }
@@ -77,7 +82,7 @@ export function scoreAll(input: DecideInput): {
   const filters: FilterResult[] = [];
   const scores = placeIds.map((id) => {
     const place = placeById.get(id)!;
-    const filter = checkPlace(place, { members: inMembers, window, config, groupSize });
+    const filter = checkPlace(place, { members: inMembers, limitOnly: input.limitOnly, window, config, groupSize });
     if (missingProfileIds.length > 0) {
       filter.unknowns.push({
         kind: "diet",
@@ -88,7 +93,11 @@ export function scoreAll(input: DecideInput): {
       });
     }
     filters.push(filter);
-    return scorePlace(place, {
+    const guestOver = (input.limitOnly ?? []).some((g) => {
+      const cap = g.budget?.cap;
+      return cap !== undefined && Number.isFinite(cap) && place.pricePerHead !== undefined && place.pricePerHead > cap;
+    });
+    const scored = scorePlace(place, {
       members: inMembers,
       votes,
       ...(input.credits ? { credits: input.credits } : {}),
@@ -98,6 +107,7 @@ export function scoreAll(input: DecideInput): {
       now: input.now,
       config,
     });
+    return guestOver ? { ...scored, guestOverBudget: true as const } : scored;
   });
   return { scores, filters, inMembers, missingProfileIds };
 }
@@ -134,8 +144,8 @@ export function decide(input: DecideInput): Result {
   if (canWin.length === 0) {
     const ranking = [...vetoed, ...ineligible];
     if (vetoed.length === 0) {
-      const { blockers, help } = explainBlockers(filters);
-      return { ...base, status: "no_eligible", ranking, reasons: [], blockers, help };
+      const { blockers, help, nextAction } = explainBlockers(filters);
+      return { ...base, status: "no_eligible", ranking, reasons: [], blockers, help, nextAction };
     }
     return {
       ...base,
@@ -202,7 +212,7 @@ export function reasonsFor(winner: PlaceScore, candidates: PlaceScore[]): string
   }
   if (anyVotes && winner.votes.no === 0) reasons.push("nobody said no");
   if (winner.members.length > 1 && winner.parts.fairnessTravel >= 0.4) reasons.push("fair travel for all");
-  if (winner.members.every((m) => m.B >= 0.9)) reasons.push("fits everyone's budget");
+  if (winner.members.every((m) => m.B >= 0.9) && !winner.guestOverBudget) reasons.push("fits everyone's budget");
   if (winner.parts.bookability >= 0.85) reasons.push("easy to book");
   if (!anyVotes) reasons.unshift("Best fit for the group's taste");
   if (reasons.length === 0) reasons.push("Best overall fit for the group");

@@ -99,7 +99,10 @@ reminder to the person who went home. Made here: `plan_reminder` (the
 day before at 18:00, 2 hours before, leave now 45 minutes before), `party_reminder` (the day before
 and 3 hours before), `review_nudge` (10:00 the morning after), `thursday_plan` (Thursday 16:00),
 `favourite_place_event`, `opening_soon`, `new_near_you` (11:00 daily). Ready for others to send:
-`booking_*` (B29), `squareup_*` (B23/B16), `home_safe` (B28). Known but not produced yet (V1):
+`booking_*` (B29), `squareup_*` (B23/B16), `home_safe` (B28). Queued by the database (pt28,
+DECISIONS #50): `freed_up`, "a table or ticket you asked about frees up", when a Plansy booking at the
+place is cancelled or a sold-out event is back on sale; an alert (1 a day, 5 a week, the alert wording),
+push only, dropped if the person switched the alert off or the listing was taken down. Known but not produced yet (V1):
 `deal_alert`, `group_memory`, `win_back`.
 
 ## Use it

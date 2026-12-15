@@ -17,6 +17,7 @@ export * from "./submissions";
 export * from "./notify";
 export * from "./night";
 export * from "./editorial"; // ps29
+export * from "./alerts"; // pt28
 export * from "./album";
 export * from "./image-meta";
 export * from "./tiers"; // pb2b free and paid limits
@@ -24,3 +25,9 @@ export * from "./routes";
 export * from "./client";
 export * from "./phone";
 export * from "./bookings";
+export * from "./shareLink";
+// pb5: Tilly books demo venues. Its own route table until the integrator spreads it into `routes`.
+export {
+  tillyBookingRoutes, TillyBooking, TillyBookingMaybeResponse, TillyBookingResponse, BookablePlacesResponse,
+  type TillyBookingT, type TillyBookingRouteName, type TillyBookingRoutes,
+} from "./tilly-bookings";

@@ -93,6 +93,8 @@ def run_job(store, contact: str | None, area: BBox, *, transport: Transport = ur
     by_id = {p.id: p for p in places}
     held, orphans = store.held(src)
     client = Client(contact or "", transport, **(client_opts or {}))
+    switched_off = Report("switched_off", "Source wikimedia_commons was switched off during the run. "
+                          "Fetching stopped and nothing was written.", 0)
     diff = Diff(orphan_photo_ids=orphans)
     fetched: dict[str, CommonsFile] = {}
     searched = 0
@@ -103,6 +105,9 @@ def run_job(store, contact: str | None, area: BBox, *, transport: Transport = ur
         recheck = [h.pageid for h in held if h.place_id in by_id
                    and place_skip(by_id[h.place_id], area, optouts) is None]
         for i in range(0, len(recheck), BATCH):
+            if store.is_stopped(src):   # the kill switch is read again before every batch of requests
+                switched_off.counts = {"requests": client.requests}
+                return switched_off
             try:
                 for page in client.query_pages(pageid_params(recheck[i:i + BATCH])):
                     f = parse_page(page)
@@ -123,6 +128,9 @@ def run_job(store, contact: str | None, area: BBox, *, transport: Transport = ur
                 todo.append(p)
         todo.sort(key=lambda p: (have.get(p.id, 0), p.id))
         for p in todo[:limit] if limit is not None else todo:
+            if store.is_stopped(src):
+                switched_off.counts = {"requests": client.requests}
+                return switched_off
             try:
                 pages = client.query_pages(near_params(p.lat, p.lng, NEAR_M))
             except Incomplete:

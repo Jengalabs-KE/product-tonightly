@@ -252,3 +252,113 @@
 .p2 .t-footnote { font: 400 0.8125rem/1.125rem var(--font-family-body); letter-spacing: -0.08px; }
 .p2 .t-caption { font: 400 0.75rem/1rem var(--font-family-body); letter-spacing: 0px; }
 .p2 .t-overline { font: 600 0.8125rem/1.125rem var(--font-family-body); letter-spacing: -0.08px; }
+/* Kit v3 roles (prototype v3), from design/prototype-v3/tokens.css. */
+.p2 {
+  --font-body: -apple-system,'SF Pro Text',BlinkMacSystemFont,Inter,'Roboto Flex',Roboto,system-ui,sans-serif;
+  --font-ui-title: -apple-system,'SF Pro Display','Inter Display',Inter,'Roboto Flex',system-ui,sans-serif;
+  --font-display: Figtree,'Inter Display',-apple-system,system-ui,sans-serif;
+  --t-footnote-em: 600 13px/18px var(--font-body);
+  --ls-footnote-em: -0.08px;
+  --t-caption-em: 600 12px/16px var(--font-body);
+  --ls-caption-em: 0px;
+  --t-tab: 600 10px/12px var(--font-body);
+  --t-num: 700 22px/28px var(--font-ui-title);
+  --space-0-5: 2px;
+  --hit: 44px;
+  --radius-bubble: 20px;
+  --shadow-knob: 0 3px 8px #0000001F,0 0 0 .5px #0000000F;
+  --scrim: linear-gradient(180deg,#17181C00 0%,#17181C26 30%,#17181C8C 62%,#17181CD9 100%);
+  --scrim-top: linear-gradient(0deg,#17181C00 0%,#17181C66 100%);
+  --art-night: #182F78;
+  --art-cobalt: #2457F5;
+  --art-sky: #93B2FF;
+  --art-jac: #9B3CD9;
+  --art-jac-soft: #D585F5;
+  --art-lamp: #FFB547;
+  --art-leaf: #1A7F46;
+  --art-ink: #17181C;
+  --font-family-body: -apple-system,'SF Pro Text',BlinkMacSystemFont,Inter,'Roboto Flex',Roboto,system-ui,sans-serif;
+  --font-family-ui-title: -apple-system,'SF Pro Display','Inter Display',Inter,'Roboto Flex',system-ui,sans-serif;
+  --font-family-display: Figtree,'Inter Display',-apple-system,system-ui,sans-serif;
+}
+.p2 {
+  --primary-fill: #2457F5;
+  --on-primary-fill: #FFFFFF;
+  --success-text: #136B3A;
+  --warning-text: #8A4600;
+  --error-text: #B01E2A;
+  --success-soft: #DFF3E7;
+  --warning-soft: #FFF0D9;
+  --error-soft: #FFE3E4;
+  --control-edge: #8A8D94;
+  --switch-on: #1F9D55;
+  --card: #FFFFFF;
+  --card-raised: #FFFFFF;
+  --sheet: #F5F6F8;
+  --fill: #17181C12;
+  --fill-2: #17181C1F;
+  --hair: #17181C1F;
+  --glass: #FFFFFFC7;
+  --skel: #E6E8EC;
+  --map-land: #ECEDF1;
+  --map-road: #FFFFFF;
+  --map-park: #DFF3E7;
+  --map-water: #DFE8FF;
+  --elev: 0 8px 24px #17181C1F,0 1px 2px #17181C14;
+}
+.p2.p2-dark {
+  --primary-fill: #2457F5;
+  --on-primary-fill: #FFFFFF;
+  --success-text: #4CD483;
+  --warning-text: #FFB547;
+  --error-text: #FF6B70;
+  --success-soft: #1F3A2A;
+  --warning-soft: #3D2E14;
+  --error-soft: #45202A;
+  --control-edge: #7A7D85;
+  --switch-on: #2FBF68;
+  --card: #202227;
+  --card-raised: #2A2C32;
+  --sheet: #202227;
+  --fill: #F3F4F617;
+  --fill-2: #F3F4F626;
+  --hair: #F3F4F61F;
+  --glass: #202227CC;
+  --skel: #2A2C32;
+  --map-land: #202227;
+  --map-road: #383B42;
+  --map-park: #1F3A2A;
+  --map-water: #1D2747;
+  --elev: 0 0 0 .5px #F3F4F61F;
+}
+@media (prefers-color-scheme: dark) {
+  .p2.p2-system {
+    --primary-fill: #2457F5;
+    --on-primary-fill: #FFFFFF;
+    --success-text: #4CD483;
+    --warning-text: #FFB547;
+    --error-text: #FF6B70;
+    --success-soft: #1F3A2A;
+    --warning-soft: #3D2E14;
+    --error-soft: #45202A;
+    --control-edge: #7A7D85;
+    --switch-on: #2FBF68;
+    --card: #202227;
+    --card-raised: #2A2C32;
+    --sheet: #202227;
+    --fill: #F3F4F617;
+    --fill-2: #F3F4F626;
+    --hair: #F3F4F61F;
+    --glass: #202227CC;
+    --skel: #2A2C32;
+    --map-land: #202227;
+    --map-road: #383B42;
+    --map-park: #1F3A2A;
+    --map-water: #1D2747;
+    --elev: 0 0 0 .5px #F3F4F61F;
+  }
+}
+.p2 .t-footnote-em { font: 600 0.8125rem/1.125rem var(--font-family-body); letter-spacing: -0.08px; }
+.p2 .t-caption-em { font: 600 0.75rem/1rem var(--font-family-body); letter-spacing: 0px; }
+.p2 .t-tab { font: 600 0.625rem/0.75rem var(--font-family-body); letter-spacing: 0px; }
+.p2 .t-num { font: 700 1.375rem/1.75rem var(--font-family-ui-title); letter-spacing: 0px; }

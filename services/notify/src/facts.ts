@@ -37,6 +37,8 @@ export interface Loaded {
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SAVED_PLACE_TYPES = new Set(["favourite_place_event", "opening_soon", "deal_alert"]);
+/** pt28: a table or ticket the person asked about freed up. */
+const FREED_UP = "freed_up";
 
 export const idIn = (p: Record<string, unknown>, k: string): string | null => {
   const v = p[k];
@@ -167,11 +169,21 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
           left join public.places pl on pl.id = e.place_id where e.id = ${eventId}`
     : [];
   // Alerts that come from a saved (or visited) place are dropped if it was taken down while queued.
+  // A freed table or ticket (pt28) also when the person switched the alert off, or the place stopped
+  // taking Plansy bookings.
+  const alertId = row.type === FREED_UP ? idIn(p, "alertId") : null;
   const [target] = SAVED_PLACE_TYPES.has(row.type)
     ? await tx<{ gone: boolean }[]>`
         select (${placeId}::uuid is not null and not private.place_is_live(${placeId}::uuid))
             or (${eventId}::uuid is not null and not private.event_is_live(${eventId}::uuid)) as gone`
-    : [];
+    : row.type === FREED_UP
+      ? await tx<{ gone: boolean }[]>`
+          select ${alertId}::uuid is null
+              or not exists (select 1 from public.freed_alerts a where a.id = ${alertId}::uuid and a.user_id = ${row.userId} and a.off_at is null)
+              or (${placeId}::uuid is not null and not private.place_takes_plansy_bookings(${placeId}::uuid))
+              -- A ticket: still on sale, still listed, and no takedown request on the event or its venue.
+              or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
+      : [];
   const crewId = idIn(p, "crewId");
   const [crew] = crewId ? await tx<{ id: string; name: string }[]>`select id, name from public.crews where id = ${crewId} and deleted_at is null` : [];
 

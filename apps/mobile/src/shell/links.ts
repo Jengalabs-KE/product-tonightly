@@ -1,3 +1,5 @@
+import { readShare } from "@tonightly/contracts";
+
 /**
  * Deep links the app accepts, from notifications (services/notify templates), WhatsApp messages
  * and shared links. Only these shapes open a screen; anything else lands on Tonight, so a crafted
@@ -45,8 +47,34 @@ export function pathFromLink(link: unknown): string | null {
   return null;
 }
 
+/**
+ * "tonightly://save-link?url=<link>&text=<words>" opens Save from a link. The link is read again here and only a clean
+ * TikTok or Instagram link goes on, so a crafted link opens an empty paste box at most. It is never fetched.
+ */
+export function saveLinkPath(path: string): string | null {
+  if (path.length > 2000) return null;
+  const bare = path.startsWith(`${SCHEME}://`) ? path.slice(SCHEME.length + 3) : path;
+  const m = /^\/*save-link(?:\/)?(?:\?([^#]*))?(?:#.*)?$/.exec(bare);
+  if (!m) return null;
+  const get = (name: string): string => {
+    for (const part of (m[1] ?? "").split("&")) {
+      const [k, ...v] = part.split("=");
+      if (k === name) {
+        try { return decodeURIComponent(v.join("=").replace(/\+/g, " ")); } catch { return ""; }
+      }
+    }
+    return "";
+  };
+  const read = readShare([get("text"), get("url")].filter(Boolean).join(" "));
+  if (!read.ok) return "/save-link";
+  const q = [`url=${encodeURIComponent(read.link)}`, read.words ? `text=${encodeURIComponent(read.words)}` : ""].filter(Boolean).join("&");
+  return `/save-link?${q}`;
+}
+
 /** For expo-router's +native-intent: every incoming system path goes through the allow-list. */
 export function safeSystemPath(path: string): string {
+  const save = saveLinkPath(path);
+  if (save) return save;
   // A launch with no link arrives as "/", "", the scheme alone or "tonightly:///": let the app decide.
   const bare = path.startsWith(`${SCHEME}://`) ? path.slice(SCHEME.length + 3) : path;
   if (bare.replace(/[?#].*$/, "").replace(/\//g, "") === "") return "/";

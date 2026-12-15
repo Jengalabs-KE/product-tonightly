@@ -16,9 +16,9 @@ On the phone, Me now follows prototype v3. It has a profile row, then Want to go
 
 **Not built:** web Activity (brief Question 5 says phone only); dish tagging (needs pt31's dishes API); a "…" menu on Your Takes (the Take page keeps its edit and delete); reactions on web feed cards; "Visited" and "places visited" counts (no API holds them); the "Lists kept for offline" row; "Needs you" ordered by deadline (activity items carry no deadline, so it is newest first). Reactions exist on the server but with other kinds (yummy, helpful, want_to_go...), so v3's Agree / Want to go / Useful needs Nilay's call: map to the existing kinds, or change the kinds (a migration). Haptics: the app has no haptics engine yet, so Reduce motion has none to stop.
 
-## 16 Dec 2026: known red on main
+## 16 Dec 2026: the two pb5 booking-agent tests were red at night (fixed on `oracle/pb5-red-fix`)
 
-Two API database tests in `apps/api/test/integration/pb5-tilly-booking.test.ts` fail on main ("cancel a confirmed table: only with its own tap" and "a demo venue taken off the list mid-booking: the guard stops the next message"). They fail the same way without pt37, pb2b or any 15-16 Dec landing after pb5, so they belong to pb5. Needs an owner.
+The two API database tests in `apps/api/test/integration/pb5-tilly-booking.test.ts` ("cancel a confirmed table: only with its own tap" and "a demo venue taken off the list mid-booking: the guard stops the next message") were not broken by a landing: they depend on the clock. The booking agent sends to a venue only from 09:00 to 21:00 Nairobi (K6, desk hours): at night a first request is queued for 09:00 and a cancel is not sent at all, so the tests' message counts (2 and 1) came out as 1 and 0 whenever they ran between 21:00 and 09:00. The agent is right; the tests now move `Date` into the sending window when the real time is outside 10:00 to 19:00. The product code is unchanged.
 
 ## 15 Dec 2026: pb2b, free and paid limits (row B2, on `oracle/pb2b-limits`, not merged; main merged in)
 

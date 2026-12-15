@@ -14,7 +14,9 @@ const people = (n: number) =>
 describe("pb2b tier settings", () => {
   it("never puts a payment route in the contract", () => {
     const paths = Object.values(routes).map((r) => r.path);
-    expect(paths.filter((p) => /pay|checkout|mpesa|subscri|charge/i.test(p) && p.startsWith("/me/plan"))).toEqual([]);
+    // Only routes this branch adds are under /me/plan; none of them, nor any other, may take money for Plus.
+    expect(paths.filter((p) => /plus|subscri|checkout/i.test(p))).toEqual([]);
+    expect(paths.filter((p) => /^\/me\/plan(\/|$)/.test(p))).toEqual(["/me/plan", "/me/plan/notify-when-open"]);
     expect(TIERS.plusOnSale).toBe(false);
   });
 

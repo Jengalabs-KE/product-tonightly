@@ -211,7 +211,8 @@ export function AskScreen() {
   // pb2b: the limit sheet opens when the server refuses an ask over the limit (even if the app
   // thought some were left), or when a send is tried with none left.
   const [limitOpen, setLimitOpen] = useState(false);
-  const refusedId = last?.status === "done" && last.answer?.kind === "rate_limited" ? last.id : null;
+  // Only the daily refusal (the server's quota says none left), never the burst limit's plain 429.
+  const refusedId = last?.status === "done" && last.answer?.kind === "rate_limited" && outOfAsks ? last.id : null;
   const [seenRefusal, setSeenRefusal] = useState<string | null>(null);
   if (refusedId && refusedId !== seenRefusal) {
     setSeenRefusal(refusedId);
@@ -297,7 +298,7 @@ export function AskScreen() {
 
       {/* The one host for the Ask screen: a card that arrives while the sheet is open does not move it. */}
       <BookingSheetHost />
-      <TillyLimitSheet open={limitOpen} onClose={() => setLimitOpen(false)} />
+      <TillyLimitSheet open={limitOpen} onClose={() => setLimitOpen(false)} perDay={thread.quota?.asksPerDay ?? null} member={signedIn} />
       <VoiceSheet open={voiceOpen && mic !== "loading"} onClose={() => setVoiceOpen(false)} recorder={recorder} consent={mic === "loading" ? null : mic} onConsent={onConsent}
         onNote={(note) => {
           setVoiceOpen(false);

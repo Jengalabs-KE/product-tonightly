@@ -201,17 +201,24 @@ export function PlanRow() {
   );
 }
 
-/** tilly-limit on the web: shown when Tilly says today's asks are used. */
-export function TillyLimitPanel({ t = TIERS }: { t?: TierSettings }) {
+/**
+ * tilly-limit on the web: shown when Tilly says today's asks are used. The web Ask is asked without an
+ * account (lib/ask.ts), so the server's number is a visitor's, not the Free plan's: no number is shown
+ * unless the caller passes the one the server keeps, and Plus is offered to members only.
+ */
+export function TillyLimitPanel({ t = TIERS, perDay, member = false }: { t?: TierSettings; perDay?: number | null; member?: boolean }) {
+  const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
     <section className="c-panel-flat c-stack" aria-labelledby="tilly-limit-h" data-testid="tilly-limit">
       <div className="c-wrap-row" style={{ gap: "0.5rem" }}>
-        <Text variant="title-3" as="h2" id="tilly-limit-h">{`You've used today's ${t.free.asksPerDay} asks`}</Text>
-        <ExampleTag t={t} />
+        <Text variant="title-3" as="h2" id="tilly-limit-h">{known ? `You've used today's ${perDay} asks` : "You've used today's asks"}</Text>
+        {known ? <ExampleTag t={t} /> : null}
       </div>
       <Text variant="body" as="p">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don&apos;t use asks.</Text>
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
-        <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link>
+        {member
+          ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link>
+          : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
         <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link>
       </div>
     </section>

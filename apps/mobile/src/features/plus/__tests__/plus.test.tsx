@@ -37,7 +37,7 @@ const SCREENS: S[] = [
   { name: "plan-people-near", element: () => <PeopleLimitLine line={peopleLine(15, "free")} />, ready: () => screen.findByTestId("people-near-line"), tag: true },
   { name: "plan-people-limit", element: () => <PeopleLimitSheet open name="Faith" onAdd={() => undefined} onClose={() => undefined} />, ready: () => screen.findByTestId("plan-people-limit"), tag: true, sheet: true },
   { name: "tilly-near", element: () => <AsksLeftLine text={asksLine({ asksLeft: 2 })} />, ready: () => screen.findByTestId("asks-left-line"), tag: true },
-  { name: "tilly-limit", element: () => <TillyLimitSheet open onClose={() => undefined} />, ready: () => screen.findByTestId("tilly-limit"), tag: true, sheet: true },
+  { name: "tilly-limit", element: () => <TillyLimitSheet open onClose={() => undefined} perDay={20} />, ready: () => screen.findByTestId("tilly-limit"), tag: true, sheet: true },
   { name: "plus-compare", element: () => <PlusCompare />, ready: () => screen.findByTestId("compare-table"), tag: true },
   { name: "plus-upgrade (monthly)", element: () => <PlusUpgrade />, ready: () => screen.findByTestId("plus-continue"), tag: true },
   { name: "plus-upgrade (yearly)", element: () => <PlusUpgrade initial="year" />, ready: () => screen.findByTestId("plus-continue"), tag: true },
@@ -88,11 +88,20 @@ describe("the journeys", () => {
   it("the Tilly limit offers Plus and goes to the comparison", async () => {
     const h = await b17Harness();
     const onClose = vi.fn();
-    render(h.wrap(<TillyLimitSheet open onClose={onClose} />));
+    render(h.wrap(<TillyLimitSheet open onClose={onClose} perDay={20} />));
     expect(await screen.findByText("You've used today's 20 asks")).toBeTruthy();
     fireEvent.click(screen.getByTestId("limit-get-plus"));
     expect(onClose).toHaveBeenCalled();
     expect(router.push).toHaveBeenLastCalledWith(plusNav.compare());
+  });
+
+  it("the limit sheet shows no number it was not given, and asks someone without an account to sign up", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TillyLimitSheet open onClose={() => undefined} member={false} />));
+    expect(await screen.findByText("You've used today's asks")).toBeTruthy();
+    expect(screen.queryByTestId("limit-get-plus")).toBeNull();
+    fireEvent.click(screen.getByTestId("limit-sign-in"));
+    expect(router.push).toHaveBeenLastCalledWith("/welcome");
   });
 
   it("the people sheet's Add always adds", async () => {
@@ -149,7 +158,7 @@ describe("one settings file", () => {
     expect((await screen.findByTestId("compare-row-asks")).textContent).toContain("7");
     expect(screen.getByTestId("compare-row-price").textContent).toContain("KES 350");
     cleanup();
-    render(h.wrap(<TillyLimitSheet open onClose={() => undefined} t={t} />));
+    render(h.wrap(<TillyLimitSheet open onClose={() => undefined} t={t} perDay={7} />));
     expect(await screen.findByText("You've used today's 7 asks")).toBeTruthy();
     expect(screen.getByText("Get 33 asks a day with Plus")).toBeTruthy();
   });

@@ -199,14 +199,21 @@ export function asksToday(p: MyPlan | null): string {
 
 /* ---------------- tilly-limit: the sheet at the daily limit ---------------- */
 
-export function TillyLimitSheet({ open, onClose, t = TIERS }: { open: boolean; onClose: () => void; t?: TierSettings }) {
+/**
+ * `perDay` is the number the server keeps (the quota it sent); without one, no number is shown.
+ * `member`: Plus is offered to members only; someone without an account is asked to sign in instead.
+ */
+export function TillyLimitSheet({ open, onClose, perDay, member = true, t = TIERS }: { open: boolean; onClose: () => void; perDay?: number | null; member?: boolean; t?: TierSettings }) {
   const router = useRouter();
+  const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
-    <Sheet open={open} title={`You've used today's ${t.free.asksPerDay} asks`} onClose={onClose}>
+    <Sheet open={open} title={known ? `You've used today's ${perDay} asks` : "You've used today's asks"} onClose={onClose}>
       <View style={{ gap: space[3] }} testID="tilly-limit">
-        <ExampleTag t={t} />
+        {known ? <ExampleTag t={t} /> : null}
         <Text variant="body">Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks.</Text>
-        <Button full onPress={() => { onClose(); router.push(plusNav.compare()); }} testID="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Button>
+        {member
+          ? <Button full onPress={() => { onClose(); router.push(plusNav.compare()); }} testID="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Button>
+          : <Button full onPress={() => { onClose(); router.push("/welcome"); }} testID="limit-sign-in">Create a free account for more asks</Button>}
         <Button full variant="ghost" onPress={() => { onClose(); router.push("/plans"); }}>Back to my plan</Button>
       </View>
     </Sheet>

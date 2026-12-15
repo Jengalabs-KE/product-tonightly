@@ -90,19 +90,27 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   // pb2b: the first time an add takes a free plan past the people Tilly reminds, a sheet says who
   // is past it, once per plan. "Add" always adds; nobody is ever blocked.
   const { kv } = useShell();
+  // Counted as the reminder rule counts (services/notify facts.ts): let in, and not "out".
+  const counted = plan.members.filter((m) => m.joinApproved && m.state !== "out").length;
   const [limitFor, setLimitFor] = useState<string | null>(null);
   const sheetKey = `plansy.plan.remind-sheet.${plan.id}`;
   const tryAdd = async () => {
     const limit = remindLimitFor("free");
-    const before = plan.members.length;
+    const before = counted;
     const crosses = before <= limit && before + picked.size > limit;
     if (crosses && !(await kv.get(sheetKey).catch(() => null))) {
-      await kv.set(sheetKey, "1").catch(() => undefined);
-      // The first person past the limit, in the order they were picked.
+      // The first person past the limit, in the order they were picked. The add sheet closes first:
+      // two sheets at once do not show on iOS.
       const past = [...picked][limit - before];
-      setLimitFor((people ?? []).find((p) => p.userId === past)?.name ?? "This person");
+      setAddOpen(false);
+      setLimitFor(listed.find((p) => p.userId === past)?.name ?? "This person");
       return;
     }
+    await addPicked();
+  };
+  // Shown once per plan: spent only when the organiser goes ahead and adds.
+  const addPastLimit = async () => {
+    await kv.set(sheetKey, "1").catch(() => undefined);
     await addPicked();
   };
 
@@ -208,7 +216,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
       ) : null}
 
       <SectionLabel>{`In the plan · ${plan.members.length}`}</SectionLabel>
-      {iOrganise ? <PeopleLimitLine line={peopleLine(plan.members.length, "free")} /> : null}
+      {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
         <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
           right={iOrganise && !m.joinApproved ? <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button> : null} />
@@ -259,7 +267,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
           <Button variant="whatsapp" full icon="whatsapp-logo" onPress={() => void shareWhatsApp()}>Share on WhatsApp</Button>
         </View>
       </Sheet>
-      <PeopleLimitSheet open={limitFor !== null} name={limitFor ?? ""} onAdd={() => void addPicked()} onClose={() => setLimitFor(null)} />
+      <PeopleLimitSheet open={limitFor !== null} name={limitFor ?? ""} onAdd={() => void addPastLimit()} onClose={() => setLimitFor(null)} />
     </Screen>
   );
 }

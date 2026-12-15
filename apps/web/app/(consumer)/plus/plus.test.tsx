@@ -21,7 +21,8 @@ const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const tagged = (h: string) => h.includes(">Example<");
 
 const SCREENS: Array<[string, () => React.ReactElement, boolean]> = [
-  ["tilly-limit", () => <TillyLimitPanel />, true],
+  ["tilly-limit-visitor", () => <TillyLimitPanel />, false],
+  ["tilly-limit-member", () => <TillyLimitPanel member perDay={20} />, true],
   ["plus-compare", () => <PlusCompareView />, true],
   ["plus-upgrade-monthly", () => <PlusUpgradeView />, true],
   ["plus-upgrade-yearly", () => <PlusUpgradeView initial="year" />, true],
@@ -46,7 +47,10 @@ describe("the journeys", () => {
   it("compare → upgrade → not open, and the limit offers the comparison", () => {
     expect(html(<PlusCompareView />)).toContain(`href="${plusHref.upgrade}"`);
     expect(html(<PlusUpgradeView />)).toContain(`href="${plusHref.notOpen}"`);
-    expect(html(<TillyLimitPanel />)).toContain(`href="${plusHref.compare}"`);
+    expect(html(<TillyLimitPanel member perDay={20} />)).toContain(`href="${plusHref.compare}"`);
+    // The web Ask is anonymous: no Plus offer and no number there, a sign-up instead.
+    expect(html(<TillyLimitPanel />)).not.toContain(`href="${plusHref.compare}"`);
+    expect(html(<TillyLimitPanel />)).toContain("Create a free account for more asks");
     expect(html(<PlanRow />)).toContain(`href="${plusHref.plan}"`);
     expect(html(<MePlanView plan={PLAN} />)).toContain(`href="${plusHref.compare}"`);
   });
@@ -71,7 +75,7 @@ describe("one settings file", () => {
     const h = html(<PlusCompareView t={t} />);
     expect(h).toContain("KES 350");
     expect(h).toMatch(/Tilly asks a day<\/th><td[^>]*>7</);
-    expect(html(<TillyLimitPanel t={t} />)).toContain("You&#x27;ve used today&#x27;s 7 asks");
+    expect(html(<TillyLimitPanel t={t} member perDay={7} />)).toContain("You&#x27;ve used today&#x27;s 7 asks");
     expect(html(<PlusCompareView />)).not.toContain("Promoted cards");
     expect(html(<PlusUpgradeView />)).toContain("Save KES 1,088 a year");
   });

@@ -19,6 +19,7 @@ export * from "./night";
 export * from "./editorial"; // ps29
 export * from "./album";
 export * from "./image-meta";
+export * from "./tiers"; // pb2b free and paid limits
 export * from "./routes";
 export * from "./client";
 export * from "./phone";

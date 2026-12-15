@@ -15,7 +15,7 @@ export type Action =
   | { type: "area"; area: string } | { type: "map" } | { type: "pin"; id: string } | { type: "open-place" }
   | { type: "chip"; chip: string } | { type: "reset" } | { type: "search" } | { type: "back" } | { type: "drop"; chip: string }
   | { type: "show-area"; area: string } | { type: "show-area-map"; area: string } | { type: "retry" } | { type: "all-areas" }
-  | { type: "locate" } | { type: "not-now" } | { type: "allow-location" } | { type: "change-low-data" } | { type: "list" } | { type: "filters" } | { type: "set-chips"; chips: string[] } | { type: "search-submit"; q: string };
+  | { type: "locate" } | { type: "not-now" } | { type: "allow-location" } | { type: "change-low-data" } | { type: "list" } | { type: "filters" } | { type: "toggle-filter"; chip: string } | { type: "set-chips"; chips: string[] } | { type: "search-submit"; q: string };
 
 /** The tap that leaves each screen (back, a tab, or a button): a screen with none would be a dead end. */
 export const EXITS: Record<ScreenId, Array<Action["type"]>> = {
@@ -32,7 +32,7 @@ export const EXITS: Record<ScreenId, Array<Action["type"]>> = {
   "low-data": ["change-low-data", "area"],
   search: ["back", "search-submit", "chip"],
   "search-empty": ["back", "search-submit"],
-  filters: ["set-chips", "back"],
+  filters: ["set-chips", "toggle-filter", "back"],
   "location-consent": ["not-now", "allow-location"],
   place: ["back"],
   "me-low-data": ["back"],
@@ -56,6 +56,7 @@ export function step(s: V3State, a: Action): V3State {
     case "reset": return { ...s, screen: "explore", chips: [] };
     case "search": return { ...s, screen: "search", q: undefined };
     case "search-submit": { const q = a.q.trim().slice(0, 80); return { ...s, screen: q && searchExplore(q).total === 0 ? "search-empty" : "search", q: q || undefined }; }
+    case "toggle-filter": return { ...s, screen: "filters", chips: s.chips.includes(a.chip) ? without(s.chips, a.chip) : [...s.chips, a.chip] };
     case "filters": return { ...s, screen: "filters" };
     case "set-chips": return { ...s, screen: a.chips.length ? "explore-filtered" : "explore", chips: a.chips.filter((c) => CHIPS.includes(c)) };
     case "back": return { ...s, screen: s.screen === "explore-map-pin" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };

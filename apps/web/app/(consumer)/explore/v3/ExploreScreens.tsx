@@ -2,8 +2,8 @@
 // shared Explore rules (counts round down, stale places say "Usually open", no distance before consent,
 // offline rows carry no open status). Presentational: every tap calls `go` with an action; nav.ts says where it leads.
 import {
-  AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
-  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, type ExplorePlace,
+  AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, EXPLORE_SHELVES, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
+  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, searchExplore, type ExplorePlace,
 } from "@tonightly/contracts";
 import {
   Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
@@ -15,7 +15,7 @@ import { DEFAULT_CITY } from "@/src/consumer/lib/config";
 import { hrefV3, type Action } from "@tonightly/contracts";
 
 export type Go = (a: Action) => void;
-export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean };
+export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean; q?: string };
 
 const KIND_ART: Record<string, ArtName> = {
   "Rooftop bar": "rooftop", Choma: "nyama-choma", "Live music": "live-music", Restaurant: "garden", Cafe: "brunch", "Garden cafe": "garden", "Cocktail bar": "dj-night",
@@ -70,7 +70,7 @@ function AreaChips({ area, go }: { area: string; go: Go }) {
 function QuickChips({ chips, go }: { chips: string[]; go: Go }) {
   return (
     <ChipRow scroll label="Quick filters">
-      {QUICK_CHIPS.map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
+      {QUICK_CHIPS.map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go(c === "Filters" ? { type: "filters" } : { type: "chip", chip: c })}>{c}</Chip>)}
     </ChipRow>
   );
 }
@@ -99,7 +99,20 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
             lead={<Art name={a.art as ArtName} width={56} height={56} radius={12} />} onClick={() => go({ type: "area", area: a.name })} />
         ))}
       </ListGroup>
-      <Text variant="footnote" color="muted" as="p" data-now={now.toISOString()} className="sr">Checked dates are shown on every place.</Text>
+      <Button kind="plain" size="sm" onClick={() => go({ type: "all-areas" })}>All areas</Button>
+      {EXPLORE_SHELVES.map((sh) => (
+        <section key={sh.id} aria-label={sh.title} data-testid={`shelf-${sh.id}`}>
+          <Text variant="title-3" as="h2">{sh.title}</Text>
+          <div className="chips" style={{ overflowX: "auto" }}>
+            {sh.items.flatMap((it) => {
+              const p = EXPLORE_PLACES.find((x) => x.id === it.placeId);
+              if (!p) return [];
+              const r = rowLines(p, now, false);
+              return [<ArtCard key={p.id} art={artOf(p)} title={p.name} meta={`${r.meta} · ${r.checked}`} match={p.match} reason={{ lead: it.reason }} tag={it.tag} onClick={() => go({ type: "pin", id: p.id })} />];
+            })}
+          </div>
+        </section>
+      ))}
     </Page>
   );
 }
@@ -279,13 +292,57 @@ export function ExploreLoading() {
   );
 }
 
-/** Search (reskin only): the existing search stays as it is; this is its screen frame. */
-export function ExploreSearch({ go }: ScreenProps) {
+/** The search box: a plain form, so it works with no script. Cancel goes back to Explore. */
+function SearchForm({ q, go }: { q?: string; go: Go }) {
+  return (
+    <form action="/explore" method="get" role="search" className="c-searchrow">
+      <input type="hidden" name="screen" value="search" />
+      <input className="search" name="q" defaultValue={q ?? ""} placeholder="Places, food, events, areas" aria-label="Search places, food, events and areas" maxLength={80} />
+      <Button kind="plain" size="sm" onClick={() => go({ type: "back" })}>Cancel</Button>
+    </form>
+  );
+}
+
+/** Search (reskin only): the words it understood as removable chips, places, then "Also". */
+export function ExploreSearch({ go, now, located, q = "" }: ScreenProps) {
+  const r = searchExplore(q);
   return (
     <Page id="search">
-      <NavBar title="Search" onBack={() => go({ type: "back" })} />
-      <SearchField placeholder="Places, food, events, areas" />
+      <SearchForm q={q} go={go} />
+      {r.looking.length ? (
+        <ChipRow scroll label="Looking for">
+          {r.looking.map((c) => <Chip key={c} size="sm" selected icon="x" onPress={() => go({ type: "search-submit", q: q.split(/\s+/).filter((w) => !c.toLowerCase().split(" ").includes(w.toLowerCase())).join(" ") })}>{c}</Chip>)}
+        </ChipRow>
+      ) : null}
+      {r.looking.length ? <Text variant="footnote" color="muted" as="p">Looking for</Text> : null}
+      <ListGroup header="Places">{r.places.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} />)}</ListGroup>
+      {r.also.length ? <ListGroup header="Also">{r.also.map((a) => <ListRow key={a.title} title={a.title} subtitle={a.kind} accessory="chevron" />)}</ListGroup> : null}
       <Foot>Showing going-out places only.</Foot>
+    </Page>
+  );
+}
+
+/** Nothing matched: the words it did not match, and a way to search the area instead. */
+export function ExploreSearchEmpty({ go, area, q = "" }: ScreenProps) {
+  const r = searchExplore(q);
+  return (
+    <Page id="search-empty">
+      <SearchForm q={q} go={go} />
+      <ArtEmptyState art="empty-search" title="No going-out places match" body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
+      <div className="tn-state-actions"><Button kind="tinted" size="sm" onClick={() => go({ type: "area", area })}>{`Search ${area} instead`}</Button></div>
+    </Page>
+  );
+}
+
+/** The Filters sheet: every choice is a row with a tick; one filled button shows the results. */
+export function ExploreFilters({ go, chips }: ScreenProps) {
+  const row = (c: string) => <ListRow key={c} title={c} accessory={chips.includes(c) ? "tick" : undefined} onClick={() => go({ type: "toggle-filter", chip: c })} />;
+  return (
+    <Page id="filters">
+      <NavBar title="Filters" onBack={() => go({ type: "back" })} close right={<Button kind="plain" size="sm" onClick={() => go({ type: "set-chips", chips: [] })}>Clear all</Button>} />
+      <ListGroup header="Show">{QUICK_CHIPS.filter((c) => c !== "Filters").map(row)}</ListGroup>
+      <ListGroup header="Vibe">{VIBE_CHIPS.map(row)}</ListGroup>
+      <Button full onClick={() => go({ type: "set-chips", chips })}>Show results</Button>
     </Page>
   );
 }

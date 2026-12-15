@@ -65,6 +65,11 @@ describe("filters and search", () => {
     expect(walk(start, { type: "filters" }, { type: "set-chips", chips: ["Rooftop", "Bogus"] })).toMatchObject({ screen: "explore-filtered", chips: ["Rooftop"] });
     expect(walk(start, { type: "filters" }, { type: "set-chips", chips: [] }).screen).toBe("explore");
   });
+  it("a filter row toggles in place", () => {
+    const f = walk(start, { type: "filters" }, { type: "toggle-filter", chip: "Rooftop" });
+    expect(f).toMatchObject({ screen: "filters", chips: ["Rooftop"] });
+    expect(walk(f, { type: "toggle-filter", chip: "Rooftop" }).chips).toEqual([]);
+  });
   it("search with a hit stays on search, with none goes to search-empty, and the words ride in the address", () => {
     const hit = walk(start, { type: "search" }, { type: "search-submit", q: "rooftop" });
     expect(hit).toMatchObject({ screen: "search", q: "rooftop" });

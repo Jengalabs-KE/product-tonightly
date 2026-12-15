@@ -35,3 +35,14 @@ export const SAVED_LIST: { area: string; savedAt: string; rows: SavedPlace[] } =
   rows: EXPLORE_PLACES.filter((x) => x.area === "Westlands").slice(0, 3).map(({ id, name, kind, area, checkedAt }) => ({ id, name, kind, area, checkedAt })),
 };
 export const EXPLORE_NOW = "2026-12-14T10:00:00+03:00";
+
+/** Made-up dishes, collections and events that search shows under "Also". */
+export const EXPLORE_ALSO: Array<{ kind: "Dish" | "Collection" | "Event"; title: string }> = [
+  { kind: "Dish", title: "Nyama choma platter" }, { kind: "Collection", title: "Rooftops for sundowners" }, { kind: "Event", title: "Live music night at Blue Door" },
+];
+/** The shelves under By area on the home (made-up). */
+export const EXPLORE_SHELVES: Array<{ id: string; title: string; items: Array<{ placeId: string; tag?: string; reason: string }> }> = [
+  { id: "trending", title: "Trending places and events", items: [{ placeId: "p-sky", tag: "Up 3x this week", reason: "Live music tonight" }, { placeId: "p-jazz", reason: "Band from 9pm" }] },
+  { id: "picks", title: "Picks for your taste", items: [{ placeId: "p-garden", reason: "You said: chill and green" }, { placeId: "p-lamp", reason: "You said: good for dates" }] },
+  { id: "weekend", title: "This weekend", items: [{ placeId: "p-acacia", reason: "Big tables for groups" }] },
+];

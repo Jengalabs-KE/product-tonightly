@@ -1,6 +1,6 @@
 // Small parts shared by the pb3b Explore screens (phone). Kit parts and tokens only; the rules come from @tonightly/contracts.
 import { areaPointer, offlineRow, rowLines, type AreaCount, type ExplorePlace, type OpenTone, type SavedPlace } from "@tonightly/contracts";
-import { Art, ChipRow, Chip, GlassButton, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
+import { Art, ChipRow, Chip, GlassButton, Icon, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -89,7 +89,7 @@ export function AreaChips({ areas, chosen, onArea }: { areas: readonly string[];
 export { GlassButton };
 
 /** The pointer line and its area for an empty result; null when no other area has a match. */
-export const pointerFor = (areas: readonly AreaCount[], current: string) => areaPointer(areas, current);
+export const pointerFor = (areas: readonly AreaCount[], current: string, words?: string | null) => areaPointer(areas, current, words);
 
 /** A drawn stand-in for the map: pins sit on a quiet surface, placed by their order (no real positions in fixtures). */
 export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins: Array<{ id: string; label: string }>; selected?: string; height: number; onPin?: (id: string) => void; decorative?: boolean }) {
@@ -110,5 +110,18 @@ export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins:
         );
       })}
     </View>
+  );
+}
+
+/** A chip you can take off: the whole chip is the tap, and it says "Remove" aloud. */
+export function RemovableChip({ children, onRemove }: { children: string; onRemove?: () => void }) {
+  const c = useTheme().colors;
+  return (
+    <Pressable role="button" aria-label={`Remove ${children}`} onPress={onRemove} style={{ minHeight: 44, minWidth: 44, justifyContent: "center", alignSelf: "flex-start" }}>
+      <View style={{ height: 30, borderRadius: tokens.radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: c.text }}>
+        <Text variant="footnote" color="inherit" weight={600} style={{ color: c.bg }}>{children}</Text>
+        <Icon name="x" size={14} color={c.bg} />
+      </View>
+    </Pressable>
   );
 }

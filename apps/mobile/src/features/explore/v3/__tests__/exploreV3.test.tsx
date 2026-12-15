@@ -137,18 +137,7 @@ describe("data rules", () => {
     expect(container.querySelector('[role="img"][aria-label="Stand-in art"]')).toBeNull();
     expect(screen.getByRole("button", { name: "Change" })).toBeTruthy();
   });
-  it("one filled button at most, and every tap target is at least 44 points", () => {
-    const px = (v: string) => (v.endsWith("px") ? Number.parseFloat(v) : 0);
-    for (const s of SCREENS) {
-      const { container } = render(themed(s.el(tap()), "light"));
-      for (const b of Array.from(container.querySelectorAll<HTMLElement>('[role="button"]'))) {
-        const own = (e: HTMLElement) => { const cs = getComputedStyle(e); return Math.max(px(cs.height), px(cs.minHeight)); };
-        const h = Math.max(own(b), ...Array.from(b.querySelectorAll<HTMLElement>("*")).map(own));
-        expect(h, `${s.name}: ${b.getAttribute("aria-label")}`).toBeGreaterThanOrEqual(36);
-      }
-      cleanup();
-    }
-  });
+  // Tap targets and the one-filled-button rule are checked on every screen in exploreV3More.test.tsx.
 });
 
 describe("taps", () => {

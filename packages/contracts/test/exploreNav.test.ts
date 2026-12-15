@@ -1,7 +1,7 @@
 // Explore v3 taps: each screen's taps are actions; `step` says where an action goes. The journeys of
 // the brief (section 3, "Taps that must work") are walked here, and every screen has a way out.
 import { describe, expect, it } from "vitest";
-import { EXITS, SCREENS, hrefV3, parseV3, step, type Action, type V3State } from "./nav";
+import { EXITS, SCREENS, hrefV3, parseV3, step, type Action, type V3State } from "../src/exploreNav";
 
 const start: V3State = { screen: "explore", area: "Westlands", chips: [], located: false, lowData: false };
 const walk = (s: V3State, ...a: Action[]) => a.reduce(step, s);
@@ -59,6 +59,26 @@ describe("taps that must work", () => {
   });
 });
 
+describe("filters and search", () => {
+  it("filters sheet applies chips, and none returns home", () => {
+    expect(walk(start, { type: "filters" }).screen).toBe("filters");
+    expect(walk(start, { type: "filters" }, { type: "set-chips", chips: ["Rooftop", "Bogus"] })).toMatchObject({ screen: "explore-filtered", chips: ["Rooftop"] });
+    expect(walk(start, { type: "filters" }, { type: "set-chips", chips: [] }).screen).toBe("explore");
+  });
+  it("a filter row toggles in place", () => {
+    const f = walk(start, { type: "filters" }, { type: "toggle-filter", chip: "Rooftop" });
+    expect(f).toMatchObject({ screen: "filters", chips: ["Rooftop"] });
+    expect(walk(f, { type: "toggle-filter", chip: "Rooftop" }).chips).toEqual([]);
+  });
+  it("search with a hit stays on search, with none goes to search-empty, and the words ride in the address", () => {
+    const hit = walk(start, { type: "search" }, { type: "search-submit", q: "rooftop" });
+    expect(hit).toMatchObject({ screen: "search", q: "rooftop" });
+    const none = walk(start, { type: "search" }, { type: "search-submit", q: "zzzz" });
+    expect(none).toMatchObject({ screen: "search-empty", q: "zzzz" });
+    expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(none)}`).searchParams)).q).toBe("zzzz");
+  });
+});
+
 describe("every screen has a way out", () => {
   for (const s of SCREENS) it(s, () => expect(EXITS[s].length).toBeGreaterThan(0));
 });
@@ -66,15 +86,17 @@ describe("every screen has a way out", () => {
 describe("the address holds the state", () => {
   it("round trips", () => {
     const s: V3State = { screen: "explore-area", area: "Karen", chips: ["Open now", "Live music"], located: true, lowData: false, pin: "p-sky" };
-    expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(s)}`).searchParams))).toEqual(s);
+    // Location is never in the address: a shared link cannot switch distances on.
+    expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(s)}`).searchParams))).toEqual({ ...s, located: false });
+    expect(hrefV3(s)).not.toContain("located");
   });
   it("drops what it does not know", () => {
-    expect(parseV3({ screen: "nope", area: "Atlantis", chips: "Open now,Bogus", located: "1" })).toEqual({ screen: "explore", area: "Westlands", chips: ["Open now"], located: true, lowData: false });
+    expect(parseV3({ screen: "nope", area: "Atlantis", chips: "Open now,Bogus", located: "1" })).toEqual({ screen: "explore", area: "Westlands", chips: ["Open now"], located: false, lowData: false });
   });
   it("low data and the chips ride along on every tap", () => {
-    const s: V3State = { screen: "explore-area", area: "Karen", chips: ["Tonight"], located: true, lowData: true };
+    const s: V3State = { screen: "explore-area", area: "Karen", chips: ["Tonight"], located: false, lowData: true };
     expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(s)}`).searchParams))).toEqual(s);
-    expect(step(s, { type: "map" })).toMatchObject({ lowData: true, located: true, chips: ["Tonight"] });
+    expect(step(s, { type: "map" })).toMatchObject({ lowData: true, chips: ["Tonight"] });
   });
   it("home is a bare address", () => expect(hrefV3(start)).toBe("/explore"));
 });

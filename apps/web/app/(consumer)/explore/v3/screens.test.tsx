@@ -34,7 +34,9 @@ describe("snapshots", () => {
     ["loading", <S.ExploreLoading key="a" />],
     ["stale-row", <S.ExploreMapPin key="a" {...base} pin="p-old" />],
     ["located", <S.ExploreArea key="a" {...base} located />],
-    ["search", <S.ExploreSearch key="a" {...base} />],
+    ["search", <S.ExploreSearch key="a" {...base} q="rooftop" />],
+    ["search-empty", <S.ExploreSearchEmpty key="a" {...base} q="zzzz" />],
+    ["filters", <S.ExploreFilters key="a" {...base} chips={["Rooftop"]} />],
     ["location-consent", <S.LocationConsent key="a" {...base} />],
   ];
   for (const [name, el] of cases) it(name, async () => { await expect(draw(el)).toMatchFileSnapshot(saved(name)); });
@@ -140,6 +142,44 @@ describe("chips filter, and empty results route to the empty state", () => {
   });
   it("low data uses icon tiles on every list screen", () => {
     for (const el of [<S.ExploreArea {...base} lowData />, <S.ExploreFiltered {...base} chips={["Open now"]} lowData />]) expect(draw(el)).not.toContain("data:image/svg");
+  });
+});
+
+describe("filters sheet, shelves, search", () => {
+  it("the home shows the shelves, one tag per card", () => {
+    const html = draw(<S.ExploreHome {...base} />);
+    const t = text(html);
+    for (const h of ["Trending places and events", "Picks for your taste", "This weekend"]) expect(t).toContain(h);
+    expect(t).toContain("Up 3x this week");
+    expect(t).toContain("You said: chill and green");
+  });
+  it("the Filters chip opens the sheet; the sheet marks chosen rows and has one filled button", () => {
+    const html = draw(<S.ExploreFilters {...base} chips={["Rooftop", "Open now"]} />);
+    expect((html.match(/class="tick"/g) ?? []).length).toBe(2);
+    expect((html.match(/class="btn(?! tinted| plain)[^"]*"/g) ?? []).length).toBe(1);
+    expect(text(html)).toContain("Show results");
+    expect(text(html)).toContain("Clear all");
+  });
+  it("search draws a form, the words it understood as removable chips, places and Also", () => {
+    const html = draw(<S.ExploreSearch {...base} q="rooftop" />);
+    expect(html).toContain('action="/explore"');
+    expect(html).toContain('name="q"');
+    const t = text(html);
+    expect(html).toContain('aria-label="Looking for"');
+    expect(t).toContain("Skyline Terrace");
+    expect(t).toContain("Cancel");
+    expect(t).toContain("Showing going-out places only.");
+  });
+  it("the search form carries area, chips, location and low data, and Cancel is a plain link", () => {
+    const html = draw(<S.ExploreSearch {...base} area="Karen" chips={["Rooftop"]} located lowData q="x" />);
+    for (const n of ['name="area" value="Karen"', 'name="chips" value="Rooftop"', 'name="lowdata" value="1"']) expect(html).toContain(n);
+    expect(html).toMatch(/<a class="btn plain sm" href="\/explore"/);
+    expect(html).not.toContain('name="located"'); // location is never carried in an address
+  });
+  it("a search with no match says so, with the words it did not match", () => {
+    const t = text(draw(<S.ExploreSearchEmpty {...base} q="zzzz" />));
+    expect(t).toContain("No going-out places match");
+    expect(t).toContain("zzzz");
   });
 });
 

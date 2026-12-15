@@ -10,6 +10,10 @@ One migration, `20261214130000_pt31_01_take_dishes.sql`. Its one new right lets 
 
 **Land check paused (14 Dec, usage line):** main 88c262d2 merged in, migration renumbered to `20261214130000` (after pt35b took 120000 on main). Last full run (on main cb6f7c3c): pgTAP 62 files pass; Takes DB tests 129/130 (one moderation test timed out under load, passed in every earlier run); plans DB tests 173 pass; notify, web unit pass; api, notify, web, mobile typecheck and lint clean; mobile 6 fail, 5 of them fail on main too (onboarding, place page) and the sixth (thing.test) is not touched here. Next: rerun the full set on this head, then hand over to land. Not tried in a browser or on a phone.
 
+## 16 Dec 2026: pb3c, Explore rest of the screens behind `TONIGHTLY_EXPLORE=v3` and `EXPO_PUBLIC_EXPLORE_V3=1` (landed on main)
+
+Both flags are off by default, so `/explore` and the phone Explore are unchanged. The screens run on made-up fixtures. **pb3d holds the follow-ups**, first the phone Allow not yet recording the C-LOC consent through `answerConsent`. Opus review found 5 majors, all fixed.
+
 ## 16 Dec 2026: pb3b, Explore first slice behind `TONIGHTLY_EXPLORE=v3` (landed on main)
 
 The v3 Explore is a first slice only. With `TONIGHTLY_EXPLORE` unset or not `v3`, `/explore` is unchanged. **pb3c holds the rest** of Explore (the parts pb3b did not build). Opus review found 8 majors, all fixed.

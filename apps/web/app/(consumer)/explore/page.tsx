@@ -7,8 +7,7 @@ import type { Metadata } from "next";
 import { exploreSource } from "@/src/consumer/lib/config";
 import { ExploreTheme } from "./ExploreTheme";
 import { ExploreView } from "./ExploreView";
-import { ExploreV3 } from "./v3/ExploreV3";
-import { parseV3 } from "./v3/nav";
+import { parseV3 } from "@tonightly/contracts";
 import { loadExplore } from "./load";
 import { parse, toRequest } from "./model";
 import { PlacesExplore, placesMetadata, type RawSP } from "./places-explore";
@@ -31,7 +30,11 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   const raw = await searchParams;
   const source = exploreSource();
   if (source === null) return PlacesExplore({ raw });
-  if (source === "v3") return <ExploreTheme><ExploreV3 state={parseV3(raw)} /></ExploreTheme>;
+  if (source === "v3") {
+    // Loaded only on this path, so the default Explore first load does not carry the v3 screens.
+    const { ExploreV3 } = await import("./v3/ExploreV3");
+    return <ExploreTheme><ExploreV3 state={parseV3(raw)} /></ExploreTheme>;
+  }
   const now = new Date();
   const s = parse(raw, now);
   const data = await loadExplore(toRequest(s, now), now);

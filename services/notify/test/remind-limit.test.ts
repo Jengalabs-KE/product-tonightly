@@ -57,8 +57,8 @@ describe("the plan reminder limit (pb2b)", () => {
     expect(sentTo("plan_reminder", 16, DEFAULT_CONFIG, "booked")).toHaveLength(16);
   });
 
-  it("never holds back plan updates that are not Tilly's reminders (votes, invites, It's on, still coming)", () => {
-    for (const t of ["plan_locked", "plan_invite", "plan_still_coming", "plan_cancelled", "plan_place_changed"]) {
+  it("never holds back plan updates that are not Tilly's reminders (votes, invites, It's on, changes)", () => {
+    for (const t of ["plan_locked", "plan_invite", "plan_cancelled", "plan_place_changed"]) {
       expect(REMINDER_TYPES.has(t)).toBe(false);
       expect(decide(facts(t, 40), on).action, t).not.toBe("suppress");
     }

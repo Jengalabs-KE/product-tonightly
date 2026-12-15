@@ -2,8 +2,8 @@
 // shared Explore rules (counts round down, stale places say "Usually open", no distance before consent,
 // offline rows carry no open status). Presentational: every tap calls `go` with an action; nav.ts says where it leads.
 import {
-  AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, LIVE_MUSIC_OPEN, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
-  areaPointer, countLabel, offlineRow, rowLines, type ExplorePlace,
+  AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
+  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, type ExplorePlace,
 } from "@tonightly/contracts";
 import {
   Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
@@ -12,10 +12,10 @@ import {
 import type { ReactNode } from "react";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import type { Action } from "./nav";
+import { hrefV3, type Action } from "./nav";
 
 export type Go = (a: Action) => void;
-export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string };
+export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean };
 
 const KIND_ART: Record<string, ArtName> = {
   "Rooftop bar": "rooftop", Choma: "nyama-choma", "Live music": "live-music", Restaurant: "garden", Cafe: "brunch", "Garden cafe": "garden", "Cocktail bar": "dj-night",
@@ -25,9 +25,16 @@ const SPOT: Record<string, { lat: number; lng: number }> = {
   "p-sky": { lat: -1.2641, lng: 36.8027 }, "p-acacia": { lat: -1.2669, lng: 36.8101 }, "p-jazz": { lat: -1.2603, lng: 36.8062 },
   "p-old": { lat: -1.2688, lng: 36.8004 }, "p-nohrs": { lat: -1.2622, lng: 36.8119 }, "p-garden": { lat: -1.2899, lng: 36.7872 }, "p-lamp": { lat: -1.2931, lng: 36.7905 },
 };
-const pinsOf = (list: ExplorePlace[]) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: `/explore?screen=explore-map-pin&pin=${p.id}`, meta: p.kind, ...SPOT[p.id]! }] : []));
+const pinsOf = (list: ExplorePlace[], s: { area: string; chips: string[]; located: boolean; lowData?: boolean }) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: hrefV3({ screen: "explore-map-pin", area: s.area, chips: s.chips, located: s.located, lowData: !!s.lowData, pin: p.id }), meta: p.kind, ...SPOT[p.id]! }] : []));
 const artOf = (p: Pick<ExplorePlace, "kind">): ArtName => KIND_ART[p.kind] ?? "matatu-art";
-const areaPlaces = (area: string) => EXPLORE_PLACES.filter((p) => p.area === area);
+/** Places that match the chips (all areas when `area` is null): best match first, unknown hours after the rest (decision 8). */
+const visible = (area: string | null, chips: string[]) =>
+  EXPLORE_PLACES.filter((p) => (area === null || p.area === area) && matchesChips(p, chips))
+    .sort((a, b) => Number(a.openUntil === null) - Number(b.openUntil === null) || b.match - a.match);
+const areaPlaces = (area: string, chips: string[] = []) => visible(area, chips);
+/** The nearest other area with matches, and its count, from the data and the chips that are on. */
+const pointerFor = (area: string, chips: string[]) =>
+  areaPointer(AREA_CHIPS.map((a) => ({ area: a, matches: visible(a, chips).length })), area, chipWords(chips));
 const areaInfo = (area: string) => EXPLORE_AREAS.find((a) => a.name === area);
 const openCount = (area: string) => countLabel(areaInfo(area)?.openNow ?? 0);
 
@@ -38,7 +45,7 @@ export function PlaceRow({ p, now, located, go, icon }: { p: ExplorePlace; now: 
   const r = rowLines(p, now, located);
   return (
     <button type="button" className="li3" onClick={() => go({ type: "pin", id: p.id })} data-testid="place-row" data-stale={r.checkedStale ? "1" : undefined}>
-      {icon ? <IconTile icon="map-pin" /> : <Art name={artOf(p)} width={64} height={64} radius={12} label={null} />}
+      {icon ? <IconTile icon="map-pin" /> : <Art name={artOf(p)} width={64} height={64} radius={12} />}
       <span className="tt">
         <Text variant="body-lg" lines={1}>{p.name}</Text>
         <Text variant="footnote" color="muted" lines={1}>{r.meta}</Text>
@@ -89,7 +96,7 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
       <ListGroup header="By area" footer="Counts are rounded down. Places refresh every week.">
         {EXPLORE_AREAS.map((a) => (
           <ListRow key={a.id} title={a.name} subtitle={`${countLabel(a.places)} places · ${countLabel(a.openNow)} open now · ${a.goodFor}`} accessory="chevron"
-            lead={<Art name={a.art as ArtName} width={56} height={56} radius={12} label={null} />} onClick={() => go({ type: "area", area: a.name })} />
+            lead={<Art name={a.art as ArtName} width={56} height={56} radius={12} />} onClick={() => go({ type: "area", area: a.name })} />
         ))}
       </ListGroup>
       <Text variant="footnote" color="muted" as="p" data-now={now.toISOString()} className="sr">Checked dates are shown on every place.</Text>
@@ -98,49 +105,55 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
 }
 
 /** 2. Chips on: the list narrowed, with Reset. */
-export function ExploreFiltered({ go, now, area, chips, located }: ScreenProps) {
-  const list = areaPlaces(area);
+export function ExploreFiltered(props: ScreenProps) {
+  const { go, now, chips, located, lowData } = props;
+  const list = visible(null, chips);
+  if (!list.length) return <ExploreEmpty {...props} />;
   return (
     <Page id="explore-filtered">
       <NavBar title={chips.join(" · ") || "Filters"} onBack={() => go({ type: "back" })} right={<Button kind="plain" size="sm" onClick={() => go({ type: "reset" })}>Reset</Button>} />
       <QuickChips chips={chips} go={go} />
-      <div className="c-row-between"><Text variant="footnote" color="muted">{`${list.length} places · best match first`}</Text><Button kind="plain" size="sm" onClick={() => go({ type: "map" })}>Map</Button></div>
-      <ListGroup>{list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} />)}</ListGroup>
+      <div className="c-row-between"><Text variant="footnote" color="muted">{`${countLabel(list.length)} places · best match first`}</Text><Button kind="plain" size="sm" onClick={() => go({ type: "map" })}>Map</Button></div>
+      <ListGroup>{list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} icon={lowData} />)}</ListGroup>
     </Page>
   );
 }
 
 /** 3. One area, with a checked date on every row. */
-export function ExploreArea({ go, now, area, chips, located, icons }: ScreenProps & { icons?: boolean }) {
-  const list = areaPlaces(area);
+export function ExploreArea(props: ScreenProps & { icons?: boolean }) {
+  const { go, now, area, chips, located, icons, lowData } = props;
+  const list = areaPlaces(area, chips);
+  if (!list.length) return <ExploreEmpty {...props} />;
   return (
     <Page id="explore-area">
       <NavBar title={area} onBack={() => go({ type: "back" })} right={<MapButton go={go} />} />
       <AreaChips area={area} go={go} />
       <QuickChips chips={chips} go={go} />
-      <Text variant="footnote" color="muted" as="p">{`${openCount(area)} open now · Best match first`}</Text>
+      <Text variant="footnote" color="muted" as="p">{`${countLabel(list.filter((p) => p.openUntil !== null).length)} open now · Best match first`}</Text>
       <ListGroup footer="Checked this week: most places on 8 Dec.">
-        {list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} icon={icons} />)}
+        {list.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} icon={icons || lowData} />)}
       </ListGroup>
     </Page>
   );
 }
 
 /** 4. The map: pins, glass chips, the credit, and a sheet with the count. */
-export function ExploreMap({ go, now, area, located }: ScreenProps) {
-  const list = areaPlaces(area);
+export function ExploreMap(props: ScreenProps) {
+  const { go, now, area, chips, located } = props;
+  const list = areaPlaces(area, chips);
+  if (!list.length) return <ExploreMapEmpty {...props} />;
   return (
     <Page id="explore-map">
       <NavBar onBack={() => go({ type: "back" })} right={<><GlassButton small icon="map-pin" label="Locate me" onClick={() => go({ type: "locate" })} /></>} />
       <ChipRow scroll label="Map filters">
-        {["Open now", "Tonight", "Live music", "Rooftop"].map((c) => <Chip key={c} size="sm" onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
+        {["Open now", "Tonight", "Live music", "Rooftop"].map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
       </ChipRow>
-      <ExploreMapLoader pins={pinsOf(list)} centre={DEFAULT_CITY.centre} />
+      <ExploreMapLoader pins={pinsOf(list, props)} centre={DEFAULT_CITY.centre} />
       <ul className="tn-sr" aria-label="Pins">
         {list.slice(0, 3).map((p) => <li key={p.id}><button type="button" aria-label={`${p.name}, ${p.kind}`} onClick={() => go({ type: "pin", id: p.id })}>{p.name}</button></li>)}
       </ul>
       <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
-      <Text variant="headline" as="h2">{`${openCount(area)} places open now`}</Text>
+      <Text variant="headline" as="h2">{`${countLabel(list.filter((p) => p.openUntil !== null).length)} places open now`}</Text>
       <Button kind="plain" size="sm" onClick={() => go({ type: "list" })}>List</Button>
       {list[0] ? <ListGroup><PlaceRow p={list[0]} now={now} located={located} go={go} /></ListGroup> : null}
     </Page>
@@ -155,7 +168,7 @@ export function ExploreMapPin({ go, now, area, located, pin }: ScreenProps) {
   return (
     <Page id="explore-map-pin">
       <NavBar onBack={() => go({ type: "back" })} />
-      <ExploreMapLoader pins={pinsOf([p])} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} />
+      <ExploreMapLoader pins={pinsOf([p], { area, chips: [], located })} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} />
       <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
       <button type="button" className="ac" data-testid="pin-card" onClick={() => go({ type: "open-place" })}>
         <Art name={artOf(p)} height={120} topRight={<MatchScore value={p.match} />} />
@@ -169,8 +182,9 @@ export function ExploreMapPin({ go, now, area, located, pin }: ScreenProps) {
 
 /** 6. Chips with no result: the area to try comes from data, and is hidden when none has a match. */
 export function ExploreEmpty({ go, area, chips }: ScreenProps) {
-  const pointer = areaPointer(LIVE_MUSIC_OPEN, area);
-  const title = `Nothing open${chips.includes("Live music") ? " with live music" : ""} in ${area} now`;
+  const pointer = pointerFor(area, chips);
+  const words = chipWords(chips);
+  const title = `Nothing open${words ? ` with ${words}` : ""} in ${area} now`;
   return (
     <Page id="explore-empty">
       <NavBar title={area} onBack={() => go({ type: "back" })} right={<MapButton go={go} />} />
@@ -187,7 +201,7 @@ export function ExploreEmpty({ go, area, chips }: ScreenProps) {
 
 /** 7. The map with the same chips and no pins. */
 export function ExploreMapEmpty({ go, area, chips }: ScreenProps) {
-  const pointer = areaPointer(LIVE_MUSIC_OPEN, area);
+  const pointer = pointerFor(area, chips);
   return (
     <Page id="explore-map-empty">
       <NavBar onBack={() => go({ type: "back" })} />
@@ -248,7 +262,7 @@ export function ExploreLowData({ go, now, area, chips, located }: ScreenProps) {
     <Page id="explore-low-data">
       <LargeTitleHeader title="Explore" right={<MapButton go={go} />} />
       <Callout tone="info" action="Change" onAction={() => go({ type: "change-low-data" })}>Low data is on. Photos load when you tap them.</Callout>
-      <ExploreArea go={go} now={now} area={area} chips={chips} located={located} icons pin={undefined} />
+      <ExploreArea go={go} now={now} area={area} chips={chips} located={located} icons lowData />
     </Page>
   );
 }

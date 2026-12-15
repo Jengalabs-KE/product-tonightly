@@ -37,7 +37,7 @@ export const EXITS: Record<ScreenId, Array<Action["type"]>> = {
 };
 
 const AREAS: readonly string[] = AREA_CHIPS;
-const CHIPS: readonly string[] = [...QUICK_CHIPS, ...VIBE_CHIPS];
+const CHIPS: readonly string[] = [...QUICK_CHIPS, ...VIBE_CHIPS, "Tonight"];
 const DEFAULT_AREA = "Westlands";
 const without = (a: string[], c: string) => a.filter((x) => x !== c);
 
@@ -81,6 +81,7 @@ export function hrefV3(s: V3State): string {
   if (s.area !== DEFAULT_AREA) qs.set("area", s.area);
   if (s.chips.length) qs.set("chips", s.chips.join(","));
   if (s.located) qs.set("located", "1");
+  if (s.lowData && s.screen !== "low-data") qs.set("lowdata", "1");
   if (s.pin) qs.set("pin", s.pin);
   const str = qs.toString().replace(/%2C/g, ",");
   return str ? `/explore?${str}` : "/explore";

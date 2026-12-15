@@ -71,5 +71,10 @@ describe("the address holds the state", () => {
   it("drops what it does not know", () => {
     expect(parseV3({ screen: "nope", area: "Atlantis", chips: "Open now,Bogus", located: "1" })).toEqual({ screen: "explore", area: "Westlands", chips: ["Open now"], located: true, lowData: false });
   });
+  it("low data and the chips ride along on every tap", () => {
+    const s: V3State = { screen: "explore-area", area: "Karen", chips: ["Tonight"], located: true, lowData: true };
+    expect(parseV3(Object.fromEntries(new URL(`http://x${hrefV3(s)}`).searchParams))).toEqual(s);
+    expect(step(s, { type: "map" })).toMatchObject({ lowData: true, located: true, chips: ["Tonight"] });
+  });
   it("home is a bare address", () => expect(hrefV3(start)).toBe("/explore"));
 });

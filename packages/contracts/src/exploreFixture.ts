@@ -22,6 +22,7 @@ export const EXPLORE_PLACES: ExplorePlace[] = [
   p("p-old", "Old Mill Bistro", "Restaurant", "Westlands", "KES 2,200 pp", 71, "Quiet on weeknights", "11pm", "2026-11-20T09:00:00+03:00", 3100),
   p("p-nohrs", "Corner Stop", "Cafe", "Westlands", null, 64, "Close to you", null, "2026-12-08T09:00:00+03:00", 800),
   p("p-garden", "Garden House", "Garden cafe", "Kilimani", "KES 1,100 pp", 90, "Chill and green", "9pm", "2026-12-08T09:00:00+03:00", 5200),
+  p("p-karen", "Karen Garden Lunch", "Garden cafe", "Karen", "KES 1,300 pp", 80, "Long lunches under trees", "5pm", "2026-12-08T09:00:00+03:00", 14000),
   p("p-lamp", "Lamplight", "Cocktail bar", "Kilimani", "KES 1,900 pp", 84, "Good for dates", "1am", "2026-12-08T09:00:00+03:00", 5600),
 ];
 

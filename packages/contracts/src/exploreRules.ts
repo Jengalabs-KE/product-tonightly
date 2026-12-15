@@ -5,7 +5,7 @@
 export const STALE_AFTER_DAYS = 7;
 const DAY_MS = 86_400_000;
 
-/** Counts are rounded down to a ten once they pass 10 ("30+"); small counts stay exact. Never rounds up. */
+/** Counts are rounded down to a ten once they reach 30 ("30+"); small counts stay exact. Never rounds up. */
 export function countLabel(n: number): string {
   const c = Math.max(0, Math.floor(n));
   return c >= 30 ? `${Math.floor(c / 10) * 10}+` : String(c);
@@ -40,7 +40,7 @@ export function openLine(p: { openUntil: string | null; checkedAt: string | null
 /** The area until location is allowed; then the distance. */
 export function distanceLabel(p: { area: string; distanceM: number | null }, locationAllowed: boolean): string {
   if (!locationAllowed || p.distanceM == null) return p.area;
-  return p.distanceM < 1000 ? `${Math.round(p.distanceM / 10) * 10} m` : `${(Math.floor(p.distanceM / 100) / 10).toFixed(1)} km`;
+  return Math.round(p.distanceM / 10) * 10 < 1000 ? `${Math.round(p.distanceM / 10) * 10} m` : `${Math.max(1, Math.floor(p.distanceM / 100) / 10).toFixed(1)} km`;
 }
 
 export type ExplorePlace = {
@@ -65,8 +65,22 @@ export function offlineRow(p: SavedPlace, savedAt: string): { id: string; name: 
 
 export type AreaCount = { area: string; matches: number };
 /** On an empty result: the other area with the most matches, from data. Null when none has any. */
-export function areaPointer(areas: readonly AreaCount[], current: string): { area: string; matches: number; text: string } | null {
+export function areaPointer(areas: readonly AreaCount[], current: string, what: string | null = "live music"): { area: string; matches: number; text: string } | null {
   const best = areas.filter((a) => a.area !== current && a.matches > 0).sort((a, b) => b.matches - a.matches)[0];
   if (!best) return null;
-  return { ...best, text: `${best.area} has ${best.matches} ${best.matches === 1 ? "place" : "places"} with live music open now.` };
+  return { ...best, text: `${best.area} has ${best.matches} ${best.matches === 1 ? "place" : "places"}${what ? ` with ${what}` : ""} open now.` };
+}
+
+/** The vibe chips find a place by its kind or its reason line; the rest only change how the list reads. */
+const VIBE_WORDS: Record<string, string[]> = {
+  "Live music": ["live music", "band", "jazz"], Rooftop: ["rooftop"], Chill: ["chill", "quiet", "garden"], Dates: ["date"], "Big groups": ["group"], Choma: ["choma"],
+};
+export function matchesChips(p: Pick<ExplorePlace, "kind" | "reason" | "openUntil">, chips: readonly string[]): boolean {
+  const hay = `${p.kind} ${p.reason ?? ""}`.toLowerCase();
+  return chips.every((c) => (c === "Open now" || c === "Tonight" ? p.openUntil !== null : VIBE_WORDS[c] ? VIBE_WORDS[c]!.some((w) => hay.includes(w)) : true));
+}
+/** The words the pointer uses for the chips that are on: "live music", "rooftop", or none. */
+export function chipWords(chips: readonly string[]): string | null {
+  const v = chips.filter((c) => VIBE_WORDS[c]).map((c) => c.toLowerCase());
+  return v.length ? v.join(" and ") : null;
 }

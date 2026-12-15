@@ -75,7 +75,7 @@ describe("data rules on the screens", () => {
   it("the empty state's pointer comes from data and hides when no area matches", () => {
     const t = text(draw(<S.ExploreEmpty {...base} area="Karen" chips={["Open now", "Live music"]} />));
     expect(t).toContain("Nothing open with live music in Karen now");
-    expect(t).toContain("Westlands has 6 places with live music open now.");
+    expect(t).toContain("Westlands has 2 places with live music open now.");
     for (const b of ['Drop "Open now"', "Show Westlands", "See it on the map"]) expect(t.replace(/&quot;/g, '"')).toContain(b);
     expect(text(draw(<S.ExploreMapEmpty {...base} area="Karen" chips={["Live music"]} />))).toContain("No pins in Karen");
   });
@@ -102,6 +102,44 @@ describe("data rules on the screens", () => {
   });
   it("no person's name appears: fixtures hold places only", () => {
     expect(JSON.stringify(EXPLORE_PLACES)).not.toMatch(/@|\+254|handle/);
+  });
+});
+
+describe("chips filter, and empty results route to the empty state", () => {
+  it("a chip narrows the list and sorts by match", () => {
+    const html = draw(<S.ExploreFiltered {...base} chips={["Live music"]} />);
+    expect(html.split('data-testid="place-row"').length - 1).toBe(2);
+    expect(text(html)).toContain("2 places · best match first");
+    expect(html.indexOf("Skyline Terrace")).toBeLessThan(html.indexOf("Blue Door Jazz"));
+  });
+  it("unknown hours come after places with known hours", () => {
+    const html = draw(<S.ExploreArea {...base} />);
+    expect(html.indexOf("Corner Stop")).toBeGreaterThan(html.indexOf("Old Mill Bistro"));
+  });
+  it("an area with nothing for the chips shows the empty state, not a blank list", () => {
+    const html = draw(<S.ExploreArea {...base} area="Karen" chips={["Live music"]} />);
+    expect(html).toContain('data-testid="explore-empty"');
+    expect(text(html)).toContain("Nothing open with live music in Karen now");
+  });
+  it("an area with no places at all shows the empty state too", () => {
+    expect(draw(<S.ExploreArea {...base} area="CBD" />)).toContain('data-testid="explore-empty"');
+  });
+  it("the pointer names the chips that are on, and hides when no area matches", () => {
+    expect(text(draw(<S.ExploreEmpty {...base} area="Karen" chips={["Rooftop"]} />))).toContain("Westlands has 1 place with rooftop open now.");
+    expect(text(draw(<S.ExploreEmpty {...base} area="Karen" chips={["Choma", "Rooftop"]} />))).not.toContain(" has ");
+    expect(text(draw(<S.ExploreEmpty {...base} area="Karen" chips={["Open now"]} />))).toContain("Nothing open in Karen now");
+  });
+  it("the map with nothing to show is the empty map", () => {
+    expect(draw(<S.ExploreMap {...base} area="Karen" chips={["Live music"]} />)).toContain('data-testid="explore-map-empty"');
+  });
+  it("map chips show as selected", () => {
+    expect(draw(<S.ExploreMap {...base} chips={["Rooftop"]} />)).toMatch(/aria-pressed="true"[^>]*>(<[^>]+>)*<span>Rooftop/);
+  });
+  it("place art keeps its Stand-in art label", () => {
+    expect(draw(<S.ExploreArea {...base} />)).toContain('alt="Stand-in art"');
+  });
+  it("low data uses icon tiles on every list screen", () => {
+    for (const el of [<S.ExploreArea {...base} lowData />, <S.ExploreFiltered {...base} chips={["Open now"]} lowData />]) expect(draw(el)).not.toContain("data:image/svg");
   });
 });
 

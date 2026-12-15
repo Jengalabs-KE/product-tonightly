@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  matchesChips,
   STALE_AFTER_DAYS, areaPointer, checkedLabel, countLabel, distanceLabel, isStale, offlineRow, openLine, rowLines, type AreaCount,
 } from "../src/exploreRules";
 
@@ -73,4 +74,25 @@ describe("empty state pointer: nearest area with matches, from data", () => {
   it("handles one match", () => {
     expect(areaPointer([{ area: "CBD", matches: 1 }], "Karen")?.text).toBe("CBD has 1 place with live music open now.");
   });
+});
+
+describe("chips really filter", () => {
+  const sky = { id: "a", name: "Sky", kind: "Rooftop bar", area: "Westlands", price: "KES 1,800 pp", match: 90, reason: "Live music tonight", openUntil: "1am", checkedAt: "2026-12-12T09:00:00+03:00", distanceM: null };
+  const shut = { ...sky, id: "b", kind: "Cafe", reason: "Quiet", openUntil: null };
+  it("no chips keeps everything", () => expect([sky, shut].filter((p) => matchesChips(p, []))).toHaveLength(2));
+  it("Open now needs known hours", () => expect([sky, shut].filter((p) => matchesChips(p, ["Open now"]))).toEqual([sky]));
+  it("a vibe matches the kind or the reason", () => {
+    expect(matchesChips(sky, ["Live music"])).toBe(true);
+    expect(matchesChips(sky, ["Rooftop"])).toBe(true);
+    expect(matchesChips(shut, ["Rooftop"])).toBe(false);
+  });
+  it("every chip must match", () => expect(matchesChips(shut, ["Open now", "Chill"])).toBe(false));
+  it("display-only chips (Filters, price, 4+) never hide a place", () => expect(matchesChips(shut, ["Filters", "4+"])).toBe(true));
+});
+describe("pointer wording follows the chips", () => {
+  it("names what is on", () => expect(areaPointer([{ area: "CBD", matches: 2 }], "Karen", "rooftop")?.text).toBe("CBD has 2 places with rooftop open now."));
+  it("says just open now when no vibe is on", () => expect(areaPointer([{ area: "CBD", matches: 2 }], "Karen", null)?.text).toBe("CBD has 2 places open now."));
+});
+describe("small distances", () => {
+  it("never shows 1000 m", () => expect(distanceLabel({ area: "W", distanceM: 995 }, true)).toBe("1.0 km"));
 });

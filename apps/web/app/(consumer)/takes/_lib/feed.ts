@@ -29,3 +29,25 @@ export function vibeLabel(slug: string): string {
 export function byVibe<R extends { take: Pick<Take, "tags"> }>(rows: readonly R[], vibe: string | null): R[] {
   return vibe ? rows.filter((r) => r.take.tags.includes(vibe)) : [...rows];
 }
+
+/** The kinds a feed card offers: the two everyday ones, plus any already used (the friends-only ones need a mutual follow). */
+export const CARD_KINDS = ["yummy", "helpful"] as const;
+const KIND_LABEL: Record<string, string> = {
+  yummy: "Yummy", helpful: "Helpful", found_it: "Thanks to you, I found this", want_to_go: "I want to go",
+  happy_you_went: "Happy you went", love_your_writing: "Love your writing",
+};
+export type CardReaction = { kind: string; label: string; count: number; on: boolean };
+
+export function cardReactions(t: Pick<Take, "reactions">): CardReaction[] {
+  const kinds: string[] = [...CARD_KINDS];
+  for (const k of Object.keys(KIND_LABEL)) {
+    if (kinds.includes(k)) continue;
+    if ((t.reactions.counts[k] ?? 0) > 0 || t.reactions.mine.includes(k)) kinds.push(k);
+  }
+  return kinds.map((k) => ({ kind: k, label: KIND_LABEL[k] ?? k, count: t.reactions.counts[k] ?? 0, on: t.reactions.mine.includes(k) }));
+}
+
+/** Swaps in the reaction summary the API answered with, for that one Take. */
+export function withReactions<R extends { take: Take }>(rows: readonly R[], id: string, summary: Take["reactions"]): R[] {
+  return rows.map((r) => (r.take.id === id ? { ...r, take: { ...r.take, reactions: summary } } : r));
+}

@@ -2,17 +2,20 @@
 // pb7 web: the v3 Takes feed (prototype `takes`, `takes-empty`). Friends first, then Near you, then Yours. Vibe chips
 // filter the feed in place. Near you needs a Takes-by-area feed the API does not have yet, so it says it opens soon
 // rather than showing made-up Takes. Only our own members' Takes show (decision 46). Rules in ../_lib/feed.ts.
+// Friends' cards carry reactions (the existing kinds; v3's Agree / Want to go / Useful wait on Nilay's call); your own
+// cards carry a "…" menu to open or delete the Take. Friends pages on with More Takes.
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, Stars, Text } from "@tonightly/ui-web";
-import { ArtEmptyState, Chip, ChipRow, NavBar, Notice, Segmented } from "@tonightly/ui-web/v2";
+import { ArtEmptyState, Button, Chip, ChipRow, NavBar, Notice, Segmented } from "@tonightly/ui-web/v2";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { byVibe, friendTakes, vibeLabel, vibesIn, type FeedRow, type Seg } from "../_lib/feed";
+import { byVibe, cardReactions, friendTakes, vibeLabel, vibesIn, withReactions, type FeedRow, type Seg } from "../_lib/feed";
+import type { Take } from "../_lib/takes";
 
 const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "friends", label: "Friends" },
@@ -20,17 +23,68 @@ const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "yours", label: "Yours" },
 ];
 
-const LEAVE = "/search";
+/** Where a Take starts: pick the place first, as on the phone. */
+const LEAVE = "/explore";
+const TAP = { minHeight: 44, display: "inline-flex", alignItems: "center" } as const;
+
+/** Your own Take's "…" menu: open it, or delete it after one more tap. */
+function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; onDelete: (t: Take) => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
+  const name = `your Take${where ? ` at ${where}` : ""}`;
+  const remove = async () => {
+    setBusy(true);
+    setFailed(null);
+    try {
+      await onDelete(take);
+    } catch (e) {
+      setFailed(e instanceof Error ? e.message : "That didn't work. Try again.");
+      setBusy(false);
+    }
+  };
+  return (
+    <div style={{ position: "relative" }}>
+      <button type="button" className="tn-t-label" aria-label={`More for ${name}`} aria-expanded={open} onClick={() => { setOpen((o) => !o); setConfirm(false); }}
+        style={{ ...TAP, minWidth: 44, justifyContent: "center", background: "none", border: 0, cursor: "pointer", color: "inherit" }}>…</button>
+      {open ? (
+        <div role="group" aria-label={`Actions for ${name}`} className="c-panel-flat c-stack" style={{ gap: "0.25rem", marginTop: "0.25rem" }}>
+          {!confirm ? (
+            <>
+              <Link href={`/takes/${take.id}`} className="tn-t-label" style={TAP}>Open</Link>
+              <button type="button" className="tn-t-label" onClick={() => setConfirm(true)} style={{ ...TAP, background: "none", border: 0, padding: 0, cursor: "pointer", color: "var(--danger, #c0392b)" }}>Delete</button>
+            </>
+          ) : (
+            <>
+              <Text variant="body" as="p">Delete this Take? It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+              <div style={{ display: "flex", gap: "0.5rem", flexWrap: "wrap" }}>
+                <Button kind="filled" size="sm" loading={busy} disabled={busy} onClick={() => void remove()}>Delete Take</Button>
+                <Button kind="plain" size="sm" disabled={busy} onClick={() => setConfirm(false)}>Keep it</Button>
+              </div>
+              {failed ? <Notice tone="error">{failed}</Notice> : null}
+            </>
+          )}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry }: {
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error }: {
   seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
+  /** Older friends' Takes exist. */
+  more?: { busy: boolean; onMore: () => void };
+  onReact?: (take: Take, kind: string, on: boolean) => void;
+  onDelete?: (take: Take) => Promise<void>;
+  error?: string | null;
 }) {
   const vibes = vibesIn(rows.map((r) => r.take));
   const shown = byVibe(rows, vibe);
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
-      <NavBar title="Takes" right={<Link href={LEAVE} className="tn-t-label" aria-label="Leave a Take" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Leave a Take</Link>} />
+      <NavBar title="Takes" right={<Link href={LEAVE} className="tn-t-label" style={TAP}>Leave a Take</Link>} />
       <Segmented label="Whose Takes" value={seg} options={SEGS} onChange={(v) => onSeg(v)} />
       {vibes.length && seg !== "near" ? (
         <ChipRow label="Vibes">
@@ -59,47 +113,112 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                     <Stars value={take.overall} />
                     {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
+                  {take.mine && onDelete ? <YourTakeMenu take={take} where={where} onDelete={onDelete} /> : null}
                 </div>
                 {take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{take.text}</Text> : null}
                 {take.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.375rem" }}>{take.tags.map((t) => `#${vibeLabel(t).toLowerCase()}`).join(" ")}</Text> : null}
-                <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Open</Link>
+                {!take.mine && onReact ? (
+                  <ChipRow label={`Reactions to ${who}'s Take`}>
+                    {cardReactions(take).map((r) => (
+                      <Chip key={r.kind} size="sm" selected={r.on} count={r.count || undefined} onPress={() => onReact(take, r.kind, !r.on)}>{r.label}</Chip>
+                    ))}
+                  </ChipRow>
+                ) : null}
+                <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={TAP}>Open</Link>
               </article>
             );
           })}
+          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy} onClick={more.onMore}>More Takes</Button></div> : null}
         </div>
       )}
+      {error ? <Notice tone="error">{error}</Notice> : null}
     </div>
   );
 }
+
+type Loaded = { rows: FeedRow[]; next: number | null } | "failed";
 
 export function TakesFeed() {
   const { api } = useSession();
   const router = useRouter();
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
-  const [rows, setRows] = useState<Partial<Record<Seg, FeedRow[] | "failed">>>({ near: [] });
+  const [data, setData] = useState<Partial<Record<Seg, Loaded>>>({ near: { rows: [], next: null } });
+  const [moreBusy, setMoreBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const getToken = useMemo(() => tokenGetter(api), [api]);
   const seen = useMemo(() => makeSeenApi({ baseUrl: API_URL, deviceId: typeof window === "undefined" ? undefined : deviceId(), getToken }), [getToken]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
-  const have = rows[seg] !== undefined;
+  const have = data[seg] !== undefined;
 
   useEffect(() => {
     if (have || seg === "near") return undefined;
     let gone = false;
-    const load: Promise<FeedRow[]> = seg === "friends"
-      ? seen.feed(0).then((f) => friendTakes(f as Parameters<typeof friendTakes>[0]))
-      : calls.myTakes().then((r) => r.takes.map((take) => ({ take })));
+    const load: Promise<Loaded> = seg === "friends"
+      ? seen.feed(0).then((f) => ({ rows: friendTakes(f as Parameters<typeof friendTakes>[0]), next: f.nextPage }))
+      : calls.myTakes().then(async (r) => {
+          // Your Takes carry no place name: look each place or event up once.
+          const keys = [...new Map(r.takes.map((t) => {
+            const target = t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId };
+            return [`${target.kind}:${target.id}`, target];
+          })).values()];
+          const names = new Map(await Promise.all(keys.map(async (k) => [`${k.kind}:${k.id}`, await calls.name(k).catch(() => null)] as const)));
+          return { rows: r.takes.map((take) => ({ take, where: names.get(take.target.kind === "place" ? `place:${take.target.placeId}` : `event:${take.target.eventId}`) ?? undefined })), next: null };
+        });
     load.then(
-      (r) => { if (!gone) setRows((x) => ({ ...x, [seg]: r })); },
-      () => { if (!gone) setRows((x) => ({ ...x, [seg]: "failed" })); },
+      (r) => { if (!gone) setData((x) => ({ ...x, [seg]: r })); },
+      () => { if (!gone) setData((x) => ({ ...x, [seg]: "failed" })); },
     );
     return () => { gone = true; };
   }, [have, seg, seen, calls]);
 
-  const r = rows[seg];
+  const cur = data[seg];
+  const rows = cur && cur !== "failed" ? cur.rows : [];
+  const update = (s: Seg, f: (rows: FeedRow[]) => FeedRow[]) =>
+    setData((x) => { const v = x[s]; return v && v !== "failed" ? { ...x, [s]: { ...v, rows: f(v.rows) } } : x; });
+
+  const loadMore = async () => {
+    const v = data.friends;
+    if (!v || v === "failed" || v.next === null || moreBusy) return;
+    setMoreBusy(true);
+    setError(null);
+    try {
+      const f = await seen.feed(v.next);
+      const fresh = friendTakes(f as Parameters<typeof friendTakes>[0]);
+      setData((x) => {
+        const old = x.friends;
+        if (!old || old === "failed") return x;
+        const ids = new Set(old.rows.map((r) => r.take.id));
+        return { ...x, friends: { rows: [...old.rows, ...fresh.filter((r) => !ids.has(r.take.id))], next: f.nextPage } };
+      });
+    } catch (e) {
+      setError(e instanceof Error ? `We couldn't load more Takes: ${e.message}` : "We couldn't load more Takes.");
+    } finally {
+      setMoreBusy(false);
+    }
+  };
+
+  const react = async (take: Take, kind: string, on: boolean) => {
+    setError(null);
+    try {
+      const summary = await calls.react(take.id, kind, on);
+      update("friends", (r) => withReactions(r, take.id, summary));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "That reaction didn't go through.");
+    }
+  };
+
+  const remove = async (take: Take) => {
+    await calls.deleteTake(take.id);
+    update("yours", (r) => r.filter((x) => x.take.id !== take.id));
+  };
+
+  const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (
-    <TakesFeedView seg={seg} vibe={vibe} rows={Array.isArray(r) ? r : []} loading={r === undefined} failed={r === "failed"}
-      onSeg={(s) => { setSeg(s); setVibe(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
-      onRetry={() => setRows((x) => { const next = { ...x }; delete next[seg]; return next; })} />
+    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error}
+      onSeg={(s) => { setSeg(s); setVibe(null); setError(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
+      onRetry={() => setData((x) => { const next = { ...x }; delete next[seg]; return next; })}
+      more={friendsNext !== null ? { busy: moreBusy, onMore: () => void loadMore() } : undefined}
+      onReact={(t, k, on) => void react(t, k, on)} onDelete={remove} />
   );
 }

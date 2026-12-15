@@ -245,7 +245,8 @@ export function PostedToast({ undoing, onUndo, onSee }: { undoing: boolean; onUn
   return (
     <div role="status" className="c-panel-flat" data-testid="take-posted" style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem", alignItems: "center" }}>
       <Text variant="body" as="p" style={{ flex: "1 1 14rem" }}>Your Take is up. Friends see it in Takes.</Text>
-      <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo">Undo</Button>
+      {/* The form has gone, so focus lands on Undo rather than falling back to the page. */}
+      <Button size="sm" variant="ghost" loading={undoing} disabled={undoing} onClick={onUndo} data-testid="take-undo" autoFocus>Undo</Button>
       <Button size="sm" variant="secondary" disabled={undoing} onClick={onSee}>See your Take</Button>
     </div>
   );
@@ -254,6 +255,21 @@ export function PostedToast({ undoing, onUndo, onSee }: { undoing: boolean; onUn
 /** The whole form, drawn from plain values (tests render it). */
 export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewState; on: ComposerActions; fileInput?: React.ReactNode }) {
   const { d } = v;
+  if (v.posted) {
+    // Posted: the toast stands in for the form, so nothing typed now is lost when the page moves on. Undo brings the
+    // form back with every word in it.
+    return (
+      <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem", maxWidth: 560 }} data-testid="take-composer">
+        <div className="c-wrap-row" style={{ justifyContent: "space-between" }}>
+          <Text variant="title-3" as="h1">Your Take</Text>
+          <Button variant="ghost" size="sm" onClick={on.close}>Close</Button>
+        </div>
+        <Text variant="body" color="muted" as="p">{v.name}</Text>
+        <PostedToast undoing={!!v.undoing} onUndo={() => on.undo?.()} onSee={() => on.see?.()} />
+        {v.error ? <Notice tone="error">{v.error}</Notice> : null}
+      </div>
+    );
+  }
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "2rem", maxWidth: 560 }} data-testid="take-composer">
       <div className="c-wrap-row" style={{ justifyContent: "space-between" }}>
@@ -351,11 +367,7 @@ export function ComposerView({ view: v, on, fileInput }: { view: ComposerViewSta
 
       {v.error ? <Notice tone="error">{v.error}</Notice> : null}
       {v.why && d.overall !== null ? <Text variant="caption" color="muted" as="p">{v.why}</Text> : null}
-      {v.posted ? (
-        <PostedToast undoing={!!v.undoing} onUndo={() => on.undo?.()} onSee={() => on.see?.()} />
-      ) : (
-        <Button loading={v.posting} disabled={!!v.why || v.posting} onClick={on.post}>Post Take</Button>
-      )}
+      <Button loading={v.posting} disabled={!!v.why || v.posting} onClick={on.post}>Post Take</Button>
     </div>
   );
 }

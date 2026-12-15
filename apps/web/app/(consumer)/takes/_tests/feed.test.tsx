@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Take } from "../_lib/takes";
-import { UNDO_MS, byVibe, friendTakes, undoOpen, vibeLabel, vibesIn } from "../_lib/feed";
+import { UNDO_MS, byVibe, cardReactions, friendTakes, undoOpen, vibeLabel, vibesIn, withReactions } from "../_lib/feed";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined, back: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 const { TakesFeedView } = await import("../_components/TakesFeed");
@@ -39,6 +39,21 @@ describe("feed rules", () => {
     expect(vibeLabel("live-music")).toBe("Live music");
     expect(byVibe([{ take: a }, { take: b }], "rooftop").map((r) => r.take.id)).toEqual(["b"]);
     expect(byVibe([{ take: a }, { take: b }], null)).toHaveLength(2);
+  });
+});
+
+describe("reactions on a card", () => {
+  it("offers Yummy and Helpful, plus any kind already used, with counts and mine marked", () => {
+    expect(cardReactions(take("a")).map((r) => r.kind)).toEqual(["yummy", "helpful"]);
+    const used = cardReactions(take("b", { reactions: { counts: { want_to_go: 2, helpful: 1 }, mine: ["helpful"] } }));
+    expect(used.map((r) => [r.kind, r.count, r.on])).toEqual([["yummy", 0, false], ["helpful", 1, true], ["want_to_go", 2, false]]);
+  });
+
+  it("a new reaction summary replaces only that Take's", () => {
+    const rows = [{ take: take("a") }, { take: take("b") }];
+    const next = withReactions(rows, "b", { counts: { yummy: 1 }, mine: ["yummy"] });
+    expect(next[0]!.take.reactions.counts).toEqual({});
+    expect(next[1]!.take.reactions).toEqual({ counts: { yummy: 1 }, mine: ["yummy"] });
   });
 });
 
@@ -81,6 +96,34 @@ describe("the Takes feed view", () => {
     expect(html).toContain('aria-label="Open your Take"');
     const f = renderToStaticMarkup(<TakesFeedView {...base} rows={[{ take: take("t1"), where: "Saffron Yard" }]} />);
     expect(f).toContain('aria-label="Open Wanjiru&#x27;s Take at Saffron Yard"');
+  });
+});
+
+describe("the feed's actions", () => {
+  const base = { seg: "friends" as const, vibe: null, loading: false, failed: false, onSeg: () => undefined, onVibe: () => undefined };
+
+  it("Friends cards carry reaction buttons that say whether they are on", () => {
+    const rows = [{ take: take("t1", { reactions: { counts: { helpful: 3 }, mine: ["helpful"] } }), where: "Saffron Yard" }];
+    const html = renderToStaticMarkup(<TakesFeedView {...base} rows={rows} onReact={() => undefined} />);
+    expect(html).toMatch(/aria-pressed="false"[^>]*>[^<]*<span>Yummy<\/span>/);
+    expect(html).toMatch(/aria-label="Helpful, 3"[^>]*aria-pressed="true"/);
+  });
+
+  it("older friends' Takes come with More Takes", () => {
+    const t = text(renderToStaticMarkup(<TakesFeedView {...base} rows={[{ take: take("t1") }]} more={{ busy: false, onMore: () => undefined }} />));
+    expect(t).toContain("More Takes");
+    expect(text(renderToStaticMarkup(<TakesFeedView {...base} rows={[{ take: take("t1") }]} />))).not.toContain("More Takes");
+  });
+
+  it("your own cards have a named … menu button and no reactions", () => {
+    const html = renderToStaticMarkup(<TakesFeedView {...base} seg="yours" rows={[{ take: take("m1", { mine: true }), where: "Saffron Yard" }]} onReact={() => undefined} onDelete={async () => undefined} />);
+    expect(html).toContain('aria-label="More for your Take at Saffron Yard"');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain("Yummy");
+  });
+
+  it("Leave a Take goes to Explore, as on the phone", () => {
+    expect(renderToStaticMarkup(<TakesFeedView {...base} rows={[]} />)).toContain('href="/explore"');
   });
 });
 

@@ -1,4 +1,4 @@
-import { Fire } from "@phosphor-icons/react";
+import { Fire } from "../icons/phosphor-lite";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";
 import { Sheet } from "../components/Sheet";

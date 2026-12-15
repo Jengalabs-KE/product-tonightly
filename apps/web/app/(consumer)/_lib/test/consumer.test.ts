@@ -68,9 +68,9 @@ describe("consumer pages use real routes", () => {
       const text = readFileSync(join(CONSUMER, p), "utf8");
       expect({ p, api: /serverApi\(/.test(text) }).toEqual({ p, api: true });
     }
-    // /explore shows that place search unless the fixtures setting is on (lib/config.ts, off by default).
+    // /explore shows that place search unless the v3 or fixtures setting is on (lib/config.ts, off by default).
     const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");
-    expect(explore).toMatch(/if \(exploreSource\(\) !== "fixtures"\) return PlacesExplore\(/);
+    expect(explore).toMatch(/if \(source === null\) return PlacesExplore\(/);
     // Ask has its own caller: the API's streaming POST /ask (src/consumer/lib/ask.ts).
     const ask = readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8");
     expect(ask).toMatch(/askTilly\(text, \{\s*baseUrl: API_URL_SERVER,/);

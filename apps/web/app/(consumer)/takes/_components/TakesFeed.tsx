@@ -23,8 +23,8 @@ const SEGS: Array<{ value: Seg; label: string }> = [
 const LEAVE = "/search";
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave }: {
-  seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void;
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry }: {
+  seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
 }) {
   const vibes = vibesIn(rows.map((r) => r.take));
   const shown = byVibe(rows, vibe);
@@ -40,9 +40,9 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
       {seg === "near" ? (
         <Notice tone="info">Takes near you open soon. Friends' Takes and your own are here now.</Notice>
       ) : loading ? (
-        <div role="progressbar" aria-label="Loading Takes" />
+        <div role="status"><Text variant="body" color="muted" as="p">Loading Takes…</Text></div>
       ) : failed ? (
-        <Notice tone="error">We couldn't load these Takes. Reload the page to try again.</Notice>
+        <Notice tone="error" action="Try again" onAction={onRetry}>We couldn't load these Takes.</Notice>
       ) : rows.length === 0 ? (
         <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
           body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={() => onLeave?.()} />
@@ -57,11 +57,12 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
                   <div style={{ flex: 1 }}>
                     <Text variant="body"><strong>{who}</strong>{where ? <>{" at "}<Link href={targetHref(take.target)}><strong>{where}</strong></Link></> : null}</Text>
                     <Stars value={take.overall} />
+                    {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
                 </div>
                 {take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{take.text}</Text> : null}
                 {take.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.375rem" }}>{take.tags.map((t) => `#${vibeLabel(t).toLowerCase()}`).join(" ")}</Text> : null}
-                <Link href={`/takes/${take.id}`} className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Open</Link>
+                <Link href={`/takes/${take.id}`} aria-label={`Open ${who === "You" ? "your" : `${who}'s`} Take${where ? ` at ${where}` : ""}`} className="tn-t-label" style={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>Open</Link>
               </article>
             );
           })}
@@ -98,6 +99,7 @@ export function TakesFeed() {
   const r = rows[seg];
   return (
     <TakesFeedView seg={seg} vibe={vibe} rows={Array.isArray(r) ? r : []} loading={r === undefined} failed={r === "failed"}
-      onSeg={(s) => { setSeg(s); setVibe(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)} />
+      onSeg={(s) => { setSeg(s); setVibe(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
+      onRetry={() => setRows((x) => { const next = { ...x }; delete next[seg]; return next; })} />
   );
 }

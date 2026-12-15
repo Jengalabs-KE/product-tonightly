@@ -164,7 +164,9 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
       await calls.deleteTake(posted.id);
       setPosted(null);
     } catch (e) {
+      // The Take is still up: say so, and give the full window again to read it or retry.
       setError(e instanceof Error ? `We couldn't undo it: ${e.message}` : "We couldn't undo it. Open the Take to delete it.");
+      setPosted((p) => (p ? { ...p, at: nowMs() } : p));
     } finally {
       setUndoing(false);
     }
@@ -199,7 +201,8 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
         toggleDetails: () => setShowDetails((s) => !s),
         toggleTags: () => setShowTags((s) => !s),
         post: () => void post(),
-        close: () => (untouched ? router.back() : setDiscardAsk(true)),
+        // Already posted: leaving keeps it, so go to the Take rather than ask about discarding.
+        close: () => (posted ? router.replace(`/takes/${posted.id}`) : untouched ? router.back() : setDiscardAsk(true)),
         keep: () => setDiscardAsk(false),
         drop: () => router.back(),
         undo: () => void undo(),

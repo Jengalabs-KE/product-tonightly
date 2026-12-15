@@ -9,9 +9,6 @@ import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
-
-/** The clock, read in handlers and effects only. */
-const nowMs = () => Date.now();
 import { Image, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
@@ -29,6 +26,9 @@ import {
   blocker, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
   cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
+
+/** The clock, read in handlers and effects only. */
+const nowMs = () => Date.now();
 
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
@@ -350,10 +350,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
   const [posted, setPosted] = useState<{ id: string; at: number } | null>(null);
   const [undoing, setUndoing] = useState(false);
   useEffect(() => {
-    if (!posted) return undefined;
+    // Paused while Undo is on its way: the page must not move on to a Take that is being deleted.
+    if (!posted || undoing) return undefined;
     const t = setTimeout(() => router.replace(nav.take(posted.id) as never), Math.max(0, UNDO_MS - (nowMs() - posted.at)));
     return () => clearTimeout(t);
-  }, [posted, router]);
+  }, [posted, undoing, router]);
   const undo = async () => {
     if (!posted || undoing || !undoOpen(posted.at, nowMs())) return;
     setUndoing(true);
@@ -361,7 +362,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       await b17.call("deleteTake", { params: { takeId: posted.id } });
       setPosted(null);
     } catch (e) {
+      // The Take is still up: say so, and give the person the full window again to read it or retry.
       setError(messageFor(e));
+      setPosted((p) => (p ? { ...p, at: nowMs() } : p));
     } finally {
       setUndoing(false);
     }
@@ -418,6 +421,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         <Text variant="title-3" heading style={{ flex: 1 }}>{editId ? "Edit your Take" : "Your Take"}</Text>
         <IconButton icon="x" label="Close" onPress={() => {
           // Never throw away written words, photos or a voice draft without asking.
+          // Already posted: leaving keeps it, so go to the Take rather than ask about discarding.
+          if (posted) return void router.replace(nav.take(posted.id) as never);
           const untouched = editId && editing.data ? updateBody(d, editing.data.take) === null : JSON.stringify(d) === JSON.stringify(EMPTY);
           if (untouched) leave();
           else setDiscardAsk(true);

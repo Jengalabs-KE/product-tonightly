@@ -67,9 +67,20 @@ describe("the Takes feed view", () => {
   });
 
   it("a failed load says so, and shows no Takes", () => {
-    const t = text(renderToStaticMarkup(<TakesFeedView {...base} failed rows={[]} />));
+    const t = text(renderToStaticMarkup(<TakesFeedView {...base} failed rows={[]} onRetry={() => undefined} />));
     expect(t).toMatch(/couldn't load/i);
     expect(t).not.toContain("No Takes from friends yet");
+    expect(t).toContain("Try again");
+  });
+
+  it("Yours: a removed or hidden Take says so; each card's link names its Take", () => {
+    const html = renderToStaticMarkup(<TakesFeedView {...base} seg="yours" rows={[{ take: take("m1", { mine: true, status: "removed" }) }, { take: take("m2", { mine: true, status: "hidden_pending" }) }]} />);
+    const t = text(html);
+    expect(t).toContain("Removed");
+    expect(t).toContain("Hidden while we check it");
+    expect(html).toContain('aria-label="Open your Take"');
+    const f = renderToStaticMarkup(<TakesFeedView {...base} rows={[{ take: take("t1"), where: "Saffron Yard" }]} />);
+    expect(f).toContain('aria-label="Open Wanjiru&#x27;s Take at Saffron Yard"');
   });
 });
 

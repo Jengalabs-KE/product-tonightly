@@ -62,6 +62,8 @@ export function b17World() {
   const notServed = new Set<string>();
   /** pb7 tests: the friends' feed answers with nothing. */
   let seenEmpty = false;
+  /** pb7 tests: DELETE /takes/:id waits for this before answering (a slow Undo). */
+  let deleteGate: Promise<void> | null = null;
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
@@ -96,6 +98,7 @@ export function b17World() {
         return json(200, { take: next });
       }
       if (method === "DELETE") {
+        if (deleteGate) await deleteGate;
         takes.delete(t.id);
         return json(200, { ok: true });
       }
@@ -212,6 +215,8 @@ export function b17World() {
     get signedOutEverywhere() { return signedOutEverywhere; },
     get seenEmpty() { return seenEmpty; },
     set seenEmpty(v: boolean) { seenEmpty = v; },
+    get deleteGate() { return deleteGate; },
+    set deleteGate(v: Promise<void> | null) { deleteGate = v; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {
       return (async (url: string, init?: RequestInit) => {

@@ -64,10 +64,14 @@ describe("the Takes feed", () => {
     render(h.wrap(<TakesFeed />));
     await screen.findByTestId(`takes-card-${TAKE}`);
     const chips = screen.getByRole("group", { name: "Vibes" });
+    const rooftop = "takes-card-ffffffff-0000-4000-8000-000000000001";
+    expect(screen.getByTestId(rooftop)).toBeTruthy();
     press(within(chips).getByText("Vegan options"));
     expect(screen.getByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.queryByTestId(rooftop)).toBeNull();
     press(within(chips).getByText("Vegan options"));
     expect(screen.getByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.getByTestId(rooftop)).toBeTruthy();
   });
 
   it("with no friends' Takes, shows the empty art and Leave a Take", async () => {
@@ -110,6 +114,25 @@ describe("posting with Undo", () => {
     press(tid("post-take"));
     press(within(await screen.findByTestId("take-posted")).getByText("Undo"));
     await waitFor(() => expect(h.world.calls.some((c) => c.method === "DELETE" && c.path.startsWith("/takes/"))).toBe(true));
+    await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
+    expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great nyama.");
+    expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+  });
+
+  it("a slow Undo is never cut off by the 10 seconds running out", async () => {
+    const h = await b17Harness();
+    let release = () => undefined as void;
+    h.world.deleteGate = new Promise<void>((r) => { release = r; });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("star-4"));
+    fireEvent.change(tid("take-text"), { target: { value: "Great nyama." } });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    press(tid("post-take"));
+    press(within(await screen.findByTestId("take-posted")).getByText("Undo"));
+    await vi.advanceTimersByTimeAsync(UNDO_MS + 2_000);
+    expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));
+    release();
     await waitFor(() => expect(screen.queryByTestId("take-posted")).toBeNull());
     expect((tid("take-text") as HTMLTextAreaElement).value).toBe("Great nyama.");
     expect(router.replace).not.toHaveBeenCalledWith(expect.stringMatching(/view=take&id=/));

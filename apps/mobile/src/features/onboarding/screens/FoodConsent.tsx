@@ -1,0 +1,88 @@
+import { Button, Icon, Notice, radius, space, Text, useTheme } from "../../me/kit";
+import { useRouter } from "expo-router";
+import { useRef, useState } from "react";
+import { View } from "react-native";
+import { messageFor } from "@/src/shell/api";
+import { C_SEN, DPA_RIGHTS } from "@/src/shell/consents";
+import { needsToSensitive, sensitiveBody } from "../model";
+import { useOnboarding } from "../Onboarding";
+import { Checkbox } from "../parts";
+import { answerFoodNeeds } from "../save";
+import { AuthPage } from "../v3";
+import { useSignedInGuard } from "./useStep";
+
+/**
+ * Prototype v3 `health-consent`: its own screen, shown the first time a food need is tapped. The words
+ * are docs/legal/07 C-SEN v1 exactly, with its separate unticked box and its Save and Skip as equal
+ * buttons (rule 3); v3's shorter wording needs a new C-SEN version in docs/legal/07 first.
+ * Save (with the tick): records the yes, ticks the need and saves it. Skip: records the no, clears
+ * every food need, saves nothing, and sign-up goes on.
+ */
+export function FoodConsentScreen() {
+  const router = useRouter();
+  const c = useTheme().colors;
+  const { draft, update, saveDeps } = useOnboarding();
+  const [ticked, setTicked] = useState(false);
+  const [busy, setBusy] = useState<"save" | "skip" | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
+  useSignedInGuard();
+
+  const leave = () => (router.canGoBack() ? router.back() : router.replace("/needs"));
+
+  const answer = async (yes: boolean) => {
+    if (!saveDeps || inFlight.current) return;
+    if (yes && !ticked) {
+      setError("Tick the box first to save these, or tap Skip.");
+      return;
+    }
+    inFlight.current = true;
+    setBusy(yes ? "save" : "skip");
+    setError(null);
+    try {
+      await answerFoodNeeds(saveDeps, yes);
+      if (yes) {
+        const needs = draft.pendingNeed && !draft.needs.includes(draft.pendingNeed) ? [...draft.needs, draft.pendingNeed] : draft.needs;
+        await saveDeps.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(needs)) });
+        update({ sensitiveConsent: true, needs, pendingNeed: null });
+      } else {
+        update({ sensitiveConsent: false, needs: [], pendingNeed: null });
+      }
+      leave();
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      inFlight.current = false;
+      setBusy(null);
+    }
+  };
+
+  return (
+    <AuthPage
+      testID="food-consent"
+      title={C_SEN.title}
+      onBack={() => {
+        // Back is neither a yes nor a no: the tapped need stays unticked and nothing is recorded.
+        update({ pendingNeed: null });
+        leave();
+      }}
+      bottom={
+        <View style={{ gap: space[2] }}>
+          <Button full loading={busy === "save"} disabled={busy !== null} onPress={() => void answer(true)} testID="consent-save">{C_SEN.yes}</Button>
+          <Button full variant="secondary" loading={busy === "skip"} disabled={busy !== null} onPress={() => void answer(false)} testID="consent-skip">{C_SEN.no}</Button>
+        </View>
+      }
+    >
+      <View style={{ width: space[16], height: space[16], borderRadius: radius.lg, backgroundColor: c["primary-soft"], alignItems: "center", justifyContent: "center", alignSelf: "center" }}>
+        <Icon name="bowl-food" size={32} weight="fill" color={c["primary-text"]} />
+      </View>
+      <Text variant="body" style={{ marginTop: space[4] }} testID="consent-body">{C_SEN.body}</Text>
+      <View style={{ marginTop: space[4] }}>
+        <Checkbox checked={ticked} onChange={(v) => { setTicked(v); if (v) setError(null); }} label={C_SEN.checkbox ?? ""} testID="consent-tick" />
+      </View>
+      <Text variant="footnote" color="muted" style={{ marginTop: space[3] }}>{C_SEN.ifNo}</Text>
+      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+      <View style={{ marginTop: space[4] }}><Notice tone="dusk" icon="seal-check">{DPA_RIGHTS}</Notice></View>
+    </AuthPage>
+  );
+}

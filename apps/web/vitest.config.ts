@@ -1,17 +1,36 @@
 import { defineConfig } from "vitest/config";
 
-export default defineConfig({
+const common = {
   resolve: { alias: { "@": import.meta.dirname } },
   // Component tests (.tsx) use React's automatic JSX runtime; tsconfig says "preserve" for Next.
-  esbuild: { jsx: "automatic" },
+  esbuild: { jsx: "automatic" as const },
+};
+
+export default defineConfig({
   test: {
-    include: [
-      "test/**/*.test.ts",
-      "src/consumer/test/**/*.test.ts",
-      "app/[(]guest[)]/**/*.test.ts",
-      "app/[(]venue[)]/**/*.test.ts",
-      // The consumer pages' own tests, the Trending now section among them.
-      "app/[(]consumer[)]/**/*.test.tsx",
+    projects: [
+      {
+        ...common,
+        test: {
+          name: "web",
+          root: import.meta.dirname,
+          // Every web test, wherever it lives (_tests, __tests__, test, beside the page).
+          include: ["**/*.test.{ts,tsx}"],
+          // The plan views' tests stand in for the session and the router (plan/_tests/setup.tsx), which
+          // would break every other test: they run as their own project below.
+          exclude: ["**/node_modules/**", "**/.next/**", "**/dist/**", "src/consumer/plan/_tests/**"],
+        },
+      },
+      {
+        ...common,
+        test: {
+          name: "plan-views",
+          root: import.meta.dirname,
+          include: ["src/consumer/plan/_tests/**/*.test.{ts,tsx}"],
+          exclude: ["**/node_modules/**"],
+          setupFiles: ["src/consumer/plan/_tests/setup.tsx"],
+        },
+      },
     ],
   },
 });

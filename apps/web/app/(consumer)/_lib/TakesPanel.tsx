@@ -2,7 +2,8 @@
 import { Badge, EmptyState, Notice, Text } from "@tonightly/ui-web";
 import { dayLabel } from "@/src/consumer/lib/format";
 import { ButtonLink } from "@/src/consumer/components/links";
-import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, ratingsLink, stars, type OutsideCard, type RatingsCard, type TakeCard } from "./takes";
+import { QuickReactions } from "./QuickReactions";
+import { byline, checkedText, excerptsTitle, outsideDetail, outsideValue, ratingsLink, stars, takesCount, type DishCard, type OutsideCard, type RatingsCard, type TakeCard } from "./takes";
 
 const VERIFIED: Record<TakeCard["verification"]["level"], string | null> = {
   v0: null,
@@ -74,7 +75,9 @@ function TakesList({ takes }: { takes: TakeCard[] }) {
               <Text variant="caption" color="muted" as="span">{dayLabel(t.createdAt)}{t.editedAt ? " · edited" : ""}</Text>
             </div>
             {t.text ? <Text variant="body" as="p" style={{ marginTop: 6, whiteSpace: "pre-line" }}>{t.text}</Text> : null}
+            {t.dishes.length ? <Text variant="caption" as="p" style={{ marginTop: 4 }} data-testid="take-dishes">Had: {t.dishes.join(" · ")}</Text> : null}
             {t.tags.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: 4 }}>{t.tags.join(" · ")}</Text> : null}
+            <QuickReactions takeId={t.id} authorId={t.author?.id ?? null} counts={t.reactions} />
           </li>
         );
       })}
@@ -116,5 +119,24 @@ export function RatingsRows({ ratings, failed }: { ratings: RatingsCard | null; 
         <Text variant="caption" color="muted" as="p" style={{ marginTop: 6 }}>We removed {ratings.removedForRules} takes here for breaking our rules.</Text>
       ) : null}
     </>
+  );
+}
+
+/** T31 "Popular here": dishes and drinks tagged in Takes, most first. Hidden when there are none. */
+export function PopularHere({ dishes }: { dishes: DishCard[] }) {
+  if (!dishes.length) return null;
+  return (
+    <section aria-labelledby="popular-h" data-testid="popular-here">
+      <Text variant="title-3" as="h2" id="popular-h">Popular here</Text>
+      <Text variant="caption" color="muted" as="p">Dishes and drinks tagged in Takes</Text>
+      <ul className="c-wrap-row" style={{ listStyle: "none", margin: "0.5rem 0 0", padding: 0 }}>
+        {dishes.map((d) => (
+          <li key={d.name} className="c-panel-flat" style={{ minWidth: 140 }}>
+            <Text variant="label" as="p">{d.name}</Text>
+            <Text variant="caption" color="muted" as="p">{takesCount(d.takes)}</Text>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

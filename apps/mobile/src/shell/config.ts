@@ -65,3 +65,13 @@ export const MISSING_RELEASE_SETTINGS: string[] = missingReleaseSettings({
   EXPO_PUBLIC_PRIVACY_URL: process.env.EXPO_PUBLIC_PRIVACY_URL,
   EXPO_PUBLIC_WEB_URL: process.env.EXPO_PUBLIC_WEB_URL,
 });
+
+/**
+ * Staging test builds (decision 44, prototype v3 "signup-code"): the staging API takes any 6 digits.
+ * Set EXPO_PUBLIC_STAGING_SIGNIN=on for those builds only, so the code screen says so. It changes
+ * nothing about sign-in itself; the API decides, and refuses the switch in production.
+ */
+export function stagingSignInFrom(value: string | undefined): boolean {
+  return value?.trim() === "on";
+}
+export const STAGING_SIGN_IN = stagingSignInFrom(process.env.EXPO_PUBLIC_STAGING_SIGNIN);

@@ -105,7 +105,9 @@ export function InterestsPage() {
     try {
       if (persona !== profile.data?.persona) await api.call("updateMyProfile", { body: { persona: (persona ?? null) as never } });
       await kv.set(accountKeys.localAnswers(userId), JSON.stringify(answers));
-      setNote({ tone: "success", text: "Saved on this phone." });
+      // The picks are also the starting taste the suggestion engine reads (pb2: PUT /me/taste).
+      await api.call("putMyTaste", { body: { tiles: answers.tastes.filter((t) => TASTES.some((x) => x.key === t)) } });
+      setNote({ tone: "success", text: "Saved." });
     } catch (e) {
       setNote({ tone: "error", text: messageFor(e) });
     } finally {
@@ -132,7 +134,7 @@ export function InterestsPage() {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2] }} role="radiogroup" aria-label="Usual spend a head">
         {BUDGET_BANDS.map((b) => <Chip key={b.key} selected={answers.budget === b.key} onPress={() => setAnswers({ ...answers, budget: answers.budget === b.key ? null : (b.key as BudgetKey) })}>{b.label}</Chip>)}
       </View>
-      <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Your picks, areas and budget stay on this phone for now and are wiped when you sign out.</Text>
+      <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>Your picks shape your suggestions. Areas and budget stay on this phone for now and are wiped when you sign out.</Text>
       {note ? <View style={{ marginTop: space[3] }}><Notice tone={note.tone}>{note.text}</Notice></View> : null}
     </Screen>
   );

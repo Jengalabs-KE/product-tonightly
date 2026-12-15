@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as contract from "../../../../../api/src/modules/takes/contract";
 import { ComposerView, type ComposerActions, type ComposerViewState } from "../_components/Composer";
 import {
-  blocker, cleanCustomTag, composeCalls, composeHref, createBody, EMPTY, halfStep, overallLabel, quickTagSlugs, starTap, targetFromQuery, toggle, withAddedPhoto,
+  blocker, cleanCustomTag, cleanDish, composeCalls, composeHref, createBody, EMPTY, halfStep, MAX_DISH_CHARS, overallLabel, quickTagSlugs, starTap, targetFromQuery, toggle, toggleDish, withAddedPhoto,
   type Draft, type Photo,
 } from "../_lib/compose";
 
@@ -75,13 +75,13 @@ describe("the body for POST /takes parses with the API's own schema", () => {
 
   it("everything filled in; failed and uploading photos are left out; consent only with a photo", () => {
     const d: Draft = {
-      overall: 4.5, criteria: { food: 5, service: 3 }, tags: ["chill"], customTags: ["best chapati"], text: "  Worth the wait.  ",
+      overall: 4.5, criteria: { food: 5, service: 3 }, tags: ["chill"], customTags: ["best chapati"], dishes: ["Mbuzi choma"], text: "  Worth the wait.  ",
       photos: [ready, { ...ready, id: "f", path: null, state: "failed" }], isSafetyReport: true, photoConsent: true,
     };
     const b = createBody(d, { kind: "event", id: PLACE }, PLAN);
     expect(b).toEqual({
       eventId: PLACE, overall: 4.5, criteria: { food: 5, service: 3 }, text: "Worth the wait.", tags: ["chill"], customTags: ["best chapati"],
-      photos: [{ path: ready.path }], photoConsent: true, planId: PLAN, isSafetyReport: true,
+      dishes: ["Mbuzi choma"], photos: [{ path: ready.path }], photoConsent: true, planId: PLAN, isSafetyReport: true,
     });
     expect(contract.CreateTakeBody.parse(b)).toBeTruthy();
     expect(createBody({ ...d, photos: [] }, target)).not.toHaveProperty("photoConsent");
@@ -121,12 +121,12 @@ describe("the calls", () => {
 
 const noop = () => undefined;
 const ON: ComposerActions = {
-  stars: noop, tag: noop, removeCustom: noop, addCustom: noop, customTag: noop, criterion: noop, text: noop, addPhotos: noop, removePhoto: noop,
+  stars: noop, tag: noop, removeCustom: noop, addCustom: noop, customTag: noop, dish: noop, dishInput: noop, addDish: noop, criterion: noop, text: noop, addPhotos: noop, removePhoto: noop,
   consent: noop, safety: noop, toggleDetails: noop, toggleTags: noop, post: noop, close: noop, keep: noop, drop: noop,
 };
 const VIEW: ComposerViewState = {
   name: "Saffron Yard", from: "Place", d: EMPTY, quick: ["chill"], tagLabel: new Map([["chill", "Chill"]]), groups: [], tagsFailed: false, crit: null, critFailed: false,
-  showDetails: false, showTags: false, customTag: "", posting: false, error: null, why: "Pick your stars first.", discardAsk: false, photosFull: false,
+  showDetails: false, showTags: false, customTag: "", dish: "", popular: [], posting: false, error: null, why: "Pick your stars first.", discardAsk: false, photosFull: false,
 };
 const draw = (v: Partial<ComposerViewState> = {}) => renderToStaticMarkup(<ComposerView view={{ ...VIEW, ...v }} on={ON} />);
 
@@ -166,5 +166,44 @@ describe("the form", () => {
     expect(draw({ error: "Tell us who is in this photo." })).toContain("Tell us who is in this photo.");
     expect(draw({ discardAsk: true })).toContain("Drop this Take?");
     expect(draw({ showDetails: true, critFailed: true })).toContain("Details open soon.");
+  });
+});
+
+describe("T31: tag a dish", () => {
+  it("cleans a typed dish, keeps each once in any case, and stops at 3", () => {
+    expect(cleanDish("  Mbuzi    choma ")).toBe("Mbuzi choma");
+    expect(cleanDish("x".repeat(80))).toHaveLength(MAX_DISH_CHARS);
+    let list: string[] = [];
+    list = toggleDish(list, "Mbuzi choma");
+    list = toggleDish(list, "Kachumbari");
+    expect(toggleDish(list, "mbuzi CHOMA")).toEqual(["Kachumbari"]);
+    list = toggleDish(toggleDish(list, "Pilau"), "Chapati");
+    expect(list).toEqual(["Mbuzi choma", "Kachumbari", "Pilau"]);
+    expect(toggleDish(list, "   ")).toBe(list);
+  });
+
+  it("offers what others tagged here, with counts, and never offers a dish already picked", () => {
+    const h = draw({ d: { ...EMPTY, dishes: ["Kuku choma"] }, popular: [{ name: "Mbuzi choma", takes: 21 }, { name: "kuku choma", takes: 12 }] });
+    expect(h).toContain("Tag a dish (optional)");
+    expect(h).toContain("Mbuzi choma · 21");
+    expect(h).not.toContain("kuku choma · 12");
+    expect(h).toContain("never with your name");
+  });
+
+  it("hides the picker's offers and field once 3 are picked", () => {
+    const h = draw({ d: { ...EMPTY, dishes: ["A one", "B two", "C three"] }, popular: [{ name: "Mbuzi choma", takes: 21 }] });
+    expect(h).not.toContain("Mbuzi choma · 21");
+    expect(h).not.toContain("Add dish");
+  });
+
+  it("asks the place's Popular here list without signing in; an event has none", async () => {
+    const f = vi.fn(async () => json(200, { placeId: PLACE, dishes: [{ name: "Pilau", takes: 3 }] }));
+    const calls = composeCalls("http://api.test", async () => null, "d", f as unknown as typeof fetch);
+    expect((await calls.dishes(target)).dishes).toEqual([{ name: "Pilau", takes: 3 }]);
+    const [url, init] = f.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(`http://api.test/places/${PLACE}/dishes`);
+    expect((init.headers as Record<string, string>).authorization).toBeUndefined();
+    expect((await calls.dishes({ kind: "event", id: PLACE })).dishes).toEqual([]);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

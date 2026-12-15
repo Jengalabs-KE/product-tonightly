@@ -17,6 +17,7 @@ interface TakeRow {
   language: string | null;
   tags: string[];
   customTags: string[];
+  dishes: string[];
   verificationLevel: VerificationLevel;
   isSafetyReport: boolean;
   status: "live" | "hidden_pending" | "removed";
@@ -26,7 +27,7 @@ interface TakeRow {
 }
 
 const COLS = `k.id, k.place_id, k.event_id, k.author_id, k.former_user, k.overall::float8 as overall, k.criteria, k.body,
-  k.language, k.tags, k.custom_tags, k.verification_level, k.is_safety_report, k.status, k.comments_off, k.created_at, k.edited_at`;
+  k.language, k.tags, k.custom_tags, k.dishes, k.verification_level, k.is_safety_report, k.status, k.comments_off, k.created_at, k.edited_at`;
 
 /** Which Takes a list asks for. Every list is read as the caller, under row-level security. */
 export type TakeFilter =
@@ -151,6 +152,7 @@ async function decorate(deps: Deps, viewer: string | null, rows: TakeRow[]): Pro
       language: r.language,
       tags: r.tags ?? [],
       customTags: r.customTags ?? [],
+      dishes: r.dishes ?? [],
       photos: media.map((m) => ({ id: m.id, path: m.storagePath, url: photoUrls.get(m.id) ?? null, dishTag: m.dishTag })),
       // ps204: only the author sees whether they shared the photos with the place page.
       ...(mine ? { photoConsent: media.length > 0 && media.every((m) => m.shareConsent) } : {}),

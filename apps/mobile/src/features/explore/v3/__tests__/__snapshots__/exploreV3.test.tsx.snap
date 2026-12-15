@@ -1,0 +1,889 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`each screen renders in light and dark > explore-area-westlands: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · Westlands · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · Westlands · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · Westlands · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · Westlands · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · Westlands, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · Westlands
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%
+||Checked this week: most places on 8 Dec."
+`;
+
+exports[`each screen renders in light and dark > explore-area-westlands: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · Westlands · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · Westlands · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · Westlands · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · Westlands · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · Westlands, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · Westlands
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%
+||Checked this week: most places on 8 Dec."
+`;
+
+exports[`each screen renders in light and dark > explore-empty: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Karen
+group|Filters|
+button|Open now|
+||Open now
+button|Live music|
+||Live music
+img||
+heading||Nothing open with live music in Karen now
+||Westlands has 6 places with live music open now.
+button|Drop "Open now"|
+||Drop "Open now"
+button|Show Westlands|
+||Show Westlands
+button|See it on the map|
+||See it on the map"
+`;
+
+exports[`each screen renders in light and dark > explore-empty: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Karen
+group|Filters|
+button|Open now|
+||Open now
+button|Live music|
+||Live music
+img||
+heading||Nothing open with live music in Karen now
+||Westlands has 6 places with live music open now.
+button|Drop "Open now"|
+||Drop "Open now"
+button|Show Westlands|
+||Show Westlands
+button|See it on the map|
+||See it on the map"
+`;
+
+exports[`each screen renders in light and dark > explore-error: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Kilimani
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+img||
+heading||Kilimani didn't load
+||Something went wrong on our side. Your connection is fine.
+button|Try again|
+||Try again
+button|Back to all areas|
+||Back to all areas"
+`;
+
+exports[`each screen renders in light and dark > explore-error: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Kilimani
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+img||
+heading||Kilimani didn't load
+||Something went wrong on our side. Your connection is fine.
+button|Try again|
+||Try again
+button|Back to all areas|
+||Back to all areas"
+`;
+
+exports[`each screen renders in light and dark > explore-filtered: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Open now · Live music
+button|Reset|
+||Reset
+||4 places · best match first
+button|Map|
+||Map
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · Westlands · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · Westlands · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · Westlands · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · Westlands · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · Westlands, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · Westlands
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%"
+`;
+
+exports[`each screen renders in light and dark > explore-filtered: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Open now · Live music
+button|Reset|
+||Reset
+||4 places · best match first
+button|Map|
+||Map
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · Westlands · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · Westlands · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · Westlands · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · Westlands · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · Westlands, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · Westlands
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%"
+`;
+
+exports[`each screen renders in light and dark > explore-home: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Map|
+heading||Explore
+button|Places, food, events, areas|
+||Places, food, events, areas
+group|Quick filters|
+button|Filters|
+||Filters
+button|Open now|
+||Open now
+button|This area|
+||This area
+button|Under KES 2,000|
+||Under KES 2,000
+button|4+|
+||4+
+group|Vibes|
+button|Live music|
+||Live music
+button|Rooftop|
+||Rooftop
+button|Chill|
+||Chill
+button|Dates|
+||Dates
+button|Big groups|
+||Big groups
+button|Choma|
+||Choma
+button|Open map, Westlands, Kilimani, Karen and more|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||30+ open in Westlands
+||Open map
+||Westlands, Kilimani, Karen and more
+heading||By area
+button|Westlands, 240+ places · 30+ open now|
+img|Stand-in art|
+img||
+||Westlands
+||240+ places · 30+ open now
+||Rooftops, live music, big groups
+button|Kilimani, 180+ places · 22 open now|
+img|Stand-in art|
+img||
+||Kilimani
+||180+ places · 22 open now
+||Brunch, dates, quiet drinks
+button|Karen, 90+ places · 9 open now|
+img|Stand-in art|
+img||
+||Karen
+||90+ places · 9 open now
+||Gardens, long lunches, family
+button|CBD, 130+ places · 17 open now|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||CBD
+||130+ places · 17 open now
+||Quick bites, culture, late nights
+||Counts are rounded down. Places refresh every week."
+`;
+
+exports[`each screen renders in light and dark > explore-home: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Map|
+heading||Explore
+button|Places, food, events, areas|
+||Places, food, events, areas
+group|Quick filters|
+button|Filters|
+||Filters
+button|Open now|
+||Open now
+button|This area|
+||This area
+button|Under KES 2,000|
+||Under KES 2,000
+button|4+|
+||4+
+group|Vibes|
+button|Live music|
+||Live music
+button|Rooftop|
+||Rooftop
+button|Chill|
+||Chill
+button|Dates|
+||Dates
+button|Big groups|
+||Big groups
+button|Choma|
+||Choma
+button|Open map, Westlands, Kilimani, Karen and more|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||30+ open in Westlands
+||Open map
+||Westlands, Kilimani, Karen and more
+heading||By area
+button|Westlands, 240+ places · 30+ open now|
+img|Stand-in art|
+img||
+||Westlands
+||240+ places · 30+ open now
+||Rooftops, live music, big groups
+button|Kilimani, 180+ places · 22 open now|
+img|Stand-in art|
+img||
+||Kilimani
+||180+ places · 22 open now
+||Brunch, dates, quiet drinks
+button|Karen, 90+ places · 9 open now|
+img|Stand-in art|
+img||
+||Karen
+||90+ places · 9 open now
+||Gardens, long lunches, family
+button|CBD, 130+ places · 17 open now|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||CBD
+||130+ places · 17 open now
+||Quick bites, culture, late nights
+||Counts are rounded down. Places refresh every week."
+`;
+
+exports[`each screen renders in light and dark > explore-loading: a snapshot in each theme; same words, different colours > dark 1`] = `
+"heading||Explore
+progressbar|Loading places|"
+`;
+
+exports[`each screen renders in light and dark > explore-loading: a snapshot in each theme; same words, different colours > light 1`] = `
+"heading||Explore
+progressbar|Loading places|"
+`;
+
+exports[`each screen renders in light and dark > explore-located: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Skyline Terrace, Rooftop bar · 1.2 km · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · 1.2 km · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · 2.4 km · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · 2.4 km · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · 450 m · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · 450 m · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · 800 m, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · 800 m
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%
+||Checked this week: most places on 8 Dec."
+`;
+
+exports[`each screen renders in light and dark > explore-located: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Skyline Terrace, Rooftop bar · 1.2 km · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · 1.2 km · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%
+button|Acacia Grill, Choma · 2.4 km · KES 1,500 pp, Open till midnight, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Acacia Grill
+||Choma · 2.4 km · KES 1,500 pp
+||Open till midnight
+||Checked 8 Dec
+img|88% match|
+||88%
+button|Blue Door Jazz, Live music · 450 m · KES 1,200 pp, Open till 2am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Blue Door Jazz
+||Live music · 450 m · KES 1,200 pp
+||Open till 2am
+||Checked 8 Dec
+img|86% match|
+||86%
+button|Corner Stop, Cafe · 800 m, Hours not known, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Corner Stop
+||Cafe · 800 m
+||Hours not known
+||Checked 8 Dec
+img|64% match|
+||64%
+||Checked this week: most places on 8 Dec."
+`;
+
+exports[`each screen renders in light and dark > explore-low-data: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Map|
+heading||Explore
+||Low data is on. Photos load when you tap them.
+button|Change|
+||Change
+list||
+listitem||
+button|Skyline Terrace, Rooftop bar · Open till 1am · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Open till 1am · checked 8 Dec
+listitem||
+button|Acacia Grill, Choma · Open till midnight · checked 8 Dec|
+||Acacia Grill
+||Choma · Open till midnight · checked 8 Dec
+listitem||
+button|Blue Door Jazz, Live music · Open till 2am · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Open till 2am · checked 8 Dec
+listitem||
+button|Corner Stop, Cafe · Hours not known · checked 8 Dec|
+||Corner Stop
+||Cafe · Hours not known · checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-low-data: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Map|
+heading||Explore
+||Low data is on. Photos load when you tap them.
+button|Change|
+||Change
+list||
+listitem||
+button|Skyline Terrace, Rooftop bar · Open till 1am · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Open till 1am · checked 8 Dec
+listitem||
+button|Acacia Grill, Choma · Open till midnight · checked 8 Dec|
+||Acacia Grill
+||Choma · Open till midnight · checked 8 Dec
+listitem||
+button|Blue Door Jazz, Live music · Open till 2am · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Open till 2am · checked 8 Dec
+listitem||
+button|Corner Stop, Cafe · Hours not known · checked 8 Dec|
+||Corner Stop
+||Cafe · Hours not known · checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-map: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+button|Search the map|
+||Search the map
+group|Map filters|
+button|Open now|
+||Open now
+button|Tonight|
+||Tonight
+button|Live music|
+||Live music
+button|Rooftop|
+||Rooftop
+button|Skyline Terrace|
+button|Acacia Grill|
+button|Blue Door Jazz|
+button|Old Mill Bistro|
+button|Corner Stop|
+button|Locate me|
+||© OpenStreetMap contributors
+||30+ places open now
+button|List|
+||List
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%"
+`;
+
+exports[`each screen renders in light and dark > explore-map: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+button|Search the map|
+||Search the map
+group|Map filters|
+button|Open now|
+||Open now
+button|Tonight|
+||Tonight
+button|Live music|
+||Live music
+button|Rooftop|
+||Rooftop
+button|Skyline Terrace|
+button|Acacia Grill|
+button|Blue Door Jazz|
+button|Old Mill Bistro|
+button|Corner Stop|
+button|Locate me|
+||© OpenStreetMap contributors
+||30+ places open now
+button|List|
+||List
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec
+img|94% match|
+||94%"
+`;
+
+exports[`each screen renders in light and dark > explore-map-empty: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Map
+||© OpenStreetMap contributors
+||No pins in Karen
+||Nothing here matches your filters right now.
+button|Show Westlands on the map|
+||Show Westlands on the map"
+`;
+
+exports[`each screen renders in light and dark > explore-map-empty: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Map
+||© OpenStreetMap contributors
+||No pins in Karen
+||Nothing here matches your filters right now.
+button|Show Westlands on the map|
+||Show Westlands on the map"
+`;
+
+exports[`each screen renders in light and dark > explore-map-offline: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Map
+alert||
+||The map can't load without a connection. Here is the list saved at 5:12pm.
+button|Try again|
+||Try again
+button|Skyline Terrace, Rooftop bar · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Acacia Grill, Choma · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Acacia Grill
+||Choma · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Blue Door Jazz, Live music · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Westlands
+||Saved at 5:12pm · checked 8 Dec
+||Hours and open status may have changed since 5:12pm."
+`;
+
+exports[`each screen renders in light and dark > explore-map-offline: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Map
+alert||
+||The map can't load without a connection. Here is the list saved at 5:12pm.
+button|Try again|
+||Try again
+button|Skyline Terrace, Rooftop bar · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Acacia Grill, Choma · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Acacia Grill
+||Choma · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Blue Door Jazz, Live music · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Westlands
+||Saved at 5:12pm · checked 8 Dec
+||Hours and open status may have changed since 5:12pm."
+`;
+
+exports[`each screen renders in light and dark > explore-map-pin: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+||Skyline Terrace
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+img|94% match|
+||94%
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-map-pin: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+||Skyline Terrace
+button|Skyline Terrace, Rooftop bar · Westlands · KES 1,800 pp, Open till 1am, Checked 8 Dec|
+img|Stand-in art|
+img||
+img|94% match|
+||94%
+||Skyline Terrace
+||Rooftop bar · Westlands · KES 1,800 pp
+||Open till 1am
+||Checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-offline: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Map|
+heading||Explore
+img||
+||You're offline. This is the Westlands list from 5:12pm. Hours and open status may have changed.
+button|Skyline Terrace, Rooftop bar · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Acacia Grill, Choma · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Acacia Grill
+||Choma · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Blue Door Jazz, Live music · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Westlands
+||Saved at 5:12pm · checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-offline: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Map|
+heading||Explore
+img||
+||You're offline. This is the Westlands list from 5:12pm. Hours and open status may have changed.
+button|Skyline Terrace, Rooftop bar · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Skyline Terrace
+||Rooftop bar · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Acacia Grill, Choma · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Acacia Grill
+||Choma · Westlands
+||Saved at 5:12pm · checked 8 Dec
+button|Blue Door Jazz, Live music · Westlands, Saved at 5:12pm · checked 8 Dec|
+||Blue Door Jazz
+||Live music · Westlands
+||Saved at 5:12pm · checked 8 Dec"
+`;
+
+exports[`each screen renders in light and dark > explore-stale-row: a snapshot in each theme; same words, different colours > dark 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Old Mill Bistro, Restaurant · Westlands · KES 2,200 pp, Usually open till 11pm, Checked 20 Nov|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||Old Mill Bistro
+||Restaurant · Westlands · KES 2,200 pp
+||Usually open till 11pm
+||Checked 20 Nov
+img|71% match|
+||71%
+||Checked this week: most places on 8 Dec."
+`;
+
+exports[`each screen renders in light and dark > explore-stale-row: a snapshot in each theme; same words, different colours > light 1`] = `
+"button|Back|
+heading||Westlands
+button|Map|
+group|Areas|
+button|Westlands|
+||Westlands
+button|Kilimani|
+||Kilimani
+button|Karen|
+||Karen
+button|CBD|
+||CBD
+button|Kileleshwa|
+||Kileleshwa
+button|Lavington|
+||Lavington
+group|Quick filters|
+button|Open now|
+||Open now
+heading||30+ open now
+||Best match first
+button|Old Mill Bistro, Restaurant · Westlands · KES 2,200 pp, Usually open till 11pm, Checked 20 Nov|
+img|Stand-in art|
+img||
+||TWENDE
+||SAWA SAWA · POLE POLE
+||Old Mill Bistro
+||Restaurant · Westlands · KES 2,200 pp
+||Usually open till 11pm
+||Checked 20 Nov
+img|71% match|
+||71%
+||Checked this week: most places on 8 Dec."
+`;

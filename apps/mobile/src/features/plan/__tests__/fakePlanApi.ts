@@ -67,6 +67,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     /** Join and pitch until (ms), and the places turned down by "Not this one". */
     pitchUntil?: number | null;
     rejects?: Set<string>;
+    /** T37: the organiser's pinned note. */
+    note?: { text: string; at: string } | null;
   }
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
@@ -118,7 +120,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
         ? {
             thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
             lockReason: p.result ? "organiser_pick" : null, decidedPitchId: (p.result?.winningPitchId as string | null) ?? null,
-            slots: [], limitHiding: null,
+            slots: [], limitHiding: null, pinnedNote: p.note ?? null,
             pitchUntil: p.pitchUntil ? new Date(p.pitchUntil).toISOString() : null,
             result: loopResult(p, me),
           }
@@ -284,6 +286,15 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.status = wasBooked ? "locked" : from;
       calledOffFrom.delete(p.id);
       return json(200, { plan: planOut(p, me), restored: { from, to: p.status, bookingStaysCancelled: wasBooked } });
+    }
+    if (sub === "note" && method === "PUT") {
+      // The API's rules, in short: the organiser only, at most 280 characters; Going and Maybe are told.
+      if (p.members[0]!.userId !== me) return err(403, "forbidden", "Only the organiser can do that.");
+      const text = typeof body!.text === "string" ? body!.text.trim() : "";
+      if (text.length > 280) return err(400, "bad_request", "A note is at most 280 characters.");
+      p.note = text ? { text, at: iso() } : null;
+      const told = text ? p.members.filter((m) => m.userId !== me && (m.state === "in" || m.state === "maybe")).length : 0;
+      return json(200, { note: p.note?.text ?? null, alerted: told });
     }
     if (sub === "window") {
       p.agreedWindow = body as PlanRow["proposedWindow"];

@@ -136,7 +136,8 @@ describe("the tab layout", () => {
   });
 
   it("keeps clear of the home indicator: the bar's bottom gap is the safe area when that is larger", () => {
-    const gap = () => parseFloat(getComputedStyle(screen.getByRole("tablist")).marginBottom);
+    // Kit v3: the flat bar runs to the screen's edge, so the gap is its own bottom padding, not a margin.
+    const gap = () => parseFloat(getComputedStyle(screen.getByRole("tablist")).paddingBottom);
     safe.bottom = 34;
     show("tonight");
     expect(gap()).toBe(34);

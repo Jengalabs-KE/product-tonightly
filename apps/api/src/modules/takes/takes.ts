@@ -163,6 +163,27 @@ function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: strin
   });
 }
 
+/**
+ * T31: the dishes as stored. Spaces are tidied and the same dish twice (any case) is kept once; a
+ * name with a phone number, an email or listed words is refused with a 400 that does not repeat it.
+ */
+export function cleanDishes(dishes: string[] = []): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  dishes.forEach((raw, i) => {
+    const name = raw.replace(/\s+/g, " ").trim();
+    if (!name) return;
+    if (hasPhoneNumber(name) || findEmails(name).length)
+      throw bad("Check the dishes.", [{ path: `body.dishes.${i}`, message: "A dish name can't hold a phone number or an email address." }]);
+    if (hasAbusiveText(name)) throw bad("Check the dishes.", [{ path: `body.dishes.${i}`, message: "That dish name is not allowed." }]);
+    const key = name.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(name);
+  });
+  return out;
+}
+
 /** Runs the fake-review checks on a Take and files one report with every flag found. */
 async function runPatterns(tx: Tx, takeId: string): Promise<string[]> {
   const [t] = await tx<{ authorId: string; targetId: string; body: string | null; createdAt: Date; ageDays: number; deviceHash: string | null; networkHash: string | null }[]>`
@@ -264,15 +285,16 @@ export const takeCoreHandlers: TakeHandlers = {
       const criteria = criteriaFor(target, body.criteria);
       const { tags, custom } = await resolveTags(tx, user.userId, body.tags, body.customTags);
       checkPhotoPaths(user.userId, body.photos);
+      const dishes = cleanDishes(body.dishes);
       const { level, evidence } = await bestEvidence(tx, user.userId, target, body.planId ?? null);
       const weight = await weightFor(tx, user.userId, level);
       const text = body.text ? body.text : null;
 
       const [row] = await tx<{ id: string }[]>`
-        insert into public.takes (author_id, place_id, event_id, plan_id, overall, criteria, body, language, tags, custom_tags,
+        insert into public.takes (author_id, place_id, event_id, plan_id, overall, criteria, body, language, tags, custom_tags, dishes,
                                   verification_level, verification_evidence, weight, is_safety_report, visited_on)
         values (${user.userId}, ${body.placeId ?? null}, ${body.eventId ?? null}, ${body.planId ?? null}, ${body.overall},
-                ${tx.json(criteria)}, ${text}, ${body.language ?? null}, ${tags}::text[], ${custom}::text[],
+                ${tx.json(criteria)}, ${text}, ${body.language ?? null}, ${tags}::text[], ${custom}::text[], ${dishes}::text[],
                 ${level}, ${tx.json(evidence)}, ${weight}, ${body.isSafetyReport ?? false}, current_date)
         returning id`;
       const id = row!.id;
@@ -327,6 +349,7 @@ export const takeCoreHandlers: TakeHandlers = {
         set.tags = r.tags;
         set.custom_tags = body.customTags !== undefined ? r.custom : [...new Set([...cur!.customTags, ...r.custom])];
       }
+      if (body.dishes !== undefined) set.dishes = cleanDishes(body.dishes);
       if (body.photos !== undefined) {
         checkPhotoPaths(user.userId, body.photos);
         // ps204: a photo added by an edit starts with consent off, unless this same request sends
@@ -352,7 +375,7 @@ export const takeCoreHandlers: TakeHandlers = {
                   where take_id = ${params.takeId} and share_consent is distinct from ${body.photoConsent}`;
       }
       // Content changes are dated; switching comments off is not an edit.
-      const content = ["overall", "criteria", "body", "tags", "custom_tags", "language"].some((c) => c in set) || body.photos !== undefined;
+      const content = ["overall", "criteria", "body", "tags", "custom_tags", "dishes", "language"].some((c) => c in set) || body.photos !== undefined;
       // A better proof of the visit than before (a booking confirmed since) lifts the level; never lowers it.
       const best = await bestEvidence(tx, user.userId, target, k.planId);
       if (LEVEL_RANK[best.level] > LEVEL_RANK[k.verificationLevel]) {
@@ -403,6 +426,14 @@ export const takeCoreHandlers: TakeHandlers = {
   listPlaceTakes: takeHandler("listPlaceTakes", async ({ deps, auth, params, query }) => {
     if (query.view === "network" && !auth) throw unauthorised("Sign in to see Takes from people you follow.");
     return listTakes(deps, auth?.userId ?? null, { placeId: params.placeId, network: query.view === "network" }, query);
+  }),
+
+  getPopularDishes: takeHandler("getPopularDishes", async ({ deps, params, query }) => {
+    // The function applies every rule itself: a live place with no takedown, live public Takes only,
+    // two different people per dish. It gives names and counts, never who.
+    const rows = await deps.db.service(null, (tx) => tx<{ name: string; takes: number }[]>`
+      select name, takes from private.place_popular_dishes(${params.placeId}::uuid, ${query.limit ?? 8})`);
+    return { placeId: params.placeId, dishes: rows.map((r) => ({ name: r.name, takes: Number(r.takes) })) };
   }),
 
   listEventTakes: takeHandler("listEventTakes", async ({ deps, auth, params, query }) => {

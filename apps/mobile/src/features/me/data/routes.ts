@@ -36,6 +36,7 @@ export interface B17RouteTypes {
   listMyTakes: { query?: Page; res: T.TakeList };
   getCriteria: { query: { placeId?: string; eventId?: string }; res: T.CriteriaResponse };
   listTags: { res: T.TagGroups };
+  getPopularDishes: { params: { placeId: string }; query?: { limit?: number }; res: T.PopularDishes };
   createLocationCheck: { body: { placeId: string; location: { lat: number; lng: number }; accuracyM: number }; res: T.LocationCheckResponse };
   reactToTake: { params: { takeId: string; kind: T.ReactionKind }; res: T.ReactionSummary };
   unreactToTake: { params: { takeId: string; kind: T.ReactionKind }; res: T.ReactionSummary };
@@ -71,6 +72,7 @@ export const b17Routes: Record<B17RouteName, B17RouteDef> = {
   listMyTakes: { method: "GET", path: "/me/takes", access: "member", ...b30 },
   getCriteria: { method: "GET", path: "/criteria", access: "public", ...b30 },
   listTags: { method: "GET", path: "/tags", access: "public", ...b30 },
+  getPopularDishes: { method: "GET", path: "/places/:placeId/dishes", access: "public", ...b30 },
   createLocationCheck: { method: "POST", path: "/location-checks", access: "member", ...b30 },
   reactToTake: { method: "PUT", path: "/takes/:takeId/reactions/:kind", access: "member", ...b30 },
   unreactToTake: { method: "DELETE", path: "/takes/:takeId/reactions/:kind", access: "member", ...b30 },

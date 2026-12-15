@@ -8,7 +8,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { isDeletionStatus } from "../../me/privacy/_parts/rights-api";
-import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, ratingsLink, stars, toRatings, toTake } from "../takes";
+import { byline, checkedText, excerptsTitle, httpsOnly, outsideDetail, outsideValue, ratingsLink, stars, takesCount, tapReaction, toDishes, toRatings, toTake } from "../takes";
 
 const CONSUMER = resolve(import.meta.dirname, "../..");
 const OWNED_ELSEWHERE = ["plans", "night"];
@@ -68,9 +68,9 @@ describe("consumer pages use real routes", () => {
       const text = readFileSync(join(CONSUMER, p), "utf8");
       expect({ p, api: /serverApi\(/.test(text) }).toEqual({ p, api: true });
     }
-    // /explore shows that place search unless the fixtures setting is on (lib/config.ts, off by default).
+    // /explore shows that place search unless the v3 or fixtures setting is on (lib/config.ts, off by default).
     const explore = readFileSync(join(CONSUMER, "explore/page.tsx"), "utf8");
-    expect(explore).toMatch(/if \(exploreSource\(\) !== "fixtures"\) return PlacesExplore\(/);
+    expect(explore).toMatch(/if \(source === null\) return PlacesExplore\(/);
     // Ask has its own caller: the API's streaming POST /ask (src/consumer/lib/ask.ts).
     const ask = readFileSync(join(CONSUMER, "ask/page.tsx"), "utf8");
     expect(ask).toMatch(/askTilly\(text, \{\s*baseUrl: API_URL_SERVER,/);
@@ -100,6 +100,28 @@ describe("Takes readers", () => {
     expect(byline(t)).toBe("Asha");
     expect(byline(toTake({ ...take, author: null, formerUser: true })!)).toBe("Former user");
     expect(byline(toTake({ ...take, author: { ...take.author, firstName: null } })!)).toBe("@made_up");
+  });
+
+  it("T31: reads a Take's dishes and reaction counts, dropping anything odd", () => {
+    const t = toTake({ ...take, dishes: ["Mbuzi choma", 7, "Chips masala", "Dawa", "Extra"], reactions: { counts: { yummy: 3, helpful: -1, found_it: "2" }, mine: [] } })!;
+    expect(t.dishes).toEqual(["Mbuzi choma", "Chips masala", "Dawa"]);
+    expect(t.reactions).toEqual({ yummy: 3 });
+    expect(toTake(take)!.dishes).toEqual([]);
+  });
+
+  it("T31: a quick reaction toggles on and off and never goes below zero", () => {
+    const on = tapReaction({ yummy: 2 }, [], "yummy");
+    expect(on).toEqual({ counts: { yummy: 3 }, mine: ["yummy"], on: true });
+    const off = tapReaction(on.counts, on.mine, "yummy");
+    expect(off).toEqual({ counts: { yummy: 2 }, mine: [], on: false });
+    expect(tapReaction({}, ["helpful"], "helpful").counts.helpful).toBe(0);
+  });
+
+  it("T31: reads Popular here and words the count", () => {
+    expect(toDishes({ dishes: [{ name: " Mbuzi choma ", takes: 4 }, { name: "", takes: 2 }, { name: "Dawa", takes: 0 }, { name: "Chips", takes: "3" }] })).toEqual([{ name: "Mbuzi choma", takes: 4 }]);
+    expect(toDishes(null)).toEqual([]);
+    expect(takesCount(1)).toBe("1 Take");
+    expect(takesCount(22)).toBe("22 Takes");
   });
 
   it("refuses a broken Take", () => {

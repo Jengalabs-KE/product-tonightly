@@ -494,7 +494,7 @@ export function HideVotes({ plan, onChange }: { plan: Plan; onChange: () => void
     <Card id="hide-votes" title="Hide votes until the vote closes" note={on ? "On: the crew sees no counts until the vote closes. You still see them." : "Off: everyone sees the counts as votes come in."}>
       <div className="plw-row plw-gap-top">
         <label className="plw-row">
-          <input type="checkbox" role="switch" aria-checked={on} checked={on} disabled={busy} onChange={() => void flip()} />
+          <input type="checkbox" role="switch" aria-label="Hide votes" aria-checked={on} checked={on} disabled={busy} onChange={() => void flip()} />
           <span className="t-label">Hide votes</span>
         </label>
       </div>

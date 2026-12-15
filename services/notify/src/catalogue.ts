@@ -147,11 +147,12 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_changed", label: "Notes and changes", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: { counts: ["friend", "organiser"], change: true } }),
   // A later note on the same plan: shown in the app, never pushed.
   T({ type: "plan_note_updated", label: "Note changed", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
-  // T35: asked once, a few hours before the table. The night itself, so outside the cap.
-  T({ type: "plan_still_coming", label: "Still coming?", group: "reminders", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 2 * 60, planCap: "outside" }),
-  // To the organiser: they act on these, so they are outside the cap.
-  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: "outside" }),
-  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: "outside" }),
+  // T35 (DECISIONS #49): "Still coming? Yes / No / Late" has no message of its own. It rides on the
+  // one plan reminder the friend gets (plan_reminder above), so it takes no extra slot.
+  // The resize offer goes to the organiser and the co-organiser (a friend's slot for them); "running
+  // late" to the organiser. Both are counted in the per-plan cap like any other group-loop message.
+  T({ type: "plan_resize_offer", label: "Resize the booking?", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["friend", "organiser"] } }),
+  T({ type: "plan_running_late", label: "A friend is running late", group: "plans", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 90, planCap: { counts: ["organiser"] } }),
   // Simple mode's "Not this one": the organiser sees it in the app, never who. In-app only.
   T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // K12: the organiser's self booking has no answer yet. It uses one of their slots (plan/12 1.7).

@@ -97,6 +97,7 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
             <View style={{ marginTop: space[2] }}><Badge tone="error" icon="eyes">{take.status === "removed" ? "Removed: only you see this" : "Hidden while we check it"}</Badge></View>
           ) : null}
           {take.text ? <Text variant="body" style={{ marginTop: space[2] }} lines={onOpen ? 5 : undefined}>{take.text}</Text> : null}
+          {take.dishes?.length ? <Text variant="caption" style={{ marginTop: space[2] }}>{`Had: ${take.dishes.join(" · ")}`}</Text> : null}
           {take.tags.length + take.customTags.length ? (
             <Text variant="caption" color="muted" style={{ marginTop: space[2] }}>{[...take.tags, ...take.customTags].map((t) => t.replace(/-/g, " ")).join(" · ")}</Text>
           ) : null}

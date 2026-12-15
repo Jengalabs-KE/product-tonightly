@@ -41,7 +41,6 @@ export const PLAN_NOTIFICATION_TYPES = [
   "crew_weekly_prompt",
   "plan_changed",
   "plan_note_updated",
-  "plan_still_coming",
   "plan_resize_offer",
   "plan_running_late",
   "plan_option_turned_down",

@@ -12,6 +12,9 @@ export const MAX_TAGS = 15;
 export const MAX_CUSTOM_TAGS = 5;
 export const MAX_PHOTOS = 6;
 export const MAX_VOICE_SECONDS = 60;
+/** T31: a Take tags up to 3 dishes or drinks, each up to 60 characters (the API's limits). */
+export const MAX_DISHES = 3;
+export const MAX_DISH_CHARS = 60;
 
 export type Photo = { localUri: string; path: string | null; state: "uploading" | "ready" | "failed" };
 
@@ -20,6 +23,8 @@ export interface TakeDraftState {
   criteria: Partial<Record<CriterionKey, number>>;
   tags: string[];
   customTags: string[];
+  /** T31: dishes or drinks this Take is about ("Mbuzi choma"). They count towards the place's "Popular here". */
+  dishes: string[];
   text: string;
   photos: Photo[];
   isSafetyReport: boolean;
@@ -33,7 +38,7 @@ export interface TakeDraftState {
   language: string | null;
 }
 
-export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false, voice: null, language: null };
+export const EMPTY: TakeDraftState = { overall: null, criteria: {}, tags: [], customTags: [], dishes: [], text: "", photos: [], isSafetyReport: false, photoConsent: false, voice: null, language: null };
 
 /** What the overall stars say, in the brand voice. */
 export function overallLabel(v: number | null): string {
@@ -57,6 +62,20 @@ export function starTap(star: number, leftHalf: boolean): number {
 /** Cleans a typed tag the way B30 does: trimmed, one space, at most 40 characters. */
 export function cleanCustomTag(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+/** A typed dish: one space, trimmed, at most 60 characters. */
+export function cleanDish(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_DISH_CHARS);
+}
+
+/** Tag or untag a dish. The same dish in other letters counts as the same one. */
+export function toggleDish(list: string[], raw: string): string[] {
+  const v = cleanDish(raw);
+  if (!v) return list;
+  const k = v.toLowerCase();
+  if (list.some((x) => x.toLowerCase() === k)) return list.filter((x) => x.toLowerCase() !== k);
+  return list.length >= MAX_DISHES ? list : [...list, v];
 }
 
 export function toggle<T>(list: T[], v: T, max: number): T[] {
@@ -84,6 +103,7 @@ export function createBody(d: TakeDraftState, target: { kind: "place" | "event";
     ...(d.language ? { language: d.language } : {}),
     ...(d.tags.length ? { tags: d.tags } : {}),
     ...(d.customTags.length ? { customTags: d.customTags } : {}),
+    ...(d.dishes.length ? { dishes: d.dishes } : {}),
     ...(photos.length ? { photos } : {}),
     // Sent only when ticked and there is a photo to share; the server's default is off.
     ...(photos.length && d.photoConsent ? { photoConsent: true } : {}),
@@ -109,6 +129,7 @@ export function fromTake(t: Take): TakeDraftState {
     criteria: t.criteria as Partial<Record<CriterionKey, number>>,
     tags: t.tags,
     customTags: t.customTags,
+    dishes: t.dishes ?? [],
     text: t.text ?? "",
     // localUri is what the thumbnail shows: the signed link (or public address), or its path when none.
     photos: t.photos.map((p) => ({ localUri: photoSrc(p) ?? p.path, path: p.path, state: "ready" as const })),
@@ -130,6 +151,7 @@ export function updateBody(d: TakeDraftState, t: Take): UpdateTakeBody | null {
   if (text !== (t.text ?? "")) out.text = text ? text : null;
   if (!same(d.tags, t.tags)) out.tags = d.tags;
   if (!same(d.customTags, t.customTags)) out.customTags = d.customTags;
+  if (!same(d.dishes, t.dishes ?? [])) out.dishes = d.dishes;
   const paths = d.photos.filter((p) => p.state === "ready" && p.path).map((p) => p.path!);
   if (!same(paths, t.photos.map((p) => p.path))) out.photos = paths.map((path) => ({ path, dishTag: t.photos.find((p) => p.path === path)?.dishTag ?? undefined }));
   if (d.isSafetyReport !== t.isSafetyReport) out.isSafetyReport = d.isSafetyReport;

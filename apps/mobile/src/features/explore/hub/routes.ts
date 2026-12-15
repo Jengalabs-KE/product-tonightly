@@ -17,7 +17,7 @@
  * route once B09 adds it.
  */
 import type { FeedName, FeedResponse, SearchResponse } from "../../../../../../packages/ranking/src/types";
-import type { PlaceRatings as RatingsSchema, Take as TakeT } from "../../../../../../apps/api/src/modules/takes/contract";
+import type { PlaceRatings as RatingsSchema, PopularDishes as DishesSchema, Take as TakeT } from "../../../../../../apps/api/src/modules/takes/contract";
 
 export type { FeedName, FeedResponse, SearchResponse };
 
@@ -30,6 +30,8 @@ export type { FeedItem, SearchResult } from "../../../../../../packages/ranking/
 export type Take = TakeT;
 export type PlaceRatings = (typeof RatingsSchema)["_output"];
 export type TakeList = { takes: Take[]; nextBefore: string | null };
+/** T31 "Popular here": a place's dishes ranked by Takes that tag them. */
+export type PopularDishes = (typeof DishesSchema)["_output"];
 
 export type MenuItem = {
   id: string;
@@ -66,6 +68,7 @@ export const hubRoutes = {
   // B30
   getPlaceRatings: { method: "GET", path: "/places/:placeId/ratings", owner: "B30" },
   listPlaceTakes: { method: "GET", path: "/places/:placeId/takes", owner: "B30" },
+  getPopularDishes: { method: "GET", path: "/places/:placeId/dishes", owner: "B30" },
   listEventTakes: { method: "GET", path: "/events/:eventId/takes", owner: "B30" },
   createReport: { method: "POST", path: "/reports", owner: "B30" },
   // B09 (proposed)
@@ -78,6 +81,7 @@ export interface HubResponses {
   search: SearchResponse;
   getPlaceRatings: PlaceRatings;
   listPlaceTakes: TakeList;
+  getPopularDishes: PopularDishes;
   listEventTakes: TakeList;
   createReport: { report: { id: string; status: string; createdAt: string } };
   getPlaceMenu: MenuResponse;

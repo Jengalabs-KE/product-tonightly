@@ -5,7 +5,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { tokens } from "@tonightly/ui-web/v2";
+import { kitV3, tokens } from "@tonightly/ui-web/v2";
 
 vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({ ExploreMapLoader: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
@@ -19,6 +19,8 @@ const css = readFileSync(resolve(here, "explore-theme.css"), "utf8");
 const kitCss = readFileSync(resolve(here, "../../../../../packages/ui-web/src/styles/kit.css"), "utf8");
 const v2Css = readFileSync(resolve(here, "../../../../../packages/ui-web/src/v2/v2.css"), "utf8");
 const roles = Object.keys(tokens.theme.light);
+/** The kit v3 roles (prototype v3) the brand tokens do not carry: card, sheet, fills, hairline, glass and the rest. */
+const kitRoles = Object.keys(kitV3.theme.light).filter((r) => !roles.includes(r));
 
 const ruleFor = (theme: "light" | "dark") => {
   const open = `html[data-theme="${theme}"] .p2.xpl-root {`;
@@ -55,14 +57,19 @@ describe("the Explore route and where .p2 is drawn", () => {
     expect(html.endsWith("</div></div>")).toBe(true);
   });
 
-  it("the root carries both themes' colours, straight from the kit's tokens", () => {
+  it("the root carries both themes' colours, straight from the kit's tokens and kit v3 roles", () => {
     const vars = exploreThemeVars();
     expect(roles).toHaveLength(35);
-    expect(Object.keys(vars)).toHaveLength(roles.length * 2);
+    expect(kitRoles).toHaveLength(16);
+    expect(Object.keys(vars)).toHaveLength((roles.length + kitRoles.length) * 2);
     const html = renderToStaticMarkup(<ExploreTheme>x</ExploreTheme>);
     for (const r of roles as Array<keyof typeof tokens.theme.light>) {
       expect(vars[`--xpl-light-${r}`]).toBe(tokens.theme.light[r]);
       expect(vars[`--xpl-dark-${r}`]).toBe(tokens.theme.dark[r]);
+    }
+    for (const r of kitRoles as Array<keyof typeof kitV3.theme.light>) {
+      expect(vars[`--xpl-light-${r}`]).toBe(kitV3.theme.light[r]);
+      expect(vars[`--xpl-dark-${r}`]).toBe(kitV3.theme.dark[r]);
     }
     for (const [name, value] of Object.entries(vars)) expect(html).toContain(`${name}:${value}`);
   });
@@ -80,13 +87,13 @@ describe("the new Explore follows the page's theme", () => {
     expect(decl(rule, "color-scheme")).toBe(theme);
   });
 
-  it.each(["light", "dark"] as const)("<html data-theme=\"%s\"> also sets the depth roles the kit changes at night", (theme) => {
+  it.each(["light", "dark"] as const)("<html data-theme=\"%s\"> sets every kit v3 role and the depth roles the kit still derives", (theme) => {
+    const rule = ruleFor(theme);
+    for (const r of kitRoles) expect(decl(rule, `--${r}`), `--${r}`).toBe(`var(--xpl-${theme}-${r})`);
     const kitDark = /\.p2\.p2-dark \{([^}]*)\}/.exec(v2Css)![1]!;
     const names = [...kitDark.matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!);
-    expect(names).toEqual(["--glass", "--glass-edge", "--dim", "--hair", "--elev", "--elev-lg", "--sheet", "--sheet-row", "--card"]);
-    const rule = ruleFor(theme);
+    expect(names).toEqual(["--glass-edge", "--dim", "--elev-lg", "--sheet-row"]);
     for (const n of names) expect(decl(rule, n), n).toBeTruthy();
-    expect(decl(rule, "--card")).toBe(theme === "dark" ? "var(--surface-2)" : "var(--surface)");
   });
 
   it("the page's choice beats the device's: its rule is stronger than the kit's system rule", () => {
@@ -108,14 +115,17 @@ describe("the new Explore follows the page's theme", () => {
     expect(read.has("--text")).toBe(true);
     const covered = new Set([
       ...roles.map((r) => `--${r}`),
+      ...kitRoles.map((r) => `--${r}`),
       ...[...baseRule().matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!),
       ...[...ruleFor("dark").matchAll(/(--[a-z0-9-]+)\s*:/g)].map((m) => m[1]!),
     ]);
     // fixed palette colours (--color-*) do not change with the theme
     const missing = [...read].filter((n) => !n.startsWith("--color-") && !covered.has(n));
     expect(missing).toEqual([]);
-    // and the tone variables are in the base rule, not only mapped from the kit's roles
-    for (const n of ["--success-soft", "--warning-soft", "--error-soft", "--error-strong", "--on-glass", "--scrim", "--glow-text"]) {
+    // the soft fills are kit v3 roles (mapped above per theme, and set by the kit itself under .p2 otherwise);
+    // the other tone variables are in the base rule, not only mapped from the kit's roles
+    for (const n of ["--success-soft", "--warning-soft", "--error-soft"]) expect(decl(ruleFor("dark"), n), n).toBeTruthy();
+    for (const n of ["--error-strong", "--on-glass", "--scrim", "--glow-text"]) {
       expect(decl(baseRule(), n), n).toBeTruthy();
     }
   });

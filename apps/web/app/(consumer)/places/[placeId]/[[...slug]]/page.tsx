@@ -17,8 +17,8 @@ import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib
 import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
-import { placeRatings, placeTakes } from "../../../_lib/takes";
-import { RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
+import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
+import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
 
@@ -71,10 +71,11 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now) : null;
   const week = parseHours(place.hours);
   const today = cityParts(now).dow;
-  const [{ value: ev }, takes, ratings] = await Promise.all([
+  const [{ value: ev }, takes, ratings, dishes] = await Promise.all([
     orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
     placeTakes(place.id),
     placeRatings(place.id),
+    placeDishes(place.id),
   ]);
   const art = artFor(place.category, place.subcategory);
   const hero = (place.photos ?? []).find((p) => /^https?:\/\//.test(p.url)) ?? null;
@@ -189,6 +190,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
 
           <PlaceVibes vibes={place.vibes} />
+
+          <PopularHere dishes={dishes} />
 
           {/* pt28: only on places that take Plansy bookings (DECISIONS #50). */}
           {takesPlansyBookings(place) ? <FreedAlertButton target={{ kind: "table", placeId: place.id }} name={place.name} /> : null}

@@ -315,7 +315,7 @@ describe("deep links still open the app", () => {
 
   it("links from notifications and WhatsApp open their screen", () => {
     expect(pathFromLink(`${appJson.expo.scheme}://plan/${ID}/vote`)).toBe(`/plan/${ID}/vote`);
-    expect(pathFromLink(`${appJson.expo.scheme}://sign-in`)).toBe("/welcome");
+    expect(pathFromLink(`${appJson.expo.scheme}://sign-in`)).toBe("/sign-in");
     expect(safeSystemPath(`${appJson.expo.scheme}://place/${ID}`)).toBe(`/place/${ID}`);
     expect(safeSystemPath(`${appJson.expo.scheme}://`)).toBe("/");
   });

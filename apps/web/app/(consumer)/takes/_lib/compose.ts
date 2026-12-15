@@ -14,6 +14,9 @@ export const MAX_TEXT = 2000;
 export const MAX_TAGS = 15;
 export const MAX_CUSTOM_TAGS = 5;
 export const MAX_PHOTOS = 6;
+/** T31: dishes or drinks a Take can tag, each up to 60 characters. */
+export const MAX_DISHES = 3;
+export const MAX_DISH_CHARS = 60;
 export const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
 export type CriterionKey = "food" | "drinks" | "service" | "vibe" | "value" | "performance" | "crowd" | "venue" | "experience" | "authenticity";
@@ -25,6 +28,8 @@ export interface Draft {
   criteria: Partial<Record<CriterionKey, number>>;
   tags: string[];
   customTags: string[];
+  /** T31: what they had ("Mbuzi choma"), up to 3. */
+  dishes: string[];
   text: string;
   photos: Photo[];
   isSafetyReport: boolean;
@@ -32,7 +37,7 @@ export interface Draft {
   photoConsent: boolean;
 }
 
-export const EMPTY: Draft = { overall: null, criteria: {}, tags: [], customTags: [], text: "", photos: [], isSafetyReport: false, photoConsent: false };
+export const EMPTY: Draft = { overall: null, criteria: {}, tags: [], customTags: [], dishes: [], text: "", photos: [], isSafetyReport: false, photoConsent: false };
 
 export function overallLabel(v: number | null): string {
   if (v === null) return "Tap the stars";
@@ -55,6 +60,20 @@ export function starTap(star: number, leftHalf: boolean): number {
 /** A typed tag, cleaned the way the phone does: trimmed, one space, at most 40 characters. */
 export function cleanCustomTag(raw: string): string {
   return raw.replace(/\s+/g, " ").trim().slice(0, 40);
+}
+
+/** A typed dish, cleaned the way the API stores it: trimmed, one space, at most 60 characters. */
+export function cleanDish(raw: string): string {
+  return raw.replace(/\s+/g, " ").trim().slice(0, MAX_DISH_CHARS);
+}
+
+/** Adds or removes a dish; the same dish in another case counts as the same one. */
+export function toggleDish(list: string[], raw: string): string[] {
+  const name = cleanDish(raw);
+  if (!name) return list;
+  const has = list.find((x) => x.toLowerCase() === name.toLowerCase());
+  if (has) return list.filter((x) => x !== has);
+  return list.length >= MAX_DISHES ? list : [...list, name];
 }
 
 export function toggle<T>(list: T[], v: T, max: number): T[] {
@@ -86,6 +105,7 @@ export function createBody(d: Draft, target: Target, planId?: string) {
     ...(text ? { text } : {}),
     ...(d.tags.length ? { tags: d.tags } : {}),
     ...(d.customTags.length ? { customTags: d.customTags } : {}),
+    ...(d.dishes.length ? { dishes: d.dishes } : {}),
     ...(photos.length ? { photos } : {}),
     // Sent only when ticked and there is a photo to share; the server's default is off.
     ...(photos.length && d.photoConsent ? { photoConsent: true } : {}),
@@ -102,6 +122,7 @@ export function tagLabelOf(slug: string, listLabel?: string): string {
   return VIBE_LABEL.get(slug) ?? listLabel ?? slug;
 }
 
+export type PopularDishes = { placeId: string; dishes: { name: string; takes: number }[] };
 export type TagGroups = { groups: { group: string; tags: { slug: string; label: string }[] }[] };
 export type Criteria = { set: string; criteria: { key: CriterionKey; label: string }[]; optional: { key: CriterionKey; label: string }[] };
 
@@ -155,6 +176,9 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
   return {
     criteria: (t: Target) => call<Criteria>("GET", `/criteria?${targetQuery(t)}`, undefined, false),
     tags: () => call<TagGroups>("GET", "/tags", undefined, false),
+    /** T31: dishes others tagged here, most first, to pick from (places only). */
+    dishes: (t: Target) =>
+      t.kind === "place" ? call<PopularDishes>("GET", `/places/${encodeURIComponent(t.id)}/dishes`, undefined, false) : Promise.resolve({ placeId: t.id, dishes: [] }),
     /** What is being reviewed: its name. */
     name: async (t: Target): Promise<string | null> => {
       const r = await call<{ place?: { name?: string }; event?: { title?: string } }>("GET", t.kind === "place" ? `/places/${encodeURIComponent(t.id)}` : `/events/${encodeURIComponent(t.id)}`, undefined, false);

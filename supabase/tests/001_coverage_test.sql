@@ -101,7 +101,10 @@ select set_eq(
         -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
         'freed_alerts',
         -- pb5: the made-up places the booking agent may book are API-only.
-        'demo_venues'],
+        'demo_venues',
+        -- pt35b: guests' "Still coming?" answers are API-only, like members'.
+        'plan_guest_still_coming'],
+
   'service-only tables are not granted to anyone');
 
 -- 3. Functions -------------------------------------------------------------------------------------

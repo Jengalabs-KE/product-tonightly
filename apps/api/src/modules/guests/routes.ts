@@ -18,6 +18,8 @@ import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
+import { lockPlanRow } from "../plans/engine";
+import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
@@ -223,6 +225,8 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     plusGuests: plus,
     ...(slots ? { slots } : {}),
     suggest: await guestSuggestState(tx, p.id, g),
+    // T35: a guest with a token sees "Still coming?" on a decided plan once it is open.
+    ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id, g.state) } : {}),
     ...(votesHidden ? { votesHidden: true } : {}),
     ...(seats ? { seats } : {}),
   };
@@ -489,14 +493,19 @@ const linkHandlers = {
         // Their time-slot taps go too, so saying "in" again keeps no old tap (as with the pick).
         await clearSlotAnswers(tx, p.id, { guestId: g.id });
       }
+      // T35: Can't on a decided plan drops the head count and offers the resize, as for a member.
+      if (body.state === "out" && g.state !== "out" && DECIDED.includes(p.status)) await offerResizeAfterOut(tx, await lockPlanRow(tx, p.id, true), g.id);
       const was = g.state;
       // T36: "I'm in" with the plan's most people going puts the guest in line; their answer stays.
       const seated = await takeSeatOr(tx, (sp) =>
         sp`update public.plan_guests set state = ${body.state}, answered_at = now(), updated_at = now() where id = ${g.id}`);
       if (!seated) {
+        // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
+        await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
         await joinLine(tx, p.id, { guestId: g.id });
         return buildCard(tx, p, g);
       }
+      await keepMatchingStillComing(tx, p.id, { guestId: g.id }, body.state);
       g.state = body.state;
       if (body.state === "out") await leaveLine(tx, p.id, { guestId: g.id });
       if (was === "in" && body.state !== "in") await settleSeats(tx, p.id);
@@ -517,6 +526,16 @@ const linkHandlers = {
       if (!(await leaveLine(tx, p.id, { guestId: g.id }))) throw new ApiError(404, "not_found", "You're not in line for this plan.");
       await settleSeats(tx, p.id);
       return buildCard(tx, p, g);
+    })),
+
+  // T35: "Still coming? Yes / No / Late" from the guest's own link. Rules: plans/night.ts.
+  answerGuestStillComing: handler("answerGuestStillComing", ({ deps, params, body, c }) =>
+    deps.db.service(null, async (tx) => {
+      const { p, g } = await asGuest(tx, params.linkCode, c.req.header("x-guest-token"), "answer");
+      if (!g.joinApproved) throw conflict("conflict", "The organiser has not let you in yet.");
+      await answerGuestStillComing(tx, p.id, g, body.answer);
+      const [now] = await tx<GuestRow[]>`select id, first_name, state, join_approved, created_at, kind from public.plan_guests where id = ${g.id}`;
+      return buildCard(tx, p, now!);
     })),
 
   claimGuestName: handler("claimGuestName", ({ deps, params, body, c }) =>

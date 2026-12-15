@@ -6,7 +6,7 @@ import { EXPLORE_NOW } from "@tonightly/contracts";
 import { useRouter } from "next/navigation";
 import type { ComponentType } from "react";
 import { ExploreSearch, ExploreArea, ExploreEmpty, ExploreError, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty, ExploreMapOffline, ExploreMapPin, ExploreOffline, LocationConsent, type ScreenProps } from "./ExploreScreens";
-import { hrefV3, step, type Action, type ScreenId, type V3State } from "./nav";
+import { hrefV3, step, type Action, type ScreenId, type V3State } from "@tonightly/contracts";
 
 export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> = {
   explore: ExploreHome, "explore-filtered": ExploreFiltered, "explore-area": ExploreArea, "explore-map": ExploreMap, "explore-map-pin": ExploreMapPin,

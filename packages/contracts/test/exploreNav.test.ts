@@ -1,7 +1,7 @@
 // Explore v3 taps: each screen's taps are actions; `step` says where an action goes. The journeys of
 // the brief (section 3, "Taps that must work") are walked here, and every screen has a way out.
 import { describe, expect, it } from "vitest";
-import { EXITS, SCREENS, hrefV3, parseV3, step, type Action, type V3State } from "./nav";
+import { EXITS, SCREENS, hrefV3, parseV3, step, type Action, type V3State } from "../src/exploreNav";
 
 const start: V3State = { screen: "explore", area: "Westlands", chips: [], located: false, lowData: false };
 const walk = (s: V3State, ...a: Action[]) => a.reduce(step, s);

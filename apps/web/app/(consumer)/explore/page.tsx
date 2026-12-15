@@ -8,7 +8,7 @@ import { exploreSource } from "@/src/consumer/lib/config";
 import { ExploreTheme } from "./ExploreTheme";
 import { ExploreView } from "./ExploreView";
 import { ExploreV3 } from "./v3/ExploreV3";
-import { parseV3 } from "./v3/nav";
+import { parseV3 } from "@tonightly/contracts";
 import { loadExplore } from "./load";
 import { parse, toRequest } from "./model";
 import { PlacesExplore, placesMetadata, type RawSP } from "./places-explore";

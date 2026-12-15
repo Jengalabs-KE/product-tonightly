@@ -1,6 +1,6 @@
 // Explore v3 navigation: the address holds the state (screen, area, chips, location, low data), a tap is an
 // action, and `step` is the one place that says where an action goes. Pure, for tests.
-import { AREA_CHIPS, QUICK_CHIPS, VIBE_CHIPS } from "@tonightly/contracts";
+import { AREA_CHIPS, QUICK_CHIPS, VIBE_CHIPS } from "./exploreFixture";
 
 export const SCREENS = [
   "explore", "explore-filtered", "explore-area", "explore-map", "explore-map-pin", "explore-empty", "explore-map-empty",

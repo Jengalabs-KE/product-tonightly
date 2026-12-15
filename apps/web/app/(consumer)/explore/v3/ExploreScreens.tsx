@@ -12,7 +12,7 @@ import {
 import type { ReactNode } from "react";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { hrefV3, type Action } from "./nav";
+import { hrefV3, type Action } from "@tonightly/contracts";
 
 export type Go = (a: Action) => void;
 export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean };

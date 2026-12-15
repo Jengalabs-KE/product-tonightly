@@ -61,9 +61,9 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   crew_weekly_prompt: { cap: "none", inApp: false, states: null },
   plan_changed: { cap: { counts: ["friend", "organiser"], change: true }, inApp: false, states: [...OPEN, ...DECIDED] },
   plan_note_updated: { cap: "none", inApp: true, states: [...OPEN, ...DECIDED] },
-  plan_still_coming: { cap: "outside", inApp: false, states: DECIDED },
-  plan_resize_offer: { cap: "outside", inApp: false, states: DECIDED },
-  plan_running_late: { cap: "outside", inApp: false, states: DECIDED },
+  // T35 (DECISIONS #49): no "Still coming?" push of its own (it rides on plan_reminder); both of these are capped.
+  plan_resize_offer: { cap: { counts: ["friend", "organiser"] }, inApp: false, states: DECIDED },
+  plan_running_late: { cap: { counts: ["organiser"] }, inApp: false, states: DECIDED },
   plan_option_turned_down: { cap: "none", inApp: true, states: OPEN },
   plan_self_check: { cap: { counts: ["organiser"] }, inApp: false, states: ["booking"] },
 };

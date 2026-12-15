@@ -1,10 +1,11 @@
-// Onboarding and sign-in (B12). Route files in app/(onboarding)/ re-export these.
+// Sign-up, sign-in and the taste pick (B12, reworked to prototype v3 in pb2). Route files in app/(onboarding)/ re-export these.
 export { OnboardingLayout } from "./Layout";
 export { FirstOpenScreen } from "./screens/FirstOpen";
 export { WelcomeScreen } from "./screens/Welcome";
-export { PhoneScreen } from "./screens/Phone";
+export { PhoneScreen, SignInScreen } from "./screens/Phone";
 export { CodeScreen } from "./screens/Code";
-export { PersonaScreen } from "./screens/Persona";
-export { DietScreen } from "./screens/Diet";
-export { NightScreen } from "./screens/Night";
-export { AsksScreen } from "./screens/Asks";
+export { NameScreen } from "./screens/Name";
+export { TasteScreen } from "./screens/Taste";
+export { NeedsScreen } from "./screens/Needs";
+export { FoodConsentScreen } from "./screens/FoodConsent";
+export { MovedScreen } from "./screens/Moved";

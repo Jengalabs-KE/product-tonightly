@@ -1,10 +1,13 @@
 /**
  * Saves (hearts) for places and events, through the contracts routes. One list per session,
- * shared by every hub screen. Signed out, a heart asks the person to sign in first.
+ * shared by every hub screen. Signed out (no-account mode, pb2), a heart is kept on this phone and
+ * moves into the account at sign-up (features/onboarding/phoneKept).
  */
 import type { Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { readPhoneSaves, togglePhoneSave } from "@/src/features/onboarding/phoneKept";
+import type { Kv } from "@/src/shell/kv";
+import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 
 export type Target = { placeId: string } | { eventId: string };
 const keyOf = (t: Target) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
@@ -14,6 +17,8 @@ class SaveStore {
   private pending = new Set<string>();
   private listeners = new Set<() => void>();
   private loadedFor: string | null = null;
+  /** Set while signed out: hearts go to this phone's list. */
+  private phone: Kv | null = null;
   private version = 0;
   error: string | null = null;
 
@@ -34,8 +39,22 @@ class SaveStore {
     return this.pending.has(keyOf(t));
   }
 
+  /** No-account mode: the hearts kept on this phone. */
+  async loadPhone(kv: Kv) {
+    if (this.phone === kv && this.loadedFor === "phone") return;
+    this.phone = kv;
+    this.loadedFor = "phone";
+    this.saved.clear();
+    for (const s of await readPhoneSaves(kv)) {
+      if (this.loadedFor !== "phone") return;
+      this.saved.set(keyOf(s.target), "phone");
+    }
+    this.emit();
+  }
+
   async load(api: Client, userId: string) {
     if (this.loadedFor === userId) return;
+    this.phone = null;
     this.loadedFor = userId;
     this.saved.clear();
     try {
@@ -52,16 +71,30 @@ class SaveStore {
     this.emit();
   }
 
+  /** Reads the account's saves again (after the phone's hearts moved in at sign-in). */
+  async reload(api: Client, userId: string) {
+    this.loadedFor = null;
+    await this.load(api, userId);
+  }
+
   reset() {
     this.loadedFor = null;
+    this.phone = null;
     this.saved.clear();
     this.emit();
   }
 
   /** Optimistic toggle; on failure the heart goes back and `error` says why. */
-  async toggle(api: Client, t: Target): Promise<boolean> {
+  async toggle(api: Client, t: Target, name?: string): Promise<boolean> {
     const k = keyOf(t);
     if (this.pending.has(k)) return this.saved.has(k);
+    if (this.phone && this.loadedFor === "phone") {
+      const now = await togglePhoneSave(this.phone, t, name);
+      if (now) this.saved.set(k, "phone");
+      else this.saved.delete(k);
+      this.emit();
+      return now;
+    }
     this.pending.add(k);
     this.error = null;
     const owner = this.loadedFor;
@@ -147,14 +180,15 @@ export function useSaves() {
   const version = useSyncExternalStore(saveStore.subscribe, saveStore.snapshot, saveStore.snapshot);
   const userId = session.status === "signedIn" ? session.user.id : null;
   const isGuest = session.status === "signedIn" && session.user.kind === "guest";
+  const { kv } = useShell();
   useEffect(() => {
     if (userId && !isGuest) void saveStore.load(api, userId);
-    else if (session.status === "signedOut") saveStore.reset();
-  }, [api, isGuest, session.status, userId]);
+    else if (session.status === "signedOut") void saveStore.loadPhone(kv);
+  }, [api, isGuest, kv, session.status, userId]);
   /** `quiet: true` is for a heart that means something else (the "Notify me" bell): no save toast or tray. */
   const toggle = useCallback(async (t: Target, name?: string, opts?: { quiet?: boolean }) => {
     const was = saveStore.isSaved(t);
-    const now = await saveStore.toggle(api, t);
+    const now = await saveStore.toggle(api, t, name);
     if (now) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
     if (opts?.quiet) return now;
     if (now && !was) emitSaved({ target: t, name });
@@ -164,7 +198,10 @@ export function useSaves() {
   return {
     /** Changes whenever a heart changes: pass to FlatList extraData. */
     version,
-    canSave: !!userId && !isGuest,
+    /** Signed out, hearts are kept on this phone; a web guest has no saves. */
+    canSave: session.status === "signedOut" || (!!userId && !isGuest),
+    /** True while hearts go to this phone (no account). */
+    onPhone: session.status === "signedOut",
     signedIn: !!userId,
     isSaved: (t: Target) => saveStore.isSaved(t),
     isPending: (t: Target) => saveStore.isPending(t),

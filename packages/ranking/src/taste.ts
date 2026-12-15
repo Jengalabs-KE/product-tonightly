@@ -33,6 +33,9 @@ export const TASTE_TILES: TasteTile[] = [
   { id: "craft-beer", label: "Craft beer", category: "drinks", words: ["craft-beer"] },
   { id: "live-music", label: "Live music", category: "nightlife", words: ["live-music"] },
   { id: "clubs", label: "Clubs", category: "nightlife", words: ["club", "dancing"] },
+  // Prototype v3's taste pick (pb2): gardens and late nights, next to rooftops, choma, live music and brunch.
+  { id: "gardens", label: "Gardens", category: "food", words: ["garden", "outdoor"] },
+  { id: "late-nights", label: "Late nights", category: "nightlife", words: ["late-night", "club"] },
   { id: "karaoke", label: "Karaoke", category: "nightlife", words: ["karaoke"] },
   { id: "comedy", label: "Comedy", category: "nightlife", words: ["comedy"] },
   { id: "concerts", label: "Concerts", category: "events", words: ["concert", "concert-venue"] },

@@ -1,5 +1,13 @@
 # Status
 
+## 13 Dec 2026: pb2, sign-up, sign-in, no-account mode and taste pick to prototype v3 (on `oracle/sob-pb2`, not merged)
+
+Phone app and web now follow v3: Create account (number, unticked terms box, 18+) or Sign in ("Welcome back"), a six-digit code with real help when it fails (codes last 5 minutes), then for a new account a first name, the taste pick (six tiles, usual spend, areas, C-PER) and three quick taps (food needs, most I'll spend, areas I avoid). Food needs are saved only after the C-SEN tick, with the exact docs/legal/07 words. The taste tiles go to the new `PUT /me/taste`, which sets the suggestion engine's starting taste (used only after a C-PER yes; never replaces a learned profile). Without an account people can look around and save; saves stay on the phone or in the browser and move to the account at sign-in, and a stop names what moved. Me without an account shows "On this phone only" (web: "In this browser only"). Pages that need an account ask "Create account" or "Sign in" and come back.
+
+Tests: mobile 1465 passed, web 967 passed, ranking and contracts passed; lint and typecheck clean on both apps. **Not run here (no Docker):** the API database test for `PUT /me/taste` and the mobile API integration test. Run them on the server before landing.
+
+**Not built:** the "Welcome back" note on Today (Today is pb3); keeping a no-account organiser's plan on the phone (needs a guest-organiser API, pb4); the v3 art (icon stand-ins until pb1's art set lands); v3's shorter health-consent words (need a new C-SEN version in docs/legal/07 first).
+
 ## 14 Dec 2026: Tilly recommends and books, on demo venues (pb5, on `oracle/sob-pb5`, not merged)
 
 Tilly suggests places it can book and prepares the request; nothing goes until the organiser taps Send request. The booking agent then asks the venue, reads the reply and shows a live status (asked, seen, answered, booked), with taps to take another time, keep waiting, withdraw or cancel. It books demo venues only: made-up "(demo)" places whose answers come from a script. No model key, no real venue. New migration `20261214100000`. The phone uses it only with `EXPO_PUBLIC_TILLY_BOOKING=1`. Agents, pgTAP, the full API suite and the new phone tests pass. One Opus review: 2 majors fixed. Details and open minors in `.handover/pb5.md`.

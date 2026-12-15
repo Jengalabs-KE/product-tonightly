@@ -42,6 +42,24 @@ export const UpdateProfileBody = z
   .partial();
 
 const Tag = z.string().trim().min(1).max(40);
+
+/**
+ * The taste pick at sign-up (pb2, prototype v3 "taste"): tile ids from packages/ranking TASTE_TILES,
+ * in the order tapped. Unknown ids are ignored. It becomes the person's starting taste profile, which
+ * the suggestion engine reads only while their personalisation consent is yes.
+ */
+export const PutTasteBody = z.strictObject({
+  tiles: z.array(z.string().regex(/^[a-z0-9-]{2,40}$/)).max(24),
+  persona: Persona.optional(),
+});
+export const TasteResponse = z.object({
+  /** False when a profile learned from what the person did already exists: it is kept. */
+  saved: z.boolean(),
+  categoryWeights: z.record(z.string(), z.number()),
+  topTags: z.array(z.string()),
+  /** Whether suggestions use it now (the personalisation consent). */
+  personalised: z.boolean(),
+});
 /** Sensitive: owner only. Needs the sensitive_profile consent. */
 export const Sensitive = z.object({
   allergies: z.array(Tag).max(30),

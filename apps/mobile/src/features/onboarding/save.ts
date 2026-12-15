@@ -4,7 +4,7 @@ import { answerConsent } from "@/src/shell/consent";
 import { C_SEN } from "@/src/shell/consents";
 import type { Kv } from "@/src/shell/kv";
 import { accountKeys } from "@/src/shell/prefs";
-import { sensitiveBody, type BudgetKey, type Draft } from "./model";
+import { needsToSensitive, sensitiveBody, type BudgetKey, type Draft, type SpendCapKey } from "./model";
 
 export interface SaveDeps {
   api: Client;
@@ -19,14 +19,17 @@ export interface SaveDeps {
 export { answerConsent };
 
 /**
- * Answers the API has no place for yet, kept on the phone under the account until it does:
- * start areas (B09's listAreas turns slugs into area IDs), taste picks (needs a taste route), and
- * the budget, which no consent wording covers yet (C-SEN v1 names allergies, diet and faith only).
+ * Answers the API has no place for yet, kept on the phone under the account until it does: start
+ * areas (B09's listAreas turns slugs into area IDs), the usual spend and the most I'll spend (no
+ * consent wording covers money yet; C-SEN v1 names allergies, diet and faith only), and the areas I
+ * can't travel to. The taste picks are kept here too, for Settings, and also go to the API.
  */
 export interface LocalAnswers {
   areas: string[];
   tastes: string[];
   budget: BudgetKey | null;
+  spendCap?: SpendCapKey | null;
+  avoid?: string[];
 }
 
 export async function readLocalAnswers(kv: Kv, userId: string): Promise<LocalAnswers | null> {
@@ -38,28 +41,37 @@ export async function readLocalAnswers(kv: Kv, userId: string): Promise<LocalAns
   }
 }
 
-/** Step 1: persona, on the public profile. */
-export async function savePersona(d: SaveDeps, draft: Draft): Promise<void> {
-  if (!draft.persona) return;
-  await d.api.call("updateMyProfile", { body: { persona: draft.persona } });
+async function keepLocal(d: SaveDeps, patch: Partial<LocalAnswers>): Promise<void> {
+  const cur = (await readLocalAnswers(d.kv, d.userId)) ?? { areas: [], tastes: [], budget: null };
+  await d.kv.set(accountKeys.localAnswers(d.userId), JSON.stringify({ ...cur, ...patch })).catch(() => undefined);
 }
 
 /**
- * Step 2: allergies, diet and faith. Saved only after the separate C-SEN tick; "Skip" records a
- * no and keeps nothing (docs/legal/07: explicit consent needs the tick, not just Save).
+ * The taste pick (v3 `taste`): the tiles go to PUT /me/taste, the starting taste profile the
+ * suggestion engine reads (only while the C-PER answer is yes: the API checks). Spend and areas stay
+ * on the phone. No tiles picked: nothing is sent.
  */
-export async function saveDiet(d: SaveDeps, draft: Draft): Promise<void> {
-  const granted = draft.sensitiveConsent === true;
-  await answerConsent(d, C_SEN, granted);
-  if (!granted) return;
-  await d.api.call("putMySensitive", { body: sensitiveBody(draft) });
-  // Only that an allergy was set, never which (packages/analytics).
-  d.analytics.track("allergy_set", { has_any: draft.allergies.length > 0 });
+export async function saveTaste(d: SaveDeps, draft: Pick<Draft, "tastes" | "budget" | "areas">): Promise<void> {
+  await keepLocal(d, { tastes: draft.tastes, budget: draft.budget, areas: draft.areas });
+  if (draft.tastes.length === 0) return;
+  await d.api.call("putMyTaste", { body: { tiles: draft.tastes } });
+  d.analytics.track("taste_picked", { count: draft.tastes.length });
 }
 
-/** Step 3: budget, areas and taste picks, kept on the phone for now (see LocalAnswers). */
-export async function saveNight(d: SaveDeps, draft: Draft): Promise<void> {
-  const local: LocalAnswers = { areas: draft.areas, tastes: draft.tastes, budget: draft.budget };
-  await d.kv.set(accountKeys.localAnswers(d.userId), JSON.stringify(local)).catch(() => undefined);
-  if (draft.tastes.length > 0) d.analytics.track("taste_picked", { count: draft.tastes.length });
+/** The health-facts answer (v3 `health-consent`), with the exact C-SEN words and version. */
+export async function answerFoodNeeds(d: SaveDeps, granted: boolean): Promise<void> {
+  await answerConsent(d, C_SEN, granted);
+}
+
+/**
+ * Three quick taps (v3 `taste-needs`): food needs are saved only after the C-SEN yes; without it
+ * nothing about them is sent (docs/legal/07: explicit consent). The cap and travel limits stay on
+ * the phone.
+ */
+export async function saveNeeds(d: SaveDeps, draft: Pick<Draft, "needs" | "sensitiveConsent" | "spendCap" | "avoid">): Promise<void> {
+  await keepLocal(d, { spendCap: draft.spendCap, avoid: draft.avoid });
+  if (draft.sensitiveConsent !== true) return;
+  await d.api.call("putMySensitive", { body: sensitiveBody(needsToSensitive(draft.needs)) });
+  // Only that an allergy was set, never which (packages/analytics).
+  d.analytics.track("allergy_set", { has_any: needsToSensitive(draft.needs).allergies.length > 0 });
 }

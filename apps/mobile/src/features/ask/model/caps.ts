@@ -4,11 +4,13 @@
  * answer says is left. Counters reset at midnight in Nairobi and are kept per account (or per device
  * when signed out).
  */
+import { TIERS } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
 import type { AskQuota } from "./contract";
 import { localDayKey } from "./time";
 
-export const ASKS_PER_DAY = 20;
+/** pb2b: from the one tier settings file (packages/contracts tiers.ts), as on the server. */
+export const ASKS_PER_DAY = TIERS.free.asksPerDay;
 /** Founder decision 18 (30 Nov 2026): 5 a day at beta, review cost after 4 weeks. */
 export const LIVE_PER_DAY = 5;
 

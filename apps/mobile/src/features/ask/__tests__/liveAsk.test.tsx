@@ -230,6 +230,26 @@ describe("each state has its own screen", () => {
     expect(screen.getByTestId("ask-input").getAttribute("placeholder")).toBe("No Asks left today");
   });
 
+  it("pb2b: the server's refusal opens the limit sheet, the line says no asks left, and sending is off", async () => {
+    params.q = "brunch on Sunday";
+    const answer: AskAnswer = { kind: "rate_limited", runId: RUN, levelReached: 0, cached: false, message: "You have reached today’s limit of finder requests." };
+    // The app thought asks were left (the run said 5); the server refused anyway.
+    route.handler = replying([{ type: "run", runId: RUN, quota: { ...QUOTA, asksLeft: 5 } }, { type: "answer", answer, quota: { ...QUOTA, asksLeft: 0 } }]);
+    const { wrap } = await setup();
+    render(wrap(<AskScreen />));
+    await screen.findByTestId("turn-done");
+    expect(await screen.findByTestId("tilly-limit")).toBeTruthy();
+    expect(screen.getByTestId("asks-left-line").textContent).toContain("No asks left today");
+    fireEvent.click(screen.getByRole("button", { name: "Back to my plan" }));
+    await waitFor(() => expect(screen.queryByTestId("tilly-limit")).toBeNull());
+    // Typing still works; sending opens the sheet again and sends nothing.
+    const asked = askCalls().length;
+    fireEvent.change(screen.getByTestId("ask-input"), { target: { value: "one more please" } });
+    expect(screen.queryByRole("button", { name: "Ask Tilly" })).toBeNull();
+    fireEvent.keyDown(screen.getByTestId("ask-input"), { key: "Enter", code: "Enter", keyCode: 13 });
+    expect(askCalls()).toHaveLength(asked);
+  });
+
   it("cap reached (HTTP 429 from the burst limit): the same cap state, with the server's plain message", async () => {
     params.q = "brunch on Sunday";
     route.handler = (url) => (url.endsWith("/ask/quota") ? json(200, QUOTA) : json(429, { error: { code: "rate_limited", message: "Too many Asks. Try again in a minute." } }));

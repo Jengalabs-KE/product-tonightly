@@ -212,6 +212,12 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
       id=phosphor-react-native-users-three-regular
       ink=rgb(243,244,246) "Crews"
       id=phosphor-react-native-caret-right-regular
+  bg=rgb(42,44,50)
+    role=button id=open-plansy-plan name="Plansy plan, Free"
+      id=phosphor-react-native-crown-simple-regular
+      ink=rgb(243,244,246) "Plansy plan"
+      ink=rgb(158,162,170) "Free"
+      id=phosphor-react-native-caret-right-regular
   role=heading ink=rgb(158,162,170) "About me"
   bg=rgb(42,44,50)
     ink=rgb(243,244,246) "About me"
@@ -271,6 +277,12 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
     role=button id=open-crews name="Crews"
       id=phosphor-react-native-users-three-regular
       ink=rgb(23,24,28) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  bg=rgb(255,255,255)
+    role=button id=open-plansy-plan name="Plansy plan, Free"
+      id=phosphor-react-native-crown-simple-regular
+      ink=rgb(23,24,28) "Plansy plan"
+      ink=rgb(103,106,114) "Free"
       id=phosphor-react-native-caret-right-regular
   role=heading ink=rgb(103,106,114) "About me"
   bg=rgb(255,255,255)

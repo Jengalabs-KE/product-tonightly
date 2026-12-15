@@ -17,6 +17,7 @@ import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { useFollows } from "./data/social";
 import { NoAccountMe } from "@/src/features/onboarding/NoAccountMe";
 import { nav } from "./nav";
+import { plusNav } from "../plus";
 import { ago, LoadError, Loading, OpensSoon, Row, Section } from "./ui";
 
 export const PERSONA_LABEL: Record<string, string> = {
@@ -99,6 +100,11 @@ export function MeProfile() {
         <Row icon="bookmark-simple" label="Saved places" onPress={() => setView("spots")} testID="open-spots" />
         <Row icon="list-bullets" label="Lists" onPress={() => setView("lists")} testID="open-lists" />
         <Row icon="users-three" label="Crews" onPress={() => router.push(nav.crews() as never)} testID="open-crews" last />
+      </Section>
+
+      {/* pb2b: the plan row. Plus is offered here, at a limit and on the comparison only. */}
+      <Section>
+        <Row icon="crown-simple" label="Plansy plan" detail="Free" onPress={() => router.push(plusNav.plan() as never)} testID="open-plansy-plan" last />
       </Section>
 
       <Section title="About me">

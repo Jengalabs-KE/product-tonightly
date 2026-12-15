@@ -1,0 +1,621 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=me bg=rgb(23,24,28)
+  role=heading ink=rgb(243,244,246) "Me"
+  role=button name="Settings and privacy" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=me-card bg=rgb(42,44,50)
+    bg=rgb(42,44,50)
+      ink=rgb(211,214,220) "Y"
+    role=heading id=me-name ink=rgb(243,244,246) "You"
+    ink=rgb(158,162,170) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(147,178,255) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(243,244,246) "1"
+      ink=rgb(158,162,170) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(243,244,246) "0"
+      ink=rgb(158,162,170) "Plans"
+  bg=rgb(42,44,50)
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(243,244,246) "Seen"
+      ink=rgb(158,162,170) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "Saved and crews"
+  bg=rgb(42,44,50)
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(243,244,246) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(243,244,246) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(243,244,246) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  bg=rgb(42,44,50)
+    role=button id=open-plansy-plan name="Plansy plan, Free"
+      id=phosphor-react-native-crown-simple-regular
+      ink=rgb(243,244,246) "Plansy plan"
+      ink=rgb(158,162,170) "Free"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(158,162,170) "About me"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "About me"
+    ink=rgb(158,162,170) "Nothing yet"
+    ink=rgb(243,244,246) "Favourite food"
+    ink=rgb(158,162,170) "Not set"
+    ink=rgb(243,244,246) "I'm mostly"
+    ink=rgb(158,162,170) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(243,244,246) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in each theme, and the two differ > light 1`] = `
+"id=me bg=rgb(245,246,248)
+  role=heading ink=rgb(23,24,28) "Me"
+  role=button name="Settings and privacy" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-sliders-horizontal-regular
+  id=me-card bg=rgb(255,255,255)
+    bg=rgb(236,237,241)
+      ink=rgb(71,74,81) "Y"
+    role=heading id=me-name ink=rgb(23,24,28) "You"
+    ink=rgb(103,106,114) "Student · <when>"
+    role=button name="Add your name" bg=rgba(0,0,0,0)
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(27,70,209) "Add your name"
+    role=link name="1 Followers"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Followers"
+    role=link name="1 Following"
+      role=heading ink=rgb(23,24,28) "1"
+      ink=rgb(103,106,114) "Following"
+    role=link name="0 Plans"
+      role=heading ink=rgb(23,24,28) "0"
+      ink=rgb(103,106,114) "Plans"
+  bg=rgb(255,255,255)
+    role=button id=open-seen name="Seen, Friends' visits and Takes"
+      id=phosphor-react-native-eyes-regular
+      ink=rgb(23,24,28) "Seen"
+      ink=rgb(103,106,114) "Friends' visits and Takes"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-takes name="Your Takes"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Your Takes"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "Saved and crews"
+  bg=rgb(255,255,255)
+    role=button id=open-spots name="Saved places"
+      id=phosphor-react-native-bookmark-simple-regular
+      ink=rgb(23,24,28) "Saved places"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-lists name="Lists"
+      id=phosphor-react-native-list-bullets-regular
+      ink=rgb(23,24,28) "Lists"
+      id=phosphor-react-native-caret-right-regular
+    role=button id=open-crews name="Crews"
+      id=phosphor-react-native-users-three-regular
+      ink=rgb(23,24,28) "Crews"
+      id=phosphor-react-native-caret-right-regular
+  bg=rgb(255,255,255)
+    role=button id=open-plansy-plan name="Plansy plan, Free"
+      id=phosphor-react-native-crown-simple-regular
+      ink=rgb(23,24,28) "Plansy plan"
+      ink=rgb(103,106,114) "Free"
+      id=phosphor-react-native-caret-right-regular
+  role=heading ink=rgb(103,106,114) "About me"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "About me"
+    ink=rgb(103,106,114) "Nothing yet"
+    ink=rgb(23,24,28) "Favourite food"
+    ink=rgb(103,106,114) "Not set"
+    ink=rgb(23,24,28) "I'm mostly"
+    ink=rgb(103,106,114) "Student"
+    role=button id=edit-profile name="Edit profile"
+      id=phosphor-react-native-pencil-simple-line-regular
+      ink=rgb(23,24,28) "Edit profile"
+      id=phosphor-react-native-caret-right-regular"
+`;
+
+exports[`each B2 screen renders in light and dark > me-plus (decided): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=me-plus bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy plan"
+  role=heading id=me-plus-tier ink=rgb(243,244,246) "Free"
+  role=heading ink=rgb(158,162,170) "Your plan"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Tilly asks today"
+    id=asks-today ink=rgb(158,162,170) "8 of 20"
+    ink=rgb(243,244,246) "Tilly reminds people in a plan"
+    ink=rgb(158,162,170) "Up to 15"
+    ink=rgb(243,244,246) "Plans, voting, Explore"
+    ink=rgb(158,162,170) "Unlimited"
+  ink=rgb(158,162,170) "Asks come back at midnight, Nairobi time."
+  role=button id=compare-plans name="Compare plans" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Compare plans""
+`;
+
+exports[`each B2 screen renders in light and dark > me-plus (decided): a snapshot in each theme, and the two differ > light 1`] = `
+"id=me-plus bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy plan"
+  role=heading id=me-plus-tier ink=rgb(23,24,28) "Free"
+  role=heading ink=rgb(103,106,114) "Your plan"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "Tilly asks today"
+    id=asks-today ink=rgb(103,106,114) "8 of 20"
+    ink=rgb(23,24,28) "Tilly reminds people in a plan"
+    ink=rgb(103,106,114) "Up to 15"
+    ink=rgb(23,24,28) "Plans, voting, Explore"
+    ink=rgb(103,106,114) "Unlimited"
+  ink=rgb(103,106,114) "Asks come back at midnight, Nairobi time."
+  role=button id=compare-plans name="Compare plans" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Compare plans""
+`;
+
+exports[`each B2 screen renders in light and dark > me-plus: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=me-plus bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy plan"
+  role=heading id=me-plus-tier ink=rgb(243,244,246) "Free"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example"
+  role=heading ink=rgb(158,162,170) "Your plan"
+  bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Tilly asks today"
+    id=asks-today ink=rgb(158,162,170) "8 of 20"
+    ink=rgb(243,244,246) "Tilly reminds people in a plan"
+    ink=rgb(158,162,170) "Up to 15"
+    ink=rgb(243,244,246) "Plans, voting, Explore"
+    ink=rgb(158,162,170) "Unlimited"
+  ink=rgb(158,162,170) "Asks come back at midnight, Nairobi time."
+  role=button id=compare-plans name="Compare plans" bg=rgb(42,44,50)
+    ink=rgb(243,244,246) "Compare plans""
+`;
+
+exports[`each B2 screen renders in light and dark > me-plus: a snapshot in each theme, and the two differ > light 1`] = `
+"id=me-plus bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy plan"
+  role=heading id=me-plus-tier ink=rgb(23,24,28) "Free"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example"
+  role=heading ink=rgb(103,106,114) "Your plan"
+  bg=rgb(255,255,255)
+    ink=rgb(23,24,28) "Tilly asks today"
+    id=asks-today ink=rgb(103,106,114) "8 of 20"
+    ink=rgb(23,24,28) "Tilly reminds people in a plan"
+    ink=rgb(103,106,114) "Up to 15"
+    ink=rgb(23,24,28) "Plans, voting, Explore"
+    ink=rgb(103,106,114) "Unlimited"
+  ink=rgb(103,106,114) "Asks come back at midnight, Nairobi time."
+  role=button id=compare-plans name="Compare plans" bg=rgb(236,237,241)
+    ink=rgb(23,24,28) "Compare plans""
+`;
+
+exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > dark 1`] = `
+"role=presentation
+bg=rgba(0,0,0,0.55)
+  role=button name="Close"
+  role=dialog name="Faith is the 16th person" bg=rgb(32,34,39)
+    bg=rgba(243,244,246,0.1)
+    role=heading ink=rgb(243,244,246) "Faith is the 16th person"
+    role=button name="Close" bg=rgba(243,244,246,0.06)
+      id=phosphor-react-native-x-regular
+    id=plan-people-limit
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(255,181,71) "Example"
+      ink=rgb(243,244,246) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+      role=button id=people-limit-add name="Add Faith" bg=rgb(147,178,255)
+        ink=rgb(23,24,28) "Add Faith"
+      role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+        ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
+role=presentation"
+`;
+
+exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > light 1`] = `
+"role=presentation
+bg=rgba(23,24,28,0.4)
+  role=button name="Close"
+  role=dialog name="Faith is the 16th person" bg=rgb(255,255,255)
+    bg=rgba(23,24,28,0.1)
+    role=heading ink=rgb(23,24,28) "Faith is the 16th person"
+    role=button name="Close" bg=rgba(23,24,28,0.06)
+      id=phosphor-react-native-x-regular
+    id=plan-people-limit
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(168,87,0) "Example"
+      ink=rgb(23,24,28) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+      role=button id=people-limit-add name="Add Faith" bg=rgb(36,87,245)
+        ink=rgb(255,255,255) "Add Faith"
+      role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+        ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
+role=presentation"
+`;
+
+exports[`each B2 screen renders in light and dark > plan-people-near: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=people-near-line
+  ink=rgb(158,162,170) "15 added · Tilly reminds up to 15 on a free plan"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example""
+`;
+
+exports[`each B2 screen renders in light and dark > plan-people-near: a snapshot in each theme, and the two differ > light 1`] = `
+"id=people-near-line
+  ink=rgb(103,106,114) "15 added · Tilly reminds up to 15 on a free plan"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-compare (decided): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=plus-compare bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy plans"
+  id=compare-table bg=rgb(42,44,50)
+    role=row
+      role=heading ink=rgb(243,244,246) "Free"
+      role=heading ink=rgb(243,244,246) "Plus"
+      role=heading ink=rgb(243,244,246) "Group"
+    role=row id=compare-row-price
+      ink=rgb(243,244,246) "Price a month"
+      ink=rgb(243,244,246) "KES 0"
+      ink=rgb(147,178,255) "KES 299"
+      ink=rgb(147,178,255) "KES 799"
+    role=row id=compare-row-plans
+      ink=rgb(243,244,246) "Plans and voting"
+      ink=rgb(243,244,246) "Yes"
+      ink=rgb(147,178,255) "Yes"
+      ink=rgb(147,178,255) "Yes"
+    role=row id=compare-row-explore
+      ink=rgb(243,244,246) "Explore and trending"
+      ink=rgb(243,244,246) "Yes"
+      ink=rgb(147,178,255) "Yes"
+      ink=rgb(147,178,255) "Yes"
+    role=row id=compare-row-asks
+      ink=rgb(243,244,246) "Tilly asks a day"
+      ink=rgb(243,244,246) "20"
+      ink=rgb(147,178,255) "60"
+      ink=rgb(147,178,255) "60"
+    role=row id=compare-row-remind
+      ink=rgb(243,244,246) "Tilly reminds people in a plan"
+      ink=rgb(243,244,246) "15"
+      ink=rgb(147,178,255) "40"
+      ink=rgb(147,178,255) "40"
+  ink=rgb(158,162,170) "Ratings, the order of places and Tilly's picks are the same on every plan."
+  role=button id=choose-plus name="Choose Plus" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Choose Plus""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-compare (decided): a snapshot in each theme, and the two differ > light 1`] = `
+"id=plus-compare bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy plans"
+  id=compare-table bg=rgb(255,255,255)
+    role=row
+      role=heading ink=rgb(23,24,28) "Free"
+      role=heading ink=rgb(23,24,28) "Plus"
+      role=heading ink=rgb(23,24,28) "Group"
+    role=row id=compare-row-price
+      ink=rgb(23,24,28) "Price a month"
+      ink=rgb(23,24,28) "KES 0"
+      ink=rgb(27,70,209) "KES 299"
+      ink=rgb(27,70,209) "KES 799"
+    role=row id=compare-row-plans
+      ink=rgb(23,24,28) "Plans and voting"
+      ink=rgb(23,24,28) "Yes"
+      ink=rgb(27,70,209) "Yes"
+      ink=rgb(27,70,209) "Yes"
+    role=row id=compare-row-explore
+      ink=rgb(23,24,28) "Explore and trending"
+      ink=rgb(23,24,28) "Yes"
+      ink=rgb(27,70,209) "Yes"
+      ink=rgb(27,70,209) "Yes"
+    role=row id=compare-row-asks
+      ink=rgb(23,24,28) "Tilly asks a day"
+      ink=rgb(23,24,28) "20"
+      ink=rgb(27,70,209) "60"
+      ink=rgb(27,70,209) "60"
+    role=row id=compare-row-remind
+      ink=rgb(23,24,28) "Tilly reminds people in a plan"
+      ink=rgb(23,24,28) "15"
+      ink=rgb(27,70,209) "40"
+      ink=rgb(27,70,209) "40"
+  ink=rgb(103,106,114) "Ratings, the order of places and Tilly's picks are the same on every plan."
+  role=button id=choose-plus name="Choose Plus" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Choose Plus""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-compare: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=plus-compare bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy plans"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example"
+  ink=rgb(158,162,170) "Prices and limits are examples, not decided yet"
+  id=compare-table bg=rgb(42,44,50)
+    role=row
+      role=heading ink=rgb(243,244,246) "Free"
+      role=heading ink=rgb(243,244,246) "Plus"
+      role=heading ink=rgb(243,244,246) "Group"
+    role=row id=compare-row-price
+      ink=rgb(243,244,246) "Price a month"
+      ink=rgb(243,244,246) "KES 0"
+      ink=rgb(147,178,255) "KES 299"
+      ink=rgb(147,178,255) "KES 799"
+    role=row id=compare-row-plans
+      ink=rgb(243,244,246) "Plans and voting"
+      ink=rgb(243,244,246) "Yes"
+      ink=rgb(147,178,255) "Yes"
+      ink=rgb(147,178,255) "Yes"
+    role=row id=compare-row-explore
+      ink=rgb(243,244,246) "Explore and trending"
+      ink=rgb(243,244,246) "Yes"
+      ink=rgb(147,178,255) "Yes"
+      ink=rgb(147,178,255) "Yes"
+    role=row id=compare-row-asks
+      ink=rgb(243,244,246) "Tilly asks a day"
+      ink=rgb(243,244,246) "20"
+      ink=rgb(147,178,255) "60"
+      ink=rgb(147,178,255) "60"
+    role=row id=compare-row-remind
+      ink=rgb(243,244,246) "Tilly reminds people in a plan"
+      ink=rgb(243,244,246) "15"
+      ink=rgb(147,178,255) "40"
+      ink=rgb(147,178,255) "40"
+  ink=rgb(158,162,170) "Ratings, the order of places and Tilly's picks are the same on every plan."
+  role=button id=choose-plus name="Choose Plus" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Choose Plus""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-compare: a snapshot in each theme, and the two differ > light 1`] = `
+"id=plus-compare bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy plans"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example"
+  ink=rgb(103,106,114) "Prices and limits are examples, not decided yet"
+  id=compare-table bg=rgb(255,255,255)
+    role=row
+      role=heading ink=rgb(23,24,28) "Free"
+      role=heading ink=rgb(23,24,28) "Plus"
+      role=heading ink=rgb(23,24,28) "Group"
+    role=row id=compare-row-price
+      ink=rgb(23,24,28) "Price a month"
+      ink=rgb(23,24,28) "KES 0"
+      ink=rgb(27,70,209) "KES 299"
+      ink=rgb(27,70,209) "KES 799"
+    role=row id=compare-row-plans
+      ink=rgb(23,24,28) "Plans and voting"
+      ink=rgb(23,24,28) "Yes"
+      ink=rgb(27,70,209) "Yes"
+      ink=rgb(27,70,209) "Yes"
+    role=row id=compare-row-explore
+      ink=rgb(23,24,28) "Explore and trending"
+      ink=rgb(23,24,28) "Yes"
+      ink=rgb(27,70,209) "Yes"
+      ink=rgb(27,70,209) "Yes"
+    role=row id=compare-row-asks
+      ink=rgb(23,24,28) "Tilly asks a day"
+      ink=rgb(23,24,28) "20"
+      ink=rgb(27,70,209) "60"
+      ink=rgb(27,70,209) "60"
+    role=row id=compare-row-remind
+      ink=rgb(23,24,28) "Tilly reminds people in a plan"
+      ink=rgb(23,24,28) "15"
+      ink=rgb(27,70,209) "40"
+      ink=rgb(27,70,209) "40"
+  ink=rgb(103,106,114) "Ratings, the order of places and Tilly's picks are the same on every plan."
+  role=button id=choose-plus name="Choose Plus" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Choose Plus""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-not-open: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=plus-not-open bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  id=phosphor-react-native-clock-regular
+  role=heading ink=rgb(243,244,246) "Payment is not open yet"
+  ink=rgb(158,162,170) "Plus isn't on sale yet. Nothing has been charged. We can tell you in the app when it opens."
+  role=button id=notify-when-open name="Tell me when it opens" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Tell me when it opens"
+  role=button id=back-to-plansy name="Back to Plansy" bg=rgba(0,0,0,0)
+    ink=rgb(147,178,255) "Back to Plansy""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-not-open: a snapshot in each theme, and the two differ > light 1`] = `
+"id=plus-not-open bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  id=phosphor-react-native-clock-regular
+  role=heading ink=rgb(23,24,28) "Payment is not open yet"
+  ink=rgb(103,106,114) "Plus isn't on sale yet. Nothing has been charged. We can tell you in the app when it opens."
+  role=button id=notify-when-open name="Tell me when it opens" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Tell me when it opens"
+  role=button id=back-to-plansy name="Back to Plansy" bg=rgba(0,0,0,0)
+    ink=rgb(27,70,209) "Back to Plansy""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-upgrade (monthly): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=plus-upgrade bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy Plus"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example"
+  role=heading ink=rgb(243,244,246) "More Tilly, bigger plans"
+  role=radiogroup name="How to pay"
+    role=radio id=plus-month name="Monthly, KES 299 a month" checked=true bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Monthly"
+      ink=rgb(158,162,170) "KES 299 a month"
+      id=phosphor-react-native-check-circle-fill
+    role=radio id=plus-year name="Yearly, KES 2,500 a year · Save KES 1,088 a year" checked=false bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Yearly"
+      ink=rgb(158,162,170) "KES 2,500 a year · Save KES 1,088 a year"
+  role=heading ink=rgb(158,162,170) "With Plus"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-sparkle-regular
+    ink=rgb(243,244,246) "60 Tilly asks a day"
+    id=phosphor-react-native-users-three-regular
+    ink=rgb(243,244,246) "Tilly reminds up to 40 people in a plan"
+  ink=rgb(158,162,170) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  role=button id=plus-continue name="Continue" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Continue""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-upgrade (monthly): a snapshot in each theme, and the two differ > light 1`] = `
+"id=plus-upgrade bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy Plus"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example"
+  role=heading ink=rgb(23,24,28) "More Tilly, bigger plans"
+  role=radiogroup name="How to pay"
+    role=radio id=plus-month name="Monthly, KES 299 a month" checked=true bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Monthly"
+      ink=rgb(103,106,114) "KES 299 a month"
+      id=phosphor-react-native-check-circle-fill
+    role=radio id=plus-year name="Yearly, KES 2,500 a year · Save KES 1,088 a year" checked=false bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Yearly"
+      ink=rgb(103,106,114) "KES 2,500 a year · Save KES 1,088 a year"
+  role=heading ink=rgb(103,106,114) "With Plus"
+  bg=rgb(255,255,255)
+    id=phosphor-react-native-sparkle-regular
+    ink=rgb(23,24,28) "60 Tilly asks a day"
+    id=phosphor-react-native-users-three-regular
+    ink=rgb(23,24,28) "Tilly reminds up to 40 people in a plan"
+  ink=rgb(103,106,114) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  role=button id=plus-continue name="Continue" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Continue""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a snapshot in each theme, and the two differ > dark 1`] = `
+"id=plus-upgrade bg=rgb(23,24,28)
+  role=button name="Back" bg=rgba(32,34,39,0.7)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(243,244,246) "Plansy Plus"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example"
+  role=heading ink=rgb(243,244,246) "More Tilly, bigger plans"
+  role=radiogroup name="How to pay"
+    role=radio id=plus-month name="Monthly, KES 299 a month" checked=false bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Monthly"
+      ink=rgb(158,162,170) "KES 299 a month"
+    role=radio id=plus-year name="Yearly, KES 2,500 a year · Save KES 1,088 a year" checked=true bg=rgba(243,244,246,0.06)
+      ink=rgb(243,244,246) "Yearly"
+      ink=rgb(158,162,170) "KES 2,500 a year · Save KES 1,088 a year"
+      id=phosphor-react-native-check-circle-fill
+  role=heading ink=rgb(158,162,170) "With Plus"
+  bg=rgb(42,44,50)
+    id=phosphor-react-native-sparkle-regular
+    ink=rgb(243,244,246) "60 Tilly asks a day"
+    id=phosphor-react-native-users-three-regular
+    ink=rgb(243,244,246) "Tilly reminds up to 40 people in a plan"
+  ink=rgb(158,162,170) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  role=button id=plus-continue name="Continue" bg=rgb(147,178,255)
+    ink=rgb(23,24,28) "Continue""
+`;
+
+exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a snapshot in each theme, and the two differ > light 1`] = `
+"id=plus-upgrade bg=rgb(245,246,248)
+  role=button name="Back" bg=rgba(255,255,255,0.72)
+    id=phosphor-react-native-caret-left-regular
+  role=heading ink=rgb(23,24,28) "Plansy Plus"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example"
+  role=heading ink=rgb(23,24,28) "More Tilly, bigger plans"
+  role=radiogroup name="How to pay"
+    role=radio id=plus-month name="Monthly, KES 299 a month" checked=false bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Monthly"
+      ink=rgb(103,106,114) "KES 299 a month"
+    role=radio id=plus-year name="Yearly, KES 2,500 a year · Save KES 1,088 a year" checked=true bg=rgba(23,24,28,0.06)
+      ink=rgb(23,24,28) "Yearly"
+      ink=rgb(103,106,114) "KES 2,500 a year · Save KES 1,088 a year"
+      id=phosphor-react-native-check-circle-fill
+  role=heading ink=rgb(103,106,114) "With Plus"
+  bg=rgb(255,255,255)
+    id=phosphor-react-native-sparkle-regular
+    ink=rgb(23,24,28) "60 Tilly asks a day"
+    id=phosphor-react-native-users-three-regular
+    ink=rgb(23,24,28) "Tilly reminds up to 40 people in a plan"
+  ink=rgb(103,106,114) "It doesn't renew by itself. You can stay on Free and keep every plan."
+  role=button id=plus-continue name="Continue" bg=rgb(36,87,245)
+    ink=rgb(255,255,255) "Continue""
+`;
+
+exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > dark 1`] = `
+"role=presentation
+bg=rgba(0,0,0,0.55)
+  role=button name="Close"
+  role=dialog name="You've used today's 20 asks" bg=rgb(32,34,39)
+    bg=rgba(243,244,246,0.1)
+    role=heading ink=rgb(243,244,246) "You've used today's 20 asks"
+    role=button name="Close" bg=rgba(243,244,246,0.06)
+      id=phosphor-react-native-x-regular
+    id=tilly-limit
+      bg=rgba(243,244,246,0.06)
+        ink=rgb(255,181,71) "Example"
+      ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+      role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(147,178,255)
+        ink=rgb(23,24,28) "Get 60 asks a day with Plus"
+      role=button name="Back to my plan" bg=rgba(0,0,0,0)
+        ink=rgb(147,178,255) "Back to my plan"
+role=presentation"
+`;
+
+exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > light 1`] = `
+"role=presentation
+bg=rgba(23,24,28,0.4)
+  role=button name="Close"
+  role=dialog name="You've used today's 20 asks" bg=rgb(255,255,255)
+    bg=rgba(23,24,28,0.1)
+    role=heading ink=rgb(23,24,28) "You've used today's 20 asks"
+    role=button name="Close" bg=rgba(23,24,28,0.06)
+      id=phosphor-react-native-x-regular
+    id=tilly-limit
+      bg=rgba(23,24,28,0.06)
+        ink=rgb(168,87,0) "Example"
+      ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+      role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(36,87,245)
+        ink=rgb(255,255,255) "Get 60 asks a day with Plus"
+      role=button name="Back to my plan" bg=rgba(0,0,0,0)
+        ink=rgb(27,70,209) "Back to my plan"
+role=presentation"
+`;
+
+exports[`each B2 screen renders in light and dark > tilly-near: a snapshot in each theme, and the two differ > dark 1`] = `
+"id=asks-left-line
+  ink=rgb(158,162,170) "2 asks left today"
+  bg=rgba(243,244,246,0.06)
+    ink=rgb(255,181,71) "Example""
+`;
+
+exports[`each B2 screen renders in light and dark > tilly-near: a snapshot in each theme, and the two differ > light 1`] = `
+"id=asks-left-line
+  ink=rgb(103,106,114) "2 asks left today"
+  bg=rgba(23,24,28,0.06)
+    ink=rgb(168,87,0) "Example""
+`;

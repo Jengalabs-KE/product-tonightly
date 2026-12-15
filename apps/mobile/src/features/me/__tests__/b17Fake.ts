@@ -62,6 +62,9 @@ export function b17World() {
   const notServed = new Set<string>();
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
+  let plusAskedAt: string | null = null;
+  const plan = { asksUsedToday: 8 as number | null };
+  const myPlan = () => ({ tier: "free", asksUsedToday: plan.asksUsedToday, asksPerDay: 20, remindPerPlan: 15, resetsAt: "2027-02-05T21:00:00.000Z", notifyWhenOpenAt: plusAskedAt });
   const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -165,6 +168,12 @@ export function b17World() {
       return json(200, { crew: { id: m[1], name: a ? "Friday crew" : "Book club", cityId: null, myRole: a ? "owner" : "member", createdAt: iso(500),
         members: [{ userId: ME, role: a ? "owner" : "member", firstName: "Asha", photoPath: null, joinedAt: iso(500) }, { userId: FRIEND, role: "member", firstName: a ? "Wanjiru" : "Zawadi", photoPath: null, joinedAt: iso(400) }] } });
     }
+    // pb2b: the Plansy plan page and "Tell me when it opens" (sends nothing).
+    if (method === "GET" && path === "/me/plan") return json(200, myPlan());
+    if (method === "PUT" && path === "/me/plan/notify-when-open") {
+      plusAskedAt ??= iso(0);
+      return json(200, myPlan());
+    }
     if (method === "GET" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", plans: "friends", hideFromSearch: false, ...profilePrivacy } });
     if (method === "PATCH" && path === "/me/profile") return json(200, { bio: null, favouriteCuisine: null, homeAreaId: null, persona: "student", privacy: { visits: "friends", takes: "everyone", plans: "friends", hideFromSearch: false, ...((body!.privacy as object) ?? {}) } });
     if (method === "GET" && path === "/me/account-deletion") return json(200, deletion);
@@ -198,7 +207,8 @@ export function b17World() {
   }
 
   return {
-    takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy,
+    takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, plan,
+    get plusAskedAt() { return plusAskedAt; },
     get settings() { return settings; },
     get deleted() { return deleted; },
     get deletion() { return deletion; },

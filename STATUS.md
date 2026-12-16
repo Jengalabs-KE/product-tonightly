@@ -1,5 +1,9 @@
 # Status
 
+## 16 Dec 2026: F23 premium feel task added (not started)
+
+Nilay asked for the app to feel buttery smooth and premium. The research, the ten-point bar and the work list (M1 audit to M10 re-audit) are in `plan/23-premium-feel-and-motion.md`; tracker row F23 in `plan/16`. Today the phone app has no Reanimated, Gesture Handler or FlashList, seven files use the old `Animated` API, and Reduce Motion is ignored. Best run after the Explore v3 and Takes screens land. Nothing launched.
+
 ## 15 Dec 2026: pu1b, the place page, events and low data on the full data (on `oracle/pu1a`, not merged)
 
 The web now has the U1 place page set (place, where this comes from, photos, bare, stale, error), the events list (by Nairobi day, 14 days, six chips; empty, stale, ticket seller paused, error and offline) and the event page, under `/u1/`, on the made-up fixture and only with `TONIGHTLY_U1=fixtures` (never indexed). The live `/places` and `/events` pages are unchanged. Every rule is in `packages/contracts/src/data-rules.ts`: no open claim when stale, offline or when the hours source is paused; every photo credited; missing blocks left out; facts from paused sources hidden; no review text (the place record has no room for it); the "Tell me if a table frees up" button stays on places that take bookings. On the phone, low data (the one existing switch) now shows a banner on the place and event pages ("Change" opens Me), and the place photo and its credit load only on tap.

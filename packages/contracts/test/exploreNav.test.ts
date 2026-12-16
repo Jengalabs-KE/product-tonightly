@@ -119,3 +119,50 @@ describe("no internet (pb3d)", () => {
     expect(step({ ...start, screen: "explore-error" }, { type: "retry" }).screen).toBe("explore-area");
   });
 });
+
+describe("Back remembers where you came from (pb3d)", () => {
+  const area = step(start, { type: "area", area: "Kilimani" });
+  it("home -> area -> map -> Back is the area, then the home", () => {
+    const map = step(area, { type: "map" });
+    const b1 = step(map, { type: "back" });
+    expect(b1).toMatchObject({ screen: "explore-area", area: "Kilimani" });
+    expect(step(b1, { type: "back" }).screen).toBe("explore");
+  });
+  it("home -> map -> Back is the home", () => {
+    expect(step(step(start, { type: "map" }), { type: "back" }).screen).toBe("explore");
+  });
+  it("area -> search -> Back is the area (it used to be the home)", () => {
+    expect(step(step(area, { type: "search" }), { type: "back" }).screen).toBe("explore-area");
+  });
+  it("filtered list from the home chips -> map -> Back is the filtered list, chips kept", () => {
+    const f = step(start, { type: "chip", chip: "Rooftop" });
+    const b = step(step(f, { type: "map" }), { type: "back" });
+    expect(b).toMatchObject({ screen: "explore-filtered", chips: ["Rooftop"] });
+  });
+  it("map and List do not trap Back in a loop: area -> map -> List -> Back is the home", () => {
+    const l = step(step(area, { type: "map" }), { type: "list" });
+    expect(l.screen).toBe("explore-area");
+    expect(step(l, { type: "back" }).screen).toBe("explore");
+  });
+  it("a pin and the location ask sit on top of the map and come back to it; the map then returns where it came from", () => {
+    const map = step(area, { type: "map" });
+    const pin = step(map, { type: "pin", id: "p-sky" });
+    const b = step(pin, { type: "back" });
+    expect(b.screen).toBe("explore-map");
+    const consent = step(b, { type: "locate" });
+    expect(step(consent, { type: "back" }).screen).toBe("explore-map");
+    expect(step(step(consent, { type: "not-now" }), { type: "back" }).screen).toBe("explore-area");
+  });
+  it("switching area on the area screen keeps the page we came from", () => {
+    const k = step(step(start, { type: "chip", chip: "Rooftop" }), { type: "area", area: "Karen" });
+    expect(k.from).toBe("explore-filtered");
+    expect(step(step(k, { type: "area", area: "CBD" }), { type: "back" }).screen).toBe("explore-filtered");
+  });
+  it("the address keeps it (from=), drops anything that is not a real page, and a stale from never traps Back", () => {
+    expect(parseV3({ screen: "explore-map", from: "explore-area" }).from).toBe("explore-area");
+    expect(parseV3({ screen: "explore-map", from: "place" }).from).toBeUndefined();
+    expect(parseV3({ from: "nonsense" }).from).toBeUndefined();
+    expect(hrefV3({ ...start, screen: "explore-map", from: "explore-area" })).toContain("from=explore-area");
+    expect(step({ ...start, screen: "explore-map", from: "explore-map" }, { type: "back" }).screen).toBe("explore");
+  });
+});

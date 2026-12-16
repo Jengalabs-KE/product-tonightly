@@ -12,7 +12,7 @@ import { ArtEmptyState, NavBar } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
-import { Chip, IconButton, Notice, SegmentedControl, space } from "../me/kit";
+import { Button, Chip, IconButton, Notice, SegmentedControl, Sheet, space, Text } from "../me/kit";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useTargetNames, targetOf } from "../me/data/names";
@@ -54,6 +54,11 @@ export function TakesFeed() {
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  // Your own Take's "…" menu, then the ask before deleting.
+  const [menuFor, setMenuFor] = useState<Take | null>(null);
+  const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
   const friends = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn && seg === "friends", { onFocus: true });
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
@@ -78,6 +83,44 @@ export function TakesFeed() {
   };
   const leave = () => router.push("/explore");
 
+  // Older friends' Takes: the next Seen page, added below without repeats.
+  const loadMore = async () => {
+    const next = friends.data?.nextPage;
+    if (next === null || next === undefined || moreBusy) return;
+    setMoreBusy(true);
+    setError(null);
+    try {
+      const page = await b17.call("getSeenFeed", { query: { page: next } });
+      friends.setData((d) => {
+        if (!d) return page;
+        const ids = new Set(d.items.map((i) => i.id));
+        return { ...page, items: [...d.items, ...page.items.filter((i) => !ids.has(i.id))] };
+      });
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setMoreBusy(false);
+    }
+  };
+
+  const remove = async (take: Take) => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await b17.call("deleteTake", { params: { takeId: take.id } });
+      mine.setData((d) => (d ? { ...d, takes: d.takes.filter((t) => t.id !== take.id) } : d));
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setDeleting(false);
+      setDeleteAsk(null);
+    }
+  };
+  const nameFor = (take: Take) => {
+    const where = rows.find((r) => r.take.id === take.id)?.where;
+    return `your Take${where ? ` at ${where}` : ""}`;
+  };
+
   return (
     <Screen testID="takes" padded={false}>
       <NavBar title="Takes" onBack={() => (router.canGoBack() ? router.back() : router.replace("/me"))}
@@ -97,16 +140,36 @@ export function TakesFeed() {
           ) : (
             <View style={{ gap: space[4] }}>
               {shown.map((r) => (
-                <TakeBlock key={r.take.id} take={r.take} where={r.where} art={artFor(r.category)} testID={`takes-card-${r.take.id}`}
-                  mutual={follows.isMutual(r.take.author?.id)}
-                  onOpen={() => router.push(nav.take(r.take.id) as never)}
-                  onAuthor={r.take.author && !r.take.mine ? () => router.push(nav.user(r.take.author!.id) as never) : undefined}
-                  onReact={seg === "friends" ? (k, on) => void react(r.take, k, on) : undefined} />
+                <View key={r.take.id} testID={`takes-card-${r.take.id}`}>
+                  <TakeBlock take={r.take} where={r.where} art={artFor(r.category)}
+                    mutual={follows.isMutual(r.take.author?.id)}
+                    onOpen={() => router.push(nav.take(r.take.id) as never)}
+                    onAuthor={r.take.author && !r.take.mine ? () => router.push(nav.user(r.take.author!.id) as never) : undefined}
+                    onReact={seg === "friends" ? (k, on) => void react(r.take, k, on) : undefined}
+                    menu={r.take.mine ? <IconButton icon="dots-three" label={`More for ${nameFor(r.take)}`} onPress={() => setMenuFor(r.take)} /> : undefined} />
+                </View>
               ))}
+              {seg === "friends" && friends.data?.nextPage != null ? (
+                <Button variant="secondary" size="sm" loading={moreBusy} disabled={moreBusy} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
+              ) : null}
             </View>
           )}
         {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
+
+      <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>
+        <View style={{ gap: space[2] }}>
+          <Button variant="secondary" full onPress={() => { const t = menuFor!; setMenuFor(null); router.push(nav.edit(t) as never); }}>Edit</Button>
+          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
+        </View>
+      </Sheet>
+      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={() => setDeleteAsk(null)}>
+        <View style={{ gap: space[3] }}>
+          <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+          <Button variant="danger" full loading={deleting} onPress={() => deleteAsk && void remove(deleteAsk)} testID="your-take-delete-confirm">Delete Take</Button>
+          <Button variant="ghost" full disabled={deleting} onPress={() => setDeleteAsk(null)}>Keep it</Button>
+        </View>
+      </Sheet>
     </Screen>
   );
 }

@@ -3,7 +3,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import type { Take } from "../_lib/takes";
-import { UNDO_MS, byVibe, cardReactions, friendTakes, undoOpen, vibeLabel, vibesIn, withReactions } from "../_lib/feed";
+import { MORE_ERROR, PAGES_PER_TAP, UNDO_MS, byVibe, cardReactions, deleteThenDrop, friendTakes, idLock, moreFriends, readFriendsPages, targetKey, undoOpen, vibeLabel, vibesIn, withName, withReactions, type SeenPage } from "../_lib/feed";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined, replace: () => undefined, back: () => undefined }), useSearchParams: () => new URLSearchParams() }));
 const { TakesFeedView } = await import("../_components/TakesFeed");
@@ -129,6 +129,127 @@ describe("the feed's actions", () => {
 
   it("Leave a Take goes to Explore, as on the phone", () => {
     expect(renderToStaticMarkup(<TakesFeedView {...base} rows={[]} />)).toContain('href="/explore"');
+  });
+});
+
+const page = (ids: string[], nextPage: number | null, visits = 0) => ({
+  items: [...ids.map((id) => ({ kind: "take", id, take: take(id), name: "Saffron Yard" })), ...Array.from({ length: visits }, (_, i) => ({ kind: "visit", id: `v${id0(ids)}${i}` }))],
+  nextPage,
+}) as unknown as SeenPage;
+const id0 = (ids: string[]) => ids[0] ?? "x";
+
+describe("More Takes and reading on", () => {
+  it("page 0 with no Takes and a next page reads on to the first Takes", async () => {
+    const pages = [page([], 1, 2), page(["t1", "t2"], 2)];
+    const fetchPage = vi.fn(async (p: number) => pages[p]!);
+    const s = await readFriendsPages(fetchPage, 0);
+    expect(fetchPage.mock.calls.map((c) => c[0])).toEqual([0, 1]);
+    expect(s.rows.map((r) => r.take.id)).toEqual(["t1", "t2"]);
+    expect(s.next).toBe(2);
+  });
+
+  it("stops at 3 pages a go and next ends at the last page read", async () => {
+    const fetchPage = vi.fn(async (p: number) => page([], p + 1, 1));
+    const s = await readFriendsPages(fetchPage, 0);
+    expect(fetchPage).toHaveBeenCalledTimes(PAGES_PER_TAP);
+    expect(s).toEqual({ rows: [], next: 3 });
+  });
+
+  it("stops when the pages run out", async () => {
+    const fetchPage = vi.fn(async (p: number) => page([], p === 1 ? null : p + 1, 1));
+    expect(await readFriendsPages(fetchPage, 0)).toEqual({ rows: [], next: null });
+    expect(fetchPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("a tap on More Takes whose next page holds only visits reads on and adds the later Takes", async () => {
+    const pages = [page(["t1"], 1), page([], 2, 3), page(["t2"], null)];
+    const first = await readFriendsPages(async (p) => pages[p]!, 0);
+    const r = await moreFriends(first, async (p) => pages[p]!);
+    expect(r.error).toBeNull();
+    expect(r.state.rows.map((x) => x.take.id)).toEqual(["t1", "t2"]);
+    expect(r.state.next).toBeNull();
+  });
+
+  it("adds no Take already shown", async () => {
+    const first = { rows: friendTakes(page(["t1", "t2"], 1)), next: 1 };
+    const r = await moreFriends(first, async () => page(["t2", "t3"], null));
+    expect(r.state.rows.map((x) => x.take.id)).toEqual(["t1", "t2", "t3"]);
+  });
+
+  it("a page that only repeats Takes reads on", async () => {
+    const pages = [page(["t1"], 1), page(["t1"], 2), page(["t2"], null)];
+    const first = await readFriendsPages(async (p) => pages[p]!, 0);
+    const s = (await moreFriends(first, async (p) => pages[p]!)).state;
+    expect(s.rows.map((x) => x.take.id)).toEqual(["t1", "t2"]);
+  });
+
+  it("a failed More Takes gives the plain error line and keeps the rows", async () => {
+    const first = { rows: friendTakes(page(["t1"], 1)), next: 1 };
+    const r = await moreFriends(first, async () => { throw new Error("offline"); });
+    expect(r.error).toBe(MORE_ERROR);
+    expect(r.error).toBe("We couldn't load more Takes. Try again in a moment.");
+    expect(r.state).toBe(first);
+  });
+
+  it("no next page: nothing is fetched", async () => {
+    const fetchPage = vi.fn();
+    const s = { rows: [], next: null };
+    expect((await moreFriends(s, fetchPage)).state).toBe(s);
+    expect(fetchPage).not.toHaveBeenCalled();
+  });
+
+  it("the empty state shows More Takes while a next page is set, and not when it is not", () => {
+    const base = { seg: "friends" as const, vibe: null, loading: false, failed: false, onSeg: () => undefined, onVibe: () => undefined };
+    const withMore = text(renderToStaticMarkup(<TakesFeedView {...base} rows={[]} more={{ busy: false, onMore: () => undefined }} />));
+    expect(withMore).toContain("No Takes from friends yet");
+    expect(withMore).toContain("More Takes");
+    expect(text(renderToStaticMarkup(<TakesFeedView {...base} rows={[]} />))).not.toContain("More Takes");
+  });
+});
+
+describe("the reaction lock", () => {
+  it("refuses a second call for the same Take while one is out, and lets another Take through", async () => {
+    const lock = idLock();
+    let release: (v: string) => void = () => undefined;
+    const slow = vi.fn(() => new Promise<string>((res) => { release = res; }));
+    const first = lock.run("t1", slow);
+    expect(lock.busy("t1")).toBe(true);
+    expect(await lock.run("t1", slow)).toEqual({ ran: false });
+    expect(slow).toHaveBeenCalledTimes(1);
+    expect(await lock.run("t2", async () => "ok")).toEqual({ ran: true, value: "ok" });
+    release("done");
+    expect(await first).toEqual({ ran: true, value: "done" });
+    expect(lock.busy("t1")).toBe(false);
+  });
+
+  it("is released after a failed call", async () => {
+    const lock = idLock();
+    await expect(lock.run("t1", async () => { throw new Error("nope"); })).rejects.toThrow("nope");
+    expect(lock.busy("t1")).toBe(false);
+    expect(await lock.run("t1", async () => 1)).toEqual({ ran: true, value: 1 });
+  });
+});
+
+describe("delete and the place-name fill-in", () => {
+  it("a failed delete leaves the card in place", async () => {
+    let rows = [{ take: take("a") }, { take: take("b") }];
+    const update = (f: (r: typeof rows) => typeof rows) => { rows = f(rows); };
+    await expect(deleteThenDrop(async () => { throw new Error("offline"); }, "a", update)).rejects.toThrow();
+    expect(rows.map((r) => r.take.id)).toEqual(["a", "b"]);
+    await deleteThenDrop(async () => ({ ok: true }), "a", update);
+    expect(rows.map((r) => r.take.id)).toEqual(["b"]);
+  });
+
+  it("a late place name fills in the card that is there, and does not bring back a deleted one", () => {
+    const a = take("a", { mine: true });
+    const b = take("b", { mine: true });
+    const key = targetKey(a);
+    let rows: Array<{ take: Take; where?: string }> = [{ take: a }, { take: b }];
+    rows = rows.filter((r) => r.take.id !== "a");
+    rows = withName(rows, key, "Saffron Yard");
+    expect(rows.map((r) => r.take.id)).toEqual(["b"]);
+    expect(rows[0]!.where).toBe("Saffron Yard");
+    expect(withName([{ take: a }], "place:other", "X")[0]!.where).toBeUndefined();
   });
 });
 

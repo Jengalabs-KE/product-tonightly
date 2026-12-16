@@ -33,6 +33,29 @@ export function vibesIn(takes: readonly Pick<Take, "tags">[]): string[] {
   return out;
 }
 
+/** The Seen feed mixes Takes and visits, so a page can hold no Takes. One load or tap reads on, up to this many pages. */
+export const PAGES_PER_TAP = 3;
+type SeenPageLike = { items: Array<{ id: string; kind: string }>; nextPage: number | null };
+
+/**
+ * Reads Seen pages from `start`, adding items not already shown. A page that brings no new Takes (visits do not count)
+ * while a next page is set reads on at once, up to `cap` pages. `nextPage` ends at the last page actually read.
+ * Throws if a read fails; nothing is merged then.
+ */
+export async function readSeenPages<P extends SeenPageLike>(fetchPage: (page: number) => Promise<P>, start: number, have: P | null, cap = PAGES_PER_TAP): Promise<P> {
+  let acc: P | null = have;
+  let page = start;
+  for (let n = 0; n < cap; n++) {
+    const got = await fetchPage(page);
+    const ids = new Set((acc?.items ?? []).map((i) => i.id));
+    const fresh = got.items.filter((i) => !ids.has(i.id));
+    acc = { ...got, items: [...(acc?.items ?? []), ...fresh] };
+    if (fresh.some((i) => i.kind === "take") || got.nextPage === null) break;
+    page = got.nextPage;
+  }
+  return acc as P;
+}
+
 const label = (slug: string) => {
   const t = slug.replace(/[-_]+/g, " ").trim();
   return t ? t[0]!.toUpperCase() + t.slice(1) : slug;
@@ -60,7 +83,8 @@ export function TakesFeed() {
   const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const friends = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn && seg === "friends", { onFocus: true });
+  const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
+  const friends = useLoad(() => readSeenPages(seenPage, 0, null), "seen", signedIn && seg === "friends", { onFocus: true });
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
@@ -90,18 +114,19 @@ export function TakesFeed() {
     setMoreBusy(true);
     setError(null);
     try {
-      const page = await b17.call("getSeenFeed", { query: { page: next } });
-      friends.setData((d) => {
-        if (!d) return page;
-        const ids = new Set(d.items.map((i) => i.id));
-        return { ...page, items: [...d.items, ...page.items.filter((i) => !ids.has(i.id))] };
-      });
+      const have = friends.data ?? null;
+      const merged = await readSeenPages(seenPage, next, have);
+      friends.setData(() => merged);
     } catch (e) {
       setError(messageFor(e));
     } finally {
       setMoreBusy(false);
     }
   };
+
+  const moreButton = seg === "friends" && friends.data?.nextPage != null
+    ? <Button variant="secondary" size="sm" loading={moreBusy} disabled={moreBusy} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
+    : null;
 
   const remove = async (take: Take) => {
     setDeleting(true);
@@ -135,8 +160,11 @@ export function TakesFeed() {
         {seg === "near" ? <OpensSoon plural what="Takes near you" still="Friends' Takes and your own are here now." /> :
           list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           rows.length === 0 ? (
-            <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
-              body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={leave} />
+            <View style={{ gap: space[4] }}>
+              <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
+                body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={leave} />
+              {moreButton}
+            </View>
           ) : (
             <View style={{ gap: space[4] }}>
               {shown.map((r) => (
@@ -149,9 +177,7 @@ export function TakesFeed() {
                     menu={r.take.mine ? <IconButton icon="dots-three" label={`More for ${nameFor(r.take)}`} onPress={() => setMenuFor(r.take)} /> : undefined} />
                 </View>
               ))}
-              {seg === "friends" && friends.data?.nextPage != null ? (
-                <Button variant="secondary" size="sm" loading={moreBusy} disabled={moreBusy} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
-              ) : null}
+              {moreButton}
             </View>
           )}
         {error ? <Notice tone="error">{error}</Notice> : null}

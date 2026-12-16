@@ -4,7 +4,7 @@
 // rather than showing made-up Takes. Only our own members' Takes show (decision 46). Rules in ../_lib/feed.ts.
 // Friends' cards carry reactions (the existing kinds; v3's Agree / Want to go / Useful wait on Nilay's call); your own
 // cards carry a "…" menu to open or delete the Take. Friends pages on with More Takes.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Avatar, Stars, Text } from "@tonightly/ui-web";
@@ -14,7 +14,7 @@ import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { byVibe, cardReactions, friendTakes, vibeLabel, vibesIn, withReactions, type FeedRow, type Seg } from "../_lib/feed";
+import { byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, readFriendsPages, targetKey, vibeLabel, vibesIn, withName, withReactions, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
 import type { Take } from "../_lib/takes";
 
 const SEGS: Array<{ value: Seg; label: string }> = [
@@ -98,8 +98,11 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
       ) : failed ? (
         <Notice tone="error" action="Try again" onAction={onRetry}>We couldn't load these Takes.</Notice>
       ) : rows.length === 0 ? (
-        <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
-          body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={() => onLeave?.()} />
+        <div className="c-stack" style={{ gap: "0.75rem" }}>
+          <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
+            body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={() => onLeave?.()} />
+          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy} onClick={more.onMore}>More Takes</Button></div> : null}
+        </div>
       ) : (
         <div className="c-stack" style={{ gap: "0.75rem" }}>
           {shown.map(({ take, where }) => {
@@ -136,7 +139,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
   );
 }
 
-type Loaded = { rows: FeedRow[]; next: number | null } | "failed";
+type Loaded = FriendsState | "failed";
 
 export function TakesFeed() {
   const { api } = useSession();
@@ -155,7 +158,7 @@ export function TakesFeed() {
     if (have || seg === "near") return undefined;
     let gone = false;
     const load: Promise<Loaded> = seg === "friends"
-      ? seen.feed(0).then((f) => ({ rows: friendTakes(f as Parameters<typeof friendTakes>[0]), next: f.nextPage }))
+      ? readFriendsPages((p) => seen.feed(p) as Promise<SeenPage>, 0)
       : calls.myTakes().then((r) => ({ rows: r.takes.map((take) => ({ take })), next: null }));
     load.then(
       (r) => {
@@ -163,15 +166,14 @@ export function TakesFeed() {
         setData((x) => ({ ...x, [seg]: r }));
         if (seg !== "yours" || r === "failed") return;
         // Your Takes carry no place name: they show at once, then each place or event name fills in as it arrives.
-        const keyOf = (t: Take) => (t.target.kind === "place" ? `place:${t.target.placeId}` : `event:${t.target.eventId}`);
-        const targets = new Map(r.rows.map(({ take: t }) => [keyOf(t), t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId }]));
+        const targets = new Map(r.rows.map(({ take: t }) => [targetKey(t), t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId }]));
         for (const [key, target] of targets) {
           void calls.name(target).then((name) => {
             // No "gone" check: this effect's cleanup runs as soon as the rows land. The update only touches Yours.
             if (!name) return;
             setData((x) => {
               const v = x.yours;
-              return v && v !== "failed" ? { ...x, yours: { ...v, rows: v.rows.map((row) => (keyOf(row.take) === key ? { ...row, where: name } : row)) } } : x;
+              return v && v !== "failed" ? { ...x, yours: { ...v, rows: withName(v.rows, key, name) } } : x;
             });
           }, () => undefined);
         }
@@ -191,42 +193,25 @@ export function TakesFeed() {
     if (!v || v === "failed" || v.next === null || moreBusy) return;
     setMoreBusy(true);
     setError(null);
-    try {
-      const f = await seen.feed(v.next);
-      const fresh = friendTakes(f as Parameters<typeof friendTakes>[0]);
-      setData((x) => {
-        const old = x.friends;
-        if (!old || old === "failed") return x;
-        const ids = new Set(old.rows.map((r) => r.take.id));
-        return { ...x, friends: { rows: [...old.rows, ...fresh.filter((r) => !ids.has(r.take.id))], next: f.nextPage } };
-      });
-    } catch {
-      setError("We couldn't load more Takes. Try again in a moment.");
-    } finally {
-      setMoreBusy(false);
-    }
+    const { state, error: err } = await moreFriends(v, (p) => seen.feed(p) as Promise<SeenPage>);
+    if (err) setError(err);
+    else setData((x) => (x.friends && x.friends !== "failed" ? { ...x, friends: state } : x));
+    setMoreBusy(false);
   };
 
   // One reaction call per Take at a time: a second tap waits for the first answer, so answers never cross.
-  const [reacting, setReacting] = useState<ReadonlySet<string>>(new Set());
+  const lock = useRef(idLock()).current;
   const react = async (take: Take, kind: string, on: boolean) => {
-    if (reacting.has(take.id)) return;
-    setReacting((s) => new Set(s).add(take.id));
     setError(null);
     try {
-      const summary = await calls.react(take.id, kind, on);
-      update("friends", (r) => withReactions(r, take.id, summary));
+      const r = await lock.run(take.id, () => calls.react(take.id, kind, on));
+      if (r.ran) update("friends", (rows) => withReactions(rows, take.id, r.value));
     } catch {
       setError("That reaction didn't go through. Try again in a moment.");
-    } finally {
-      setReacting((s) => { const n = new Set(s); n.delete(take.id); return n; });
     }
   };
 
-  const remove = async (take: Take) => {
-    await calls.deleteTake(take.id);
-    update("yours", (r) => r.filter((x) => x.take.id !== take.id));
-  };
+  const remove = (take: Take) => deleteThenDrop<FeedRow>(calls.deleteTake, take.id, (f) => update("yours", f));
 
   const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (

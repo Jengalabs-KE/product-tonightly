@@ -108,6 +108,16 @@ describe("ExploreV3", () => {
     expect(recordYes.mock.invocationCallOrder[1]!).toBeLessThan(ask.mock.invocationCallOrder[0]!);
   });
 
+  it("two quick Allow taps record and ask once", async () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    ask.mockResolvedValue(true);
+    press("Locate me");
+    press("Allow while using the app"); press("Allow while using the app");
+    await waitFor(() => expect(has("explore-map")).toBe(true));
+    expect(recordYes).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(1);
+  });
+
   it("Not now records nothing and asks nothing", () => {
     show({ screen: "explore-map", area: "Westlands" });
     press("Locate me"); press("Not now");

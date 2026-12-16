@@ -9,13 +9,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const push = vi.hoisted(() => vi.fn());
 const ask = vi.hoisted(() => vi.fn());
+const recordYes = vi.hoisted(() => vi.fn());
 vi.mock("../../hub/location", () => ({ deviceLocation: { ask } }));
+vi.mock("../consent", () => ({ useRecordLocationYes: () => recordYes }));
 vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
 
 const { ExploreV3 } = await import("../ExploreV3");
 const { parseV3 } = await import("@tonightly/contracts");
 
-beforeEach(() => push.mockClear());
+beforeEach(() => { push.mockClear(); ask.mockReset(); recordYes.mockReset(); recordYes.mockResolvedValue(true); });
 afterEach(cleanup);
 const themed = (el: ReactElement) => <ThemeProvider theme="light">{el}</ThemeProvider>;
 const show = (raw: Record<string, string> = {}) => render(themed(<ExploreV3 initial={parseV3(raw)} />));
@@ -81,14 +83,37 @@ describe("ExploreV3", () => {
   it("Allow asks the phone; a yes turns distances on, a no keeps them off", async () => {
     show({ screen: "explore-map", area: "Westlands" });
     ask.mockResolvedValueOnce(false);
-    press("Locate me"); press("Allow while using Plansy");
+    press("Locate me"); press("Allow while using the app");
     await waitFor(() => expect(has("explore-map")).toBe(true));
     expect(ask).toHaveBeenCalledTimes(1);
     expect(document.body.textContent).not.toMatch(/\d(\.\d)? km/);
     ask.mockResolvedValueOnce(true);
-    press("Locate me"); press("Allow while using Plansy");
+    press("Locate me"); press("Allow while using the app");
     await waitFor(() => expect(document.body.textContent).toMatch(/\d(\.\d)? km|\d+ m\b/));
     expect(ask).toHaveBeenCalledTimes(2);
+  });
+
+  it("Allow records the yes to C-LOC before it asks the phone; a failed save asks nothing and says so", async () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    recordYes.mockResolvedValueOnce(false);
+    press("Locate me"); press("Allow while using the app");
+    await waitFor(() => expect(document.body.textContent).toContain("We couldn't save that"));
+    expect(has("location-consent")).toBe(true);
+    expect(ask).not.toHaveBeenCalled();
+    ask.mockResolvedValueOnce(true);
+    press("Allow while using the app");
+    await waitFor(() => expect(has("explore-map")).toBe(true));
+    expect(recordYes).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledTimes(1);
+    expect(recordYes.mock.invocationCallOrder[1]!).toBeLessThan(ask.mock.invocationCallOrder[0]!);
+  });
+
+  it("Not now records nothing and asks nothing", () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    press("Locate me"); press("Not now");
+    expect(has("explore-map")).toBe(true);
+    expect(recordYes).not.toHaveBeenCalled();
+    expect(ask).not.toHaveBeenCalled();
   });
 
   it("search: type, see results, remove a chip, cancel; no match shows the empty search", () => {

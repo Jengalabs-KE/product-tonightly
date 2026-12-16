@@ -2,6 +2,7 @@
  * pb3c, phone: the screens added after pb3b (consent, search, filters sheet, shelves), the map chips,
  * and the kit rules (one filled button per screen; real tap targets).
  */
+import { C_LOC } from "@/src/shell/consents";
 import { AREA_CHIPS, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES, LIVE_MUSIC_OPEN, SAVED_LIST, searchExplore } from "@tonightly/contracts";
 import { ThemeProvider, makeTheme } from "@tonightly/ui-native/v2";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
@@ -69,13 +70,17 @@ describe("home shelves", () => {
 });
 
 describe("location consent", () => {
-  it("says what the position is for, with a filled Allow and a plain Not now", () => {
+  it("shows the exact C-LOC words (a yes is recorded against that version), with a filled Allow and a plain Not now", () => {
     const onAllow = vi.fn(); const onNotNow = vi.fn();
     const { container } = render(themed(<LocationConsent onAllow={onAllow} onNotNow={onNotNow} />));
-    expect(container.textContent).toMatch(/only for distances/i);
-    expect(container.textContent).toMatch(/not saved/i);
-    press("Allow while using Plansy"); expect(onAllow).toHaveBeenCalled();
+    for (const w of [C_LOC.title, C_LOC.body, C_LOC.yes, C_LOC.no, C_LOC.ifNo]) expect(container.textContent).toContain(w);
+    press("Allow while using the app"); expect(onAllow).toHaveBeenCalled();
     press("Not now"); expect(onNotNow).toHaveBeenCalled();
+  });
+
+  it("a note (a failed save) shows as an alert above the buttons", () => {
+    const { container } = render(themed(<LocationConsent note="We couldn't save that. Try again in a moment." />));
+    expect(container.querySelector('[role="alert"]')?.textContent).toContain("couldn't save that");
   });
 });
 

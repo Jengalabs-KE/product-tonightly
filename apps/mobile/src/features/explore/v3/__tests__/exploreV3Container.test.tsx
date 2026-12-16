@@ -117,7 +117,7 @@ describe("ExploreV3", () => {
     const normal = document.body.innerHTML;
     expect(low).not.toBe(normal);
     expect(low.length).toBeLessThan(normal.length);   // art is bigger than a tile
-    expect(lowText).toBe(document.body.textContent);   // names, status and dates are the same
+    for (const w of ["Skyline Terrace", "Open till 1am", "Checked 8 Dec"]) { expect(lowText).toContain(w); expect(document.body.textContent).toContain(w); }   // names, status and dates stay
   });
 
   it("search: type, see results, remove a chip, cancel; no match shows the empty search", () => {

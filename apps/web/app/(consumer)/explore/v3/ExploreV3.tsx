@@ -52,5 +52,5 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };
-  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData || lowOn} q={state.q} />;
+  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} lowSwitch={lowOn} q={state.q} />;
 }

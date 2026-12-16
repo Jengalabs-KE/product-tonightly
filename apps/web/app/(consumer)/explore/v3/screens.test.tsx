@@ -198,4 +198,12 @@ describe("leaving Explore", () => {
     expect(draw(<S.ExploreMap {...base} />)).not.toContain("map-wait");
     expect(draw(<S.ExploreMapPin {...base} pin="p-sky" lowData />)).toContain("map-wait");
   });
+
+  it("the one switch (lowSwitch) makes the map wait and rows icons, but never writes ?lowdata=1 into a pin link", () => {
+    const html = draw(<S.ExploreMap {...base} lowSwitch />);
+    expect(html).toContain("map-wait");
+    expect(html).not.toContain("lowdata");
+    expect(draw(<S.ExploreArea {...base} lowSwitch />)).toBe(draw(<S.ExploreArea {...base} lowData />));
+    expect(draw(<S.ExploreMapEmpty {...base} area="Karen" chips={["Open now", "Live music"]} lowSwitch />)).toContain("map-wait");
+  });
 });

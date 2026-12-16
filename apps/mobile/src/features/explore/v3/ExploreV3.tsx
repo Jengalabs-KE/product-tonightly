@@ -53,6 +53,8 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   const screen = screenWhenOffline(effectiveScreen(state), offline);
   const areaRows = areaPlaces(area, chips);
   const onPlace = (id: string) => go({ type: "pin", id });
+  // A saved place tapped offline opens its own page (the map is not there to show it on).
+  const openSaved = (id: string) => router.push(`/place/${encodeURIComponent(id)}?from=saved` as never);
   const back = () => go({ type: "back" });
 
   const draw = (): ReactNode => {
@@ -83,9 +85,9 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
       case "explore-map-empty":
         return <ExploreMapEmpty area={area} areas={areaCounts(chips)} words={chipWords(chips)} onBack={back} onShowArea={(a) => go({ type: "show-area-map", area: a })} />;
       case "explore-offline":
-        return <ExploreOffline saved={SAVED_LIST} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
+        return <ExploreOffline saved={SAVED_LIST} onMap={() => go({ type: "map" })} onPlace={openSaved} />;
       case "explore-map-offline":
-        return <ExploreMapOffline saved={SAVED_LIST} onBack={back} onTryAgain={() => go({ type: "retry" })} onPlace={onPlace} />;
+        return <ExploreMapOffline saved={SAVED_LIST} onBack={back} onTryAgain={() => go({ type: "retry" })} onPlace={openSaved} />;
       case "explore-error":
         return <ExploreError area={area} areaChips={AREA_CHIPS} onBack={back} onArea={(a) => go({ type: "area", area: a })} onTryAgain={() => go({ type: "retry" })} onAllAreas={() => go({ type: "all-areas" })} />;
       case "low-data":

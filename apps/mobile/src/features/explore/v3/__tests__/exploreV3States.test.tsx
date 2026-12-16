@@ -6,7 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const net = vi.hoisted(() => ({ offline: false, boom: false }));
 vi.mock("../../hub/location", () => ({ deviceLocation: { ask: vi.fn() } }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push: vi.fn(), back: vi.fn(), canGoBack: () => false }) }));
+const push = vi.hoisted(() => vi.fn());
+vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
 vi.mock("@/src/shell/OfflineBanner", () => ({ useOffline: () => net.offline }));
 vi.mock("../screens", async (orig) => {
   const real = await orig<typeof import("../screens")>();
@@ -16,7 +17,7 @@ vi.mock("../screens", async (orig) => {
 const { ExploreV3 } = await import("../ExploreV3");
 const { parseV3 } = await import("@tonightly/contracts");
 
-beforeEach(() => { net.offline = false; net.boom = false; vi.spyOn(console, "error").mockImplementation(() => undefined); });
+beforeEach(() => { push.mockClear(); net.offline = false; net.boom = false; vi.spyOn(console, "error").mockImplementation(() => undefined); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 const show = (raw: Record<string, string> = {}) => render(<ThemeProvider theme="light"><ExploreV3 initial={parseV3(raw)} /></ThemeProvider> as ReactElement);
 const has = (id: string) => screen.queryByTestId(id) !== null;
@@ -39,6 +40,15 @@ describe("no internet", () => {
     cleanup();
     show({ screen: "explore-map-pin", area: "Westlands", pin: "p-sky" });
     expect(has("explore-map-offline")).toBe(true);
+  });
+  it("a saved place tapped offline opens its own page (not the map that cannot load)", () => {
+    net.offline = true;
+    show({});
+    const first = screen.getAllByRole("button").find((b) => /,/.test(b.getAttribute("aria-label") ?? "") && !/Map/.test(b.getAttribute("aria-label") ?? ""))!;
+    fireEvent.click(first);
+    expect(push).toHaveBeenCalledTimes(1);
+    expect(String(push.mock.calls[0]![0])).toMatch(/^\/place\/.+\?from=saved$/);
+    expect(has("explore-offline")).toBe(true);
   });
   it("search stays as it is", () => {
     net.offline = true;

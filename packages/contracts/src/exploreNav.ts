@@ -60,7 +60,8 @@ export function step(s: V3State, a: Action): V3State {
     case "filters": return { ...s, screen: "filters" };
     case "set-chips": return { ...s, screen: a.chips.length ? "explore-filtered" : "explore", chips: a.chips.filter((c) => CHIPS.includes(c)) };
     case "back": return { ...s, screen: s.screen === "explore-map-pin" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };
-    case "retry": return { ...s, screen: s.screen === "explore-map-offline" ? "explore-map" : "explore-area" };
+    // Retry comes from the area error and the offline map (stored as the map, drawn as the offline map).
+    case "retry": return { ...s, screen: s.screen === "explore-map-offline" || s.screen === "explore-map" || s.screen === "explore-map-pin" || s.screen === "explore-map-empty" ? "explore-map" : "explore-area" };
     case "all-areas": return { ...s, screen: "explore" };
     case "locate": return { ...s, screen: "location-consent" };
     case "not-now": return { ...s, screen: "explore-map", located: false };

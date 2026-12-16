@@ -113,4 +113,9 @@ describe("no internet (pb3d)", () => {
   it("every offline screen it can return has a way out", () => {
     for (const sc of SCREENS) expect(EXITS[screenWhenOffline(sc, true)].length).toBeGreaterThan(0);
   });
+  it("Try again on the offline map goes back to the map, not the list", () => {
+    expect(step({ ...start, screen: "explore-map" }, { type: "retry" }).screen).toBe("explore-map");
+    expect(step({ ...start, screen: "explore-map-offline" }, { type: "retry" }).screen).toBe("explore-map");
+    expect(step({ ...start, screen: "explore-error" }, { type: "retry" }).screen).toBe("explore-area");
+  });
 });

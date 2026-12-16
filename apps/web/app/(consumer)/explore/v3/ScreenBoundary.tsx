@@ -7,6 +7,6 @@ export class ScreenBoundary extends Component<Props, { failed: boolean; key: str
   state = { failed: false, key: this.props.resetKey };
   static getDerivedStateFromError() { return { failed: true }; }
   static getDerivedStateFromProps(p: Props, s: { failed: boolean; key: string }) { return p.resetKey !== s.key ? { failed: false, key: p.resetKey } : null; }
-  componentDidCatch(e: unknown) { this.props.onError?.(e); }
+  componentDidCatch(e: unknown) { console.error("Explore screen failed to draw", e); this.props.onError?.(e); }
   render() { return this.state.failed ? this.props.fallback(() => this.setState({ failed: false })) : this.props.children; }
 }

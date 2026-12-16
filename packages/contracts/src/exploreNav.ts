@@ -60,7 +60,8 @@ export function step(s: V3State, a: Action): V3State {
     case "filters": return { ...s, screen: "filters" };
     case "set-chips": return { ...s, screen: a.chips.length ? "explore-filtered" : "explore", chips: a.chips.filter((c) => CHIPS.includes(c)) };
     case "back": return { ...s, screen: s.screen === "explore-map-pin" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };
-    case "retry": return { ...s, screen: s.screen === "explore-map-offline" ? "explore-map" : "explore-area" };
+    // Retry comes from the area error and the offline map (stored as the map, drawn as the offline map).
+    case "retry": return { ...s, screen: s.screen === "explore-map-offline" || s.screen === "explore-map" || s.screen === "explore-map-pin" || s.screen === "explore-map-empty" ? "explore-map" : "explore-area" };
     case "all-areas": return { ...s, screen: "explore" };
     case "locate": return { ...s, screen: "location-consent" };
     case "not-now": return { ...s, screen: "explore-map", located: false };
@@ -93,4 +94,18 @@ export function hrefV3(s: V3State): string {
   if (s.q) qs.set("q", s.q);
   const str = qs.toString().replace(/%2C/g, ",");
   return str ? `/explore?${str}` : "/explore";
+}
+
+/**
+ * The screen to draw when the device has no internet (pb3d). The lists and the map need the network, so they become the
+ * offline screens (saved places only); search, filters, the location ask and low data stay as they are. Derived, never
+ * stored: the moment the connection is back, the screen the person asked for is the one drawn.
+ */
+export function screenWhenOffline(screen: ScreenId, offline: boolean): ScreenId {
+  if (!offline) return screen;
+  switch (screen) {
+    case "explore": case "explore-area": case "explore-filtered": case "explore-empty": case "low-data": case "explore-error": return "explore-offline";
+    case "explore-map": case "explore-map-pin": case "explore-map-empty": return "explore-map-offline";
+    default: return screen;
+  }
 }

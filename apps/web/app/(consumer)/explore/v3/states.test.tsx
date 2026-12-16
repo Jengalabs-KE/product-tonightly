@@ -15,8 +15,8 @@ const draw = (raw: Record<string, string>) => renderToStaticMarkup(<ExploreV3 st
 describe("no internet", () => {
   it("lists become the offline list, the map and a pin the offline map; search stays", () => {
     net.offline = true;
-    for (const raw of [{}, { screen: "explore-area", area: "Westlands" }, { screen: "explore-filtered", chips: "Rooftop" }]) expect(draw(raw)).toContain('id="explore-offline"');
-    for (const raw of [{ screen: "explore-map" }, { screen: "explore-map-pin", pin: "p-sky" }]) expect(draw(raw)).toContain('id="explore-map-offline"');
+    for (const raw of [{} as Record<string, string>, { screen: "explore-area", area: "Westlands" }, { screen: "explore-filtered", chips: "Rooftop" }]) expect(draw(raw)).toContain('id="explore-offline"');
+    for (const raw of [{ screen: "explore-map" } as Record<string, string>, { screen: "explore-map-pin", pin: "p-sky" }]) expect(draw(raw)).toContain('id="explore-map-offline"');
     expect(draw({ screen: "search", q: "rooftop" })).toContain('data-testid="search"');
   });
   it("online: the asked screen", () => {

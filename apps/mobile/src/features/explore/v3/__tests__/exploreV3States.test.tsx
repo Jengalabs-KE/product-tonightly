@@ -26,7 +26,7 @@ const press = (name: string | RegExp) => fireEvent.click(screen.getAllByRole("bu
 describe("no internet", () => {
   it("the home, an area and the filtered list become the offline list, with the saved places", () => {
     net.offline = true;
-    for (const raw of [{}, { screen: "explore-area", area: "Westlands" }, { screen: "explore-filtered", chips: "Rooftop" }]) {
+    for (const raw of [{} as Record<string, string>, { screen: "explore-area", area: "Westlands" }, { screen: "explore-filtered", chips: "Rooftop" }]) {
       show(raw);
       expect(has("explore-offline")).toBe(true);
       expect(has("explore-home")).toBe(false);

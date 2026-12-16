@@ -112,11 +112,11 @@ Today `services/payments` is booking-shaped beyond `PaySheet` [S]: `PrepareInput
 | `free` | No | Every account starts here | A paid period begins, or staff give a comp | Free limits |
 | `active` | Yes | A `succeeded` Plus payment: `paid_until` = the period end stored on the intent | `paid_until` passes, or a refund | "Plus until 8 Jan 2027" |
 | `renewal_due` | Yes | 7 days before `paid_until` (a view of `active`, for reminders) | Renewed, or `paid_until` passes | Reminder (section 8) |
-| `grace` | Yes | `paid_until` passes with no renewal | A renewal (the new period starts at the old `paid_until`, so grace days are not free time), or 3 days pass [N5]. **Grace never ends while a Plus intent of the account is `prompt_sent` or `unknown`** | Grace copy (section 8) |
+| `grace` | Yes | `paid_until` passes with no renewal | A renewal (the new period starts at the old `paid_until`, so grace days are not free time), or 3 days pass [N5]. **Grace never ends while a Plus intent of the account is `prompt_sent` or `unknown`** and never runs while the switch is off (section 15, `plus_extensions`)** | Grace copy (section 8) |
 | `lapsed` | No | Grace ends | A new purchase | Lapse card (section 7) |
 | `ended_by_refund` | No | A refund on the latest paid period | A new purchase | "Plus ended on 3 Jan because you were refunded. You're on Free." |
 | `comp` | Yes | Staff give Plus free with a reason and an end date (beta testers, an apology after an outage); audited | Its end date | "Plus until 8 Jan 2027, from the Plansy team" |
-| `held` | As before it was held | Ops is looking at a payment on this account (section 6.3) | Ops decides, within 7 days [A] | Nothing changes for the user until ops decides; then the copy of the state it lands in |
+| `held` | As before it was held; never turned on by `held` | Ops is looking at a payment on this account (section 6.3) | Ops decides, within 7 days [A]. `held` does not stop grace running out: an account that was only in `grace` still goes to `lapsed` when grace ends (unless an open payment or a recorded extension holds it open) | Nothing changes for the user until ops decides; then the copy of the state it lands in |
 
 Rules:
 - **Only a `succeeded` payment with the exact amount, or staff, turns Plus on.** `unknown` never does; a late result never does; neither does the user's word, Tilly or the app.
@@ -127,13 +127,13 @@ Rules:
 
 ### 6.3 `held`: when ops looks at a payment
 
-`held` never turns Plus on and never turns it off. It freezes the account in whatever state it was in, so nobody gains or loses Plus while a person checks.
+`held` never turns Plus on and never turns it off. It freezes the account's Plus result for the payment in doubt, so nobody gains or loses Plus because of that payment while a person checks. It does **not** stop the grace clock: an account that was only in `grace` (no open payment, no recorded extension) still lapses when grace ends, `held` or not, and `held` never keeps Plus on past that. Grace held open by an open payment, or by a recorded extension (the switch section), stays open as those rules say.
 
 | Way in | What ops decides | Way out |
 | --- | --- | --- |
 | A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag |
 | A late result says "failed" for a payment we show as `succeeded` | Did the money arrive? | Arrived: clear the flag. Not arrived: end the period (`ended_by_refund`-like, copy: "We couldn't confirm your payment for Plus, so it's off. Nothing more will be taken.") |
-| Reconciliation check 1 finds Plus on with no covering payment (section 10) | Is there a payment or comp we missed? | Found: link it and clear. Not found after 7 days [A]: back to `free` with "There was a mix-up with your Plus. It's off now; nothing was taken." |
+| Reconciliation check 1 finds Plus on with nothing that covers it: no payment, grace, comp or recorded extension (section 10) | Is there a payment or comp we missed? | Found: link it and clear. Not found after 7 days [A]: back to `free` (an account that is only in grace is never here: it passes check 1) with "There was a mix-up with your Plus. It's off now; nothing was taken." |
 | A dispute opened by the user | Was the user charged wrongly? | As above |
 
 ## 7. When Plus ends
@@ -189,7 +189,13 @@ No copy says "subscription will auto-renew", "free trial" or "cancel anytime": n
 
 Every night, besides D12's checks:
 
-1. Every account where `planOf` says Plus has a `succeeded` Plus payment whose granted period covers now, or a `comp` covering now. If not: `held` (section 6.3) and ops.
+1. Every account where `planOf` says Plus is covered by at least one of:
+   - a `succeeded` Plus payment (not refunded) whose granted period, plus grace (N5), covers now. A refunded period covers nothing;
+   - grace held open by a `prompt_sent` or `unknown` Plus intent of the same account;
+   - a `comp` covering now;
+   - a recorded switch-off extension (a `plus_extensions` row, section 15) whose dates cover now.
+
+   An account in `grace`, or one extended because the switch is off, therefore passes. If Plus is on with none of these: `held` (section 6.3) and ops. `held` does not turn Plus on or keep it on past grace.
 2. Every `succeeded` Plus payment has its period on an account. If not: ops; the period is added once confirmed.
 3. Money on Plansy's till with no intent (needs the till statement; README open minor 4): listed for ops by hand until a statement feed exists.
 
@@ -200,6 +206,7 @@ Every night, besides D12's checks:
 | Payment intent: amount, product, period start and end, target, payee, state, provider references, keyed hash of receipt code | `payment_intents` (existing shape, purpose `plus_subscription`, target kind `subscription`) | 7 years [A] (DPIA 6) |
 | Approval: sheet hash (with the phone reference), time, user | `user_approvals` (existing) | 7 years [A] |
 | Plan on the account: state, `paid_until`, source payment, comp reason, held reason | `plus_entitlements` (new) | While the account exists |
+| Switch-off extension: account, days added, start and end date, the reason `switch_off`, time written. Written by the nightly job (never by hand or by the app) in the same transaction that moves `paid_until`; audited | `plus_extensions` (new, append-only) | While the account exists |
 | The account's own phone | Existing encrypted phone store, by reference | As today |
 | Another number typed on the sheet (it may be a non-user's) | Encrypted phone store, by reference, tied to that one payment | Deleted 30 days after the payment is final [A], unless the user saves it as their own |
 | Transaction ID for reversals | Vault, only if N8 keeps it | The refund window, 7 days (matches N8's recommendation) |
@@ -262,7 +269,7 @@ What already exists and is kept: the approval gate (D3), STK Push, callbacks, st
 
 1. **Purpose, sheet and types.** `plus_subscription` allowed only to `tonightly_own_till`; the Plus variants in section 5.2; the Plus paybill in `tonightlyShortcodes`. Tests: a Plus intent to a venue till is refused; a deposit to Plansy's till, typed or by shortcode, is refused.
 2. **Target, one-at-a-time and the period on the intent.** Section 5.1. Tests: two sheets from one state share a target; a second sheet is refused while one is `prompt_sent` or `unknown`; an out-of-date sheet is refused at the tap; the granted period equals the approved one.
-3. **`plus_entitlements` and `planOf`.** The tables in 6.2 and 6.3. Tests at each edge: exactly `paid_until`, end of grace, grace held open by an open payment, early renewal stacking, refund stepping back, `held` never turning Plus on.
+3. **`plus_entitlements` and `planOf`.** The tables in 6.2 and 6.3. Tests at each edge: exactly `paid_until`, end of grace, early renewal stacking, refund stepping back, `held` never turning Plus on; and reconciliation check 1: one day into grace passes; grace held open by an open `prompt_sent` or `unknown` payment passes; switch off for more than 7 days passes through its `plus_extensions` rows; a refunded period covers nothing; Plus on past grace with no payment, open payment, comp or extension fails to `held`; an account only in grace that is `held` still lapses when grace ends.
 4. **Turn on in the same transaction as `succeeded`.** Tests: `unknown`, a wrong amount, a forged callback and a late contradicting result never turn Plus on.
 5. **The switch.** "The switch" below (fails closed). Tests: missing or unreadable means closed; `prepare` and `startPayment` both refuse while closed; in production a sandbox result never grants Plus.
 6. **Reminders.** Jobs at 7 days and 1 day before `paid_until`; they open the sheet and never send a prompt (extend the "every public method" test in `no-payment-without-approval.test.ts` to the reminder job).
@@ -274,7 +281,7 @@ What already exists and is kept: the approval gate (D3), STK Push, callbacks, st
 
 - Read on the server, in `prepare` and in `startPayment`, not only in the app. Missing, unreadable or any value but `true` means closed.
 - In production, a result from the sandbox provider never grants Plus.
-- Turned off after go-live: no new sheets; payments already `prompt_sent` finish normally; accounts on Plus do not lapse while it is off (grace is paused and `paid_until` is extended day for day [A]); reminders say "Renewing is paused for now".
+- Turned off after go-live: no new sheets; payments already `prompt_sent` finish normally; accounts on Plus do not lapse while it is off (grace is paused and `paid_until` is extended day for day [A]). Each night the switch is closed, the nightly job adds one day to `paid_until` of every account on Plus and writes one `plus_extensions` row for it (account, the day, the new `paid_until`, reason `switch_off`), in one transaction. Check 1 counts these rows as cover, so an account extended for more than 7 days is not flagged or dropped. When the switch opens again no more rows are written and grace runs as normal; reminders say "Renewing is paused for now".
 
 ## 16. Money-path edges
 
@@ -288,7 +295,9 @@ What already exists and is kept: the approval gate (D3), STK Push, callbacks, st
 | Repeated callback | Ignored (D8) | Nothing new | Nothing changes |
 | Forged or wrong-amount result | Refused at the callback check, or `unknown` with ops (fix M2) | "We couldn't confirm…" | Plus not turned on |
 | Paid but Plus not on | Reconciliation check 2 | "You're on Plus" once fixed; support reply meanwhile | Period added once confirmed |
-| Plus on but not paid | Reconciliation check 1, `held` | Nothing until ops decides | Section 6.3 |
+| Plus on but not covered (no payment, grace, open payment, comp or extension) | Reconciliation check 1, `held` | Nothing until ops decides | Section 6.3; `held` never turns Plus on |
+| One day into grace | `grace`; passes check 1 (payment period plus grace covers now) | Grace copy | Not flagged |
+| Switch off for more than 7 days | `plus_extensions` rows cover each day; passes check 1 | Plus stays on; "Renewing is paused for now" | Not flagged, not dropped to free |
 | Early renewal | New period starts at the old `paid_until` | "You're on Plus until 8 Feb 2027." | Days stack; none lost |
 | Lapse during a payment | Grace held open while `prompt_sent` or `unknown` | Plus stays on | Paid: the approved period granted; failed: lapses then |
 | Refund after use, inside the window | `refund_requested`, then `refunded`; `ended_by_refund` | Refund copy (6.1, 6.2) | Whole amount back, once a year |

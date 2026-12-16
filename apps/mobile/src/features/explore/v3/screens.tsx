@@ -1,5 +1,5 @@
 // The Explore screens of pb3b on the v3 kit (phone). Presentational: data and the clock come in as props, every tap is a plain callback.
-import { QUICK_CHIPS, VIBE_CHIPS, countLabel, rowLines, type AreaCount, type ExploreArea as AreaInfo, type ExplorePlace, type SavedPlace, searchExplore } from "@tonightly/contracts";
+import { QUICK_CHIPS, VIBE_CHIPS, countLabel, eventWhen, liveEvents, rowLines, type AreaCount, type ExploreArea as AreaInfo, type ExplorePlace, type SavedPlace, searchExplore } from "@tonightly/contracts";
 import {
   ArtCard, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, NavBar, SearchField, Skeleton, Text, tokens, typeStyle, useTheme,
   Art, MatchScore,
@@ -18,9 +18,9 @@ const mapButton = (onMap?: () => void) => <GlassButton size={36} icon="map-trifo
 
 /* 1. the home */
 type Shelf = { id: string; title: string; items: ReadonlyArray<{ placeId: string; tag?: string; reason: string }> };
-export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now, onMap, onSearch, onChip, onArea, onPlace }: {
+export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now, onMap, onSearch, onChip, onArea, onPlace, onEvent }: {
   areas: readonly AreaInfo[]; chosenArea: string; shelves?: readonly Shelf[]; places?: readonly ExplorePlace[]; now?: Date;
-  onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void; onPlace?: (id: string) => void;
+  onMap?: () => void; onSearch?: () => void; onChip?: (c: string) => void; onArea?: (a: string) => void; onPlace?: (id: string) => void; onEvent?: (id: string) => void;
 }) {
   const w = useWindowDimensions().width - 2 * pad;
   const chosen = areas.find((a) => a.name === chosenArea);
@@ -51,6 +51,11 @@ export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now,
               const r = rowLines(p, now ?? new Date(), false);
               return [<ArtCard key={p.id} title={p.name} meta={`${r.meta} · ${r.checked}`} art={artFor(p.kind)} match={p.match} reason={{ lead: it.reason }} tag={it.tag} onPress={() => onPlace?.(p.id)} />];
             })}
+            {/* T25: events that have not started yet, after the places */}
+            {sh.id === "trending" || sh.id === "weekend" ? liveEvents(now ?? new Date(), sh.id).map((e) => {
+              const p = places.find((x) => x.id === e.placeId);
+              return <ArtCard key={e.id} title={e.title} meta={`${eventWhen(e, now ?? new Date())}${p ? ` · ${p.name}` : ""}`} art={artFor(p?.kind ?? "")} tag="Event" onPress={() => onEvent?.(e.id)} />;
+            }) : null}
           </ScrollView>
         </View>
       ))}
@@ -121,7 +126,7 @@ function MapGate({ lowData, children }: { lowData?: boolean; children: React.Rea
 
 /* 4. the map */
 export function ExploreMap({ pins, openNow, firstRow, now, located, lowData, chips = [], onChip, onBack, onList, onPin, onLocate }: {
-  pins: Array<{ id: string; label: string }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean; lowData?: boolean; chips?: readonly string[];
+  pins: Array<{ id: string; label: string; kind?: "place" | "event" }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean; lowData?: boolean; chips?: readonly string[];
   onChip?: (chip: string) => void; onBack?: () => void; onList?: () => void; onPin?: (id: string) => void; onLocate?: () => void;
 }) {
   const c = useTheme().colors;
@@ -341,9 +346,9 @@ function Looking({ result, onRemove }: { result: SearchData; onRemove?: (chip: s
 }
 
 /* 14. search with results */
-export function ExploreSearch({ q, result, now, located, onSubmit, onCancel, onRemove, onPlace }: {
-  q: string; result: SearchData; now: Date; located: boolean;
-  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onPlace?: (id: string) => void;
+export function ExploreSearch({ q, result, now, located, everyday, onSubmit, onCancel, onRemove, onPlace, onToggleEveryday }: {
+  q: string; result: SearchData; now: Date; located: boolean; everyday?: boolean;
+  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onPlace?: (id: string) => void; onToggleEveryday?: () => void;
 }) {
   return (
     <Page testID="explore-search">
@@ -356,15 +361,16 @@ export function ExploreSearch({ q, result, now, located, onSubmit, onCancel, onR
           <ListGroup lead>{result.also.map((a) => <ListRow key={a.title} title={a.title} subtitle={a.kind} />)}</ListGroup>
         </View>
       ) : null}
-      <Foot>Showing going-out places only.</Foot>
+      <Foot>{everyday ? "Showing going-out and everyday places." : "Showing going-out places only."}</Foot>
+      <View style={{ alignItems: "center" }}><Button kind="plain" size="sm" onPress={onToggleEveryday}>{everyday ? "Hide everyday places" : "Show everyday places too"}</Button></View>
     </Page>
   );
 }
 
 /* 15. search with nothing */
-export function ExploreSearchEmpty({ q, result, area, onSubmit, onCancel, onRemove, onSearchArea }: {
-  q: string; result: SearchData; area: string;
-  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onSearchArea?: (area: string) => void;
+export function ExploreSearchEmpty({ q, result, area, everyday, onSubmit, onCancel, onRemove, onSearchArea, onToggleEveryday }: {
+  q: string; result: SearchData; area: string; everyday?: boolean;
+  onSubmit?: (q: string) => void; onCancel?: () => void; onRemove?: (chip: string) => void; onSearchArea?: (area: string) => void; onToggleEveryday?: () => void;
 }) {
   return (
     <Page testID="explore-search-empty">
@@ -372,11 +378,12 @@ export function ExploreSearchEmpty({ q, result, area, onSubmit, onCancel, onRemo
       <Looking result={result} onRemove={onRemove} />
       <View style={{ alignItems: "center", paddingHorizontal: space[6], gap: space[2] }}>
         <Art name="empty-search" width={200} height={160} label={null} />
-        <Text variant="title-3" style={{ textAlign: "center" }}>No going-out places match</Text>
+        <Text variant="title-3" style={{ textAlign: "center" }}>{everyday ? "No places match" : "No going-out places match"}</Text>
         {result.unmatched.length ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{`We did not find: ${result.unmatched.join(", ")}`}</Text> : null}
         <Button kind="tinted" onPress={() => onSearchArea?.(area)}>{`Search ${area} instead`}</Button>
       </View>
-      <Foot>Showing going-out places only.</Foot>
+      <ListGroup lead><ListRow title="Show everyday places" subtitle="Pharmacies, supermarkets and the like" toggle={{ checked: !!everyday, onChange: () => onToggleEveryday?.() }} /></ListGroup>
+      <Foot>{everyday ? "Showing going-out and everyday places." : "Showing going-out places only."}</Foot>
     </Page>
   );
 }

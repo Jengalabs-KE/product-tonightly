@@ -20,7 +20,7 @@ export function effectiveScreen(s: V3State): ScreenId {
   if (s.screen === "explore-filtered" && !visible(null, s.chips).length) return "explore-empty";
   if (s.screen === "explore-area" && !areaPlaces(s.area, s.chips).length) return "explore-empty";
   if (s.screen === "explore-map" && !areaPlaces(s.area, s.chips).length) return "explore-map-empty";
-  if (s.screen === "search" && s.q && searchExplore(s.q).total === 0) return "search-empty";
+  if (s.screen === "search" && s.q && searchExplore(s.q, { everyday: s.everyday }).total === 0) return "search-empty";
   return s.screen;
 }
 

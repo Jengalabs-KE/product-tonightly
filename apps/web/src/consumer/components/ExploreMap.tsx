@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Notice } from "@tonightly/ui-web";
 import "maplibre-gl/dist/maplibre-gl.css";
 
-export type Pin = { id: string; name: string; href: string; meta: string; lat: number; lng: number };
+export type Pin = { id: string; name: string; href: string; meta: string; lat: number; lng: number; kind?: "place" | "event" };
 
 const LIGHT = process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? "https://tiles.openfreemap.org/styles/positron";
 const DARK = process.env.NEXT_PUBLIC_MAP_STYLE_DARK_URL ?? "https://tiles.openfreemap.org/styles/dark";
@@ -40,10 +40,11 @@ export function ExploreMap({ pins, centre }: { pins: Pin[]; centre: { lat: numbe
         for (const p of pins) {
           const a = document.createElement("a");
           a.href = p.href;
-          a.className = "c-pin";
+          a.className = p.kind === "event" ? "c-pin c-pin-event" : "c-pin";
           a.setAttribute("aria-label", `${p.name}. ${p.meta}`);
           a.title = p.name;
-          new ml.Marker({ element: a }).setLngLat([p.lng, p.lat]).addTo(map);
+          // An event sits at its place: nudge its square up and right so it never covers the place dot.
+          new ml.Marker({ element: a, offset: p.kind === "event" ? [16, -16] : [0, 0] }).setLngLat([p.lng, p.lat]).addTo(map);
           bounds.extend([p.lng, p.lat]);
         }
         if (pins.length > 1) map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 0 });

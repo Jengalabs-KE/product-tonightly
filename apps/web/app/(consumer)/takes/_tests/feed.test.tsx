@@ -249,7 +249,7 @@ describe("delete and the place-name fill-in", () => {
     rows = withName(rows, key, "Saffron Yard");
     expect(rows.map((r) => r.take.id)).toEqual(["b"]);
     expect(rows[0]!.where).toBe("Saffron Yard");
-    expect(withName([{ take: a }], "place:other", "X")[0]!.where).toBeUndefined();
+    expect(withName<{ take: Take; where?: string }>([{ take: a }], "place:other", "X")[0]!.where).toBeUndefined();
   });
 });
 

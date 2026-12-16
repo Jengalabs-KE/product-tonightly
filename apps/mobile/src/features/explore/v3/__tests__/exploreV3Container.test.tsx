@@ -158,6 +158,44 @@ describe("ExploreV3", () => {
     expect(ask).not.toHaveBeenCalled();
   });
 
+  it("T25: the shelves carry events that have not started; the one that started is not there", () => {
+    show();
+    const shelves = document.body.textContent ?? "";
+    expect(shelves).toContain("Live music night at Blue Door");
+    expect(shelves).toContain("Sunday choma brunch");
+    expect(shelves).not.toContain("Rooftop sundowner");
+    press(/Live music night at Blue Door/);
+    expect(push).toHaveBeenCalledWith("/event/ev-jazz");
+  });
+
+  it("the map has event pins (rounded squares) beside the place dots, and a tapped event opens its page", () => {
+    show({ screen: "explore-map", area: "Westlands" });
+    expect(screen.queryAllByTestId("pin-event").length).toBe(2);
+    expect(screen.queryAllByTestId("pin-place").length).toBeGreaterThan(2);
+    press("Live music night at Blue Door");
+    expect(push).toHaveBeenCalledWith("/event/ev-jazz");
+    cleanup();
+    show({ screen: "explore-map", area: "Karen" });
+    expect(screen.queryAllByTestId("pin-event").length).toBe(0);
+  });
+
+  it("Show everyday places: the button under the results, the switch on the empty search; the address keeps it", () => {
+    show({ screen: "search", q: "rooftop" });
+    press("Show everyday places too");
+    expect(document.body.textContent).toContain("Hide everyday places");
+    cleanup();
+    show({ screen: "search", q: "pharmacy" });
+    expect(has("explore-search-empty")).toBe(true);
+    fireEvent.click(screen.getByRole("switch", { name: /Show everyday places/ }));
+    expect(has("explore-search")).toBe(true);
+    expect(document.body.textContent).toContain("Westlands Pharmacy");
+    press("Hide everyday places");
+    expect(has("explore-search-empty")).toBe(true);
+    cleanup();
+    show({ screen: "search", q: "pharmacy", everyday: "1" });
+    expect(document.body.textContent).toContain("Westlands Pharmacy");
+  });
+
   it("search: type, see results, remove a chip, cancel; no match shows the empty search", () => {
     show();
     press(/Places, food/);

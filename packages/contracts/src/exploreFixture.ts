@@ -40,6 +40,20 @@ export const EXPLORE_NOW = "2026-12-14T10:00:00+03:00";
 export const EXPLORE_ALSO: Array<{ kind: "Dish" | "Collection" | "Event"; title: string }> = [
   { kind: "Dish", title: "Nyama choma platter" }, { kind: "Collection", title: "Rooftops for sundowners" }, { kind: "Event", title: "Live music night at Blue Door" },
 ];
+/** Made-up everyday places (not going-out): search shows them only when "Show everyday places" is on. */
+export const EXPLORE_EVERYDAY: ExplorePlace[] = [
+  p("e-pharm", "Westlands Pharmacy", "Pharmacy", "Westlands", null, 60, "Open late", "10pm", "2026-12-08T09:00:00+03:00", 600),
+  p("e-super", "Corner Supermarket", "Supermarket", "Kilimani", null, 55, "Groceries nearby", "9pm", "2026-12-08T09:00:00+03:00", 4800),
+];
+
+/** Made-up events (no real venues or dates). They sit on the shelves and the map until they start (T25). */
+export type ExploreEvent = { id: string; title: string; placeId: string; startsAt: string; shelf: "trending" | "weekend" };
+export const EXPLORE_EVENTS: ExploreEvent[] = [
+  { id: "ev-jazz", title: "Live music night at Blue Door", placeId: "p-jazz", startsAt: "2026-12-14T21:00:00+03:00", shelf: "trending" },
+  { id: "ev-sunset", title: "Rooftop sundowner", placeId: "p-sky", startsAt: "2026-12-14T09:00:00+03:00", shelf: "trending" },
+  { id: "ev-brunch", title: "Sunday choma brunch", placeId: "p-acacia", startsAt: "2026-12-20T11:00:00+03:00", shelf: "weekend" },
+];
+
 /** The shelves under By area on the home (made-up). */
 export const EXPLORE_SHELVES: Array<{ id: string; title: string; items: Array<{ placeId: string; tag?: string; reason: string }> }> = [
   { id: "trending", title: "Trending places and events", items: [{ placeId: "p-sky", tag: "Up 3x this week", reason: "Live music tonight" }, { placeId: "p-jazz", reason: "Band from 9pm" }] },

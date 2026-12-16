@@ -1,4 +1,5 @@
-Status: finished
+Status: blocked
+Blocked on: paused by Nilay until 22 Dec (order relayed by the orchestrator, sprint 4; not typed in this session). The fix and tests below were already finished and pushed before the pause (commit 525ae9d); nothing else was started.
 Model and effort I ran as: sonnet, medium
 What I did: Added two failing tests (two bad quotes apart, and next to each other), saw them fail, then fixed `_csv_records`.
 When a joined group fails to parse, only its first line is reported as lost and reading restarts at the next line, so good rows are kept and each lost line is one report.

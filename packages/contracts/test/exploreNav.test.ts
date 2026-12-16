@@ -100,3 +100,44 @@ describe("the address holds the state", () => {
   });
   it("home is a bare address", () => expect(hrefV3(start)).toBe("/explore"));
 });
+
+describe("events (T25) and everyday places", () => {
+  const at = (iso: string) => new Date(iso);
+  it("an event leaves Explore at its start time, not before", async () => {
+    const { liveEvents } = await import("../src/exploreRules");
+    const ids = (d: Date) => liveEvents(d).map((e) => e.id);
+    expect(ids(at("2026-12-14T08:59:59+03:00"))).toContain("ev-sunset");
+    expect(ids(at("2026-12-14T09:00:00+03:00"))).not.toContain("ev-sunset");
+    expect(ids(at("2026-12-14T10:00:00+03:00"))).toEqual(["ev-jazz", "ev-brunch"]);
+    expect(ids(at("2026-12-14T21:00:00+03:00"))).toEqual(["ev-brunch"]);
+    expect(liveEvents(at("2026-12-14T10:00:00+03:00"), "weekend").map((e) => e.id)).toEqual(["ev-brunch"]);
+  });
+  it("says when, in Nairobi time", async () => {
+    const { eventWhen, EXPLORE_EVENTS } = await import("../src/exploreRules").then(async (r) => ({ ...r, ...(await import("../src/exploreFixture")) }));
+    const now = at("2026-12-14T10:00:00+03:00");
+    expect(eventWhen(EXPLORE_EVENTS[0]!, now)).toBe("Today 9:00 pm");
+    expect(eventWhen(EXPLORE_EVENTS[2]!, now)).toBe("Sun 20 Dec, 11:00 am");
+  });
+  it("search leaves everyday places out unless asked", async () => {
+    const { searchExplore } = await import("../src/exploreRules");
+    expect(searchExplore("pharmacy").places).toEqual([]);
+    expect(searchExplore("pharmacy", { everyday: true }).places.map((p) => p.id)).toEqual(["e-pharm"]);
+    expect(searchExplore("rooftop", { everyday: true }).places.length).toBe(searchExplore("rooftop").places.length);
+  });
+  it("Show everyday places flips on the same screen, and a no-match search becomes a match (and back)", () => {
+    const s0 = { ...start, screen: "search-empty" as const, q: "pharmacy" };
+    const on = step(s0, { type: "toggle-everyday" });
+    expect(on).toMatchObject({ everyday: true, screen: "search", q: "pharmacy" });
+    expect(step(on, { type: "toggle-everyday" })).toMatchObject({ everyday: false, screen: "search-empty" });
+    expect(step({ ...start, screen: "filters" }, { type: "toggle-everyday" }).screen).toBe("filters");
+  });
+  it("the address keeps it (everyday=1) and ignores anything else", () => {
+    expect(parseV3({ screen: "search", q: "x", everyday: "1" }).everyday).toBe(true);
+    expect(parseV3({ everyday: "yes" }).everyday).toBeUndefined();
+    expect(hrefV3({ ...start, screen: "search", q: "x", everyday: true })).toContain("everyday=1");
+    expect(hrefV3({ ...start, screen: "search", q: "x" })).not.toContain("everyday");
+  });
+  it("an event opens its own page: open-event leaves with its id", () => {
+    expect(step(start, { type: "open-event", id: "ev-jazz" })).toMatchObject({ screen: "event", pin: "ev-jazz" });
+  });
+});

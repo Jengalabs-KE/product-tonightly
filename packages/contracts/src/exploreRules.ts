@@ -83,7 +83,23 @@ export function chipWords(chips: readonly string[]): string | null {
 
 // Search (reskin only): what a made-up search returns, so both apps draw the same screens. The real search
 // stays as it is; this reads the fixture.
-import { EXPLORE_PLACES, EXPLORE_ALSO } from "./exploreFixture";
+import { EXPLORE_PLACES, EXPLORE_ALSO, EXPLORE_EVERYDAY, EXPLORE_EVENTS, type ExploreEvent } from "./exploreFixture";
+
+/** "Today 9:00 pm" or "Sun 20 Dec, 11:00 am", in Nairobi time. */
+export function eventWhen(e: ExploreEvent, now: Date): string {
+  const tz = "Africa/Nairobi";
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  const at = new Date(e.startsAt);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(at).replace(/\s?(am|pm)/i, (m) => ` ${m.trim().toLowerCase()}`);
+  if (day(at) === day(now)) return `Today ${time}`;
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(at).replace(",", "");
+  return `${date}, ${time}`;
+}
+
+/** T25: an event leaves Explore at its start time (until Nilay answers Question 5 otherwise). */
+export function liveEvents(now: Date, shelf?: ExploreEvent["shelf"]): ExploreEvent[] {
+  return EXPLORE_EVENTS.filter((e) => new Date(e.startsAt).getTime() > now.getTime() && (!shelf || e.shelf === shelf));
+}
 export type ExploreSearchResult = {
   /** Words the search understood, drawn as removable "Looking for" chips. */
   looking: string[];
@@ -94,11 +110,12 @@ export type ExploreSearchResult = {
   total: number;
 };
 const LOOKING: Record<string, string> = { "live music": "Live music", jazz: "Live music", rooftop: "Rooftop", choma: "Choma", chill: "Chill", "open now": "Open now" };
-export function searchExplore(q: string): ExploreSearchResult {
+export function searchExplore(q: string, opts: { everyday?: boolean } = {}): ExploreSearchResult {
+  const pool = opts.everyday ? [...EXPLORE_PLACES, ...EXPLORE_EVERYDAY] : EXPLORE_PLACES;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const looking = [...new Set(words.flatMap((w, i) => [LOOKING[w], LOOKING[`${w} ${words[i + 1] ?? ""}`]].filter((x): x is string => !!x)))];
-  const unmatched = words.filter((w) => !Object.keys(LOOKING).some((k) => k.split(" ").includes(w)) && !EXPLORE_PLACES.some((p) => `${p.name} ${p.kind} ${p.area}`.toLowerCase().includes(w)) && !EXPLORE_ALSO.some((a) => a.title.toLowerCase().includes(w)));
-  const places = EXPLORE_PLACES.filter((p) => matchesChips(p, looking) && words.every((w) => `${p.name} ${p.kind} ${p.area} ${p.reason ?? ""}`.toLowerCase().includes(w) || Object.keys(LOOKING).some((k) => k.split(" ").includes(w))));
+  const unmatched = words.filter((w) => !Object.keys(LOOKING).some((k) => k.split(" ").includes(w)) && !pool.some((p) => `${p.name} ${p.kind} ${p.area}`.toLowerCase().includes(w)) && !EXPLORE_ALSO.some((a) => a.title.toLowerCase().includes(w)));
+  const places = pool.filter((p) => matchesChips(p, looking) && words.every((w) => `${p.name} ${p.kind} ${p.area} ${p.reason ?? ""}`.toLowerCase().includes(w) || Object.keys(LOOKING).some((k) => k.split(" ").includes(w))));
   const also = EXPLORE_ALSO.filter((a) => words.some((w) => a.title.toLowerCase().includes(w)));
   return { looking, unmatched, places, also, total: places.length + also.length };
 }

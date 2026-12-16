@@ -1,6 +1,6 @@
 // The v3 Explore on the phone: it keeps the V3State, draws the screen for it, and moves with `step` (contracts).
 // The two taps that leave Explore go to the app's own routes: the place page, and the low-data setting in Settings.
-import { AREA_CHIPS, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES, SAVED_LIST, chipWords, parseV3, searchExplore, step, type Action, type V3State } from "@tonightly/contracts";
+import { EXPLORE_EVENTS, liveEvents, AREA_CHIPS, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES, SAVED_LIST, chipWords, parseV3, searchExplore, step, type Action, type V3State } from "@tonightly/contracts";
 import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { nav } from "../../me/nav";
@@ -40,6 +40,7 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   const go = (a: Action) => {
     const next = step(state, a);
     // The two exits: stay where we are, and open the app's own page.
+    if (next.screen === "event") { router.push(`/event/${encodeURIComponent(a.type === "open-event" ? a.id : state.pin ?? "")}` as never); return; }
     if (next.screen === "place") { router.push(`/place/${encodeURIComponent(state.pin ?? "")}?from=map` as never); return; }
     if (next.screen === "me-low-data") { router.push(nav.settings() as never); return; }
     if (next.screen === "filters") setDraft(state.chips);
@@ -53,12 +54,19 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   const screen = effectiveScreen(state);
   const areaRows = areaPlaces(area, chips);
   const onPlace = (id: string) => go({ type: "pin", id });
+  const onEvent = (id: string) => go({ type: "open-event", id });
+  // On the map a pin is a place or, as a rounded square, an event that has not started (T25).
+  const onMapPin = (id: string) => (EXPLORE_EVENTS.some((e) => e.id === id) ? onEvent(id) : onPlace(id));
+  const mapPins = (rows: readonly { id: string; name: string }[]) => [
+    ...rows.map((p) => ({ id: p.id, label: p.name, kind: "place" as const })),
+    ...liveEvents(now).filter((e) => rows.some((p) => p.id === e.placeId)).map((e) => ({ id: e.id, label: e.title, kind: "event" as const })),
+  ];
   const back = () => go({ type: "back" });
 
   switch (screen) {
     case "explore":
       return <ExploreHome areas={EXPLORE_AREAS} chosenArea={area} shelves={EXPLORE_SHELVES} places={EXPLORE_PLACES} now={now}
-        onMap={() => go({ type: "map" })} onSearch={() => go({ type: "search" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace}
+        onMap={() => go({ type: "map" })} onSearch={() => go({ type: "search" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace} onEvent={onEvent}
         onChip={(c) => go(c === "Filters" ? { type: "filters" } : { type: "chip", chip: c })} />;
     case "explore-filtered": {
       const rows = visible(null, chips);
@@ -68,9 +76,9 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
       return <ExploreArea lowData={lowData} area={area} areaChips={AREA_CHIPS} rows={areaRows} openNow={openCount(areaRows)} now={now} located={located}
         onBack={back} onMap={() => go({ type: "map" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace} />;
     case "explore-map":
-      return <ExploreMap pins={areaRows.map((p) => ({ id: p.id, label: p.name }))} openNow={openCount(areaRows)} firstRow={areaRows[0]!} now={now} located={located} lowData={lowData} chips={chips}
+      return <ExploreMap pins={mapPins(areaRows)} openNow={openCount(areaRows)} firstRow={areaRows[0]!} now={now} located={located} lowData={lowData} chips={chips}
         onChip={(c) => setState((s) => ({ ...s, chips: s.chips.includes(c) ? s.chips.filter((x) => x !== c) : [...s.chips, c] }))}
-        onBack={back} onList={() => go({ type: "list" })} onPin={onPlace} onLocate={() => go({ type: "locate" })} />;
+        onBack={back} onList={() => go({ type: "list" })} onPin={onMapPin} onLocate={() => go({ type: "locate" })} />;
     case "explore-map-pin": {
       const place = EXPLORE_PLACES.find((p) => p.id === state.pin) ?? areaRows[0] ?? areaPlaces(area)[0];
       if (!place) return <ExploreError area={area} areaChips={AREA_CHIPS} onBack={back} onArea={(a) => go({ type: "area", area: a })} onTryAgain={() => go({ type: "retry" })} onAllAreas={() => go({ type: "all-areas" })} />;
@@ -92,14 +100,14 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
     case "search":
     case "search-empty": {
       const q = state.q ?? "";
-      const result = searchExplore(q);
+      const result = searchExplore(q, { everyday: state.everyday });
       const common = {
         q, result, onSubmit: (v: string) => go({ type: "search-submit", q: v }), onCancel: () => go({ type: "back" }),
         onRemove: (chip: string) => go({ type: "search-submit", q: withoutLooking(q, chip) }),
       };
       return screen === "search"
-        ? <ExploreSearch key={q} {...common} now={now} located={located} onPlace={onPlace} />
-        : <ExploreSearchEmpty key={q} {...common} area={area} onSearchArea={(a) => go({ type: "area", area: a })} />;
+        ? <ExploreSearch key={q} {...common} now={now} located={located} everyday={state.everyday} onToggleEveryday={() => go({ type: "toggle-everyday" })} onPlace={onPlace} />
+        : <ExploreSearchEmpty key={q} {...common} area={area} everyday={state.everyday} onToggleEveryday={() => go({ type: "toggle-everyday" })} onSearchArea={(a) => go({ type: "area", area: a })} />;
     }
     case "filters":
       return <ExploreFilters chips={draft} onBack={back}

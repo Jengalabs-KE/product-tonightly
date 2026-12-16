@@ -19,6 +19,7 @@ export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> 
 export function leaveHref(next: V3State): string | null {
   if (next.screen === "place") return next.pin ? `/places/${encodeURIComponent(next.pin)}` : "/explore";
   if (next.screen === "me-low-data") return "/me";
+  if (next.screen === "event") return next.pin ? `/events/${encodeURIComponent(next.pin)}` : "/explore";
   return null;
 }
 
@@ -39,7 +40,7 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
   const lowOn = useLowData();
   const state = { ...fromAddress, located };
   // A search with words and no match is the empty search, whichever address it came from.
-  const screen = state.screen === "search" && state.q && searchExplore(state.q).total === 0 ? "search-empty" : state.screen;
+  const screen = state.screen === "search" && state.q && searchExplore(state.q, { everyday: state.everyday }).total === 0 ? "search-empty" : state.screen;
   const View = SCREEN_VIEW[screen] ?? ExploreLoading;
   const go = (a: Action) => {
     // "Allow" is only a yes to our own question: the browser must say yes too before any distance shows.
@@ -52,5 +53,5 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };
-  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} lowSwitch={lowOn} q={state.q} />;
+  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} lowSwitch={lowOn} everyday={state.everyday} q={state.q} />;
 }

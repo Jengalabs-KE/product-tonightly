@@ -189,4 +189,21 @@ describe("leaving Explore", () => {
     expect(leaveHref({ screen: "me-low-data", area: "Westlands", chips: [], located: false, lowData: true })).toBe("/me");
     expect(leaveHref({ screen: "explore", area: "Westlands", chips: [], located: false, lowData: false })).toBeNull();
   });
+
+  it("low data: the map waits for a tap (with the credit and the list still there); off, it draws at once", () => {
+    const wait = draw(<S.ExploreMap {...base} lowData />);
+    expect(wait).toContain('data-testid="map-wait"');
+    expect(text(wait)).toContain("Low data is on. The map loads when you tap it.");
+    expect(text(wait)).toMatch(/places open now/);
+    expect(draw(<S.ExploreMap {...base} />)).not.toContain("map-wait");
+    expect(draw(<S.ExploreMapPin {...base} pin="p-sky" lowData />)).toContain("map-wait");
+  });
+
+  it("the one switch (lowSwitch) makes the map wait and rows icons, but never writes ?lowdata=1 into a pin link", () => {
+    const html = draw(<S.ExploreMap {...base} lowSwitch />);
+    expect(html).toContain("map-wait");
+    expect(html).not.toContain("lowdata");
+    expect(draw(<S.ExploreArea {...base} lowSwitch />)).toBe(draw(<S.ExploreArea {...base} lowData />));
+    expect(draw(<S.ExploreMapEmpty {...base} area="Karen" chips={["Open now", "Live music"]} lowSwitch />)).toContain("map-wait");
+  });
 });

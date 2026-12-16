@@ -6,6 +6,7 @@ import { EXPLORE_NOW, searchExplore } from "@tonightly/contracts";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ComponentType } from "react";
 import { ExploreFilters, ExploreSearchEmpty, ExploreSearch, ExploreArea, ExploreEmpty, ExploreError, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty, ExploreMapOffline, ExploreMapPin, ExploreOffline, LocationConsent, type ScreenProps } from "./ExploreScreens";
+import { useLowData } from "@/src/consumer/components/LowDataSwitch";
 import { hrefV3, step, type Action, type ScreenId, type V3State } from "@tonightly/contracts";
 
 export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> = {
@@ -34,6 +35,8 @@ function useLocated(): [boolean, (v: boolean) => void] {
 export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowIso?: string }) {
   const router = useRouter();
   const [located, setLocated] = useLocated();
+  // The one low-data switch (Me, the footer, or the browser asking to save data) counts, as well as ?lowdata=1.
+  const lowOn = useLowData();
   const state = { ...fromAddress, located };
   // A search with words and no match is the empty search, whichever address it came from.
   const screen = state.screen === "search" && state.q && searchExplore(state.q).total === 0 ? "search-empty" : state.screen;
@@ -49,5 +52,5 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };
-  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} q={state.q} />;
+  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} lowSwitch={lowOn} q={state.q} />;
 }

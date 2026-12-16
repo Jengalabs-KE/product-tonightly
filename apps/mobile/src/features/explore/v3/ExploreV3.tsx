@@ -5,6 +5,7 @@ import { useRouter } from "expo-router";
 import { useRef, useState } from "react";
 import { nav } from "../../me/nav";
 import { deviceLocation } from "../hub/location";
+import { useLowData } from "../../settings/lowData";
 import { useRecordLocationYes } from "./consent";
 import { areaCounts, areaPlaces, effectiveScreen, visible, withoutLooking } from "./derive";
 import {
@@ -45,6 +46,9 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
     setState(next);
   };
 
+  // The one low-data switch (Settings) counts, as well as an address that says so.
+  const lowOn = useLowData();
+  const lowData = state.lowData || lowOn;
   const { area, chips, located } = state;
   const screen = effectiveScreen(state);
   const areaRows = areaPlaces(area, chips);
@@ -58,19 +62,19 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
         onChip={(c) => go(c === "Filters" ? { type: "filters" } : { type: "chip", chip: c })} />;
     case "explore-filtered": {
       const rows = visible(null, chips);
-      return <ExploreFiltered chips={chips} rows={rows} now={now} located={located} onBack={back} onReset={() => go({ type: "reset" })} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
+      return <ExploreFiltered lowData={lowData} chips={chips} rows={rows} now={now} located={located} onBack={back} onReset={() => go({ type: "reset" })} onMap={() => go({ type: "map" })} onPlace={onPlace} />;
     }
     case "explore-area":
-      return <ExploreArea area={area} areaChips={AREA_CHIPS} rows={areaRows} openNow={openCount(areaRows)} now={now} located={located}
+      return <ExploreArea lowData={lowData} area={area} areaChips={AREA_CHIPS} rows={areaRows} openNow={openCount(areaRows)} now={now} located={located}
         onBack={back} onMap={() => go({ type: "map" })} onArea={(a) => go({ type: "area", area: a })} onPlace={onPlace} />;
     case "explore-map":
-      return <ExploreMap pins={areaRows.map((p) => ({ id: p.id, label: p.name }))} openNow={openCount(areaRows)} firstRow={areaRows[0]!} now={now} located={located} chips={chips}
+      return <ExploreMap pins={areaRows.map((p) => ({ id: p.id, label: p.name }))} openNow={openCount(areaRows)} firstRow={areaRows[0]!} now={now} located={located} lowData={lowData} chips={chips}
         onChip={(c) => setState((s) => ({ ...s, chips: s.chips.includes(c) ? s.chips.filter((x) => x !== c) : [...s.chips, c] }))}
         onBack={back} onList={() => go({ type: "list" })} onPin={onPlace} onLocate={() => go({ type: "locate" })} />;
     case "explore-map-pin": {
       const place = EXPLORE_PLACES.find((p) => p.id === state.pin) ?? areaRows[0] ?? areaPlaces(area)[0];
       if (!place) return <ExploreError area={area} areaChips={AREA_CHIPS} onBack={back} onArea={(a) => go({ type: "area", area: a })} onTryAgain={() => go({ type: "retry" })} onAllAreas={() => go({ type: "all-areas" })} />;
-      return <ExploreMapPin place={place} now={now} located={located} onBack={back} onOpen={() => go({ type: "open-place" })} />;
+      return <ExploreMapPin place={place} now={now} located={located} lowData={lowData} onBack={back} onOpen={() => go({ type: "open-place" })} />;
     }
     case "explore-empty":
       return <ExploreEmpty area={area} chips={chips} areas={areaCounts(chips)} words={chipWords(chips)} onBack={back}

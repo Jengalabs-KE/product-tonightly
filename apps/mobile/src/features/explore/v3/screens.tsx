@@ -5,6 +5,7 @@ import {
   Art, MatchScore,
 } from "@tonightly/ui-native/v2";
 import { useState } from "react";
+import { C_LOC } from "@/src/shell/consents";
 import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { AreaChips, Foot, MapCanvas, Page, PlaceRow, PlaceStatus, RemovableChip, SavedRow, artFor, pointerFor } from "./parts";
 
@@ -285,15 +286,18 @@ export function ExploreLoading() {
   );
 }
 
-/* 13. location consent: asked in context, with a plain Not now */
-export function LocationConsent({ onAllow, onNotNow }: { onAllow?: () => void; onNotNow?: () => void }) {
+/* 13. location consent: asked in context, with a plain Not now. The words are the exact C-LOC words (docs/legal/07),
+   because a yes here is recorded against that version (pb3d). */
+export function LocationConsent({ onAllow, onNotNow, note }: { onAllow?: () => void; onNotNow?: () => void; note?: string | null }) {
   return (
     <Page testID="location-consent">
       <View style={{ alignItems: "center", paddingHorizontal: space[6], paddingTop: space[8], gap: space[3] }}>
-        <Text variant="title-2" style={{ textAlign: "center" }}>Show how far places are?</Text>
-        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>Plansy uses your position only for distances. It is not saved.</Text>
-        <Button kind="filled" full onPress={onAllow}>Allow while using Plansy</Button>
-        <Button kind="plain" onPress={onNotNow}>Not now</Button>
+        <Text variant="title-2" style={{ textAlign: "center" }}>{C_LOC.title}</Text>
+        <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{C_LOC.body}</Text>
+        {note ? <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{note}</Text> : null}
+        <Button kind="filled" full onPress={onAllow}>{C_LOC.yes}</Button>
+        <Button kind="plain" onPress={onNotNow}>{C_LOC.no}</Button>
+        <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{C_LOC.ifNo}</Text>
       </View>
     </Page>
   );

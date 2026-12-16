@@ -2,10 +2,11 @@
 // The two taps that leave Explore go to the app's own routes: the place page, and the low-data setting in Settings.
 import { AREA_CHIPS, screenWhenOffline, EXPLORE_AREAS, EXPLORE_NOW, EXPLORE_PLACES, EXPLORE_SHELVES, SAVED_LIST, chipWords, parseV3, searchExplore, step, type Action, type V3State } from "@tonightly/contracts";
 import { useRouter } from "expo-router";
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { nav } from "../../me/nav";
 import { deviceLocation } from "../hub/location";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { useRecordLocationYes } from "./consent";
 import { ScreenBoundary } from "./ScreenBoundary";
 import { areaCounts, areaPlaces, effectiveScreen, visible, withoutLooking } from "./derive";
 import {
@@ -21,6 +22,21 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   const [state, setState] = useState<V3State>(() => initial ?? parseV3({}));
   // The filters sheet works on a copy of the chips until Show results.
   const [draft, setDraft] = useState<string[]>([]);
+  // Allow records a yes to C-LOC first (signed in), then asks the phone. A failed save asks nothing and says so.
+  const recordYes = useRecordLocationYes();
+  const [consentNote, setConsentNote] = useState<string | null>(null);
+  const asking = useRef(false);   // a second tap while the first Allow is still saving or asking does nothing
+  const allow = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    try {
+      setConsentNote(null);
+      if (!(await recordYes())) { setConsentNote("We couldn't save that. Try again in a moment."); return; }
+      go({ type: (await deviceLocation.ask()) ? "allow-location" : "not-now" });
+    } finally {
+      asking.current = false;
+    }
+  };
 
   const go = (a: Action) => {
     const next = step(state, a);
@@ -91,7 +107,7 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
           onToggle={(c) => setDraft((d) => (d.includes(c) ? d.filter((x) => x !== c) : [...d, c]))}
           onApply={() => go({ type: "set-chips", chips: draft })} onClear={() => go({ type: "set-chips", chips: [] })} />;
       case "location-consent":
-        return <LocationConsent onAllow={() => { void deviceLocation.ask().then((ok) => go({ type: ok ? "allow-location" : "not-now" })); }} onNotNow={() => go({ type: "not-now" })} />;
+        return <LocationConsent note={consentNote} onAllow={() => { void allow(); }} onNotNow={() => { setConsentNote(null); go({ type: "not-now" }); }} />;
       default:
         return <ExploreLoading />;
     }

@@ -78,9 +78,10 @@ describe("location consent", () => {
     press("Not now"); expect(onNotNow).toHaveBeenCalled();
   });
 
-  it("a note (a failed save) shows as an alert above the buttons", () => {
+  it("a note (a failed save) shows with the buttons still there", () => {
     const { container } = render(themed(<LocationConsent note="We couldn't save that. Try again in a moment." />));
-    expect(container.querySelector('[role="alert"]')?.textContent).toContain("couldn't save that");
+    expect(container.textContent).toContain("We couldn't save that. Try again in a moment.");
+    expect(container.textContent).toContain(C_LOC.yes);
   });
 });
 

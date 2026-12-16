@@ -294,7 +294,7 @@ export function LocationConsent({ onAllow, onNotNow, note }: { onAllow?: () => v
       <View style={{ alignItems: "center", paddingHorizontal: space[6], paddingTop: space[8], gap: space[3] }}>
         <Text variant="title-2" style={{ textAlign: "center" }}>{C_LOC.title}</Text>
         <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{C_LOC.body}</Text>
-        {note ? <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }} role="alert">{note}</Text> : null}
+        {note ? <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{note}</Text> : null}
         <Button kind="filled" full onPress={onAllow}>{C_LOC.yes}</Button>
         <Button kind="plain" onPress={onNotNow}>{C_LOC.no}</Button>
         <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{C_LOC.ifNo}</Text>

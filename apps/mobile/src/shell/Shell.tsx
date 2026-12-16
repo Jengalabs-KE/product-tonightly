@@ -120,6 +120,11 @@ export function useShell(): ShellDeps {
   return d;
 }
 
+/** The shell when there is one, else null: for screens that also run on fixtures with no shell (the v3 Explore). */
+export function useShellIfAny(): ShellDeps | null {
+  return useContext(Ctx);
+}
+
 export const useApi = (): Client => useShell().api;
 export const useAnalytics = (): Analytics => useShell().analytics;
 

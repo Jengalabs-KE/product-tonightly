@@ -216,10 +216,13 @@ def _csv_records(text: str):
         try:
             rows = list(csv.reader(io.StringIO(buf, newline=""), strict=True))
         except csv.Error as e:
+            # a joined group that fails hides good lines behind the bad one: report only the first line as lost
+            # and read the rest again, so each lost line is one report and the row count stays true
             yield None, str(e)
-        else:
-            for r in rows:
-                yield r, None
+            i += 1
+            continue
+        for r in rows:
+            yield r, None
         i = j + 1
 
 

@@ -397,6 +397,30 @@ def test_an_unclosed_quote_loses_only_its_own_row_and_is_reported(ctx, tmp_path)
     assert len(res.errors) == 1 and "row 2: malformed record (unclosed quote); skipped" in res.errors[0]
 
 
+def _row(t, h):
+    return f"{t},2026-12-10T{h}:00:00,x\n"
+
+
+def test_two_unclosed_quotes_apart_lose_only_their_own_rows_and_say_so(ctx, tmp_path):
+    body = CSV_HEAD + _row("A", 10) + '"Bad1,2026-12-10T11:00:00,x\n' + _row("B", 12) + '"Bad2,2026-12-10T13:00:00,x\n' + _row("C", 14) + _row("D", 15) + ",,\n" + "NoStart,,x\n"
+    res = _tiny(ctx, tmp_path, "csv", "f.csv", body)
+    assert sorted(by_title(res.items)) == ["A", "B", "C", "D"]
+    assert len(res.errors) == 3
+    assert "row 2: malformed record" in res.errors[0]
+    assert "row 4: malformed record" in res.errors[1]
+    assert "row 7 (NoStart)" in res.errors[2]  # a later bad row keeps its true number
+
+
+def test_two_unclosed_quotes_next_to_each_other_are_both_reported(ctx, tmp_path):
+    body = CSV_HEAD + _row("A", 10) + '"Bad1,2026-12-10T11:00:00,x\n"Bad2,2026-12-10T12:00:00,x\n' + _row("C", 14) + "NoStart,,x\n"
+    res = _tiny(ctx, tmp_path, "csv", "f.csv", body)
+    assert sorted(by_title(res.items)) == ["A", "C"]
+    assert len(res.errors) == 3
+    assert "row 2: malformed record" in res.errors[0]
+    assert "row 3: malformed record" in res.errors[1]
+    assert "row 5 (NoStart)" in res.errors[2]
+
+
 def test_a_valid_quoted_field_over_two_lines_still_loads(ctx, tmp_path):
     body = CSV_HEAD + 'One,2026-12-10T10:00:00,"line one\nline two, with a comma"\nTwo,2026-12-10T11:00:00,"say ""hi"""\n'
     res = _tiny(ctx, tmp_path, "csv", "f.csv", body)

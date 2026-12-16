@@ -103,6 +103,77 @@ describe("Friends pages on, and your own Takes have a menu", () => {
     await waitFor(() => expect(screen.queryByText("More Takes")).toBeNull());
   });
 
+  const T = (n: number) => `aaaaaaaa-0000-4000-8000-00000000000${n}`;
+
+  it("page 0 with only visits and a next page loads on to the Takes", async () => {
+    const h = await b17Harness();
+    h.world.seenScript = [[["visit", "v0"]], [["visit", "v1"]], [["take", T(1)]], [["take", T(2)]]];
+    render(h.wrap(<TakesFeed />));
+    expect(await screen.findByTestId(`takes-card-${T(1)}`)).toBeTruthy();
+    expect(h.world.callsTo("GET", "/me/seen").map((c) => c.path)).toHaveLength(3);
+    expect(screen.queryByText("No Takes from friends yet")).toBeNull();
+    press(screen.getByText("More Takes"));
+    expect(await screen.findByTestId(`takes-card-${T(2)}`)).toBeTruthy();
+  });
+
+  it("after the cap with only visits, More Takes shows under the empty state and reads on", async () => {
+    const h = await b17Harness();
+    h.world.seenScript = [[["visit", "v0"]], [["visit", "v1"]], [["visit", "v2"]], [["take", T(3)]]];
+    render(h.wrap(<TakesFeed />));
+    expect(await screen.findByText("No Takes from friends yet")).toBeTruthy();
+    expect(h.world.callsTo("GET", "/me/seen")).toHaveLength(3);
+    press(screen.getByText("More Takes"));
+    expect(await screen.findByTestId(`takes-card-${T(3)}`)).toBeTruthy();
+  });
+
+  it("a tap on More Takes whose next page holds only visits reads on to the later Takes", async () => {
+    const h = await b17Harness();
+    h.world.seenScript = [[["take", T(1)]], [["visit", "v1"]], [["take", T(2)]]];
+    render(h.wrap(<TakesFeed />));
+    await screen.findByTestId(`takes-card-${T(1)}`);
+    press(screen.getByText("More Takes"));
+    expect(await screen.findByTestId(`takes-card-${T(2)}`)).toBeTruthy();
+    expect(screen.getByTestId(`takes-card-${T(1)}`)).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("More Takes")).toBeNull());
+  });
+
+  it("a page 1 that repeats a page-0 Take shows it once", async () => {
+    const h = await b17Harness();
+    h.world.seenScript = [[["take", T(1)]], [["take", T(1)], ["take", T(2)]]];
+    render(h.wrap(<TakesFeed />));
+    await screen.findByTestId(`takes-card-${T(1)}`);
+    press(screen.getByText("More Takes"));
+    await screen.findByTestId(`takes-card-${T(2)}`);
+    expect(screen.getAllByTestId(`takes-card-${T(1)}`)).toHaveLength(1);
+  });
+
+  it("a failed More Takes shows the error and keeps page 0", async () => {
+    const h = await b17Harness();
+    h.world.seenPages = 2;
+    h.world.failing.add("GET /me/seen?page=1");
+    render(h.wrap(<TakesFeed />));
+    await screen.findByTestId(`takes-card-${TAKE}`);
+    press(screen.getByText("More Takes"));
+    await waitFor(() => expect(h.world.callsTo("GET", "/me/seen").length).toBeGreaterThan(0));
+    expect(await screen.findByText(/went wrong|try again|couldn/i)).toBeTruthy();
+    expect(screen.getByTestId(`takes-card-${TAKE}`)).toBeTruthy();
+    expect(screen.getByText("More Takes")).toBeTruthy();
+  });
+
+  it("a failed delete leaves the card in place and shows the error", async () => {
+    const h = await b17Harness();
+    h.world.failing.add("DELETE /takes/:id");
+    render(h.wrap(<TakesFeed />));
+    press(await screen.findByText("Yours"));
+    await screen.findByTestId(`takes-card-${MY_TAKE}`);
+    press(screen.getByLabelText("More for your Take at Saffron Yard"));
+    press(await screen.findByTestId("your-take-delete"));
+    press(await screen.findByTestId("your-take-delete-confirm"));
+    expect(await screen.findByText(/went wrong|try again|couldn/i)).toBeTruthy();
+    expect(screen.getByTestId(`takes-card-${MY_TAKE}`)).toBeTruthy();
+    expect(h.world.takes.has(MY_TAKE)).toBe(true);
+  });
+
   it("Yours: the … menu edits, or deletes after asking", async () => {
     const h = await b17Harness();
     render(h.wrap(<TakesFeed />));

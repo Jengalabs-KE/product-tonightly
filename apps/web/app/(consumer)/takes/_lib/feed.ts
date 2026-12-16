@@ -52,6 +52,75 @@ export function cardReactions(t: Pick<Take, "reactions">): CardReaction[] {
   return kinds.map((k) => ({ kind: k, label: KIND_LABEL[k] ?? k, count: t.reactions.counts[k] ?? 0, on: t.reactions.mine.includes(k) }));
 }
 
+/** A page of the Seen feed, as far as the Takes feed needs it. */
+export type SeenPage = Parameters<typeof friendTakes>[0] & { nextPage: number | null };
+export type FriendsState = { rows: FeedRow[]; next: number | null };
+/** The Seen feed mixes Takes and visits, so a page can hold no Takes. One load or tap reads on, up to this many pages. */
+export const PAGES_PER_TAP = 3;
+export const MORE_ERROR = "We couldn't load more Takes. Try again in a moment.";
+
+/**
+ * Reads Seen pages from `start`, adding Takes not already shown. A page with no new Takes and a next page reads on at
+ * once, up to `cap` pages. `next` ends at the last page actually read. Throws if a read fails; nothing is merged then.
+ */
+export async function readFriendsPages(fetchPage: (page: number) => Promise<SeenPage>, start: number, have: readonly FeedRow[] = [], cap = PAGES_PER_TAP): Promise<FriendsState> {
+  const rows = [...have];
+  const ids = new Set(rows.map((r) => r.take.id));
+  let page = start;
+  let next: number | null = start;
+  for (let n = 0; n < cap && next !== null; n++) {
+    const f = await fetchPage(page);
+    const fresh = friendTakes(f).filter((r) => !ids.has(r.take.id));
+    for (const r of fresh) ids.add(r.take.id);
+    rows.push(...fresh);
+    next = f.nextPage;
+    if (fresh.length > 0 || next === null) break;
+    page = next;
+  }
+  return { rows, next };
+}
+
+/** More Takes: reads on from the current state; on a failed read the rows stay and the plain error line comes back. */
+export async function moreFriends(cur: FriendsState, fetchPage: (page: number) => Promise<SeenPage>): Promise<{ state: FriendsState; error: string | null }> {
+  if (cur.next === null) return { state: cur, error: null };
+  try {
+    return { state: await readFriendsPages(fetchPage, cur.next, cur.rows), error: null };
+  } catch {
+    return { state: cur, error: MORE_ERROR };
+  }
+}
+
+/** One call per Take at a time: a second run for the same id is refused while one is out, and the id frees after a failure too. */
+export function idLock() {
+  const out = new Set<string>();
+  return {
+    busy: (id: string) => out.has(id),
+    async run<T>(id: string, fn: () => Promise<T>): Promise<{ ran: true; value: T } | { ran: false }> {
+      if (out.has(id)) return { ran: false };
+      out.add(id);
+      try {
+        return { ran: true, value: await fn() };
+      } finally {
+        out.delete(id);
+      }
+    },
+  };
+}
+
+/** The key a Take's place or event name is looked up by. */
+export const targetKey = (t: Pick<Take, "target">): string => (t.target.kind === "place" ? `place:${t.target.placeId}` : `event:${t.target.eventId}`);
+
+/** A late place or event name fills in the cards still shown; a card that is gone stays gone. */
+export function withName<R extends { take: Take; where?: string }>(rows: readonly R[], key: string, name: string): R[] {
+  return rows.map((r) => (targetKey(r.take) === key ? { ...r, where: name } : r));
+}
+
+/** Deletes a Take, and only after the call answers drops its card (through `update`). If the call fails it throws and the cards stay. */
+export async function deleteThenDrop<R extends { take: Pick<Take, "id"> }>(call: (id: string) => Promise<unknown>, id: string, update: (f: (rows: R[]) => R[]) => void): Promise<void> {
+  await call(id);
+  update((rows) => rows.filter((r) => r.take.id !== id));
+}
+
 /** Swaps in the reaction summary the API answered with, for that one Take. */
 export function withReactions<R extends { take: Take }>(rows: readonly R[], id: string, summary: Take["reactions"]): R[] {
   return rows.map((r) => (r.take.id === id ? { ...r, take: { ...r.take, reactions: summary } } : r));

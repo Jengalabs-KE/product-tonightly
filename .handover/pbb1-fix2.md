@@ -1,4 +1,5 @@
-Status: finished
+Status: blocked
+Blocked on: paused by Nilay until 22 Dec (Tue 22 Dec 18:00), per an orchestrator message to this session. The writing work below was already done and pushed before the message arrived; nothing more was started.
 Model and effort I ran as: sonnet, medium
 What I did: Set the proposed Free caps in Plus's unit (40 turns and 30 live searches a month, below Plus's 200 and 60), all [assumed]; #18 stands until Nilay picks.
 Added "Cost of the heaviest Free user" to 4.2 with arithmetic; made summary, option table, section 8 row agree.

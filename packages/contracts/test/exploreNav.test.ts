@@ -148,6 +148,7 @@ describe("events (T25) and everyday places", () => {
     const now = new Date("2026-12-14T10:00:00+03:00");
     expect(eventWhen({ id: "x", title: "x", placeId: "p", startsAt: "2026-12-15T00:30:00+03:00", shelf: "weekend" }, now)).toMatch(/12:30 am$/);
     expect(eventWhen({ id: "x", title: "x", placeId: "p", startsAt: "2026-12-14T12:00:00+03:00", shelf: "weekend" }, now)).toBe("Today 12:00 pm");
+  });
 });
 
 describe("no internet (pb3d)", () => {

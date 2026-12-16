@@ -94,3 +94,17 @@ export function hrefV3(s: V3State): string {
   const str = qs.toString().replace(/%2C/g, ",");
   return str ? `/explore?${str}` : "/explore";
 }
+
+/**
+ * The screen to draw when the device has no internet (pb3d). The lists and the map need the network, so they become the
+ * offline screens (saved places only); search, filters, the location ask and low data stay as they are. Derived, never
+ * stored: the moment the connection is back, the screen the person asked for is the one drawn.
+ */
+export function screenWhenOffline(screen: ScreenId, offline: boolean): ScreenId {
+  if (!offline) return screen;
+  switch (screen) {
+    case "explore": case "explore-area": case "explore-filtered": case "explore-empty": case "low-data": case "explore-error": return "explore-offline";
+    case "explore-map": case "explore-map-pin": case "explore-map-empty": return "explore-map-offline";
+    default: return screen;
+  }
+}

@@ -1,7 +1,7 @@
 // Explore v3 taps: each screen's taps are actions; `step` says where an action goes. The journeys of
 // the brief (section 3, "Taps that must work") are walked here, and every screen has a way out.
 import { describe, expect, it } from "vitest";
-import { EXITS, SCREENS, hrefV3, parseV3, step, type Action, type V3State } from "../src/exploreNav";
+import { EXITS, SCREENS, hrefV3, parseV3, screenWhenOffline, step, type Action, type V3State } from "../src/exploreNav";
 
 const start: V3State = { screen: "explore", area: "Westlands", chips: [], located: false, lowData: false };
 const walk = (s: V3State, ...a: Action[]) => a.reduce(step, s);
@@ -99,4 +99,18 @@ describe("the address holds the state", () => {
     expect(step(s, { type: "map" })).toMatchObject({ lowData: true, chips: ["Tonight"] });
   });
   it("home is a bare address", () => expect(hrefV3(start)).toBe("/explore"));
+});
+
+describe("no internet (pb3d)", () => {
+  it("online changes nothing, for every screen", () => {
+    for (const sc of SCREENS) expect(screenWhenOffline(sc, false)).toBe(sc);
+  });
+  it("offline: lists become the offline list, the map becomes the offline map, the rest stay", () => {
+    for (const sc of ["explore", "explore-area", "explore-filtered", "explore-empty", "low-data", "explore-error"] as const) expect(screenWhenOffline(sc, true)).toBe("explore-offline");
+    for (const sc of ["explore-map", "explore-map-pin", "explore-map-empty"] as const) expect(screenWhenOffline(sc, true)).toBe("explore-map-offline");
+    for (const sc of ["search", "search-empty", "filters", "location-consent", "place", "me-low-data", "explore-offline", "explore-map-offline"] as const) expect(screenWhenOffline(sc, true)).toBe(sc);
+  });
+  it("every offline screen it can return has a way out", () => {
+    for (const sc of SCREENS) expect(EXITS[screenWhenOffline(sc, true)].length).toBeGreaterThan(0);
+  });
 });

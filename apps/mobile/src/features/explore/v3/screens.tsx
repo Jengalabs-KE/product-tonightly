@@ -378,12 +378,12 @@ export function ExploreSearchEmpty({ q, result, area, everyday, onSubmit, onCanc
       <Looking result={result} onRemove={onRemove} />
       <View style={{ alignItems: "center", paddingHorizontal: space[6], gap: space[2] }}>
         <Art name="empty-search" width={200} height={160} label={null} />
-        <Text variant="title-3" style={{ textAlign: "center" }}>No going-out places match</Text>
+        <Text variant="title-3" style={{ textAlign: "center" }}>{everyday ? "No places match" : "No going-out places match"}</Text>
         {result.unmatched.length ? <Text variant="body" color="text-2" style={{ textAlign: "center" }}>{`We did not find: ${result.unmatched.join(", ")}`}</Text> : null}
         <Button kind="tinted" onPress={() => onSearchArea?.(area)}>{`Search ${area} instead`}</Button>
       </View>
       <ListGroup lead><ListRow title="Show everyday places" subtitle="Pharmacies, supermarkets and the like" toggle={{ checked: !!everyday, onChange: () => onToggleEveryday?.() }} /></ListGroup>
-      <Foot>Showing going-out places only.</Foot>
+      <Foot>{everyday ? "Showing going-out and everyday places." : "Showing going-out places only."}</Foot>
     </Page>
   );
 }

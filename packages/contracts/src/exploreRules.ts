@@ -90,7 +90,7 @@ export function eventWhen(e: ExploreEvent, now: Date): string {
   const tz = "Africa/Nairobi";
   const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
   const at = new Date(e.startsAt);
-  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hour12: true }).format(at).replace(/\s?(am|pm)/i, (m) => ` ${m.trim().toLowerCase()}`);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h12" }).format(at).replace(/\s?(am|pm)/i, (m) => ` ${m.trim().toLowerCase()}`);
   if (day(at) === day(now)) return `Today ${time}`;
   const date = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(at).replace(",", "");
   return `${date}, ${time}`;

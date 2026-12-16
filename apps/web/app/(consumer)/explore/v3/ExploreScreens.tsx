@@ -352,7 +352,7 @@ export function ExploreSearchEmpty({ go, area, chips, located, lowData, everyday
   return (
     <Page id="search-empty">
       <SearchForm q={q} state={{ area, chips, located, lowData, everyday }} />
-      <ArtEmptyState art="empty-search" title="No going-out places match" body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
+      <ArtEmptyState art="empty-search" title={everyday ? "No places match" : "No going-out places match"} body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
       <div className="tn-state-actions"><Button kind="tinted" size="sm" onClick={() => go({ type: "area", area })}>{`Search ${area} instead`}</Button></div>
       <ListGroup><ListRow title="Show everyday places" subtitle="Pharmacies, supermarkets and the like" toggle={{ checked: !!everyday, onChange: () => go({ type: "toggle-everyday" }) }} /></ListGroup>
     </Page>

@@ -78,7 +78,9 @@ const one = (v: string | string[] | undefined) => (typeof v === "string" ? v : A
 /** The address as a state. `located` is never read from it: only this device, after the browser or phone says yes, can set it. */
 /** (see above) Unknown screens, areas and chips are dropped, never trusted. */
 export function parseV3(raw: Raw): V3State {
-  const screen = SCREENS.find((s) => s === one(raw.screen)) ?? "explore";
+  // "event" is a tap that leaves Explore, never a page of it.
+  const asked = SCREENS.find((s) => s === one(raw.screen)) ?? "explore";
+  const screen = asked === "event" ? "explore" : asked;
   const area = AREAS.includes(one(raw.area) ?? "") ? one(raw.area)! : DEFAULT_AREA;
   const chips = (one(raw.chips) ?? "").split(",").map((c) => c.trim()).filter((c, i, all) => CHIPS.includes(c) && all.indexOf(c) === i);
   const pin = one(raw.pin);

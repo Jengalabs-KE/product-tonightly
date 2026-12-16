@@ -140,4 +140,13 @@ describe("events (T25) and everyday places", () => {
   it("an event opens its own page: open-event leaves with its id", () => {
     expect(step(start, { type: "open-event", id: "ev-jazz" })).toMatchObject({ screen: "event", pin: "ev-jazz" });
   });
+  it("?screen=event is not a page: it opens the Explore home", () => {
+    expect(parseV3({ screen: "event" }).screen).toBe("explore");
+  });
+  it("midnight and noon read as 12, not 0", async () => {
+    const { eventWhen } = await import("../src/exploreRules");
+    const now = new Date("2026-12-14T10:00:00+03:00");
+    expect(eventWhen({ id: "x", title: "x", placeId: "p", startsAt: "2026-12-15T00:30:00+03:00", shelf: "weekend" }, now)).toMatch(/12:30 am$/);
+    expect(eventWhen({ id: "x", title: "x", placeId: "p", startsAt: "2026-12-14T12:00:00+03:00", shelf: "weekend" }, now)).toBe("Today 12:00 pm");
+  });
 });

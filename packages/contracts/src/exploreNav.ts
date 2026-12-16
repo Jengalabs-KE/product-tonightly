@@ -9,7 +9,7 @@ export const SCREENS = [
 ] as const;
 export type ScreenId = (typeof SCREENS)[number];
 
-export type V3State = { screen: ScreenId; area: string; chips: string[]; located: boolean; lowData: boolean; everyday?: boolean; pin?: string; q?: string };
+export type V3State = { screen: ScreenId; area: string; chips: string[]; located: boolean; lowData: boolean; everyday?: boolean; /** the screen we came from, so Back returns there (pb3d) */ from?: ScreenId; pin?: string; q?: string };
 
 export type Action =
   | { type: "area"; area: string } | { type: "map" } | { type: "pin"; id: string } | { type: "open-place" } | { type: "open-event"; id: string } | { type: "toggle-everyday" }
@@ -44,7 +44,28 @@ const CHIPS: readonly string[] = [...QUICK_CHIPS, ...VIBE_CHIPS, "Tonight"];
 const DEFAULT_AREA = "Westlands";
 const without = (a: string[], c: string) => a.filter((x) => x !== c);
 
+/** Places Back may return to: real pages of Explore, not the sheets and exits that sit on top of them. */
+const FROM_OK: readonly ScreenId[] = ["explore", "explore-area", "explore-filtered", "search"];
+/** Screens whose Back goes to where the person came from, when they came from one of FROM_OK. */
+const BACK_TO_FROM: readonly ScreenId[] = ["explore-area", "explore-map", "explore-filtered", "search", "search-empty", "explore-empty", "explore-map-empty", "filters"];
+
+/** One tap. Back remembers one step: the page we came from (pb3d); the other taps keep it up to date. */
 export function step(s: V3State, a: Action): V3State {
+  const n = stepRaw(s, a);
+  if (a.type === "back") {
+    const to = s.from && BACK_TO_FROM.includes(s.screen) && FROM_OK.includes(s.from) && s.from !== s.screen ? s.from : null;
+    // Where we came from, but only as a real page: the chips and area stay as they are. Used once, then the usual parent.
+    // Chips dropped to none while we were away: a filtered page with no filters is the home.
+    const page = to === "explore-filtered" && n.chips.length === 0 ? "explore" : to;
+    return page ? { ...n, screen: page, from: undefined } : { ...n, from: s.from };
+  }
+  // Search and its empty twin are one page; the map and its List are sideways moves: none of them is a place to go back to.
+  const search = (x: ScreenId) => x === "search" || x === "search-empty";
+  if (n.screen === s.screen || a.type === "list" || (search(n.screen) && search(s.screen))) return { ...n, from: s.from };
+  return { ...n, from: FROM_OK.includes(s.screen) ? s.screen : s.from };
+}
+
+function stepRaw(s: V3State, a: Action): V3State {
   switch (a.type) {
     case "area": case "show-area": return { ...s, screen: "explore-area", area: a.area, pin: undefined };
     case "show-area-map": return { ...s, screen: "explore-map", area: a.area };
@@ -62,7 +83,7 @@ export function step(s: V3State, a: Action): V3State {
     case "toggle-filter": return { ...s, screen: "filters", chips: s.chips.includes(a.chip) ? without(s.chips, a.chip) : [...s.chips, a.chip] };
     case "filters": return { ...s, screen: "filters" };
     case "set-chips": return { ...s, screen: a.chips.length ? "explore-filtered" : "explore", chips: a.chips.filter((c) => CHIPS.includes(c)) };
-    case "back": return { ...s, screen: s.screen === "explore-map-pin" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };
+    case "back": return { ...s, screen: s.screen === "explore-map-pin" || s.screen === "location-consent" ? "explore-map" : s.screen === "explore-area" || s.screen === "explore-map" ? "explore" : s.screen === "explore-map-empty" ? "explore-empty" : s.screen === "explore-map-offline" ? "explore-offline" : "explore", pin: undefined };
     // Retry comes from the area error and the offline map (stored as the map, drawn as the offline map).
     case "retry": return { ...s, screen: s.screen === "explore-map-offline" || s.screen === "explore-map" || s.screen === "explore-map-pin" || s.screen === "explore-map-empty" ? "explore-map" : "explore-area" };
     case "all-areas": return { ...s, screen: "explore" };
@@ -86,7 +107,7 @@ export function parseV3(raw: Raw): V3State {
   const chips = (one(raw.chips) ?? "").split(",").map((c) => c.trim()).filter((c, i, all) => CHIPS.includes(c) && all.indexOf(c) === i);
   const pin = one(raw.pin);
   const q = (one(raw.q) ?? "").trim().slice(0, 80);
-  return { screen, area, chips, located: false, lowData: screen === "low-data" || one(raw.lowdata) === "1", ...(one(raw.everyday) === "1" ? { everyday: true } : {}), ...(pin && /^[\w-]{1,40}$/.test(pin) ? { pin } : {}), ...(q ? { q } : {}) };
+  return { screen, area, chips, located: false, lowData: screen === "low-data" || one(raw.lowdata) === "1", ...(one(raw.everyday) === "1" ? { everyday: true } : {}), ...(FROM_OK.find((f) => f === one(raw.from)) ? { from: one(raw.from) as ScreenId } : {}), ...(pin && /^[\w-]{1,40}$/.test(pin) ? { pin } : {}), ...(q ? { q } : {}) };
 }
 
 export function hrefV3(s: V3State): string {
@@ -95,6 +116,7 @@ export function hrefV3(s: V3State): string {
   if (s.area !== DEFAULT_AREA) qs.set("area", s.area);
   if (s.chips.length) qs.set("chips", s.chips.join(","));
   if (s.lowData && s.screen !== "low-data") qs.set("lowdata", "1");
+  if (s.from) qs.set("from", s.from);
   if (s.everyday) qs.set("everyday", "1");
   if (s.pin) qs.set("pin", s.pin);
   if (s.q) qs.set("q", s.q);

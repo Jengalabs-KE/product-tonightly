@@ -9,6 +9,7 @@ import { useOffline } from "@/src/shell/OfflineBanner";
 import { useLowData } from "../../settings/lowData";
 import { useRecordLocationYes } from "./consent";
 import { ScreenBoundary } from "./ScreenBoundary";
+import { useHardwareBack } from "./hardwareBack";
 import { areaCounts, areaPlaces, effectiveScreen, visible, withoutLooking } from "./derive";
 import {
   ExploreArea, ExploreEmpty, ExploreError, ExploreFilters, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty,
@@ -68,6 +69,13 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   ];
   const openSaved = (id: string) => router.push(`/place/${encodeURIComponent(id)}?from=saved` as never);
   const back = () => go({ type: "back" });
+  // Android's back button: one step up, like the on-screen Back; at the home (or the offline home) the app has it.
+  useHardwareBack(() => {
+    // The home (stored or, offline, drawn) is the app's to handle; anything else goes up one step.
+    if (state.screen === "explore" || screen === "explore-offline") return false;
+    back();
+    return true;
+  });
 
   const draw = (): ReactNode => {
     switch (screen) {

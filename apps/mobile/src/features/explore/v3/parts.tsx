@@ -1,6 +1,6 @@
 // Small parts shared by the pb3b Explore screens (phone). Kit parts and tokens only; the rules come from @tonightly/contracts.
 import { areaPointer, offlineRow, rowLines, type AreaCount, type ExplorePlace, type OpenTone, type SavedPlace } from "@tonightly/contracts";
-import { Art, ChipRow, Chip, GlassButton, Icon, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
+import { Art, ChipRow, Chip, GlassButton, Icon, IconTile, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -52,7 +52,7 @@ export function PlaceRow({ place, now, located, onPress, noPhoto }: { place: Exp
   return (
     <Pressable role="button" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: 72, paddingVertical: space[2], paddingHorizontal: tokens.space.gutter }}>
-      {noPhoto ? null : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
+      {noPhoto ? <IconTile icon="map-pin" /> : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="headline" lines={1}>{place.name}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{l.meta}</Text>

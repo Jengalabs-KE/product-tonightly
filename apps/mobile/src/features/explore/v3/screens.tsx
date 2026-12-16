@@ -59,8 +59,8 @@ export function ExploreHome({ areas, chosenArea, shelves = [], places = [], now,
 }
 
 /* 2. filtered */
-export function ExploreFiltered({ chips, rows, total, now, located, onBack, onReset, onMap, onPlace }: {
-  chips: readonly string[]; rows: readonly ExplorePlace[]; total?: number; now: Date; located: boolean;
+export function ExploreFiltered({ chips, rows, total, now, located, lowData, onBack, onReset, onMap, onPlace }: {
+  chips: readonly string[]; rows: readonly ExplorePlace[]; total?: number; now: Date; located: boolean; lowData?: boolean;
   onBack?: () => void; onReset?: () => void; onMap?: () => void; onPlace?: (id: string) => void;
 }) {
   return (
@@ -70,14 +70,14 @@ export function ExploreFiltered({ chips, rows, total, now, located, onBack, onRe
         <Text variant="footnote" color="text-muted">{`${countLabel(total ?? rows.length)} places · best match first`}</Text>
         <Button kind="plain" size="sm" icon="map-trifold" onPress={onMap}>Map</Button>
       </View>
-      {rows.map((p) => <PlaceRow key={p.id} place={p} now={now} located={located} onPress={onPlace} />)}
+      {rows.map((p) => <PlaceRow key={p.id} place={p} now={now} located={located} noPhoto={lowData} onPress={onPlace} />)}
     </Page>
   );
 }
 
 /* 3. one area (also the stale-row and located variants: they are data, not layout) */
-export function ExploreArea({ area, areaChips, rows, openNow, now, located, onBack, onMap, onArea, onPlace, onSources }: {
-  area: string; areaChips: readonly string[]; rows: readonly ExplorePlace[]; openNow: number; now: Date; located: boolean;
+export function ExploreArea({ area, areaChips, rows, openNow, now, located, lowData, onBack, onMap, onArea, onPlace, onSources }: {
+  area: string; areaChips: readonly string[]; rows: readonly ExplorePlace[]; openNow: number; now: Date; located: boolean; lowData?: boolean;
   onBack?: () => void; onMap?: () => void; onArea?: (a: string) => void; onPlace?: (id: string) => void; onSources?: () => void;
 }) {
   return (
@@ -89,7 +89,7 @@ export function ExploreArea({ area, areaChips, rows, openNow, now, located, onBa
         <Text variant="title-3">{`${countLabel(openNow)} open now`}</Text>
         <Text variant="footnote" color="text-muted">Best match first</Text>
       </View>
-      {rows.map((p) => <PlaceRow key={p.id} place={p} now={now} located={located} onPress={onPlace} />)}
+      {rows.map((p) => <PlaceRow key={p.id} place={p} now={now} located={located} noPhoto={lowData} onPress={onPlace} />)}
       <Foot>Checked this week: most places on 8 Dec.</Foot>
       {onSources ? <View style={{ paddingHorizontal: space[2] }}><Button kind="plain" size="sm" onPress={onSources}>Sources</Button></View> : null}
     </Page>
@@ -107,9 +107,20 @@ function Sheet({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** Low data: the map does not draw until a tap. Lists and dates still show. */
+function MapGate({ lowData, children }: { lowData?: boolean; children: React.ReactNode }) {
+  const [shown, setShown] = useState(false);
+  if (!lowData || shown) return <>{children}</>;
+  return (
+    <View testID="map-wait" style={{ paddingHorizontal: pad, paddingTop: 120 }}>
+      <Callout tone="info" icon="info" action="Show map" onAction={() => setShown(true)}>Low data is on. The map loads when you tap it.</Callout>
+    </View>
+  );
+}
+
 /* 4. the map */
-export function ExploreMap({ pins, openNow, firstRow, now, located, chips = [], onChip, onBack, onList, onPin, onLocate }: {
-  pins: Array<{ id: string; label: string }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean; chips?: readonly string[];
+export function ExploreMap({ pins, openNow, firstRow, now, located, lowData, chips = [], onChip, onBack, onList, onPin, onLocate }: {
+  pins: Array<{ id: string; label: string }>; openNow: number; firstRow: ExplorePlace; now: Date; located: boolean; lowData?: boolean; chips?: readonly string[];
   onChip?: (chip: string) => void; onBack?: () => void; onList?: () => void; onPin?: (id: string) => void; onLocate?: () => void;
 }) {
   const c = useTheme().colors;
@@ -122,7 +133,7 @@ export function ExploreMap({ pins, openNow, firstRow, now, located, chips = [], 
         </View>
         <ChipRow scroll label="Map filters">{MAP_CHIPS.map((m) => <Chip key={m} size="sm" selected={chips.includes(m)} onPress={() => onChip?.(m)}>{m}</Chip>)}</ChipRow>
       </View>
-      <MapCanvas pins={pins} height={420} onPin={onPin} />
+      <MapGate lowData={lowData}><MapCanvas pins={pins} height={420} onPin={onPin} /></MapGate>
       <View style={{ position: "absolute", right: space[2], top: 120, gap: space[2], zIndex: 1 }}>
         <GlassButton size={36} icon="navigation-arrow" label="Locate me" onPress={onLocate} />
       </View>
@@ -139,12 +150,12 @@ export function ExploreMap({ pins, openNow, firstRow, now, located, chips = [], 
 }
 
 /* 5. a tapped pin: the card rises */
-export function ExploreMapPin({ place, now, located, onBack, onOpen }: { place: ExplorePlace; now: Date; located: boolean; onBack?: () => void; onOpen?: (id: string) => void }) {
+export function ExploreMapPin({ place, now, located, lowData, onBack, onOpen }: { place: ExplorePlace; now: Date; located: boolean; lowData?: boolean; onBack?: () => void; onOpen?: (id: string) => void }) {
   const l = rowLines(place, now, located);
   return (
     <View testID="explore-map-pin" style={{ flex: 1 }}>
       <NavBar onBack={onBack} />
-      <MapCanvas pins={[{ id: place.id, label: place.name }]} selected={place.id} height={360} decorative />
+      <MapGate lowData={lowData}><MapCanvas pins={[{ id: place.id, label: place.name }]} selected={place.id} height={360} decorative /></MapGate>
       <Pressable role="button" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onOpen?.(place.id)} style={{ padding: pad, gap: space[2] }}>
         <Art name={artFor(place.kind)} height={120} topRight={<MatchScore value={place.match} />} />
         <Text variant="headline" lines={1}>{place.name}</Text>

@@ -160,7 +160,7 @@ export function ExploreMap(props: ScreenProps) {
       <ChipRow scroll label="Map filters">
         {["Open now", "Tonight", "Live music", "Rooftop"].map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
       </ChipRow>
-      <ExploreMapLoader pins={pinsOf(list, props)} centre={DEFAULT_CITY.centre} />
+      <MapGate lowData={props.lowData}><ExploreMapLoader pins={pinsOf(list, props)} centre={DEFAULT_CITY.centre} /></MapGate>
       <ul className="tn-sr" aria-label="Pins">
         {list.slice(0, 3).map((p) => <li key={p.id}><button type="button" aria-label={`${p.name}, ${p.kind}`} onClick={() => go({ type: "pin", id: p.id })}>{p.name}</button></li>)}
       </ul>
@@ -172,15 +172,26 @@ export function ExploreMap(props: ScreenProps) {
   );
 }
 
+/** Low data: the map does not load until a tap (it is the heaviest part of the page). Lists and dates still show. */
+export function MapGate({ lowData, children }: { lowData?: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  if (!lowData || shown) return <>{children}</>;
+  return (
+    <div className="tn-map-wait" data-testid="map-wait">
+      <Callout tone="info" action="Show map" onAction={() => setShown(true)}>Low data is on. The map loads when you tap it.</Callout>
+    </div>
+  );
+}
+
 /** 5. A tapped pin: its card rises. The card opens the place page. */
-export function ExploreMapPin({ go, now, area, located, pin }: ScreenProps) {
+export function ExploreMapPin({ go, now, area, located, pin, lowData }: ScreenProps) {
   const p = EXPLORE_PLACES.find((x) => x.id === pin) ?? areaPlaces(area)[0];
   if (!p) return <ExploreError go={go} now={now} area={area} chips={[]} located={located} />;
   const r = rowLines(p, now, located);
   return (
     <Page id="explore-map-pin">
       <NavBar onBack={() => go({ type: "back" })} />
-      <ExploreMapLoader pins={pinsOf([p], { area, chips: [], located })} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} />
+      <MapGate lowData={lowData}><ExploreMapLoader pins={pinsOf([p], { area, chips: [], located })} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} /></MapGate>
       <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
       <button type="button" className="ac" data-testid="pin-card" onClick={() => go({ type: "open-place" })}>
         <Art name={artOf(p)} height={120} topRight={<MatchScore value={p.match} />} />

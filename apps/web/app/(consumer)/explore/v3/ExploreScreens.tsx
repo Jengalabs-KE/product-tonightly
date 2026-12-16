@@ -12,10 +12,10 @@ import {
 import { useState, type ReactNode } from "react";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { hrefV3, type Action } from "@tonightly/contracts";
+import { hrefV3, type Action, type ScreenId } from "@tonightly/contracts";
 
 export type Go = (a: Action) => void;
-export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean; /** the one real switch (Me, footer, browser): shows low data but never goes into the address */ lowSwitch?: boolean; q?: string };
+export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean; from?: ScreenId; /** the one real switch (Me, footer, browser): shows low data but never goes into the address */ lowSwitch?: boolean; q?: string };
 
 const KIND_ART: Record<string, ArtName> = {
   "Rooftop bar": "rooftop", Choma: "nyama-choma", "Live music": "live-music", Restaurant: "garden", Cafe: "brunch", "Garden cafe": "garden", "Cocktail bar": "dj-night",
@@ -25,7 +25,7 @@ const SPOT: Record<string, { lat: number; lng: number }> = {
   "p-sky": { lat: -1.2641, lng: 36.8027 }, "p-acacia": { lat: -1.2669, lng: 36.8101 }, "p-jazz": { lat: -1.2603, lng: 36.8062 },
   "p-old": { lat: -1.2688, lng: 36.8004 }, "p-nohrs": { lat: -1.2622, lng: 36.8119 }, "p-garden": { lat: -1.2899, lng: 36.7872 }, "p-lamp": { lat: -1.2931, lng: 36.7905 },
 };
-const pinsOf = (list: ExplorePlace[], s: { area: string; chips: string[]; located: boolean; lowData?: boolean }) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: hrefV3({ screen: "explore-map-pin", area: s.area, chips: s.chips, located: s.located, lowData: !!s.lowData, pin: p.id }), meta: p.kind, ...SPOT[p.id]! }] : []));
+export const pinsOf = (list: ExplorePlace[], s: { area: string; chips: string[]; located: boolean; lowData?: boolean; from?: ScreenId }) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: hrefV3({ screen: "explore-map-pin", area: s.area, chips: s.chips, located: s.located, lowData: !!s.lowData, ...(s.from ? { from: s.from } : {}), pin: p.id }), meta: p.kind, ...SPOT[p.id]! }] : []));
 const artOf = (p: Pick<ExplorePlace, "kind">): ArtName => KIND_ART[p.kind] ?? "matatu-art";
 /** Places that match the chips (all areas when `area` is null): best match first, unknown hours after the rest (decision 8). */
 const visible = (area: string | null, chips: string[]) =>

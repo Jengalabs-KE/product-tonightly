@@ -206,4 +206,12 @@ describe("leaving Explore", () => {
     expect(draw(<S.ExploreArea {...base} lowSwitch />)).toBe(draw(<S.ExploreArea {...base} lowData />));
     expect(draw(<S.ExploreMapEmpty {...base} area="Karen" chips={["Open now", "Live music"]} lowSwitch />)).toContain("map-wait");
   });
+
+  it("map pins keep where the person came from, so Back from a pin still finds it", () => {
+    const west = EXPLORE_PLACES.filter((p) => p.area === "Westlands");
+    const pins = S.pinsOf(west, { area: "Westlands", chips: [], located: false, from: "explore-area" });
+    expect(pins.length).toBeGreaterThan(0);
+    for (const p of pins) expect(p.href).toContain("from=explore-area");
+    expect(S.pinsOf(west, { area: "Westlands", chips: [], located: false })[0]!.href).not.toContain("from=");
+  });
 });

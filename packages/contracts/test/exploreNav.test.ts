@@ -165,4 +165,20 @@ describe("Back remembers where you came from (pb3d)", () => {
     expect(hrefV3({ ...start, screen: "explore-map", from: "explore-area" })).toContain("from=explore-area");
     expect(step({ ...start, screen: "explore-map", from: "explore-map" }, { type: "back" }).screen).toBe("explore");
   });
+  it("a search with no match keeps the page before it: area -> search -> no match -> Back is the area", () => {
+    const empty = step(step(area, { type: "search" }), { type: "search-submit", q: "zzzz" });
+    expect(empty.screen).toBe("search-empty");
+    expect(empty.from).toBe("explore-area");
+    expect(step(empty, { type: "back" }).screen).toBe("explore-area");
+  });
+  it("chips dropped while away: a Back to the filtered page with no chips is the home", () => {
+    const filtered = step(start, { type: "chip", chip: "Live music" });
+    const dropped = step(step(filtered, { type: "area", area: "Karen" }), { type: "drop", chip: "Live music" });
+    expect(dropped.chips).toEqual([]);
+    expect(step(dropped, { type: "back" }).screen).toBe("explore");
+  });
+  it("the filters sheet goes back to the page that opened it", () => {
+    expect(step(step(area, { type: "filters" }), { type: "back" }).screen).toBe("explore-area");
+    expect(step(step(start, { type: "filters" }), { type: "back" }).screen).toBe("explore");
+  });
 });

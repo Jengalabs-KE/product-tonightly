@@ -7,7 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const net = vi.hoisted(() => ({ offline: false, boom: false }));
 vi.mock("../../hub/location", () => ({ deviceLocation: { ask: vi.fn() } }));
 const push = vi.hoisted(() => vi.fn());
-vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
+vi.mock("expo-router", async () => {
+  const { useEffect } = await import("react");
+  return { useRouter: () => ({ push: push, back: vi.fn(), canGoBack: () => false }), useFocusEffect: (cb: () => void | (() => void)) => useEffect(() => cb(), [cb]) };
+});
 vi.mock("@/src/shell/OfflineBanner", () => ({ useOffline: () => net.offline }));
 vi.mock("../screens", async (orig) => {
   const real = await orig<typeof import("../screens")>();

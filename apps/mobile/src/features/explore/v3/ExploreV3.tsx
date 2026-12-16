@@ -63,7 +63,8 @@ export function ExploreV3({ initial, now = NOW }: { initial?: V3State; now?: Dat
   const back = () => go({ type: "back" });
   // Android's back button: one step up, like the on-screen Back; at the home (or the offline home) the app has it.
   useHardwareBack(() => {
-    if (state.screen === "explore") return false;
+    // The home (stored or, offline, drawn) is the app's to handle; anything else goes up one step.
+    if (state.screen === "explore" || screen === "explore-offline") return false;
     back();
     return true;
   });

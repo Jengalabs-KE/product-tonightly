@@ -46,7 +46,7 @@ const without = (a: string[], c: string) => a.filter((x) => x !== c);
 /** Places Back may return to: real pages of Explore, not the sheets and exits that sit on top of them. */
 const FROM_OK: readonly ScreenId[] = ["explore", "explore-area", "explore-filtered", "search"];
 /** Screens whose Back goes to where the person came from, when they came from one of FROM_OK. */
-const BACK_TO_FROM: readonly ScreenId[] = ["explore-area", "explore-map", "explore-filtered", "search", "search-empty", "explore-empty", "explore-map-empty"];
+const BACK_TO_FROM: readonly ScreenId[] = ["explore-area", "explore-map", "explore-filtered", "search", "search-empty", "explore-empty", "explore-map-empty", "filters"];
 
 /** One tap. Back remembers one step: the page we came from (pb3d); the other taps keep it up to date. */
 export function step(s: V3State, a: Action): V3State {
@@ -54,9 +54,13 @@ export function step(s: V3State, a: Action): V3State {
   if (a.type === "back") {
     const to = s.from && BACK_TO_FROM.includes(s.screen) && FROM_OK.includes(s.from) && s.from !== s.screen ? s.from : null;
     // Where we came from, but only as a real page: the chips and area stay as they are. Used once, then the usual parent.
-    return to ? { ...n, screen: to, from: undefined } : { ...n, from: s.from };
+    // Chips dropped to none while we were away: a filtered page with no filters is the home.
+    const page = to === "explore-filtered" && n.chips.length === 0 ? "explore" : to;
+    return page ? { ...n, screen: page, from: undefined } : { ...n, from: s.from };
   }
-  if (n.screen === s.screen || a.type === "list") return { ...n, from: s.from };
+  // Search and its empty twin are one page; the map and its List are sideways moves: none of them is a place to go back to.
+  const search = (x: ScreenId) => x === "search" || x === "search-empty";
+  if (n.screen === s.screen || a.type === "list" || (search(n.screen) && search(s.screen))) return { ...n, from: s.from };
   return { ...n, from: FROM_OK.includes(s.screen) ? s.screen : s.from };
 }
 

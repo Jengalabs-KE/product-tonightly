@@ -57,7 +57,7 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };
-  const props = { go, now: new Date(nowIso ?? EXPLORE_NOW), area: state.area, chips: state.chips, located: state.located, pin: state.pin, lowData: state.lowData, lowSwitch: lowOn, q: state.q };
+  const props = { go, now: new Date(nowIso ?? EXPLORE_NOW), area: state.area, chips: state.chips, located: state.located, pin: state.pin, from: state.from, lowData: state.lowData, lowSwitch: lowOn, q: state.q };
   // A screen that fails to draw shows the Explore error screen; Try again draws it anew.
   return (
     <ScreenBoundary resetKey={`${screen}|${state.area}|${state.chips.join(",")}|${state.pin ?? ""}|${state.q ?? ""}`}

@@ -12,7 +12,10 @@ const ask = vi.hoisted(() => vi.fn());
 const recordYes = vi.hoisted(() => vi.fn());
 vi.mock("../../hub/location", () => ({ deviceLocation: { ask } }));
 vi.mock("../consent", () => ({ useRecordLocationYes: () => recordYes }));
-vi.mock("expo-router", () => ({ useRouter: () => ({ push, back: vi.fn(), canGoBack: () => false }) }));
+vi.mock("expo-router", async () => {
+  const { useEffect } = await import("react");
+  return { useRouter: () => ({ push: push, back: vi.fn(), canGoBack: () => false }), useFocusEffect: (cb: () => void | (() => void)) => useEffect(() => cb(), [cb]) };
+});
 
 const { ExploreV3 } = await import("../ExploreV3");
 const { parseV3 } = await import("@tonightly/contracts");

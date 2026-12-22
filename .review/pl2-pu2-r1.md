@@ -3,7 +3,7 @@ Findings: 11
 Blockers: 0
 Majors: 5
 
-Reviewed: `origin/claude/product-tonightly-fix-h1a29s` at `fbfb59bc` against `origin/main` at `0c828e98`. Independent review; the
+Reviewed: the pl2-pu2 branch at `fbfb59bc` against `origin/main` at `0c828e98`. Independent review; the
 reviewer did not write the branch. Report only, nothing fixed. The branch still merges into main with no conflict.
 "Migration" below means `supabase/migrations/20261222100000_pu2_01_source_quality.sql`. Every trigger below was run on a local
 database with made-up data, or through the real API code, unless it says "read only".

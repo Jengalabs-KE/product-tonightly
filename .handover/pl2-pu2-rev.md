@@ -2,12 +2,12 @@
 
 Status: finished
 
-Model: the one the brief named (opus). Effort: high (the brief's setting).
+Model: the one the brief named. Effort: high (the brief's setting).
 
 ## Result
 
 Fix needed: 0 blockers, 5 majors, 6 minors. The report is `.review/pl2-pu2-r1.md`.
-Reviewed `origin/claude/product-tonightly-fix-h1a29s` at `fbfb59bc` against `origin/main` at `0c828e98`.
+Reviewed the pl2-pu2 branch at `fbfb59bc` against `origin/main` at `0c828e98`.
 
 The majors, in short:
 

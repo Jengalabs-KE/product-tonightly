@@ -96,6 +96,18 @@ describe("no-account saves kept on the phone", () => {
     expect(await readPhoneSaves(kv)).toEqual([]);
   });
 
+  it("a thing to do is kept, moved and dropped as places are", async () => {
+    const { api, kv, d } = await signedIn();
+    await togglePhoneSave(kv, { activityId: A }, "Made-up pottery class");
+    await togglePhoneSave(kv, { activityId: GONE }, "Closed walk");
+    expect((await readPhoneSaves(kv)).map((s) => s.target)).toEqual([{ activityId: A }, { activityId: GONE }]);
+    api.markGone(GONE);
+    const moved = await movePhoneSaves(d.api, kv);
+    expect(moved.map((m) => m.name)).toEqual(["Made-up pottery class"]);
+    expect(api.savedTargets()).toEqual([A]);
+    expect(await readPhoneSaves(kv)).toEqual([]);
+  });
+
   it("a save that fails for another reason stays on the phone for next time", async () => {
     const { api, kv, d } = await signedIn();
     await togglePhoneSave(kv, { placeId: A }, "Leaf Garden");

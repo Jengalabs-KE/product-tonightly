@@ -10,7 +10,7 @@
 # raises an alert after three failed runs in a row. `run` exits with the command's own code, so that
 # infra/jobs/run-job.sh retries and alerts: 1 failed, 3 blocked (never retried: see sources.conf).
 # Settings come from the same env file as the tick (default ~/.config/plansy/discovery-<city>.env). It must
-# exist and be private (mode 600), or nothing runs.
+# exist, be private (mode 600) and set DISCOVERY_DATABASE_URL, or nothing runs.
 set -euo pipefail
 MODE="${1:-}"
 CITY="${2:-nairobi}"
@@ -29,6 +29,9 @@ case "$MODE" in
       echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
     fi
     set -a; source "$ENV_FILE"; set +a
+    # With no address the command would write to a local file, blind to a staff pause or purge.
+    DB_URL="${DISCOVERY_DATABASE_URL:-}"
+    [[ -n "${DB_URL//[[:space:]]/}" ]] || { echo "DISCOVERY_DATABASE_URL is empty in $ENV_FILE; not started." >&2; exit 1; }
     mkdir -p "$HERE/var/log"
     LOG="$HERE/var/log/search-trends-$CITY-$(date +%F).log"
     cd "$HERE"

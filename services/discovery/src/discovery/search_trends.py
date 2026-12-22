@@ -46,7 +46,7 @@ from typing import Any, Iterator
 from urllib.parse import parse_qsl, urlsplit
 
 from .config import CityConfig, SourceConfig
-from .fetch import Blocked, FetchError, PoliteFetcher, SourceBlocked
+from .fetch import Blocked, FetchError, PoliteFetcher, RobotsUnread, SourceBlocked
 from .optout import OptOutList, host_of, norm_name
 
 ADAPTER = "search_trends"
@@ -504,6 +504,8 @@ def run_once(city: CityConfig, store, fetcher: PoliteFetcher, optout: OptOutList
         check_feed_url(settings.url)
         resp = fetcher.get(settings.url)
         entries = parse_feed(resp.text)
+    except RobotsUnread as e:  # a network fault, not a refusal: the job may try again
+        result.status, result.message = "failed", _short(e)
     except (Blocked, SourceBlocked) as e:
         result.status, result.message = "blocked", f"stopped, no retry this run: {_short(e)}"
     except (FetchError, RouteRefused) as e:

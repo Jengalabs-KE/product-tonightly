@@ -30,6 +30,12 @@ In the tables, "robots" is today's result for the exact address. "Terms" says if
 | `music:apple:ke` | Off | none | Not checked today | Verdict "unclear" (8 Dec) | The loader refuses anything but "allowed" |
 | `music:spotify:ke` | Off | none | Not checked today | Verdict "forbidden" (8 Dec) | Terms bar it |
 
+**Known limits of the Luma feed (22 Dec, pfsrc-fix2).**
+
+- No host name is kept, so every Luma business event waits for a person ("business event with no named organiser"), for good, not only the first 20. This is safe but steady work. It ends only if we later keep an organiser that matches a known venue.
+- A person's name inside an event's own title ("Supper with ...") or place name is still kept, because it is part of the title or place. Only a "Hosted by ..." or "Organised by ..." ending is cut.
+- An organiser opt-out matches the whole name (case, accents and punctuation do not matter), in the organiser line or a "Hosted by" line.
+
 ## Scheduled server jobs (`infra/jobs/sources.conf`, the 13 of DECISIONS #52)
 
 | Job | State | Why, or what still blocks it |

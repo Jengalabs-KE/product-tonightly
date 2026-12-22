@@ -13,7 +13,7 @@ import pytest
 from discovery import search_trends as st
 from discovery.cli import main as cli_main
 from discovery.config import load_city
-from discovery.fetch import Blocked, PoliteFetcher, Response, fixture_transport
+from discovery.fetch import Blocked, FetchError, PoliteFetcher, Response, fixture_transport
 from discovery.monitor import Notifier
 from discovery.optout import OptOutList
 from discovery.schedule import NOT_CRAWLED
@@ -517,3 +517,24 @@ def test_store_flow_on_both_databases(make_store, tmp_path):
     assert st.rows(s.db, SID) == []
     rec = Recorder()
     assert run(c, s, rec, now=NOW + timedelta(hours=1)).status == "skipped" and rec.asked == []
+
+
+@pytest.mark.parametrize("fault", ["timeout", "500", "challenge", "login"])
+def test_a_robots_txt_that_could_not_be_read_is_a_failed_run_not_a_blocked_one(fault):
+    """Failed is tried again by the job; blocked never is. Nothing is fetched either way."""
+    class Faulty(Recorder):
+        def __call__(self, url, headers, timeout):
+            if url == ROBOTS and fault == "timeout":
+                self.asked.append(url)
+                raise FetchError(f"{url}: timed out")
+            return super().__call__(url, headers, timeout)
+
+    answers = {"500": Response(ROBOTS, 500, "oops"),
+               "challenge": Response(ROBOTS, 503, "<html><title>Just a moment...</title></html>", "text/html"),
+               "login": Response(ROBOTS, 302, "", location="https://trends.google.com/accounts/login")}
+    rec = Faulty({ROBOTS: answers[fault]} if fault in answers else {})
+    res = run(city(), store_with_known(), rec, notifier=Notifier(None, webhook=""))
+    said_no = fault in ("challenge", "login")
+    assert res.status == ("blocked" if said_no else "failed") and rec.feed_calls == 0
+    assert ("could not be read" in res.message) is not said_no
+    assert (f"source_blocked:{SID}" in res.alerts) is said_no

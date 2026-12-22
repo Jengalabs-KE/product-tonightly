@@ -87,6 +87,10 @@ class Blocked(FetchError):
     """We must not fetch this (robots.txt, opt-out). Not an error to retry."""
 
 
+class RobotsUnread(Blocked):
+    """robots.txt could not be read (a timeout, a server error): nothing is fetched now, but nobody said no."""
+
+
 class SourceBlocked(FetchError):
     """The site pushed back (403, 429, captcha, login wall). Stop the source; never work around it."""
 
@@ -235,6 +239,7 @@ class PoliteFetcher:
     sleep: Callable[[float], None] = time.sleep
     clock: Callable[[], float] = time.monotonic
     _robots: dict[str, RobotFileParser | None] = field(default_factory=dict)
+    _robots_unread: set[str] = field(default_factory=set)  # hosts whose robots.txt could not be read this run
     _last: dict[str, float] = field(default_factory=dict)
     _blocked_hosts: set[str] = field(default_factory=set)
     _pages: dict[str, Response] = field(default_factory=dict)
@@ -449,6 +454,8 @@ class PoliteFetcher:
             raise HostResting(f"{url}: {host} pushed back before; resting until {until.isoformat()}")
         robots = self._robots_for(parts.scheme, parts.netloc)
         if robots is not None and not robots.can_fetch(ROBOTS_AGENT, url):
+            if f"{parts.scheme}://{parts.netloc}" in self._robots_unread:
+                raise RobotsUnread(f"{url}: robots.txt could not be read; nothing fetched")
             raise Blocked(f"{url}: disallowed by robots.txt")
         delay = robots.crawl_delay(ROBOTS_AGENT) if robots is not None else None
         if delay and delay > MAX_CRAWL_DELAY:
@@ -548,8 +555,10 @@ class PoliteFetcher:
             if resp.status == 200 and (_login_path(final) or _looks_like_challenge(low) or (hops and "<html" in low[:2000])):
                 # A login wall, a bot check, or a redirect to a web page: robots.txt cannot be read.
                 raise Blocked(f"{robots_url}: not a robots.txt (login wall, bot check or a redirect to a web page)")
-        except (FetchError, Blocked):
+        except FetchError as e:
             # Cannot read robots.txt: be careful and fetch nothing from this host.
+            if not isinstance(e, (Blocked, SourceBlocked)):
+                self._robots_unread.add(key)
             rp.parse(["User-agent: *", "Disallow: /"])
             self._robots[key] = rp
             return rp
@@ -561,6 +570,8 @@ class PoliteFetcher:
             rp.parse([])  # no robots.txt: everything allowed
         elif resp.status >= 500:
             rp.parse(["User-agent: *", "Disallow: /"])
+            if not any(m in low for m in CAPTCHA_MARKERS):  # a challenge page is a no, not a fault
+                self._robots_unread.add(key)
         else:
             rp.parse(resp.text.splitlines())
         self._robots[key] = rp

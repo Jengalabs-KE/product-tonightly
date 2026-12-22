@@ -5,7 +5,7 @@ Offline: SQLite and a transport that records what would have been asked for. No 
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -14,8 +14,9 @@ import pytest
 from discovery import search_trends as st
 from discovery.adapters.base import AdapterContext
 from discovery.adapters.feeds import LumaAdapter
+from discovery.cli import main
 from discovery.config import load_city
-from discovery.fetch import Blocked, PoliteFetcher, Response
+from discovery.fetch import Blocked, FetchError, PoliteFetcher, Response
 from discovery.normalise import normalise_event
 from discovery.optout import OptOutList
 from discovery.pipeline import run
@@ -157,3 +158,139 @@ def test_the_founder_s_yes_does_not_open_a_ticket_site():
     assert "consent" in permission_problem("ticketing", True, {"permission": {**yes, "kind": "founder_decision"}})
     assert "kind" in permission_problem("ticketing", True, {"permission": yes})
     assert permission_problem("luma", True, {"permission": {**yes, "kind": "founder_decision"}}) is None
+
+
+# ---------------------------------------------------------------- a stored Luma run (pfsrc-fix2)
+#
+# Made-up hosts. The whole run goes through: fetch, parse, page memory, save. Then every table is searched.
+
+HOSTS = ["JANE TESTPERSON", "Jane Testperson | Nairobi", "Jane Bar", "Kilele Hub"]
+COHOST = "Joan Samplename"
+
+
+def luma_feed(hosts=HOSTS, note: str = "") -> str:
+    out = ["BEGIN:VCALENDAR"]
+    for i, host in enumerate(hosts):
+        title = "Made-up supper hosted by Jane Testperson" if i == 1 else f"Made-up evening {i}"
+        out += ["BEGIN:VEVENT", f"UID:evt-made-up-{i}@events.lu.ma", f"DTSTART:202612{26 + i}T150000Z",
+                f'ORGANIZER;CN="{host}":MAILTO:calendar-invite@lu.ma', f"SUMMARY:{title}",
+                f"DESCRIPTION:Get up-to-date information at: https://luma.com/made-up-{i}\\n\\nHosted by {COHOST} "
+                f"& Pat Placeholder\\nFree entry.{note}",
+                f"LOCATION:Made-up Hall {i}\\, Westlands\\, Nairobi", "END:VEVENT"]
+    return "\r\n".join([*out, "END:VCALENDAR", ""])
+
+
+class LumaSite:
+    """Serves the feed with an ETag, and answers a conditional request with a 304, as the real host may."""
+
+    def __init__(self, text: str) -> None:
+        self.text, self.down = text, False
+
+    def __call__(self, url, headers, timeout):
+        if url.endswith("/robots.txt"):
+            return Response(url=url, status=404, text="", final_url=url)
+        if self.down:
+            raise FetchError(f"{url}: timed out")
+        if headers.get("If-None-Match") == '"v1"':
+            return Response(url=url, status=304, text="", final_url=url)
+        return Response(url=url, status=200, text=self.text, content_type="text/calendar", final_url=url,
+                        headers={"etag": '"v1"'})
+
+
+def luma_run(store, site, optout=None, now=NIGHT):
+    return run(load_city("nairobi"), LUMA, store=store, fetcher=fetcher(site), optout=optout or OptOutList(), now=now,
+               data_dir=ROOT, dry_run=False)
+
+
+def everything_stored(store) -> dict[str, str]:
+    q = ("select c.relname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relkind = 'r' and "
+         "n.nspname = 'public' and has_table_privilege(c.oid, 'select')" if store.db.is_pg
+         else "select name from sqlite_master where type = 'table'")
+    return {t: repr([tuple(r) for r in store.db.execute(f'select * from "{t}"').fetchall()]).lower()
+            for t in [r[0] for r in store.db.execute(q).fetchall()]}
+
+
+def visible(store) -> dict[str, str]:
+    return {r["title"]: r["visibility"] for r in store.db.execute("select title, visibility from discovery_items").fetchall()}
+
+
+def test_a_stored_luma_run_keeps_no_host_name_in_any_table(make_store):
+    store = make_store()
+    site = LumaSite(luma_feed())
+    for night in range(2):  # the second night would be a 304 if we asked for one
+        luma_run(store, site, now=NIGHT + timedelta(days=night))
+        assert len(visible(store)) == 4
+        tables = everything_stored(store)
+        assert "made-up evening 0" in tables["discovery_items"] and "discovery_page_state" in tables
+        for name in ("testperson", "jane bar", "kilele hub", COHOST.lower(), "placeholder", "organizer"):
+            assert [t for t, rows in tables.items() if name in rows] == [], name
+    row = store.db.execute("select body, items, content_hash from discovery_page_state where source_id = ?", (LUMA,)).fetchone()
+    assert row["body"] is None and row["items"] in ("[]", []) and row["content_hash"]
+
+
+def test_luma_text_kept_by_an_earlier_version_goes_even_when_the_feed_is_down(make_store):
+    store = make_store()
+    site = LumaSite(luma_feed())
+    luma_run(store, site)
+    store.db.execute("update discovery_page_state set body = ? where source_id = ?", (luma_feed(), LUMA))
+    site.down = True
+    luma_run(store, site, now=NIGHT + timedelta(days=1))
+    assert "testperson" not in everything_stored(store)["discovery_page_state"]
+
+
+def test_an_opted_out_luma_organiser_is_dropped_before_the_name_is_forgotten(make_store):
+    """The check's trigger A, plus a host named only in the description."""
+    store, optout = make_store(), OptOutList()
+    for name in ("Kilele Hub", "Jane Testperson"):
+        optout.add("organisers", name)
+    rep = luma_run(store, LumaSite(luma_feed(["Kilele Hub", "Made-up Collective", "Jane Testperson"])), optout)
+    assert visible(store) == {}
+    # event 1 goes too: its title says "hosted by Jane Testperson"
+    assert [why for _, why in rep.dropped] == ["opted-out organiser"] * 3
+    other = OptOutList()
+    other.add("organisers", COHOST)
+    store = make_store()
+    luma_run(store, LumaSite(luma_feed()), other)
+    assert visible(store) == {}
+
+
+def test_a_takedown_by_organiser_reaches_stored_luma_events_on_the_next_run(make_store):
+    """The check's trigger B, with an unchanged feed."""
+    store, site, optout = make_store(), LumaSite(luma_feed()), OptOutList()
+    luma_run(store, site, optout)
+    res = store.takedown(optout, NIGHT, reason="organiser asked", requested_by="organiser", organiser="Kilele Hub")
+    assert res.items_hidden == 0  # nothing stored says whose the events are: the command says so (next test)
+    assert store.db.execute("select count(*) from discovery_page_state where source_id = ?", (LUMA,)).fetchone()[0] == 0
+    for night in (1, 2):
+        luma_run(store, site, OptOutList(), now=NIGHT + timedelta(days=night))  # the opt-out comes from the database
+        seen = visible(store)
+        assert seen["Made-up evening 3"] == "taken_down"
+        assert "taken_down" not in (seen["Made-up evening 0"], seen["Made-up evening 2"])
+    assert all(q["title"] != "Made-up evening 3" for q in store.queue())
+    links = store.db.execute("""select s.hidden from discovery_item_sources s join discovery_items i on i.id = s.item_id
+                                 where i.title = 'Made-up evening 3'""").fetchall()
+    assert links and all(r[0] for r in links)
+
+
+def test_a_dry_run_takes_nothing_down():
+    store, site, optout = Store(), LumaSite(luma_feed()), OptOutList()
+    luma_run(store, site)
+    optout.add("organisers", "Kilele Hub")
+    run(load_city("nairobi"), LUMA, store=store, fetcher=fetcher(site), optout=optout, now=NIGHT, data_dir=ROOT, dry_run=True)
+    assert "taken_down" not in visible(store).values()
+
+
+def test_the_organiser_takedown_command_says_luma_needs_a_link_or_an_item_and_the_link_works(tmp_path, capsys, monkeypatch):
+    monkeypatch.delenv("DISCOVERY_DATABASE_URL", raising=False)
+    db = tmp_path / "d.db"
+    store = Store(str(db))
+    luma_run(store, LumaSite(luma_feed()))
+    store.db.commit()
+    store.db.close()
+    base = ["takedown", "--city", "nairobi", "--db", str(db), "--optout", str(tmp_path / "optout.json"), "--reason", "asked"]
+    assert main([*base, "--organiser", "Kilele Hub"]) == 0
+    said = capsys.readouterr().out
+    assert "0 items" in said and "Luma events hold no organiser" in said and "--url" in said and "--item" in said
+    assert main([*base, "--url", "https://luma.com/made-up-3"]) == 0
+    assert "1 items" in capsys.readouterr().out
+    assert visible(Store(str(db)))["Made-up evening 3"] == "taken_down"

@@ -84,7 +84,7 @@ Other commands:
 | `discovery queue` | List items waiting for a person |
 | `discovery resolve --item ID --resolution approved --reviewer ops-1` | Record a person's decision; trains source reliability. `--resolution merged --same-as OTHER_ID` merges a duplicate into the other item |
 | `discovery undo-merge --item ID --reviewer ops-1` | Split a wrong merge back into its records; they are never merged again automatically |
-| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target |
+| `discovery takedown --domain X` (or `--item`, `--url`, `--venue`, `--organiser`) `--reason ...` | Hide it and its sources now; add to the opt-out list. An Instagram `--url` in any form (any `*.instagram.com` host, any case, location URL with slug) also deletes the trends rows for that tag, location or account and writes the canonical entry; a post or reel URL says it matched no trends target. `--organiser` cannot match a stored Luma event (no organiser is stored) and says so: use `--url` with its Luma link, or `--item`, to take it down now. The next Luma run also takes down that organiser's stored events that are still in the feed |
 | `discovery purge-source --source vendor:apify --reason ...` | Kill switch: remove one source everywhere |
 | `discovery sources` | List the sources set up for a city |
 | `discovery charts` | Music charts: dated genre counts per chart, daily (see "Music charts") |
@@ -110,7 +110,7 @@ sources -> adapters -> opt-out filter -> normaliser -> venue match -> de-duplica
 
 | Adapter | Source | Notes |
 | --- | --- | --- |
-| `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). |
+| `luma` | Luma city and calendar iCal feeds | Public. Nairobi: `What's Happening in Nairobi`. The event link comes from the description; the description itself is never stored (it often names private people). No host name is stored: it is checked against the organiser opt-outs first, then forgotten, and a "Hosted by ..." ending is cut from the title. The page memory keeps a hash and dates only, so every run reads the real feed. |
 | `ical` / `rss` | Any venue or organiser `.ics`, RSS or Atom feed | Format is detected per feed. Handles time zones, all-day events, simple repeat rules (daily, weekly with days, monthly), exceptions and cancelled events. RSS dates come from the RSS event module (`ev:startdate`). |
 | `jsonld` | Our public-page reader: schema.org `Event`, `LocalBusiness`, `Restaurant` and similar, plus menu and booking links, on venue pages in a seed list | **Only sites cleared one by one** (below). robots.txt obeyed, rate-limited, logged out. A `Person` organiser is never kept. |
 | `vendor` | Google Maps places and reviews from a data vendor (Apify format), read from a JSON export | No vendor key yet. Reviewer names, photos and IDs are dropped. Review text only when the city's `vendor_review_text` switch is on: at most 5 excerpts of 300 characters, shown as "A Google Maps reviewer". |

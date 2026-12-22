@@ -315,7 +315,7 @@ check "trends-tick.sh accepts a private trends env file" '[ $rc = 0 ]'
 echo "searchtrends: a dead job is a failed run, not a healthy one"
 mkdir -p "$T/st/deploy" "$T/st/.venv/bin"; cp "$ROOT/services/discovery/deploy/search-trends.sh" "$T/st/deploy/"
 printf '#!/usr/bin/env bash\necho x >>"%s"\nexit "${FAKE_ST_RC:-0}"\n' "$T/st.n" >"$T/st/.venv/bin/discovery"; chmod +x "$T/st/.venv/bin/discovery"
-: >"$T/st.env"; chmod 600 "$T/st.env"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
 st() { DISCOVERY_ENV_FILE="$T/st.env" bash "$T/st/deploy/search-trends.sh" run nairobi >"$T/sto" 2>&1; }
 for code in 0 1 3 7; do
   FAKE_ST_RC=$code st; rc=$?
@@ -324,9 +324,14 @@ done
 : >"$T/st.n"
 chmod 644 "$T/st.env"; st; rc=$?
 check "search-trends.sh refuses a settings file readable by others, nothing run" '[ $rc = 2 ] && grep -q "mode 600" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+chmod 600 "$T/st.env"
+for line in "# DISCOVERY_DATABASE_URL=x" "DISCOVERY_DATABASE_URL=" 'DISCOVERY_DATABASE_URL="  "'; do
+  echo "$line" >"$T/st.env"; (unset DISCOVERY_DATABASE_URL; st); rc=$?
+  check "search-trends.sh refuses settings with no database address ($line), nothing run" '[ $rc = 1 ] && grep -q "DISCOVERY_DATABASE_URL is empty" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+done
 rm -f "$T/st.env"; st; rc=$?
 check "search-trends.sh refuses a missing settings file, nothing run" '[ $rc = 1 ] && grep -q "missing" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
-: >"$T/st.env"; chmod 600 "$T/st.env"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
 FC=$(grep "^searchtrends|" "$HERE/sources.conf" | awk -F"|" '{print $5}')
 check "searchtrends entry: blocked (exit 3) is final (never retried)" '[ "$FC" = 3 ]'
 rm "$T/st/.venv/bin/discovery"

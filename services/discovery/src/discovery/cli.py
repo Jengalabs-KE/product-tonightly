@@ -217,12 +217,16 @@ def cmd_takedown(args) -> int:
     )
     _after(store, city, now, optout)
     trend_rows = 0
-    ig_note = ""
+    note = ""
+    if args.organiser:
+        note = (" Luma events hold no organiser name, so stored Luma events could not be matched and may still show."
+                " Take each one down now with --url (its Luma link) or --item. The next Luma run drops this"
+                " organiser's events and takes down stored ones that are still in the feed.")
     if args.url:
         from .trends.job import record_instagram_takedown
 
         if record_instagram_takedown(store, optout, args.url, now, args.reason) == "none":
-            ig_note = " That Instagram URL matched no trends target (a post, reel or other page): no trend rows touched."
+            note = " That Instagram URL matched no trends target (a post, reel or other page): no trend rows touched."
     if args.venue or args.url or args.domain:
         # The trends job's counts for that venue, URL or domain go too (its opt-out list is this same list).
         from .trends.config import TRENDS_CONFIG_DIR, load_trends
@@ -235,7 +239,7 @@ def cmd_takedown(args) -> int:
             trend_rows += forget_by_url(tcfg, store, url=args.url, domain=args.domain)
     print(f"Taken down {res.target_kind} {res.target}: {res.items_hidden} items and {res.sources_hidden} source links hidden "
           f"at {res.completed_at:%H:%M:%S}. Added to the opt-out list."
-          + (f" {trend_rows} trend rows deleted." if trend_rows else "") + ig_note)
+          + (f" {trend_rows} trend rows deleted." if trend_rows else "") + note)
     return 0
 
 

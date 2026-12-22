@@ -107,13 +107,18 @@ No secret goes in git. Nothing here is installed by any script, and nothing was 
 7. `bash infra/jobs/install-cron.sh --print`, read the lines, then run it without `--print`.
 
 A failed `searchtrends` run is a failed job: `run-job.sh` retries it and sends one alert. A blocked run (exit 3: the
-site pushed back, or sent a page that is not the feed) is not retried. A missing `.venv`, or a missing settings file
-(`~/.config/plansy/discovery-nairobi.env`, mode 600), fails the same way. Three failed runs in a row also raise
+site pushed back, or sent a page that is not the feed) is not retried. A robots.txt that could not be read
+(a timeout, a server error) is a failed run, so it is retried. A missing `.venv`, a missing settings file
+(`~/.config/plansy/discovery-nairobi.env`, mode 600), or one with no `DISCOVERY_DATABASE_URL`, fails the same way. Three failed runs in a row also raise
 discovery's own alert. Status: `services/discovery/.venv/bin/discovery search-trends --city nairobi --print-status`
 (same env file loaded).
 
 Kill switches for the two that are on: set `enabled = false` in `config/cities/nairobi.toml`, or
 `discovery purge-source --source gtrends:nairobi --reason "..."` (or `luma:nairobi`), which also deletes its data.
+
+An organiser asks to be taken down: `discovery takedown --organiser "..." --reason "..."`. Stored Luma events hold no
+organiser, so also run it with `--url` (the event's Luma link) or `--item` for each one that must go now. The next
+nightly Luma run takes down the rest that are still in the feed.
 
 | Source (`src-<name>`) | Schedule when on | Red after | Kill switch (`public.sources` key) |
 | --- | --- | --- | --- |

@@ -341,7 +341,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           </View>
           {deadlineBad ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>That's too soon for votes. Pick another closing time.</Text> : null}
         </View></>}
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
+        <View style={{ borderTopWidth: keep ? 0 : 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
           <Text variant="label">How do we decide?</Text>
           <View style={{ marginTop: 8 }}>
             <ChipRow label="How do we decide?">

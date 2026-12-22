@@ -323,3 +323,50 @@ def test_a_live_event_stays_live_when_a_later_post_misses_a_fact(g, make_store, 
     assert res.clusters[0].item.id == item_id
     store.save(res.clusters[0], Verdict(Decision.PUBLISH, 0.9, {}, {}, []), later, later + timedelta(days=1))
     assert store.get(item_id)["visibility"] == "live"
+
+
+# ---------------------------------------------------------------- a shared link alone is not proof (pl3 fix4)
+
+LINK = "https://tix.test/e/quiz-night"
+
+
+def _linked(now, key: str, src: str, ext: str, address: str | None = None, start: str = "2026-12-09T19:00") -> Event:
+    spec = {"t": "Quiz Night", "s": start, "v": "Java House", "tk": LINK, "src": src, "x": ext}
+    ev = sighting("fix4", key, spec, now)
+    ev.address = address
+    return ev
+
+
+@pytest.mark.parametrize(
+    "kw_a, kw_b, why",
+    [
+        (dict(src="p", ext="q1"), dict(src="p", ext="q2"), "two ids"),
+        (dict(src="p", ext="q1"), dict(src="p", ext="q2", start="2026-12-09T19:30"), "two ids"),
+        (dict(src="p", ext="q1", address="Westlands Road"), dict(src="r", ext="z9", address="Ngong Road"), "address"),
+    ],
+)
+def test_a_shared_link_with_two_ids_or_two_addresses_goes_to_a_person(now, kw_a, kw_b, why):
+    a, b = _linked(now, "a", **kw_a), _linked(now, "b", **kw_b)
+    v = event_verdict(a, b)
+    assert v is not None and v.outcome == ASK and why in v.why
+    res = dedupe([a, b], now)
+    assert len(res.clusters) == 2 and len(res.review_pairs) == 1
+
+
+@pytest.mark.parametrize(
+    "kw_a, kw_b",
+    [
+        (dict(src="p", ext="q1"), dict(src="r", ext="z9")),
+        (dict(src="p", ext="q1", address="Westlands Road"), dict(src="r", ext="z9")),
+        (dict(src="p", ext="q1", address="Westlands Road"), dict(src="r", ext="z9", address="Westlands Rd, Nairobi")),
+        (dict(src="p", ext="q1", address="Westlands Road"),
+         dict(src="r", ext="z9", address="Example Tower, Westlands Road, Nairobi, Kenya")),
+        (dict(src="p", ext="q1", address="Java House, Westlands Road"),
+         dict(src="r", ext="z9", address="Westlands Road, Nairobi 00100, KE")),
+        (dict(src="p", ext="q1", address="Westlands Road"), dict(src="p", ext="q1", address="Ngong Road")),
+    ],
+)
+def test_a_real_duplicate_on_a_shared_link_still_merges(now, kw_a, kw_b):
+    """Two sources of one event, or one listing read again (same id): one record."""
+    a, b = _linked(now, "a", **kw_a), _linked(now, "b", **kw_b)
+    assert len(dedupe([a, b], now).clusters) == 1

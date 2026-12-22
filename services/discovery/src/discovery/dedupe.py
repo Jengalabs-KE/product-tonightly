@@ -264,14 +264,16 @@ def merge_items(members: list[Item], canonical_id: str, now: datetime, score: fl
 
 # Events, v2 (pex12). Three outcomes for a pair of sightings:
 #   same   merge them. A sure key (the same listing at one source, or the same ticket link) whose facts
-#          agree and whose starts are within 90 minutes, or the same venue, a start within 90 minutes
+#          agree and whose starts are within 90 minutes (a ticket link also needs: not two ids at one
+#          source, and no two different addresses), or the same venue, a start within 90 minutes
 #          and titles alike (0.85 or more).
 #   ask    a person decides ("Same event?"). A sure key whose sources disagree on the start (over 90
 #          minutes), the venue or the acts, or where one title names a session and the other does not;
+#          a ticket link whose records have two ids at one source or two different addresses;
 #          or the same venue with starts 90 minutes to 3 hours apart, or titles only partly alike
 #          (0.6 to 0.85), a session word on one side only, or different acts.
 #   apart  never merged: another date of a series on one link (over 24 hours), two links on one ticket
-#          site, two IDs at one source, two named sessions (early and late show, part 1 and part 2),
+#          site, two IDs at one source with no shared link, two named sessions (early and late show, part 1 and part 2),
 #          also on one shared link.
 # A ticket link is a sure key only if it is on a known ticket site's event path (/e/<slug>) or the
 # titles are loosely alike (0.6). Link-in-bio, social, chat, organiser and venue links are never a key.
@@ -337,6 +339,33 @@ def _session_conflict(a: str | None, b: str | None) -> str:
     return ""
 
 
+ADDRESS_STOPWORDS = {"the", "nairobi", "kenya", "ke"}
+ADDRESS_SHORT = {"rd": "road", "st": "street", "ave": "avenue"}
+
+
+def _address_words(address: str | None, venues: set[str]) -> set[str]:
+    """The words that place an address: no venue name part, city, country or postcode."""
+    parts = [p for p in (address or "").split(",") if norm_name(p) not in venues]
+    words = _tokens(" ".join(parts), ADDRESS_STOPWORDS)
+    return {ADDRESS_SHORT.get(w, w) for w in words if not (w.isdigit() and len(w) == 5)}
+
+
+def _addresses_differ(a: Event, b: Event) -> bool:
+    """Both given, and neither is just a shorter way of writing the other."""
+    venues = {norm_name(e.venue_name) for e in (a, b) if e.venue_name}
+    ta, tb = _address_words(a.address, venues), _address_words(b.address, venues)
+    return not (ta <= tb or tb <= ta)
+
+
+def _two_ids(a: Event, b: Event) -> str:
+    """The source that lists the two under different IDs, or ""."""
+    for sa in a.sources:
+        for sb in b.sources:
+            if sa.source == sb.source and sa.external_id and sb.external_id and sa.external_id != sb.external_id:
+                return sa.source
+    return ""
+
+
 def _sure_key(a: Event, b: Event) -> str:
     ids_a = {(s.source, s.external_id) for s in a.sources if s.external_id}
     ids_b = {(s.source, s.external_id) for s in b.sources if s.external_id}
@@ -374,14 +403,20 @@ def event_verdict(a: Event, b: Event) -> EventVerdict | None:
             doubts.append(f"the venue ({a.venue_name or a.venue_place_id or '?'} or {b.venue_name or b.venue_place_id or '?'})")
         if _acts_differ(a, b):
             doubts.append("the acts")
+        # A booking link alone is not proof (an organiser may use one for every branch or night).
+        if key == "same ticket link":
+            two = _two_ids(a, b)
+            if two:
+                doubts.append(f"the listing ({two} has them under two ids)")
+            if _addresses_differ(a, b):
+                doubts.append(f"the address ({a.address} or {b.address})")
         if doubts:
             return EventVerdict(ASK, 0.75, f"sources disagree on {', '.join(doubts)}; {key}")
         return EventVerdict(SAME, 1.0, key)
     # Sure signs of two events.
-    for sa in a.sources:
-        for sb in b.sources:
-            if sa.source == sb.source and sa.external_id and sb.external_id and sa.external_id != sb.external_id:
-                return EventVerdict(APART, 0.0, f"{sa.source} lists them as two events")
+    two = _two_ids(a, b)
+    if two:
+        return EventVerdict(APART, 0.0, f"{two} lists them as two events")
     ua, ub = norm_url(a.ticket_url), norm_url(b.ticket_url)
     if ua and ub and ua != ub and ua.split("/")[0] == ub.split("/")[0] and not (_generic_url(ua) or _generic_url(ub)):
         return EventVerdict(APART, 0.0, "two ticket links on one ticket site")

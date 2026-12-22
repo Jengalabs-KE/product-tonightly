@@ -270,6 +270,41 @@ class PlantedRowTests(unittest.TestCase):
         errs = self.check_with(plant)
         self.assertTrue(any("does not name" in e for e in errs), errs)
 
+    def test_a_source_its_decision_says_is_waiting_may_not_be_on(self):
+        def plant(rows):
+            next(r for r in rows if r["source_name"] == "Meetup Nairobi").update(switch="on", accepted_by="#53")
+        errs = self.check_with(plant)
+        self.assertTrue(any("src-028" in e and "waiting" in e for e in errs), errs)
+
+    def test_each_waiting_wording_is_read(self):
+        for text in ["Luma waits for an account", "Reddit and Luma wait for accounts", "Luma is waiting for a key",
+                     "Luma is confirmed with him again before a reader is built"]:
+            with self.subTest(text=text):
+                errs = rc.check_rows(self.header, copy.deepcopy(self.rows), {53: f"Sources | On: Luma. {text}."})
+                self.assert_refused(errs, "waiting")
+
+    def test_another_sources_wait_does_not_stop_this_one(self):
+        errs = rc.check_rows(self.header, copy.deepcopy(self.rows),
+                             {53: "Sources | On: Luma, Meetup. Meetup waits for an account."})
+        self.assertEqual(errs, [])
+
+    def test_a_waiting_source_that_is_off_passes(self):
+        errs = self.check_with(lambda rows: next(
+            r for r in rows if r["source_name"] == "Meetup Nairobi").update(switch="off", accepted_by="#53"))
+        self.assertEqual(errs, [])
+
+    def test_a_duplicate_decision_number_is_an_error(self):
+        path = self.dir / "DECISIONS.md"
+        path.write_text("| 53 | Sources | On: Luma | Nilay |\n| 53 | Sources | Luma off | Nilay |\n",
+                        encoding="utf-8")
+        self.assertEqual(rc.duplicate_decisions(path), [53])
+        errs = rc.check_rows(self.header, copy.deepcopy(self.rows), rc.read_decisions(path),
+                             rc.duplicate_decisions(path))
+        self.assertTrue(any("#53 is written more than once" in e for e in errs), errs)
+
+    def test_the_real_decisions_file_repeats_no_number(self):
+        self.assertEqual(rc.duplicate_decisions(ROOT / "DECISIONS.md"), [])
+
     def test_clear_row_with_switch_on_passes(self):
         errs = self.check_with(lambda rows: rows[0].update(switch="on"))
         self.assertEqual(errs, [])

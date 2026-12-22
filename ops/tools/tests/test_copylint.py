@@ -532,6 +532,59 @@ class SwahiliCountdownNearForms(unittest.TestCase):
                 self.assertEqual({h.word.level for h in cl.lint_text(s, WORDS)}, {"held"}, s)
 
 
+# pl2-checks check 1, finding 1: everyday Swahili and Sheng countdown wordings. All strings are made up.
+SW_EVERYDAY_COUNTDOWN = [
+    # Sheng and texting forms of "time is running out"
+    "Mda unaisha", "Time inaisha", "Mda wako unakwisha", "Wakati unayoyoma", "Muda unakaribia kuisha",
+    # ends in a stated time
+    "Inaisha kwa dakika 10", "Ofa inaisha kwa saa 2", "Inafungwa baada ya dakika 5", "Itaisha ndani ya siku mbili",
+    # any subject left with a time
+    "Mnabaki na siku mbili", "Tunabaki na dakika 10", "Wanabaki na saa moja", "Unabaki na dakika tano tu",
+    # you have, or there are, only N
+    "Uko na dakika 10 pekee", "Mna dakika 10 tu", "Ziko dakika 3 tu", "Tuko na siku mbili tu", "Una only dakika 5",
+    # other forms of baki
+    "Tumebakisha dakika 10", "Zimebakishwa siku mbili", "Umebakiza saa moja", "Dakika 10 zimebakishwa",
+    # English words in the middle
+    "Zimebaki only siku mbili", "Imebaki just saa 1",
+]
+
+SW_ORDINARY_SENTENCES = [
+    "Mkutano unaisha saa tano usiku",
+    "Muda wa kufungua ni saa mbili asubuhi hadi saa nne usiku",
+    "Iko dakika 5 tu kutoka CBD",
+    "Ziko dakika 3 tu kutoka hapa kwa miguu",
+    "Safari inachukua saa 2 tu",
+    "Una dakika 10?",
+    "Tuna meza ya watu wanne saa mbili",
+    "Tunabaki na marafiki zetu leo",
+    "Mnabaki na sisi hadi saa nne",
+    "Nimebakisha pesa za matatu",
+    "Tumebakisha chakula cha kesho",
+    "Ofa inaisha tarehe 5 Januari",
+    "Inaanza kwa dakika 10 za muziki",
+    "Time ya kukutana ni saa moja jioni",
+    "Mda wa show ni saa mbili usiku",
+    "Kuna siku mbili za tamasha wiki hii",
+    "Only siku ya Jumamosi ndio tunafungua",
+    "Saa mbili imeisha msee, tuko na saa nne tu",
+    "Tuna saa mbili tu, saa zingine zimejaa",
+]
+
+
+class SwahiliEverydayCountdown(unittest.TestCase):
+    def test_everyday_countdown_wordings_are_banned(self):
+        for s in SW_EVERYDAY_COUNTDOWN:
+            with self.subTest(s=s):
+                hits = cl.lint_text(s, WORDS)
+                self.assertEqual([h.word.kind for h in hits if h.word.level == "ban"], ["countdown"], hits)
+
+    def test_ordinary_sentences_stay_allowed(self):
+        self.assertGreaterEqual(len(SW_ORDINARY_SENTENCES), 15)
+        for s in SW_ORDINARY_SENTENCES:
+            with self.subTest(s=s):
+                self.assertEqual(cl.lint_text(s, WORDS), [], s)
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

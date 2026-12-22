@@ -20,6 +20,14 @@ Only strings are read, never comments or names. A real hit that is truly fine (a
 model that says what never to write, or "selling fast" quoted from a seller's own page) is waived with
 `copylint-ok: <reason>` in a comment on the same line or on the line above. A waiver with no reason does nothing.
 Exit codes: 0 clean, 1 hits, 2 bad input.
+
+What it does not catch. No word list is ever complete, above all for Swahili and Sheng, where one idea
+has many verb forms, spellings and English mixes. Known to pass today: a short line with no verb
+("Dakika tano tu!"), "Dakika 5 kabla ya kufungwa", "Zimebaki ma-saa mawili", "Zimebaki dakika kadhaa",
+"Siku zinahesabika", "Imebaki doh ya siku mbili", "Iko dakika 5 tu" (read as a distance), "Mna saa moja tu"
+(read as a clock time: "only the seven o'clock"), and a made-up end date ("Ofa inaisha kesho"). It can also
+refuse a true allowance ("Kuna siku mbili tu za kurudisha"): waive that with a reason. A clean scan is not proof. A person who speaks Swahili checks public
+copy before it goes out.
 """
 
 from __future__ import annotations

@@ -9,6 +9,9 @@ Every source named in plan section 2 has one row. The check fails when:
   accepted_by cell names the decision in DECISIONS.md that accepts the risk;
 - an accepted_by cell is not empty and is not "#<number>", or that decision is not in DECISIONS.md,
   or it does not name the source;
+- a row is "on" and a sentence of its cited decision naming the source says it is waiting
+  ("waits for", "waiting", "confirmed ... before");
+- DECISIONS.md holds the same decision number twice;
 - freshness is not a whole number of hours, or is 0 for a source that is still fetched;
 - health check or decision is empty.
 
@@ -21,6 +24,7 @@ from __future__ import annotations
 import csv
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 # Decision 40 (plan section 8c), option (a): Nilay is the curator until the beta.
@@ -44,6 +48,9 @@ DEFAULT_PATH = Path(__file__).with_name("source-register.csv")
 DECISIONS_PATH = Path(__file__).resolve().parents[2] / "DECISIONS.md"
 DECISION_ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|[^|]*\|\s*$")  # number | decision | answer | source
 CITATION = re.compile(r"#(\d+)")
+# Words in a decision that say a source may not be read yet. Not complete: see the sources README.
+WAITING = re.compile(r"\b(?:waits?|waiting|(?:is|are) confirmed\b.*\bbefore)\b", re.IGNORECASE)
+CLAUSE_END = re.compile(r"(?<=[.;!?])\s+|\|")  # not the dot inside a name such as allevents.in
 
 
 def read_decisions(path: Path = DECISIONS_PATH) -> dict[int, str]:
@@ -58,7 +65,16 @@ def read_decisions(path: Path = DECISIONS_PATH) -> dict[int, str]:
     return out
 
 
-def citation_problem(cited: str, source_name: str, decisions: dict[int, str]) -> str:
+def duplicate_decisions(path: Path = DECISIONS_PATH) -> list[int]:
+    """Decision numbers that have more than one row."""
+    if not path.exists():
+        return []
+    seen = Counter(int(m.group(1)) for line in path.read_text(encoding="utf-8").splitlines()
+                   if (m := DECISION_ROW.match(line)))
+    return sorted(n for n, count in seen.items() if count > 1)
+
+
+def citation_problem(cited: str, source_name: str, decisions: dict[int, str], on: bool = False) -> str:
     """Why an accepted_by cell is no good, or "" when it is good."""
     m = CITATION.fullmatch(cited)
     if not m:
@@ -67,8 +83,11 @@ def citation_problem(cited: str, source_name: str, decisions: dict[int, str]) ->
     if text is None:
         return f"accepted_by {cited} is not in DECISIONS.md"
     name = source_name.removesuffix(" Nairobi")
-    if not name or not re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
+    named = re.compile(rf"(?<!\w){re.escape(name)}(?!\w)", re.IGNORECASE)
+    if not name or not named.search(text):
         return f"accepted_by {cited}: that decision does not name {name!r}"
+    if on and any(named.search(c) and WAITING.search(c) for c in CLAUSE_END.split(text)):
+        return f"accepted_by {cited}: that decision says {name!r} is waiting, so it must not be on"
     return ""
 
 
@@ -85,9 +104,10 @@ def resolve_owner(owner: str) -> str:
 
 
 def check_rows(header: list[str], rows: list[dict[str, str]],
-               decisions: dict[int, str] | None = None) -> list[str]:
-    decisions = read_decisions() if decisions is None else decisions
-    errs: list[str] = []
+               decisions: dict[int, str] | None = None, duplicates: list[int] | None = None) -> list[str]:
+    if decisions is None:
+        decisions, duplicates = read_decisions(), duplicate_decisions()
+    errs = [f"DECISIONS.md: decision #{n} is written more than once" for n in duplicates or []]
     missing = [c for c in REQUIRED_COLUMNS if c not in header]
     if missing:
         return [f"header is missing columns: {', '.join(missing)}"]
@@ -126,7 +146,7 @@ def check_rows(header: list[str], rows: list[dict[str, str]],
         if r["switch"] not in SWITCHES:
             errs.append(f"{where}: switch must be on or off")
         cited = r["accepted_by"]
-        problem = citation_problem(cited, name, decisions) if cited else ""
+        problem = citation_problem(cited, name, decisions, r["switch"] == "on") if cited else ""
         if problem:
             errs.append(f"{where}: {problem}")
         accepted = bool(cited) and not problem and r["legal_status"] == LIFTABLE_STATUS

@@ -589,3 +589,42 @@ describe("every option is no longer listed", () => {
     expect(screen.queryByTestId("all-gone")).toBeNull();
   });
 });
+
+describe("the plan screens say only what they know (screen claims U2, U17, U19)", () => {
+  /** The same app, with one call changed. */
+  function patch(h: Awaited<ReturnType<typeof planHarness>>, name: string, fn: (real: () => Promise<unknown>) => Promise<unknown>) {
+    const real = h.deps.api;
+    h.deps.api = { ...real, call: ((n: string, req: unknown) => (n === name ? fn(() => real.call(n as never, req as never)) : real.call(n as never, req as never))) as typeof real.call };
+  }
+
+  it("a vote count that could not be read is not 0 (U19)", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    patch(h, "planTotals", async () => { throw new Error("made-up failure"); });
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("voters")).textContent).toBe("Couldn't load the votes");
+    expect(document.body.textContent).not.toMatch(/0 of \d voted|0 voted/);
+  });
+
+  it("a decided event that is cancelled says so, and only In counts as going", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "listPitches", async (real) => {
+      const r = (await real()) as { pitches: { target: object | null }[] };
+      return { pitches: r.pitches.map((p) => ({ ...p, target: { ...p.target, eventStatus: "cancelled" } })) };
+    });
+    patch(h, "getPlan", async (real) => {
+      const r = (await real()) as { plan: { members: { userId: string }[] } };
+      return { ...r, plan: { ...r.plan, members: r.plan.members.map((m) => (m.userId === OTIENO ? { ...m, state: "maybe" } : m)) } };
+    });
+    env.params = { planId };
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("event-changed")).textContent).toContain("Cancelled. The event page says so now.");
+    expect(document.body.textContent).toMatch(/table for 2/);
+    expect(document.body.textContent).not.toMatch(/table for 3/);
+  });
+});

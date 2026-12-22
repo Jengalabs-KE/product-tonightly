@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { pitchMeta } from "../logic/huddle";
+import { pitchMeta, pitchReasons } from "../logic/huddle";
 import type { Pitch } from "../logic/types";
 
 // Money is written with a no-break space.
@@ -19,5 +19,13 @@ describe("a pitched thing to do's price", () => {
     [null, null, "Outdoors"],
     [0, null, "Outdoors"],
   ])("%s to %s reads %s", (min, max, line) => expect(plain(pitchMeta(pitch(min, max)))).toBe(line));
+  it("an event says its day and time first (U18)", () => {
+    const p = { flags: [], target: { category: "music", priceBand: null, pricePerHeadMinor: null, currency: "KES", startsAt: "2026-12-04T17:00:00Z" } } as unknown as Pitch;
+    expect(pitchMeta(p)).toMatch(/^Fri 4 Dec, 8(:00)? ?pm · Music/);
+  });
+  it.each([["cancelled", "Cancelled"], ["postponed", "Postponed"], ["sold_out", "Sold out"]])("an event that is %s says so before anything else (U2)", (eventStatus, word) => {
+    const p = { reason: "Close to everyone", note: null, flags: [word], target: { category: "music", eventStatus } } as unknown as Pitch;
+    expect(pitchReasons(p).map((r) => r.text)).toEqual([word, "Close to everyone"]);
+  });
   it("a place keeps its own words", () => expect(plain(pitchMeta(pitch(240_000)))).toBe("Outdoors · KSh 2,400 a head"));
 });

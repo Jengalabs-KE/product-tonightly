@@ -396,7 +396,7 @@ export function dayPartsBetween(from: Date, to: Date, tz: CityTime): DayPart[] {
   return DAY_PARTS.filter((p) => out.has(p));
 }
 
-const dateText = (d: Ymd): string => `${d.year}-${two(d.month)}-${two(d.day)}`;
+const dateText = (d: Ymd): string => `${d.year}-${two(d.month + 1)}-${two(d.day)}`;
 
 /** Whether opening hours say anything about a window: weekly hours, or a special day in it. */
 export function hoursKnown(hours: OpeningHours[], from: Date, to: Date, tz: CityTime): boolean {

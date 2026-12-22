@@ -107,6 +107,19 @@ afterEach(() => {
 });
 
 describe("the night: plan card", () => {
+  it("a plan marked as booked never says 'not booked', and offers no second booking (U13)", async () => {
+    const { h, planId, start } = await decidedPlan({ book: false });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 24 * H })(<PlanDirectionsScreen />));
+    const box = await find("not-booked");
+    expect(box.textContent).toContain("This plan is marked as booked. The booking isn't saved on this phone.");
+    expect(document.body.textContent).not.toMatch(/Not booked yet|Book it/);
+    cleanup();
+    h.api.plans.get(planId)!.status = "locked";
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 24 * H })(<PlanDirectionsScreen />));
+    await waitFor(() => expect(id("not-booked").textContent).toContain("No booking saved on this phone."));
+  });
+
   it("shows where, when, who and the booking code, and opens maps, rides and the calendar file", async () => {
     const { h, planId, start, venue } = await decidedPlan();
     const device = fakeDevice();
@@ -118,7 +131,7 @@ describe("the night: plan card", () => {
     expect(id("phase-line").textContent).toMatch(/^Starts in 3 days?|^Starts in 72 h/);
     expect(id(`person-${WANJIRU}`).textContent).toContain("Coming");
     expect(id("reminder-day_before")).toBeTruthy();
-    expect(id("reminder-leave_now")).toBeTruthy();
+    expect(screen.queryByTestId("reminder-leave_now")).toBeNull(); // one reminder per plan (U22)
     expect(id("parking").textContent).toContain("Parking: not known yet");
 
     fireEvent.click(id("act-directions"));

@@ -92,7 +92,7 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
     kind === "want_to_go"
       ? tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
           select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
-                 p.status, p.last_verified, coalesce(p.opening_hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
             from public.saves s join public.places p on p.id = s.place_id
             left join public.areas a on a.id = p.area_id
            where s.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
@@ -100,7 +100,7 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
            order by s.created_at desc limit 12`
       : tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
           select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
-                 p.status, p.last_verified, coalesce(p.opening_hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
             from public.visits v join public.places p on p.id = v.place_id
             left join public.areas a on a.id = p.area_id
            where v.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
@@ -206,7 +206,7 @@ export const todayHandlers: Handlers = {
     const placeIds = trends.flatMap((t) => (t.place && !itemOf.has(`place:${t.place.id}`) ? [t.place.id] : []));
     if (placeIds.length) {
       const got = await safe(() => deps.db.asCaller(viewer, (tx) => tx<{ id: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
-        select id, last_verified, coalesce(opening_hours, '{}'::jsonb) <> '{}'::jsonb as hours_known from public.places where id = any(${placeIds}::uuid[])`));
+        select id, last_verified, coalesce(hours, '{}'::jsonb) <> '{}'::jsonb as hours_known from public.places where id = any(${placeIds}::uuid[])`));
       if (got.ok) for (const r of got.v) checks.set(r.id, r);
     }
 

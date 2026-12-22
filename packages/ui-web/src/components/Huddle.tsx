@@ -109,15 +109,34 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     // A press anywhere else (a vote button, a tab) comes after this vote, not before it. A keyboard or a
     // screen reader presses with no pointerdown, so keys and clicks count too.
     const onAct = (e: Event) => {
-      if (pending.current && !card.current?.contains(e.target as Node)) cast();
+      const at = e.target as Element;
+      if (!pending.current || card.current?.contains(at)) return;
+      // This card's own round button, while its place is still on the screen: the press is the vote for that place,
+      // so the swipe's vote is dropped and the card comes back. From the start of the press, or the card could
+      // leave before the click and the click would land on the next place.
+      if (at.closest?.(".tn-round") && card.current?.parentElement?.parentElement?.contains(at)) {
+        if (e instanceof KeyboardEvent && e.key !== "Enter" && e.key !== " ") return;
+        pending.current = null;
+        stop();
+        card.current.style.transform = AT_REST;
+        setSide(null);
+        return;
+      }
+      cast();
+    };
+    // Phones often send no pagehide when the app is swiped away; this is the last thing they do send.
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") cast();
     };
     const acts = ["pointerdown", "keydown", "click"];
     for (const a of acts) document.addEventListener(a, onAct, true);
     // A reload or a closed tab while the card is still leaving: the vote goes now.
     window.addEventListener("pagehide", cast);
+    document.addEventListener("visibilitychange", onHidden);
     return () => {
       for (const a of acts) document.removeEventListener(a, onAct, true);
       window.removeEventListener("pagehide", cast);
+      document.removeEventListener("visibilitychange", onHidden);
       cast();
     };
   }, []);

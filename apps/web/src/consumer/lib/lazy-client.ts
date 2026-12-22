@@ -4,9 +4,12 @@
 import { ApiCallError, type Client, type ClientOptions } from "@tonightly/contracts";
 
 /** A change already sent still arrives if the page is reloaded or closed (the swipe card's vote on pagehide).
- * Small bodies only: browsers refuse a kept-alive request past 64 KB. */
+ * Small bodies only: browsers refuse a kept-alive request past 64 KB.
+ * Never a call that spends a one-time token or code for a new session: with the page gone nobody stores the answer,
+ * so a kept-alive renewal would sign the person out. */
+const SPENDS_ONCE = /\/auth\/(refresh|otp\/verify|google|apple)$/;
 const outlivesPage = (f?: typeof fetch): typeof fetch => (url, init) =>
-  (f ?? fetch)(url, init?.method === "GET" || String(init?.body ?? "").length > 8_000 ? init : { ...init, keepalive: true });
+  (f ?? fetch)(url, init?.method === "GET" || SPENDS_ONCE.test(String(url)) || String(init?.body ?? "").length > 8_000 ? init : { ...init, keepalive: true });
 
 export function createLazyClient(opts: ClientOptions): Client {
   let real: Promise<Client> | null = null;

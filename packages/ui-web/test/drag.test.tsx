@@ -222,6 +222,63 @@ describe("swipe card", () => {
     act(() => void (type === "click" ? fireEvent.click(button) : fireEvent.keyDown(button, { key: "Enter" })));
     expect(order).toEqual(["in", "button"]);
   });
+  it("switching to another app while it is leaving sends the vote, once", () => {
+    const { card } = show();
+    swipe(card, 120);
+    const state = vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    expect(onVote).not.toHaveBeenCalled();
+    state.mockReturnValue("hidden");
+    act(() => void document.dispatchEvent(new Event("visibilitychange")));
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(onVote.mock.calls).toEqual([["in"]]);
+  });
+  describe("its own round buttons, which change place with the card", () => {
+    const saved: string[] = [];
+    function Deck() {
+      const [left, setLeft] = useState(["Saffron Yard", "Blue Door Bar"]);
+      const vote = (v: v1.Vote) => { saved.push(`${left[0]} ${v}`); setLeft(left.slice(1)); };
+      return left[0] ? <div><v1.SwipeCard {...props} name={left[0]} onVote={vote} /><v1.RoundVoteButtons placeName={left[0]} onVote={vote} /></div> : null;
+    }
+    const start = () => {
+      saved.length = 0;
+      render(<Deck />);
+      const card = screen.getByRole("group", { name: /Saffron Yard/ });
+      swipe(card, 120);
+      return card;
+    };
+    const pass = () => screen.getByRole("button", { name: /^Pass on / });
+
+    it("a press while the card is leaving is the vote for that card's place, and the only one", () => {
+      start();
+      const away = last();
+      point(pass(), "pointerdown", { t: 60 });
+      expect(away.cancel).toHaveBeenCalled(); // so it cannot leave before the click
+      fireEvent.click(pass());
+      expect(saved).toEqual(["Saffron Yard pass"]);
+      expect(screen.getByRole("group", { name: /Blue Door Bar/ })).toBeTruthy();
+    });
+    it("the same for a screen reader's click, with no pointer", () => {
+      start();
+      fireEvent.click(pass());
+      expect(saved).toEqual(["Saffron Yard pass"]);
+    });
+    it("the same for the space bar; the card is back in the middle before the click", () => {
+      const card = start();
+      fireEvent.keyDown(pass(), { key: " " });
+      expect(card.style.transform).toContain("translateX(0px)");
+      expect(card.textContent).not.toContain("IN");
+      fireEvent.click(pass());
+      expect(saved).toEqual(["Saffron Yard pass"]);
+    });
+    it("Tab on a button leaves the swipe's vote alone", () => {
+      start();
+      fireEvent.keyDown(pass(), { key: "Tab" });
+      expect(saved).toEqual([]);
+      act(() => last().onfinish!());
+      expect(saved).toEqual(["Saffron Yard in"]);
+    });
+  });
   it("a click or a key on the card itself does not hurry the vote", () => {
     const { card } = show();
     swipe(card, 120);

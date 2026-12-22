@@ -13,4 +13,18 @@ describe("createLazyClient", () => {
     const sent = f.mock.calls.map((c) => (c as unknown as [string, RequestInit])[1]);
     expect(sent.map((i) => [i.method, i.keepalive ?? false])).toEqual([["PUT", true], ["GET", false]]);
   });
+
+  // Each of these uses up a token or a code and hands back a session. If the page is gone, nobody stores it.
+  it.each([
+    ["refresh", { refreshToken: "r".repeat(24) }],
+    ["otpVerify", { phone: "+254000123456", code: "123456", deviceId: "d1", platform: "web" }],
+    ["googleSignIn", {}],
+    ["appleSignIn", {}],
+  ] as const)("does not keep %s alive past the page", async (name, body) => {
+    const f = vi.fn(async () => new Response("{}", { status: 200 }));
+    const api = createLazyClient({ baseUrl: "http://api.test/", fetch: f as unknown as typeof fetch });
+    await api.call(name, { body } as never);
+    const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
+    expect([init.method, "keepalive" in init]).toEqual(["POST", false]);
+  });
 });

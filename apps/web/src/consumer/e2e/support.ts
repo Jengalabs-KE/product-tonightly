@@ -56,9 +56,14 @@ export async function signIn(page: Page, opts: { firstName: string; next?: strin
   await expect(page.getByRole("heading", { name: "Enter the code" })).toBeVisible();
   await page.getByLabel("Six-digit code").fill(await codeAfter(from));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "What should your crew call you?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What should friends call you?" })).toBeVisible();
   await page.getByLabel("First name").fill(opts.firstName);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /I agree to the terms of use/ }).check();
+  await page.getByRole("button", { name: "Next" }).click();
+  // Taste and food needs are optional: skip both.
+  await expect(page.getByRole("heading", { name: "What do you like?" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Go to Today" }).click();
   return phone;
 }
 

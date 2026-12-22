@@ -227,6 +227,96 @@ def test_source_breaker_sends_everything_from_the_source_to_a_person(sched):
     assert luma["published"] == 0
 
 
+# ------------------------------------------------------------------ closing a failed night
+
+SEEDS = "jsonld:seeds"
+
+
+def _only(s, source_id):
+    for src in s.city.sources:
+        src.enabled = src.id == source_id
+
+
+def _switch_off(s):
+    s.city.source(SEEDS).enabled = False
+
+
+def _break_the_run(monkeypatch):
+    """The night's run starts its sources, then fails as a whole."""
+    import discovery.schedule as schedule_mod
+
+    def run(city, *args, only, before_source, **kwargs):
+        for src in city.sources:
+            if src.id in only:
+                before_source(src)
+        raise RuntimeError("the database went away")
+
+    monkeypatch.setattr(schedule_mod, "run", run)
+
+
+def _night_alerts(s):
+    return s.db.execute("""select resolved_at, notified_at from discovery_alerts where key = 'night_failed:nairobi'
+                            order by first_at""").fetchall()
+
+
+@pg
+def test_a_failed_night_closes_once_its_only_source_is_switched_off(sched, monkeypatch):
+    s, clock, _ = sched
+    _only(s, SEEDS)
+    _break_the_run(monkeypatch)
+    assert "night_failed:nairobi" in s.tick()["alerts"]
+    assert [a["resolved_at"] for a in _night_alerts(s)] == [None]
+    _switch_off(s)
+    clock.t += timedelta(minutes=15)
+    assert "night_failed:nairobi" not in s.tick()["alerts"]
+    assert [bool(a["resolved_at"]) for a in _night_alerts(s)] == [True]
+    # A later, new failure is a new alert, and somebody is told.
+    s.city.source(SEEDS).enabled = True
+    clock.t = datetime(2026, 12, 4, 1, 0, tzinfo=NAIROBI)
+    assert "night_failed:nairobi" in s.tick()["alerts"]
+    first, later = _night_alerts(s)
+    assert first["resolved_at"] and later["resolved_at"] is None and later["notified_at"]
+
+
+@pg
+def test_a_failed_night_stays_open_while_a_source_is_to_be_retried(sched, monkeypatch):
+    s, clock, _ = sched
+    _only(s, SEEDS)
+    _break_the_run(monkeypatch)
+    s.tick()
+    assert [x.id for x in s.due_sources(date(2026, 12, 3), clock.t)] == [SEEDS]
+    assert [a["resolved_at"] for a in _night_alerts(s)] == [None]
+
+
+@pg
+def test_a_failed_night_stays_open_after_a_source_failed_three_times(sched, monkeypatch):
+    s, clock, _ = sched
+    _only(s, SEEDS)
+    _break_the_run(monkeypatch)
+    for _ in range(3):
+        s.tick()
+        clock.t += timedelta(minutes=15)
+    assert s.due_sources(date(2026, 12, 3), clock.t) == []  # given up for tonight, not done
+    s.tick()
+    assert [a["resolved_at"] for a in _night_alerts(s)] == [None]
+
+
+@pg
+def test_a_killed_tick_then_a_switch_off_does_not_stay_failed(sched):
+    s, clock, _ = sched
+    _only(s, SEEDS)
+    s.writer.ensure_sources(clock.t)
+    # What a killed tick leaves behind: a run with no finished_at.
+    s.db.execute("""insert into discovery_runs (source_id, source_key, city, trigger, started_at)
+                    values (?, ?, 'nairobi', 'nightly', ?)""",
+                 (s.writer.controls[SEEDS].uuid, SEEDS, (clock.t - timedelta(minutes=15)).isoformat()))
+    _switch_off(s)
+    s.tick()  # says the run was interrupted, and has nothing left to try
+    assert [bool(a["resolved_at"]) for a in _night_alerts(s)] == [True]
+    clock.t += timedelta(minutes=15)
+    assert "night_failed:nairobi" not in s.tick()["alerts"]
+
+
 @pg
 def test_a_night_run_by_hand_for_another_date_reports_its_sources_as_done(sched):
     s, clock, _ = sched

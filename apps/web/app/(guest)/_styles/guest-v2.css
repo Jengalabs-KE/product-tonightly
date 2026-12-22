@@ -155,11 +155,11 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-btn--sm { min-height: 44px; padding: 0 18px; font: 600 15px/20px var(--pg-font); letter-spacing: -0.23px; }
 .pg-btn--done { background: var(--pg-success); color: var(--pg-on-success); }
 /* The answer being saved, marked at once: "in" is the done green, "out" the dark of a Pass.
-   On a plain button the fill is drawn as a shadow, so nothing around it moves. */
+   A plain button gets the same pill at its own height, so nothing above or below it moves. */
 .pg-btn--out { background: var(--pg-text-2); color: var(--pg-surface); }
-.pg-btn--plain.pg-btn--done, .pg-btn--plain.pg-btn--out { padding: 0 8px; }
-.pg-btn--plain.pg-btn--done { background: var(--pg-success); color: var(--pg-on-success); box-shadow: 0 0 0 8px var(--pg-success); }
-.pg-btn--plain.pg-btn--out { background: var(--pg-text-2); color: var(--pg-surface); box-shadow: 0 0 0 8px var(--pg-text-2); }
+.pg-btn--plain.pg-btn--done, .pg-btn--plain.pg-btn--out { padding: 0 20px; }
+.pg-btn--plain.pg-btn--done { background: var(--pg-success); color: var(--pg-on-success); }
+.pg-btn--plain.pg-btn--out { background: var(--pg-text-2); color: var(--pg-surface); }
 .pg-center { display: flex; justify-content: center; margin-top: 10px; }
 
 /* ---------- press ---------- */

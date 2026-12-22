@@ -312,9 +312,9 @@ export const routes = {
 
   // Saves and follows ----------------------------------------------------------------------------
   listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", response: P.SaveList, status: 200,
-    summary: "Your saved places and events." }),
+    summary: "Your saved places, events and things to do." }),
   createSave: r({ method: "PUT", path: "/me/saves", access: "member", limit: "write", body: P.SaveTarget,
-    response: P.SaveResponse, status: 200, summary: "Save a place or event (saving twice is fine)." }),
+    response: P.SaveResponse, status: 200, summary: "Save a place, event or thing to do (saving twice is fine)." }),
   deleteSave: r({ method: "DELETE", path: "/me/saves/:saveId", access: "member", limit: "write",
     params: z.strictObject({ saveId: Uuid }), response: Ok, status: 200, summary: "Unsave." }),
   follow: r({ method: "POST", path: "/users/:userId/follow", access: "member", limit: "follow", params: UserParams,

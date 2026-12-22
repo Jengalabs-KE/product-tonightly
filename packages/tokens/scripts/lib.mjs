@@ -1,5 +1,6 @@
 // Turns W3C design tokens ($value / $type, {group.token} aliases) into
 // plain values for React Native and CSS variables for the web.
+import { reducedMotionCss, springCssLines, springCurves } from "./spring.mjs";
 
 /** Walk a token tree and return a map of dotted path -> token ({ $value, $type }). */
 export function flatten(tree, prefix = [], inheritedType) {
@@ -89,6 +90,8 @@ export function buildCss(tree, source = "brand/tokens.json") {
       base.push(`  --${parts.join("-")}: ${value};`);
     }
   }
+  const motion = resolveTree(tree).motion;
+  if (motion?.spring) base.push(...springCssLines(motion.spring));
   return [
     `/* Generated from ${source} by packages/tokens/scripts/build.mjs. Do not edit. */`,
     ":root {",
@@ -104,6 +107,7 @@ export function buildCss(tree, source = "brand/tokens.json") {
     ':root[data-theme="dark"] {',
     ...dark,
     "}",
+    ...(motion?.spring ? reducedMotionCss(motion) : []),
     "",
   ].join("\n");
 }
@@ -130,7 +134,7 @@ export function buildTs(tree, { source = "brand/tokens.json", systemFont = false
     space: r.space,
     radius: r.radius,
     shadow: r.shadow,
-    motion: r.motion,
+    motion: r.motion?.spring ? { ...r.motion, springCurve: springCurves(r.motion.spring) } : r.motion,
   };
   return [
     `// Generated from ${source} by packages/tokens/scripts/build.mjs. Do not edit.`,

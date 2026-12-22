@@ -217,7 +217,7 @@ class PartnerSourceRefused(ValueError):
     """A partner feed that may not be read: no written agreement on record, or details that could name a person."""
 
 
-PARTNER_ADAPTERS = {"ical", "rss"}
+PARTNER_ADAPTERS = {"ical", "rss", "partner"}  # partner: the settings-file importer (adapters/partner.py)
 _PARTNER_REF = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]{1,39}$")
 _LONG_NUMBER = re.compile(r"\d[\d\s().-]{7,}\d")
 
@@ -230,7 +230,7 @@ def check_partner_source(s: dict[str, Any], today: date | None = None) -> None:
     letters, digits and . _ / - only. Raised at config load, before any fetch."""
     sid = s.get("id", "?")
     if s.get("adapter") not in PARTNER_ADAPTERS:
-        raise PartnerSourceRefused(f"{sid}: a partner feed is read as iCal or RSS (adapter ical or rss)")
+        raise PartnerSourceRefused(f"{sid}: a partner feed is read as iCal or RSS, or through a settings file (adapter ical, rss or partner)")
     name, agreement = s.get("name"), s.get("agreement")
     if name is not None and (not isinstance(name, str) or not (2 <= len(name.strip()) <= 80) or "@" in name
                              or _LONG_NUMBER.search(name)):

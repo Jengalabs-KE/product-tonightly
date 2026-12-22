@@ -1,16 +1,16 @@
 /**
- * Saves (hearts) for places and events, through the contracts routes. One list per session,
+ * Saves (hearts) for places, events and things to do (pf23), through the contracts routes. One list per session,
  * shared by every hub screen. Signed out (no-account mode, pb2), a heart is kept on this phone and
  * moves into the account at sign-up (features/onboarding/phoneKept).
  */
 import type { Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
-import { readPhoneSaves, togglePhoneSave } from "@/src/features/onboarding/phoneKept";
+import { phoneKey, readPhoneSaves, togglePhoneSave, type PhoneTarget } from "@/src/features/onboarding/phoneKept";
 import type { Kv } from "@/src/shell/kv";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 
-export type Target = { placeId: string } | { eventId: string };
-const keyOf = (t: Target) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
+export type Target = PhoneTarget;
+const keyOf = phoneKey;
 
 class SaveStore {
   private saved = new Map<string, string>(); // target key → save ID
@@ -64,6 +64,7 @@ class SaveStore {
       for (const s of r.saves) {
         if (s.placeId) this.saved.set(`p:${s.placeId}`, s.id);
         if (s.eventId) this.saved.set(`e:${s.eventId}`, s.id);
+        if (s.activityId) this.saved.set(`a:${s.activityId}`, s.id);
       }
     } catch {
       this.loadedFor = null; // try again next time
@@ -189,7 +190,8 @@ export function useSaves() {
   const toggle = useCallback(async (t: Target, name?: string, opts?: { quiet?: boolean }) => {
     const was = saveStore.isSaved(t);
     const now = await saveStore.toggle(api, t, name);
-    if (now) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
+    // The tracking plan knows places and events only, so saving a thing to do is not tracked.
+    if (now && !("activityId" in t)) analytics.track("place_saved", { target: "placeId" in t ? "place" : "event" });
     if (opts?.quiet) return now;
     if (now && !was) emitSaved({ target: t, name });
     if (!now && was) emitUnsaved(t);

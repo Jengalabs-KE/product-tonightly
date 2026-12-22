@@ -1,11 +1,11 @@
-// A thing-to-do page (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Plan this.
+// A thing-to-do page (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Save, Plan this.
 // The API returns listed ones only, so one that was hidden or taken down is "not found" here.
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Illustration, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
-import { DirectionsLink, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { artVariant, joinMeta, placeHref } from "@/src/consumer/lib/format";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
@@ -58,6 +58,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
         </div>
         <div className="c-mini-actions">
           <ShareButton title={a.title} text={`${a.title} on Plansy`} />
+          <SaveButton target={{ kind: "activity", activityId: a.id }} name={a.title} />
         </div>
       </div>
       <Illustration kind={thingArt(a.kind)} variant={artVariant(a.id)} className="c-event-art" />

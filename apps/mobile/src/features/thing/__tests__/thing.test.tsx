@@ -61,6 +61,20 @@ describe("a thing to do", () => {
     expect(h.api.writes(`/plans/${plan.id}/pitches`)[0]!.body).toEqual({ activityId: THING.id, source: "search" });
   });
 
+  it("saves and unsaves signed in, sending only its ID", async () => {
+    const h = await planHarness();
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    const save = await screen.findByTestId("save-thing");
+    expect(save.textContent).toContain("Save");
+    fireEvent.click(save);
+    await waitFor(() => expect(screen.getByTestId("save-thing").textContent).toContain("Saved"));
+    expect(h.api.writes("/me/saves")[0]!.body).toEqual({ activityId: THING.id });
+    expect(await h.client.call("listSaves")).toMatchObject({ saves: [{ activityId: THING.id, placeId: null }] });
+    fireEvent.click(screen.getByTestId("save-thing"));
+    await waitFor(async () => expect((await h.client.call("listSaves")).saves).toEqual([]));
+  });
+
   it("says so when it is not listed", async () => {
     const h = await planHarness();
     env.params = { activityId: "00000000-0000-4000-8000-0000000000a2" };

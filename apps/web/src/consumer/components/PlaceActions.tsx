@@ -1,16 +1,15 @@
 "use client";
-// The place page's action row: Save, Suggest to a plan (only with an open plan), Share, Directions.
+// The action row of place, event and thing-to-do pages: Save, Suggest to a plan (only with an open
+// plan), Share, Directions.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Notice, Sheet, Text } from "@tonightly/ui-web";
 import { errorText, useSession } from "../session/SessionProvider";
-import { browserStore, toggleBrowserSave, useBrowserSaves } from "../session/browserKept";
+import { browserStore, keptId, saveBody, toggleBrowserSave, useBrowserSaves, type KeptTarget } from "../session/browserKept";
 import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
 
-type Target = { kind: "place"; placeId: string } | { kind: "event"; eventId: string };
-/** A thing to do can be pitched but not saved. */
-type PitchTarget = Target | { kind: "activity"; activityId: string };
+type Target = KeptTarget;
 
 export function SaveButton({ target, name, size = "sm" }: { target: Target; name: string; size?: "sm" | "xs" }) {
   const { state, api } = useSession();
@@ -19,17 +18,17 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const member = state.status === "signed-in" && state.me.kind === "member";
-  const targetId = target.kind === "place" ? target.placeId : target.eventId;
+  const targetId = keptId(target);
   const signedOut = state.status === "signed-out";
   // No account: the save is kept in this browser and moves to the account at sign-in.
-  const kept = useBrowserSaves().some((x) => (x.target.kind === "place" ? x.target.placeId : x.target.eventId) === targetId);
+  const kept = useBrowserSaves().some((x) => keptId(x.target) === targetId);
 
   useEffect(() => {
     if (!member) return;
     let gone = false;
     api.call("listSaves").then((r) => {
       if (gone) return;
-      const hit = r.saves.find((s) => s.placeId === targetId || s.eventId === targetId);
+      const hit = r.saves.find((s) => s.placeId === targetId || s.eventId === targetId || s.activityId === targetId);
       setSaved(hit?.id ?? null);
     }, () => undefined);
     return () => { gone = true; };
@@ -45,7 +44,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
         await api.call("deleteSave", { params: { saveId: saved } });
         setSaved(null);
       } else {
-        const r = await api.call("createSave", { body: target.kind === "place" ? { placeId: target.placeId } : { eventId: target.eventId } });
+        const r = await api.call("createSave", { body: saveBody(target) });
         setSaved(r.save.id);
       }
     } catch (e) {
@@ -100,7 +99,7 @@ export function ShareButton({ title, text }: { title: string; text: string }) {
 }
 
 /** Suggest to plan: shown only when you are in an open plan (docs/product/11 F-3 step 4). */
-export function SuggestToPlan({ target, name }: { target: PitchTarget; name: string }) {
+export function SuggestToPlan({ target, name }: { target: Target; name: string }) {
   const { state, api } = useSession();
   const [plans, setPlans] = useState<PlanSummary[]>([]);
   const [open, setOpen] = useState(false);

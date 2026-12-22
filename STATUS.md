@@ -10,6 +10,20 @@ Before any partner source is switched on (minors 1 and 2, they would be majors w
 
 Other open minors: one address worded two ways goes to a person even at the same map point; some different addresses merge (non-Latin, one side only); the queue card does not say why a person is asked.
 
+## 22 Dec 2026: saving a thing to do (pf23)
+
+A thing to do can be saved on web and phone, signed in or without an account (moved into the account at sign-in), and deleting the account deletes it. Migration `20261222120000`: apply it before the new API, and on a rollback take the API back first. The phone search puts things first when only they match the words. Not built: things inside `GET /search`; saved things in trending, recommendations, notifications or Today's "Want to go". Review `.review/pf23-r1.md`: no blockers or majors.
+
+Open minors (from the review):
+1. Phone screen reader hears "Save" or "Saved" with no name (`ThingScreen.tsx:67`, the prop should be `label`).
+2. The heart stays an outline after saving and no pressed state is set.
+3. A signed-in keyboard user loses focus after pressing Save on the web (also places and events).
+4. A phone app built before this shows a saved thing as "An event" that opens `/event/null`.
+5. API before the migration: every saves call fails; keep the deploy order.
+6. Removing a save in Me does not clear its heart elsewhere (also places and events; needs its own row).
+7. One test name says a thing can be moved to a list but does not move it.
+8. The phone shows no "words didn't match" note when nothing matched.
+
 ## 22 Dec 2026: premium feel scores for every screen (pl7, row PF32, the part with no real phone)
 
 `docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).
@@ -83,7 +97,6 @@ The web now has the U1 place page set (place, where this comes from, photos, bar
 Tests (after merging main with pb3b, 73d67e77): contracts 209 passed; web 1,075 passed; mobile 1,535 passed and 3 failed (the same 3 Tonight `screens.test` failures as on main; the night `screens.test` file is flaky, about 1 run in 3, on base too). Lint and typecheck clean. One Opus review: no blocker, 1 major (an open claim stayed when the hours source was paused), fixed with tests; 5 minors fixed.
 
 **Not built:** Today's four new states (pb3's Today); the phone U1 screens other than low data; trending-why on screen; "Report a problem" and "Claim the page" rows (no web route for either yet; brief Question 6); a Tickets link (needs the seller's link in the live route); the decision 50 alert on sold-out U1 events; the hero fallback under low data has not been looked at in dark mode. pb3b's `exploreRules` now takes its 7-day limit and checked date from the shared rules. **Needs Nilay:** pb3b rounds counts from 30 ("30+"), the shared rule from 10 ("10+"); one rule should win (brief Question 4). Also a live route or view for per-fact sources, photo credits, run times and source states (brief Questions 2 and 10) before these screens leave the fixture.
-
 
 ## 15 Dec 2026: pu1a, shared data rules plus the trending and sources screens on the web (on `oracle/pu1a`, not merged)
 

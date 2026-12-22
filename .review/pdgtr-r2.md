@@ -1,0 +1,26 @@
+Round: 2
+Findings: 2
+Blockers: 0
+Majors: 0
+1. [minor] services/discovery/src/discovery/search_trends.py:245 A name written in letter-shaped symbols still reaches the database. `has_unchecked_letters` looks only at characters where `isalnum()` is true, and the stored `term` (line 519) is still the raw feed title. Symbols that look like letters but are not letters in Unicode (category So) and have no NFKD form pass the check, and `norm_name` drops them without a word. Reproduced offline (made-up name, recorded fixture transport, SQLite): "Mawingu Rooftop 🅹🅰🅽🅴" (negative squared letters), "Mawingu Rooftop 🅙🅐🅝🅔" (negative circled letters) and "Mawingu Rooftop 🇯🇦🇳🇪" (regional indicators) are each kept as `mawingu rooftop`, and `term` is written whole with the symbols. A real trending search spelled this way is unlikely (forged input), so minor. Fix: drop a term when any character left after NFKD is non-ASCII and is not a combining mark, space or punctuation (check `unicodedata.category(c)[0] in "LNS"`); or store a term rebuilt from the checked key; add these three cases to the test.
+2. [minor] services/discovery/src/discovery/search_trends.py:245 A known venue whose name has ø, ß, æ, ł or đ can no longer be kept. Before the fix, "Brød Bakery" normalised to `brd bakery` for both the anchor and the trend term, so it matched. Now `has_unchecked_letters` drops it every time (checked: "Brød Bakery", "Straße Lounge", "Æther Club", "Łódź Bar" all give None; "Café Lumière" is still kept). This is the safe side, but the fix1 hand-over's reason ("such venues would not have matched anyway") is wrong, and README "What is kept" (README.md:254) does not say that terms with letters from other scripts, or with ø, ß and similar letters, are dropped. Fix: allow a non-ASCII letter when the same word appears in a known name's raw text (or map ø→o, ß→ss, æ→ae, ł→l, đ→d in both `norm_name` and the check), and add one sentence to the README.
+
+## Round 1 majors
+
+- **Major 1 (circular import): fixed.** `discovery.search_trends` no longer imports anything from `discovery.adapters`; the inert adapter is in `adapters/search_trends.py`, and `adapters/__init__.py:32` imports it from there. Checked in fresh interpreters (subprocess, `PYTHONPATH=src`), 13 orders, all OK: `import discovery.search_trends` alone (and `discovery.adapters` is not in `sys.modules` afterwards); `discovery.adapters.search_trends` first; adapters then search_trends; search_trends then adapters; store, then search_trends, then adapters; `discovery.cli`; schedule or config first; store-only `Store().purge_source('gtrends:nairobi', ...)` (kill switch); store-only `Store().takedown(..., venue='Nowhere')`. `tests/test_search_trends.py` passes alone (below).
+- **Major 2 (a person's name in another script stored): fixed for letters and digits.** `Vocabulary.keep` (search_trends.py:220) now drops a term with any non-ASCII letter or digit after NFKD. Attack run at filter level and as a full offline run (made-up names, recorded fixture transport, SQLite, then a check of every stored `term`): Cyrillic, Arabic, Chinese, Amharic, Greek and Hebrew (with an RTL mark) next to "Mawingu Rooftop" are dropped; mixed-script word ("Joнн"); a Cyrillic look-alike inside the venue name ("Rооftop"); Arabic-Indic and Devanagari digits; a Cyrillic name after 125 characters (past the 120-character cut: the whole term is checked first, so it drops); full-width "Ｊａｎｅ", math-bold "𝐉𝐚𝐧𝐞", circled "ⓙⓐⓝⓔ" and a zero-width joiner inside "Jane" all drop (they turn into ASCII and are then checked as words). No non-ASCII letter of a name was stored in any of these runs. Combining marks ("Mawingú"), full-width venue names and superscript years are kept and stored in their raw form; they hold no name, so they are not findings. The one way left round it is finding 1 (symbols, not letters).
+
+## Other checks
+
+- Nothing extra in the fix diff: 5 files (`.handover/pdgtr-fix1.md`, `adapters/__init__.py` one line, `adapters/search_trends.py` new, `search_trends.py`, `tests/test_search_trends.py`). Findings 3 to 10 of round 1 are untouched and none got worse.
+- The adapter is still in `REGISTRY["search_trends"]`, `fetch()` returns `[]`, `config.select` (config.py:139) and `schedule.NOT_CRAWLED` (schedule.py:66) still skip it. No other code imports the old location (`cli.py:541` and `store.py:637,710` import `add_commands` and `forget` from `discovery.search_trends`, which still exist).
+- Rules: no secrets, no client data, no hard-coded paths in the diff; the test names are made up. No `main` change, no workflow change (`.github` untouched since task start).
+
+## Tests (run here on the branch at bd4a0d0, Python 3.13, no database, no network)
+
+- `timeout 900 uv run pytest tests/test_search_trends.py tests/test_adapters.py tests/test_cli.py tests/test_schedule.py tests/test_store_freshness_takedown.py tests/test_writer.py`: `97 passed, 32 skipped in 1.44s` (skips are Postgres).
+- `timeout 900 uv run pytest tests/test_search_trends.py`: `59 passed, 1 skipped in 0.88s`.
+- Still owed to the server gate: the Postgres tests of `tests/test_search_trends.py` and `supabase test db` (unchanged by this fix).
+
+Tests: pass
+Verdict: minors only

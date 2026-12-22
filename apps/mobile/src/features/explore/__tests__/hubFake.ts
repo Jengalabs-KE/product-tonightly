@@ -55,6 +55,10 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   // they are); a test sets them with `fake.vibes.set(placeId, [...])`.
   const vibes = new Map<string, string[]>();
   const vibesOf = (id: string) => vibes.get(id) ?? [];
+  /** The ticket link GET /events/:id answers with; a test changes it. */
+  const ticket: { url: string | null } = { url: "https://tickets.example.test/e/1" };
+  // pf22: what "Report a problem" and "Claim this page" sent.
+  const listingSent: Array<{ path: string; body: Record<string, string> }> = [];
 
   const card = (p: (typeof places)[number]) => ({
     id: p.id, name: p.name, category: p.category, subcategory: p.subcategory, location: p.location, areaId: null,
@@ -104,7 +108,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     if ((m = path.match(/^\/events\/([^/]+)$/))) {
       const e = events.find((x) => x.id === m![1]);
       if (!e) return json(404, { error: { code: "not_found", message: "That event isn't listed." } });
-      return json(200, { event: { ...ev(e), description: e.description ?? null, ticketUrl: "https://tickets.example.test/e/1", organiserName: "Made-up Events (fixture)", performers: [], ageLimit: null, dressCode: null, cityId: null, timeZone: "Africa/Nairobi" } });
+      return json(200, { event: { ...ev(e), description: e.description ?? null, ticketUrl: ticket.url, organiserName: "Made-up Events (fixture)", performers: [], ageLimit: null, dressCode: null, cityId: null, timeZone: "Africa/Nairobi" } });
     }
     if (path === "/me/saves" && method === "GET") return json(200, { saves: [...saves.values()].map((s) => ({ ...s, collectionId: null, folder: null, createdAt: now.toISOString() })) });
     if (path === "/me/saves" && method === "PUT") {
@@ -219,12 +223,16 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
         : events.slice(0, tr.events).map((e, i) => ({ kind, rank: i + 1, reasons, isNew: i === 0, place: null, event: ev(e) }));
       return json(200, { kind, cityId: "00000000-0000-4000-8000-000000000001", items });
     }
-    if (path === "/reports" && method === "POST") {
-      if (!mount.reports) return json(400, { error: { code: "bad_request", message: "Check the target type." } });
-      return json(201, { report: { id: "r1", status: "open", createdAt: now.toISOString() } });
+    // pf22: report a problem and claim this page. Without the routes (mount.reports off), 404.
+    if (method === "POST" && (path === "/listing-reports" || /^\/places\/[^/]+\/claim-requests$/.test(path))) {
+      if (!mount.reports) return missing();
+      const body = JSON.parse(String(init?.body));
+      const repeat = listingSent.some((x) => x.path === path && x.body.id === body.id);
+      listingSent.push({ path, body });
+      return json(201, path === "/listing-reports" ? { received: true, repeat } : { received: true, status: "waiting", repeat });
     }
     return base.fetch(url, init);
   }) as typeof fetch;
 
-  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, matches, vibes, ratingsExtra, placeTakes, dishes, reacted };
+  return { ...base, fetch: fetchImpl, hits, world, places, events, saves, feedState, friends, leaks, matches, vibes, ratingsExtra, placeTakes, dishes, reacted, listingSent, ticket };
 }

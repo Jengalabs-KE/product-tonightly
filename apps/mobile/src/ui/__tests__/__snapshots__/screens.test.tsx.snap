@@ -928,6 +928,8 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(158,162,170) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
     role=button id=report-problem
       ink=rgb(147,178,255) "Report a problem"
+    role=button id=claim-page
+      ink=rgb(147,178,255) "Is this your venue? Claim this page"
   bg=rgb(23,24,28)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(42,44,50)
       id=phosphor-react-native-paper-plane-tilt-regular
@@ -1019,6 +1021,8 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
       ink=rgb(103,106,114) "Website: https://static-laugh-room.example.test · Instagram: fx_static_laugh_room"
     role=button id=report-problem
       ink=rgb(27,70,209) "Report a problem"
+    role=button id=claim-page
+      ink=rgb(27,70,209) "Is this your venue? Claim this page"
   bg=rgb(245,246,248)
     role=button id=pitch name="Pitch to Friday dinner" bg=rgb(236,237,241)
       id=phosphor-react-native-paper-plane-tilt-regular

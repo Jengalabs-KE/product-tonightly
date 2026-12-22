@@ -86,6 +86,14 @@ describe("an event only a paused source found", () => {
     expect(await statusOf("events", eventId)).toBe("live");
   });
 
+  it("is hidden and counted by a purge of its source, and stays hidden when the source is switched on", async () => {
+    const { sourceId, eventId } = await eventFrom();
+    const [r] = await env.admin.sql<{ report: { events_hidden: number } }[]>`select private.purge_source(${sourceId}::uuid) as report`;
+    expect(r!.report.events_hidden).toBe(1);
+    await pause(sourceId, false);
+    expect(await statusOf("events", eventId)).toBe("hidden");
+  });
+
   it("stays hidden through the switch if something else hid it first", async () => {
     const { sourceId, eventId } = await eventFrom();
     await env.admin.sql`update public.events set listing_status = 'hidden' where id = ${eventId}`;

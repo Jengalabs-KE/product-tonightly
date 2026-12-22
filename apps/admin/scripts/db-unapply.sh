@@ -35,6 +35,7 @@ do $$ begin
 end $$;
 drop trigger if exists sources_pu2_switched on public.sources;
 drop trigger if exists event_sources_pu2_changed on public.event_sources;
+drop trigger if exists purge_runs_pu2_started on public.purge_runs;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());
@@ -47,7 +48,7 @@ language sql stable security definer set search_path = '' as $f$
 $f$;
 drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
-drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(),
+drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
   private.place_open_to_plan(uuid, uuid);
 drop table if exists private.source_switched_off_places, private.source_switched_off_events;
 -- places_pins and place_category_counts as schema_v0 wrote them: without the listing_status line.

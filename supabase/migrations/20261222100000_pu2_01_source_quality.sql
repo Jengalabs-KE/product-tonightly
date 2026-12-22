@@ -243,7 +243,10 @@ create table if not exists private.source_switched_off_events (
 create or replace function private.pu2_sync_event(e uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
-  if not private.event_source_live(e) then
+  if not exists (select 1 from public.event_sources es where es.event_id = e) then
+    -- No source row left: the switch no longer speaks for this event, and its status stays as it is.
+    delete from private.source_switched_off_events where event_id = e;
+  elsif not private.event_source_live(e) then
     with hid as (
       update public.events set listing_status = 'hidden' where id = e and listing_status = 'live' returning id)
     insert into private.source_switched_off_events (event_id) select id from hid on conflict (event_id) do nothing;
@@ -269,6 +272,27 @@ revoke execute on function private.pu2_event_sources_changed() from public, anon
 drop trigger if exists event_sources_pu2_changed on public.event_sources;
 create trigger event_sources_pu2_changed after insert or delete or update of event_id, source_id on public.event_sources
   for each row execute function private.pu2_event_sources_changed();
+
+-- A purge (B08) pauses its source and then removes the rows. It does its own hiding and reports the count, so
+-- what the switch has just hidden for this source is put back for the purge to judge: the purge hides what is
+-- left with no source, and the trigger above hides again what only other switched-off sources still have.
+create or replace function private.pu2_purge_started() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  with back as (
+    update public.events e set listing_status = 'live'
+      from private.source_switched_off_events h
+     where h.event_id = e.id and e.listing_status = 'hidden'
+       and private.admin_takedown_hold('events', e.id) is null
+       and exists (select 1 from public.event_sources es where es.event_id = e.id and es.source_id = new.source_id)
+    returning e.id)
+  delete from private.source_switched_off_events h using back where h.event_id = back.id;
+  return null;
+end $$;
+revoke execute on function private.pu2_purge_started() from public, anon, authenticated;
+drop trigger if exists purge_runs_pu2_started on public.purge_runs;
+create trigger purge_runs_pu2_started after insert on public.purge_runs
+  for each row execute function private.pu2_purge_started();
 
 create or replace function private.pu2_source_switched() returns trigger
 language plpgsql security definer set search_path = '' as $$

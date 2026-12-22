@@ -41,6 +41,8 @@ check ps11 "settings template names the guest secret" "$HERE/staging.env.example
 check ps11 "runbook has the guest-link check" "$ROOT/docs/ops/STAGING.md" '## Redeploy and check a guest link'
 check r2-1 "web image keeps the brand tokens" "$HERE/web.Dockerfile.dockerignore" '!brand/tokens.json'
 check r2-1 "web image installs the API's packages" "$HERE/web.Dockerfile" '--filter "@tonightly/web..." --filter "@tonightly/api..."'
+check pf12 "api image installs the notify service's packages" "$HERE/api.Dockerfile" '--filter "@tonightly/notify..."'
+check pf12 "web image keeps the kit v3 tokens" "$HERE/web.Dockerfile.dockerignore" '!design/prototype-v3/tokens.css'
 # Tilly's free-host chain (plan/19 row 1.11): names only, empty by default, so staging starts as before.
 for n in TILLY_MODEL_PROVIDER TILLY_MODEL_CHAIN GROQ_API_KEY CEREBRAS_API_KEY GEMINI_API_KEY TILLY_GROQ_MODEL TILLY_CEREBRAS_MODEL TILLY_GEMINI_MODEL TILLY_BOOKING_HOSTS; do
   check 1.11 "compose passes $n with an empty default" "$HERE/compose.yaml" "  $n: \${$n:-}"

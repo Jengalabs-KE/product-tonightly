@@ -1,0 +1,164 @@
+{
+ "/places/0eb3c8b6-1a39-5abb-9b4f-63f852d68398": {
+  "place": {
+   "id": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+   "name": "Acacia Coffee Room",
+   "category": "food",
+   "subcategory": "cafe",
+   "location": {
+    "lat": -1.267904,
+    "lng": 36.809917
+   },
+   "areaId": "ddac1a6b-61c4-4a7c-a6b1-55c13c98fd38",
+   "priceBand": 1,
+   "pricePerHeadMinor": 70000,
+   "currency": "KES",
+   "status": "open",
+   "isClaimed": false,
+   "distanceM": null,
+   "address": "174 Mvuli Walk, Westlands, Nairobi",
+   "cityId": "e74f1307-cffc-4f8a-ae4e-bea94113a067",
+   "phone": "+254000250045",
+   "whatsapp": "+254000200045",
+   "website": "https://acacia-coffee-room.example.test",
+   "instagram": null,
+   "hours": {
+    "0": [
+     "07:00-19:00"
+    ],
+    "1": [
+     "07:00-19:00"
+    ],
+    "2": [
+     "07:00-19:00"
+    ],
+    "3": [
+     "07:00-19:00"
+    ],
+    "4": [
+     "07:00-19:00"
+    ],
+    "5": [
+     "07:00-19:00"
+    ],
+    "6": [
+     "08:00-16:00"
+    ]
+   },
+   "bookingMethod": "whatsapp",
+   "groupCapacity": 14,
+   "ageLimit": null,
+   "description": "Open kitchen, loud on Fridays, calm at lunch.",
+   "opensOn": null,
+   "lastVerified": "2026-11-18T09:00:00.000Z",
+   "lastSeen": "2026-12-21T09:00:00.000Z",
+   "credits": [],
+   "buzz": null,
+   "vibes": [],
+   "photos": []
+  }
+ },
+ "/places/0eb3c8b6-1a39-5abb-9b4f-63f852d68398/takes": {
+  "takes": [],
+  "nextBefore": null
+ },
+ "/places/0eb3c8b6-1a39-5abb-9b4f-63f852d68398/dishes": {
+  "placeId": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+  "dishes": []
+ },
+ "/places/0eb3c8b6-1a39-5abb-9b4f-63f852d68398/ratings": {
+  "placeId": "0eb3c8b6-1a39-5abb-9b4f-63f852d68398",
+  "tonightly": {
+   "state": "new",
+   "label": "New on Plansy",
+   "rating": null,
+   "count": 0,
+   "verifiedShare": 0,
+   "byLevel": {
+    "v0": 0,
+    "v1": 0,
+    "v2": 0,
+    "v3": 0
+   },
+   "spread": {
+    "1": 0,
+    "2": 0,
+    "3": 0,
+    "4": 0,
+    "5": 0
+   },
+   "criteria": []
+  },
+  "friends": null,
+  "removedForRules": null,
+  "howRatingsWork": "The Plansy rating is the average of Takes posted on Plansy. A Take backed by a visit counts twice, one backed by a Plansy booking or a receipt three times, and new accounts count less for their first 30 days. Under 5 Takes we show \"New on Plansy\" and the Takes instead of a number. Ratings from other sites have their own rows and are never mixed in. Ads and payments never change a rating or a Take.",
+  "outside": null,
+  "reviewsLink": null
+ },
+ "/events/9ba99493-e750-5378-b5b4-f49c8a921876": {
+  "event": {
+   "id": "9ba99493-e750-5378-b5b4-f49c8a921876",
+   "title": "Quiz night",
+   "category": "drinks",
+   "startsAt": "2026-12-15T15:00:00.000Z",
+   "endsAt": "2026-12-15T18:00:00.000Z",
+   "placeId": "4109dd7c-9b26-57ad-88a8-9a6a5608c1cf",
+   "venueText": null,
+   "priceFromMinor": 270000,
+   "currency": "KES",
+   "status": "scheduled",
+   "label": "found",
+   "lastChecked": "2026-12-15T09:00:00.000Z",
+   "description": "Quiz night. At Amber Terrace. Tickets on the door or online.",
+   "ticketUrl": "https://tickets.example.test/e/quiz-night-2026-12-15",
+   "organiserName": "Quizmasters (fixture)",
+   "performers": [],
+   "ageLimit": null,
+   "dressCode": null,
+   "cityId": "e74f1307-cffc-4f8a-ae4e-bea94113a067",
+   "timeZone": "Africa/Nairobi",
+   "buzz": null
+  }
+ },
+ "/activities/8d0fd74d-1d4d-40a1-8042-50e633aaa0a8": {
+  "activity": {
+   "id": "8d0fd74d-1d4d-40a1-8042-50e633aaa0a8",
+   "title": "Made-up pottery class",
+   "kind": "outdoors",
+   "kindName": "Outdoors",
+   "areaName": "Westlands",
+   "placeName": null,
+   "priceMinMinor": null,
+   "priceMaxMinor": null,
+   "currency": null,
+   "checkedAt": null,
+   "location": {
+    "lat": -1.256279,
+    "lng": 36.797169
+   },
+   "placeId": null,
+   "dayParts": [],
+   "durationMinMinutes": null,
+   "durationMaxMinutes": null,
+   "bestAt": null,
+   "bookingMethod": null,
+   "bookingUrl": null,
+   "setting": null,
+   "groupMin": null,
+   "groupMax": null,
+   "ageLimit": null,
+   "goodWithKids": null,
+   "sources": [
+    {
+     "name": "OpenStreetMap",
+     "url": null,
+     "checkedAt": "2026-12-22T17:49:57.814Z"
+    }
+   ]
+  }
+ },
+ "/events": {
+  "events": [],
+  "advisories": []
+ }
+}

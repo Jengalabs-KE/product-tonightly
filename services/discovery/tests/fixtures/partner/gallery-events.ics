@@ -1,0 +1,43 @@
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Riverside Gallery Example//EN
+BEGIN:VEVENT
+UID:gal-001@gallery.example
+SUMMARY:Opening Night: Colours of the Rift
+DTSTART;TZID=Africa/Nairobi:20261204T180000
+DTEND;TZID=Africa/Nairobi:20261204T210000
+LOCATION:Riverside Gallery Example\, Riverside Drive\, Nairobi
+URL:https://gallery.example/events/opening-night
+DESCRIPTION:Free entry. Wine and canapes.
+END:VEVENT
+BEGIN:VEVENT
+UID:gal-002@gallery.example
+SUMMARY:Sculpture Workshop
+DTSTART:20261207T090000Z
+DTEND:20261207T120000Z
+LOCATION:Riverside Gallery Example\, Riverside Drive\, Nairobi
+URL:https://gallery.example/events/sculpture
+END:VEVENT
+BEGIN:VEVENT
+UID:gal-003@gallery.example
+DTSTART;TZID=Africa/Nairobi:20261208T180000
+LOCATION:Riverside Gallery Example
+END:VEVENT
+BEGIN:VEVENT
+UID:gal-004@gallery.example
+SUMMARY:Closed Exhibition
+DTSTART;TZID=Africa/Nairobi:20261001T180000
+DTEND;TZID=Africa/Nairobi:20261001T200000
+END:VEVENT
+BEGIN:VEVENT
+UID:gal-005@gallery.example
+SUMMARY:Date Not Decided
+DTSTART:soon
+END:VEVENT
+BEGIN:VEVENT
+UID:gal-006@gallery.example
+SUMMARY:Gallery Late: Open Studios
+DTSTART;VALUE=DATE:20261213
+LOCATION:Riverside Gallery Example\, Riverside Drive\, Nairobi
+END:VEVENT
+END:VCALENDAR

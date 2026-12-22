@@ -1,4 +1,5 @@
 import { Button, Icon, radius, space, Text, useTheme } from "../../me/kit";
+import { phoneKindName } from "../phoneKept";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -54,7 +55,7 @@ export function MovedScreen() {
                   <Icon name="heart" size={16} weight="fill" color={c["primary-text"]} />
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text variant="label">{m.name ?? ("placeId" in m.target ? "A place" : "An event")}</Text>
+                  <Text variant="label">{m.name ?? phoneKindName(m.target)}</Text>
                   <Text variant="footnote" color="muted">Saved · Want to go</Text>
                 </View>
               </View>

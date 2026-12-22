@@ -6,6 +6,7 @@ from .base import AdapterContext, BaseAdapter, CollectResult
 from .eventbrite import EventbriteAdapter
 from .feeds import FeedAdapter, LumaAdapter
 from .jsonld import JsonLdAdapter
+from .partner import PartnerAdapter
 from .poster import PosterAdapter, PosterReader, PosterReading, StubPosterReader, WhatsAppPostersAdapter
 from .social_fbtt import FbPageConnectedAdapter, TikTokConnectedAdapter
 from .ig_hashtag import IgHashtagAdapter
@@ -23,6 +24,7 @@ REGISTRY: dict[str, type[BaseAdapter]] = {
     "vendor": VendorAdapter,
     "poster": PosterAdapter,
     "submissions": SubmissionsAdapter,
+    "partner": PartnerAdapter,  # a partner's own feed (JSON, CSV or iCal) described by a settings file; trust 1.0
     "ticketing": TicketingAdapter,  # per-site rules for Ticketsasa, Mookh, Quicket
     "whatsapp_posters": WhatsAppPostersAdapter,  # queued by the live writer
     "ig_business_discovery": IgBusinessDiscoveryAdapter,  # official Meta API, off until the app is approved
@@ -39,14 +41,14 @@ from .reddit_guard import RedditCountsGuard  # noqa: E402
 REGISTRY["reddit_counts"] = RedditCountsGuard
 
 # pdgtr: hourly search-trend counts have their own job; registered so a configured adapter is never missing.
-from ..search_trends import SearchTrendsAdapter  # noqa: E402
+from .search_trends import SearchTrendsAdapter  # noqa: E402
 
 REGISTRY["search_trends"] = SearchTrendsAdapter
 
 
 __all__ = [
     "AdapterContext", "BaseAdapter", "CollectResult", "FeedAdapter", "LumaAdapter", "JsonLdAdapter",
-    "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
+    "PartnerAdapter", "PosterAdapter", "PosterReader", "PosterReading", "StubPosterReader", "SubmissionsAdapter",
     "TicketingAdapter", "VendorAdapter", "IgBusinessDiscoveryAdapter", "IgConnectedAdapter", "FbPageConnectedAdapter", "TikTokConnectedAdapter",
     "EventbriteAdapter",
     "REGISTRY",

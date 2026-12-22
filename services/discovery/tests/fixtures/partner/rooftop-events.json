@@ -1,0 +1,51 @@
+{
+  "data": {
+    "events": [
+      {
+        "ref": "sky-001",
+        "name": "Sunset Sessions",
+        "starts_at": "2026-12-05T17:00:00+03:00",
+        "ends_at": "2026-12-05T22:00:00+03:00",
+        "venue": {"name": "Skyline Rooftop Example", "address": "Example Tower, Westlands, Nairobi"},
+        "tickets": "https://tickets.skyline.example/sunset-sessions",
+        "blurb": "Live DJs and sundowners on the roof.",
+        "price": "KES 1,500"
+      },
+      {
+        "ref": "sky-002",
+        "name": "Quiz Wednesday",
+        "starts_at": "2026-12-09 19:30",
+        "venue": {"name": "Skyline Rooftop Example", "address": "Example Tower, Westlands, Nairobi"},
+        "tickets": "https://tickets.skyline.example/quiz",
+        "blurb": "Teams of four. Free entry.",
+        "price": "Free"
+      },
+      {
+        "ref": "sky-003",
+        "starts_at": "2026-12-10T20:00:00",
+        "venue": {"name": "Skyline Rooftop Example"}
+      },
+      {
+        "ref": "sky-004",
+        "name": "Mystery Night",
+        "starts_at": "next friday",
+        "venue": {"name": "Skyline Rooftop Example"}
+      },
+      "not a record",
+      {
+        "ref": "sky-006",
+        "name": "Last Month Brunch",
+        "starts_at": "2026-11-15T11:00:00+03:00",
+        "venue": {"name": "Skyline Rooftop Example"}
+      },
+      {
+        "ref": "sky-007",
+        "name": "Midnight Rooftop Party",
+        "starts_at": "2026-12-12T22:00:00+03:00",
+        "venue": {"name": "Skyline Rooftop Example", "address": "Example Tower, Westlands, Nairobi"},
+        "tickets": "https://tickets.skyline.example/midnight",
+        "blurb": "Strictly 18+. Doors at ten."
+      }
+    ]
+  }
+}

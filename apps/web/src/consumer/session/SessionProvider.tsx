@@ -6,9 +6,10 @@
 // every visitor in one bucket. The session lives in localStorage so it survives a reload and every
 // tab shares it; refresh tokens are single-use, so tabs take turns through a browser lock.
 // Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
-import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { API_URL } from "../lib/config";
+import { createLazyClient } from "../lib/lazy-client";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -95,7 +96,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // A bare client for the refresh call itself (no token, no retry loop).
-  const bare = useMemo(() => createClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
+  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
 
   const refresh = useCallback(async (): Promise<Stored | null> => {
     if (inflight.current) return inflight.current;
@@ -146,7 +147,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const api = useMemo(
     () =>
       // eslint-disable-next-line react-hooks/refs
-      createClient({
+      createLazyClient({
         baseUrl: API_URL,
         getToken,
         headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },

@@ -181,14 +181,19 @@ function MyTakes() {
   );
 }
 
-/** Saved places and events; as Lists, grouped by folder, with "Move to a list". */
+const SAVED_FALLBACK: Record<TargetRef["kind"], string> = { place: "A place", event: "An event", activity: "A thing to do" };
+/** What a saved row points at. */
+const savedRef = (s: { placeId: string | null; eventId: string | null; activityId?: string | null }): TargetRef =>
+  s.placeId ? { kind: "place", id: s.placeId } : s.eventId ? { kind: "event", id: s.eventId } : { kind: "activity", id: s.activityId! };
+
+/** Saved places, events and things to do; as Lists, grouped by folder, with "Move to a list". */
 function Spots({ asLists }: { asLists?: boolean }) {
   const router = useRouter();
   const api = useApi();
   const analytics = useAnalytics();
   const saves = useLoad(() => api.call("listSaves"), "saves", true, { onFocus: true });
   const all = saves.data?.saves ?? [];
-  const refs: TargetRef[] = all.map((s) => (s.placeId ? { kind: "place", id: s.placeId } : { kind: "event", id: s.eventId! }));
+  const refs: TargetRef[] = all.map(savedRef);
   const names = useTargetNames(refs);
   const [moving, setMoving] = useState<(typeof all)[number] | null>(null);
   const [folder, setFolder] = useState("");
@@ -206,7 +211,8 @@ function Spots({ asLists }: { asLists?: boolean }) {
     const f = folder.replace(/\s+/g, " ").trim();
     if (!moving || !f) return;
     try {
-      const { save } = await api.call("createSave", { body: { ...(moving.placeId ? { placeId: moving.placeId } : { eventId: moving.eventId! }), folder: f } });
+      const { kind, id } = savedRef(moving);
+      const { save } = await api.call("createSave", { body: { ...(kind === "place" ? { placeId: id } : kind === "event" ? { eventId: id } : { activityId: id }), folder: f } });
       saves.setData((d) => (d ? { saves: d.saves.map((s) => (s.id === save.id ? save : s)) } : d));
       if (!all.some((s) => s.folder === f)) analytics.track("list_created", { is_public: false });
       setMoving(null);
@@ -219,7 +225,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   if (saves.loading) return <Loading />;
   if (saves.error) return <LoadError message={saves.error} onRetry={() => void saves.reload()} />;
   if (!all.length) {
-    return <EmptyState kind="no-results" title="Nothing saved yet." body="Tap Save on any place or event to keep it here." action="Explore" onAction={() => router.push("/explore")} />;
+    return <EmptyState kind="no-results" title="Nothing saved yet." body="Tap Save on any place, event or thing to do to keep it here." action="Explore" onAction={() => router.push("/explore")} />;
   }
   const groups = new Map<string, typeof all>();
   for (const s of all) {
@@ -237,9 +243,9 @@ function Spots({ asLists }: { asLists?: boolean }) {
             const ref = refs[all.indexOf(s)]!;
             const info = names.get(`${ref.kind}:${ref.id}`);
             return (
-              <Row key={s.id} label={info?.name ?? (ref.kind === "place" ? "A place" : "An event")} detail={[humanise(info?.meta), s.folder && !asLists ? s.folder : null].filter(Boolean).join(" · ") || null}
+              <Row key={s.id} label={info?.name ?? SAVED_FALLBACK[ref.kind]} detail={[humanise(info?.meta), s.folder && !asLists ? s.folder : null].filter(Boolean).join(" · ") || null}
                 last={i === rows.length - 1} testID={`save-${s.id}`}
-                onPress={() => router.push((ref.kind === "place" ? nav.place(ref.id) : nav.event(ref.id)) as never)}
+                onPress={() => router.push((ref.kind === "place" ? nav.place(ref.id) : ref.kind === "event" ? nav.event(ref.id) : nav.thing(ref.id)) as never)}
                 right={
                   <View style={{ flexDirection: "row", gap: space[2] }}>
                     <IconButton icon="list-bullets" size={36} label="Move to a list" onPress={() => { setMoving(s); setFolder(s.folder ?? ""); }} />

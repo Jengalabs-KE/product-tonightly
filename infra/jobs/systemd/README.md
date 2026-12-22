@@ -12,7 +12,8 @@ A unit that fails starts `plansy-job-alert@<job>.service`. It adds a line to `~/
 and sends one alert through `infra/monitoring/alert.sh`, unless one is already out for that job.
 
 The runner (`infra/jobs/run-job.sh`) does the rest, as under cron: lock (no overlap), retries, disk guard, run record,
-"recovered". `docs/runbooks/scheduled-jobs.md` explains the jobs and how to read a failure. It still describes cron:
+"recovered". A run cut off by the unit's time limit is only in `unit-failures.tsv`, not in `runs.tsv`. The events job is
+not retried after a failed night or step (exit 3): the next tick tries again. `docs/runbooks/scheduled-jobs.md` explains the jobs and how to read a failure. It still describes cron:
 use either these units or `install-cron.sh`, never both (the installer refuses when the cron block is there).
 
 **Why the events timer is not once a day.** Events refresh once a day, but the tick is built to wake every 15 minutes:
@@ -45,6 +46,9 @@ Do this in the checkout the jobs should run from (the staging one), as the user 
 
        bash infra/jobs/systemd/install-systemd.sh
        bash infra/jobs/systemd/install-systemd.sh --apply
+
+   `--apply` refuses while `ALERT_ROUTES` names no email, whatsapp or ntfy route, because nobody would be told.
+   `--accept-log-only` installs anyway.
 
 5. Set `JOBS_EXPECTED=1` in `infra/monitoring/monitoring.env`, so the health check turns red for a job that never ran.
 6. User units need lingering to run while nobody is signed in: `loginctl show-user "$USER" -p Linger` says `yes`.

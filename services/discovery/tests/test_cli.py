@@ -19,6 +19,49 @@ src = tel.src
 NOW = "2026-12-03T09:00:00+03:00"
 
 
+class StandInScheduler:
+    """What `cmd_tick` needs of the scheduler: the tick's answer and the alert book."""
+
+    def __init__(self, raised=(), still_open=()):
+        self.raised = list(raised)
+        self.alerts = self
+        self.still_open = [{"key": k} for k in [*raised, *still_open]]
+
+    def tick(self):
+        return {"city": "nairobi", "sources": [], "alerts": self.raised}
+
+    def open_alerts(self):
+        return self.still_open
+
+    def gap_check(self):
+        return False
+
+
+def tick_exit(monkeypatch, tmp_path, sched):
+    monkeypatch.setattr("discovery.cli._scheduler", lambda args: (sched, tmp_path))
+    return main(["tick", "--city", "nairobi"])
+
+
+@pytest.mark.parametrize("raised", [
+    ["night_failed:nairobi", "tick_step_failed:nairobi:night"],  # the review's input
+    ["tick_step_failed:nairobi:start"],
+    ["night_unfinished:nairobi:2026-12-03"],
+])
+def test_a_tick_with_a_failed_night_or_step_exits_3(monkeypatch, tmp_path, capsys, raised):
+    assert tick_exit(monkeypatch, tmp_path, StandInScheduler(raised)) == 3
+
+
+def test_a_later_tick_still_exits_3_while_that_alert_is_open(monkeypatch, tmp_path, capsys):
+    # The sources have used their three tries: this tick raises nothing, and must not count as a good run.
+    assert tick_exit(monkeypatch, tmp_path, StandInScheduler(still_open=["night_failed:nairobi"])) == 3
+
+
+def test_one_failing_source_or_a_warning_is_not_a_failed_night(monkeypatch, tmp_path, capsys):
+    sched = StandInScheduler(["source_failed:luma:nairobi", "tick_gap:nairobi"],
+                             still_open=["source_blocked:rss:organisers", "night_failed:mombasa"])
+    assert tick_exit(monkeypatch, tmp_path, sched) == 0
+
+
 def test_dry_run_cli_on_fixtures(capsys):
     assert main(["run", "--source", "luma", "--city", "nairobi", "--dry-run", "--fixtures", str(FIXTURES), "--now", NOW]) == 0
     out = capsys.readouterr().out

@@ -16,7 +16,7 @@ check() { if eval "$2"; then pass "$1"; else fail "$1" "${3:-}"; fi; }
 C="$T/repo"
 mkdir -p "$C/infra/jobs/systemd" "$C/infra/monitoring" "$T/home" "$T/bin"
 cp "$HERE"/* "$C/infra/jobs/systemd/"
-cp "$ROOT/infra/jobs/run-job.sh" "$ROOT/infra/jobs/sources.conf" "$C/infra/jobs/"
+cp "$ROOT/infra/jobs/run-job.sh" "$ROOT/infra/jobs/sources.conf" "$ROOT/infra/jobs/install-cron.sh" "$C/infra/jobs/"
 cp "$ROOT/infra/monitoring/alert.sh" "$C/infra/monitoring/"
 S="$C/infra/jobs/systemd"
 
@@ -28,6 +28,7 @@ unset ALERT_DRY_RUN XDG_STATE_HOME XDG_CONFIG_HOME MONITOR_EXIT_STATUS MONITOR_S
 cat >"$T/bin/systemctl" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >>"$FAKE_DIR/systemctl.calls"
+if [[ "$*" = *is-active* && -f "$FAKE_DIR/places.running" ]]; then echo activating; fi
 EOF
 cat >"$T/bin/crontab" <<'EOF'
 #!/usr/bin/env bash
@@ -57,6 +58,10 @@ for job in places events trends; do
 done
 check "no unit file holds a value of a secret setting" \
   '! grep -rEq "(postgres(ql)?://|DATABASE_URL=.|TOKEN=.|PASSWORD=.|PASS=.)" "$U"'
+
+check "events: no city file is fixed in the unit (EVENTS_CITY picks it)" '! grep -q DISCOVERY_ENV_FILE= "$U/plansy-events.service"'
+check "events: the timer is on time to the second" 'grep -qx "AccuracySec=1s" "$U/plansy-events.timer"'
+check "places: the clean-up has time to finish" 'grep -qx "TimeoutStopSec=5min" "$U/plansy-places.service"'
 
 echo "systemd-analyze verify"
 if command -v systemd-analyze >/dev/null 2>&1; then
@@ -91,9 +96,28 @@ inst --apply >"$T/i2" 2>&1; rc=$?
 check "--apply with needed files missing changes nothing (exit 1)" '[ $rc = 1 ] && [ ! -e "$T/units" ] && [ ! -s "$T/systemctl.calls" ]' "$(cat "$T/i2")"
 # made-up settings and environment
 mkdir -p "$HOME/.config/plansy" "$C/services/discovery/.venv/bin"
-printf 'INGEST_DATABASE_URL=\n' >"$C/infra/jobs/jobs.env"; : >"$HOME/.config/plansy/discovery-nairobi.env"
+printf "INGEST_DATABASE_URL=''\n" >"$C/infra/jobs/jobs.env"; : >"$HOME/.config/plansy/discovery-nairobi.env"
 chmod 600 "$C/infra/jobs/jobs.env" "$HOME/.config/plansy/discovery-nairobi.env"
 printf '#!/usr/bin/env bash\n' >"$C/services/discovery/.venv/bin/discovery"; chmod +x "$C/services/discovery/.venv/bin/discovery"
+inst --apply >"$T/e1" 2>&1; rc=$?
+check "--apply refuses empty database settings, naming them" \
+  '[ $rc = 1 ] && grep -q "INGEST_DATABASE_URL in" "$T/e1" && grep -q "DISCOVERY_DATABASE_URL in" "$T/e1" && [ ! -e "$T/units" ]' "$(cat "$T/e1")"
+printf "INGEST_DATABASE_URL='postgresql://made-up/x'\n" >"$C/infra/jobs/jobs.env"
+printf "DISCOVERY_DATABASE_URL='postgresql://made-up/x'\n" >"$HOME/.config/plansy/discovery-nairobi.env"
+echo 'EVENTS_CITY=mombasa' >>"$C/infra/jobs/jobs.env"
+inst >"$T/e2" 2>&1
+check "the installer checks the settings file of EVENTS_CITY" 'grep -q "MISSING:.*discovery-mombasa.env" "$T/e2"' "$(head -20 "$T/e2")"
+sed -i '/^EVENTS_CITY=/d' "$C/infra/jobs/jobs.env"
+inst --apply >"$T/e3" 2>&1; rc=$?
+check "--apply refuses when no alert would reach a person" \
+  '[ $rc = 1 ] && grep -q "ALERTS: log only, nobody is told" "$T/e3" && [ ! -e "$T/units" ]' "$(cat "$T/e3")"
+inst --apply --accept-log-only >"$T/e4" 2>&1; rc=$?
+check "--accept-log-only installs anyway" '[ $rc = 0 ] && [ "$(ls "$T/units" | wc -l)" = 7 ]' "$(cat "$T/e4")"
+: >"$T/crontab"   # an empty crontab (the fake only lists; install-cron.sh must stop before it writes)
+PATH="$T/bin:$PATH" bash "$C/infra/jobs/install-cron.sh" >"$T/e5" 2>&1; rc=$?
+check "install-cron.sh refuses while the units are installed" '[ $rc = 1 ] && grep -q "systemd job units are installed" "$T/e5"' "$(cat "$T/e5")"
+rm -rf "$T/units"; : >"$T/systemctl.calls"
+echo 'ALERT_ROUTES=ntfy' >"$C/infra/monitoring/monitoring.env"
 printf '# >>> plansy-jobs >>>\n# <<< plansy-jobs <<<\n' >"$T/crontab"
 inst --apply >"$T/i3" 2>&1; rc=$?
 check "--apply refuses while the cron schedule is installed" '[ $rc = 1 ] && grep -q CONFLICT "$T/i3" && [ ! -e "$T/units" ] && [ ! -s "$T/systemctl.calls" ]' "$(cat "$T/i3")"
@@ -104,9 +128,19 @@ check "--apply (fake systemctl, temp folder): 7 units written, reload, 3 timers 
 : >"$T/systemctl.calls"
 inst --remove >"$T/i5" 2>&1
 check "--remove alone prints only" 'grep -q "PRINT ONLY" "$T/i5" && [ "$(ls "$T/units" | wc -l)" = 7 ] && [ ! -s "$T/systemctl.calls" ]' "$(cat "$T/i5")"
+: >"$T/places.running"
+inst --remove --apply >"$T/r1" 2>&1; rc=$?
+check "--remove refuses while the places job runs" '[ $rc = 1 ] && [ "$(ls "$T/units" | wc -l)" = 7 ]' "$(cat "$T/r1")"
+rm "$T/places.running"; : >"$T/systemctl.calls"
 inst --remove --apply >"$T/i6" 2>&1; rc=$?
 check "--remove --apply disables the timers and deletes the units" \
   '[ $rc = 0 ] && [ -z "$(ls "$T/units")" ] && grep -q -- "--user disable --now plansy-places.timer" "$T/systemctl.calls"' "$(cat "$T/i6" "$T/systemctl.calls")"
+check "--remove clears the timers' last-run records and says what is kept" \
+  'grep -qx -- "--user clean --what=state plansy-places.timer plansy-events.timer" "$T/systemctl.calls" && grep -q JOBS_EXPECTED "$T/i6"' "$(cat "$T/i6" "$T/systemctl.calls")"
+inst --apply >/dev/null 2>&1; rm "$T/units/plansy-places.timer"; : >"$T/systemctl.calls"
+inst --remove --apply >"$T/r2" 2>&1; rc=$?
+check "--remove with the places timer file already gone still takes the rest out" \
+  '[ $rc = 0 ] && [ -z "$(ls "$T/units")" ] && grep -qx -- "--user disable --now plansy-events.timer plansy-trends.timer" "$T/systemctl.calls"' "$(cat "$T/r2" "$T/systemctl.calls")"
 inst --bogus >/dev/null 2>&1; rc=$?
 check "an unknown option is refused (exit 2)" '[ $rc = 2 ]'
 
@@ -142,12 +176,47 @@ check "odd values are replaced by unknown, not repeated" 'grep -q "result unknow
 alert '../x' >/dev/null 2>&1; rc=$?
 check "a bad job name is refused (exit 2)" '[ $rc = 2 ]'
 
+: >"$ALERT_LOG"
+printf 'JOBS_STATE_DIR=$HOME/commented  # run records\n' >"$T/c.env"; chmod 600 "$T/c.env"
+JOBS_ENV_FILE="$T/c.env" bash "$C/infra/jobs/run-job.sh" drill3 -- false >"$T/c1" 2>&1
+JOBS_ENV_FILE="$T/c.env" alert drill3 1 exit-code >"$T/c2" 2>&1
+check "a comment after JOBS_STATE_DIR: still one alert, in one folder" \
+  '[ "$(fails drill3)" = 1 ] && [ -f "$HOME/commented/drill3.failing" ] && [ "$(ls "$HOME" | grep -c commented)" = 1 ]' "$(cat "$T/c1" "$T/c2")"
+alert drill4 1 timeout >/dev/null 2>&1
+check "the alert names unit-failures.tsv" 'grep -q "drill4.*unit-failures.tsv" "$ALERT_LOG"' "$(cat "$ALERT_LOG")"
+
+echo "a failed events night, through the runner and tick.sh, with a fake discovery command"
+mkdir -p "$C/services/discovery/deploy"
+cp "$ROOT/infra/jobs/job-events.sh" "$C/infra/jobs/"; cp "$ROOT/services/discovery/deploy/tick.sh" "$C/services/discovery/deploy/"
+printf '#!/usr/bin/env bash\nexit "${FAKE_TICK_RC:-0}"\n' >"$C/services/discovery/.venv/bin/discovery"
+: >"$ALERT_LOG"; rm -f "$T/state/events.failing" "$T/state/runs.tsv"
+events() { FAKE_TICK_RC=$1 JOB_DISK_GUARD= bash "$C/infra/jobs/run-job.sh" events >"$T/ev" 2>&1; }
+events 3; events 3
+check "exit 3 is not retried, and two failed ticks give one alert" \
+  '[ "$(fails events)" = 1 ] && [ "$(awk -F"\t" '"'"'$2=="events" && $4==1'"'"' "$T/state/runs.tsv" | wc -l)" = 2 ]' "$(cat "$T/ev" "$T/state/runs.tsv" "$ALERT_LOG")"
+events 0; events 0
+check "the first good tick says RECOVERED, once" '[ "$(grep -c " RECOVERED Plansy job events" "$ALERT_LOG")" = 1 ]' "$(cat "$ALERT_LOG")"
+
+echo "a badly quoted settings value"
+for bad in 'INGEST_DATABASE_URL=postgresql://u:pa s3cretpw@db/x' 'INGEST_DATABASE_URL=pa$s3cretpw'; do
+  printf '%s\nEVENTS_CITY=nairobi\n' "$bad" >"$T/bad.env"; chmod 600 "$T/bad.env"
+  JOBS_ENV_FILE="$T/bad.env" bash "$C/infra/jobs/run-job.sh" drill5 -- true >"$T/b1" 2>&1; rc=$?
+  check "runner: refused, no part of the value shown" '[ $rc = 2 ] && grep -q "could not be read" "$T/b1" && ! grep -q s3cret "$T/b1"' "$(cat "$T/b1")"
+  DISCOVERY_ENV_FILE="$T/bad.env" bash "$C/services/discovery/deploy/tick.sh" nairobi >"$T/b2" 2>&1; rc=$?
+  check "tick.sh: refused, no part of the value shown" '[ $rc = 2 ] && grep -q "could not be read" "$T/b2" && ! grep -q s3cret "$T/b2"' "$(cat "$T/b2")"
+done
+
 echo "leftover import container"
 stop() { PATH="$T/bin:$PATH" bash "$S/stop-leftovers.sh" places >"$T/s" 2>&1; }
 : >"$T/docker.calls"; SERVICE_RESULT=success EXIT_CODE=exited stop; SERVICE_RESULT=exit-code EXIT_CODE=exited stop
 check "a job that ended by itself: docker is not touched" '[ ! -s "$T/docker.calls" ]' "$(cat "$T/docker.calls")"
-SERVICE_RESULT=timeout EXIT_CODE=killed stop; rc=$?
-check "a job cut off by systemd: its container is removed" '[ $rc = 0 ] && grep -q "name=^plansy-job-places-" "$T/docker.calls" && grep -qx "rm -f abc123" "$T/docker.calls"' "$(cat "$T/docker.calls" "$T/s")"
+unset INVOCATION_ID
+SERVICE_RESULT=timeout EXIT_CODE=killed stop
+check "without systemd's run id nothing is removed" '[ ! -s "$T/docker.calls" ]' "$(cat "$T/docker.calls")"
+INVOCATION_ID=abc123def SERVICE_RESULT=timeout EXIT_CODE=killed stop; rc=$?
+check "a job cut off by systemd: its own run's container is removed" '[ $rc = 0 ] && grep -qF "name=^plansy-job-places-[0-9]+-[0-9]+-abc123def\$" "$T/docker.calls" && grep -qx "rm -f abc123" "$T/docker.calls"' "$(cat "$T/docker.calls" "$T/s")"
+INVOCATION_ID=abc123def bash "$C/infra/jobs/run-job.sh" drill6 -- bash -c 'echo "name=$PLANSY_JOB_CONTAINER"' >/dev/null 2>&1
+check "the runner puts the run id in the container name" 'grep -qE "^name=plansy-job-drill6-[0-9]+-1-abc123def$" "$T"/state/logs/drill6-*.log'
 
 echo
 echo "infra/jobs/systemd tests: $PASS passed, $FAIL failed"

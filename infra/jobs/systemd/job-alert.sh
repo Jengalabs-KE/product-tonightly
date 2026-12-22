@@ -28,7 +28,13 @@ RESULT=${3:-${MONITOR_SERVICE_RESULT:-unknown}}
 ENV_FILE=${JOBS_ENV_FILE:-$ROOT/infra/jobs/jobs.env}
 from_file=""
 if [ -r "$ENV_FILE" ]; then
-  from_file=$(sed -n 's/^JOBS_STATE_DIR=//p' "$ENV_FILE" | tail -1 | tr -d "\"'")
+  from_file=$(sed -nE 's/^(export )?JOBS_STATE_DIR=//p' "$ENV_FILE" | tail -1)
+  case "$from_file" in   # as the shell reads it: a quoted value ends at its quote, a bare one at the first space
+    \"*) from_file=${from_file#\"}; from_file=${from_file%%\"*} ;;
+    \'*) from_file=${from_file#\'}; from_file=${from_file%%\'*} ;;
+    *) from_file=${from_file%%[[:space:];]*} ;;
+  esac
+  from_file=${from_file/#\~\//$HOME/}
   from_file=${from_file//'${HOME}'/$HOME}
   from_file=${from_file//'$HOME'/$HOME}
 fi
@@ -47,7 +53,8 @@ if [ -f "$MARK" ]; then
   exit 0
 fi
 body="The $JOB job failed at $now: result $RESULT, exit status $STATUS. It runs again at its next time.
-On the server: journalctl --user -u plansy-$JOB.service, and the logs in ${STATE/#$HOME/\~}/logs/."
+On the server: journalctl --user -u plansy-$JOB.service, and the logs in ${STATE/#$HOME/\~}/logs/.
+A run cut off by its time limit is not in runs.tsv; it is in ${STATE/#$HOME/\~}/unit-failures.tsv."
 if bash "$ALERT_SH" FAIL "Plansy job $JOB: unit failed" <<<"$body"; then
   printf '%s\t%s\n' "$now" "unit failed" >"$MARK"
   exit 0

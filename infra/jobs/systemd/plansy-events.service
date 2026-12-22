@@ -6,9 +6,8 @@ OnFailure=plansy-job-alert@events.service
 Type=oneshot
 WorkingDirectory=@ROOT@
 # Settings (names only here; values only on the server, both files mode 600).
-# DISCOVERY_ENV_FILE holds DISCOVERY_DATABASE_URL; jobs.env may name another file.
+# DISCOVERY_DATABASE_URL is in ~/.config/plansy/discovery-<EVENTS_CITY>.env; jobs.env may name another file.
 Environment=JOBS_ENV_FILE=@ROOT@/infra/jobs/jobs.env
-Environment=DISCOVERY_ENV_FILE=%h/.config/plansy/discovery-nairobi.env
 ExecStart=/usr/bin/env bash @ROOT@/infra/jobs/run-job.sh events
 # One full try (the tick stops itself at 6 h) and room to spare; the health check allows the same 7 h.
 TimeoutStartSec=7h

@@ -13,7 +13,9 @@ case "${SERVICE_RESULT:-}:${EXIT_CODE:-}" in
   *) exit 0 ;;
 esac
 command -v docker >/dev/null 2>&1 || exit 0
-ids=$(timeout 30 docker ps -q --filter "name=^plansy-job-$JOB-") || { echo "could not ask docker for leftover containers" >&2; exit 1; }
+# Only the containers this run of the unit started. Without systemd's run id none can be told apart.
+[ -n "${INVOCATION_ID:-}" ] || exit 0
+ids=$(timeout 30 docker ps -q --filter "name=^plansy-job-$JOB-[0-9]+-[0-9]+-$INVOCATION_ID\$") || { echo "could not ask docker for leftover containers" >&2; exit 1; }
 for id in $ids; do
   echo "removing the import container $id left by the stopped $JOB job"
   timeout 60 docker rm -f "$id" || exit 1

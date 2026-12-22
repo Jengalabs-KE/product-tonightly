@@ -13,4 +13,6 @@ ExecStart=/usr/bin/env bash @ROOT@/infra/jobs/run-job.sh places
 ExecStopPost=/usr/bin/env bash @ROOT@/infra/jobs/systemd/stop-leftovers.sh places
 # Above the runner's worst case (3 tries of 4 h and the waits between them).
 TimeoutStartSec=13h
+# Room for the clean-up above when Docker is slow (30 s to ask it, 60 s for each container).
+TimeoutStopSec=5min
 UMask=0077

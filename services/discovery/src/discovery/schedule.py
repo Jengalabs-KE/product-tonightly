@@ -240,6 +240,8 @@ class Scheduler:
                 self.alerts.resolve(f"tick_step_failed:{self.city.id}:{name}", set(), self.clock())
         self._beat(self.clock())
         out["alerts"] = [a.key for a in raised]
+        if (out.get("night_report") or {}).get("not_finished"):  # finish_night raised it; say so to the caller
+            out["alerts"].append(f"night_unfinished:{self.city.id}:{closing.isoformat()}")
         self.db.commit()
         return out
 

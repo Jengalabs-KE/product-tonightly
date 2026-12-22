@@ -27,6 +27,7 @@ export const ALERT_NAME_MAP = {
   taste_match: "taste_match",
   saved_trending: "saved_trending",
   take_counted: "take_counted",
+  freed_up: "freed_up",
 } as const satisfies Record<string, AlertType>;
 
 export type CatalogueAlertType = keyof typeof ALERT_NAME_MAP;

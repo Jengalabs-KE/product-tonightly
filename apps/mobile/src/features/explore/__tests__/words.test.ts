@@ -134,6 +134,21 @@ describe("opening hours", () => {
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });
     expect(weekLines({ mon: [["08:00", "22:00"]] })?.[6]?.text).toBe("Closed");
   });
+  it("shows a day that was not read as not known, never as closed", () => {
+    // Monday open, Tuesday not read (null), Wednesday closed ([]), Thursday left out (closed).
+    const h = { "0": ["12:00-22:00"], "1": null, "2": [], "4": ["12:00-22:00"] };
+    expect(weekLines(h)?.slice(0, 4).map((l) => l.text)).toEqual(["12pm – 10pm", "Not known", "Closed", "Closed"]);
+    // Tuesday 3pm: the day is not known, so neither "open" nor "closed".
+    expect(openState(h, new Date("2026-12-01T12:00:00Z"))).toBeNull();
+    // Monday 11pm: closed, and no next opening is named, because it may be Tuesday.
+    expect(openState(h, new Date("2026-11-30T20:00:00Z"))).toEqual({ open: false, text: "Closed now" });
+    // Wednesday 1am: Tuesday's night may still be running. Wednesday 3pm: closed, opens Friday.
+    expect(openState(h, new Date("2026-12-01T22:00:00Z"))).toBeNull();
+    expect(openState(h, new Date("2026-12-02T12:00:00Z"))).toEqual({ open: false, text: "Closed now · opens Friday 12pm" });
+    // A special entry for that Tuesday answers for the day.
+    const s = { ...h, special: [{ date: "2026-12-01", ranges: [], note: "" }] };
+    expect(openState(s, new Date("2026-12-01T12:00:00Z"))).toEqual({ open: false, text: "Closed today" });
+  });
 });
 
 describe("cardMatch (T23)", () => {

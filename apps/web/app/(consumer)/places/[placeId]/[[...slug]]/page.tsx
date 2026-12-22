@@ -13,7 +13,7 @@ import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, cityParts, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
-import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib/hours";
+import { DAY_NAMES, dayText, openState, parseHours } from "@/src/consumer/lib/hours";
 import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
@@ -108,7 +108,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               {week.map((d) => (
                 <tr key={d.day} aria-current={d.day === today && !place.status.startsWith("closed") ? "date" : undefined}>
                   <th scope="row">{DAY_NAMES[d.day]}</th>
-                  <td>{rangesText(d.ranges)}</td>
+                  <td>{dayText(d)}</td>
                 </tr>
               ))}
             </tbody>

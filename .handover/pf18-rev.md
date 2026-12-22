@@ -12,7 +12,7 @@ Result: 0 blockers, 4 majors, 6 minors. **Not ready to land.**
 
 1. The discovery run wipes a different event or venue for good when it only partly looks like a removed one. This is new on the branch.
 2. A removed venue seen again with no map point still becomes a candidate.
-3. Settled by the founder, now a minor: events at a removed venue keep its name. Only the runbooks need a line.
+3. Settled by the founder, now a minor: events at a removed venue keep its name, with a small tag to inform people. The tag is not built.
 4. Other people's Takes about a removed place are still public at `GET /takes/:id` and `GET /users/:id/takes`.
 5. Listings removed before the migration keep their leftover copies, and the page cache refills after a removal.
 
@@ -21,6 +21,10 @@ Result: 0 blockers, 4 majors, 6 minors. **Not ready to land.**
 Asked: "Does removing a venue also take its name off other people's events there?"
 
 > Keep it on events
+
+Then, on the same point:
+
+> but it can have atag or somrething to inform
 
 ## Tests
 
@@ -55,5 +59,6 @@ First runs of discovery, web, phone and API had failures from my set-up (a packa
 ## What is left
 
 1. Fix the 4 majors (findings 1, 2, 4 and 5), then a second review.
-2. Write the founder's rule for finding 3 in the two runbooks and in `DECISIONS.md`. Not done here: this session reports only.
-3. pl2-pu2 row: its table `private.source_switched_off_places` is missing from the drill's registry. Whoever lands second must add it.
+2. Build the tag for events at a removed venue (web, phone, API and discovery; see finding 3). The words still need the founder's yes; suggested: "Venue not listed on Plansy".
+3. Write the founder's rule for finding 3 in the two runbooks and in `DECISIONS.md`. Not done here: this session reports only.
+4. pl2-pu2 row: its table `private.source_switched_off_places` is missing from the drill's registry. Whoever lands second must add it.

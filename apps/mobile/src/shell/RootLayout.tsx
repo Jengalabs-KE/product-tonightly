@@ -10,13 +10,14 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { useTheme } from "@tonightly/ui-native/v2";
+import { HapticsProvider, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
 import { View } from "react-native";
+import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { AppTheme } from "./AppTheme";
 import { screenFor } from "./analytics";
@@ -30,6 +31,7 @@ if (typeof __DEV__ !== "undefined" && !__DEV__ && missing.length > 0) {
 }
 import { AfterSaveHost } from "@/src/features/suggest/afterSave";
 import { hasRoute } from "./api";
+import { playHaptic } from "./haptics";
 import { holdSplash, splashCanHide, useHideSplash, type ColdOpen } from "./coldOpen";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { setupNotificationChannels, useNotificationTaps } from "./notifications";
@@ -43,7 +45,7 @@ holdSplash();
 // Read the saved theme choice while the splash is up, so a saved Dark never flashes light first.
 void loadAppearance();
 
-/** The app's root: fonts, theme, services, error boundary, offline banner, notification taps. */
+/** The app's root: touch handling, haptics, fonts, theme, services, error boundary, offline banner, notification taps. */
 export function RootLayout() {
   const [loaded, error] = useFonts({
     BricolageGrotesque_600SemiBold,
@@ -64,17 +66,21 @@ export function RootLayout() {
   useHideSplash(splashCanHide({ fonts, shell }));
   if (fonts === "loading") return null;
   return (
-    <SafeAreaProvider>
-      <AppTheme theme={themeChoice} reduceMotion={reduceMotion}>
-        <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
-          <ErrorBoundary>
-            <LiveBookingPort>
-              <AppStack />
-            </LiveBookingPort>
-          </ErrorBoundary>
-        </ShellProvider>
-      </AppTheme>
-    </SafeAreaProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <HapticsProvider engine={playHaptic}>
+          <AppTheme theme={themeChoice} reduceMotion={reduceMotion}>
+            <ShellProvider onReady={() => setShell("ready")} onFailed={() => setShell("failed")}>
+              <ErrorBoundary>
+                <LiveBookingPort>
+                  <AppStack />
+                </LiveBookingPort>
+              </ErrorBoundary>
+            </ShellProvider>
+          </AppTheme>
+        </HapticsProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }
 

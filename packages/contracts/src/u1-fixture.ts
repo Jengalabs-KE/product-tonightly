@@ -109,7 +109,7 @@ export function u1Events(now: Date): EventRecord[] {
   const checked = nairobiAt(now, 0, 6);
   const ev = (e: Omit<EventRecord, "currency" | "checkedAt" | "endsAt"> & Partial<EventRecord>) => EventRecord.parse({ currency: "KES", checkedAt: checked, endsAt: null, ...e });
   return [
-    ev({ id: "u1-benga", name: "Benga Thursday", placeId: "u1-sauti", venueName: "Sauti Lounge", startsAt: nairobiAt(now, 0, 21), priceMinor: 150_000, ticketState: "few_left", source: "ticket_seller", tags: ["live_music"] }),
+    ev({ id: "u1-benga", name: "Benga Thursday", placeId: "u1-sauti", venueName: "Sauti Lounge", startsAt: nairobiAt(now, 0, 21), priceMinor: 150_000, ticketState: "few_left", source: "ticket_seller", ticketUrl: "https://tickets.example.com/benga-thursday", tags: ["live_music"] }),
     ev({ id: "u1-jazz", name: "Garden jazz", placeId: "u1-leaf", venueName: "Leaf Garden", startsAt: nairobiAt(now, 1, 19), priceMinor: null, ticketState: null, source: "venue_site", tags: ["live_music"] }),
     ev({ id: "u1-market", name: "Night market", placeId: "u1-chai", venueName: "Chai na Chapo", startsAt: nairobiAt(now, 2, 17), priceMinor: null, ticketState: null, source: "venue_site", tags: [] }),
     ev({ id: "u1-sundowner", name: "Sundowner set", placeId: "u1-mlima", venueName: "Mlima Rooftop", startsAt: nairobiAt(now, 2, 18), priceMinor: 100_000, ticketState: "on_sale", source: "ticket_seller", tags: [] }),

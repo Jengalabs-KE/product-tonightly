@@ -23,6 +23,7 @@ import { nightHandlers } from "./modules/night/routes";
 import { albumHandlers } from "./modules/night/album";
 import { guestHandlers } from "./modules/guests/routes";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
+import { listingHandlers } from "./modules/listings/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { activityHandlers } from "./modules/activities/routes";
@@ -84,6 +85,7 @@ export const allHandlers: Handlers = {
   ...tierHandlers, // pb2b the Plansy plan page and "Tell me when it opens"
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
   ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
+  ...listingHandlers, // pf22 "Report a problem" and "Claim this page"
 };
 
 /**

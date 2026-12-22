@@ -6,7 +6,7 @@ import { notFound, permanentRedirect } from "next/navigation";
 import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
 import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
-import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
+import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
 import { takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
@@ -224,7 +224,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             {place.credits.length ? (
               <Text variant="caption" color="muted" as="p">Sources: {place.credits.map((c) => c.attribution ?? c.source).join(" · ")}</Text>
             ) : null}
-            <ReportProblem name={place.name} />
+            <ReportProblem name={place.name} target={{ kind: "place", id: place.id }} />
+            {place.isClaimed ? null : <ClaimThisPage placeId={place.id} name={place.name} />}
           </div>
         </div>
 

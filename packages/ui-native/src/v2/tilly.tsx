@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Pressable, TextInput, View } from "react-native";
+import { TextInput, View } from "react-native";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme } from "./theme";
 import { GlassButton, Icon, Text } from "./base";
+import { Pressable } from "./press";
 import { Sheet } from "./structure";
 
 /*
@@ -131,7 +132,7 @@ function PromptTray({ prompts, onPrompt }: { prompts: readonly string[]; onPromp
     <View testID="tilly-tray" role="group" aria-label="Suggestions" style={{ flexDirection: "row", flexWrap: "wrap", gap: tokens.space[2] }}>
       {prompts.map((p, i) => (
         <Pressable key={`${i}-${p}`} role="button" aria-label={p} onPress={() => onPrompt?.(p)} hitSlop={slop(CHIP)}
-          style={({ pressed }) => ({ maxWidth: "100%", height: CHIP, paddingHorizontal: 14, borderRadius: R.pill, justifyContent: "center", backgroundColor: pressed ? c["fill-2"] : c.fill })}>
+          style={{ maxWidth: "100%", height: CHIP, paddingHorizontal: 14, borderRadius: R.pill, justifyContent: "center", backgroundColor: c.fill }}>
           <Text variant="body" lines={1}>{p}</Text>
         </Pressable>
       ))}

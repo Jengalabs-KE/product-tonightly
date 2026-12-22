@@ -1,8 +1,21 @@
 # Status
 
+## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
+
+A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
+
+## 23 Dec 2026: premium feel, phone component kit (pfp1)
+
+The kit's sheet, swipe card, slider, swipe row, press menu and shared press follow the finger. A swipe votes only past the line. The app's own `Pressable` is gone: there is one, the kit's. It needs a new app build and has not been tried on a phone. Review `.review/pfp1-r1.md` (1 blocker, 3 majors), fix checked in `.review/pfp1-c1.md`: none left. Open minors there: in the browser build the page still cannot be scrolled from the vote card (round 1 finding 11 is only half fixed); a medium sheet that loads under a finger can end too low; an offline vote can look unsent after leaving the screen; a card removed at the instant of release can lose its vote.
+
+## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
+
+Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
 ## 22 Dec 2026: sources switched on where the rules allow (pfsrc, rows PF15, PF16, PF41)
 
 On: the Luma city feed (read by the nightly events job) and Google Trends counts (`searchtrends` job). Both under DECISIONS #53. Everything else that needs a decision stays off, each with its reason: `docs/research/SOURCE-SWITCHES-2026-12-22.md`, which ends with what only Nilay can clear. Nothing is installed on the server yet, so no data has been fetched. Open: the `searchtrends` script exits 0 when a run fails, so the job runner does not alert (discovery's own alert still does, after three failures); `services/ingest/bin/run.sh` does not pass `INGEST_CONTACT` into its container.
+
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

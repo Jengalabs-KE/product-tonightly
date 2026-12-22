@@ -188,7 +188,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
     ink=rgb(147,178,255) "Add your name"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=open-spots name="Want to go, 1"
+      role=button id=open-spots name="Want to go, 1" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-bookmark-simple-regular
         ink=rgb(243,244,246) "Want to go"
@@ -196,14 +196,14 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-lists name="Lists"
+      role=button id=open-lists name="Lists" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-flag-banner-regular
         ink=rgb(243,244,246) "Lists"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-takes name="Your Takes, 1"
+      role=button id=open-takes name="Your Takes, 1" bg=rgba(243,244,246,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(243,244,246) "Your Takes"
@@ -211,7 +211,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-crews name="Groups, 2"
+      role=button id=open-crews name="Groups, 2" bg=rgba(243,244,246,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Groups"
@@ -219,7 +219,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-takes-feed name="Takes, From friends, near you and your own"
+      role=button id=open-takes-feed name="Takes, From friends, near you and your own" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-chat-circle-text-regular
         ink=rgb(243,244,246) "Takes"
@@ -227,7 +227,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-seen name="Seen, Where friends went"
+      role=button id=open-seen name="Seen, Where friends went" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(243,244,246) "Seen"
@@ -236,7 +236,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
   ink=rgb(158,162,170) "Settings"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=me-appearance name="Appearance, System"
+      role=button id=me-appearance name="Appearance, System" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-moon-stars-regular
         ink=rgb(243,244,246) "Appearance"
@@ -244,7 +244,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false bg=rgba(243,244,246,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-wifi-slash-regular
         ink=rgb(243,244,246) "Low data"
@@ -253,21 +253,21 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-food name="Taste and food needs"
+      role=button id=me-food name="Taste and food needs" bg=rgba(243,244,246,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(243,244,246) "Taste and food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-privacy name="Privacy and consents"
+      role=button id=me-privacy name="Privacy and consents" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-lock-simple-regular
         ink=rgb(243,244,246) "Privacy and consents"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-notifications name="Notifications"
+      role=button id=me-notifications name="Notifications" bg=rgba(243,244,246,0)
         bg=rgb(212,42,54)
           id=phosphor-react-native-bell-regular
         ink=rgb(243,244,246) "Notifications"
@@ -275,7 +275,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
   ink=rgb(158,162,170) "Account"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=open-plansy-plan name="Plansy plan, Free"
+      role=button id=open-plansy-plan name="Plansy plan, Free" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-crown-simple-regular
         ink=rgb(243,244,246) "Plansy plan"
@@ -283,28 +283,28 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=edit-profile name="Name and profile"
+      role=button id=edit-profile name="Name and profile" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-user-circle-regular
         ink=rgb(243,244,246) "Name and profile"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-following name="Following"
+      role=button id=open-following name="Following" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Following"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-followers name="Followers"
+      role=button id=open-followers name="Followers" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-regular
         ink=rgb(243,244,246) "Followers"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-seal-check-regular
         ink=rgb(243,244,246) "Your data, sign out and more"
@@ -330,7 +330,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
     ink=rgb(27,70,209) "Add your name"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=open-spots name="Want to go, 1"
+      role=button id=open-spots name="Want to go, 1" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-bookmark-simple-regular
         ink=rgb(23,24,28) "Want to go"
@@ -338,14 +338,14 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-lists name="Lists"
+      role=button id=open-lists name="Lists" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-flag-banner-regular
         ink=rgb(23,24,28) "Lists"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-takes name="Your Takes, 1"
+      role=button id=open-takes name="Your Takes, 1" bg=rgba(23,24,28,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(23,24,28) "Your Takes"
@@ -353,7 +353,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-crews name="Groups, 2"
+      role=button id=open-crews name="Groups, 2" bg=rgba(23,24,28,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Groups"
@@ -361,7 +361,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-takes-feed name="Takes, From friends, near you and your own"
+      role=button id=open-takes-feed name="Takes, From friends, near you and your own" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-chat-circle-text-regular
         ink=rgb(23,24,28) "Takes"
@@ -369,7 +369,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-seen name="Seen, Where friends went"
+      role=button id=open-seen name="Seen, Where friends went" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(23,24,28) "Seen"
@@ -378,7 +378,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
   ink=rgb(103,106,114) "Settings"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=me-appearance name="Appearance, System"
+      role=button id=me-appearance name="Appearance, System" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-moon-stars-regular
         ink=rgb(23,24,28) "Appearance"
@@ -386,7 +386,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false bg=rgba(23,24,28,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-wifi-slash-regular
         ink=rgb(23,24,28) "Low data"
@@ -395,21 +395,21 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-food name="Taste and food needs"
+      role=button id=me-food name="Taste and food needs" bg=rgba(23,24,28,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(23,24,28) "Taste and food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-privacy name="Privacy and consents"
+      role=button id=me-privacy name="Privacy and consents" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-lock-simple-regular
         ink=rgb(23,24,28) "Privacy and consents"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-notifications name="Notifications"
+      role=button id=me-notifications name="Notifications" bg=rgba(23,24,28,0)
         bg=rgb(212,42,54)
           id=phosphor-react-native-bell-regular
         ink=rgb(23,24,28) "Notifications"
@@ -417,7 +417,7 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
   ink=rgb(103,106,114) "Account"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=open-plansy-plan name="Plansy plan, Free"
+      role=button id=open-plansy-plan name="Plansy plan, Free" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-crown-simple-regular
         ink=rgb(23,24,28) "Plansy plan"
@@ -425,28 +425,28 @@ exports[`each screen renders in light and dark > Me: a snapshot in each theme, a
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=edit-profile name="Name and profile"
+      role=button id=edit-profile name="Name and profile" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-user-circle-regular
         ink=rgb(23,24,28) "Name and profile"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-following name="Following"
+      role=button id=open-following name="Following" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Following"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-followers name="Followers"
+      role=button id=open-followers name="Followers" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-regular
         ink=rgb(23,24,28) "Followers"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-seal-check-regular
         ink=rgb(23,24,28) "Your data, sign out and more"
@@ -843,19 +843,19 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   role=heading ink=rgb(243,244,246) "Appearance"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=theme-system name="System, Follows the phone, selected" selected=true
+      role=button id=theme-system name="System, Follows the phone, selected" selected=true bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "System"
         ink=rgb(158,162,170) "Follows the phone"
         role=img name="Selected"
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=theme-light name="Light, Always light, not selected" selected=false
+      role=button id=theme-light name="Light, Always light, not selected" selected=false bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "Light"
         ink=rgb(158,162,170) "Always light"
         role=img name="Not selected"
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false
+      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "Dark"
         ink=rgb(158,162,170) "Always dark"
         role=img name="Not selected"
@@ -863,7 +863,7 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   ink=rgb(158,162,170) "Data"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false
+      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "Low data"
         ink=rgb(158,162,170) "Photos load only when you tap them. Art and lists stay."
         bg=rgba(243,244,246,0.15)
@@ -871,7 +871,7 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   ink=rgb(158,162,170) "Motion"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=switch id=reduce-motion name="Reduce motion" checked=false
+      role=switch id=reduce-motion name="Reduce motion" checked=false bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "Reduce motion"
         bg=rgba(243,244,246,0.15)
           bg=rgb(255,255,255)
@@ -885,19 +885,19 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   role=heading ink=rgb(23,24,28) "Appearance"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=theme-system name="System, Follows the phone, selected" selected=true
+      role=button id=theme-system name="System, Follows the phone, selected" selected=true bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "System"
         ink=rgb(103,106,114) "Follows the phone"
         role=img name="Selected"
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=theme-light name="Light, Always light, not selected" selected=false
+      role=button id=theme-light name="Light, Always light, not selected" selected=false bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "Light"
         ink=rgb(103,106,114) "Always light"
         role=img name="Not selected"
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false
+      role=button id=theme-dark name="Dark, Always dark, not selected" selected=false bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "Dark"
         ink=rgb(103,106,114) "Always dark"
         role=img name="Not selected"
@@ -905,7 +905,7 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   ink=rgb(103,106,114) "Data"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false
+      role=switch id=appearance-low-data name="Low data, Photos load only when you tap them. Art and lists stay." checked=false bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "Low data"
         ink=rgb(103,106,114) "Photos load only when you tap them. Art and lists stay."
         bg=rgba(23,24,28,0.12)
@@ -913,7 +913,7 @@ exports[`each screen renders in light and dark > Settings: appearance: a snapsho
   ink=rgb(103,106,114) "Motion"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=switch id=reduce-motion name="Reduce motion" checked=false
+      role=switch id=reduce-motion name="Reduce motion" checked=false bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "Reduce motion"
         bg=rgba(23,24,28,0.12)
           bg=rgb(255,255,255)
@@ -1271,7 +1271,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   role=heading ink=rgb(243,244,246) "Privacy and consents"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Contacts"
@@ -1280,7 +1280,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false
+      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-navigation-arrow-regular
         ink=rgb(243,244,246) "Location"
@@ -1289,7 +1289,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false
+      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(243,244,246) "Health facts"
@@ -1299,13 +1299,13 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   ink=rgb(158,162,170) "Turn any of these off in one tap. Saying no never stops the rest of the app working."
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages"
+      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages" bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "More permissions"
         ink=rgb(158,162,170) "Microphone, Tilly, picks and messages"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans"
+      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans" bg=rgba(243,244,246,0)
         ink=rgb(243,244,246) "Who sees what"
         ink=rgb(158,162,170) "Your visits, Takes and plans"
         id=phosphor-react-native-caret-right-regular"
@@ -1318,7 +1318,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   role=heading ink=rgb(23,24,28) "Privacy and consents"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false
+      role=switch id=consent-contacts name="Contacts, Used to find friends already on Plansy." checked=false bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Contacts"
@@ -1327,7 +1327,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false
+      role=switch id=consent-location name="Location, Used for "near me" and fair travel." checked=false bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-navigation-arrow-regular
         ink=rgb(23,24,28) "Location"
@@ -1336,7 +1336,7 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false
+      role=switch id=consent-health name="Health facts, Allergies, diet and faith. Only used to filter places." checked=false bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(23,24,28) "Health facts"
@@ -1346,13 +1346,13 @@ exports[`each screen renders in light and dark > Settings: privacy and consents:
   ink=rgb(103,106,114) "Turn any of these off in one tap. Saying no never stops the rest of the app working."
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages"
+      role=button id=consents-more name="More permissions, Microphone, Tilly, picks and messages" bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "More permissions"
         ink=rgb(103,106,114) "Microphone, Tilly, picks and messages"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans"
+      role=button id=consents-who-sees name="Who sees what, Your visits, Takes and plans" bg=rgba(23,24,28,0)
         ink=rgb(23,24,28) "Who sees what"
         ink=rgb(103,106,114) "Your visits, Takes and plans"
         id=phosphor-react-native-caret-right-regular"

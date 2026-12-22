@@ -75,6 +75,15 @@ describe("a thing to do", () => {
     await waitFor(async () => expect((await h.client.call("listSaves")).saves).toEqual([]));
   });
 
+  it("gives a screen reader the Save button's name, saved and not", async () => {
+    const h = await planHarness();
+    env.params = { activityId: THING.id };
+    render(h.wrap(<ThingScreen />));
+    fireEvent.click(await screen.findByRole("button", { name: `Save ${THING.title}` }));
+    fireEvent.click(await screen.findByRole("button", { name: `Saved: ${THING.title}. Tap to unsave` }));
+    await screen.findByRole("button", { name: `Save ${THING.title}` });
+  });
+
   it("says so when it is not listed", async () => {
     const h = await planHarness();
     env.params = { activityId: "00000000-0000-4000-8000-0000000000a2" };

@@ -19,7 +19,7 @@ Verdict: clean (no blocker or major). Three minors.
    - Smallest fix: refuse "uko na / una / mna ... saa N tu|pekee" as held (not ban), so a person decides.
 2. minor, ops/tools/copylint-words.csv:79. An honest notice is refused: "Baa itafungwa kwa siku mbili kwa ukarabati" (the bar will be closed for two days for repairs).
    - Smallest fix: treat fungwa/funga + "kwa siku|wiki" as held, or use a waiver when it happens.
-3. minor, ops/sources/register_check.py:72-84 (left over from check 1, finding 3). A made-up decision "Luma off / keep off" still lets Luma be on. Only "waiting" wording is read.
+3. minor, ops/sources/register_check.py:77-90 (left over from check 1, finding 3). A made-up decision "Luma off / keep off" still lets Luma be on. Only "waiting" wording is read.
    - Smallest fix: also refuse when the clause naming the source says "off".
 
 # Probes (all strings made up)

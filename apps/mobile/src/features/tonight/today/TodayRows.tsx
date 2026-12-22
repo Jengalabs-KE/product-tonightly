@@ -28,7 +28,8 @@ export function TodayRows() {
           </ChipRow>
         </View>
       ) : null}
-      <TodayRowsView state={data.data ? "ready" : data.status === "error" ? "error" : "loading"} data={data.data} onOpen={open} onRetry={data.reload} />
+      <TodayRowsView state={data.data ? "ready" : data.status === "error" ? "error" : "loading"} data={data.data} onOpen={open} onRetry={data.reload}
+        areaName={loc.state.kind === "area" ? loc.state.name : null} refreshFailed={data.refreshError !== undefined} onExplore={() => router.push("/explore")} />
     </>
   );
 }

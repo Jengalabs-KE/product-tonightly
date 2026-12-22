@@ -95,6 +95,32 @@ export function dropPaused<T extends { source: DataSourceId }>(items: readonly T
 }
 
 // ---------------------------------------------------------------------------------------------------
+// The sources screen (U1 `sources`), shared by web and phone
+
+const CADENCE = { hourly: "Hourly", daily: "Daily", weekly: "Weekly" } as const;
+
+export type SourceGroup = { name: string; rows: DataSource[] };
+
+/** Rows with the same group show as one line, in registry order. */
+export function groupSources(registry: readonly DataSource[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const s of registry) {
+    const g = groups.get(s.group) ?? { name: s.group, rows: [] };
+    g.rows.push(s);
+    groups.set(s.group, g);
+  }
+  return [...groups.values()];
+}
+
+/** "Weekly", "Paused", or "Weekly · Claimed pages paused" when only part of a group is off. */
+export function groupState(g: SourceGroup): { text: string; paused: boolean } {
+  const on = g.rows.filter((s) => s.state === "on");
+  if (!on.length) return { text: "Paused", paused: true };
+  const off = g.rows.filter((s) => s.state !== "on");
+  return { text: [CADENCE[on[0]!.cadence], off.length ? `${off.map((s) => s.label).join(", ")} paused` : null].filter(Boolean).join(" · "), paused: false };
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Time and dates, always in Nairobi time
 
 function parts(at: Date): { y: number; m: number; d: number; wd: string; h: number; min: number } {

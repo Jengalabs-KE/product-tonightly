@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Host a party", robots: { index: fals
 export default function NewPartyPage() {
   return (
     <SessionProvider>
-      <main id="main" className="c-main">
+      <main id="main" className="c-main g-host">
         <RequireSignIn title="Sign in to host a party" body="Guests RSVP from a link, no app needed. You just need a phone number to host one.">
           <NewParty />
         </RequireSignIn>

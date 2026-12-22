@@ -137,6 +137,33 @@
 .g-link:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .g-link-muted { color: var(--text-2); }
 
+/* ---------- press ---------- */
+/* design/MOTION.md, as on the plan page: chips scale and dim; rows in a group (a switch, a tick box) and text links dim.
+   .g-host is /party/new, which has no .g-root. The kit's own buttons already press; see the last rule. */
+:is(.g-root, .g-host) :is(.tn-chip, .g-link, .g-check, .tn-toggle-wrap, .g-inline-link, .g-foot a) {
+  transition:
+    transform var(--motion-duration-state) var(--motion-easing-standard),
+    opacity var(--motion-duration-state) var(--motion-easing-standard),
+    background-color var(--motion-duration-press) var(--motion-easing-standard),
+    color var(--motion-duration-press) var(--motion-easing-standard);
+}
+:is(.g-root, .g-host) :is(.tn-chip, .g-link, .g-check, .tn-toggle-wrap, .g-inline-link, .g-foot a):active:not(:disabled) {
+  opacity: 0.85;
+  transition-duration: var(--motion-duration-press);
+}
+:is(.g-root, .g-host) .tn-toggle-wrap:active {
+  border-radius: var(--radius-md);
+  background-color: var(--surface-2);
+  box-shadow: 0 0 0 0.5rem var(--surface-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.g-root, .g-host) .tn-chip:active:not(:disabled) { transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The kit's button still shrinks under Reduce Motion (its own reset is weaker than its press): stop it here. */
+  :is(.g-root, .g-host) .tn-btn:active:not([disabled]):not(.tn-btn-busy) { transform: none; }
+}
+
 /* ---------- vote list ---------- */
 .g-pitches { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
 .g-pitch {

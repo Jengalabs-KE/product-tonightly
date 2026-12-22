@@ -411,6 +411,22 @@ export async function qualityOverview(staff: Staff) {
   return { coverage, categories, sources, cities };
 }
 
+/**
+ * pu2: per-source quality. One row per source (switches, rows stored, newest stored time, last recorded
+ * run) and the live events and trend items per source and area row. Places per source and area come from
+ * qualityOverview (ps2011), not from here.
+ */
+export async function sourceQualityOverview(staff: Staff) {
+  const c = db(staff);
+  const [sources, areas] = await Promise.all([
+    c.from("admin_source_quality")
+      .select("source_id, key, name, type, licence_class, risk_tier, schedule, paused, opted_out, human_only, stored_rows, newest_stored_at, runs_recorded, last_run_started_at, last_run_finished_at")
+      .order("name").then((r) => rows(r, "source quality")),
+    c.from("admin_source_quality_areas").select("city_id, area_key, source, events, trend_items").order("source").then((r) => rows(r, "source quality by area")),
+  ]);
+  return { sources, areas };
+}
+
 /** The latest hand-check runs (newest first), the chosen run's places, and those places' names. */
 export async function handCheck(staff: Staff, runId?: string) {
   const c = db(staff);

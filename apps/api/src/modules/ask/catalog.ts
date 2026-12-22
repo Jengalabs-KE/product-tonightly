@@ -356,7 +356,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
   async findByTitle(city: string, title: string, onDay: string): Promise<TonightEvent | undefined> {
     const [row] = await this.deps.db.service(null, (tx) => tx<{ id: string }[]>`
       select e.id from public.events e join public.cities c on c.id = e.city_id
-       where c.slug = ${citySlug(city)} and e.listing_status = 'live' and lower(e.title) = lower(${title.slice(0, 200)})
+       where c.slug = ${citySlug(city)} and private.event_is_live(e.id) and lower(e.title) = lower(${title.slice(0, 200)})
          and (e.starts_at at time zone coalesce(e.time_zone, c.time_zone))::date = ${onDay}::date
        limit 1`);
     return row ? (await this.eventsByIds([row.id]))[0] : undefined;
@@ -369,9 +369,9 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
     if (q.venueId) {
       const venueId = q.venueId;
       const rows = await this.deps.db.service(null, async (tx) => tx<{ id: string }[]>`
-        select id from public.events where place_id = ${venueId} and listing_status = 'live'
-           and starts_at < ${q.to}::timestamptz and starts_at >= ${from}::timestamptz
-         order by starts_at limit 20`);
+        select e.id from public.events e where e.place_id = ${venueId} and private.event_is_live(e.id)
+           and e.starts_at < ${q.to}::timestamptz and e.starts_at >= ${from}::timestamptz
+         order by e.starts_at limit 20`);
       return { data: await this.eventsByIds(rows.map((r) => r.id), true), costUsd: 0 };
     }
     const city = citySlug(q.city);
@@ -403,7 +403,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
              e.starts_at, e.ends_at, e.price_from_minor, e.ticket_url, greatest(e.age_limit, p.age_limit) as age_limit, e.status, e.label,
              e.confidence, coalesce(e.last_checked, e.last_seen) as checked_at
         from public.events e left join public.places p on p.id = e.place_id left join public.areas a on a.id = p.area_id
-       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live'
+       where e.id = any(${ids}::uuid[]) and private.event_is_live(e.id)
          -- An event at a venue that was taken down is not shown with that venue's name.
          and (e.place_id is null or p.listing_status = 'live')`);
     const order = new Map(ids.map((id, i) => [id, i]));

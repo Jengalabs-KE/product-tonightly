@@ -1,8 +1,7 @@
 # Hand-over: pu2 chk2 (targeted check 2)
 
 Status: finished
-Model and effort: opus, high
-Branch: claude/pu2-chk2-a1-n4m12u (from oracle/pu2 at 456a4d3)
+Effort: high.
 
 What I did: checked fix2 (`e338723..456a4d3`) against round 2's two majors. Report: `.review/pu2-c2.md`.
 - Major 1 (Tilly's event reads skip the source switch): fixed. All four queries call `private.event_is_live`

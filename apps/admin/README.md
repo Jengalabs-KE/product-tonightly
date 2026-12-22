@@ -20,7 +20,7 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Tests: 21 unit, 99 database (each file rolled back), 13 browser (F-11 and the 60-items check).
   B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
   checks with it, 1,008 without; every other file identical).
-- Reviews (Opus, three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
+- Reviews (three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
   round 2 0 and 6, round 3 0 and 4 (one a regression from a round 2 fix). A last check of the round 3
   fixes found 2 gaps (raw facts reloaded onto a removed place; merge chains longer than one hop), now
   closed. Everything has a test in `test/db/review-fixes.test.ts`; most minors fixed (see "Open").

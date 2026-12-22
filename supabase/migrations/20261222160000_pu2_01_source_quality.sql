@@ -343,8 +343,9 @@ create trigger sources_pu2_serialise before update of paused, opted_out on publi
   for each statement execute function private.pu2_one_switch_at_a_time();
 
 -- Nothing puts a listing live while every source that names it is off (pu2 fix round 1) -----------------------
--- A rejected takedown, an undone merge, a lost value or a staff action keeps the old status and is noted, so
--- the source coming back shows it. B27's guard on places runs first for vendor data.
+-- A rejected takedown, an undone merge, a lost value or a staff action keeps the old status and is noted. A
+-- listing that was hidden is shown when the source comes back. Any other (a candidate set live by staff) keeps
+-- its status then too, and has to be set live again. B27's guard on places runs first for vendor data.
 create or replace function private.pu2_keep_place_off() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -377,7 +378,8 @@ create trigger events_pu2_keep_off before update of listing_status on public.eve
   execute function private.pu2_keep_event_off();
 
 -- A place's names changing (pu2 fix round 1) ------------------------------------------------------------------
--- A name value lost can leave only switched-off names: hide. A name value gained can bring a running source to
+-- A name value lost can leave only switched-off names: hide. Losing the last name value: the switch forgets the
+-- place, so switching another source on does not show it (pu2 fix round 2). A name value gained can bring a running source to
 -- a place a switch hid: show it, under the same conditions as a switch coming back on.
 create or replace function private.pu2_place_name_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -385,7 +387,11 @@ declare p uuid;
 begin
   if tg_op = 'DELETE' then
     p := old.place_id;
-    if private.place_source_off(p) then
+    -- No name value left (a purge, or the value removed): no source can bring the place back, so the switch
+    -- forgets it. It stays hidden, and a plan no longer keeps it.
+    if not exists (select 1 from public.place_field_values v where v.place_id = p and v.field = 'name') then
+      delete from private.source_switched_off_places where place_id = p;
+    elsif private.place_source_off(p) then
       with hid as (
         update public.places set listing_status = 'hidden' where id = p and listing_status = 'live' returning id)
       insert into private.source_switched_off_places (place_id) select id from hid on conflict (place_id) do nothing;

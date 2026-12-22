@@ -1,5 +1,5 @@
 Status: finished
-Model and effort I ran as: opus, high (Mac seat mac-plansy-a)
+Effort: high (Mac seat mac-plansy-a)
 What I did: review round 1 of pu2 (oracle/pu2 at 1bc5caa4) against plan 19 U2: 7 findings, 0 blockers, 3 majors, verdict fix needed. Report: .review/pu2-r1.md.
 Files changed: .review/pu2-r1.md, .handover/pu2-rev1.md
 Wiring files touched: none

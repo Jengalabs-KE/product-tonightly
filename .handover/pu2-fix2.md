@@ -1,5 +1,5 @@
 Status: finished
-Model and effort I ran as: sonnet, medium
+Effort: medium
 What I did: Major 1: Tilly's four event reads (find by title, events at a venue, event cards, `stillShowable`) now use `private.event_is_live(e.id)`; the service key gets execute on `event_source_live`. Major 2: `private.plan_kept_place` now counts only running plans (not happened, cancelled, expired, or more than 12 h past their night), the winning pitch (`plans.decided_pitch_id`) or an active pitch before any winner, live booking states, and members who are not "out". Search and nearby (`searchPlaces`) and trending place cards now filter to live places.
 Files changed: apps/api/src/modules/ask/catalog.ts, apps/api/src/modules/ask/stream.ts, apps/api/src/modules/places/routes.ts, apps/api/src/modules/places/trending.ts, supabase/migrations/20261209130500_pu2_01_source_quality.sql, apps/admin/test/db/sourcequality.test.ts, apps/api/src/modules/ask/test/event-source-switch.test.ts (new), apps/api/test/contract/places-switched-off-search.test.ts (new), .handover/pu2-fix2.md
 Wiring files touched: none. The function signatures did not change, so `db-unapply.sh` and `b08-suite.sh` already drop `plan_kept_place` and `event_source_live`. The new service_role grant goes with the function when it is dropped. The pgTAP coverage test checks the `authenticated` role only, so it stays right.

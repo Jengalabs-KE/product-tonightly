@@ -1,5 +1,5 @@
 Status: finished
-Model and effort I ran as: opus, high (cloud session)
+Effort: high (cloud session)
 What I did: Review round 2 of pu2 (oracle/pu2 at 116e1d59), reading the fix diff 3ec992c6..116e1d59 and re-running round 1's attacks on the event and place read paths. Result: 7 findings, 0 blockers, 2 majors; verdict "fix needed". Report: .review/pu2-r2.md.
 Files changed: .review/pu2-r2.md, .handover/pu2-rev2.md
 Round 1 majors: 1 (events) not fixed (Tilly's service-key event reads skip the new policy); 2 (places) not fixed in full (the plan-keep rule shows the hidden place in search, without end); 3 (migration version) fixed.

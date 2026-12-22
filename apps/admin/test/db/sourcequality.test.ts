@@ -590,6 +590,53 @@ describe("fix 2: a listing is not put live while its only source is off", () => 
   });
 });
 
+describe("a purged place does not come back when another source is switched on", () => {
+  /** A live place only the page source names, chosen by a plan the member is in. */
+  async function chosenPlace(): Promise<string> {
+    const place = await pagePlace();
+    const plan = (await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'voting') returning id`,
+      [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`])).id;
+    const pitch = (await db.one<{ id: string }>(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, 'active') returning id`,
+      [plan, place, db.world.users.member])).id;
+    await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, pitch]);
+    return place;
+  }
+  const seen = async (place: string) => (await db.asUser("member", `select 1 from public.places where id = $1`, [place])).length;
+  const purge = () => db.act("founder", "source.purge", { sourceId: db.world.page, reason: "Fixture notice" }).then(expectOk);
+  async function switchAnother(): Promise<void> {
+    await pause(await osmId());
+    await resume(await osmId());
+  }
+  async function staysGone(place: string): Promise<void> {
+    expect(await status("places", place)).toBe("hidden");
+    expect(await seen(place)).toBe(0);
+    await switchAnother();
+    expect(await status("places", place)).toBe("hidden");
+    expect(await seen(place)).toBe(0);
+  }
+
+  it("places: a purge of a running source", async () => {
+    const place = await chosenPlace();
+    await purge();
+    await staysGone(place);
+  });
+
+  it("places: a purge of a source that was already paused", async () => {
+    const place = await chosenPlace();
+    await pause(db.world.page);
+    expect(await seen(place)).toBe(1);
+    await purge();
+    await staysGone(place);
+  });
+
+  it("places: a paused source's name value is deleted", async () => {
+    const place = await chosenPlace();
+    await pause(db.world.page);
+    await lose(place, db.world.page);
+    await staysGone(place);
+  });
+});
+
 describe("fix 4: before a plan is decided, members see a switched-off place as no longer listed", () => {
   it("an active pitch alone does not keep it; the winning pitch does", async () => {
     const place = await pagePlace();

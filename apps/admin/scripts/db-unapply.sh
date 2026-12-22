@@ -15,6 +15,9 @@ drop view if exists public.admin_queue, public.admin_quality_by_area, public.adm
 --   changed policy and function put back as B08 wrote them: places_read, events_read, event_is_live
 --   indexes on the optional trend tables: *_pu2_source_idx
 drop view if exists public.admin_source_quality, public.admin_source_quality_areas;
+-- The two guards go first: left in place they would block the "show again" updates below.
+drop trigger if exists places_pu2_keep_off on public.places;
+drop trigger if exists events_pu2_keep_off on public.events;
 do $$ begin
   if to_regclass('private.source_switched_off_events') is not null then
     update public.events e set listing_status = 'live'
@@ -51,8 +54,6 @@ drop function if exists private.plan_kept_place(uuid), private.event_source_live
 drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
   private.place_open_to_plan(uuid, uuid);
 drop trigger if exists sources_pu2_serialise on public.sources;
-drop trigger if exists places_pu2_keep_off on public.places;
-drop trigger if exists events_pu2_keep_off on public.events;
 drop trigger if exists place_field_values_pu2_lost on public.place_field_values;
 drop trigger if exists place_field_values_pu2_named on public.place_field_values;
 drop function if exists private.pu2_one_switch_at_a_time(), private.pu2_keep_place_off(), private.pu2_keep_event_off(),

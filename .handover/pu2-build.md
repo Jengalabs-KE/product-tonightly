@@ -1,5 +1,5 @@
 Status: finished
-Model and effort I ran as: sonnet (claude-sonnet-5-5), high
+Effort: high.
 What I did: Built the admin "Data quality by source" page (`/quality/sources`): every plan/19 2.14 source (ten keys, four groups, and "not set up yet" for those with no row) plus the other sources, each with state, last data received, last recorded run, freshness (places 8 days, events 36 hours, trends 3 hours), rows stored, the existing `source.update` switch, and coverage by the ps2011 area rows.
 Migration `20261209130000_pu2_01` adds two staff-only views and one helper; ps2011's work is copied in unchanged as the base commit.
 Checked every read path for a paused source and wrote a database test for each; two paths still serve a paused source and are named as gaps below.

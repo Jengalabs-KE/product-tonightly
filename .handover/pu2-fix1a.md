@@ -1,5 +1,5 @@
 Status: finished
-Model and effort I ran as: sonnet, medium
+Effort: medium
 What I did: Copied the earlier fix files (events, places switch, migration rename) with my own commit, then added the plan-keeps-its-places rule (`private.plan_kept_place`, used by `places_read`) with tests.
 Fixed `db-unapply.sh`, `b08-suite.sh` and the two old file-name mentions.
 Files changed: apps/admin/README.md; apps/admin/app/(console)/quality/sources/page.tsx; apps/admin/src/lib/sourcequality.ts; apps/admin/scripts/db-unapply.sh; apps/admin/scripts/b08-suite.sh; apps/admin/test/db/sourcequality.test.ts; supabase/migrations/20261209130500_pu2_01_source_quality.sql (renamed from 130000); supabase/tests/001_coverage_test.sql; .handover/pu2-fix1a.md

@@ -110,10 +110,10 @@ class RealFileTests(unittest.TestCase):
         self.assertEqual(missing, [])
         self.assertEqual(len(rows), len(EXPECTED))
 
-    def test_only_clear_rows_and_luma_are_on(self):
+    def test_only_clear_rows_and_rows_citing_a_decision_are_on(self):
         _, rows = load_real()
         bad = [r["source_id"] for r in rows
-               if r["switch"] == "on" and r["legal_status"] != "Clear" and r["source_id"] != "src-027"]
+               if r["switch"] == "on" and r["legal_status"] != "Clear" and not r["accepted_by"]]
         self.assertEqual(bad, [])
 
     def test_25_unknown_rows_are_unknown_and_off(self):
@@ -224,34 +224,51 @@ class PlantedRowTests(unittest.TestCase):
         errs = self._plant_on("Unknown [U]")
         self.assertTrue(any("must not have switch on" in e for e in errs), errs)
 
-    def test_luma_is_the_only_named_exception(self):
+    def test_luma_is_on_because_it_cites_decision_53(self):
         _, rows = load_real()
         luma = next(r for r in rows if r["source_id"] == "src-027")
-        self.assertEqual((luma["legal_status"], luma["switch"]), ("Ask Nilay", "on"))
-        self.assertEqual(rc.check_rows(self.header, copy.deepcopy(self.rows)), [])
-        self.assertEqual(rc.ON_EXCEPTIONS, {"src-027": "Ask Nilay"})
+        self.assertEqual((luma["legal_status"], luma["switch"], luma["accepted_by"]), ("Ask Nilay", "on", "#53"))
+        self.assertIn("Luma", rc.read_decisions(ROOT / "DECISIONS.md")[53])
 
-    def _luma_with(self, status):
+    def _luma_with(self, **cells):
         def plant(rows):
-            luma = next(r for r in rows if r["source_id"] == "src-027")
-            luma.update(legal_status=status, switch="on")
+            next(r for r in rows if r["source_id"] == "src-027").update({"switch": "on", **cells})
         return self.check_with(plant)
 
-    def test_luma_on_fails_unless_status_is_ask_nilay(self):
+    def assert_refused(self, errs, words):
+        self.assertTrue(any("src-027" in e and words in e for e in errs), errs)
+
+    def test_luma_with_no_decision_is_refused(self):
+        self.assert_refused(self._luma_with(accepted_by=""), "must not have switch on")
+
+    def test_a_made_up_decision_number_is_refused(self):
+        self.assert_refused(self._luma_with(accepted_by="#999"), "#999 is not in DECISIONS.md")
+
+    def test_a_decision_written_any_other_way_is_refused(self):
+        for text in ["53", "decision 53", "#", "#53, #52", "yes"]:
+            with self.subTest(text=text):
+                self.assert_refused(self._luma_with(accepted_by=text), "must be written as")
+
+    def test_a_real_decision_that_does_not_name_the_source_is_refused(self):
+        self.assert_refused(self._luma_with(accepted_by="#1"), "does not name")
+
+    def test_a_missing_decisions_file_refuses_the_citation(self):
+        errs = rc.check_rows(self.header, copy.deepcopy(self.rows), rc.read_decisions(self.dir / "absent.md"))
+        self.assert_refused(errs, "#53 is not in DECISIONS.md")
+
+    def test_a_decision_never_turns_on_a_no_never_paused_or_unread_row(self):
         for status in ["No", "Never", "Paused", "Unknown [U]", "Feed terms [U]"]:
-            errs = self._luma_with(status)
-            self.assertTrue(any("src-027" in e and "must not have switch on" in e for e in errs),
-                            (status, errs))
+            with self.subTest(status=status):
+                self.assert_refused(self._luma_with(legal_status=status), "must not have switch on")
 
-    def test_luma_with_ask_nilay_and_on_passes(self):
-        self.assertEqual(self._luma_with("Ask Nilay"), [])
+    def test_a_bad_citation_fails_even_on_a_row_that_is_off(self):
+        self.assert_refused(self._luma_with(switch="off", accepted_by="#999"), "#999 is not in DECISIONS.md")
 
-    def test_luma_exception_is_by_id_not_by_status(self):
-        # Another Ask Nilay row (Ticketsasa) switched on fails even while Luma is on.
+    def test_another_ask_nilay_row_cannot_borrow_decision_53(self):
         def plant(rows):
-            next(r for r in rows if r["source_name"] == "Ticketsasa")["switch"] = "on"
+            next(r for r in rows if r["source_name"] == "Ticketsasa").update(switch="on", accepted_by="#53")
         errs = self.check_with(plant)
-        self.assertTrue(any("must not have switch on" in e for e in errs), errs)
+        self.assertTrue(any("does not name" in e for e in errs), errs)
 
     def test_clear_row_with_switch_on_passes(self):
         errs = self.check_with(lambda rows: rows[0].update(switch="on"))

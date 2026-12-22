@@ -15,7 +15,7 @@
 
 `sources.csv` holds the live switch for each source. `source-register.csv` (one row per source in plan section 2, checked by `register_check.py`) copies it for our own data and Overture: submissions, posters, claimed venues, takes and signals, and Overture Maps are **on** because `sources.csv` says on. If the two files disagree, `sources.csv` wins until Nilay says otherwise.
 
-The check lets only a **Clear** row be on, plus one named exception: Luma Nairobi (src-027), which may be on only while its row still says **Ask Nilay** (decision 2 open). If Luma's status changes to anything else, the check fails until the switch is off. A row marked No or Never can never be on. A row with status **Unknown [U]** (robots.txt or terms not read, or the site not probed) is treated like No and stays off.
+The check lets a row be on only when its legal status is **Clear**, or when it is **Ask Nilay** and its `accepted_by` cell names the decision in `DECISIONS.md` that accepts the risk (written `#53`). The decision must exist and must name the source. Today that is Luma Nairobi (src-027), accepted in decision #53. A row marked No, Never, Paused, Feed terms [U] or Unknown [U] (robots.txt or terms not read, or the site not probed) stays off whatever it cites.
 
 ## Risk tiers (match `sources.risk_tier` in the database, 1 to 4)
 

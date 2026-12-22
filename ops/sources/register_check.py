@@ -5,8 +5,10 @@ Every source named in plan section 2 has one row. The check fails when:
 - a row has no owner, or its owner cannot be resolved;
 - a row has no legal status, or a status outside the list below;
 - a row says terms were not read but its terms cell is not "[U]";
-- a row has switch "on" unless its status is Clear, or its id is in ON_EXCEPTIONS and its status
-  still equals the status named there (Luma, src-027, only while "Ask Nilay"); No and Never never pass;
+- a row has switch "on" unless its status is Clear, or its status is "Ask Nilay" and its
+  accepted_by cell names the decision in DECISIONS.md that accepts the risk;
+- an accepted_by cell is not empty and is not "#<number>", or that decision is not in DECISIONS.md,
+  or it does not name the source;
 - freshness is not a whole number of hours, or is 0 for a source that is still fetched;
 - health check or decision is empty.
 
@@ -17,6 +19,7 @@ Exit 0 when clean, 1 when there is any problem.
 from __future__ import annotations
 
 import csv
+import re
 import sys
 from pathlib import Path
 
@@ -26,20 +29,47 @@ from pathlib import Path
 CURATOR_OWNER = "Nilay"
 
 LEGAL_STATUSES = {"Clear", "Feed terms [U]", "Ask Nilay", "Unknown [U]", "No", "Never", "Paused"}
-# Plan 2a: only a Clear row may be "on". The one named exception is Luma Nairobi (src-027):
-# it may be on only while its legal status is still "Ask Nilay" (decision 2 open, plan 1a and 8a).
-# Any other status (No, Never, Paused, Unknown [U], Feed terms [U]) turns it off like every row.
-# No and Never rows can never be on. Add to this dict only on Nilay's word.
-ON_EXCEPTIONS = {"src-027": "Ask Nilay"}
+# Plan 2a: only a Clear row may be "on", unless Nilay has accepted the risk in a numbered decision.
+# A decision can lift "Ask Nilay" only. No, Never, Paused, Unknown [U] and Feed terms [U] stay off.
+LIFTABLE_STATUS = "Ask Nilay"
 SWITCHES = {"on", "off"}
 PLAN_REFS = {"2b", "2c", "2d", "2e", "2f", "2g", "2h"}
 REQUIRED_COLUMNS = [
     "source_id", "source_name", "plan_ref", "how_we_read", "freshness_hours",
     "freshness_basis", "health_check", "owner", "terms_read", "terms_as_read",
-    "legal_status", "switch", "decision_waits_for", "notes",
+    "legal_status", "switch", "accepted_by", "decision_waits_for", "notes",
 ]
 
 DEFAULT_PATH = Path(__file__).with_name("source-register.csv")
+DECISIONS_PATH = Path(__file__).resolve().parents[2] / "DECISIONS.md"
+DECISION_ROW = re.compile(r"^\|\s*(\d+)\s*\|(.*)\|[^|]*\|\s*$")  # number | decision | answer | source
+CITATION = re.compile(r"#(\d+)")
+
+
+def read_decisions(path: Path = DECISIONS_PATH) -> dict[int, str]:
+    """Decision number to its decision and answer text. A missing file gives no decisions."""
+    if not path.exists():
+        return {}
+    out: dict[int, str] = {}
+    for line in path.read_text(encoding="utf-8").splitlines():
+        m = DECISION_ROW.match(line)
+        if m:
+            out[int(m.group(1))] = m.group(2)
+    return out
+
+
+def citation_problem(cited: str, source_name: str, decisions: dict[int, str]) -> str:
+    """Why an accepted_by cell is no good, or "" when it is good."""
+    m = CITATION.fullmatch(cited)
+    if not m:
+        return f"accepted_by {cited!r} must be written as #<decision number>"
+    text = decisions.get(int(m.group(1)))
+    if text is None:
+        return f"accepted_by {cited} is not in DECISIONS.md"
+    name = source_name.removesuffix(" Nairobi")
+    if not name or not re.search(rf"(?<!\w){re.escape(name)}(?!\w)", text, re.IGNORECASE):
+        return f"accepted_by {cited}: that decision does not name {name!r}"
+    return ""
 
 
 def read_rows(path: Path) -> tuple[list[str], list[dict[str, str]]]:
@@ -54,7 +84,9 @@ def resolve_owner(owner: str) -> str:
     return CURATOR_OWNER if owner.lower() == "curator" else owner
 
 
-def check_rows(header: list[str], rows: list[dict[str, str]]) -> list[str]:
+def check_rows(header: list[str], rows: list[dict[str, str]],
+               decisions: dict[int, str] | None = None) -> list[str]:
+    decisions = read_decisions() if decisions is None else decisions
     errs: list[str] = []
     missing = [c for c in REQUIRED_COLUMNS if c not in header]
     if missing:
@@ -93,11 +125,15 @@ def check_rows(header: list[str], rows: list[dict[str, str]]) -> list[str]:
             errs.append(f"{where}: legal_status {r['legal_status']!r} is not one of {sorted(LEGAL_STATUSES)}")
         if r["switch"] not in SWITCHES:
             errs.append(f"{where}: switch must be on or off")
+        cited = r["accepted_by"]
+        problem = citation_problem(cited, name, decisions) if cited else ""
+        if problem:
+            errs.append(f"{where}: {problem}")
+        accepted = bool(cited) and not problem and r["legal_status"] == LIFTABLE_STATUS
         if (r["switch"] == "on" and r["legal_status"] in LEGAL_STATUSES
-                and r["legal_status"] != "Clear"
-                and ON_EXCEPTIONS.get(sid) != r["legal_status"]):
+                and r["legal_status"] != "Clear" and not accepted):
             errs.append(f"{where}: legal_status {r['legal_status']} must not have switch on "
-                        "(only Clear rows may be on)")
+                        "(only Clear rows, or Ask Nilay rows with an accepting decision)")
         fresh = r["freshness_hours"]
         if not fresh.isdigit():
             errs.append(f"{where}: freshness_hours must be a whole number of hours")

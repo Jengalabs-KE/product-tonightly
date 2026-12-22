@@ -49,7 +49,7 @@ describe("the send sheet", () => {
   it("opens by itself with the message written, and says who sends it", () => {
     for (const [n, start] of [["ask-sheet", "Who wants to go to Mlima Rooftop"], ["ask-on-sheet", "It's on: Mlima Rooftop, Sat 5 Dec, 7pm. 3 are in."], ["ask-off-sheet", "It's off: Mlima Rooftop"]] as const) {
       expect(asks[n]).toContain(start);
-      expect(asks[n]).toContain("Nothing is sent until you send it in WhatsApp.");
+      expect(asks[n]).toContain("Nothing is sent until you send it yourself.");
     }
     expect(draw("ask-on-sheet")).toMatch(/href="https:\/\/wa\.me\/\?text=It's%20on%3A|href="https:\/\/wa\.me\/\?text=It&#x27;s%20on%3A/);
     expect(asks["ask-off-sheet"]).toContain("Tell the venue too");

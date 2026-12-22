@@ -42,7 +42,7 @@ export function SendToGroup({ how, facts, linkCode, venue = [], onClose }: { how
   return (
     <Sheet open title={how === "ask" ? "Send it to your group" : "Tell your group"} onClose={close}>
       <p className="plw-message t-body-lg" data-testid="send-text">{text}</p>
-      <Text variant="footnote" color="muted" as="p">Nothing is sent until you send it in WhatsApp. You pick the chat.</Text>
+      <Text variant="footnote" color="muted" as="p">Nothing is sent until you send it yourself. You pick the chat.</Text>
       <LinkButton href={waShareUrl(text)} icon="chat-circle-text" full external>Open WhatsApp</LinkButton>
       <div className="plw-row plw-center">
         <ActionButton kind="tinted" onClick={() => void copy()}>{copied === "yes" ? "Copied" : "Copy"}</ActionButton>

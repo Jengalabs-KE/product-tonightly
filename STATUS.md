@@ -1,5 +1,17 @@
 # Status
 
+## 23 Dec 2026: whole-journey tests (pf35), checked and ready to land
+
+Second check (`.review/pf35-c1.md`): no blockers, no majors. Tests only, no product code.
+
+Open minors: stopping `run.sh` by its own id waits for the tests to end; on a plan with a "maybe" the message to the venue and the booking form count different people (product code, from before); some line numbers in the known-fault cases are out of date.
+
+## 23 Dec 2026: web motion (pfw1), checked and ready to land
+
+Third check (`.review/pfw1-c2.md`): no blockers, no majors. The ten later web groups can start from it. `/plans/[id]` has under 10 KB left of its 300 KB.
+
+Open minors: a press on a round vote button that never becomes a click drops the swipe's vote (the card comes back); the last step of the group-plan browser test is out of date (newer Square up screen).
+
 ## 23 Dec 2026: report and claim links (pf22), checked and ready to land
 
 Checked again after the fix round (`.review/pf22-c1.md`): no blockers, no majors. It includes the account-deletion fix for people who reported the same thing. When releasing: start the new API first, then apply migration `20261222190000`; a rollback must put the old index back.
@@ -15,6 +27,10 @@ The four majors in `.review/pf22-r1.md` are fixed, with minors 5 to 12, 15 and 1
 Third check (`.review/idecide-c2.md`): no blockers, no majors. In production it is off unless `I_DECIDE` is set; elsewhere it is on.
 
 Open minors: a member can still answer "Still coming?" after the end; a time answer from an old page counts for the new time (the phone app should send `rev` in its next build); a Hebrew name is drawn back to front in the preview picture.
+
+## 22 Dec 2026: the whole journey tested end to end, groups of 1, 3 and 12 (pf35, pf35-fix1)
+
+`pnpm --filter @tonightly/tests journey`: 16 tests green, under 2 minutes of tests, "It's on" in all six groups. No product code changed. Eight known faults are kept as expected-to-fail cases (`tests/journey/faults.journey.ts`, list in `.handover/pf35.md`). First to fix: browser guests are not counted, so the venue is asked for too small a table (F3). Fix round: `.handover/pf35-fix1.md`.
 
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 

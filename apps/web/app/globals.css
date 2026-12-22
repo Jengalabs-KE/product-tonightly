@@ -5,10 +5,26 @@
   box-sizing: border-box;
 }
 
+/* What text shows in until our fonts arrive: the device's own Arial or Roboto, sized so each line breaks where it
+   will break in the real font and nothing moves at the swap. next/font's own fallback is Arial at one width for
+   every weight, and Android has no Arial. Widths measured per weight on the sentences and labels of our own pages. */
+@font-face { font-family: "Body near Arial"; font-weight: 400; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 103.9%; ascent-override: 99.9%; descent-override: 21.4%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Arial"; font-weight: 500; src: local("Arial"), local("ArialMT"), local("Liberation Sans"); size-adjust: 106.0%; ascent-override: 97.9%; descent-override: 20.9%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Arial"; font-weight: 600; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 99.9%; ascent-override: 103.9%; descent-override: 22.2%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Arial"; font-weight: 700; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 101.2%; ascent-override: 102.6%; descent-override: 21.9%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Roboto"; font-weight: 400; src: local("Roboto"), local("Roboto-Regular"); size-adjust: 104.6%; ascent-override: 99.2%; descent-override: 21.2%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Roboto"; font-weight: 500; src: local("Roboto Medium"), local("Roboto-Medium"), local("Roboto"); size-adjust: 105.2%; ascent-override: 98.7%; descent-override: 21.1%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Roboto"; font-weight: 600; src: local("Roboto SemiBold"), local("Roboto-SemiBold"), local("Roboto Bold"), local("Roboto-Bold"), local("Roboto"); size-adjust: 106.2%; ascent-override: 97.7%; descent-override: 20.9%; line-gap-override: 0%; }
+@font-face { font-family: "Body near Roboto"; font-weight: 700; src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto"); size-adjust: 107.2%; ascent-override: 96.8%; descent-override: 20.7%; line-gap-override: 0%; }
+@font-face { font-family: "Display near Arial"; font-weight: 700; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 101.5%; ascent-override: 91.6%; descent-override: 26.6%; line-gap-override: 0%; }
+@font-face { font-family: "Display near Arial"; font-weight: 800; src: local("Arial Bold"), local("Arial-BoldMT"), local("Liberation Sans Bold"); size-adjust: 102.9%; ascent-override: 90.4%; descent-override: 26.2%; line-gap-override: 0%; }
+@font-face { font-family: "Display near Roboto"; font-weight: 700; src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto"); size-adjust: 108.5%; ascent-override: 85.7%; descent-override: 24.9%; line-gap-override: 0%; }
+@font-face { font-family: "Display near Roboto"; font-weight: 800; src: local("Roboto Bold"), local("Roboto-Bold"), local("Roboto"); size-adjust: 110.0%; ascent-override: 84.5%; descent-override: 24.5%; line-gap-override: 0%; }
+
 /* next/font's hashed families stand in for the token families (same fonts, loaded by Next). */
 html:root {
-  --font-display: var(--nf-display), "Bricolage Grotesque", system-ui, sans-serif;
-  --font-body: var(--nf-body), "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-display: var(--nf-display), "Bricolage Grotesque", "Display near Arial", "Display near Roboto", system-ui, sans-serif;
+  --font-body: var(--nf-body), "Plus Jakarta Sans", "Body near Arial", "Body near Roboto", system-ui, -apple-system, sans-serif;
 }
 
 html,
@@ -32,4 +48,39 @@ textarea {
 
 a {
   color: var(--primary-text);
+}
+
+/* ---------- page to page ----------
+   A 150 ms cross-fade (design/MOTION.md), for links inside the app (src/consumer/lib/PageFade.tsx) and for plain links
+   that load a new document. Under Reduce Motion the page just changes. */
+.page-fade {
+  /* In the flow on purpose (a fixed box would not count), and no height, so it takes no room. */
+  display: block;
+  height: 0;
+}
+/* Taps go through the fading picture to the page below. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-duration-reduced);
+  animation-timing-function: var(--motion-easing-standard);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  /* Only a jump inside the page glides. Going back must land where you were at once, not glide there from the top. */
+  html:has(:target) {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
 }

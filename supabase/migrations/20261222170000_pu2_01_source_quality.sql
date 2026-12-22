@@ -230,6 +230,32 @@ begin
 end $$;
 revoke execute on function private.pu2_show_again() from public, anon, authenticated;
 
+-- B27's show-again, copied whole; only the lines marked "pu2" are new. pu2 runs it on every switch-on, so a
+-- place with no name from a running source (its values taken down or deleted while its source was paused) has
+-- to stay hidden: with no vendor or own value left, b27_needs_hiding no longer says so.
+create or replace function private.b27_show_again() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare n integer;
+begin
+  with back as (
+    update public.places p set listing_status = 'live'
+      from public.vendor_switched_off_places h
+     where h.place_id = p.id and p.listing_status = 'hidden'
+       and private.admin_takedown_hold('places', p.id) is null
+       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
+       and not private.b27_needs_hiding(p.id)
+       and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id   -- pu2
+                    where v.place_id = p.id and v.field = 'name' and not s.paused and not s.opted_out)     -- pu2
+    returning p.id)
+  select count(*) into n from back;
+  delete from public.vendor_switched_off_places h
+   using public.places p
+   where p.id = h.place_id
+     and (p.listing_status <> 'hidden'
+          or exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null));
+  return n;
+end $$;
+
 -- Events a switch hid (pu2 fix3) -----------------------------------------------------------------------------
 -- Many reads check only events.listing_status (the feeds and search, trending, notifications, "make a plan from
 -- this", alerts). So the switch also writes the status, as it does for places, and remembers what it hid.
@@ -296,6 +322,26 @@ revoke execute on function private.pu2_purge_started() from public, anon, authen
 drop trigger if exists purge_runs_pu2_started on public.purge_runs;
 create trigger purge_runs_pu2_started after insert on public.purge_runs
   for each row execute function private.pu2_purge_started();
+
+-- B27's purge trigger takes the purged vendor or own source's places off its list. A place another paused source
+-- still names would then be on no list and stay hidden when that source is back, so this remembers it first.
+-- The name puts it before b27_purge_started (triggers run in name order).
+create or replace function private.pu2_purge_remembers() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into private.source_switched_off_places (place_id)
+  select h.place_id from public.vendor_switched_off_places h join public.places p on p.id = h.place_id
+   where h.source_id = new.source_id and p.listing_status = 'hidden'
+     and exists (select 1 from public.place_field_values v join public.sources s on s.id = v.source_id
+                  where v.place_id = h.place_id and v.field = 'name' and v.source_id <> new.source_id
+                    and (s.paused or s.opted_out))
+  on conflict (place_id) do nothing;
+  return null;
+end $$;
+revoke execute on function private.pu2_purge_remembers() from public, anon, authenticated;
+drop trigger if exists a_pu2_purge_remembers on public.purge_runs;
+create trigger a_pu2_purge_remembers after insert on public.purge_runs
+  for each row execute function private.pu2_purge_remembers();
 
 create or replace function private.pu2_source_switched() returns trigger
 language plpgsql security definer set search_path = '' as $$
@@ -657,12 +703,17 @@ $$;
 
 -- Booking a kept place (pu2 fix3) ---------------------------------------------------------------------------
 -- The API books with the service key. A place a switch hid can be booked or looked up only for a plan that
--- already chose it (the winning pitch or a booking of that plan). Every
--- other place is left to the caller's own rule.
+-- already chose it (the winning pitch or a booking of that plan). The same holds for a hidden place with no name
+-- value left (purged, or its values taken down): the switch has forgotten it. Every other place is left to the
+-- caller's own rule.
 create or replace function private.place_open_to_plan(p uuid, plan uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select not exists (select 1 from private.source_switched_off_places h join public.places pl on pl.id = h.place_id
                       where h.place_id = p and pl.listing_status = 'hidden')
+     and not exists (select 1 from public.places pl
+                      where pl.id = p and pl.listing_status = 'hidden'
+                        and not exists (select 1 from public.place_field_values v
+                                         where v.place_id = p and v.field = 'name'))
       or exists (select 1 from public.pitches pi join public.plans pn on pn.id = pi.plan_id
                   where pn.id = plan and pi.place_id = p and pi.status = 'active'
                     and pi.id = pn.decided_pitch_id)
@@ -686,7 +737,8 @@ grant execute on function private.place_open_to_plan(uuid, uuid) to service_role
 --   * Events: hidden at once when no live source is left and shown again when one is back (above), so every
 --     read that checks listing_status honours it. events_read and private.event_is_live check the sources too.
 --   * The map (places_pins, place_category_counts) and places search list only live places, kept ones too.
---   * Booking routes refuse a hidden-by-switch place for a plan that did not choose it (place_open_to_plan).
+--   * Booking routes refuse a hidden-by-switch place, and a hidden place with no name value, for a plan that did
+--     not choose it (place_open_to_plan).
 --   * Trend counts: ranking.record_buzz skips rows from a paused source, and the hourly ranking.refresh_buzz
 --     and the trending reads join sources that are not paused. Honoured; a label already computed
 --     disappears at the next hourly refresh, not at once.

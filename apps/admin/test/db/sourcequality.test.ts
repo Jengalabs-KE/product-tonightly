@@ -637,6 +637,73 @@ describe("a purged place does not come back when another source is switched on",
   });
 });
 
+describe("a place with no name left stays gone, for our own scrapers and vendors too", () => {
+  async function switchAnother(): Promise<void> {
+    await pause(await osmId());
+    await resume(await osmId());
+  }
+  /** One of our own scrapers, running, with Kenya on. */
+  async function ownScraper(): Promise<string> {
+    const own = (await db.one<{ id: string }>(
+      `insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, paused, market_switches)
+       values ('own.web.fixgone', 'own', 'Test own web pages', 'https://web.example.test/gone', 'own_collected', 4, true, '{}') returning id`)).id;
+    await db.q(`insert into public.own_sources (source_id, platform, kinds, credit_label) values ($1, 'web', '{places}', 'Test web pages')`, [own]);
+    expectOk(await db.act("founder", "source.update", { sourceId: own, changes: { market_switches: { KE: true } }, reason: "Kenya on for the made-up test" }));
+    await resume(own);
+    return own;
+  }
+  async function staysGone(place: string): Promise<void> {
+    expect(await status("places", place)).toBe("hidden");
+    await switchAnother();
+    expect(await status("places", place)).toBe("hidden");
+    expect((await db.asUser("member", `select 1 from public.places where id = $1`, [place])).length).toBe(0);
+  }
+
+  it("an own scraper's place taken down while the scraper is paused", async () => {
+    const own = await ownScraper();
+    const place = await db.placeFrom(own, "Gone Test Bar (fixture)", "drinks", -1.28, 36.8);
+    await db.q(`update public.places set city_id = $2 where id = $1`, [place, db.world.nairobi]);
+    await pause(own);
+    await db.q(`select private.own_item_takedown($1, 'place', $2)`, [own, place]);
+    expect((await db.q(`select 1 from public.place_field_values where place_id = $1 and field = 'name'`, [place])).length).toBe(0);
+    await staysGone(place);
+  });
+
+  it("a paused vendor's values for one place are deleted", async () => {
+    await pause(db.world.vendor);
+    await lose(db.world.place, db.world.vendor);
+    await staysGone(db.world.place);
+  });
+
+  it("a purged place is not open to a plan that never chose it", async () => {
+    const place = await pagePlace();
+    const plan = async () => (await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'voting') returning id`,
+      [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`])).id;
+    const chose = await plan();
+    const other = await plan();
+    const pitch = (await db.one<{ id: string }>(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, 'active') returning id`,
+      [chose, place, db.world.users.member])).id;
+    await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [chose, pitch]);
+    const open = async (p: string) => (await db.one<{ o: boolean }>(`select private.place_open_to_plan($1, $2) as o`, [place, p])).o;
+    await pause(db.world.page);
+    expect(await open(other)).toBe(false);
+    expectOk(await db.act("founder", "source.purge", { sourceId: db.world.page, reason: "Fixture notice" }));
+    expect(await status("places", place)).toBe("hidden");
+    expect(await open(other)).toBe(false);
+    expect(await open(chose)).toBe(true);
+  });
+
+  it("a vendor purge does not strand a place another paused source names", async () => {
+    await nameFrom(db.world.place, db.world.page);
+    await pause(db.world.page);
+    await pause(db.world.vendor);
+    expectOk(await db.act("founder", "source.purge", { sourceId: db.world.vendor, reason: "Fixture notice" }));
+    expect(await status("places", db.world.place)).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status("places", db.world.place)).toBe("live");
+  });
+});
+
 describe("fix 4: before a plan is decided, members see a switched-off place as no longer listed", () => {
   it("an active pitch alone does not keep it; the winning pitch does", async () => {
     const place = await pagePlace();

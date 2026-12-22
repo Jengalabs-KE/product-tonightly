@@ -25,6 +25,28 @@ drop view if exists public.admin_source_quality, public.admin_source_quality_are
 drop trigger if exists sources_pu2_switched on public.sources;
 drop trigger if exists event_sources_pu2_changed on public.event_sources;
 drop trigger if exists purge_runs_pu2_started on public.purge_runs;
+drop trigger if exists a_pu2_purge_remembers on public.purge_runs;
+-- B27's show-again as b27_01 wrote it.
+create or replace function private.b27_show_again() returns integer
+language plpgsql security definer set search_path = '' as $f$
+declare n integer;
+begin
+  with back as (
+    update public.places p set listing_status = 'live'
+      from public.vendor_switched_off_places h
+     where h.place_id = p.id and p.listing_status = 'hidden'
+       and private.admin_takedown_hold('places', p.id) is null
+       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
+       and not private.b27_needs_hiding(p.id)
+    returning p.id)
+  select count(*) into n from back;
+  delete from public.vendor_switched_off_places h
+   using public.places p
+   where p.id = h.place_id
+     and (p.listing_status <> 'hidden'
+          or exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null));
+  return n;
+end $f$;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());
@@ -38,7 +60,7 @@ $f$;
 drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
 drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
-  private.place_open_to_plan(uuid, uuid);
+  private.pu2_purge_remembers(), private.place_open_to_plan(uuid, uuid);
 drop trigger if exists sources_pu2_serialise on public.sources;
 drop trigger if exists places_pu2_keep_off on public.places;
 drop trigger if exists events_pu2_keep_off on public.events;

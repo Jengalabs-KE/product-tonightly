@@ -10,7 +10,8 @@ drop view if exists public.admin_queue, public.admin_quality_by_area, public.adm
 -- pu2 (Data quality by source): everything its migration (…_pu2_01_source_quality.sql) adds or changes.
 --   views: admin_source_quality, admin_source_quality_areas
 --   trigger and functions of the kill switch: sources_pu2_switched, pu2_source_switched, pu2_show_again,
---     place_source_off, plan_kept_place, event_source_live, source_quality_extra
+--     place_source_off, plan_kept_place, event_source_live, source_quality_extra, pu2_purge_remembers
+--   B27's b27_show_again, put back as b27_01 wrote it
 --   table: private.source_switched_off_places (places it hid are shown again first, as the switch would)
 --   changed policy and function put back as B08 wrote them: places_read, events_read, event_is_live
 --   indexes on the optional trend tables: *_pu2_source_idx
@@ -39,6 +40,28 @@ end $$;
 drop trigger if exists sources_pu2_switched on public.sources;
 drop trigger if exists event_sources_pu2_changed on public.event_sources;
 drop trigger if exists purge_runs_pu2_started on public.purge_runs;
+drop trigger if exists a_pu2_purge_remembers on public.purge_runs;
+-- B27's show-again as b27_01 wrote it.
+create or replace function private.b27_show_again() returns integer
+language plpgsql security definer set search_path = '' as $f$
+declare n integer;
+begin
+  with back as (
+    update public.places p set listing_status = 'live'
+      from public.vendor_switched_off_places h
+     where h.place_id = p.id and p.listing_status = 'hidden'
+       and private.admin_takedown_hold('places', p.id) is null
+       and not exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null)
+       and not private.b27_needs_hiding(p.id)
+    returning p.id)
+  select count(*) into n from back;
+  delete from public.vendor_switched_off_places h
+   using public.places p
+   where p.id = h.place_id
+     and (p.listing_status <> 'hidden'
+          or exists (select 1 from public.merges m where m.merged_id = p.id and m.undone_at is null));
+  return n;
+end $f$;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());
@@ -52,7 +75,7 @@ $f$;
 drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
 drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
-  private.place_open_to_plan(uuid, uuid);
+  private.pu2_purge_remembers(), private.place_open_to_plan(uuid, uuid);
 drop trigger if exists sources_pu2_serialise on public.sources;
 drop trigger if exists place_field_values_pu2_lost on public.place_field_values;
 drop trigger if exists place_field_values_pu2_named on public.place_field_values;

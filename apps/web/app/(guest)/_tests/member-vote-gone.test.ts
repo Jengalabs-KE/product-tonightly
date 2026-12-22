@@ -19,3 +19,14 @@ describe("a gone pitch on the member's vote card", () => {
     expect(html).toContain("Your vote for Test Terrace");
   });
 });
+
+describe("totals on the member's vote card", () => {
+  const totals = { planId: "p", voters: 1, pitches: [{ pitchId: "kept", love: 0, in: 1, maybe: 0, pass: 0, total: 1 }] };
+  const draw = (votes: Record<string, string>) => {
+    const data = { plan: { members: [], status: "voting" }, pitches: [pitch("kept", kept)], votes, totals } as unknown as PlanData;
+    return renderToStaticMarkup(createElement(VoteCard, { planId: "p", data, disabled: false, track: ((p: Promise<unknown>) => p) as never, onVotes: () => undefined }));
+  };
+
+  it("wait for your own vote", () => expect(draw({})).not.toContain("1 in ·"));
+  it("show once you have voted", () => expect(draw({ kept: "in" })).toContain("1 in · 0 maybe · 0 pass"));
+});

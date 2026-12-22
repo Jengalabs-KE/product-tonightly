@@ -1,8 +1,161 @@
 # Status
 
+## 23 Dec 2026: report and claim links (pf22), checked and ready to land
+
+Checked again after the fix round (`.review/pf22-c1.md`): no blockers, no majors. It includes the account-deletion fix for people who reported the same thing. When releasing: start the new API first, then apply migration `20261222190000`; a rollback must put the old index back.
+
+Open minors: see the review. Fix findings 1 and 2 soon; finding 2 (party reports on the staff list) must be fixed before any "Report this party" button ships. Finding 4: count different people, not rows, in the freshness check.
+
+## 23 Dec 2026: report and claim links, fix round (pf22-fix1, on its branch, not landed)
+
+The four majors in `.review/pf22-r1.md` are fixed, with minors 5 to 12, 15 and 17. Two people who reported the same thing can both delete their accounts (new migration), a safety report is no longer dropped, staff see safety first, and the booking page is 267.7 KB of 300. Next: a fresh review, then landing. Open: minors 13, 14 and 16, in `.handover/pf22-fix1.md`.
+
+## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
+
+A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
+
+## 23 Dec 2026: premium feel, phone component kit (pfp1)
+
+The kit's sheet, swipe card, slider, swipe row, press menu and shared press follow the finger. A swipe votes only past the line. The app's own `Pressable` is gone: there is one, the kit's. It needs a new app build and has not been tried on a phone. Review `.review/pfp1-r1.md` (1 blocker, 3 majors), fix checked in `.review/pfp1-c1.md`: none left. Open minors there: in the browser build the page still cannot be scrolled from the vote card (round 1 finding 11 is only half fixed); a medium sheet that loads under a finger can end too low; an offline vote can look unsent after leaving the screen; a card removed at the instant of release can lose its vote.
+
+## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
+
+Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
+## 22 Dec 2026: premium feel, phone app shell (pfp2)
+
+The phone app has the shared press, motion, haptics and list parts (rows M3-01, 02, 06, 10, 11, M5-02, M6-02, M8-02). It adds native libraries, so it needs a new app build, and no phone or native build has been tried yet: the first build is the proof that it starts. M6-02 shows nothing until M6-03 and 04. Review `.review/pfp2-r1.md`: no blockers or majors. Open minors: the shared `Pressable` replaces a caller's own `opacity` or `transform` (groups P3 to P8, note this); Android gains the VIBRATE permission.
+
+## 22 Dec 2026: first screen under 300 KB again (pf26)
+
+All 57 measured pages are under 300 KB, and the check now builds its own copy so a leftover folder cannot hide a page over the limit. Next page to trim: `/plans/[id]/booking`, at 299.1 KB. Review `.review/pf26-r1.md`, fix checked in `.review/pf26-c1.md`: no blockers or majors. Open minors are listed there and in `.handover/pf26-fix1.md`.
+
+## 22 Dec 2026: source health check (pex17s)
+
+The source list, the city config and the migrations are now checked against each other, and the schedule reports source health. OpenStreetMap is listed "on" (weekly places job, DECISIONS #52). 31 known gaps: `python3 ops/tools/opscheck.py source-health`. One to watch: `google_maps_web` is tier 4 (founder's risk), seeded paused and off; keep it so unless Nilay says otherwise. Reviews `.review/pl2-pex17s-c2.md`, `-c3.md`: no blockers or majors left.
+
+Open minors:
+1. `google` is seeded unpaused while the list says waiting (cannot run without a key and a second setting); pause it in a migration.
+2. `tilly_finder` and `partner` are unpaused with no list row.
+3. The check always reports `vendor.apify` paused; a later write of `vendor_sources` would unpause it unseen (the database test catches it).
+4. Jobs that make their own source row (`ig:trends`, music charts, TikTok, YouTube, Wikimedia) are not read by the check.
+5. `source-register.csv` src-002 and src-003 still say off.
+6. A test pins the temporary `--osm-fetch overpass` text.
+
+## 22 Dec 2026: four failing tests on main fixed (pf13)
+
+`freed_up` has a tracked name (new generated migration `20261222150000`), the store listing path and the old-name storage keys are settled, and the chat limit test no longer crosses a minute. Review `.review/pf13-r1.md`: no blockers or majors. Open minors: `docs/product/22-habit-loop.md` does not list `freed_up`; the chat limit test could still cross a minute on a very slow machine. The six old browser tests in PF13 are not part of this.
+
+## 22 Dec 2026: screen claims traced to their sources (pf20, row PF20; report only)
+
+`docs/quality/SCREEN-CLAIMS-2026-12-22.md`: 207 claims, 82 supported, 107 unsupported, 18 only on made-up data; 89 small fixes in order of harm, none started. Read M1 and M2 before `WA_PEOPLE_FLOW=1` or PF14: both would show made-up places. Also first: the allergy promise (U1), cancelled and sold-out events looking normal (U2, U3), "Open now" from old hours (U4 to U7), two privacy promises not kept (U23, U24). For Nilay: how old a place check may be before a screen says so (report suggests 7 days).
+
+## 22 Dec 2026: Reddit, Meetup and allevents.in access (pf42, rows PF42 and PF43)
+
+All three stay off. Reddit needs a written commercial agreement and may be closed to new requests. Meetup needs paid Meetup Pro. allevents.in has a self-serve API (100 trial credits, prices after sign-up, storing rights not published): Nilay sends the draft message first. See `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.
+
+## 22 Dec 2026: motion tokens and `design/MOTION.md` (pft, M2-01 to M2-04)
+
+New `snappy` and `smooth` springs, `slow` 300 ms and `celebrate` 350 ms, one Reduce Motion rule in both kits, and `design/MOTION.md`. Review `.review/pft-r1.md`: one major (the document promised a Reduce Motion fade the web does not give), fixed in the document.
+
+Open:
+1. Web: `kit.css` still switches all CSS motion off under Reduce Motion, so no fade (group W1; check older animations before narrowing it).
+2. Browsers without `linear()` lose the whole `transition` line that uses a spring variable; add an `@supports` fallback.
+3. Springs are cut within 1%, which can snap on long web moves; phone springs settle visually within 350 ms but run longer.
+4. The web motion gallery still shows `gentle` and `pop` as 240 ms (group W1).
+5. To confirm: switch and segment haptic is `selection` (4 Dec spec); the plan says `light`.
+
+## 22 Dec 2026: partner feed importer and event matching (pex18, pl3)
+
+Partner event and source files can be imported, and two events that only share a booking link now go to a person. The partner source stays off in every city. Review `.review/pl3-c3.md`: no blockers or majors.
+
+Before any partner source is switched on (minors 1 and 2, they would be majors with the source on):
+1. After a person approves both events, the writer can join them again on the ticket link (`writer.py:663-684`).
+2. For feeds with no ids, some answers to a moved time keep the old time (`README.md:551-554`, `dedupe.py:194`).
+
+Other open minors: one address worded two ways goes to a person even at the same map point; some different addresses merge (non-Latin, one side only); the queue card does not say why a person is asked.
+
+## 22 Dec 2026: saving a thing to do (pf23)
+
+A thing to do can be saved on web and phone, signed in or without an account (moved into the account at sign-in), and deleting the account deletes it. Migration `20261222120000`: apply it before the new API, and on a rollback take the API back first. The phone search puts things first when only they match the words. Not built: things inside `GET /search`; saved things in trending, recommendations, notifications or Today's "Want to go". Review `.review/pf23-r1.md`: no blockers or majors.
+
+Open minors (from the review):
+1. Phone screen reader hears "Save" or "Saved" with no name (`ThingScreen.tsx:67`, the prop should be `label`).
+2. The heart stays an outline after saving and no pressed state is set.
+3. A signed-in keyboard user loses focus after pressing Save on the web (also places and events).
+4. A phone app built before this shows a saved thing as "An event" that opens `/event/null`.
+5. API before the migration: every saves call fails; keep the deploy order.
+6. Removing a save in Me does not clear its heart elsewhere (also places and events; needs its own row).
+7. One test name says a thing can be moved to a list but does not move it.
+8. The phone shows no "words didn't match" note when nothing matched.
+
+## 22 Dec 2026: premium feel scores for every screen (pl7, row PF32, the part with no real phone)
+
+`docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).
+
+## 22 Dec 2026: gaps before the test group (pfgaps)
+
+The web plan page now links the booking page. Vote totals follow one rule on the app, web and guest page: after your own vote, or once decided (GD-10, DECISIONS #38). The web delete-account words match the code. "Report a problem" on the web is covered by the PF22 branch, not repeated here.
+
+Open: the privacy notice draft still says live totals, and that plans you organised are deleted; link-only testers still cannot delete their data. Review `.review/pfgaps-r1.md`, fix checked in `.review/pfgaps-c1.md`: no blockers or majors; six open minors are listed there. See `.handover/pfgaps.md`.
+
+## 22 Dec 2026: honest-words check (pbp12) and source register check (pbp01)
+
+`ops/tools/copylint.py` refuses false countdown and scarcity wording in English, Swahili and Sheng; `ops/sources/register_check.py` lets a source be on only if it is Clear or an accepting decision is cited. DECISIONS.md gains rows #53 to #56. Review `.review/pl2-checks-c2.md`: no blockers or majors.
+
+Open minors:
+1. "You have only one hour" passes when the hour is written "saa" ("Uko na saa moja tu"), which can also mean a clock time.
+2. An honest closure notice is refused ("Baa itafungwa kwa siku mbili kwa ukarabati").
+3. A decision saying a source is "off" still lets it be on; only "waiting" wording is read.
+
+## 22 Dec 2026: Plus's Tilly limits and M-Pesa payment design, two documents (pl2-plus)
+
+`docs/business/08-business-model.md` leaves Plus's Tilly turns, live searches and nudge reach open for Nilay, with the rule that Plus gives more than Free. `docs/product/26-paying-for-plus-by-mpesa.md` now has reconciliation covering accounts in grace. Review `.review/pl2-plus-c1.md`: no blockers or majors.
+
+Open minors (from the review):
+1. Two figures in 08 that rest on the limits carry no [open] mark (option D's KES 0.25M net, and "about KES 2.5M better than file 03").
+2. 26 exempts only the late "paid" staff refund from the once-a-year window, so other staff send-backs could count against the user; the new rule has no [A] or [N] mark.
+3. 26 says ops sends money back by hand but names no record of it, nor whether the 72-hour limit applies.
+4. "Sends back whatever arrived" and "We've sent it back" do not cover a mismatch where nothing arrived; the ops texts in code still say the venue or partner must send it back.
+5. 08 says Free reminders reach everyone; `tiers.ts` says only the first 15 (already on main).
+6. 08 refers to the app's daily cap (20 asks a day) without giving it (already on main).
+7. `docs/business/06`, `docs/product/03` and `07` still give Plus 200 turns and 60 searches.
+
 ## 22 Dec 2026: pdgtr search-trend counts ready to land (PL1, row PF2; source stays off)
 
 `oracle/pdgtr` is merged with `main` on the PL1 branch. `main` already had the 10 Dec build. What is new is the review fix: a search term with a name in another script is now dropped, and the import cycle is gone. Nothing was switched on and Google got no request. Before switching on, see `.handover/pl1-trends.md`, "Known limits".
+
+## 16 Dec 2026: Takes follow-ups, phone and web (pb7, on main)
+
+Builds on the Takes feed that landed in `ae8eaeb5` (despite that commit's message, the feed and the posted toast are on main).
+- **Friends:** a "More Takes" button loads older friends' Takes, with no repeats.
+- **Your own Takes:** a "…" menu on each card. On the phone: Edit, or Delete after one more tap. On the web: Open, or Delete after one more tap. Web Yours cards now show the place name, filled in after the cards appear.
+- **Reactions on web cards:** Yummy and Helpful, plus any kind already used. The friends-only kinds show only when already yours, because the web feed cannot tell a mutual follow. One call per Take at a time.
+- **After posting:** on the web, the toast stands in for the form until Undo, and Undo takes focus. On the phone, the keyboard goes, the fields stop taking text, and the form is hidden from screen readers. VoiceOver and TalkBack read "Your Take is up".
+- **Leave a Take** now goes to Explore on the web too.
+
+No migration. One Opus review: no blockers. One major fixed: on the phone, typing could still reach the locked form after posting (tested). Minors fixed: crossed reaction answers, friends-only reactions failing for non-friends, raw "HTTP 403" error lines, Yours waiting for every place name, a misplaced doc comment.
+
+Checks: typecheck and lint are clean on web and mobile. Web 1,621 tests pass, plus 48 Takes and 11 Seen. Mobile 1,657 pass, 2 skipped. The Yours menu test failed once in a full run while files were being edited, then passed in two runs on its own and in a full run.
+
+Open minors:
+- Phone: More Takes pages drop back to page 0 when the screen comes back into view.
+- Web: focus drops to the page after Undo and after deleting from the menu. The Yours menu does not close on Escape.
+- Reaction chips are 30 px tall (the kit's small chip).
+- The web feed container has no component test: the web tests have no browser DOM.
+- v3's Agree / Want to go / Useful still need Nilay's call.
+
+Two later reviews ran: the first found 2 majors, both fixed; the second found no blocker or major. Also open from them:
+- Phone and web: a reaction tapped while More Takes is loading is undone on screen until a reload.
+- Phone: a late More Takes answer can put back an old list, even the previous account's friends feed after an account change.
+- Web: a second reaction tap on a Take while the first is still sending is dropped with no sign.
+- Phone: after a failed delete the error sits under the whole list, often off screen.
+- Phone: after a failed Undo and then a working one, the old error line stays.
+- Web: a failed Undo after posting shows the server's own message or an HTTP status, not a plain line.
+- Phone: the feed's error line stays when you change tab.
+- Two phone tests check the error line too loosely.
+
+Merged with main `dc13a409` on 22 Dec, with no code changes needed. Lint and typecheck clean on web and mobile. Web 1,698 tests pass, plus 61 Takes and 11 Seen. Mobile 1,698 pass, 2 skipped.
 
 ## 16 Dec 2026: F23 premium feel task added (not started)
 
@@ -15,7 +168,6 @@ The web now has the U1 place page set (place, where this comes from, photos, bar
 Tests (after merging main with pb3b, 73d67e77): contracts 209 passed; web 1,075 passed; mobile 1,535 passed and 3 failed (the same 3 Tonight `screens.test` failures as on main; the night `screens.test` file is flaky, about 1 run in 3, on base too). Lint and typecheck clean. One Opus review: no blocker, 1 major (an open claim stayed when the hours source was paused), fixed with tests; 5 minors fixed.
 
 **Not built:** Today's four new states (pb3's Today); the phone U1 screens other than low data; trending-why on screen; "Report a problem" and "Claim the page" rows (no web route for either yet; brief Question 6); a Tickets link (needs the seller's link in the live route); the decision 50 alert on sold-out U1 events; the hero fallback under low data has not been looked at in dark mode. pb3b's `exploreRules` now takes its 7-day limit and checked date from the shared rules. **Needs Nilay:** pb3b rounds counts from 30 ("30+"), the shared rule from 10 ("10+"); one rule should win (brief Question 4). Also a live route or view for per-fact sources, photo credits, run times and source states (brief Questions 2 and 10) before these screens leave the fixture.
-
 
 ## 15 Dec 2026: pu1a, shared data rules plus the trending and sources screens on the web (on `oracle/pu1a`, not merged)
 
@@ -127,7 +279,7 @@ Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Ti
 
 ## 9 Dec 2026: staging moved to today's main (`3d4154c7`, up to "Land ps15")
 
-Nilay asked for it. Same test link: https://pose-variety-representation-dale.trycloudflare.com. Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
+Nilay asked for it. Same test link: (address kept in the private plan repository). Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
 
 ## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
 
@@ -145,7 +297,7 @@ Nilay reviewed staging and gave 22 points (F1 to F22); each is answered with a b
 
 **Waiting for the reset (Tue 8 Dec 18:00 EAT, usage 95%):** Review checklist for Nilay: https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ. the full Plansy rename (plan/16 R3), Kenyan illustrations (R7), then a staging redeploy with today's four merges.
 
-Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link https://pose-variety-representation-dale.trycloudflare.com (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
+Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link (address kept in the private plan repository) (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
 
 ## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint
 

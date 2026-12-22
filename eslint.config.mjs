@@ -9,6 +9,7 @@ export default tseslint.config(
       "**/node_modules/**",
       "**/dist/**",
       "**/.next/**",
+      "**/.next-budget/**",
       "**/.expo/**",
       "**/.astro/**",
       "**/public/maplibre/**",

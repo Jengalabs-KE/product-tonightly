@@ -3,6 +3,7 @@
  * made from one starts with. Only what a source states is said; a missing price is never "Free".
  */
 import type { Activity, ActivityCard } from "@tonightly/contracts";
+import type { ArtKind } from "@tonightly/ui-native";
 import { money } from "../explore/hub/words";
 
 export function thingPrice(a: Pick<ActivityCard, "priceMinMinor" | "priceMaxMinor" | "currency">): string {
@@ -20,6 +21,15 @@ export function pitchedThingPrice(min: number | null, max: number | null, curren
   const words = thingPrice({ priceMinMinor: min, priceMaxMinor: max, currency: currency ?? "KES" });
   if (words === "Price not stated") return null;
   return words === "Free" ? words : `${words} a head`;
+}
+
+/** The drawn art for a kind of thing to do, as on the web. */
+export function thingArt(kind: string): ArtKind {
+  if (kind === "shows_and_screens") return "comedy";
+  if (kind === "wellness") return "pool";
+  if (kind === "sights_and_culture") return "expo";
+  if (kind === "family_and_kids" || kind === "classes_and_making") return "brunch";
+  return "rooftop";
 }
 
 export function checkedLine(at: string | null): string | null {

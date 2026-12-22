@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, View, type DimensionValue } from "react-native";
+import { View, type DimensionValue } from "react-native";
+import { Pressable } from "../v2/press";
 import type { ArtKind } from "../art/svg";
 import { tokens } from "../tokens/generated";
 import { useTheme } from "../theme";
@@ -26,8 +27,9 @@ export function Card({ children, flat, width, style }: { children: ReactNode; fl
 }
 
 function Press({ onPress, label, children }: { onPress?: () => void; label: string; children: ReactNode }) {
+  const { reduceMotion } = useTheme();
   if (!onPress) return <>{children}</>;
-  return <Pressable role="button" aria-label={label} onPress={onPress} style={({ pressed }) => pressed && { opacity: 0.9 }}>{children}</Pressable>;
+  return <Pressable role="button" aria-label={label} onPress={onPress} reduceMotion={reduceMotion || undefined}>{children}</Pressable>;
 }
 
 export type PlaceCardProps = {

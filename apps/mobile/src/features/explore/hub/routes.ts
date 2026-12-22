@@ -53,8 +53,6 @@ export type Menu = {
 };
 export type MenuResponse = { menu: Menu | null };
 
-export type ListingReportReason = "wrong_info" | "closed" | "duplicate" | "unsafe" | "offensive" | "other";
-
 export interface HubRoute {
   method: "GET" | "POST" | "PUT" | "DELETE";
   path: string;
@@ -70,7 +68,6 @@ export const hubRoutes = {
   listPlaceTakes: { method: "GET", path: "/places/:placeId/takes", owner: "B30" },
   getPopularDishes: { method: "GET", path: "/places/:placeId/dishes", owner: "B30" },
   listEventTakes: { method: "GET", path: "/events/:eventId/takes", owner: "B30" },
-  createReport: { method: "POST", path: "/reports", owner: "B30" },
   // B09 (proposed)
   getPlaceMenu: { method: "GET", path: "/places/:placeId/menu", owner: "B09" },
 } as const satisfies Record<string, HubRoute>;
@@ -83,6 +80,5 @@ export interface HubResponses {
   listPlaceTakes: TakeList;
   getPopularDishes: PopularDishes;
   listEventTakes: TakeList;
-  createReport: { report: { id: string; status: string; createdAt: string } };
   getPlaceMenu: MenuResponse;
 }

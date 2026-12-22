@@ -1,6 +1,6 @@
 # 26. Paying for Plus by M-Pesa (design only)
 
-Version 3, 10 Dec 2026 (version 1, 9 Dec; versions 2 and 3 fix review rounds 1 and 2). Plan 19, row B3: "Paying for Plus by M-Pesa: design only, no money taken until Nilay says yes (decision 40, payments rule)."
+Version 4, 22 Dec 2026 (version 1, 9 Dec; versions 2 and 3, 9 and 10 Dec, fix review rounds 1 and 2; version 4 spells out reconciliation for accounts in grace and adds the worked examples in section 10). Plan 19, row B3: "Paying for Plus by M-Pesa: design only, no money taken until Nilay says yes (decision 40, payments rule)."
 
 **Nothing here is live.** No till, no Daraja keys, no sandbox calls, no sign-ups. The upgrade button ends at "Payment is not open yet" until Nilay writes his yes in `DECISIONS.md` and the checks in section 13 are done.
 
@@ -131,7 +131,7 @@ Rules:
 
 | Way in | What ops decides | Way out |
 | --- | --- | --- |
-| A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag |
+| A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag. A staff refund like this does not use up the user's once-a-year window |
 | A late result says "failed" for a payment we show as `succeeded` | Did the money arrive? | Arrived: clear the flag. Not arrived: end the period (`ended_by_refund`-like, copy: "We couldn't confirm your payment for Plus, so it's off. Nothing more will be taken.") |
 | Reconciliation check 1 finds Plus on with no covering payment (section 10) | Is there a payment or comp we missed? | Found: link it and clear. Not found after 7 days [A]: back to `free` with "There was a mix-up with your Plus. It's off now. If money left your M-Pesa for it, tell us and we'll sort it out." |
 | A dispute opened by the user | Was the user charged wrongly? | As above |
@@ -140,7 +140,7 @@ Rules:
 
 Going from Plus back to free never takes anything away that a plan needs:
 
-- Plans already made keep all their members. On a free plan the first 12 people (example) vote; anyone after that can still be invited, join, see the plan and say Going or Can't, and the plan decides as normal (B2 `plan-people-limit`).
+- Plans already made keep all their members. Everyone can still be invited, join, vote and say Going or Can't, and the plan decides as normal. Only Tilly's extras, such as personal nudges, stop after the free number of people (`docs/business/08-business-model.md`, section 7).
 - Tilly's daily asks go back to the free number from the next Nairobi day.
 - Saved places, Takes, history and group memory are kept. Plus-only views show again when Plus is back.
 - The user sees one card: "Plus ended on 8 Jan. You're on Free. Nothing you made is lost." with **Get Plus again** (web).
@@ -155,6 +155,7 @@ Going from Plus back to free never takes anything away that a plan needs:
 | Another payment open | "You have a Plus payment in progress. Please wait for it to finish." |
 | Refund still on its way | "Your refund is still on its way. You can buy Plus again once it has arrived." |
 | Late "paid" result on a payment shown as failed | "We found your payment late. Our team is sorting it out; you don't need to pay again." |
+| Wrong amount, after ops has sent the money back | "M-Pesa took a different amount from the one on your sheet. We've sent it back. You can try again." |
 | Refund asked for an earlier period | "Only your latest payment can be refunded here. Contact us about an earlier one." |
 | Waiting | "We sent an M-Pesa prompt to the phone ending 001. Enter your PIN there." |
 | Slow | "We're checking with M-Pesa. Please don't pay again yet." |
@@ -196,6 +197,8 @@ No copy says "subscription will auto-renew", "free trial" or "cancel anytime": n
 
 Every night, besides D12's checks:
 
+Check 1 looks at **every account where `planOf` says Plus, and that includes every account in `grace`**. An account in grace has a `paid_until` in the past, so a check that asks only "does a paid period cover now?" misses it: it would flag a payer who is one day late.
+
 1. Every account where `planOf` says Plus is explained by at least one of these. If none: `held` (section 6.3) and ops.
    - A `succeeded` Plus payment whose granted period, moved by any recorded switch-off extension, **plus grace**, covers now.
    - Such a payment whose grace is being held open by a Plus intent that is `prompt_sent` or `unknown`.
@@ -203,6 +206,24 @@ Every night, besides D12's checks:
    - A `comp` covering now.
 2. Every `succeeded` Plus payment has its period on an account. If not: ops; the period is added once confirmed.
 3. Money on Plansy's till with no intent (needs the till statement; README open minor 4): listed for ops by hand until a statement feed exists.
+
+### Worked examples (made-up accounts)
+
+Monthly Plus, KSh 299, 3 days' grace (N5 default).
+
+**1. Paid.** Account A taps on 9 Dec and M-Pesa confirms KSh 299. State `active`, `paid_until` 8 Jan 2027. On the night of 20 Dec, check 1 finds a `succeeded` payment covering now. It passes.
+
+**2. In grace.** A has not renewed. On the night of 9 Jan the paid period is over, `planOf` still says Plus and the state is `grace`. Check 1 takes the same payment, adds 3 days (to 11 Jan) and finds that it covers now. It passes: nothing is flagged and A sees the grace copy. If A renews on 10 Jan, the new period runs from 8 Jan to 7 Feb, so the grace days were not free. If instead A's renewal prompt on 11 Jan ends `unknown`, grace is held open, and on 12 Jan check 1 passes A through the open payment.
+
+**3. Lapsed.** A does nothing. After 11 Jan the state is `lapsed`, `planOf` says free and A sees the lapse card. Check 1 does not list A. If a fault left Plus on for A on 12 Jan, nothing would cover it: `held`, and ops.
+
+**4. Paid late.** Two cases.
+- *A pays after lapsing.* On 20 Jan A buys again. The period starts when the sheet is made: 20 Jan to 19 Feb. The days from 12 to 19 Jan are not charged or given.
+- *M-Pesa confirms late.* Account B's payment on 9 Dec is shown as `failed`. Hours later M-Pesa says it was paid. The payment stays `failed`, is flagged `paid_after_final`, and Plus does not turn on. B sees "We found your payment late." No new Plus sheet can start while the flag is open. Ops checks the till statement, sends the KSh 299 back and clears the flag. B can then buy again.
+
+**5. Paid twice.** Account C's first payment is shown as `failed`. C tries again, the second one succeeds, and Plus runs to 8 Jan. Then M-Pesa reports the first one as paid too. The first stays `failed` and is flagged `paid_after_final`. Ops sends that KSh 299 back and clears the flag. It is never turned into a second period, and Plus from the second payment is untouched. Check 1 passes C on the second payment. (A double tap or two open tabs never get this far: the second prompt is refused, section 5.1.)
+
+**6. Wrong amount.** Account D's sheet says KSh 299 but the result says KSh 1. The payment goes to `unknown`, flagged `amount_mismatch`. Plus does not turn on, no new Plus sheet can start, and no later automatic result overrules it. Ops checks the till statement. Money on Plansy's own till is Plansy's to send back, so ops sends back whatever arrived, by hand, and only then settles the payment as not paid (`settleUnknownByOps` refuses to settle a different amount as paid [S]). D is told, and can try again. If D was renewing from grace, grace stays open until ops settles, and check 1 passes D through the open payment. The build must send the Plus wrong-amount copy here in place of the general failure text.
 
 ## 11. What is stored
 
@@ -300,10 +321,10 @@ What already exists and is kept: the approval gate (D3), STK Push, callbacks, st
 | `unknown` | `unknown`; account unchanged; grace held open | "Don't pay again…" | Ops settles: granted the stored period, or nothing |
 | Late result after final | Final state unchanged; `held` | A late "paid": the late-payment copy (section 8). A late "failed": nothing until ops decides | Section 6.3 |
 | Repeated callback | Ignored (D8) | Nothing new | Nothing changes |
-| Forged or wrong-amount result | Refused at the callback check, or `unknown` with ops (fix M2) | "We couldn't confirm…" | Plus not turned on |
+| Forged or wrong-amount result | Refused at the callback check, or `unknown` with ops (fix M2) | "We couldn't confirm…" | Plus not turned on. A wrong amount that reached the till is sent back by hand (section 10, example 6) |
 | Paid but Plus not on | Reconciliation check 2 | "You're on Plus" once fixed; support reply meanwhile | Period added once confirmed |
 | Plus on but not paid | Reconciliation check 1, `held` | Nothing until ops decides | Section 6.3 |
-| Early renewal | New period starts at the old `paid_until` | "You're on Plus until 8 Feb 2027." | Days stack; none lost |
+| Early renewal | New period starts at the old `paid_until` | "You're on Plus until 7 Feb 2027." | Days stack; none lost |
 | Lapse during a payment | Grace held open while `prompt_sent` or `unknown` | Plus stays on | Paid: the approved period granted; failed: lapses then |
 | Refund after use, inside the window | `refund_requested`, then `refunded`; `ended_by_refund` | Refund copy (6.1, 6.2) | Whole amount back, once a year |
 | A charge without a tap | Cannot happen: only `startPayment` sends a prompt, and only with a fresh approval (proved by `no-payment-without-approval.test.ts`) | — | — |

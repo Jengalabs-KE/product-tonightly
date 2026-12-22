@@ -2,32 +2,10 @@
 // A paused source says "Paused"; nothing from it shows as live anywhere else.
 import Link from "next/link";
 import { Notice, Text } from "@tonightly/ui-web";
-import type { DataSource } from "@tonightly/contracts";
+import { groupSources, groupState } from "@tonightly/contracts";
 import type { U1Data } from "../_lib/u1/load";
 
-const CADENCE = { hourly: "Hourly", daily: "Daily", weekly: "Weekly" } as const;
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
-
-type Group = { name: string; rows: DataSource[] };
-
-/** Rows with the same group show as one line, in registry order. */
-export function groupSources(registry: readonly DataSource[]): Group[] {
-  const groups = new Map<string, Group>();
-  for (const s of registry) {
-    const g = groups.get(s.group) ?? { name: s.group, rows: [] };
-    g.rows.push(s);
-    groups.set(s.group, g);
-  }
-  return [...groups.values()];
-}
-
-/** "Weekly", "Paused", or "Weekly · Claimed pages paused" when only part of a group is off. */
-export function groupState(g: Group): { text: string; paused: boolean } {
-  const on = g.rows.filter((s) => s.state === "on");
-  if (!on.length) return { text: "Paused", paused: true };
-  const off = g.rows.filter((s) => s.state !== "on");
-  return { text: [CADENCE[on[0]!.cadence], off.length ? `${off.map((s) => s.label).join(", ")} paused` : null].filter(Boolean).join(" · "), paused: false };
-}
 
 export function SourcesView({ data }: { data: U1Data }) {
   return (

@@ -12,7 +12,7 @@ export default async function Claims() {
     <>
       <h1>Venue claims</h1>
       <p className="muted">
-        The oldest claim is first. Open a claim to see its proof, then approve or reject it with a reason. Approving makes an app claimant the venue&apos;s owner on Plansy. The claimant&apos;s contact
+        The oldest claim is first. Open a claim to see its proof, then approve or reject it with a reason. Approving makes an app claimant the venue&apos;s owner or manager on Plansy, as they asked. The claimant&apos;s contact
         stays sealed; it is never shown here.
       </p>
       {pending.length === 0 ? (

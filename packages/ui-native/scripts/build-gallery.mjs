@@ -18,7 +18,7 @@ await build({
   alias: { "react-native": resolve(pkg, "gallery/rn-web-shim.js"), "@react-native/assets-registry/registry": resolve(pkg, "test/stubs/assets-registry.js") },
   resolveExtensions: [".web.tsx", ".web.ts", ".web.js", ".tsx", ".ts", ".js", ".jsx", ".json"],
   mainFields: ["module", "main"],
-  define: { "process.env.NODE_ENV": '"production"', __DEV__: "false", global: "globalThis" },
+  define: { "process.env.NODE_ENV": '"production"', "process.env": "{}", __DEV__: "false", global: "globalThis" },
   loader: { ".js": "jsx" },
   logLevel: "warning",
 });

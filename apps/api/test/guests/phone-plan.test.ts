@@ -57,6 +57,8 @@ describe("a plan made the phone app's way", () => {
     expect(opened).toMatchObject({ planId: p.id, suggest: "open" });
     const g = await join(p);
     await g.client.call("voteGuestPlan", { params: p.params, body: { pitchId, value: "in" } });
+    // The host votes too: totals come only after your own vote.
+    await p.host.client.call("castVote", { params: { ...p.planParams, pitchId }, body: { value: "pass", via: "list" } });
     const { totals } = await p.host.client.call("planTotals", { params: p.planParams });
     expect(totals.pitches.find((x) => x.pitchId === pitchId)).toMatchObject({ in: 1 });
   });

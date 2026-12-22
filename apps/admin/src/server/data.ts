@@ -272,10 +272,32 @@ export async function claimList(staff: Staff): Promise<{ pending: Row[]; recent:
 
 // X5 Moderation -----------------------------------------------------------------------------------
 
-export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: Row[]; targets: Record<string, Row> }> {
+/** The moderation list shows this many open reports at most; `openTotal` says how many are waiting in all. */
+export const REPORT_LIMIT = 200;
+/** These are listed before everything else, however old the rest of the queue is. */
+const URGENT = ["harm", "legal", "safety"];
+
+/** Open reports: the urgent ones first, each part by first look, then due time, then age. */
+async function openReports(c: ReturnType<typeof db>): Promise<{ open: Row[]; openTotal: number }> {
+  const part = () =>
+    c.from("reports").select(COLUMNS.reports, { count: "exact" }).in("status", ["open", "reviewing"])
+      .order("first_look_by").order("due_by").order("created_at");
+  const [urgent, rest] = await Promise.all([
+    part().in("category", URGENT).limit(REPORT_LIMIT),
+    part().or(`category.is.null,category.not.in.(${URGENT.join(",")})`).limit(REPORT_LIMIT),
+  ]);
+  const first = rows(urgent, "reports");
+  const then = rows(rest, "reports");
+  return {
+    open: [...first, ...then].slice(0, REPORT_LIMIT),
+    openTotal: (urgent.count ?? first.length) + (rest.count ?? then.length),
+  };
+}
+
+export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row> }> {
   const c = db(staff);
-  const [open, appeals] = await Promise.all([
-    c.from("reports").select(COLUMNS.reports).in("status", ["open", "reviewing"]).order("created_at").limit(200).then((r) => rows(r, "reports")),
+  const [{ open, openTotal }, appeals] = await Promise.all([
+    openReports(c),
     c.from("reports").select(COLUMNS.reports).eq("appeal_state", "requested").order("created_at").limit(100).then((r) => rows(r, "appeals")),
   ]);
   const all = [...open, ...appeals];
@@ -296,7 +318,7 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; appeals: 
     load("events", COLUMNS.events_brief),
     load("party_details", "plan_id, type, visibility, max_guests, adults_only"),
   ]);
-  return { open, appeals, targets };
+  return { open, openTotal, appeals, targets };
 }
 
 // X6 Takedowns ------------------------------------------------------------------------------------

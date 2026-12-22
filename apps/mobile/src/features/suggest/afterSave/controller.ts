@@ -25,7 +25,7 @@ export type AfterSaveState = {
   tray: { name?: string; items: readonly AfterSaveItem[] } | null;
 };
 
-const idOf = (t: Target) => ("placeId" in t ? t.placeId : t.eventId);
+const idOf = (t: Target) => ("placeId" in t ? t.placeId : "eventId" in t ? t.eventId : t.activityId);
 
 /**
  * Up to 3 items, each with exactly one reason the reason rules let through (this screen is the person's

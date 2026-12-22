@@ -8,6 +8,7 @@ import { formatDeadline, formatWhen, people } from "../../_lib/format";
 import { icsFile } from "../../_lib/ics";
 import { partyTypeLabel, rsvpProblem } from "../../_lib/party";
 import { Hero, Shell } from "../../_components/Shell";
+import { RsvpCardSkeleton } from "../../_components/Skeleton";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../../_components/SignIn";
 import type { PartyPreview } from "../_lib/server";
 import { keepAnswers, partyCalls, stageOf, type GuestCall, type PartyView, type RsvpAnswer } from "../_lib/guest";
@@ -138,7 +139,7 @@ export function GuestParty({ code, preview }: { code: string; preview: PartyPrev
           />
         )
       ) : phase.kind === "loading" ? (
-        <section className="g-card g-center" aria-live="polite"><span className="tn-spinner tn-spinner-primary" aria-hidden /><Text variant="label" as="p">Opening the invite…</Text></section>
+        <RsvpCardSkeleton label="Opening the invite…" />
       ) : phase.kind === "error" ? (
         <section className="g-card" role="alert">
           <Text variant="title-3" as="h2">We couldn&apos;t open the invite</Text>
@@ -217,7 +218,7 @@ function RsvpForm({ planId, code, view, onSaved, onCancel }: { planId: string; c
   }
 
   return (
-    <section className="g-card" aria-labelledby="g-rsvp-title">
+    <section className="g-card g-arrive" aria-labelledby="g-rsvp-title">
       <Text variant="title-3" as="h2" id="g-rsvp-title">Are you coming?</Text>
       <ChipRow label="Your answer">
         {ANSWERS.map((a) => (
@@ -279,7 +280,7 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
   const where = view.address ?? (view.venue ? `${view.venue.name}${view.venue.areaName ? `, ${view.venue.areaName}` : ""}` : null);
   return (
     <>
-      <section className="g-card" aria-live="polite">
+      <section className="g-card g-arrive" aria-live="polite">
         <Text variant="overline" color="primary" as="p">Your RSVP</Text>
         <Text variant="title-2" as="h2">{r.answer === "cant" ? "You can't make it" : `${label}${r.plusOnes ? ` + ${r.plusOnes}` : ""}`}</Text>
         <Text as="p" color="text-2" className="g-gap-xs">

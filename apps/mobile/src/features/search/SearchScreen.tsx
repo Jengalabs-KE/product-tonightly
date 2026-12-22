@@ -29,7 +29,7 @@ export type SearchLoader = (query: SearchQueryIn) => Promise<SearchResponse>;
 
 export type ThingsLoader = (query: ThingsQueryIn) => Promise<ResponseOf<"listActivities">>;
 
-type Page = { items: HubItem[]; things?: ActivityCard[]; hasMore: boolean; understood: SearchResponse["understood"] | null };
+type Page = { items: HubItem[]; things?: ActivityCard[]; hasMore: boolean; understood: SearchResponse["understood"] | null; wordsNotMatched?: boolean };
 
 /** The real route through the shell's contracts client. */
 function useSearchLoader(): SearchLoader {
@@ -79,7 +79,10 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   const key = blank ? null : keyOf(state, where);
   const toPage = useCallback((r: SearchResponse): Page => {
     const at = now?.() ?? new Date();
-    return { items: r.results.map((x) => fromRanking(x, at)).filter((x): x is HubItem => !!x), hasMore: r.hasMore, understood: r.understood };
+    return {
+      items: r.results.map((x) => fromRanking(x, at)).filter((x): x is HubItem => !!x), hasMore: r.hasMore, understood: r.understood,
+      wordsNotMatched: r.results.some((x) => x.flags.includes("words_not_matched")),
+    };
   }, [now]);
   const doing = thingsOnly(state);
   const first = useAsync<Page>(key, async () => {
@@ -122,6 +125,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
 
   const things = first.status === "ready" ? (first.data.things ?? []) : [];
   const openThing = (id: string) => (onOpenThing ? onOpenThing(id) : router.push(`/thing/${id}` as never));
+  // Words that only things to do matched: they come first, above the stand-in places and events (as on the web).
+  const wordsNotMatched = first.status === "ready" && !!first.data.wordsNotMatched && things.length > 0;
 
   const count = filterCount(state);
   const understood = first.status === "ready" ? understoodWords(first.data.understood ?? undefined) : [];
@@ -185,6 +190,12 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
       ) : (
         <View style={{ gap: 10 }}>
           <Text variant="caption" color="muted" testID="search-count">{`${items.length + things.length}${hasMore ? "+" : ""} results`}</Text>
+          {wordsNotMatched ? (
+            <>
+              <Things things={things} onOpen={openThing} />
+              {items.length ? <Text variant="caption" color="muted" testID="words-not-matched">Your words didn't match any place or event, so these fit your chips and filters.</Text> : null}
+            </>
+          ) : null}
           {!items.length ? null : view === "map" ? <ResultsMap items={items} onOpen={open} /> : (
             <View testID="results-list" style={{ gap: 8 }}>
               {items.map((it, i) => <ItemRow key={it.key} item={it} onPress={() => open(it, i)} testID={`result-${it.id}`} />)}
@@ -195,7 +206,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
               {more === "error" ? "That didn't load. Try again" : "Show more"}
             </Button>
           ) : null}
-          {things.length ? <Things things={things} onOpen={openThing} /> : null}
+          {things.length && !wordsNotMatched ? <Things things={things} onOpen={openThing} /> : null}
         </View>
       )}
 

@@ -27,6 +27,7 @@ async function request(code: string, method: "GET" | "POST" | "PUT" | "DELETE", 
       headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      keepalive: method !== "GET", // a change already sent still arrives if the guest leaves
       signal: AbortSignal.timeout(15_000),
     });
   } catch {

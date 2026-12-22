@@ -1,4 +1,5 @@
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Pressable } from "../v2/press";
 import { Button } from "../components/Button";
 import { Text } from "../components/Text";
 import { useTheme } from "../theme";

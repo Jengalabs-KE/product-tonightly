@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { reducedMotionCss, springCssLines } from "../../tokens/scripts/spring.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = resolve(here, "..");
@@ -103,8 +104,12 @@ export function renderCss(t, x) {
   for (const [k, v] of Object.entries(t.font.family)) lines.push(`  --font-${k}: ${fontStack(v)};`);
   for (const [k, v] of Object.entries(t.space)) lines.push(`  --space-${k}: ${px(v)};`);
   for (const [k, v] of Object.entries(t.radius)) lines.push(`  --radius-${k}: ${px(v)};`);
-  for (const [k, v] of Object.entries(t.motion.duration)) lines.push(`  --duration-${k}: ${v};`);
-  for (const [k, v] of Object.entries(t.motion.easing)) lines.push(`  --ease-${k}: cubic-bezier(${v.join(", ")});`);
+  // --motion-* are the names to use. --duration-* and --ease-* are the old names and point at them.
+  for (const [k, v] of Object.entries(t.motion.duration)) lines.push(`  --motion-duration-${k}: ${v};`);
+  for (const [k, v] of Object.entries(t.motion.easing)) lines.push(`  --motion-easing-${k}: cubic-bezier(${v.join(", ")});`);
+  lines.push(...springCssLines(t.motion.spring));
+  for (const k of Object.keys(t.motion.duration)) lines.push(`  --duration-${k}: var(--motion-duration-${k});`);
+  for (const k of Object.keys(t.motion.easing)) lines.push(`  --ease-${k}: var(--motion-easing-${k});`);
   for (const [k, v] of Object.entries(t.typography)) {
     const fam = JSON.stringify(v.fontFamily) === JSON.stringify(t.font.family.display) ? "var(--font-display)" : "var(--font-body)";
     const lh = Math.round((v.lineHeight / v.fontSize) * 1000) / 1000;
@@ -130,6 +135,7 @@ export function renderCss(t, x) {
   lines.push(theme("light"));
   lines.push("  color-scheme: light;");
   lines.push("}");
+  lines.push(...reducedMotionCss(t.motion));
   return lines.join("\n") + "\n";
 }
 

@@ -1,0 +1,82 @@
+{
+  "about": "Plansy brand pack for posting, for people and for tools. Draft: the message guide and calendar it follows wait for Nilay's approval. Nothing here allows posting.",
+  "version": "2026-12-22",
+  "status": { "posting_allowed": false, "why": "Needs the founder's approval, accounts, a language check and a claims check in the finished app (row PM8)." },
+  "sources": ["brand/v2/BRAND-V2.md", "brand/v2/tokens.json", "brand/v2/logo/LOGO.md", "docs/marketing/MESSAGE-GUIDE-2026-12-22.md", "docs/marketing/CONTENT-CALENDAR-2026-12-22.md"],
+  "name": "Plansy",
+  "voice": {
+    "traits": ["warm", "decisive", "calm", "trustworthy", "local, worldwide"],
+    "promise": "From \"what are we doing tonight?\" to one plan, with one link and a quick vote.",
+    "signature_line": "Everyone's in.",
+    "second_line": "From maybe to it's on.",
+    "signature_note": "Lines, never a promise that every friend says yes. The founder has not confirmed the choice yet.",
+    "rules": ["Short sentences.", "Sentence case everywhere.", "Digits for numbers. KSh for money.", "One exclamation mark at most.", "One wink per post at most.", "Money, booking and privacy: plain English, no jokes, no slang.", "Swahili or Sheng in about 1 post in 4, checked by a Nairobi speaker first.", "No call to action until the waiting list page is live.", "Made-up people and places only. Place names end in (demo).", "No alcohol in words or pictures."],
+    "product_words": ["Crew", "Plan", "Pitch", "Vote", "Huddle", "In", "Maybe", "Pass", "It's on", "Square up", "Take"],
+    "max_exclamation_marks": 1
+  },
+  "colours": {
+    "cobalt": { "hex": "#2457F5", "token": "color.brand.cobalt", "use": "Main ground and buttons. White words on it." },
+    "cobalt_500": { "hex": "#3D6BFF", "token": "color.brand.cobalt-500", "use": "The p in the logo. Not for words." },
+    "cobalt_700": { "hex": "#1B46D1", "token": "color.brand.cobalt-700", "use": "Blue words on light." },
+    "cobalt_100": { "hex": "#DFE8FF", "token": "color.brand.cobalt-100", "use": "Light blue tiles." },
+    "ink": { "hex": "#17181C", "token": "color.neutral.ink", "use": "Words on light, and the dark ground." },
+    "ink_2": { "hex": "#474A51", "token": "color.neutral.ink-2", "use": "Second words on white." },
+    "muted": { "hex": "#676A72", "token": "color.neutral.muted", "use": "Small notes on light." },
+    "cloud": { "hex": "#ECEDF1", "token": "color.neutral.cloud", "use": "Quiet buttons." },
+    "paper": { "hex": "#F5F6F8", "token": "color.neutral.paper", "use": "Light ground." },
+    "white": { "hex": "#FFFFFF", "token": "color.neutral.white", "use": "Cards, and words on blue or dark." },
+    "success": { "hex": "#1A7F46", "token": "color.status.success", "use": "In votes and ticks only." },
+    "jacaranda": { "hex": "#9B3CD9", "token": "color.brand.jacaranda", "use": "Maybe votes and the assistant only. Not a ground." }
+  },
+  "colour_rules": ["No orange.", "No gradients except the app icon.", "On blue, only the white logo."],
+  "type": { "display": "Figtree 800", "body": "The phone's own face; Roboto Flex in pictures", "licence": "SIL Open Font License 1.1, files in brand/social/src/fonts/" },
+  "logo": { "light": "brand/v2/logo/plansy-wordmark.svg", "dark": "brand/v2/logo/plansy-wordmark-dark.svg", "on_cobalt": "brand/v2/logo/plansy-wordmark-mono-white.svg", "profile": "brand/v2/logo/plansy-icon.svg" },
+  "allowed_claims": [
+    { "claim": "Friends vote from a link, with no app.", "limit": "Do not say the organiser needs no app.", "proof": "apps/web/app/(guest)/_components/guest/GuestApp.tsx" },
+    { "claim": "Votes show as totals, not names.", "limit": "Say that people in a small group may still guess.", "proof": "apps/mobile/src/features/plan/screens/Vote.tsx" },
+    { "claim": "The organiser can hide the counts until the vote closes.", "limit": "The organiser still sees them.", "proof": "apps/mobile/src/features/plan/ui/Seats.tsx" },
+    { "claim": "Your budget is seen only by you.", "limit": "Plain words, no jokes.", "proof": "apps/mobile/src/features/plan/screens/PlanHome.tsx" },
+    { "claim": "Plansy writes the invite, the reminder and the table request. You send them.", "limit": "Never say Plansy sends, books or reminds by itself.", "proof": "apps/mobile/src/features/plan/logic/invite.ts" },
+    { "claim": "Plansy splits the bill evenly, by item or with your own amounts.", "limit": "Nobody pays through Plansy.", "proof": "apps/mobile/src/features/night/screens/SquareUp.tsx" },
+    { "claim": "Directions and a ride link sit on the plan's night screen.", "limit": "Do not show ride companies' names.", "proof": "apps/mobile/src/features/night/screens/Night.tsx" },
+    { "claim": "One tap tells your crew you're home.", "limit": "Say that Plansy does not check on anyone by itself.", "proof": "apps/mobile/src/features/night/screens/HomeSafe.tsx" }
+  ],
+  "banned_words": {
+    "how": "Whole words, any case, in captions, pictures and alternative text. ops/tools/copylint.py adds its own list for pressure, false scarcity and shame.",
+    "not_true_yet": ["anonymous", "anonymously", "secret ballot", "booked for you", "we book", "Plansy books", "Tilly", "instant booking", "instantly booked", "reserved", "pay with Plansy", "M-Pesa checkout", "every place", "all events", "live", "open now", "verified", "trending", "buzz", "what's hot", "download now", "get the app", "app store", "google play", "free forever", "waiting list", "link in bio", "partner venues"],
+    "never": ["the best", "number one", "no. 1", "everyone's using it", "AI-powered", "guaranteed", "allergy", "allergies", "halal", "Tonightly", "Respia", "Tonight, sorted"],
+    "alcohol": ["alcohol", "drinks", "beer", "beers", "wine", "wines", "cocktail", "cocktails", "booze", "whisky", "whiskey", "vodka", "gin", "rum", "tequila", "champagne", "keg", "happy hour", "bar", "bars", "pub", "pubs", "tipsy", "drunk", "hangover", "pombe", "bia", "mvinyo"]
+  },
+  "limits": { "smallest_words_px": 30, "all_pictures_max_mb": 15 },
+  "channels": {
+    "instagram": {
+      "in_calendar": true,
+      "profile": "brand/social/profile/instagram-profile-1080.png",
+      "header": null, "header_note": "Instagram profiles have no header picture.",
+      "post": { "size": [1080, 1350], "format": "jpg", "max_mb": 8, "carousel_max": 10 },
+      "story": { "size": [1080, 1920], "format": "jpg", "keep_clear_px": { "top": 270, "bottom": 380 } },
+      "video_cover": { "size": [1080, 1920] },
+      "caption_max": 2200
+    },
+    "tiktok": {
+      "in_calendar": true, "calendar_note": "Videos only. Story-size pictures also fit as photo posts.",
+      "profile": "brand/social/profile/tiktok-profile-720.png",
+      "header": null, "header_note": "TikTok profiles have no header picture.",
+      "post": { "size": [1080, 1920], "format": "jpg", "max_mb": 20, "carousel_max": 35 },
+      "video_cover": { "size": [1080, 1920] },
+      "photo_title_max": 90, "caption_max": 4000
+    },
+    "youtube": {
+      "in_calendar": false, "calendar_note": "Pictures are ready, but the calendar does not use YouTube. The founder decides.",
+      "profile": "brand/social/profile/youtube-profile-800.png",
+      "header": "brand/social/covers/youtube-banner-2560x1440.jpg", "header_max_mb": 6, "header_safe_px": [1546, 423],
+      "thumbnail": { "size": [1280, 720], "max_mb": 2 }
+    },
+    "whatsapp_status": { "in_calendar": true, "story": { "size": [1080, 1920], "format": "jpg" } }
+  },
+  "limits_checked": {
+    "on": "2026-12-22",
+    "channel_documents": { "instagram JPEG only, 8 MB, 10 per carousel": "developers.facebook.com/documentation/instagram-platform/content-publishing", "tiktok title 90 and caption 4000": "developers.tiktok.com/doc/content-posting-api-reference-photo-post", "youtube banner size, safe area and 6 MB": "support.google.com/youtube/answer/10456525 and 12950272" },
+    "not_confirmed_by_the_channel": ["Instagram caption 2,200", "Instagram story clear space (guides disagree)", "TikTok 35 photos and 20 MB", "YouTube thumbnail 2 MB", "Profile picture sizes for TikTok and Instagram"]
+  }
+}

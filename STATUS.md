@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: sign-in attempt limits (pf37b), checked and ready to land
+
+Second check (`.review/pf37b-c1.md`): no blockers, no majors.
+
+Open minors: the store reviewer's test number should count its hour limit before its day limit (one line, before store review starts); the web sign-in page says the same advice twice after a wrong code.
+
 ## 23 Dec 2026: whole-journey tests (pf35), checked and ready to land
 
 Second check (`.review/pf35-c1.md`): no blockers, no majors. Tests only, no product code.

@@ -158,7 +158,7 @@ describe("play: rules from MOTION-AND-PLAY.md", () => {
   it("has the 14 motions, with token durations", () => {
     expect(MOTIONS).toHaveLength(14);
     const durations = new Set(Object.values(tokens.motion.duration).map((d) => parseInt(d, 10)));
-    expect(durations).toEqual(new Set([120, 150, 180, 240]));
+    expect(durations).toEqual(new Set([120, 150, 180, 240, 300, 350]));
   });
 
   it("money and booking never bounce; passive updates never buzz", () => {

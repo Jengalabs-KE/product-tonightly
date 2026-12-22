@@ -2,13 +2,14 @@ import { ApiCallError, type Client } from "@tonightly/contracts";
 import type { ArtKind } from "@tonightly/ui-native";
 import { useEffect, useSyncExternalStore } from "react";
 import { useApi } from "@/src/shell/Shell";
+import { thingArt } from "../../thing/words";
 import { artFor } from "../ui";
 
-export type TargetRef = { kind: "place" | "event"; id: string };
+export type TargetRef = { kind: "place" | "event" | "activity"; id: string };
 export type TargetInfo = { name: string; art: ArtKind; meta: string | null };
 
 /**
- * Names of places and events (Takes and saves carry only IDs), shared by every screen for the app
+ * Names of places, events and things to do (Takes and saves carry only IDs), shared by every screen for the app
  * session. A lookup is started once and never cancelled by one screen leaving; every screen showing
  * that name updates when it arrives. Only a place that is really gone (404) is remembered as gone;
  * a network failure is tried again next time.
@@ -24,11 +25,14 @@ const changed = () => {
 const key = (t: TargetRef) => `${t.kind}:${t.id}`;
 
 async function lookUp(api: Client, k: string): Promise<void> {
-  const [kind, id] = k.split(":") as ["place" | "event", string];
+  const [kind, id] = k.split(":") as [TargetRef["kind"], string];
   try {
     if (kind === "place") {
       const { place } = await api.call("getPlace", { params: { placeId: id } });
       cache.set(k, { name: place.name, art: artFor(place.category, place.subcategory), meta: place.subcategory });
+    } else if (kind === "activity") {
+      const { activity } = await api.call("getActivity", { params: { activityId: id } });
+      cache.set(k, { name: activity.title, art: thingArt(activity.kind), meta: activity.placeName ?? activity.areaName });
     } else {
       const { event } = await api.call("getEvent", { params: { eventId: id } });
       cache.set(k, { name: event.title, art: artFor(event.category), meta: event.venueText });

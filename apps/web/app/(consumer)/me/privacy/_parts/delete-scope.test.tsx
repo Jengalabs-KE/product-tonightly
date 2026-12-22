@@ -12,7 +12,7 @@ const words = renderToStaticMarkup(<DeleteScope />).replace(/<[^>]+>/g, " ").rep
 
 describe("what deleting an account does, in words", () => {
   it("names what goes", () => {
-    for (const w of ["account", "profile", "plans you alone are in", "votes", "messages", "saves", "private answers", "contact matches", "after 7 days"]) expect(words).toContain(w);
+    for (const w of ["account", "profile", "plans you alone are in", "votes", "messages", "saves", "private answers", "contact matches", "After 7 days"]) expect(words).toContain(w);
   });
   it("says plans other people are in stay", () => {
     expect(words).toContain("Plans other people are in stay for them.");

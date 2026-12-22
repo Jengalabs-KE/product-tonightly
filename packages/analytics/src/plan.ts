@@ -46,7 +46,7 @@ const PAYMENT_PURPOSES = ["deposit", "bill_share", "chip_in", "venue_subscriptio
  */
 export const ALERT_TYPES = ["new_event_favourite", "new_opening_nearby", "opening_soon", "price_drop", "tickets_on_sale",
   "thursday_plan", "crew_birthday", "group_memory", "year_in_review", "review_nudge", "win_back",
-  "deal_alert", "watch_match", "taste_match", "saved_trending", "take_counted"] as const;
+  "deal_alert", "watch_match", "taste_match", "saved_trending", "take_counted", "freed_up"] as const;
 export type AlertType = (typeof ALERT_TYPES)[number];
 const ITEM_KINDS = ["place", "event", "venue_change", "deal"] as const;
 const SIGNUP_METHODS = ["phone", "google", "apple", "guest_link"] as const;

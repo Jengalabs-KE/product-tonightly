@@ -54,6 +54,7 @@ export const nav = {
   settings: (page?: SettingsPage) => (page ? `/settings?${q({ page })}` : "/settings"),
   place: (placeId: string) => `/place/${placeId}`,
   event: (eventId: string) => `/event/${eventId}`,
+  thing: (activityId: string) => `/thing/${activityId}`,
   /** B14's link (B12's allow-list). */
   crewPlan: (crewId: string) => `/crew/${crewId}/new-plan`,
   me: () => "/me",

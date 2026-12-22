@@ -83,6 +83,24 @@ describe("saves in this browser", () => {
     expect(Object.keys(JSON.parse(s.data.get(BROWSER_SAVES_KEY)!)[0]).sort()).toEqual(["name", "savedAt", "target"]);
   });
 
+  it("a thing to do is kept, then moves to the account at sign-in; a gone one is dropped", async () => {
+    const s = memory();
+    const thing = { kind: "activity" as const, activityId: "00000000-0000-4000-8000-000000000003" };
+    const gone = { kind: "activity" as const, activityId: "00000000-0000-4000-8000-000000000004" };
+    expect(toggleBrowserSave(s, thing, "Pottery C")).toBe(true);
+    toggleBrowserSave(s, gone, "Walk D");
+    expect(isKept(s, thing.activityId)).toBe(true);
+    const sent: unknown[] = [];
+    const api = { call: async (_name: string, req: { body: { activityId?: string } }) => {
+      if (req.body.activityId === gone.activityId) throw Object.assign(new Error("gone"), { status: 404 });
+      sent.push(req.body);
+      return {};
+    } };
+    expect(await moveBrowserSaves(api as never, s)).toEqual(["Pottery C"]);
+    expect(sent).toEqual([{ activityId: thing.activityId }]);
+    expect(readBrowserSaves(s)).toEqual([]);
+  });
+
   it("broken or missing storage keeps nothing and never throws", () => {
     const s = memory();
     s.setItem(BROWSER_SAVES_KEY, "{not json");

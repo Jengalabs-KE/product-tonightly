@@ -50,7 +50,7 @@ The check lets a row be on only when its legal status is **Clear**, or when it i
 | Partner hotel offers | Weekly, and on each offer's end date |
 | Business events | Daily (feeds, newsletters), weekly (pages); re-check 14 and 3 days before |
 | Overture | Each monthly release |
-| OSM | Daily diff, once the engine build is approved |
+| OSM | Weekly, in the places job |
 
 ## How the curator adds a source
 

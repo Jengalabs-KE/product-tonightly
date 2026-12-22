@@ -3,7 +3,7 @@ submissions,Venue and promoter submissions and forwarded posters,form,site form;
 claims,Claimed venues,venue,venue page,Hours; menu; photos; booking method; WhatsApp opt-in,1,low,venue,real time,on,no,,venue_lead,plan/10 s2 rank 1; doc 10 K1
 staff,Plansy checks (curator and desk),staff,admin console,Every hand-checked field,1,low,ours,real time,on,no,,curator,doc 11 X1
 overture,Overture Maps,dataset,https://overturemaps.org,Every place: name; category; location; often phone and website,1,low,open,each monthly release (diff by ID),on,no,,agents,plan/10 s2 rank 2
-osm,OpenStreetMap Kenya,dataset,https://www.openstreetmap.org,Place facts and hours where mapped; ODbL credit,1,low,open,daily diff,waiting,no,B26b engine build (held for the founder's review),agents,plan/10 s2 rank 2
+osm,OpenStreetMap Kenya,dataset,https://www.openstreetmap.org,Place facts and hours where mapped; ODbL credit,1,low,open,weekly (Monday places job; one Overpass request),on,no,,agents,plan/10 s2 rank 2
 fsq-os,Foursquare OS Places,dataset,https://foursquare.com,Second open place list (Apache 2.0); Kenya coverage not measured,1,low,open,monthly,waiting,no,download form sign-up (founder) and the 10 Jan coverage test,founder,plan/10 s2 rank 3
 luma-nairobi,Luma Nairobi city calendar,feed,https://luma.com/nairobi,Tech; community; business; some parties (iCal and schema.org),1,low,public_page,daily,on,no,,agents,plan/10 s2 rank 4; doc 16 S15
 ical-venues,Venue and organiser iCal and RSS feeds,feed,services/discovery/config/cities/nairobi.toml,Events from feeds the curator adds,1,low,public_page,daily,on,no,,curator,doc 16 S15

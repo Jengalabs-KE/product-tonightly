@@ -15,7 +15,7 @@ Read from `apps/mobile/app/`, `apps/mobile/src/features/`, `apps/mobile/src/shel
 
 | ID | Feature | Status | In store copy | Proof (files) |
 | --- | --- | --- | --- | --- |
-| F01 | Sign in with a phone code (SMS code, then onboarding) | works | yes | `apps/mobile/src/shell/session.ts`, `apps/mobile/app/sign-in.tsx`, `apps/api/src/modules/auth/routes.ts` |
+| F01 | Sign in with a phone code (SMS code, then onboarding) | works | yes | `apps/mobile/src/shell/session.ts`, `apps/mobile/app/(onboarding)/sign-in.tsx`, `apps/api/src/modules/auth/routes.ts` |
 | F02 | Start a plan, share an invite link, answer times | works | yes | `apps/mobile/src/features/plan/screens/NewPlan.tsx`, `apps/mobile/src/features/plan/screens/Members.tsx`, `apps/api/src/modules/plans/routes.ts` |
 | F03 | Suggest places (pitches) and vote, by list or by swipe | works | yes | `apps/mobile/src/features/plan/screens/Pitch.tsx`, `apps/mobile/src/features/plan/screens/Vote.tsx`, `apps/api/src/modules/votes/routes.ts`, `apps/api/src/modules/pitches/routes.ts` |
 | F04 | Chat inside a plan | works | yes | `apps/mobile/src/features/plan/screens/PlanHome.tsx`, `apps/api/src/modules/chat/routes.ts` |

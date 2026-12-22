@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { IsoTime } from "./common";
+import { DATA_TIME_ZONE, HOUR, MINUTE, DAY, STALE_LIMITS, WEEKDAYS_LONG, parts, toDate, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale } from "./data-dates";
+export { DATA_TIME_ZONE, STALE_LIMITS, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale };
 
 /**
  * pu1: the shared data rules for every full-data screen (briefs/pu1-full-data.md, section 2).
@@ -12,20 +14,6 @@ import { IsoTime } from "./common";
  * field fails to parse.
  */
 
-export const DATA_TIME_ZONE = "Africa/Nairobi";
-
-const MINUTE = 60_000;
-const HOUR = 60 * MINUTE;
-const DAY = 24 * HOUR;
-
-/** The stale limits, decided once (README open question 4; brief Question 8). */
-export const STALE_LIMITS = {
-  /** A place is stale when last checked more than 7 days ago. */
-  placeMs: 7 * DAY,
-  /** Trends are stale when the last hourly run is more than 2 hours old: one missed run is not stale. */
-  trendMs: 2 * HOUR,
-  // Events: stale when the daily run did not finish today, Nairobi time (isEventsStale).
-} as const;
 
 /** A public trend needs this many public posts this week (live sources only) to show. */
 export const TREND_THRESHOLD = 20;
@@ -97,31 +85,6 @@ export function dropPaused<T extends { source: DataSourceId }>(items: readonly T
 // ---------------------------------------------------------------------------------------------------
 // Time and dates, always in Nairobi time
 
-function parts(at: Date): { y: number; m: number; d: number; wd: string; h: number; min: number } {
-  const p = new Intl.DateTimeFormat("en-GB", {
-    timeZone: DATA_TIME_ZONE, year: "numeric", month: "numeric", day: "numeric", weekday: "short", hour: "numeric", minute: "numeric", hourCycle: "h23",
-  }).formatToParts(at);
-  const n = (t: string) => Number(p.find((x) => x.type === t)?.value);
-  return { y: n("year"), m: n("month"), d: n("day"), wd: p.find((x) => x.type === "weekday")?.value ?? "", h: n("hour"), min: n("minute") };
-}
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-const WEEKDAYS_LONG: Record<string, string> = { Mon: "Monday", Tue: "Tuesday", Wed: "Wednesday", Thu: "Thursday", Fri: "Friday", Sat: "Saturday", Sun: "Sunday" };
-const toDate = (at: string | Date) => (typeof at === "string" ? new Date(at) : at);
-
-/** "2026-12-08": the Nairobi calendar day an instant falls on. */
-export function nairobiDayKey(at: string | Date): string {
-  const p = parts(toDate(at));
-  return `${p.y}-${String(p.m).padStart(2, "0")}-${String(p.d).padStart(2, "0")}`;
-}
-/** "8 Dec". */
-export function dayMonth(at: string | Date): string {
-  const p = parts(toDate(at));
-  return `${p.d} ${MONTHS[p.m - 1]}`;
-}
-/** "Tue 8 Dec". */
-export function weekdayDayMonth(at: string | Date): string {
-  return `${parts(toDate(at)).wd} ${dayMonth(at)}`;
-}
 /** "4pm", "5:40pm", "midnight", "noon". */
 export function clock(at: string | Date): string {
   const { h, min } = parts(toDate(at));
@@ -150,9 +113,6 @@ function relativeDay(at: string, now: Date): string {
 // ---------------------------------------------------------------------------------------------------
 // Stale rules
 
-export function isPlaceStale(lastCheckedAt: string | null, now: Date): boolean {
-  return lastCheckedAt === null || now.getTime() - Date.parse(lastCheckedAt) > STALE_LIMITS.placeMs;
-}
 export function isTrendStale(lastRunAt: string | null, now: Date): boolean {
   return lastRunAt === null || now.getTime() - Date.parse(lastRunAt) > STALE_LIMITS.trendMs;
 }

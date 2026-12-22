@@ -2,7 +2,7 @@
 // Rules: counts round down; a place not checked for over 7 days is stale ("Usually open", amber date);
 // distances show only after location is allowed; offline rows never claim an open status.
 
-import { STALE_LIMITS, dayMonth, isPlaceStale } from "./data-rules";
+import { STALE_LIMITS, dayMonth, isPlaceStale } from "./data-dates";
 
 /** The place stale limit, from the one shared rule (data-rules, pu1). */
 export const STALE_AFTER_DAYS = STALE_LIMITS.placeMs / 86_400_000;

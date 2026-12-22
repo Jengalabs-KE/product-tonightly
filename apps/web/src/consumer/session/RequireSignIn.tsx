@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { CrewArt, PageSkeleton, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
+import { NameGate } from "./NameGate";
 import { useSession } from "./SessionProvider";
 
 /** The sign-in links for an account ask, coming back to `here` afterwards. */
@@ -37,5 +38,5 @@ export function RequireSignIn({ children, title = "Plan this with friends?", bod
   const here = typeof window === "undefined" ? path : window.location.pathname + window.location.search;
   if (state.status === "loading") return <div className="c-wrap c-narrow" style={{ paddingTop: "1.5rem" }}><PageSkeleton /></div>;
   if (state.status === "signed-out") return signedOut ? <>{signedOut}</> : <AccountAsk title={title} body={body} here={here} />;
-  return <>{children}</>;
+  return <><NameGate />{children}</>;
 }

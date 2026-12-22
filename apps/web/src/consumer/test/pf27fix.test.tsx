@@ -8,15 +8,16 @@ import { ApiCallError, type KeptPlan } from "@tonightly/contracts";
 import { LINK_PLANS_KEY, rememberLinkPlan, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
 import { BROWSER_PLANS_KEY, keepPlan, MOVE_CALL_MS, moveBrowserPlans, readKeptPlans } from "../kept/browserPlans";
 
-const nav = vi.hoisted(() => ({ search: "" }));
+const nav = vi.hoisted(() => ({ search: "", path: "/plans" }));
 vi.mock("next/navigation", () => {
   const router = { push: vi.fn(), replace: vi.fn() };
-  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => "/plans" };
+  return { useRouter: () => router, useSearchParams: () => new URLSearchParams(nav.search), usePathname: () => nav.path };
 });
 
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
-const { NameGate } = await import("../session/NameGate");
+const { RequireSignIn } = await import("../session/RequireSignIn");
+const { default: ConsumerLayout } = await import("../../../app/(consumer)/layout");
 const { StillInBrowser, NoAccountPlans } = await import("../plan/KeptPlans");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
 
@@ -95,6 +96,7 @@ beforeEach(() => {
   calls = [];
   routes = {};
   nav.search = "";
+  nav.path = "/plans";
   stubFetch();
 });
 afterEach(async () => {
@@ -124,6 +126,15 @@ describe("major 1: a session that ends by itself", () => {
     expect(calls).toContain("DELETE /guest-api/abcdef12");
   });
 
+  it("fix 3: a malformed token (400 bad_request) ends it too", async () => {
+    seedLists();
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
+    routes["POST /auth/refresh"] = () => ({ status: 400, body: { error: { code: "bad_request", message: "Check it." } } });
+    await mount(provider);
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(listsEmpty()).toBe(true);
+  });
+
   it("fix 2: and the saves held in this browser", async () => {
     localStorage.setItem("tonightly.browser.saves", JSON.stringify([{ target: { kind: "place", placeId: "p1" }, name: "Rooftop A", savedAt: "2026-12-20T10:00:00Z" }]));
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ sessionEndsAt: new Date(Date.now() - 1000).toISOString() })));
@@ -139,6 +150,9 @@ describe("major 1: a session that ends by itself", () => {
     ["a 429 HTML page", html(429)],
     ["a 403 HTML page", html(403)],
     ["a server error", html(502)],
+    ["a 401 HTML page", html(401)],
+    ["another service's 403 JSON", () => new Response('{"message":"Forbidden"}', { status: 403 })],
+    ["an empty 404", () => new Response("", { status: 404 })],
   ])("fix 2: %s on refresh keeps the session and everything in the browser", async (_name, reply) => {
     seedLists();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
@@ -282,13 +296,54 @@ describe("fix 2: left at the name step", () => {
     routes["POST /plans"] = () => ({ status: 201, body: { plan: { id: "p1" } } });
   };
 
-  it("another page sends a signed-in account with no name to sign-in, and a named one stays", async () => {
+  it.each([
+    ["no name, a page that needs an account", null, "/plans", true, true],
+    ["no name, the privacy settings", null, "/me/privacy", true, false],
+    ["no name, a public page", null, "/explore", false, false],
+    ["a name, a page that needs an account", "Amani", "/plans", true, false],
+  ])("fix 3: %s", async (_name, firstName, path, needsAccount, sent) => {
     const { useRouter } = await import("next/navigation");
     const replace = vi.mocked(useRouter().replace);
     replace.mockClear();
+    nav.path = path;
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(firstName) })));
+    const page = <p>Made-up page</p>;
+    // In the real layout, so a gate put back there for every page fails this.
+    await mount(<ConsumerLayout>{needsAccount ? <RequireSignIn>{page}</RequireSignIn> : page}</ConsumerLayout>);
+    expect(box.textContent).toContain("Made-up page");
+    expect(replace.mock.calls).toEqual(sent ? [[`/sign-in?next=${encodeURIComponent("/")}`]] : []);
+  });
+
+  it("fix 3: Use another number signs out, and the next person starts at an empty phone step", async () => {
     signedInUnnamed();
-    await mount(<SessionProvider><NameGate /></SessionProvider>);
-    expect(replace).toHaveBeenCalledWith(`/sign-in?next=${encodeURIComponent("/")}`);
+    localStorage.setItem("tonightly.terms.u-made-up", "{}");
+    routes["POST /auth/sign-out"] = () => ({ body: { ok: true } });
+    routes["POST /auth/otp/start"] = () => ({ body: { resendAfterSeconds: 30, expiresInSeconds: 300 } });
+    routes["POST /auth/otp/verify"] = () => ({ body: { ...session({ user: { ...user(null), id: "u-second" } }), isNewAccount: true } });
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    await type("input[name=firstName]", "Amani");
+    await click(button("Use another number"));
+    expect(calls).toContain("POST /auth/sign-out");
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
+    expect(box.querySelector<HTMLInputElement>("input[name=phone]")!.value).toBe("");
+    // The second account answers for itself: no name carried over, and the terms are asked.
+    await type("input[name=phone]", "0700 000 001");
+    await submit();
+    expect(box.querySelector<HTMLInputElement>("input[name=code]")!.value).toBe("");
+    await type("input[name=code]", "123456");
+    await submit();
+    expect(box.querySelector<HTMLInputElement>("input[name=firstName]")!.value).toBe("");
+    expect(box.querySelector<HTMLInputElement>("[data-testid=terms] input")!.checked).toBe(false);
+  });
+
+  it("fix 3: with the API out of reach, Use another number still signs this browser out", async () => {
+    signedInUnnamed();
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("connection lost"); }));
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    await click(button("Use another number"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
   });
 
   it("sign-in opens at the name step, asks for the terms, then moves what waited", async () => {

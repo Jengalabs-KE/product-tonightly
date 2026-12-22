@@ -74,7 +74,7 @@ function hasTerms(userId: string): boolean {
 export const LOCAL_ANSWERS_KEY = "tonightly.web.answers";
 
 export function SignIn() {
-  const { state, api, signedIn, setMe } = useSession();
+  const { state, api, signedIn, setMe, signOut } = useSession();
   const router = useRouter();
   const params = useSearchParams();
   const next = safeNext(params.get("next"));
@@ -167,6 +167,18 @@ export function SignIn() {
       setBusy(false);
     }
   };
+
+  // Out of the name step without finishing it: signed out, and nothing typed is left for the next person.
+  const anotherNumber = () => run(async () => {
+    await signOut();
+    setResumed(null);
+    setIsNew(false);
+    setTerms(false);
+    setPhone("");
+    setCode("");
+    setName("");
+    setStep("phone");
+  });
 
   const saveName = () => run(async () => {
     const me = await api.call("updateMe", { body: { firstName: name.trim() } });
@@ -271,6 +283,7 @@ export function SignIn() {
             </label>
           ) : null}
           <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
+          <Button variant="ghost" type="button" disabled={busy} onClick={() => void anotherNumber()}>Use another number</Button>
         </form>
       ) : step === "taste" ? (
         <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>

@@ -133,9 +133,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (now && now.refreshToken !== latest.refreshToken) return now;
           return latest;
         }
-        // Only the API refusing the token ends the session (the phone's rule, shell/session.ts). A dropped or cut-off
-        // reply, a proxy's page ("unavailable"), a rate limit or a server error keeps it, to try again later.
-        const refused = e instanceof ApiCallError && e.status >= 400 && e.status < 500 && e.status !== 429 && e.code !== "unavailable";
+        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
+        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
+        const refused = e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request");
         if (!refused) return latest;
         // Only sign out if nobody has stored a newer session meanwhile.
         const now = read();

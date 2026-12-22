@@ -7,8 +7,9 @@
  * token getter (request to B18 in the README). Refresh tokens work once: tabs take turns through a
  * browser lock, and the newest token is always the one stored.
  */
-import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createLazyClient } from "@/src/consumer/lib/lazy-client";
 import { createVenueCaller, type VenueCaller } from "./client";
 import { apiBase, MOCK_BASE } from "./config";
 
@@ -93,7 +94,7 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
     (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(typeof window === "undefined" ? {} : { "x-device-id": deviceId() }) } }),
     [],
   );
-  const bare = useMemo(() => createClient({ baseUrl: apiBase(), fetch: withDevice }), [withDevice]);
+  const bare = useMemo(() => createLazyClient({ baseUrl: apiBase(), fetch: withDevice }), [withDevice]);
 
   /**
    * Swaps the refresh token for a new session. `refused`: the access token the API just refused;
@@ -163,7 +164,7 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
   // getToken reads refs when a call is made, never during render (same as the consumer provider).
   const api = useMemo<Client>(() => {
     // eslint-disable-next-line react-hooks/refs
-    const c = createClient({ baseUrl: apiBase(), getToken, fetch: withDevice, validate: process.env.NODE_ENV !== "production" });
+    const c = createLazyClient({ baseUrl: apiBase(), getToken, fetch: withDevice, validate: process.env.NODE_ENV !== "production" });
     return { call: (name, req) => retrying(() => c.call(name, req)) };
   }, [getToken, withDevice, retrying]);
 

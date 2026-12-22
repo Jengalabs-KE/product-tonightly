@@ -61,5 +61,6 @@ Turbo does not start in this container ("Exec format error"), so each package wa
 
 ## What is left
 
+- **Landing.** Main has moved on by 8 commits (to `5e35bd56`). The only clash is `STATUS.md`, where both sides added a section at the top: keep both. All code merges by itself. The tests above ran on this branch, not on the merged code.
 - Review, then the phone app (part 2 in the plan).
 - A real send in WhatsApp from staging, to see the picture in a chat.

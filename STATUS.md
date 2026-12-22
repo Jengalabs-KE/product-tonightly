@@ -1,5 +1,11 @@
 # Status
 
+## 22 Dec 2026: gaps before the test group (pfgaps)
+
+The web plan page now links the booking page. Vote totals follow one rule on the app, web and guest page: after your own vote, or once decided (GD-10, DECISIONS #38). The web delete-account words match the code. "Report a problem" on the web is covered by the PF22 branch, not repeated here.
+
+Open: the privacy notice draft still says live totals, and that plans you organised are deleted; link-only testers still cannot delete their data. Database tests not run. See `.handover/pfgaps.md`.
+
 ## 22 Dec 2026: honest-words check (pbp12) and source register check (pbp01)
 
 `ops/tools/copylint.py` refuses false countdown and scarcity wording in English, Swahili and Sheng; `ops/sources/register_check.py` lets a source be on only if it is Clear or an accepting decision is cited. DECISIONS.md gains rows #53 to #56. Review `.review/pl2-checks-c2.md`: no blockers or majors.

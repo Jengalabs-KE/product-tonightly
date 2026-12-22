@@ -7,6 +7,7 @@ import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { readPhoneSaves } from "../phoneKept";
+import { onPhoneLine, readPhonePlans } from "../phonePlans";
 
 /**
  * Prototype v3 `welcome` and `account-ask` (F4). Opened first: Create account, Sign in, or look
@@ -23,10 +24,10 @@ export function WelcomeScreen() {
   const status = useSession().status;
   const [signedInAtOpen] = useState(() => status === "signedIn");
   const [asked] = useState(() => router.canGoBack());
-  const [kept, setKept] = useState(0);
+  const [kept, setKept] = useState<[plans: number, saves: number]>([0, 0]);
   useEffect(() => {
     let live = true;
-    void readPhoneSaves(kv).then((l) => live && setKept(l.length));
+    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept([p.length, sv.length]));
     return () => {
       live = false;
     };
@@ -34,9 +35,7 @@ export function WelcomeScreen() {
 
   if (signedInAtOpen) return <Redirect href="/tonight" />;
 
-  const keptLine = kept > 0
-    ? `You have ${kept === 1 ? "1 save" : `${kept} saves`} on this phone. ${kept === 1 ? "It moves" : "They move"} to your account.`
-    : "Without an account, saves stay on this phone and move over when you sign up.";
+  const keptLine = onPhoneLine(...kept) ?? "Without an account, saves and plans stay on this phone and move over when you sign up.";
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID={asked ? "account-ask" : "welcome"}>

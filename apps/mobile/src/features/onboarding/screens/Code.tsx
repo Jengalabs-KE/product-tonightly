@@ -10,6 +10,7 @@ import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { movePhoneSaves } from "../phoneKept";
+import { movePhonePlans } from "../phonePlans";
 import { recordTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
@@ -20,12 +21,12 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
  * - a new account goes on to the name (then the taste pick);
  * - an account that existed goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
- * In both cases the saves kept on this phone move into the account first.
+ * In both cases the plans and saves kept on this phone move into the account first.
  */
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved, setMovedPlans } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,14 +55,16 @@ export function CodeScreen() {
       const s = await session.verifyPhone(phone, value);
       // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
       if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
-      // No-account saves move in now, then the hearts show the account's list.
+      // No-account plans and saves move in now, then the hearts show the account's list. What can't move stays.
+      const plans = await movePhonePlans(api, kv).then((r) => r.moved, () => []);
+      setMovedPlans(plans);
       const moved = await movePhoneSaves(api, kv).catch(() => []);
       setMoved(moved);
       if (moved.length > 0) void saveStore.reload(api, s.user.id);
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
       if (s.isNewAccount) router.replace(termsTickedAt ? "/name" : "/name?terms=1");
-      else if (moved.length > 0) router.replace("/moved?back=1");
+      else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
       else router.replace("/tonight");
     } catch (e) {
       setError(messageFor(e));

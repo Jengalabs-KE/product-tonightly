@@ -1,39 +1,47 @@
-"""The job: gate, kill switch, takedowns, slow reading, shape, load. In that order, always.
+"""The job: gate, kill switch, takedowns, slow reading, matching, load. In that order, always.
 
 1. Clearance record (clearance.py). Not allowed: stop. No request, no browser, no database.
-2. A reader. This build has no live one (reader.py): stop, whatever the record says.
+2. A reader, and a place to remember the night's count (state.py). Met a wall today: stop.
 3. Kill switch: the `google_maps_web` row in public.sources. Paused or opted out: skipped, not an
    error. No request, no write.
-4. Per place, at most `page_cap` a night, one page at a time, `min_gap_s` apart (never under 10 s):
-   skip a taken-down place before reading it; read; stop the whole run on a pushback (401, 403, 429,
-   CAPTCHA, consent or login wall); shape; check the takedown list again (new-ID case); skip a place
-   that is not already ours; scan for personal data; write (or, in a dry run, say what it would write).
+4. robots.txt, read now. Unreadable, or refusing place pages or searches: nothing is opened.
+5. Per place of ours, most viewed first, one page at a time, `min_gap_s` apart (never under 15 s), at
+   most `page_cap` pages a night, searches included:
+   skip a taken-down or opted-out place before asking anything; search by name and area (or open the
+   page matched last time); stop the whole run on a wall (401, 403, 429, CAPTCHA, consent or login);
+   take the page only if the loader's rules say it is this place (else: a list for a person, nothing
+   stored); shape; check the takedown list again; scan for personal data; write (or, in a dry run,
+   say what it would write).
 """
 
 from __future__ import annotations
 
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from . import clearance
+from . import clearance, match, parse
+from ._reuse import categories
+from ._reuse import match as loader
 from .load import StoppedByDatabase, Store, load_rows, scan_rows
-from .reader import PlaceReader, ReaderStopped
-from .record import PLACE_ID, Refused, place_url, shape
-from .takedown import Block, blocked, blocked_id
+from .reader import USER_AGENT, PlaceReader, ReaderStopped, ReadFailed, may_open
+from .record import Refused, page_url, search_url, shape
+from .state import Locked, State
+from .takedown import Block, blocked, name_key
 
-MIN_GAP_FLOOR_S = 10.0
+MIN_GAP_FLOOR_S = 15.0
 PAGE_CAP_CEILING = 50
+MAX_FAILS_IN_A_ROW = 3  # the pages have probably changed: stop asking
 
 
 @dataclass(frozen=True)
 class Settings:
     min_gap_s: float = 15.0  # seconds between two pages
     page_cap: int = 40  # pages a night
-    backoff_s: float = 600.0  # after a timeout or unreadable page, the next page waits this long
+    backoff_s: float = 600.0  # after a page that could not be read; doubles each time in a row
 
     def safe(self) -> Settings:
         return Settings(max(self.min_gap_s, MIN_GAP_FLOOR_S), max(0, min(self.page_cap, PAGE_CAP_CEILING)),
@@ -48,13 +56,15 @@ class Result:
 
 
 NOTHING_DONE = "No request was made, no browser was started, nothing was written."
+COUNTS = ("pages_asked", "pages_read", "matched", "with_hours", "with_rating")
 
 
 def run(
-    targets: Iterable[str],
+    targets: list[match.Target] | None,
     *,
     reader: PlaceReader | None,
     store_factory: Callable[[], Store] | None,
+    state_factory: Callable[[], State],
     clearance_path: Path | str | None = None,
     today: date | None = None,
     dry_run: bool = False,
@@ -62,6 +72,7 @@ def run(
     sleep: Callable[[float], None] | None = None,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> Result:
+    """`targets=None` takes our going-out places from the database, most viewed first."""
     # 1. The gate, before anything else.
     verdict = clearance.check(clearance_path, today)
     if not verdict.allowed:
@@ -72,131 +83,294 @@ def run(
 
     # 2. A reader.
     if reader is None:
-        return Result("stopped", [
-            "STOP: this build has no live Google Maps reader (none was written: the terms check said no).",
-            NOTHING_DONE,
-        ])
+        return Result("stopped", ["STOP: no reader.", NOTHING_DONE])
 
     s = settings.safe()
     res = Result("done", [f"Clearance: {verdict.summary()}. Reader: {reader.name}. "
-                          f"Pages: at most {s.page_cap}, one every {s.min_gap_s:g} s."])
+                          f"Pages: at most {s.page_cap} a night, {s.min_gap_s:g} s or more apart."])
 
     # 3. The kill switch.
     store: Store | None = None
-    blocks: list[Block] = []
-    if store_factory is None:
-        if not dry_run:
-            return Result("stopped", ["STOP: no database to write to.", NOTHING_DONE])
-        res.lines.append("Dry run without a database: kill switch and takedown list not read; "
-                         "no place is matched, so rows are shown for an example place.")
-    else:
-        store = store_factory()
-        src = store.source()
-        if src is None:
-            store.close()
-            return Result("stopped", ["STOP: no google_maps_web row in public.sources "
-                                      "(apply migration 20261212700000).", NOTHING_DONE])
-        if src.paused or src.opted_out:
-            store.close()
-            why = "opted out" if src.opted_out else "paused (kill switch)"
-            return Result("skipped", [f"SKIPPED: source google_maps_web is {why}. "
-                                      "Switching it on is Nilay's decision.", NOTHING_DONE])
-        blocks = store.blocks()
-    src_id = src.id if store is not None else "<google_maps_web source>"
-
-    # 4. The places.
+    state: State | None = None
     try:
-        _places(targets, reader, store, src_id, blocks, s, dry_run, sleep or time.sleep, now, res)
+        blocks: list[Block] = []
+        optouts: list[tuple[str, str]] = []
+        if store_factory is None:
+            if not dry_run or targets is None:
+                return Result("stopped", ["STOP: no database. Without one only a dry run of a targets file runs.",
+                                          NOTHING_DONE])
+            res.lines.append("Dry run without a database: kill switch, takedown list and opt-outs are not read.")
+        else:
+            store = store_factory()
+            src = store.source()
+            if src is None:
+                return Result("stopped", ["STOP: no google_maps_web row in public.sources "
+                                          "(apply migration 20261212700000).", NOTHING_DONE])
+            if src.paused or src.opted_out:
+                why = "opted out" if src.opted_out else "paused (kill switch)"
+                return Result("skipped", [f"SKIPPED: source google_maps_web is {why}. "
+                                          "Switching it on is Nilay's decision.", NOTHING_DONE])
+            blocks, optouts = store.blocks(), store.optouts()
+            if targets is None:
+                targets = store.targets()
+        src_id = src.id if store is not None else "<google_maps_web source>"
+
+        try:
+            state = state_factory()
+        except Locked:
+            return Result("skipped", ["SKIPPED: another run is reading. One page at a time.", NOTHING_DONE])
+        if state.walled_today:
+            return Result("stopped", ["STOP: a wall was met earlier today. Nothing more is asked until tomorrow.",
+                                      NOTHING_DONE])
+        if state.pages_today >= s.page_cap:
+            return Result("done", [f"Done: tonight's {s.page_cap} pages are already used. Nothing was asked."])
+
+        walk = _Walk(reader, store, state, targets or [], src_id, blocks, optouts, s, dry_run,
+                     sleep or time.sleep, now, res)
+        walk.run()
     finally:
+        if state is not None:
+            state.close()
         if store is not None:
             store.close()
+        reader.close()
+
     c = res.counts
-    res.lines.append("Done: " + (", ".join(f"{k} {v}" for k, v in sorted(c.items())) or "nothing to do") + ".")
+    background = getattr(reader, "background_disallowed", 0)
+    if background:
+        res.lines.append(f"The pages' own scripts made {background} requests to paths robots.txt refuses a crawler.")
+    res.lines.append("Counts: " + ", ".join(f"{k.replace('_', ' ')} {c[k]}" for k in COUNTS) + ".")
+    res.lines.append("Done: " + (", ".join(f"{k} {v}" for k, v in sorted(c.items()) if k not in COUNTS)
+                                 or "nothing else") + ".")
     return res
 
 
-def _places(targets, reader, store, src_id: str, blocks, s: Settings, dry_run, sleep, now, res: Result) -> None:
-    c = res.counts
-    seen: set[str] = set()
-    requests = 0  # every attempt counts toward the night's cap, read or not
-    wait = s.min_gap_s
-    for gid in targets:
-        gid = gid.strip()
-        if not gid or gid in seen:
-            continue
-        seen.add(gid)
-        if not PLACE_ID.match(gid):
-            c["bad_id"] += 1
-            res.lines.append(f"skip {gid[:40]!r}: not a Google place ID")
-            continue
-        if requests >= s.page_cap:
-            c["left_for_next_night"] += 1
-            continue
-        place_id = store.find_place(gid) if store else None
-        if blocked_id(gid, place_id, blocks):
-            c["taken_down"] += 1
-            res.lines.append(f"skip {gid}: taken down, never read again")
-            continue
+class _NoRoom(Exception):
+    """Tonight's pages are used up."""
 
-        if requests:
-            sleep(wait)
-        requests += 1
-        wait = s.min_gap_s
-        try:
-            raw = reader.read(gid, place_url(gid))
-        except ReaderStopped as e:
-            res.state = "stopped_by_site"
-            res.lines.append(f"STOP: the site pushed back on {gid} ({e}). The run ends here; nothing more is read.")
+
+class _Walk:
+    def __init__(self, reader, store, state, targets, src_id, blocks, optouts, s: Settings, dry_run,
+                 sleep, now, res: Result) -> None:
+        self.reader, self.store, self.state, self.src_id = reader, store, state, src_id
+        self.targets, self.blocks, self.optouts = targets, blocks, optouts
+        self.s, self.dry_run, self.sleep, self.now, self.res = s, dry_run, sleep, now, res
+        self.robots = None
+        self.fails = 0
+
+    def say(self, line: str) -> None:
+        self.res.lines.append(line)
+
+    def run(self) -> None:
+        if not self._robots():
             return
-        except (LookupError, ValueError, TimeoutError) as e:
-            c["unreadable"] += 1
-            wait = s.backoff_s
-            res.lines.append(f"skip {gid}: page could not be read ({e})")
-            continue
-        c["pages_read"] += 1
+        queue = sorted(self.targets, key=self._turn)
+        for i, target in enumerate(queue):
+            if not self.state.due(target.place_id):
+                self.res.counts["not_due_yet"] += 1
+                continue
+            if self.state.pages_today >= self.s.page_cap:
+                self.res.counts["left_for_next_night"] += sum(self.state.due(t.place_id) for t in queue[i:])
+                return
+            try:
+                self._place(target)
+            except _NoRoom:
+                self.res.counts["left_for_next_night"] += 1
+            except ReaderStopped as e:
+                self.state.met_a_wall()
+                self.res.state = "stopped_by_site"
+                self.say(f"STOP: the site pushed back at {target.name!r} ({e}). The run ends here; "
+                         "nothing more is asked today.")
+                return
+            except ReadFailed as e:
+                self.res.counts["unreadable"] += 1
+                self.fails += 1
+                self._remember(target, "unreadable")
+                self.say(f"skip {target.name!r}: page could not be read ({e})")
+                if self.fails >= MAX_FAILS_IN_A_ROW:
+                    self.say(f"STOP: {self.fails} pages in a row could not be read. A person should look.")
+                    return
+            except StoppedByDatabase as e:
+                self.res.state = "skipped"
+                self.say(f"STOP: the database refused the write ({e}). Nothing more is read.")
+                return
 
+    def _turn(self, t: match.Target) -> tuple[int, int, int]:
+        """Places people look at are refreshed first; then places never tried, most viewed first;
+        then the rest, oldest first. Ties keep the order given."""
+        tried = self.state.last_tried(t.place_id)
+        if tried is None:
+            return (1, -t.views, 0)
+        on, outcome = tried
+        return (0 if outcome == "matched" and t.views else 2, -t.views, on.toordinal())
+
+    def _robots(self) -> bool:
         try:
-            rec = shape(raw, now())
-        except Refused as e:
-            c["refused"] += 1
-            res.lines.append(f"skip {gid}: {e}")
-            continue
-        if rec.google_place_id != gid:
-            place_id = store.find_place(rec.google_place_id) if store else place_id
-        if blocked(rec.google_place_id, place_id, rec.name, rec.lat, rec.lng, blocks):
-            c["taken_down"] += 1
-            res.lines.append(f"skip {gid}: matches a taken-down place, not revived")
-            continue
-        if store is not None and place_id is None:
-            c["not_ours"] += 1
-            res.lines.append(f"skip {gid}: not one of our places; this job never creates a place")
-            continue
+            self.robots = self.reader.robots()
+        except ReaderStopped as e:
+            self.state.met_a_wall()
+            self.res.state = "stopped_by_site"
+            self.say(f"STOP: the site pushed back ({e}). No page was asked for.")
+            return False
+        except ReadFailed as e:
+            self.res.state = "stopped"
+            self.say(f"STOP: {e}. Without robots.txt no page is opened.")
+            return False
+        samples = ("https://www.google.com/maps/search/a", "https://www.google.com/maps/place/a")
+        if not all(self.robots.can_fetch(USER_AGENT, u) for u in samples):
+            self.res.state = "stopped"
+            self.say("STOP: robots.txt no longer allows /maps/search/ and /maps/place/. No page is opened.")
+            return False
+        return True
 
-        rows = load_rows(rec, place_id or "<our place>", src_id)
+    def _fetch(self, url: str) -> tuple[str, parse.Node]:
+        if self.state.pages_today >= self.s.page_cap:
+            raise _NoRoom
+        if not may_open(url) or not self.robots.can_fetch(USER_AGENT, url):
+            raise ReadFailed("robots.txt does not allow this address")
+        # Before every page, the first one too: two runs close together still keep the gap.
+        self.sleep(self.s.backoff_s * 2 ** (self.fails - 1) if self.fails else self.s.min_gap_s)
+        self.state.asked_one_page()
+        self.res.counts["pages_asked"] += 1
+        page = self.reader.read(url)
+        root = parse.tree(page.html)
+        wall = parse.wall_in_url(page.url) or parse.wall_in_page(root)
+        if wall:
+            raise ReaderStopped(wall)
+        self.res.counts["pages_read"] += 1
+        return page.url, root
+
+    def _remember(self, target: match.Target, outcome: str) -> None:
+        if not self.dry_run:  # a dry run must not make the next real run skip a place
+            self.state.tried(target.place_id, outcome)
+
+    def _unsure(self, target: match.Target, reason: str, **seen) -> None:
+        self.res.counts["unsure"] += 1
+        self.state.for_a_person(target.place_id, target.name, reason, **seen)
+        self._remember(target, "unsure")
+        self.say(f"unsure {target.name!r}: {reason}. On the list for a person; nothing stored.")
+
+    def _not_found(self, target: match.Target, why: str) -> None:
+        self.res.counts["not_found"] += 1
+        self._remember(target, "not_found")
+        self.say(f"not found {target.name!r}: {why}")
+
+    def _taken_down(self, target: match.Target) -> None:
+        self.res.counts["taken_down"] += 1
+        self.say(f"skip {target.name!r}: taken down or opted out, never read again")
+
+    def _page_for(self, target: match.Target) -> tuple[str, parse.Node] | None:
+        """The place page to judge: the one matched last time, or one found by searching."""
+        tried = self.state.last_tried(target.place_id)
+        stored = page_url(target.url)
+        if stored and not (tried and tried[1] != "matched"):
+            return self._fetch(stored)
+        url, root = self._fetch(search_url(target.name, target.area, target.city, target.lat, target.lng))
+        if page_url(url):
+            return url, root  # one clear result: the search went straight to its page
+        results = parse.search_results(root)
+        if not results:
+            if parse.says_no_result(root):
+                self.fails = 0
+                return self._not_found(target, "the search found nothing")
+            raise ReadFailed("no results and no place on the search page")
+        choice = match.choose(target, results)
+        if choice.action == "none":
+            self.fails = 0
+            return self._not_found(target, choice.reason)
+        if choice.action == "unsure":
+            self.fails = 0
+            return self._unsure(target, choice.reason, seen_name=choice.found.name, url=choice.found.url,
+                                score=choice.score)
+        url, root = self._fetch(choice.found.url)
+        if not page_url(url):
+            raise ReadFailed("the result did not open a place page")
+        return url, root
+
+    def _neighbours(self, target: match.Target) -> list[match.Target]:
+        if self.store is not None:
+            return self.store.nearby(target)
+        return [t for t in self.targets if target.distance(t.lat, t.lng) <= loader.NEAR_LARGE_M]
+
+    def _place(self, target: match.Target) -> None:
+        # Takedowns and opt-outs first: nothing is asked about such a place.
+        if blocked("", target.place_id, target.name, target.lat, target.lng, self.blocks) \
+                or opted_out(target, self.optouts):
+            return self._taken_down(target)
+
+        got = self._page_for(target)
+        if got is None:
+            return
+        url, root = got
+        facts = parse.place(root, url)
+        if facts is None:
+            raise ReadFailed("the page holds no place name")
+        self.fails = 0
+        seen = {"seen_name": facts["name"], "url": facts["url"]}
+        if facts["lat"] is None or facts["place_id"] is None:
+            return self._unsure(target, "the page gives no pin or no ID", **seen)
+        category = categories.classify(facts["category"])[0] if facts["category"] else "other"
+        decision = match.decide(facts, category, target, self._neighbours(target))
+        if decision.action == "new":
+            return self._not_found(target, "the page is a different place")
+        if decision.action != "same":
+            return self._unsure(target, decision.reason, score=decision.score, **seen)
+
+        gid = facts["place_id"]
+        other = self.store.find_place(gid) if self.store else None
+        if other is not None and other != target.place_id:
+            return self._unsure(target, "this Google page is already linked to another of our places", **seen)
+        try:
+            rec = shape(facts, self.now())
+        except Refused as e:
+            self.res.counts["refused"] += 1
+            self._remember(target, "refused")
+            self.say(f"skip {target.name!r}: {e}")
+            return
+        if blocked(gid, target.place_id, rec.name, rec.lat, rec.lng, self.blocks) \
+                or opted_out(target, self.optouts, rec.website):
+            return self._taken_down(target)
+        rows = load_rows(rec, target.place_id, self.src_id)
         findings = scan_rows(rows)
         if findings:
-            c["refused"] += 1
-            res.lines.append(f"skip {gid}: personal data found in {', '.join(sorted({f['field'] for f in findings}))}")
-            continue
-        if rec.dropped:
-            c["fields_dropped_for_privacy"] += len(rec.dropped)
+            self.res.counts["refused"] += 1
+            self._remember(target, "refused")
+            self.say(f"skip {target.name!r}: personal data found in {', '.join(sorted({f['field'] for f in findings}))}")
+            return
+        self.res.counts["fields_dropped_for_privacy"] += len(rec.dropped)
 
         tables = Counter(r.table for r in rows)
         what = ", ".join(f"{n} {t}" for t, n in sorted(tables.items()))
-        if dry_run:
-            c["would_write"] += 1
-            res.lines.append(f"would write {gid} -> {place_id or '<our place>'}: {what} "
-                             "(facts stay in place_sources only; no shown value is changed)")
+        got_values = (f"hours for {len(rec.hours or {})} days, rating {rec.rating}, count {rec.rating_count}, "
+                      f"price band {rec.price_band}, status {rec.status or 'not said'}")
+        if self.dry_run:
+            self.res.counts["would_write"] += 1
+            line = f"would write {target.name!r}: {got_values}. {what}; no shown value is changed"
+        else:
+            try:
+                self.store.write(target.place_id, rows)
+            except StoppedByDatabase as e:
+                if "taken down" not in str(e):
+                    raise
+                return self._taken_down(target)
+            self.res.counts["written"] += 1
+            line = f"wrote {target.name!r}: {got_values}. {what}"
+        self.res.counts["matched"] += 1
+        self.res.counts["with_hours"] += bool(rec.hours)
+        self.res.counts["with_rating"] += rec.rating is not None
+        self._remember(target, "matched")
+        self.say(line)
+
+
+def opted_out(target: match.Target, optouts: list[tuple[str, str]], website: str | None = None) -> bool:
+    """An opt-out names a venue (by name or our ID), or a domain, address or handle in its website."""
+    sites = [w.lower() for w in (target.website, website) if w]
+    for pattern, scope in optouts:
+        if not pattern:
             continue
-        try:
-            store.write(place_id, rows)
-        except StoppedByDatabase as e:
-            if "taken down" in str(e):
-                c["taken_down"] += 1
-                res.lines.append(f"skip {gid}: the database refused it (taken down)")
-                continue
-            res.state = "skipped"
-            res.lines.append(f"STOP: the database refused the write ({e}). Nothing more is read.")
-            return
-        c["written"] += 1
-        res.lines.append(f"wrote {gid} -> {place_id}: {what}")
+        if scope == "venue" and (pattern == target.place_id.lower()
+                                 or (name_key(pattern) and name_key(pattern) == name_key(target.name))):
+            return True
+        if scope != "venue" and any(pattern in w for w in sites):
+            return True
+    return False

@@ -1,4 +1,4 @@
-"""No clearance, no request, no browser, no write: one test per case."""
+"""No clearance, no request, no browser, no write: one test for each way the gate stays shut."""
 
 from __future__ import annotations
 
@@ -8,22 +8,29 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from conftest import TODAY, ExplodingReader, exploding_store
+from conftest import ROOFTOP, TODAY, ExplodingReader, clearance_data, exploding_store
 
 from tonightly_gmaps import clearance, job
 
 SERVICE = Path(__file__).resolve().parent.parent
 
 
+def _exploding_state():
+    raise AssertionError("the state folder was opened")
+
+
 def _run(path):
-    return job.run(["ChIJTestPlaceAAA1"], reader=ExplodingReader(), store_factory=exploding_store,
-                   clearance_path=path, today=TODAY)
+    return job.run([ROOFTOP], reader=ExplodingReader(), store_factory=exploding_store,
+                   state_factory=_exploding_state, clearance_path=path, today=TODAY)
 
 
 def _assert_stopped(res, why):
     assert res.state == "stopped"
     assert job.NOTHING_DONE in res.lines
     assert any(why in ln for ln in res.lines), res.lines
+
+
+OWNER = clearance_data()["owner_decision"]
 
 
 def test_missing_record_stops(tmp_path):
@@ -36,74 +43,84 @@ def test_unreadable_record_stops(tmp_path):
     _assert_stopped(_run(p), "cannot be read")
 
 
-def test_robots_not_checked_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(robots={"verdict": "not checked"})), "robots.txt: not checked")
+@pytest.mark.parametrize("bad", ["[]", "null", '"text"'])
+def test_record_that_is_not_an_object_stops(tmp_path, bad):
+    p = tmp_path / "clearance.json"
+    p.write_text(bad, encoding="utf-8")
+    assert not clearance.check(p, TODAY).allowed
 
 
-def test_terms_not_checked_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(terms={})), "terms: not checked")
+@pytest.mark.parametrize("over, why", [
+    ({"robots": {"verdict": "not checked"}}, "robots.txt: not checked"),
+    ({"robots": {"verdict": "forbids"}}, "robots.txt: forbids"),
+    ({"terms": {}}, "terms: not checked"),  # even with the owner's decision: nobody read them
+    ({"terms": {"verdict": "not checked"}}, "terms: not checked"),
+    ({"checked_on": "2026-11-22"}, "older than 30 days"),
+    ({"checked_on": "2027-01-01"}, "in the future"),
+    ({"checked_on": "yesterday"}, "no valid check date"),
+    ({"allowed": False}, "allowed: no"),
+    ({"allowed": "true"}, "allowed: no"),
+    ({"source": "google"}, "not google_maps_web"),
+    ({"owner_decision": None}, "no owner_decision record"),
+    ({"owner_decision": "Nilay said yes"}, "no owner_decision record"),
+    ({"owner_decision": {k: v for k, v in OWNER.items() if k != "who"}}, "missing who"),
+    ({"owner_decision": {k: v for k, v in OWNER.items() if k != "date"}}, "missing date"),
+    ({"owner_decision": {k: v for k, v in OWNER.items() if k != "words"}}, "missing words"),
+    ({"owner_decision": {k: v for k, v in OWNER.items() if k != "decision"}}, "missing decision"),
+    ({"owner_decision": {**OWNER, "words": "   "}}, "missing words"),
+    ({"owner_decision": {**OWNER, "who": True}}, "missing who"),
+    ({"owner_decision": {**OWNER, "date": "soon"}}, "no valid date"),
+    ({"owner_decision": {**OWNER, "date": "2027-01-01"}}, "no valid date"),
+    ({"owner_decision": {**OWNER, "decision": "he said so"}}, "names no DECISIONS row"),
+])
+def test_each_way_the_gate_stays_shut(write_clearance, over, why):
+    _assert_stopped(_run(write_clearance(**over)), why)
 
 
-def test_terms_forbid_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(terms={"verdict": "forbids"})), "terms: forbids")
+def test_terms_forbid_and_a_complete_owner_decision_opens_it(write_clearance):
+    v = clearance.check(write_clearance(), TODAY)
+    assert v.allowed and v.terms == "forbids"
+    assert v.owner == "A Test Owner, 2026-12-22, DECISIONS #46"
+    assert "owner's decision" in v.summary() and "terms: forbids" in v.summary()
 
 
-def test_robots_forbid_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(robots={"verdict": "forbids"})), "robots.txt: forbids")
-
-
-def test_expired_record_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(checked_on="2026-11-08")), "older than 30 days")
-
-
-def test_future_date_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(checked_on="2027-01-01")), "in the future")
-
-
-def test_allowed_false_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(allowed=False)), "allowed: no")
-
-
-def test_allowed_flag_alone_does_not_open_the_gate(write_clearance):
-    """Someone edits `allowed` to true while the terms verdict still says forbids."""
-    _assert_stopped(_run(write_clearance(terms={"verdict": "forbids"}, allowed=True)), "terms: forbids")
-
-
-def test_wrong_source_stops(write_clearance):
-    _assert_stopped(_run(write_clearance(source="google")), "not google_maps_web")
-
-
-def test_full_clearance_without_a_live_reader_still_stops(write_clearance):
-    """Even a record that says yes everywhere: this build has no live reader."""
-    from tonightly_gmaps.reader import live_reader
-
-    assert live_reader() is None
-    res = job.run(["ChIJTestPlaceAAA1"], reader=live_reader(), store_factory=exploding_store,
-                  clearance_path=write_clearance(), today=TODAY)
-    _assert_stopped(res, "no live Google Maps reader")
+def test_terms_that_allow_need_no_owner_decision(write_clearance):
+    v = clearance.check(write_clearance(terms={"verdict": "allows"}, owner_decision=None), TODAY)
+    assert v.allowed and v.owner is None
 
 
 def test_on_the_day_30_still_valid_day_31_not(write_clearance):
-    p = write_clearance(checked_on="2026-11-09")
-    assert clearance.check(p, date(2026, 12, 9)).allowed
-    assert not clearance.check(p, date(2026, 12, 10)).allowed
+    p = write_clearance(checked_on="2026-11-23")
+    assert clearance.check(p, date(2026, 12, 23)).allowed
+    assert not clearance.check(p, date(2026, 12, 24)).allowed
 
 
 # The shipped record ---------------------------------------------------------------------------------
 
-def test_shipped_record_says_no_and_the_gate_agrees():
-    data = json.loads((SERVICE / "clearance.json").read_text(encoding="utf-8"))
-    v = clearance.check(SERVICE / "clearance.json", date(2026, 12, 8))
-    assert data["allowed"] is False
-    assert data["robots"]["verdict"] == "allows"
+
+def _shipped() -> dict:
+    return json.loads((SERVICE / "clearance.json").read_text(encoding="utf-8"))
+
+
+def test_shipped_record_keeps_the_terms_verdict_and_holds_the_owners_words():
+    data = _shipped()
     assert data["terms"]["verdict"] == "forbids"
-    assert not v.allowed
-    assert v.robots == "allows" and v.terms == "forbids"
+    assert data["robots"]["verdict"] == "allows"
+    owner = data["owner_decision"]
+    assert (owner["who"], owner["date"], owner["decision"]) == ("Nilay", "2026-12-22", "DECISIONS #46")
+    assert owner["words"].startswith("we need to get that data form our scraper")
+    v = clearance.check(SERVICE / "clearance.json", TODAY)
+    assert v.allowed, v.reasons
+    assert v.owner == "Nilay, 2026-12-22, DECISIONS #46"
+
+
+def test_shipped_record_expires_on_its_own():
+    assert not clearance.check(SERVICE / "clearance.json", date(2027, 1, 8)).allowed
 
 
 def test_readme_quotes_match_the_record():
     readme = (SERVICE / "README.md").read_text(encoding="utf-8")
-    data = json.loads((SERVICE / "clearance.json").read_text(encoding="utf-8"))
+    data = _shipped()
     assert data["checked_on"] in readme
     assert "8 December 2026" in readme
     for url in [data["robots"]["url"], *data["terms"]["urls"]]:
@@ -111,17 +128,12 @@ def test_readme_quotes_match_the_record():
     for line in data["robots"]["lines"]:
         assert line in readme
     # Each quoted terms line: the words inside its double quotes appear in the README (quote blocks
-    # may wrap over several lines).
+    # may wrap over several lines). The owner's words too.
     flat = " ".join(readme.replace("\n> ", " ").split())
     for line in data["terms"]["lines"]:
         for quoted in re.findall(r'"([^"]+)"', line):
             assert " ".join(quoted.split()) in flat, quoted
+    assert data["owner_decision"]["words"] in flat
     verdict = re.search(r"Job allowed: \*\*(yes|no)\*\*", readme)
     assert verdict and verdict.group(1) == ("yes" if data["allowed"] else "no")
-
-
-@pytest.mark.parametrize("bad", ["[]", "null", '"text"'])
-def test_record_that_is_not_an_object_stops(tmp_path, bad):
-    p = tmp_path / "clearance.json"
-    p.write_text(bad, encoding="utf-8")
-    assert not clearance.check(p, TODAY).allowed
+    assert "Terms: **forbids**" in readme

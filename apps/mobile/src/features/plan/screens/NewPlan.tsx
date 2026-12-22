@@ -224,9 +224,10 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       cards,
       savedAt: new Date().toISOString(),
     });
+    // Stays busy once kept, so a second tap can't keep it twice.
+    if (kept === "kept") return router.replace("/plans" as never);
     setBusy(false);
-    if (kept === "kept") router.replace("/plans" as never);
-    else setErr(kept === "full" ? "This phone already keeps as many plans as it can. Remove one in Plans first." : "This phone couldn't keep it. Try again, or make an account.");
+    setErr(kept === "full" ? "This phone already keeps as many plans as it can. Remove one in Plans first." : "This phone couldn't keep it. Try again, or make an account.");
   };
 
   const create = async () => {

@@ -1,3 +1,4 @@
+import { keptPlanPassed } from "@tonightly/contracts";
 import { Button, radius, space, Text, useTheme } from "../../me/kit";
 import { themeColors } from "@/src/ui";
 import { PlansyWordmark } from "@/src/shell/brand";
@@ -27,7 +28,7 @@ export function WelcomeScreen() {
   const [kept, setKept] = useState<[plans: number, saves: number]>([0, 0]);
   useEffect(() => {
     let live = true;
-    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept([p.length, sv.length]));
+    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept([p.filter((x) => !keptPlanPassed(x, new Date())).length, sv.length]));
     return () => {
       live = false;
     };

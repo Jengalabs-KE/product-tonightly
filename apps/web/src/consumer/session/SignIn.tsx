@@ -8,7 +8,7 @@
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
-import { keptPlanTitle } from "@tonightly/contracts";
+import { keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
 import { moveBrowserPlans } from "../kept/browserPlans";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel } from "../plan/words";
@@ -92,7 +92,8 @@ export function SignIn() {
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const kept = useBrowserSaves().length;
-  const keptPlans = useKeptPlans().length;
+  // A plan whose time has passed stays here, so it is not promised a move.
+  const keptPlans = useKeptPlans().filter((p) => !keptPlanPassed(p, new Date(now))).length;
 
   useEffect(() => {
     if (state.status === "signed-in" && step === "phone") router.replace(next);

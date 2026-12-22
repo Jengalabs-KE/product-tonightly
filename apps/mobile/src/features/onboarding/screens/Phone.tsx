@@ -1,3 +1,4 @@
+import { keptPlanPassed } from "@tonightly/contracts";
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
@@ -40,7 +41,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
 
   useEffect(() => {
     let live = true;
-    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept(onPhoneLine(p.length, sv.length)));
+    void Promise.all([readPhonePlans(kv), readPhoneSaves(kv)]).then(([p, sv]) => live && setKept(onPhoneLine(p.filter((x) => !keptPlanPassed(x, new Date())).length, sv.length)));
     return () => {
       live = false;
     };

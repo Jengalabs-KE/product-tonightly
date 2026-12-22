@@ -117,8 +117,11 @@ export function NewPlan({ initial, keep }: { initial?: { target?: Target; crews?
       cards: card ? [card] : [],
       savedAt: new Date().toISOString(),
     });
-    if (kept === "kept") router.push("/plans");
-    else setError(kept === "full" ? KEEP_FULL : KEEP_FAILED);
+    if (kept === "kept") {
+      // Stays busy until Plans opens, so a second tap can't keep it twice.
+      setBusy(true);
+      router.push("/plans");
+    } else setError(kept === "full" ? KEEP_FULL : KEEP_FAILED);
   };
 
   const create = async () => {

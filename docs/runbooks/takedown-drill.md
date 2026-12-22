@@ -55,6 +55,10 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 - The script prints `PASS` or `FAIL`, the time from request to last database check, and the warehouse time.
 - Checks marked "expected failure" do not fail the drill. They wait for ps209's schema change S11 (see "Known gaps").
 
+## The drill with the real importers (every store)
+
+`bash infra/jobs/takedown-drill.sh` builds a throwaway database and runs `infra/jobs/drill/`. `test_takedown_everywhere.py` seeds a venue, an event and three photos into every store, sends one request, runs every importer again (also under new outside IDs), then reads every text column of the database. Anything left that is not on its `KEPT` list fails. A new table or cache needs no change there to be searched; seed a row in it so that it is tested. For staging, see [takedown-drill-staging.md](takedown-drill-staging.md).
+
 ## Every copy, and how long it may take
 
 | Where a copy lives | What clears it | Within |
@@ -63,7 +67,14 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | Old versions: `places_history`, `events_history`, `deals_history`, `takes_history` | Removal, purge, `take_takedown` | At once |
 | Raw facts and outside IDs: `place_sources`, `place_external_ids` | Removal deletes raw facts; purge deletes both. A removed place keeps its outside IDs on purpose, so a later load finds it and leaves it alone | At once |
 | Ratings, review excerpts, photo links | Removal, purge, `vendor_excerpt_takedown` (one excerpt, every source, blocked by hash) | At once |
-| Deals at the place | Removal (gap G4, fixed) and purge | At once |
+| Deals at the place | Removal (gap G4, fixed) and purge. A deal staff typed in stays, marked `removed` | At once |
+| Menus and their old versions, tags, kind words | Removal (pf18) | At once |
+| One photo: a venue upload, a linked photo or a photo on a Take | `admin_takedown_item` with `photo` (pf18). The same link cannot be added again | At once; the file within 15 minutes |
+| The place page's copy of a Take photo | Removal of the place (pf18). The author keeps their Take | At once; the file within 15 minutes |
+| Text of public submissions about the listing | Removal (pf18). The sealed contact and consent record stay | At once |
+| Discovery's cached pages and extractions of the listing's sources | Removal (pf18) | At once |
+| The same venue or event found again under a new ID | The discovery writer refuses it and empties its copy (pf18) | The same run |
+| Saves kept on a phone or browser without an account | Dropped when Me is next opened (pf18) | Next open |
 | `candidates`, `verification_queue`, `page_cache` | Purge; removal of the place or event also deletes the candidates matched to it and closes their open queue items (gap G9, fixed) | At once |
 | `venue_changes` (its `evidence`) | Purge only. **Not cleared by a removal**: the table is append-only and a door is Nilay's open question (see "Known gaps") | Purge: at once. Removal: not cleared |
 | Discovery items of kind `venue_change` | Purge; removal of the place (gap G9, fixed) | At once |
@@ -81,7 +92,9 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | The warehouse lake | Tombstones written by removal and purge; the nightly run applies them to every file, then marks them done | Next nightly run (under 24 hours) |
 | Warehouse marts (`public.mart_*`) | Rebuilt from the cleaned lake at the same run | Next nightly run |
 | API and web response caches | Place pins (`apps/web/app/api/places/route.ts`), Take photos and share cards send `max-age=300` (5 minutes) | 5 minutes (limit: 1 hour) |
-| Phones' offline copy | The design says the app refreshes its data when it is next opened (plan/20 section 6.5) | Next open (limit: 1 hour). The drill does not check phones |
+| Web pages built in advance | Listing pages rebuild after 10 minutes, share cards after 1 hour, the sitemap after 6 hours. The first visit after that may still get the old copy | Under 24 hours |
+| Tilly's finder cache (`services/agents`) | Ages out | 12 hours |
+| Phones' offline copy (a night or plan already opened) | The app refreshes it when it is next opened (plan/20 section 6.5) | Next open. The automatic drills do not check phones |
 | Database backups | They hold removed rows until they age out (see below) | The backup retention |
 | Records: `takedown_requests`, `purge_runs`, the audit log, block tables | Kept 7 years to show we acted. They hold keys, counts and hashes, never the removed content | Not cleared, by design |
 
@@ -116,10 +129,13 @@ The script's last line is `PASS`. Write the date, who ran it, the two times it p
 
 - **Purge and pause do not clear buzz labels and trending rows yet.** ps209 builds schema change S11. The drill marks these three checks as expected failures. When S11 is merged, the checks pass and pgTAP reports them as "unexpectedly passing": then delete the `select todo(...)` line in `supabase/tests/ps2013_takedown_drill_test.sql`.
 - **Nilay's own data (`own` sources) is not in the drill yet.** After ps209 is merged, add an `own` source to the drill: one place, one excerpt, one event and one trend count, taken down with `private.own_item_takedown`, then check that `own_import_blocks` stops a re-import and that the inbox folder is empty.
-- **One notice can name several items.** Name each item on the request first, as a text target `item:<kind>:<id>` (kind is `excerpt`, `take`, `buzz_place` or `buzz_event`), using `admin_takedown_targets`. Then call `admin_takedown_item` once per item. Each item acted on is recorded as `done:<kind>:<id>`. A notice can also name a listing: pressing **remove** (`admin_takedown_act`) takes the listing down, but while a named `item:` is left the request stays open as `hidden` (with `hidden_at` set), and the answer says `items_left`. Remove on a request with no item left closes it as `removed`, as before. The request stays open, with its 24-hour alert, until none is left, and then it closes. An item the request does not name is refused. `p_close` is for staff only: `true` closes the request anyway, `false` never closes it.
+- **One notice can name several items.** Name each item on the request first, as a text target `item:<kind>:<id>` (kind is `excerpt`, `take`, `photo`, `buzz_place` or `buzz_event`), using `admin_takedown_targets`. Then call `admin_takedown_item` once per item. Each item acted on is recorded as `done:<kind>:<id>`. A notice can also name a listing: pressing **remove** (`admin_takedown_act`) takes the listing down, but while a named `item:` is left the request stays open as `hidden` (with `hidden_at` set), and the answer says `items_left`. Remove on a request with no item left closes it as `removed`, as before. The request stays open, with its 24-hour alert, until none is left, and then it closes. An item the request does not name is refused. `p_close` is for staff only: `true` closes the request anyway, `false` never closes it.
 - **Open question for Nilay: `venue_changes.evidence`.** A removal clears the place's matched candidates, closes its open queue items and empties its `venue_change` discovery items. It does not clear `venue_changes.evidence`: that table is append-only by rule, and a narrow door for its evidence is Nilay's decision. The change would be: in `private.venue_changes_guard`, let an `update` that sets `evidence` to `'{}'` pass while the place's `listing_status` is `removed` (and set the `tonightly.removing_listing` flag in `ps2013_on_listing_removed`). Until then the evidence stays for staff only, and a whole-source purge is what deletes it.
 - **A tunnel on localhost passes the script's check.** The check only reads the address. If port 54322 or a name with `test` on localhost is really an SSH tunnel to another machine, the script cannot tell. Do not open a tunnel on those ports while you run the drill.
-- **Phones** are not checked by the drill.
+- **Phones** are checked by hand: see [takedown-drill-staging.md](takedown-drill-staging.md).
+- **The console has no button for an item** (excerpt, Take, photo, social counts). A person runs `private.admin_takedown_item` on the server.
+- **A removed photo sent again as a new file** (the same picture, uploaded again) is not recognised. Only the same link is blocked.
+- **An event at a removed venue** is its own listing. Name it on the request too.
 
 ## Walked once
 

@@ -50,15 +50,20 @@ async function codeAfter(from: number): Promise<string> {
 export async function signIn(page: Page, opts: { firstName: string; next?: string }): Promise<string> {
   const phone = fakePhone();
   await page.goto(`/sign-in${opts.next ? `?next=${encodeURIComponent(opts.next)}` : ""}`);
-  await page.getByLabel("Phone number").fill(phone);
+  await page.getByLabel("Mobile number").fill(phone);
   const from = logSize();
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByRole("heading", { name: "Enter the code" })).toBeVisible();
-  await page.getByLabel("6-digit code").fill(await codeAfter(from));
+  await page.getByLabel("Six-digit code").fill(await codeAfter(from));
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "What should your crew call you?" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "What should friends call you?" })).toBeVisible();
   await page.getByLabel("First name").fill(opts.firstName);
-  await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByRole("checkbox", { name: /I agree to the terms of use/ }).check();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  // Taste and food needs are optional: skip both.
+  await expect(page.getByRole("heading", { name: "What do you like?" })).toBeVisible();
+  await page.getByRole("button", { name: "Skip" }).click();
+  await page.getByRole("button", { name: "Go to Today" }).click();
   return phone;
 }
 

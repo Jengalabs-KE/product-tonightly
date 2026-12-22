@@ -21,7 +21,8 @@ import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { changeBooking, COLUMNS, isSelfRoute, stopSelfChecks, type BookingRow } from "../bookings/self/routes";
 import { queueNotification } from "../whatsapp/notify-lib";
-import { lockPlanRow, zoneOffset, type PlanRow } from "./engine";
+import { isIDecide } from "./i-decide-state";
+import { isOpen, lockPlanRow, zoneOffset, type PlanRow } from "./engine";
 
 /** Every timer kind the group loop schedules on a Plan. */
 export const LOOP_TIMER_KINDS = [
@@ -73,6 +74,7 @@ function clockPlan(row: PlanRow): v2.Plan {
     utcOffsetMin: Math.round(zoneOffset(zone, table) / 60_000),
   };
   if (row.settings.custom_deadline === true && row.deadline) plan.cutoffOverride = row.deadline.getTime();
+  if (isIDecide(row)) plan.noCutoff = true;
   return plan;
 }
 
@@ -214,7 +216,8 @@ export async function walkInOffer(tx: Tx, planId: string): Promise<Record<string
 export async function expirePlan(tx: Tx, planId: string): Promise<Record<string, unknown>> {
   const row = await planForTimer(tx, planId);
   if (!row) return { action: "gone" };
-  if (!LIVE.includes(row.status)) return { action: "not_applicable", status: row.status };
+  // plan/25: an "I decide" plan nobody confirmed ends here too; it has no cutoff of its own.
+  if (!LIVE.includes(row.status) && !(isIDecide(row) && isOpen(row.status))) return { action: "not_applicable", status: row.status };
   const [arrived] = await tx<{ n: number }[]>`
     select count(*)::int as n from public.bookings where plan_id = ${planId} and arrived_at is not null`;
   if (arrived!.n > 0) return { action: "checked_in" };

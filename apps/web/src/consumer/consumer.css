@@ -2,7 +2,8 @@
    Shapes follow design/prototype (web screens at 1440, phone at 393). Phone first. */
 
 .c-page { min-height: 100dvh; display: flex; flex-direction: column; }
-.c-main { flex: 1; padding-bottom: 2rem; }
+/* At least one screen high, so the footer starts below the fold and never jumps down when the page fills in. */
+.c-main { flex: 1; min-height: 100dvh; padding-bottom: 2rem; }
 /* Room for the fixed phone tab bar below everything, the footer's map credit included. */
 .c-page { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) { .c-main { padding-bottom: 3rem; } .c-page { padding-bottom: 0; } }
@@ -17,6 +18,17 @@
 .c-section { padding-block: var(--space-8) 0; }
 .c-skip { position: absolute; left: -999px; top: 0; z-index: 100; background: var(--surface); padding: 0.75rem 1rem; border-radius: var(--radius-md); }
 .c-skip:focus { left: 1rem; top: 1rem; }
+
+/* ---------- press and waiting ----------
+   The kits' press (design/MOTION.md) for the shell's own links: scale to 0.97 and dim to 0.85. Any other link on the page
+   dims. A link whose page is still loading stays dimmed (lib/LinkWait.tsx), so a slow line never looks like a missed tap. */
+:where(.c-page a, .c-logo, .c-link-btn) { transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.c-page a:not(.tn-stretch, .li, .li3, [aria-disabled="true"]):active { opacity: 0.85; transition-duration: var(--motion-duration-press); }
+:is(.c-top-links a, .c-foot a, .c-crumbs a, .c-view a, .c-logo, .c-avatar-link, .c-link-btn, .c-more, .c-collection, .c-planrow):active { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.c-top-links a, .c-foot a, .c-crumbs a, .c-view a, .c-logo, .c-avatar-link, .c-link-btn, .c-more, .c-collection, .c-planrow):active { transform: none; }
+}
+a:has(> .c-wait) { opacity: 0.6; }
 
 /* ---------- theme-aware logo ---------- */
 .c-only-dark { display: none; }
@@ -105,6 +117,12 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-collection .c-collection-label { position: absolute; left: 0.875rem; right: 0.875rem; bottom: 0.75rem; z-index: 2; font: var(--type-label); font-size: 0.9375rem; text-shadow: 0 1px 2px #1C1A2199; }
 .c-collection:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; }
 
+/* ---------- long pages ----------
+   For a section below the first screen of a long list: the browser skips laying it out until it is near. Set --c-below to
+   the section's usual height, so the scroll bar and the way back stay right. It clips what hangs outside its box, so the
+   side padding leaves room for shadows and focus rings. Never on a section that shows without scrolling. */
+.c-below { content-visibility: auto; contain-intrinsic-size: auto var(--c-below, 40rem); padding-inline: 0.375rem; margin-inline: -0.375rem; }
+
 /* ---------- cards around kit cards ---------- */
 .c-panel { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: var(--shadow-sm, 0 1px 2px #0000000f); }
 .c-panel-flat { background: var(--surface); border-radius: var(--radius-lg); padding: var(--space-5); box-shadow: inset 0 0 0 1px var(--line); }
@@ -169,10 +187,6 @@ a.tn-chip, a.tn-btn { text-decoration: none; }
 .c-msg { background: var(--surface-2); border-radius: 1rem; padding: 0.625rem 0.875rem; max-width: 85%; }
 .c-msg-me { align-self: flex-end; background: var(--primary-soft); }
 .c-winner { border-radius: var(--radius-xl); overflow: hidden; background: var(--surface); box-shadow: inset 0 0 0 2px var(--primary); }
-.c-moon-rise { animation: c-rise 900ms var(--ease-bounce, cubic-bezier(.34,1.56,.64,1)) both; }
-@keyframes c-rise { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
-@media (prefers-reduced-motion: reduce) { .c-moon-rise { animation: c-fade 300ms ease both; } }
-@keyframes c-fade { from { opacity: 0; } to { opacity: 1; } }
 .c-swipe-wrap { max-width: 24rem; margin: 0 auto; }
 .c-swipe-wrap .tn-swipe { height: 30rem; }
 .c-keycode { font: 800 1.5rem/1 var(--font-display); letter-spacing: 0.2em; }

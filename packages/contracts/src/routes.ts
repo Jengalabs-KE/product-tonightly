@@ -16,6 +16,7 @@ import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./
 import { notifyRoutes } from "./notify";
 import { tierRoutes } from "./tiers";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import * as Id from "./i-decide";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
 import { submissionRoutes } from "./submissions";
@@ -187,6 +188,16 @@ export const routes = {
   confirmTillyPick: r({ method: "POST", path: "/tilly/plan-pick/confirm", access: "member", limit: "plan_create", body: Pn.TillyPickConfirmBody,
     response: Pn.TillyPickConfirmResponse, status: 200,
     summary: "Share Tilly's pick: makes the RSVP plan, locked as concierge_pick. An expired or used token gets a fresh pick." }),
+  // plan/25, "I decide": one place, the group says yes or no, the organiser decides.
+  createIDecide: r({ method: "POST", path: "/plans/i-decide", access: "member", limit: "plan_create", body: Id.CreateIDecideBody,
+    response: Pn.PlanResponse, status: 201, summary: "Ask the group about one place or event. No vote and no list of options." }),
+  confirmIDecide: r({ method: "POST", path: "/plans/:planId/i-decide/on", access: "user", limit: "write", params: PlanParams, body: Id.IDecideRevBody,
+    response: Pn.PlanResponse, status: 200, summary: "\"It's on\" (organiser). A second tap changes nothing; an old version is 409." }),
+  changeIDecideTime: r({ method: "POST", path: "/plans/:planId/i-decide/time", access: "user", limit: "write", params: PlanParams, body: Id.IDecideTimeBody,
+    response: Pn.PlanResponse, status: 200, summary: "A new day or time (organiser), before or after \"It's on\". Old answers are kept and shown as old." }),
+  takeIDecideSuggestion: r({ method: "POST", path: "/plans/:planId/i-decide/suggestions/:suggestionId/take", access: "user", limit: "write",
+    params: z.strictObject({ planId: Uuid, suggestionId: Uuid }), body: Id.IDecideRevBody, response: Pn.PlanResponse, status: 200,
+    summary: "Use a guest's suggestion: the plan takes its time or its place (organiser), before \"It's on\"." }),
   listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,

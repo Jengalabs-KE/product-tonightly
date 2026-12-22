@@ -4,7 +4,7 @@
 // view instead (Me shows what is kept in this browser).
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { CrewArt, Text } from "@tonightly/ui-web";
+import { CrewArt, PageSkeleton, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
 import { useSession } from "./SessionProvider";
 
@@ -33,7 +33,7 @@ export function RequireSignIn({ children, title = "Plan this with friends?", bod
   // The prompt only shows in the browser (the session loads there), so the full address, with
   // ?placeId= and the like, is known: signing in comes back to exactly this page.
   const here = typeof window === "undefined" ? path : window.location.pathname + window.location.search;
-  if (state.status === "loading") return <div className="c-wrap" style={{ paddingTop: "3rem" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
+  if (state.status === "loading") return <div className="c-wrap c-narrow" style={{ paddingTop: "1.5rem" }}><PageSkeleton /></div>;
   if (state.status === "signed-out") return signedOut ? <>{signedOut}</> : <AccountAsk title={title} body={body} here={here} />;
   return <>{children}</>;
 }

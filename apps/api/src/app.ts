@@ -31,6 +31,7 @@ import { discoveryHandlers } from "./modules/places/discovery";
 import { todayHandlers } from "./modules/places/today";
 import { placeHandlers } from "./modules/places/routes";
 import { planHandlers } from "./modules/plans/routes";
+import { iDecideHandlers } from "./modules/plans/i-decide";
 import { saveHandlers } from "./modules/saves/routes";
 import { mountSeen, seenRoutes } from "./modules/seen";
 import { squareUpHandlers } from "./modules/squareup/routes";
@@ -59,6 +60,7 @@ export const allHandlers: Handlers = {
   ...consentHandlers,
   ...crewHandlers,
   ...planHandlers,
+  ...iDecideHandlers, // plan/25 "I decide": ask the group about one place
   ...pitchHandlers,
   ...voteHandlers,
   ...chatHandlers,

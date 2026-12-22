@@ -435,8 +435,8 @@ export const tokens = {
       "instant": "120ms",
       "fast": "180ms",
       "base": "240ms",
-      "slow": "240ms",
-      "celebrate": "240ms"
+      "slow": "300ms",
+      "celebrate": "350ms"
     },
     "easing": {
       "standard": [
@@ -471,6 +471,16 @@ export const tokens = {
       ]
     },
     "spring": {
+      "snappy": {
+        "damping": 54,
+        "stiffness": 900,
+        "mass": 1
+      },
+      "smooth": {
+        "damping": 39,
+        "stiffness": 380,
+        "mass": 1
+      },
       "gentle": {
         "damping": 42,
         "stiffness": 440,

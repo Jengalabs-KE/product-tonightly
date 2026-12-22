@@ -114,8 +114,10 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   `admin_source_quality_areas`, helper `private.source_quality_extra`). Same readers as the by-area
   views: curator, ops and founder, with the second factor. The migration ends with a list of the read
   paths that honour a paused source (events and places included). A place the switch hid stays readable
-  to the approved members of a plan that already chose it (an active pitch or a booking).
-  It stays off the map, search and other plans' bookings. An event with no live source left is hidden too
+  to the approved members of a plan that already chose it (the winning pitch or a live booking).
+  It stays off the map, search and other plans' bookings. Before a plan has a winner, its members see the
+  place as no longer listed. Nothing puts a listing live while its sources are all off, a decision to hide
+  it made meanwhile stands, and two switches made at once run one after the other. An event with no live source left is hidden too
   (`listing_status`), and both are applied to sources already switched off when the migration runs.
   Tests: `test/unit/sourcequality.test.tsx`, `test/db/sourcequality.test.ts`.
 

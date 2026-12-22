@@ -590,3 +590,21 @@ describe("every option is no longer listed", () => {
     expect(screen.queryByTestId("all-gone")).toBeNull();
   });
 });
+
+describe("a member who has not voted (GD-10)", () => {
+  it("is not told that nobody has voted when the API sends no counts", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU] } });
+    const planId = r.plan.id;
+    const pitch = h.api.as(ME).pitch(planId, PLACES[1]!.id);
+    env.params = { planId };
+    // The fake API sends what the real one does before your own vote: nothing to count.
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${pitch}`);
+    expect(screen.queryByTestId("voters")).toBeNull();
+    fireEvent.click(id("lock-now"));
+    expect(screen.queryByText(/\d+( of \d+)? (have|has) voted/)).toBeNull();
+    expect(screen.getByText(/^The votes so far decide/)).toBeTruthy();
+  });
+});

@@ -103,7 +103,7 @@ export function VoteCard({
         ) : null}
       </div>
       {disabled && !allGone ? <Text variant="caption" color="muted" as="p" className="g-gap-xs">Say you&apos;re in again to vote.</Text> : null}
-      {pitches.length > 0 && !allGone ? <Text variant="caption" color="muted" as="p" className="g-gap-xs" data-testid="g-totals-note">{TOTALS_NOTE}</Text> : null}
+      {pitches.length > 0 && !allGone && !totals?.hidden && !isDecided(data.plan.status) ? <Text variant="caption" color="muted" as="p" className="g-gap-xs" data-testid="g-totals-note">{TOTALS_NOTE}</Text> : null}
       {allGone ? <div className="g-gap-sm"><Notice tone="plain">{allGone}</Notice></div> : null}
 
       {pitches.length === 0 ? (

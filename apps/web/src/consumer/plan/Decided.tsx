@@ -84,7 +84,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
               ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
               : timeUp
               ? "The time to vote is over. Lock it when you're ready, then check the pick."
-              : `${totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
+              : `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
           <div className="plw-row plw-card-body">
             <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>

@@ -13,7 +13,7 @@ import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
-import { isOpen, type Plan } from "./words";
+import { isDecided, isOpen, type Plan } from "./words";
 
 type VoteValue = StoredVote;
 type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
@@ -87,12 +87,14 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
     }
   };
 
-  const showTotals = voteTotalsVisible({ voted: votes.size > 0, decided: !isOpen(plan.status), hidden: !!totals?.hidden });
+  const showTotals = voteTotalsVisible({ voted: votes.size > 0, decided: isDecided(plan.status), hidden: !!totals?.hidden });
+  // "Once you've voted" is true only while the plan is undecided and the votes are not hidden.
+  const totalsNote = totals?.hidden || isDecided(plan.status) ? undefined : VOTE_TOTALS_NOTE;
   const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
+    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? ["Vote In, Maybe or Pass on each.", totalsNote].filter(Boolean).join(" ") : totalsNote}>
       <div className="plw-stack">
         {open ? (
           <div className="plw-between">

@@ -1,5 +1,5 @@
-// The delete-account words say only what private.delete_account does today: a plan with nobody else
-// in it goes; a plan other people are in stays (the privacy notice still says otherwise).
+// The delete-account words say only what private.delete_account does today: a plan with other members
+// stays; one where everyone else only used the link goes (the privacy notice still says otherwise).
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
@@ -14,8 +14,12 @@ describe("what deleting an account does, in words", () => {
   it("names what goes", () => {
     for (const w of ["account", "profile", "plans you alone are in", "votes", "messages", "saves", "private answers", "contact matches", "After 7 days"]) expect(words).toContain(w);
   });
-  it("says plans other people are in stay", () => {
-    expect(words).toContain("Plans other people are in stay for them.");
-    expect(words).not.toMatch(/plans you organised|members are told/i);
+  it("says which shared plans stay and which are deleted", () => {
+    expect(words).toContain("Plans with other members stay for them, with no organiser.");
+    expect(words).toContain("Plans where everyone else only used the link are deleted.");
+    expect(words).not.toMatch(/other people are in stay|plans you organised|members are told/i);
+  });
+  it("says what is kept", () => {
+    expect(words).toContain("We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.");
   });
 });

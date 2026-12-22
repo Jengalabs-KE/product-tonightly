@@ -39,8 +39,6 @@ describe("rules", () => {
     expect(defaultDeadline(win.start, created).toISOString()).toBe("2027-02-05T09:00:00.000Z");
     expect(defaultDeadline(win.start, new Date("2027-02-05T12:00:00Z")).toISOString()).toBe("2027-02-05T14:30:00.000Z");
   });
-  it("founder decision 4: totals only from 3 voters, or after the lock", () => {
-  });
   it("love shows as In: three votes in the app (decision 17)", () => {
     expect(tallyText({ love: 1, in: 2, maybe: 1, pass: 0 })).toBe("3 In · 1 Maybe · 0 Pass");
     expect(shownVote("love")).toBe("in");

@@ -1,10 +1,44 @@
 # pf20-fix2
 
-Status: started (final test run in progress)
+Status: finished
 
 Model and effort: as set in the brief (effort medium).
 
 Branch `claude/pf20-fix2-ygybux`: the pf20-fix1 branch, with `main` merged in, then the fixes. The review is copied to `.review/pf20-fix1-r1.md`.
+
+## Tests run (count lines)
+
+| Suite | Result |
+| --- | --- |
+| Database (pgTAP) | Files=63, Tests=5336 ... Result: PASS |
+| contracts | Tests  282 passed (282) |
+| API (with its database) | Test Files  122 passed (122); Tests  1383 passed \| 10 expected fail (1393) |
+| web | Test Files  102 passed (102); Tests  1767 passed (1767) |
+| web night config | Test Files  4 passed (4); Tests  100 passed (100) |
+| phone | Test Files  111 passed (111); Tests  1773 passed \| 2 skipped (1775) |
+| notify | Tests  268 passed (268) |
+| notify, database | Tests  98 passed (98) |
+| ranking | Tests  345 passed (345) |
+| ranking, database | Tests  136 passed (136) |
+| huddle-engine | Tests  238 passed (238) |
+| whatsapp | Tests  846 passed (846) |
+| agents | Tests  2183 passed (2183) |
+| First screens | 57 measured, 0 over 300.0 KB; biggest `/plans/[id]/booking` at 299.3 KB |
+
+Typecheck: clean in contracts, api, web, mobile, notify, agents. Lint: clean in the same six.
+
+## Done when, line by line
+
+| Line of the brief | Done |
+| --- | --- |
+| Start from pf20-fix1 and merge `main` | Yes |
+| Copy the review into the branch | Yes, `.review/pf20-fix1-r1.md` |
+| Fix all five majors, each with the smallest fix and a test | Yes, table below |
+| Keep existing preview builds working with the marker | Yes in `eas.json` and run sheets. No build was made, so not proved on a device. |
+| Booking page must not grow | Yes, 299.3 KB as before; limit not raised |
+| Minors 8 and 11 fixed; 7, 9, 10 listed open | Yes |
+| New migrations renumbered to 20261222200000 and 200100 | Yes |
+| Tests, database tests, typecheck | Yes, above |
 
 ## How each finding was closed
 

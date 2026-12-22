@@ -39,6 +39,13 @@ drop function if exists private.plan_kept_place(uuid), private.event_source_live
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
 drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(), private.pu2_purge_started(),
   private.place_open_to_plan(uuid, uuid);
+drop trigger if exists sources_pu2_serialise on public.sources;
+drop trigger if exists places_pu2_keep_off on public.places;
+drop trigger if exists events_pu2_keep_off on public.events;
+drop trigger if exists place_field_values_pu2_lost on public.place_field_values;
+drop trigger if exists place_field_values_pu2_named on public.place_field_values;
+drop function if exists private.pu2_one_switch_at_a_time(), private.pu2_keep_place_off(), private.pu2_keep_event_off(),
+  private.pu2_place_name_changed(), private.pu2_decided(text, uuid);
 drop table if exists private.source_switched_off_places, private.source_switched_off_events;
 -- places_pins and place_category_counts as schema_v0 wrote them: without the listing_status line.
 create or replace function public.places_pins(

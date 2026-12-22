@@ -242,11 +242,15 @@ describe("a paused source's data stops showing", () => {
     }
     const pitch = (plan: string, place: string, who: "member" | "suspended", status = "active") =>
       db.q(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, $4)`, [plan, place, db.world.users[who], status]);
+    /** The place's pitch wins the plan's vote: only the winner keeps a switched-off place. */
+    const win = (plan: string, place: string) =>
+      db.q(`update public.plans set decided_pitch_id = (select id from public.pitches where plan_id = $1 and place_id = $2), status = 'locked' where id = $1`, [plan, place]);
 
     it("a member of a plan that chose the place reads it while its source is paused; a stranger, a signed-out reader and a member of another plan do not", async () => {
       const place = await placeWithPhone();
       const planA = await planFor("member");
       await pitch(planA, place, "member");
+      await win(planA, place);
       await pause(db.world.page);
       expect((await db.one<{ listing_status: string }>(`select listing_status from public.places where id = $1`, [place])).listing_status).toBe("hidden");
       expect(await seen("member", place)).toBe(1);
@@ -280,22 +284,12 @@ describe("a paused source's data stops showing", () => {
         [plan, place, db.world.users.member, state, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`],
       );
 
-    it("a member of a running plan whose winning pitch is the place reads it; so does one with only an active pitch before a winner", async () => {
-      const place = await placeWithPhone();
-      const plan = await planFor("member");
-      await pitch(plan, place, "member");
-      await pause(db.world.page);
-      expect(await seen("member", place)).toBe(1); // no winner yet: the active pitch counts
-      const winner = (await db.one<{ id: string }>(`select id from public.pitches where plan_id = $1 and place_id = $2`, [plan, place])).id;
-      await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, winner]);
-      expect(await seen("member", place)).toBe(1); // it won
-    });
-
     for (const state of ["happened", "cancelled", "expired"]) {
       it(`a plan that is ${state} no longer keeps the place`, async () => {
         const place = await placeWithPhone();
         const plan = await planFor("member");
         await pitch(plan, place, "member");
+        await win(plan, place);
         await pause(db.world.page);
         expect(await seen("member", place)).toBe(1);
         await db.q(`update public.plans set status = $2 where id = $1`, [plan, state]);
@@ -307,6 +301,7 @@ describe("a paused source's data stops showing", () => {
       const place = await placeWithPhone();
       const plan = await planFor("member");
       await pitch(plan, place, "member");
+      await win(plan, place);
       await pause(db.world.page);
       await db.q(`update public.plans set agreed_window = tstzrange(now() - interval '40 hours', now() - interval '30 hours') where id = $1`, [plan]);
       expect(await seen("member", place)).toBe(0);
@@ -320,10 +315,8 @@ describe("a paused source's data stops showing", () => {
       const plan = await planFor("member");
       await pitch(plan, lost, "member");
       await pitch(plan, won, "member");
+      await win(plan, won);
       await pause(db.world.page);
-      expect(await seen("member", lost)).toBe(1);
-      const winner = (await db.one<{ id: string }>(`select id from public.pitches where plan_id = $1 and place_id = $2`, [plan, won])).id;
-      await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, winner]);
       expect(await seen("member", lost)).toBe(0); // still an active pitch, but it lost
       expect(await seen("member", won)).toBe(1);
     });
@@ -350,6 +343,7 @@ describe("a paused source's data stops showing", () => {
       const place = await placeWithPhone();
       const plan = await planFor("member");
       await pitch(plan, place, "member");
+      await win(plan, place);
       await pause(db.world.page);
       expect(await seen("member", place)).toBe(1);
       await db.q(`update public.plan_members set state = 'out' where plan_id = $1 and user_id = $2`, [plan, db.world.users.member]);
@@ -361,6 +355,7 @@ describe("a paused source's data stops showing", () => {
       const other = await placeWithPhone();
       const plan = await planFor("member");
       await pitch(plan, place, "member");
+      await win(plan, place);
       await pause(db.world.page);
       expect(await seen("member", place)).toBe(1);
       await db.q(`insert into public.merges (kind, kept_id, merged_id) values ('place', $1, $2)`, [other, place]);
@@ -386,6 +381,7 @@ describe("a paused source's data stops showing", () => {
 
       const taken = await placeWithPhone();
       await pitch(planA, taken, "member");
+      await win(planA, taken);
       await pause(db.world.page);
       expect(await seen("member", taken)).toBe(1);
       await db.q(
@@ -470,5 +466,187 @@ describe("a paused source's data stops showing", () => {
     expect(await record([row(6)])).toEqual({ written: 0, skipped: 1 });
     await db.q(`select ranking.refresh_buzz()`);
     expect(await labelled()).toBe(0);
+  });
+});
+
+// Fix round 1 (review pl2-pu2-r1) -------------------------------------------------------------------------
+const status = async (table: "places" | "events", id: string) =>
+  (await db.one<{ s: string }>(`select listing_status as s from public.${table} where id = $1`, [id])).s;
+const osmId = async () => (await db.one<{ id: string }>(`select id from public.sources where key = 'osm'`)).id;
+const nameFrom = (place: string, source: string, name = "Fix Test Bar (fixture)") =>
+  db.q(`insert into public.place_field_values (place_id, field, value, source_id, licence_class, confidence)
+        select $1, 'name', to_jsonb($3::text), id, licence_class, 0.5 from public.sources where id = $2`, [place, source, name]);
+const lose = (place: string, source: string) =>
+  db.q(`delete from public.place_field_values where place_id = $1 and source_id = $2`, [place, source]);
+/** A live place only the page source names. */
+const pagePlace = () => db.placeFrom(db.world.page, "Fix Test Bar (fixture)", "drinks", -1.28, 36.8);
+const report = async (table: "places" | "events", id: string) =>
+  (await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, $2, $3, 'spam') returning id`,
+    [db.world.users.curator2, table, id])).id;
+const listing = (table: "places" | "events", id: string, to: string) =>
+  db.act("curator", "listing.status", { table, id, status: to, reason: "Fixture decision" });
+/** One place and one event, each only from the page source, which is then paused. */
+async function switchedOff(): Promise<{ places: string; events: string }> {
+  const places = await pagePlace();
+  await eventFromPage();
+  await pause(db.world.page);
+  return { places, events: db.world.event };
+}
+const TABLES = ["places", "events"] as const;
+
+describe("fix 1: a decision to hide made during a pause is not undone by the switch", () => {
+  for (const table of TABLES) {
+    it(`${table}: a report decided "hide" stays hidden when the source comes back`, async () => {
+      const ids = await switchedOff();
+      expectOk(await db.act("moderator", "report.decide", { reportId: await report(table, ids[table]), action: "hide", reason: "Fixture hide" }));
+      await resume(db.world.page);
+      expect(await status(table, ids[table])).toBe("hidden");
+    });
+
+    it(`${table}: staff can record a hide on a listing only the switch hid`, async () => {
+      const ids = await switchedOff();
+      expectOk(await listing(table, ids[table], "hidden"));
+      await resume(db.world.page);
+      expect(await status(table, ids[table])).toBe("hidden");
+      expect((await listing(table, ids[table], "hidden")).ok).toBe(false);
+    });
+
+    it(`${table}: set live during the pause, then hidden, stays hidden`, async () => {
+      const ids = await switchedOff();
+      expectOk(await listing(table, ids[table], "live"));
+      expectOk(await listing(table, ids[table], "hidden"));
+      await resume(db.world.page);
+      expect(await status(table, ids[table])).toBe("hidden");
+    });
+  }
+
+  it("a vendor place a moderator hid during the pause stays hidden too", async () => {
+    await pause(db.world.vendor);
+    expectOk(await db.act("moderator", "report.decide", { reportId: await report("places", db.world.place), action: "hide", reason: "Fixture hide" }));
+    await resume(db.world.vendor);
+    expect(await status("places", db.world.place)).toBe("hidden");
+  });
+});
+
+describe("fix 2: a listing is not put live while its only source is off", () => {
+  for (const table of TABLES) {
+    it(`${table}: staff set live keeps it hidden until the source is back`, async () => {
+      const ids = await switchedOff();
+      const r = expectOk(await listing(table, ids[table], "live"));
+      expect(r.listing_status).toBe("hidden");
+      expect(await status(table, ids[table])).toBe("hidden");
+      await resume(db.world.page);
+      expect(await status(table, ids[table])).toBe("live");
+    });
+
+    it(`${table}: a rejected takedown does not put it live`, async () => {
+      const places = await pagePlace();
+      await eventFromPage();
+      const id = table === "places" ? places : db.world.event;
+      const t = (await db.one<{ id: string }>(`insert into public.takedown_requests (channel, scope, legal_notice, due_at) values ('email', 'item', false, now()) returning id`)).id;
+      expectOk(await db.act("curator", "takedown.targets", { requestId: t, targets: [{ table, id }] }));
+      expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "hide" }));
+      await pause(db.world.page);
+      expectOk(await db.act("curator", "takedown.act", { requestId: t, action: "reject", reason: "A real listing" }));
+      expect(await status(table, id)).toBe("hidden");
+      await resume(db.world.page);
+      expect(await status(table, id)).toBe("live");
+    });
+  }
+
+  it("places: an undone merge does not put the split place live", async () => {
+    const split = await pagePlace();
+    const m = expectOk(await db.act("curator", "merge.create", { kind: "place", keptId: db.world.place, mergedId: split, reason: "Same venue" }));
+    await pause(db.world.page);
+    expectOk(await db.act("curator", "merge.undo", { mergeId: m.merge_id, reason: "Two venues" }));
+    expect(await status("places", split)).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status("places", split)).toBe("live");
+  });
+
+  it("events: an undone merge does not put the split event live", async () => {
+    await eventFromPage();
+    const kept = (await db.one<{ id: string }>(
+      `insert into public.events (title, category, starts_at, place_id, listing_status, label, status, city_id)
+       select title || ' (kept)', category, starts_at, place_id, 'live', label, status, city_id from public.events where id = $1 returning id`,
+      [db.world.event])).id;
+    const m = expectOk(await db.act("curator", "merge.create", { kind: "event", keptId: kept, mergedId: db.world.event, reason: "Same night" }));
+    await pause(db.world.page);
+    expectOk(await db.act("curator", "merge.undo", { mergeId: m.merge_id, reason: "Two nights" }));
+    expect(await status("events", db.world.event)).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status("events", db.world.event)).toBe("live");
+  });
+
+  it("places: losing the live source's name value hides a place left with a paused source only", async () => {
+    const place = await pagePlace();
+    await nameFrom(place, await osmId());
+    await pause(db.world.page);
+    expect(await status("places", place)).toBe("live");
+    await lose(place, await osmId());
+    expect(await status("places", place)).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status("places", place)).toBe("live");
+  });
+});
+
+describe("fix 4: before a plan is decided, members see a switched-off place as no longer listed", () => {
+  it("an active pitch alone does not keep it; the winning pitch does", async () => {
+    const place = await pagePlace();
+    const plan = (await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'voting') returning id`,
+      [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`])).id;
+    const pitch = (await db.one<{ id: string }>(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, 'active') returning id`,
+      [plan, place, db.world.users.member])).id;
+    await pause(db.world.page);
+    const seen = async () => (await db.asUser("member", `select 1 from public.places where id = $1`, [place])).length;
+    const open = async () => (await db.one<{ o: boolean }>(`select private.place_open_to_plan($1, $2) as o`, [place, plan])).o;
+    expect(await seen()).toBe(0);
+    expect(await open()).toBe(false);
+    await db.q(`update public.plans set decided_pitch_id = $2, status = 'locked' where id = $1`, [plan, pitch]);
+    expect(await seen()).toBe(1);
+    expect(await open()).toBe(true);
+  });
+});
+
+describe("fix 5: a place a running source names is shown", () => {
+  it("a vendor and a site both named it; only the vendor comes back", async () => {
+    await nameFrom(db.world.place, db.world.page);
+    await pause(db.world.vendor);
+    await pause(db.world.page);
+    expect(await status("places", db.world.place)).toBe("hidden");
+    await resume(db.world.vendor);
+    expect(await status("places", db.world.place)).toBe("live");
+  });
+
+  it("a running source starts to name a place the switch hid", async () => {
+    const place = await pagePlace();
+    await pause(db.world.page);
+    await nameFrom(place, await osmId());
+    expect(await status("places", place)).toBe("live");
+  });
+
+  it("a live place merged into a switched-off one leaves the venue listed", async () => {
+    const off = await pagePlace();
+    await pause(db.world.page);
+    const live = await db.placeFrom(await osmId(), "Fix Test Bar (fixture)", "drinks", -1.28, 36.8);
+    expectOk(await db.act("curator", "merge.create", { kind: "place", keptId: off, mergedId: live, reason: "Same venue" }));
+    expect(await status("places", off)).toBe("live");
+  });
+
+  it("an open source and one of our own scrapers both named it; the open one comes back", async () => {
+    const own = (await db.one<{ id: string }>(
+      `insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, paused, market_switches)
+       values ('own.web.fixtest', 'own', 'Test own web pages', 'https://web.example.test/fix', 'own_collected', 4, true, '{}') returning id`)).id;
+    await db.q(`insert into public.own_sources (source_id, platform, kinds, credit_label) values ($1, 'web', '{places}', 'Test web pages')`, [own]);
+    expectOk(await db.act("founder", "source.update", { sourceId: own, changes: { market_switches: { KE: true } }, reason: "Kenya on for the made-up test" }));
+    await resume(own);
+    const place = await pagePlace();
+    await db.q(`update public.places set city_id = $2 where id = $1`, [place, db.world.nairobi]);
+    await nameFrom(place, own);
+    await pause(db.world.page);
+    await pause(own);
+    expect(await status("places", place)).toBe("hidden");
+    await resume(db.world.page);
+    expect(await status("places", place)).toBe("live");
   });
 });

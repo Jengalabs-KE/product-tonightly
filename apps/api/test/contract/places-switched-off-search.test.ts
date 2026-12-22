@@ -19,7 +19,10 @@ describe("a switched-off place and search", () => {
     const [row] = await env.admin.sql<{ name: string }[]>`select name from public.places where id = ${p1!}`;
     const member = await signIn(env);
     const { plan } = await member.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
-    await env.admin.sql`insert into public.pitches (plan_id, place_id, pitched_by, status) values (${plan.id}, ${p1!}, ${member.userId}, 'active')`;
+    // Only the plan's winning pitch keeps a switched-off place.
+    const [pitch] = await env.admin.sql<{ id: string }[]>`
+      insert into public.pitches (plan_id, place_id, pitched_by, status) values (${plan.id}, ${p1!}, ${member.userId}, 'active') returning id`;
+    await env.admin.sql`update public.plans set decided_pitch_id = ${pitch!.id} where id = ${plan.id}`;
 
     const byName = { q: row!.name.slice(-6) };
     const nearby = { near: { lat: -1.2201, lng: 36.9112 } as never, radiusM: 300 };

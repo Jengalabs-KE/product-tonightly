@@ -37,6 +37,13 @@ async function placeFrom(sourceId: string): Promise<string> {
   return p!;
 }
 
+/** The plan's vote picked this place: only the winner keeps it once its source is off. */
+async function chose(planId: string, placeId: string, userId: string): Promise<void> {
+  const [p] = await env.admin.sql<{ id: string }[]>`
+    insert into public.pitches (plan_id, place_id, pitched_by, status) values (${planId}, ${placeId}, ${userId}, 'active') returning id`;
+  await env.admin.sql`update public.plans set decided_pitch_id = ${p!.id} where id = ${planId}`;
+}
+
 const HERE = { lat: -1.2201, lng: 36.8801 };
 
 /** A live event at a made-up place by HERE, found by a new source, starting in two minutes. */
@@ -104,14 +111,14 @@ describe("an event only a paused source found", () => {
 });
 
 describe("a switched-off place, for a member of the plan that keeps it", () => {
-  /** A member whose running plan has an active pitch of a place their source then gets paused. */
+  /** A member whose running plan chose a place whose source then gets paused. */
   async function keptPlace() {
     const sourceId = await source();
     const placeId = await placeFrom(sourceId);
     await env.admin.sql`update public.places set location = extensions.st_setsrid(extensions.st_makepoint(36.9222, -1.2302), 4326)::extensions.geography where id = ${placeId}`;
     const member = await signIn(env);
     const { plan } = await member.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
-    await env.admin.sql`insert into public.pitches (plan_id, place_id, pitched_by, status) values (${plan.id}, ${placeId}, ${member.userId}, 'active')`;
+    await chose(plan.id, placeId, member.userId);
     await pause(sourceId);
     return { member, placeId, planId: plan.id };
   }
@@ -138,7 +145,7 @@ describe("a switched-off place, for a member of the plan that keeps it", () => {
     const sourceId = await source();
     const placeId = await placeFrom(sourceId);
     const c = await lockedPlan(env);
-    await env.admin.sql`insert into public.pitches (plan_id, place_id, pitched_by, status) values (${c.planId}, ${placeId}, ${c.org.userId}, 'active')`;
+    await chose(c.planId, placeId, c.org.userId);
     await pause(sourceId);
     await ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, record(c, { placeId }), 201);
   });
@@ -158,5 +165,62 @@ describe("a source already paused when the migration is applied", () => {
     await env.admin.sql`select private.pu2_backfill()`;
     expect(await statusOf("events", eventId)).toBe("hidden");
     expect(await statusOf("places", placeId)).toBe("hidden");
+  });
+});
+
+describe("a plan still voting, when a place's source is paused", () => {
+  it("shows the place as no longer listed to members, who cannot vote for it", async () => {
+    const sourceId = await source();
+    const placeId = await placeFrom(sourceId);
+    const member = await signIn(env);
+    const { plan } = await member.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    const [p] = await env.admin.sql<{ id: string }[]>`
+      insert into public.pitches (plan_id, place_id, pitched_by, status) values (${plan.id}, ${placeId}, ${member.userId}, 'active') returning id`;
+    await pause(sourceId);
+    const list = await member.client.call("listPitches", { params: { planId: plan.id } });
+    expect(list.pitches.find((x) => x.id === p!.id)!.target).toBeNull();
+    await expectApiError(member.client.call("getPlace", { params: { placeId } }), 404);
+    await expectApiError(member.client.call("castVote", { params: { planId: plan.id, pitchId: p!.id }, body: { value: "in", via: "list" } }), 404);
+  });
+});
+
+describe("two people switching two sources at once", () => {
+  /** Runs the first switch, starts the second, and commits the first only after the second had time to run. */
+  async function atOnce(first: [string, boolean], second: [string, boolean]): Promise<void> {
+    const a = await env.admin.sql.reserve();
+    const b = await env.admin.sql.reserve();
+    try {
+      await a`begin`;
+      await a`update public.sources set paused = ${first[1]} where id = ${first[0]}`;
+      await b`begin`;
+      const other = b`update public.sources set paused = ${second[1]} where id = ${second[0]}`.then(() => b`commit`);
+      await new Promise((r) => setTimeout(r, 500));
+      await a`commit`;
+      await other;
+    } finally {
+      a.release();
+      b.release();
+    }
+  }
+
+  async function twoSources(): Promise<{ one: string; two: string; eventId: string }> {
+    const { sourceId: one, eventId } = await eventFrom();
+    const two = await source();
+    await found(eventId, two);
+    return { one, two, eventId };
+  }
+
+  it("both paused: the event is hidden", async () => {
+    const { one, two, eventId } = await twoSources();
+    await atOnce([one, true], [two, true]);
+    expect(await statusOf("events", eventId)).toBe("hidden");
+    expect(await tonight()).not.toContain(eventId);
+  });
+
+  it("one resumed while the other is paused: the event stays listed", async () => {
+    const { one, two, eventId } = await twoSources();
+    await pause(two);
+    await atOnce([two, false], [one, true]);
+    expect(await statusOf("events", eventId)).toBe("live");
   });
 });

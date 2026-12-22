@@ -13,7 +13,8 @@
 --
 -- Rights: the same as ps2011's views. The views run as their owner and check the caller with
 -- private.is_staff (curator, ops or founder; an active account; the second factor). Nothing is granted
--- to anon, and no table is written here.
+-- to anon. The views write nothing; the kill switch further down adds two tables, writes listing_status on
+-- places and events, and replaces two of B21's console functions.
 --
 -- The kill switch is public.sources.paused, changed through the existing source.update action (B21).
 -- Read paths that honour it, and the gaps found while building this page, are listed at the end.
@@ -279,6 +280,7 @@ create trigger event_sources_pu2_changed after insert or delete or update of eve
 create or replace function private.pu2_purge_started() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  perform set_config('tonightly.pu2_purge', 'on', true);
   with back as (
     update public.events e set listing_status = 'live'
       from private.source_switched_off_events h
@@ -287,6 +289,7 @@ begin
        and exists (select 1 from public.event_sources es where es.event_id = e.id and es.source_id = new.source_id)
     returning e.id)
   delete from private.source_switched_off_events h using back where h.event_id = back.id;
+  perform set_config('tonightly.pu2_purge', 'off', true);
   return null;
 end $$;
 revoke execute on function private.pu2_purge_started() from public, anon, authenticated;
@@ -301,10 +304,10 @@ begin
     perform private.pu2_sync_event(es.event_id)
        from (select distinct event_id from public.event_sources where source_id = new.id) es;
   end if;
-  if new.type = 'vendor' then
-    return null;  -- B27's trigger handles vendor places
-  end if;
   if (new.paused or new.opted_out) and not (old.paused or old.opted_out) then
+    if new.type = 'vendor' then
+      return null;  -- B27's trigger hides vendor places
+    end if;
     with hid as (
       update public.places p set listing_status = 'hidden'
        where p.id in (select v.place_id from public.place_field_values v where v.source_id = new.id and v.field = 'name')
@@ -313,7 +316,9 @@ begin
     insert into private.source_switched_off_places (place_id, source_id) select id, new.id from hid
     on conflict (place_id) do nothing;
   elsif not (new.paused or new.opted_out) and (old.paused or old.opted_out) then
+    -- Both lists, whatever the source's type: a place one rule hid can be named by the other's source.
     perform private.pu2_show_again();
+    perform private.b27_show_again();
   end if;
   return null;
 end $$;
@@ -323,14 +328,235 @@ create trigger sources_pu2_switched after update of paused, opted_out on public.
   for each row when (old.paused is distinct from new.paused or old.opted_out is distinct from new.opted_out)
   execute function private.pu2_source_switched();
 
--- Plans keep the places they chose (pu2 fix1a; narrowed in pu2 fix2, review finding 2) -----------------------
+-- One switch at a time (pu2 fix round 1) ---------------------------------------------------------------------
+-- Each switch decides from the state of the other sources. Two at once would each see the other as it was, so
+-- they queue: the lock is taken before any row is locked and held until commit.
+create or replace function private.pu2_one_switch_at_a_time() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('pu2_source_switch'));
+  return null;
+end $$;
+revoke execute on function private.pu2_one_switch_at_a_time() from public, anon, authenticated;
+drop trigger if exists sources_pu2_serialise on public.sources;
+create trigger sources_pu2_serialise before update of paused, opted_out on public.sources
+  for each statement execute function private.pu2_one_switch_at_a_time();
+
+-- Nothing puts a listing live while every source that names it is off (pu2 fix round 1) -----------------------
+-- A rejected takedown, an undone merge, a lost value or a staff action keeps the old status and is noted, so
+-- the source coming back shows it. B27's guard on places runs first for vendor data.
+create or replace function private.pu2_keep_place_off() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if private.place_source_off(new.id) then
+    new.listing_status := old.listing_status;
+    insert into private.source_switched_off_places (place_id) values (new.id) on conflict (place_id) do nothing;
+  end if;
+  return new;
+end $$;
+revoke execute on function private.pu2_keep_place_off() from public, anon, authenticated;
+drop trigger if exists places_pu2_keep_off on public.places;
+create trigger places_pu2_keep_off before update of listing_status on public.places
+  for each row when (new.listing_status = 'live' and old.listing_status <> 'live')
+  execute function private.pu2_keep_place_off();
+
+create or replace function private.pu2_keep_event_off() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- A purge puts back what the switch hid so that it can hide and count it itself (pu2_purge_started).
+  if coalesce(current_setting('tonightly.pu2_purge', true), '') <> 'on' and not private.event_source_live(new.id) then
+    new.listing_status := old.listing_status;
+    insert into private.source_switched_off_events (event_id) values (new.id) on conflict (event_id) do nothing;
+  end if;
+  return new;
+end $$;
+revoke execute on function private.pu2_keep_event_off() from public, anon, authenticated;
+drop trigger if exists events_pu2_keep_off on public.events;
+create trigger events_pu2_keep_off before update of listing_status on public.events
+  for each row when (new.listing_status = 'live' and old.listing_status <> 'live')
+  execute function private.pu2_keep_event_off();
+
+-- A place's names changing (pu2 fix round 1) ------------------------------------------------------------------
+-- A name value lost can leave only switched-off names: hide. A name value gained can bring a running source to
+-- a place a switch hid: show it, under the same conditions as a switch coming back on.
+create or replace function private.pu2_place_name_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+declare p uuid;
+begin
+  if tg_op = 'DELETE' then
+    p := old.place_id;
+    if private.place_source_off(p) then
+      with hid as (
+        update public.places set listing_status = 'hidden' where id = p and listing_status = 'live' returning id)
+      insert into private.source_switched_off_places (place_id) select id from hid on conflict (place_id) do nothing;
+    end if;
+    return null;
+  end if;
+  p := new.place_id;
+  if not exists (select 1 from private.source_switched_off_places h where h.place_id = p)
+     and not exists (select 1 from public.vendor_switched_off_places h where h.place_id = p) then
+    return null;
+  end if;
+  update public.places set listing_status = 'live'
+   where id = p and listing_status = 'hidden'
+     and private.admin_takedown_hold('places', p) is null
+     and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null)
+     and not private.place_source_off(p) and not private.b27_needs_hiding(p);
+  if exists (select 1 from public.places where id = p and listing_status <> 'hidden') then
+    delete from private.source_switched_off_places where place_id = p;
+    delete from public.vendor_switched_off_places where place_id = p;
+  end if;
+  return null;
+end $$;
+revoke execute on function private.pu2_place_name_changed() from public, anon, authenticated;
+drop trigger if exists place_field_values_pu2_lost on public.place_field_values;
+create trigger place_field_values_pu2_lost after delete on public.place_field_values
+  for each row when (old.field = 'name') execute function private.pu2_place_name_changed();
+drop trigger if exists place_field_values_pu2_named on public.place_field_values;
+create trigger place_field_values_pu2_named after insert on public.place_field_values
+  for each row when (new.field = 'name') execute function private.pu2_place_name_changed();
+
+-- A decision to hide stands (pu2 fix round 1) ------------------------------------------------------------------
+-- When a person or a job other than the switch decides on a listing, the switches forget they hid it, so none
+-- of them shows it again. True when a switch had hidden it and it is still hidden.
+create or replace function private.pu2_decided(p_table text, p_id uuid) returns boolean
+language plpgsql security definer set search_path = '' as $$
+declare
+  listed integer := 0;
+  n integer;
+  hidden boolean := false;
+begin
+  if p_table = 'places' then
+    delete from private.source_switched_off_places where place_id = p_id;
+    get diagnostics listed = row_count;
+    delete from public.vendor_switched_off_places where place_id = p_id;
+    get diagnostics n = row_count;
+    listed := listed + n;
+    hidden := exists (select 1 from public.places where id = p_id and listing_status = 'hidden');
+  elsif p_table = 'events' then
+    delete from private.source_switched_off_events where event_id = p_id;
+    get diagnostics listed = row_count;
+    hidden := exists (select 1 from public.events where id = p_id and listing_status = 'hidden');
+  end if;
+  return listed > 0 and hidden;
+end $$;
+revoke execute on function private.pu2_decided(text, uuid) from public, anon, authenticated;
+-- Discovery hides listings too (services/discovery writer and store), as its own narrow role.
+grant execute on function private.pu2_decided(text, uuid) to tonightly_discovery;
+
+-- B21's two console decisions on a listing, copied whole; only the lines marked "pu2" change.
+create or replace function private.admin_listing_status(p_actor uuid, p_table text, p_id uuid, p_status text, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_role text := private.admin_begin(p_actor, array['curator', 'ops', 'founder']);
+  reason text := private.admin_need_reason(p_reason);
+  was text;
+begin
+  if p_table not in ('places', 'events') then
+    raise exception 'only places and events have a listing status here' using errcode = '22023';
+  end if;
+  if p_status not in ('live', 'hidden', 'removed') then
+    raise exception 'unknown listing status' using errcode = '22023';
+  end if;
+  execute format('select listing_status from public.%I where id = $1 for update', p_table) into was using p_id;
+  if was is null then
+    raise exception 'listing not found' using errcode = 'P0002';
+  end if;
+  -- pu2: a listing only a source switch hid can still be hidden by staff, so the switch does not show it again.
+  if was = p_status and not (p_status = 'hidden' and private.pu2_decided(p_table, p_id)) then
+    raise exception 'the listing is already %', p_status using errcode = '55000';
+  end if;
+  if was = 'removed' then
+    -- A removal is final: its source rows are gone. Only the founder may show the row again.
+    if v_role <> 'founder' then
+      raise exception 'only the founder can bring back a removed listing' using errcode = '42501';
+    end if;
+  end if;
+  if p_status = 'live' and private.admin_takedown_hold(p_table, p_id) = 'open' then
+    raise exception 'an open takedown covers this listing; decide it on Takedowns' using errcode = '55000';
+  end if;
+  if p_status = 'live' and private.admin_takedown_hold(p_table, p_id) = 'removed' and v_role <> 'founder' then
+    raise exception 'a takedown removed this listing; only the founder can bring it back' using errcode = '42501';
+  end if;
+  if p_status = 'removed' then
+    perform private.admin_remove_listing(p_table, p_id, 'admin_removed');
+  else
+    perform private.pu2_decided(p_table, p_id);                                                     -- pu2
+    perform set_config('tonightly.admin_listing', 'on', true);
+    execute format('update public.%I set listing_status = $1 where id = $2', p_table) using p_status, p_id;
+    perform set_config('tonightly.admin_listing', 'off', true);
+    -- pu2: a listing whose sources are all off stays as it was; answer what it really is.
+    execute format('select listing_status from public.%I where id = $1', p_table) into p_status using p_id;
+  end if;
+  perform private.admin_log('listing.status', p_table, p_id::text, v_role,
+    jsonb_build_object('from', was, 'to', p_status, 'reason', reason));
+  return jsonb_build_object('id', p_id, 'listing_status', p_status);
+end $$;
+
+create or replace function private.admin_report_decide(p_actor uuid, p_report uuid, p_action text, p_reason text)
+returns jsonb language plpgsql security definer set search_path = '' as $$
+declare
+  v_role text := private.admin_begin(p_actor, array['moderator', 'founder']);
+  reason text := private.admin_need_reason(p_reason);
+  r public.reports;
+  new_status text;
+begin
+  select * into r from public.reports where id = p_report for update;
+  if not found then
+    raise exception 'report not found' using errcode = 'P0002';
+  end if;
+  if r.status in ('actioned', 'dismissed') then
+    raise exception 'this report is already %', r.status using errcode = '55000';
+  end if;
+  if p_action = 'dismiss' or p_action = 'warn' then
+    null;
+  elsif r.target_table in ('takes', 'take_comments') and p_action in ('hide', 'remove', 'restore') then
+    new_status := case p_action when 'hide' then 'hidden_pending' when 'remove' then 'removed' else 'live' end;
+    execute format('update public.%I set status = $1 where id = $2', r.target_table) using new_status, r.target_id;
+    if not found then
+      raise exception 'the reported item is gone' using errcode = 'P0002';
+    end if;
+  elsif r.target_table = 'users' and p_action in ('suspend', 'restore') then
+    if exists (select 1 from public.staff_roles where user_id = r.target_id) and v_role <> 'founder' then
+      raise exception 'only the founder can suspend a staff account' using errcode = '42501';
+    end if;
+    update public.users set status = case p_action when 'suspend' then 'suspended' else 'active' end
+     where id = r.target_id and status <> 'deletion_pending';
+    if not found then
+      raise exception 'the reported account is gone or being deleted' using errcode = 'P0002';
+    end if;
+  elsif r.target_table in ('places', 'events') and p_action in ('hide', 'restore') then
+    if p_action = 'restore' and private.admin_takedown_hold(r.target_table, r.target_id) is not null then
+      raise exception 'a takedown covers this listing; it cannot be restored from a report' using errcode = '55000';
+    end if;
+    perform private.pu2_decided(r.target_table, r.target_id);                                        -- pu2
+    execute format('update public.%I set listing_status = $1 where id = $2 and listing_status in (''live'', ''hidden'')',
+                   r.target_table) using case p_action when 'hide' then 'hidden' else 'live' end, r.target_id;
+    if not found then
+      raise exception 'the reported listing is gone or removed' using errcode = 'P0002';
+    end if;
+  else
+    raise exception 'action % does not apply to a report on %', p_action, r.target_table using errcode = '22023';
+  end if;
+  update public.reports set status = case when p_action = 'dismiss' then 'dismissed' else 'actioned' end,
+         decided_by = p_actor, decision = p_action
+   where id = p_report;
+  insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, notice_sent)
+  values (r.target_table, r.target_id, p_action, reason, p_actor, false);
+  perform private.admin_log('report.decide', 'reports', p_report::text, v_role,
+    jsonb_build_object('action', p_action, 'target_table', r.target_table, 'target_id', r.target_id, 'reason', reason));
+  return jsonb_build_object('id', p_report, 'action', p_action);
+end $$;
+
+-- Plans keep the places they chose (pu2 fix1a; narrowed in pu2 fix2 and fix round 1) --------------------------
 -- A place this switch hid stays readable to the members of a plan that is still running and chose it. The
 -- plan must not be happened, cancelled or expired, and not more than 12 hours past its night (the end of its
 -- agreed or proposed window, else the end of its plan date; a plan with no date has no time limit). The
 -- place counts only through the plan's winning pitch (plans.decided_pitch_id, which the lock writes and a
--- re-pick clears) or, before any winner, an active pitch; or through a booking that is still live. The reader
--- must be an approved member who has not said "out". Nobody else new can read it. A place staff hid, a
--- takedown holds, or a merge removed is not covered: it must still be in the switched-off list and hidden.
+-- re-pick clears) or through a booking that is still live. Before there is a winner, members see it is no
+-- longer listed and cannot vote for it. The reader must be an approved member who has not said "out". Nobody
+-- else new can read it. A place staff hid, a takedown holds, or a merge removed is not covered: it must still
+-- be in the switched-off list and hidden.
 create or replace function private.plan_kept_place(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.source_switched_off_places h
@@ -349,7 +575,7 @@ language sql stable security definer set search_path = '' as $$
                            where m.plan_id = pn.id and m.user_id = auth.uid() and m.state = 'out')
           and (exists (select 1 from public.pitches pi
                         where pi.plan_id = pn.id and pi.place_id = p and pi.status = 'active'
-                          and (pn.decided_pitch_id is null or pn.decided_pitch_id = pi.id))
+                          and pi.id = pn.decided_pitch_id)
                or exists (select 1 from public.bookings b
                            where b.plan_id = pn.id and b.place_id = p
                              and b.state not in ('declined', 'no_reply', 'expired', 'send_failed', 'withdrawn', 'cancelled_by_user',
@@ -425,7 +651,7 @@ $$;
 
 -- Booking a kept place (pu2 fix3) ---------------------------------------------------------------------------
 -- The API books with the service key. A place a switch hid can be booked or looked up only for a plan that
--- already chose it (the winning pitch, an active pitch before any winner, or a booking of that plan). Every
+-- already chose it (the winning pitch or a booking of that plan). Every
 -- other place is left to the caller's own rule.
 create or replace function private.place_open_to_plan(p uuid, plan uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
@@ -433,7 +659,7 @@ language sql stable security definer set search_path = '' as $$
                       where h.place_id = p and pl.listing_status = 'hidden')
       or exists (select 1 from public.pitches pi join public.plans pn on pn.id = pi.plan_id
                   where pn.id = plan and pi.place_id = p and pi.status = 'active'
-                    and (pn.decided_pitch_id is null or pn.decided_pitch_id = pi.id))
+                    and pi.id = pn.decided_pitch_id)
       or exists (select 1 from public.bookings b where b.plan_id = plan and b.place_id = p)
 $$;
 revoke execute on function private.place_open_to_plan(uuid, uuid) from public, anon, authenticated;
@@ -444,8 +670,9 @@ grant execute on function private.place_open_to_plan(uuid, uuid) to service_role
 --   * Field values of places: private.recompute_place_fields takes winners only from sources that are not
 --     paused or opted out, and pausing runs it at once. A field only the paused source gave is cleared.
 --   * Places: a place only paused or opted-out sources named is hidden at once and shown again when a
---     source that names it is back on (above; B27 does the same for vendor sources). A plan that already
---     chose the place (active pitch or booking) keeps it: private.plan_kept_place lets that plan's approved
+--     source that names it is back on (above; B27 does the same for vendor sources). Nothing puts it live
+--     meanwhile, and a decision to hide it stands. A plan that already
+--     chose the place (winning pitch or booking) keeps it: private.plan_kept_place lets that plan's approved
 --     members read it through places_read, and nobody else. Other read paths that use private.place_is_live
 --     (ratings, external ids and similar) still treat the place as hidden.
 --   * Ratings, review excerpts and photos: their read policies call private.source_readable. Honoured.

@@ -7,6 +7,7 @@ Run with DISCOVERY_TEST_DATABASE_URL pointing at a database built from supabase/
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -16,7 +17,7 @@ from discovery.models import EventStatus
 from discovery.optout import OptOutList
 from discovery.pipeline import load_state, run
 from discovery.store import Store
-from discovery.writer import LiveWriter, due_by, reason_codes
+from discovery.writer import LiveWriter, SyncReport, due_by, reason_codes
 
 from conftest import NAIROBI, PG_URL
 from helpers import FIXTURES, fixture_ctx
@@ -367,3 +368,30 @@ def test_pii_scan_is_clean_after_a_live_run_and_catches_a_leak(live):
     leak = scan(store.db)
     assert [f["kind"] for f in leak.findings] == ["phone number"] and leak.findings[0]["row"] == item
     assert "0712" not in json.dumps(leak.findings)
+
+
+def test_our_own_hide_during_a_source_pause_is_not_undone_when_the_source_comes_back(live):
+    """pu2 fix round 1: the switch had already hidden the listing; discovery's later hide must still stand."""
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    db = store.db
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party")
+    r = one(db, "select * from discovery_items where id = ?", (party.id,))
+    lid = str(r["listing_id"])
+    ids = [str(x[0]) for x in db.execute("select distinct source_id from event_sources where event_id = ?", (lid,)).fetchall()]
+
+    def switch(paused: bool) -> None:
+        db.execute("reset role")  # the console switches sources, not the writer's narrow role
+        for sid in ids:
+            db.execute("update sources set paused = ? where id = ?", (paused, sid))
+        db.execute('set role "tonightly_discovery"')
+
+    def status() -> str:
+        return one(db, "select listing_status from events where id = ?", (lid,))[0]
+
+    switch(True)
+    assert status() == "hidden"
+    writer._hide(r, SimpleNamespace(id=party.id), ctx.now, SyncReport(), taken_down=False)
+    switch(False)
+    assert status() == "hidden"
+    assert one(db, "select listing_hidden_by_discovery from discovery_items where id = ?", (party.id,))[0]

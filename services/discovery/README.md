@@ -196,7 +196,7 @@ promoters and cleared venue pages first; the big ticket sites wait for a feed or
 | --- | --- | --- |
 | Venue and promoter submissions, forwarded posters | **On** (the T51 fallback) | already on |
 | Venues' own event feeds (`ical:venues`, `rss:organisers`) | Off; none cleared | site by site, once each feed is cleared |
-| Luma city feed (`luma:nairobi`) | **Off** | Nilay says yes (D6); feed only, never page reads |
+| Luma city feed (`luma:nairobi`) | **On** (DECISIONS #53, 22 Dec 2026) | already on; feed only, never page reads |
 | Ticketsasa, Quicket Kenya | Off | D5: written permission or a feed |
 | Mookh | Off | Mookh's written consent (its terms bar copying) |
 | KenyaBuzz, Madfun, Myjiji, Hustlesasa, EatOut, Nairobi Restaurant Week | Never read (no parser) | written permission; we may link out meanwhile |
@@ -570,9 +570,9 @@ always a stray quote that has swallowed the next rows.
 - **Vendor import:** reads an Apify export file. There is no vendor key or account.
 - **Known venues:** comes from published places in the store, plus a state file (`--state`). B01's verified places will feed this.
 
-## Search-trend counts (pdgtr, off)
+## Search-trend counts (pdgtr, on)
 
-An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It ships switched off (`gtrends:nairobi`, `enabled = false`). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
+An hourly job of its own records how much Kenya searches for known places, venues, live events and going-out words. It gives counts, not events: the nightly run never reads it (`NOT_CRAWLED`, and `select` skips it). It is switched on (`gtrends:nairobi`, `enabled = true`, DECISIONS #53, 22 Dec 2026). Code: `src/discovery/search_trends.py`; table: `discovery_search_trends` (SQLite here, migration `pdgtr_01` on Postgres).
 
 **The route and its verdict (read 8 Dec 2026).** The public "Trending now" feed, `https://trends.google.com/trending/rss?geo=KE`.
 - robots.txt on `trends.google.com` disallows only `/explore?` and `/trends/explore?`, so `/trending/rss` is allowed.
@@ -590,7 +590,7 @@ discovery search-trends --city nairobi --print-status   # last good hour, failur
 bash deploy/search-trends.sh --print                    # the hourly cron line, for a person to add; installs nothing
 ```
 
-- **Switch on** (Nilay's call): set `enabled = true` in the `gtrends:nairobi` block of `config/cities/nairobi.toml`, then add the printed cron line with `crontab -e`.
+- **Schedule:** on the server, `searchtrends` in `JOBS_SOURCES_ON` (`infra/jobs/jobs.env`, see `docs/runbooks/scheduled-jobs.md`). Use that or the printed cron line, never both.
 - **Switch off:** set `enabled = false` (no request from the next run), or `refused = "<date>: why"` to refuse the route outright. Staff can pause or opt out the source in the console; a paused or opted-out source asks nothing.
 - **Purge (kill switch):** `discovery purge-source --source gtrends:nairobi --reason "..."` deletes every row and keeps the source opted out, so it asks nothing again. On Postgres, `private.purge_source` does the same through a trigger.
 - **Take down:** `discovery search-trends-takedown --term "..." --reason "..."` deletes every row whose term contains it and adds it to the opt-out list (`terms`). `discovery takedown --venue "..."` also deletes that venue's trend rows. A staff opt-out made elsewhere is applied at the start of the next hourly run.

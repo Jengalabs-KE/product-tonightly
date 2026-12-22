@@ -60,11 +60,59 @@ Only Nilay decides when. Do these on the server, in the repo checkout that stagi
 5. Set `JOBS_EXPECTED=1` in `infra/monitoring/monitoring.env` if the health check runs as another user. (It also sees the
    installed block in the crontab by itself.)
 
-## Data sources: wired, all off
+## Data sources
 
 Every other data source has a job line, a retry rule, an alert and a freshness check, in `infra/jobs/sources.conf`.
-**None is scheduled.** The default install adds only the three jobs above, and `run-job.sh src-<name>` does nothing
-for a source that is not named in `JOBS_SOURCES_ON`. Which sources go on is the founder's decision.
+A source gets a cron line only when it is named in `JOBS_SOURCES_ON`, and `run-job.sh src-<name>` does nothing for a
+source that is not. Which sources go on is the founder's decision (DECISIONS #52 and #53). Every other rule must be
+met too.
+
+### Which sources are on (22 Dec 2026)
+
+`jobs.env.example` names one scheduled source, `searchtrends`. The Luma city feed is on too, inside the `events` job.
+Robots files and terms, and every source one by one: `docs/research/SOURCE-SWITCHES-2026-12-22.md`. "Off" below
+means leave it out.
+
+| Source | Decision | State | What still blocks it |
+| --- | --- | --- | --- |
+| `searchtrends` (Google Trends) | #52, #53 | **On** | Nothing. Country level only (KE) |
+| Luma feed (`events` job) | #53 | **On** | Nothing. Feed only, never pages |
+| `venuecrawl` | #46, #52 | Off | No page is listed for a cleared site, so a run would read nothing |
+| `venueevents` | #46, #52 | Off | No page has the verdict "allowed"; no scheduled command |
+| `listings` | #52 | Off | Nairobi Now waits for Nilay's yes for that site; KenyaBuzz and Myjiji are never read |
+| `igtrends` | #51, #52, #53 | Off | Nilay's own login on the server, then `enabled = true` in `config/trends/nairobi.toml` |
+| `tiktok` | #46, #52 | Off | TikTok's terms forbid it, and the data is not on a public page |
+| `youtube` | #52 | Off | YouTube's policies forbid this use; also needs a key from Nilay's own project |
+| `wikiviews` | #52 | Off | Linking articles is barred by Wikipedia's robots.txt; needs a contact detail (D11) |
+| `commons` | #52 | Off | Commons robots.txt bars the API path |
+| `reddit` | #53 | Off | An account and Reddit's written approval; robots.txt bars the API host too |
+| `meetup` | #53 | Off | An account (paid); terms not readable; no scheduled command |
+| `allevents` | #53 | Off | Terms bar it; Nilay must confirm again before a reader is built |
+| `ownimport` | #47 | Off | No scheduled command; run by hand when there is a delivery |
+| Google Maps pages (not in `sources.conf`) | #46, #53 | Off | Its record says Google's terms forbid it, and it has no live reader |
+
+### What the server needs before the first run
+
+No secret goes in git. Nothing here is installed by any script, and nothing was run.
+
+1. A checkout of `main` with no spaces or `%` in its path, plus `bash`, `cron`, `flock`, `timeout`, `curl` and `uv`
+   (Python 3.12 or newer).
+2. In `services/discovery`: `uv sync --frozen`. The `events` and `searchtrends` jobs run `.venv/bin/discovery` there.
+3. `~/.config/plansy/discovery-nairobi.env`, owned by the job user, mode 600, with `DISCOVERY_DATABASE_URL` (required)
+   and, if wanted, `DISCOVERY_ALERT_WEBHOOK`.
+4. The database migrations on `main`, applied to the database named there. Trend counts need
+   `20261212220000_pdgtr_01_search_trends.sql`.
+5. `infra/jobs/jobs.env`, copied from `jobs.env.example`, mode 600, with `INGEST_DATABASE_URL` filled in.
+6. Docker, for the `places` job.
+7. `bash infra/jobs/install-cron.sh --print`, read the lines, then run it without `--print`.
+
+`searchtrends` logs its own failures and always exits 0, so `run-job.sh` does not see them. Three failed runs in a row
+raise discovery's own alert. Check after the first day with
+`services/discovery/.venv/bin/discovery search-trends --city nairobi --print-status` (same env file loaded). A missing
+`.venv` also shows only in `services/discovery/var/log/`.
+
+Kill switches for the two that are on: set `enabled = false` in `config/cities/nairobi.toml`, or
+`discovery purge-source --source gtrends:nairobi --reason "..."` (or `luma:nairobi`), which also deletes its data.
 
 | Source (`src-<name>`) | Schedule when on | Red after | Kill switch (`public.sources` key) |
 | --- | --- | --- | --- |
@@ -78,9 +126,9 @@ for a source that is not named in `JOBS_SOURCES_ON`. Which sources go on is the 
 | `reddit`, `searchtrends` | hourly | 3 hours | per-site keys |
 | `ownimport`, `meetup`, `venueevents`, `allevents` | none: no scheduled command exists | | |
 
-Switch one on, with one line in `infra/jobs/jobs.env` (server only, mode 600; the runner refuses a file others can read):
+Switch another on, with one line in `infra/jobs/jobs.env` (server only, mode 600; the runner refuses a file others can read):
 
-    JOBS_SOURCES_ON="tiktok youtube"
+    JOBS_SOURCES_ON="searchtrends venuecrawl"
 
 The discovery and trends env files (`DISCOVERY_ENV_FILE`) follow the same rule: owned by the job user and mode 600, or `tick.sh` and `trends-tick.sh` exit 2 and do not start. The Instagram session file is checked the same way (`read_session` refuses a file not owned by the job user or with group or other bits). An Instagram challenge halt also sets `sources.paused` for `ig:trends`; only a person clears it, with `update sources set paused = false`.
 

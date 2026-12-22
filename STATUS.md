@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: sources switched on where the rules allow (pfsrc, rows PF15, PF16, PF41)
+
+On: the Luma city feed (read by the nightly events job) and Google Trends counts (`searchtrends` job). Both under DECISIONS #53. Everything else that needs a decision stays off, each with its reason: `docs/research/SOURCE-SWITCHES-2026-12-22.md`, which ends with what only Nilay can clear. Nothing is installed on the server yet, so no data has been fetched. Open: the `searchtrends` script exits 0 when a run fails, so the job runner does not alert (discovery's own alert still does, after three failures); `services/ingest/bin/run.sh` does not pass `INGEST_CONTACT` into its container.
+
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 
 The phone app has the shared press, motion, haptics and list parts (rows M3-01, 02, 06, 10, 11, M5-02, M6-02, M8-02). It adds native libraries, so it needs a new app build, and no phone or native build has been tried yet: the first build is the proof that it starts. M6-02 shows nothing until M6-03 and 04. Review `.review/pfp2-r1.md`: no blockers or majors. Open minors: the shared `Pressable` replaces a caller's own `opacity` or `transform` (groups P3 to P8, note this); Android gains the VIBRATE permission.

@@ -6,6 +6,7 @@ Every phone number here is made up.
 from __future__ import annotations
 
 import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -47,12 +48,11 @@ def _real_with(tmp_path: Path, source_id: str, extra: str) -> Path:
 # ------------------------------------------------------------------ 1. the committed config reads no ticket site
 
 
-def test_the_committed_config_reads_no_ticket_or_listing_site_and_not_luma():
+def test_the_committed_config_reads_no_ticket_or_listing_site_and_only_luma_s_feed():
     city = load_city("nairobi")
-    check_permissions(city)  # nothing on that needs a permission
+    check_permissions(city)  # everything on that needs a permission has one
     on = city.select("all")
-    assert not [s.id for s in on if s.adapter in ("ticketing", "luma")]
-    assert city.source("luma:nairobi").enabled is False
+    assert [s.id for s in on if s.adapter in ("ticketing", "luma")] == ["luma:nairobi"]  # DECISIONS #53
     for sid in ("ticketing:ticketsasa", "ticketing:mookh", "ticketing:quicket"):
         src = city.source(sid)
         assert src.enabled is False and "permission" not in src.options
@@ -61,7 +61,7 @@ def test_the_committed_config_reads_no_ticket_or_listing_site_and_not_luma():
         assert src.enabled is False and src.options.get("cleared") == []
     # Nothing enabled points at a ticket or listing host.
     hosts = ("ticketsasa", "mookh", "quicket", "lu.ma", "luma.com", "madfun", "allevents", "kenyabuzz")
-    for s in on:
+    for s in (x for x in on if x.adapter != "luma"):
         assert not any(h in json.dumps(s.options) for h in hosts), s.id
 
 
@@ -72,7 +72,10 @@ def test_the_committed_config_reads_no_ticket_or_listing_site_and_not_luma():
 def test_a_ticket_source_or_luma_switched_on_without_a_recorded_permission_is_refused(tmp_path, sid):
     text = REAL.read_text()
     head, tail = text.split(f'id = "{sid}"\n', 1)
-    tail = tail.replace("enabled = false", "enabled = true", 1)
+    if sid == "luma:nairobi":  # committed on with its permission: take the permission away
+        tail = re.sub(r"^permission = .*\n", "", tail, count=1, flags=re.M)
+    else:
+        tail = tail.replace("enabled = false", "enabled = true", 1)
     (tmp_path / "cities").mkdir()
     (tmp_path / "cities" / "nairobi.toml").write_text(head + f'id = "{sid}"\n' + tail)
     city = load_city("nairobi", tmp_path)
@@ -444,6 +447,7 @@ LUMA_URLS = ["https://luma.com/fx002", "https://lu.ma/fx002", "https://api.lu.ma
 
 def test_luma_hosts_are_held_while_luma_is_off_and_only_its_feed_is_open_with_a_full_permission(tmp_path):
     off = load_city("nairobi")
+    off.source("luma:nairobi").enabled = False  # committed on (DECISIONS #53): switch it off here
     assert {"lu.ma", "luma.com", "api.lu.ma"} <= off.held_hosts()
     on = load_city("nairobi", FIXTURES / "config")  # the fixture's luma source has a full permission
     assert not ({"lu.ma", "luma.com", "api.lu.ma"} & on.held_hosts())
@@ -482,7 +486,9 @@ def _recording_fetcher(held):
 def test_the_link_check_never_opens_a_luma_page(luma_off):
     from discovery.pipeline import PageLinkChecker
 
-    held = load_city("nairobi").held_hosts() if luma_off else set()  # with Luma on, the check itself skips Luma
+    city = load_city("nairobi")
+    city.source("luma:nairobi").enabled = not luma_off
+    held = city.held_hosts()  # with Luma on, the check itself skips Luma
     f, log = _recording_fetcher(held)
     checker = PageLinkChecker(f)
     for u in LUMA_URLS:

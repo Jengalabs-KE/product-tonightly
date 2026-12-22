@@ -86,9 +86,10 @@ def stored_terms(s: Store) -> list[str]:
 # ------------------------------------------------------------------ switched off and kill switches
 
 
-def test_ships_switched_off_and_makes_no_request():
+def test_is_committed_on_and_switched_off_makes_no_request():
     c = load_city("nairobi")
-    assert c.source(SID).enabled is False
+    assert c.source(SID).enabled is True  # DECISIONS #53
+    c.source(SID).enabled = False
     rec = Recorder()
     res = run(c, store_with_known(), rec)
     assert res.status == "skipped" and "switched off" in res.message
@@ -440,9 +441,15 @@ def test_cli_run_with_lock_taken_does_nothing(tmp_path, capsys):
     assert code == 0 and "holds the lock" in capsys.readouterr().out
 
 
-def test_cli_dry_run_of_the_shipped_config_asks_nothing(tmp_path, capsys):
+def test_cli_dry_run_of_a_switched_off_city_file_asks_nothing(tmp_path, capsys):
+    cities = tmp_path / "cfg" / "cities"
+    cities.mkdir(parents=True)
+    text = (Path(st.__file__).resolve().parents[2] / "config" / "cities" / "nairobi.toml").read_text()
+    head, block = text.split('id = "gtrends:nairobi"', 1)
+    (cities / "nairobi.toml").write_text(head + 'id = "gtrends:nairobi"' + block.replace("enabled = true", "enabled = false", 1))
     code = cli_main(["search-trends", "--city", "nairobi", "--dry-run", "--db", str(tmp_path / "d.db"),
-                     "--var-dir", str(tmp_path), "--fixtures", str(FIX), "--optout", str(tmp_path / "o.json")])
+                     "--var-dir", str(tmp_path), "--fixtures", str(FIX), "--optout", str(tmp_path / "o.json"),
+                     "--config-dir", str(tmp_path / "cfg")])
     assert code == 0 and capsys.readouterr().out.startswith("skipped: switched off")
 
 

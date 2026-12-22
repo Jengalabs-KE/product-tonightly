@@ -255,6 +255,27 @@ def short_text(text: str | None, limit: int = 1500) -> str:
 # "Hosted by Jane Testperson and Kilele Hub": the rest of the line names the hosts.
 HOSTED_BY = re.compile(r"[\s(\[|,:–—-]{0,20}\b(?:co-?)?(?:hosted|organi[sz]ed) by\b[ \t:]*([^\n]*)", re.I)
 
+# Where a host's name ends in a title that starts with "Hosted by ...": a colon first ("Hosted by A - B: Jazz"),
+# else a closing bracket, a bar or a dash with spaces.
+NAME_ENDS = (re.compile(r":\s"), re.compile(r"[)\]]|\||\s-\s|\s?[–—]\s"))
+
+
+def without_hosts(title: str, organiser: str | None) -> str:
+    """The title with its "Hosted by ..." part cut to the end of the line. When that leaves nothing, the words
+    after the name, with the organiser's own name taken out of them too."""
+    kept = HOSTED_BY.sub("", title).strip()
+    named = HOSTED_BY.search(title)
+    if kept or not named:
+        return kept
+    for ends in NAME_ENDS:
+        after = ends.split(named.group(1), maxsplit=1)
+        if len(after) == 2:
+            rest = HOSTED_BY.sub("", after[1])
+            if organiser and organiser.strip():
+                rest = re.sub(rf"(?<!\w){re.escape(organiser.strip())}(?!\w)", "", rest, flags=re.I)
+            return rest.strip(" \t|:,–—-")
+    return ""
+
 
 def hosts_named(*texts: str) -> list[str]:
     """Names in every "Hosted by ..." line, whole and split at commas, "&" and "and". Never stored."""
@@ -284,7 +305,7 @@ class FeedAdapter(BaseAdapter):
         if self.keeps_organiser:
             return name, title, set()
         out = any(self.ctx.optout.organiser_blocked(n) for n in [name, *hosts_named(title, description)])
-        return None, HOSTED_BY.sub("", title).strip(), {ORGANISER_OPTED_OUT} if out else set()
+        return None, without_hosts(title, name), {ORGANISER_OPTED_OUT} if out else set()
 
     def feed_urls(self) -> list[str]:
         urls = self.opt.get("urls") or ([self.opt["url"]] if self.opt.get("url") else [])
@@ -403,6 +424,7 @@ class FeedAdapter(BaseAdapter):
             except ValueError:
                 lat = lng = None
         org = first(ev, "ORGANIZER")
+        full_title = summary  # the safety checks read this one: words after a host's name count
         organiser, summary, org_flags = self._organiser(org.params.get("CN") if org else None, summary, description)
         status_prop = first(ev, "STATUS")
         status = (status_prop.value.upper() if status_prop else "") or None
@@ -427,6 +449,8 @@ class FeedAdapter(BaseAdapter):
             "series_id": series,
             "_text": short_text(description),
         }
+        if not self.keeps_organiser:
+            fields["_title"] = short_text(full_title)  # read by the normaliser, never stored
         evidence = {
             "title": "ics:SUMMARY",
             "start": "ics:DTSTART",
@@ -449,7 +473,7 @@ class FeedAdapter(BaseAdapter):
             kind=ItemKind.EVENT,
             fields=fields,
             evidence=evidence,
-            flags=_text_flags(summary, description) | org_flags,
+            flags=_text_flags(full_title, description) | org_flags,
             external_id=ext or stable_id("ics", url, summary, start),
         )
 
@@ -484,6 +508,7 @@ class FeedAdapter(BaseAdapter):
             end = _parse_any_date(t(f"{ns_ev}enddate"), tz)
             location = t(f"{ns_ev}location")
             venue, address, online, hidden = split_location(location) if location else (None, None, False, True)
+            full_title = re.sub(r"<[^>]+>", "", title)  # as in _ics_item
             organiser, title, org_flags = self._organiser(t(f"{ns_ev}organizer") or None, title, description)
             published = _parse_any_date(t("pubDate") or t(f"{atom}published") or t(f"{atom}updated"), tz)
             if start is not None and (end or start) < self.ctx.now:
@@ -509,9 +534,10 @@ class FeedAdapter(BaseAdapter):
                         "published": published,
                         "source_categories": [c.text.strip() for c in it.findall("category") if c.text],
                         "_text": short_text(re.sub(r"<[^>]+>", " ", description)),
+                        **({} if self.keeps_organiser else {"_title": short_text(full_title)}),
                     },
                     evidence={"title": "rss:title", "start": "rss:ev:startdate", "ticket_url": "rss:link"},
-                    flags=_text_flags(title, description) | ({"date_missing"} if start is None else set()) | org_flags,
+                    flags=_text_flags(full_title, description) | ({"date_missing"} if start is None else set()) | org_flags,
                     external_id=guid or stable_id("rss", url, title),
                 )
             )

@@ -294,3 +294,122 @@ def test_the_organiser_takedown_command_says_luma_needs_a_link_or_an_item_and_th
     assert main([*base, "--url", "https://luma.com/made-up-3"]) == 0
     assert "1 items" in capsys.readouterr().out
     assert visible(Store(str(db)))["Made-up evening 3"] == "taken_down"
+
+
+# ---------------------------------------------------------------- words after a host's name (pfsrc-fix3)
+
+
+def luma_event(title: str, host: str = "Kilele Hub"):
+    """One made-up Luma event with this title: (as read, as cleaned)."""
+    ics = "\r\n".join([
+        "BEGIN:VCALENDAR", "BEGIN:VEVENT", "UID:evt-made-up@events.lu.ma", "DTSTART:20261226T150000Z",
+        f'ORGANIZER;CN="{host}":MAILTO:calendar-invite@lu.ma', f"SUMMARY:{title}",
+        "LOCATION:Made-up Hall\\, Westlands\\, Nairobi", "END:VEVENT", "END:VCALENDAR", ""])
+    city = load_city("nairobi")
+    adapter = LumaAdapter(city.source(LUMA), AdapterContext(city=city, fetcher=fetcher(Recorder()), now=NIGHT,
+                                                            data_dir=ROOT, optout=OptOutList()))
+    raw = adapter.from_ics("https://api.lu.ma/ics/made-up", ics)[0]
+    return raw, normalise_event(raw, city)
+
+
+@pytest.mark.parametrize("words, status", [("- CANCELLED", "cancelled"), ("(postponed)", "postponed"),
+                                           ("- sold out", "sold_out"), ("", "scheduled")])
+def test_a_status_word_after_a_host_s_name_counts(words, status):
+    _, ev = luma_event(f"Made-up supper hosted by Jane Testperson {words}".strip())
+    assert (ev.title, str(ev.status)) == ("Made-up supper", status)
+
+
+def test_an_age_limit_a_private_party_children_and_free_entry_after_a_host_s_name_count():
+    _, adult = luma_event("Made-up supper hosted by Jane Testperson (18+)")
+    assert adult.age_limit == "18+" and "adult" in adult.flags
+    assert luma_event("Made-up supper hosted by Jane Testperson 21+")[1].age_limit == "21+"
+    assert "looks_private" in luma_event("Made-up supper hosted by Jane Testperson - invite only")[1].flags
+    _, kids = luma_event("Made-up crafts hosted by Jane Testperson, for kids")
+    assert "aimed_at_children" in kids.flags and kids.age_limit == "family"
+    assert luma_event("Made-up supper hosted by Jane Testperson - free")[1].is_free is True
+    assert luma_event("Made-up supper hosted by Jane Testperson")[1].is_free is None
+
+
+@pytest.mark.parametrize("title, kept", [
+    ("Hosted by Kilele Hub: Made-up jazz night", "Made-up jazz night"),
+    ("Hosted by Jane Testperson - Kilele Hub: Made-up jazz night", "Made-up jazz night"),
+    ("Hosted by Jane Testperson | Kilele Hub - Made-up jazz night", "Made-up jazz night"),  # the organiser goes too
+    ("(Hosted by Jane Testperson) Made-up jazz night", "Made-up jazz night"),
+    ("Hosted by Jane Testperson – Made-up jazz 7:30pm", "Made-up jazz 7:30pm"),
+    ("Hosted by Kilele Hub: Made-up jazz, hosted by Jane Testperson", "Made-up jazz"),
+    ("Hosted by Jane Testperson", ""),
+    ("Hosted by Jane Testperson (Kilele Hub)", ""),
+])
+def test_a_title_that_starts_with_hosted_by_keeps_the_words_after_the_name(title, kept):
+    _, ev = luma_event(title)
+    assert ev.title == kept
+    assert "testperson" not in repr(ev).lower() and "kilele" not in repr(ev).lower()
+
+
+def test_a_luma_rss_title_is_read_whole_before_the_name_is_cut():
+    city = load_city("nairobi")
+    adapter = LumaAdapter(city.source(LUMA), AdapterContext(city=city, fetcher=fetcher(Recorder()), now=NIGHT,
+                                                            data_dir=ROOT, optout=OptOutList()))
+    rss = """<rss><channel><item><title>Made-up supper hosted by Jane Testperson (18+, invite only) CANCELLED</title>
+             <link>https://luma.com/made-up</link></item></channel></rss>"""
+    raw = adapter.from_rss("https://api.lu.ma/rss/made-up", rss)[0]
+    ev = normalise_event(raw, city)
+    assert (ev.title, str(ev.status), ev.age_limit) == ("Made-up supper", "cancelled", "18+")
+    assert "looks_private" in ev.flags and "testperson" not in repr(ev).lower()
+
+
+def test_the_whole_title_is_never_remembered():
+    from discovery.pages import cache_form
+
+    raw, _ = luma_event("Made-up supper hosted by Jane Testperson - CANCELLED")
+    assert "Testperson" in raw.fields["_title"]
+    assert "testperson" not in repr(cache_form(raw, load_city("nairobi"))).lower()
+
+
+def test_an_approved_luma_event_cancelled_after_the_host_s_name_is_marked_cancelled(make_store):
+    """The check's own case, and a search of every table for the name."""
+    store = make_store()
+    title = "SUMMARY:Made-up supper hosted by Jane Testperson"
+    luma_run(store, LumaSite(luma_feed()))
+    row = store.db.execute("select id from discovery_items where title = 'Made-up supper'").fetchone()
+    store.resolve(row["id"], "approved", "ops-1", NIGHT)
+    site = LumaSite(luma_feed().replace(title, title + " - CANCELLED")
+                    .replace("SUMMARY:Made-up evening 0", "SUMMARY:Hosted by Jane Testperson: Made-up evening 0 (18+)"))
+    luma_run(store, site, now=NIGHT + timedelta(days=1))
+    assert store.get(row["id"])["status"] == "cancelled"
+    tables = everything_stored(store)
+    assert "made-up evening 0 (18+)" in tables["discovery_items"]
+    assert [t for t, rows in tables.items() if "testperson" in rows] == []
+
+
+# ---------------------------------------------------------------- takedowns (pfsrc-fix3)
+
+
+@pytest.mark.parametrize("target", [{"organiser": "Somebody Unrelated"}, {"url": "https://lu.ma/made-up-3"}])
+def test_a_takedown_does_not_make_us_ask_a_page_that_refused_us(make_store, target):
+    store, site = make_store(), LumaSite(luma_feed())
+    luma_run(store, site)
+    store.db.execute("update discovery_page_state set parser_version = 'refused', body = 'old text' where source_id = ?", (LUMA,))
+    store.takedown(OptOutList(), NIGHT, reason="asked", requested_by="organiser", **target)
+    rows = store.db.execute("select parser_version, body from discovery_page_state where source_id = ?", (LUMA,)).fetchall()
+    assert [tuple(r) for r in rows] == [("refused", None)]
+    asked: list[str] = []
+
+    def transport(url, headers, timeout):
+        asked.append(url)
+        return site(url, headers, timeout)
+
+    luma_run(store, transport, now=NIGHT + timedelta(days=1))
+    assert [u for u in asked if not u.endswith("/robots.txt")] == []
+
+
+@pytest.mark.parametrize("asked_for", ["https://lu.ma/made-up-3", "https://www.lu.ma/made-up-3/?tk=x", "luma.com/made-up-3"])
+def test_either_luma_address_takes_the_event_down_and_keeps_it_down(make_store, asked_for):
+    store, site, optout = make_store(), LumaSite(luma_feed()), OptOutList()
+    luma_run(store, site)
+    res = store.takedown(optout, NIGHT, reason="asked", requested_by="organiser", url=asked_for)
+    assert res.items_hidden == 1 and visible(store)["Made-up evening 3"] == "taken_down"
+    assert optout.url_blocked("https://luma.com/made-up-3") and optout.url_blocked("https://lu.ma/made-up-3")
+    assert not optout.url_blocked("https://luma.com/made-up-30") and not optout.url_blocked("https://notlu.ma/made-up-3")
+    luma_run(store, LumaSite(luma_feed().replace("https://luma.com/", "https://lu.ma/")), now=NIGHT + timedelta(days=1))
+    assert [t for t, v in visible(store).items() if v == "taken_down"] == ["Made-up evening 3"]

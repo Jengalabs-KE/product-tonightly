@@ -59,11 +59,12 @@ def handle_of(url: str | None) -> str:
 
 
 def norm_url(url: str | None) -> str:
-    """URL without scheme, www, query string, fragment or trailing slash."""
+    """URL without scheme, www, query string, fragment or trailing slash. lu.ma/x is luma.com/x: one event."""
     if not url:
         return ""
     parts = urlsplit(url if "://" in url else f"https://{url}")
     host = (parts.hostname or "").lower().removeprefix("www.")
+    host = "luma.com" if host == "lu.ma" else host
     return f"{host}{parts.path.rstrip('/')}"
 
 

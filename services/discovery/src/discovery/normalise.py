@@ -159,6 +159,9 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
     flags = set(raw.flags)
     text = str(f.get("_text") or "")
     title = short_title(privacy.scrub(str(f.get("title") or "")) or "")
+    # The title as published, when the adapter cut a host's name (and all after it) out of the one we keep. Only
+    # the checks below read it: it is never stored.
+    said_title = f"{title}\n{f.get('_title') or ''}".strip()
     start = _dt(f.get("start"), city)
     end = _dt(f.get("end"), city)
     if start:
@@ -186,7 +189,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
     if pmin is not None and pmax is None:
         pmax = pmin
     is_free = f.get("is_free")
-    if _FREE.search(price_text) or _FREE.search(title):
+    if _FREE.search(price_text) or any(_FREE.search(t) for t in said_title.split("\n")):
         is_free = True
     if pmin == 0 and pmax == 0:
         is_free = True
@@ -216,7 +219,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
         status = EventStatus.SOLD_OUT
     else:
         for rx, st in _STATUS_WORDS:
-            if rx.search(title):
+            if rx.search(said_title):
                 status = st
                 break
     # Organiser: a business name only (docs/product/16).
@@ -268,7 +271,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
         ticket_url=ticket,
         organiser=organiser,
         performers=performers,
-        age_limit=age_limit(f, flags, f"{title} {text}"),
+        age_limit=age_limit(f, flags, f"{said_title} {text}"),
         status=status,
         online=bool(f.get("online")),
         series_id=f.get("series_id"),
@@ -280,7 +283,7 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
     )
     if f.get("location_hidden"):
         ev.flags.add("location_hidden")
-    claim_text = f"{title} {text}".lower()
+    claim_text = f"{said_title} {text}".lower()
     if any(w in claim_text for w in city.rules.partnership_words):
         ev.flags.add("claims_partnership")
     if f.get("poster_url"):

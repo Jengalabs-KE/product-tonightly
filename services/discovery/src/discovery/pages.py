@@ -174,6 +174,7 @@ def cache_form(raw: RawItem, city) -> RawItem:
                   "performers": list(ev.performers)})
         flags |= ev.flags
     f.pop("_text", None)
+    f.pop("_title", None)
     f.pop("description", None)
     f = {k: _scrub_value(k, v) for k, v in f.items()}
     return RawItem(raw.source, raw.source_type, raw.url, raw.licence, raw.fetched_at, raw.kind, f, dict(raw.evidence),

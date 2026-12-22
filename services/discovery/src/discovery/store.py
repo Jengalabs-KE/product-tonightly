@@ -635,7 +635,7 @@ class Store:
             sources_hidden += self._hide_item(iid, now, reason, kind, target, requested_by)
         self._forget_pages(rows, ids, kind, target)
         if kind == "organiser":  # Luma stores no organiser: read its feed afresh, names and all, next run
-            self.db.execute("""delete from discovery_page_state where source_id like 'luma:%'
+            self._forget_page_rows("""source_id like 'luma:%'
                                  or source_id in (select id from discovery_sources where adapter = 'luma')""")
         self.drop_mention_counts(item_ids=ids)  # pdrdt: a taken-down item keeps no Reddit counts
         # Future runs: never read or show it again.
@@ -712,9 +712,16 @@ class Store:
         from .pages import links_key, recheck_key
 
         for u in urls:
-            self.db.execute("delete from discovery_page_state where url_hash in (?, ?, ?)",
-                            (url_key(u), url_key(recheck_key(u)), url_key(links_key(u))))
+            self._forget_page_rows("url_hash in (?, ?, ?)", (url_key(u), url_key(recheck_key(u)), url_key(links_key(u))))
             self.db.execute("delete from discovery_extractions where url = ?", (u,))
+
+    def _forget_page_rows(self, where: str, args: tuple = ()) -> None:
+        """Forget what was read from these pages. A page that refused us keeps its row, emptied: we still do not
+        ask it again for its 30 days."""
+        self.db.execute(f"""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,
+                              sitemap_lastmod = null, content_hash = null where parser_version = 'refused' and ({where})""", args)
+        self.db.execute(f"""delete from discovery_page_state where coalesce(parser_version, '') <> 'refused'
+                              and ({where})""", args)
 
     def _optout(self, optout: OptOutList, kind: str, value: str, reason: str, now: datetime) -> None:
         optout.add(kind, value)

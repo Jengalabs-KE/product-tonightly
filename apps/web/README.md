@@ -45,11 +45,17 @@ build**), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map 
 ```bash
 pnpm --filter @tonightly/web lint
 pnpm --filter @tonightly/web typecheck
-pnpm --filter @tonightly/web test            # unit tests (B01's and src/consumer/test)
+pnpm --filter @tonightly/web test            # unit tests, then the first-screen check below
+pnpm --filter @tonightly/web first-screen    # builds, then fails if any page's first screen passes 300 KB
 pnpm --filter @tonightly/web e2e             # Playwright F-2, F-3, F-4, small phones (starts or reuses API, worker, web)
 E2E_PROD=1 pnpm --filter @tonightly/web e2e  # against `next build && next start` on 5180: adds page weight
 node src/consumer/e2e/shots.mjs <dir> / /explore   # screenshots, phone and desktop, light and dark
 ```
+
+**First screens stay under 300 KB.** `scripts/first-screen-check.mjs` measures every page with no database.
+Browser code gets the API client from `src/consumer/lib/lazy-client.ts`, never `createClient` directly: the
+client carries every schema (about 65 KB compressed), and a single value import of a schema module does the
+same. If a new page needs data to draw, add its reply to `scripts/first-screen-replies.json`.
 
 `components/PlacesExplorer.tsx`, `lib/` and `app/api/places` are B01's first map page. Nothing links to
 them now; they can go once the integrator agrees.

@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: first screen under 300 KB again (pf26)
+
+All 57 measured pages are under 300 KB, and the check now builds its own copy so a leftover folder cannot hide a page over the limit. Next page to trim: `/plans/[id]/booking`, at 299.1 KB. Review `.review/pf26-r1.md`, fix checked in `.review/pf26-c1.md`: no blockers or majors. Open minors are listed there and in `.handover/pf26-fix1.md`.
+
 ## 22 Dec 2026: source health check (pex17s)
 
 The source list, the city config and the migrations are now checked against each other, and the schedule reports source health. OpenStreetMap is listed "on" (weekly places job, DECISIONS #52). 31 known gaps: `python3 ops/tools/opscheck.py source-health`. One to watch: `google_maps_web` is tier 4 (founder's risk), seeded paused and off; keep it so unless Nilay says otherwise. Reviews `.review/pl2-pex17s-c2.md`, `-c3.md`: no blockers or majors left.

@@ -9,6 +9,7 @@ node_modules/
 .turbo/
 dist/
 .next/
+.next-budget/
 .expo/
 web-build/
 *.tsbuildinfo

@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
+
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222160000`, `20261222160100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
+
 ## 22 Dec 2026: first screen under 300 KB again (pf26)
 
 All 57 measured pages are under 300 KB, and the check now builds its own copy so a leftover folder cannot hide a page over the limit. Next page to trim: `/plans/[id]/booking`, at 299.1 KB. Review `.review/pf26-r1.md`, fix checked in `.review/pf26-c1.md`: no blockers or majors. Open minors are listed there and in `.handover/pf26-fix1.md`.

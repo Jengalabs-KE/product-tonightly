@@ -6,7 +6,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Animated } from "react-native";
 import { Button as V1Button, ThemeProvider as V1Theme, themeColors as v1Colors } from "../src/index";
-import { Button, MOTION, TAG_ORDER, Tag, ThemeProvider, pickTag, pickTags, themeColors, tokens, useAppear, useRoll } from "../src/v2";
+import { Button, MOTION, ReduceMotionProvider, TAG_ORDER, Tag, ThemeProvider, pickTag, pickTags, themeColors, tokens, useAppear, useReducedMotion, useRoll } from "../src/v2";
+import { useReducedMotion as tableHook } from "../src/v2/motion";
 
 const COBALT = "rgb(36, 87, 245)";
 const WHITE = "rgb(255, 255, 255)";
@@ -33,6 +34,24 @@ describe("motion values", () => {
     expect([MOTION.press, MOTION.state, MOTION.move, MOTION.reduced]).toEqual([120, 180, 240, 150]);
     expect(MOTION.spring.gentle).toMatchObject({ mass: 1, stiffness: 440, damping: 42 });
     expect(MOTION.spring.pop).toMatchObject({ mass: 1, stiffness: 440, damping: 31 });
+    expect([MOTION.slow, MOTION.celebrate]).toEqual([300, 350]);
+  });
+  it("has the snappy and smooth springs, plain configs a spring can take as they are", () => {
+    expect(Object.keys(MOTION.spring)).toEqual(["snappy", "smooth", "gentle", "pop"]);
+    expect(MOTION.spring.snappy).toEqual({ mass: 1, stiffness: 900, damping: 54 });
+    expect(MOTION.spring.smooth).toEqual({ mass: 1, stiffness: 380, damping: 39 });
+  });
+  it("one Reduce Motion rule: nothing moves, a 150 ms fade", () => {
+    expect(MOTION.rule(false, MOTION.move)).toEqual({ moves: true, duration: 240 });
+    for (const d of [MOTION.press, MOTION.move, MOTION.celebrate]) expect(MOTION.rule(true, d)).toEqual({ moves: false, duration: 150 });
+  });
+  it("useReducedMotion from the motion table is the kit's one hook, and obeys the app's own switch", () => {
+    expect(tableHook).toBe(useReducedMotion);
+    function Probe() {
+      return <span data-testid="p">{String(tableHook())}</span>;
+    }
+    const app = render(<ReduceMotionProvider on><Probe /></ReduceMotionProvider>);
+    expect(app.getByTestId("p").textContent).toBe("true");
   });
   it("useAppear and useRoll rise when motion is on and only fade under Reduce Motion", () => {
     function Probe({ reduce }: { reduce: boolean }) {

@@ -265,6 +265,10 @@ export const TodayRow = z.object({
   failed: z.boolean(),
 });
 
+/** What the hourly trend run last did: the hour the listed counts are from, and whether it is switched off. */
+export const TodayTrends = z.object({ countedAt: IsoTime.nullable(), paused: z.boolean() });
+export type TodayTrends = z.infer<typeof TodayTrends>;
+
 export const TodayResponse = z.object({
   at: IsoTime,
   chip: z.enum(TODAY_CHIP_KEYS),
@@ -276,6 +280,8 @@ export const TodayResponse = z.object({
   usedPosition: z.boolean(),
   /** True when personal rows (friends, for you, visited, want to go) were allowed. */
   personal: z.boolean(),
+  /** Missing when the trend run could not be read: the screens then claim nothing about it. */
+  trends: TodayTrends.optional(),
 });
 export type TodayCard = z.infer<typeof TodayCard>;
 export type TodayRow = z.infer<typeof TodayRow>;

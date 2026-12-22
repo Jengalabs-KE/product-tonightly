@@ -61,8 +61,10 @@ export async function listTakes(
       // Staff see what everyone sees here: privacy settings and blocks apply to them too.
       const v = arg(viewer);
       where.push(`((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or (${v}::uuid is not null and k.author_id = ${v}::uuid))`);
-      if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)}`);
-      if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)}`);
+      // A listing that is removed or held has no list of Takes either (its page is a 404). The authors
+      // keep their own Takes under "mine".
+      if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)} and private.place_is_live(k.place_id)`);
+      if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)} and private.event_is_live(k.event_id)`);
       if ("authorId" in filter) where.push(`k.author_id = ${arg(filter.authorId)}`);
       if ("network" in filter && filter.network) {
         where.push(`k.author_id in (select f.followed_id from public.follows f where f.follower_id = ${arg(viewer)}::uuid)`);

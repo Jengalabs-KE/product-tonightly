@@ -366,6 +366,45 @@ class LiveWriter:
             self._registry = VenueRegistry(self.known_venues())
         return self._registry
 
+    # -------------------------------------------------------------- taken-down listings
+
+    def _taken_down_twin(self, item: Item) -> tuple[str, str] | None:
+        """(table, id) when this find is a place or event that is removed or under a takedown, seen under a new
+        ID. A live match wins, so a removed twin never hides an open listing."""
+        if isinstance(item, Place):
+            if item.lat is None or item.lng is None or self.registry().match(item.name, item.lat, item.lng):
+                return None
+            s, w, n, e = self.city.bbox
+            rows = self.db.execute("select id, name, lat, lng from private.discovery_held_places(?, ?, ?, ?)",
+                                   (s, w, n, e)).fetchall()
+            venue = VenueRegistry([KnownVenue(str(r["id"]), r["name"], r["lat"], r["lng"], False)
+                                   for r in rows]).match(item.name, item.lat, item.lng)
+            return ("places", venue.id) if venue else None
+        if not isinstance(item, Event) or item.start is None:
+            return None
+        m, status = self._match_live(item, self._usable_place(self._place_uuid(item)))
+        if m is not None:
+            ids = m.listing_ids if m.outcome == ASK else m.listing_ids[:1]
+        else:
+            link = self._existing_event_by_ticket(item.ticket_url, item.start)
+            ids = [str(link["id"])] if link is not None else []
+            status = {str(link["id"]): link["listing_status"]} if link is not None else {}
+        for i in ids:
+            if status.get(i) == "removed" or self._held("events", i):
+                return ("events", i)
+        return None
+
+    def _refuse_taken_down_twin(self, item: Item, rep: SyncReport) -> bool:
+        """True when the find must not be queued or published. Our copy of a removed one is emptied too."""
+        twin = self._taken_down_twin(item)
+        if twin is None:
+            return False
+        table, lid = twin
+        if self.db.execute("select listing_status from " + table + " where id = ?", (lid,)).fetchone()[0] == "removed":
+            self.db.execute("select private.discovery_forget_twin(?, ?, ?)", (item.id, table, lid))
+        rep.refused.append((item.id, "it may be a listing that is removed or under a takedown"))
+        return True
+
     # -------------------------------------------------------------- the whole reconcile
 
     def sync(self, now: datetime, optout: OptOutList | None = None) -> SyncReport:
@@ -655,6 +694,8 @@ class LiveWriter:
     def _publish_event(self, r: Any, item: Event, now: datetime, rep: SyncReport) -> None:
         if item.start is None:
             return
+        if self._refuse_taken_down_twin(item, rep):
+            return
         cols = self._event_cols(item, bool(r["human_resolved"]))
         if not (cols["place_id"] or cols["venue_text"] or cols["venue_location"]):
             rep.refused.append((item.id, "no venue to show"))
@@ -875,6 +916,8 @@ class LiveWriter:
         self.db.execute("update places set last_seen = greatest(last_seen, ?) where id = ?", (_iso(now), place_id))
 
     def _publish_place(self, r: Any, item: Place, now: datetime, rep: SyncReport) -> None:
+        if self._refuse_taken_down_twin(item, rep):
+            return
         match = self.registry().match(item.name, item.lat, item.lng)
         if match and _uuid(match.id):
             row = self.db.execute("select listing_status from places where id = ?", (match.id,)).fetchone()
@@ -987,6 +1030,8 @@ class LiveWriter:
         if not r["payload"] or r["payload"] in ("{}", {}):
             return  # emptied by a purge; the re-merge from the other sources queues it again
         item = item_from_json(json.loads(r["payload"]))
+        if not r["listing_id"] and self._refuse_taken_down_twin(item, rep):
+            return  # no candidate for something we took down
         reasons = json.loads(r["reasons"]) if isinstance(r["reasons"], str) else r["reasons"]
         src = self._primary_source(item)
         if src is None:

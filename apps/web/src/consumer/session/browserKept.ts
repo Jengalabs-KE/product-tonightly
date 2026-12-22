@@ -87,6 +87,26 @@ export function toggleBrowserSave(s: KeptStore | null, t: KeptTarget, name: stri
 }
 
 /**
+ * Drops the saves whose place or event is no longer listed (a takedown, say), so its name does not stay
+ * in the browser. Stops at the first other failure (offline, too many calls); what was not checked stays.
+ */
+export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<void> {
+  if (!s) return;
+  const gone = new Set<string>();
+  for (const x of readBrowserSaves(s)) {
+    try {
+      if (x.target.kind === "place") await api.call("getPlace", { params: { placeId: x.target.placeId } });
+      else await api.call("getEvent", { params: { eventId: x.target.eventId } });
+    } catch (e) {
+      if ((e as { status?: number }).status === 404) gone.add(idOf(x.target));
+      else break;
+    }
+  }
+  // Read again: a save may have been made while we were asking.
+  if (gone.size) write(s, readBrowserSaves(s).filter((x) => !gone.has(idOf(x.target))));
+}
+
+/**
  * After sign-in: each browser save becomes an account save. Already saved (409) counts as moved;
  * a place or event that has gone (404) is dropped; anything else stays here to try next time.
  * Returns the names that moved.

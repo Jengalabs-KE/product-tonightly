@@ -1,5 +1,15 @@
 # Status
 
+## 23 Dec 2026: report and claim links (pf22), checked and ready to land
+
+Checked again after the fix round (`.review/pf22-c1.md`): no blockers, no majors. It includes the account-deletion fix for people who reported the same thing. When releasing: start the new API first, then apply migration `20261222190000`; a rollback must put the old index back.
+
+Open minors: see the review. Fix findings 1 and 2 soon; finding 2 (party reports on the staff list) must be fixed before any "Report this party" button ships. Finding 4: count different people, not rows, in the freshness check.
+
+## 23 Dec 2026: report and claim links, fix round (pf22-fix1, on its branch, not landed)
+
+The four majors in `.review/pf22-r1.md` are fixed, with minors 5 to 12, 15 and 17. Two people who reported the same thing can both delete their accounts (new migration), a safety report is no longer dropped, staff see safety first, and the booking page is 267.7 KB of 300. Next: a fresh review, then landing. Open: minors 13, 14 and 16, in `.handover/pf22-fix1.md`.
+
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 
 A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.

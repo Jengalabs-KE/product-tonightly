@@ -194,6 +194,11 @@ describe("pending claims list, oldest first, with their proof", () => {
   it("a link that is not http(s) is never made clickable", () => {
     expect(toClaimView(row({ venue_link: "javascript:alert(1)" })).venueLink).toBeNull();
   });
+
+  it("says whether a signed-in claimant asked as owner or manager (approving grants that role)", () => {
+    expect(toClaimView(row({ method: "site_link", role: "manager", claimant_name: null })).claimant).toBe("Signed-in app user (manager)");
+    expect(toClaimView(row({ role: null, claimant_name: null })).claimant).toBe("Signed-in app user");
+  });
 });
 
 describe("the pending list says when more claims are waiting than it shows", () => {

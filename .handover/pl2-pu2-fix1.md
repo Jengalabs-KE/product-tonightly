@@ -29,7 +29,8 @@ rule ("only an active pitch before a winner") is replaced by the opposite one.
 
 ## Tests run
 
-Local database in the session, all 128 migrations applied, after the last merge of main.
+Local database in the session, all 128 migrations applied. Main was merged twice more afterwards (web and shared-package changes, no
+migration); `apps/api` typecheck, lint and the full vitest run were repeated on the final tree with the same counts.
 
 - `apps/admin` `pnpm test:db`: `Test Files 9 passed (9)`, `Tests 215 passed (215)`
 - `apps/admin` `pnpm test`: `Test Files 10 passed (10)`, `Tests 123 passed (123)`
@@ -59,7 +60,7 @@ Fail-then-pass proof (new tests, run before the fix, then after):
 - Major 3: yes (two real connections, in the contract test).
 - Major 4: yes (admin database test and contract test).
 - Major 5, all four cases: yes (admin database tests).
-- The branch contains origin/main and merges cleanly: yes at `5e35bd56`.
+- The branch contains origin/main and merges cleanly: yes at `0651855c`.
 
 ## Known limits
 

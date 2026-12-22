@@ -1,7 +1,8 @@
 # Opening hours and ratings in Nairobi
 
 22 December 2026. Row PF44. Counted on staging, read only, at 23:19 Nairobi time. **The first data fill (PF16) has
-not run.** No code in the app or the data jobs was changed.
+not run.** No code in the app or the data jobs was changed. Readable copy:
+https://claude.ai/artifact/9iWdBJpqxfaKQENkj6sCtY
 
 ## The short answer
 

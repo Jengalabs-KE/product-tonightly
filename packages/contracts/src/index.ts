@@ -23,6 +23,7 @@ export * from "./listings"; // pf22
 export * from "./album";
 export * from "./image-meta";
 export * from "./tiers"; // pb2b free and paid limits
+export * from "./fill-path";
 export * from "./routes";
 export * from "./client";
 export * from "./phone";

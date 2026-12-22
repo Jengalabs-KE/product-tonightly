@@ -434,12 +434,3 @@ export type RequestOf<N extends RouteName> = (Routes[N] extends { params: infer 
   (Routes[N] extends { query: infer Q } ? { query?: In<Q> } : { query?: never }) &
   (Routes[N] extends { body: infer B } ? { body: In<B> } : { body?: never });
 export type ResponseOf<N extends RouteName> = Out<Routes[N]["response"]>;
-
-/** Fills ":name" segments of a path. */
-export function fillPath(path: string, params: Record<string, string> | undefined): string {
-  return path.replace(/:([A-Za-z]+)/g, (_, k: string) => {
-    const v = params?.[k];
-    if (v === undefined) throw new Error(`missing path parameter ${k}`);
-    return encodeURIComponent(v);
-  });
-}

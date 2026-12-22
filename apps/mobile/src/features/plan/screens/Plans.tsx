@@ -125,7 +125,11 @@ export function PlansScreen() {
     await kept.reload();
     if (moved[0]) return router.push(`/plan/${moved[0].planId}` as never);
     if (already.length) return setAsk(id);
-    if (unsure.length) return setError("We couldn't tell if that plan was added. Check your plans first.");
+    if (unsure.length) {
+      // So the list they are told to check is current. Quietly: a failed read must not replace this notice.
+      void api.call("listPlans", {}).then((r) => setPlans(r.plans), () => undefined);
+      return setError("We couldn't tell if that plan was added. Check your plans first.");
+    }
     if (left.length) setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");
   };
 

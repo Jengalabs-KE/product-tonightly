@@ -10,6 +10,7 @@ import { PlansScreen } from "../../plan/screens/Plans";
 import { useOnboarding } from "../Onboarding";
 import { keepPhonePlan, movePhonePlans, readPhonePlans } from "../phonePlans";
 import { CodeScreen } from "../screens/Code";
+import { recordTerms } from "../terms";
 import { NameScreen } from "../screens/Name";
 import { harness } from "./harness";
 
@@ -72,6 +73,8 @@ describe("major 2: a kept plan does not become two", () => {
     render(h.wrap(<PlansScreen />));
     fireEvent.click(await screen.findByTestId("kept-add-k-1111"));
     expect(await screen.findByText("We couldn't tell if that plan was added. Check your plans first.")).toBeTruthy();
+    // The list they are told to check is read again.
+    expect(vi.mocked(h.deps.api.call).mock.calls.filter((c) => c[0] === "listPlans").length).toBeGreaterThanOrEqual(2);
     fireEvent.click(screen.getByTestId("kept-add-k-1111"));
     expect(await screen.findByText("It may already be in your plans")).toBeTruthy();
     expect(plans).toHaveLength(1);
@@ -97,7 +100,7 @@ describe("major 3: a new number from Sign in", () => {
     }
     render(h.wrap(<Code />));
     fireEvent.change(await screen.findByTestId("code-input"), { target: { value: "123456" } });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name?terms=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
     expect(plans).toEqual([]);
   });
 
@@ -116,19 +119,54 @@ describe("major 3: a new number from Sign in", () => {
     }
     render(h.wrap(<Code />));
     fireEvent.change(await screen.findByTestId("code-input"), { target: { value: "123456" } });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name?terms=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
     expect(plans).toEqual([]);
     expect(await readPhonePlans(h.kv)).toHaveLength(1);
     cleanup();
 
-    searchParams.terms = "1";
     render(h.wrap(<NameScreen />));
     fireEvent.change(await screen.findByTestId("name-input"), { target: { value: "Amani" } });
     expect(plans).toEqual([]);
-    fireEvent.click(screen.getByTestId("terms-agree"));
+    fireEvent.click(await screen.findByTestId("terms-agree"));
     fireEvent.click(screen.getByTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
     expect(plans).toHaveLength(1);
     expect(await readPhonePlans(h.kv)).toEqual([]);
+  });
+});
+
+describe("fix 2: the name step after a restart, and Back from the taste pick", () => {
+  it("asks for the terms with no address to say so, moves what waited, and a second Next keeps the list", async () => {
+    const h = await harness({ newAccount: true });
+    const plans = planServer(h);
+    await keepPhonePlan(h.kv, kept());
+    function Moved() {
+      return <span data-testid="moved-count">{useOnboarding().movedPlans.length}</span>;
+    }
+    render(h.wrap(<><NameScreen /><Moved /></>));
+    fireEvent.change(await screen.findByTestId("name-input"), { target: { value: "Amani" } });
+    fireEvent.click(await screen.findByTestId("terms-agree"));
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId("moved-count").textContent).toBe("1");
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledTimes(2));
+    expect(screen.getByTestId("moved-count").textContent).toBe("1");
+    expect(plans).toHaveLength(1);
+  });
+
+  it("an account that accepted before a restart is not asked again, and what waited still moves", async () => {
+    const h = await harness({ newAccount: true });
+    const plans = planServer(h);
+    await keepPhonePlan(h.kv, kept());
+    const s = h.deps.session.getState() as { user: { id: string } };
+    await recordTerms(h.kv, s.user.id, { version: "made-up", acceptedAt: new Date().toISOString() });
+    render(h.wrap(<NameScreen />));
+    fireEvent.change(await screen.findByTestId("name-input"), { target: { value: "Amani" } });
+    await waitFor(() => expect(screen.getByTestId("next").getAttribute("aria-disabled")).not.toBe("true"));
+    expect(screen.queryByTestId("terms-line")).toBeNull();
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
+    expect(plans).toHaveLength(1);
   });
 });

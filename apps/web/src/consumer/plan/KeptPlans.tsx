@@ -134,8 +134,8 @@ export function NoAccountPlans() {
   );
 }
 
-/** /plans with an account: anything still kept here from before. */
-export function StillInBrowser() {
+/** /plans with an account: anything still kept here from before. `onUnsure` reloads the plan list. */
+export function StillInBrowser({ onUnsure }: { onUnsure?: () => void } = {}) {
   const { api } = useSession();
   const router = useRouter();
   const kept = useKeptPlans();
@@ -152,7 +152,10 @@ export function StillInBrowser() {
     const done = moved[0];
     if (done) return router.push(`/plans/${done.planId}`);
     if (already.length) return setAsk(p);
-    if (unsure.length) return setError("We couldn't tell if that plan was added. Check your plans first.");
+    if (unsure.length) {
+      onUnsure?.();
+      return setError("We couldn't tell if that plan was added. Check your plans first.");
+    }
     // Nothing left: another tab has added or removed it.
     if (left.length) setError("That plan couldn't be added. It's still in this browser. Try again in a moment.");
   };

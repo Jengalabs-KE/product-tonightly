@@ -5,7 +5,7 @@
 // /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
 import { keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
@@ -62,6 +62,14 @@ export function termsKey(userId: string): string {
   return `tonightly.terms.${userId}`;
 }
 
+function hasTerms(userId: string): boolean {
+  try {
+    return localStorage.getItem(termsKey(userId)) !== null;
+  } catch {
+    return false;
+  }
+}
+
 /** The answers the API has no place for yet (usual spend, start areas), kept in this browser. */
 export const LOCAL_ANSWERS_KEY = "tonightly.web.answers";
 
@@ -86,8 +94,8 @@ export function SignIn() {
   const [foodTick, setFoodTick] = useState(false);
   const [moved, setMoved] = useState<string[]>([]);
   const [isNew, setIsNew] = useState(false);
-  /** A new account from Sign in has not accepted the terms yet, so nothing has moved into it. */
-  const held = useRef(false);
+  /** Signed in but left at the name step (a reload, a restart): whether the terms were accepted then. */
+  const [resumed, setResumed] = useState<{ accepted: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeWrong, setCodeWrong] = useState(false);
@@ -97,9 +105,19 @@ export function SignIn() {
   // A plan whose time has passed stays here, so it is not promised a move.
   const keptPlans = useKeptPlans().filter((p) => !keptPlanPassed(p, new Date(now))).length;
 
+  // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
+  const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
+  if (unnamed && step === "phone") {
+    setResumed({ accepted: hasTerms(state.me.id) });
+    setIsNew(true);
+    setStep("name");
+  }
   useEffect(() => {
-    if (state.status === "signed-in" && step === "phone") router.replace(next);
-  }, [state.status, step, next, router]);
+    if (state.status === "signed-in" && !unnamed && step === "phone") router.replace(next);
+  }, [state.status, unnamed, step, next, router]);
+  const agreed = terms || (resumed?.accepted ?? false);
+  // Create account ticked the box before the code; Sign in, or a resumed step with no record, asks here.
+  const askTerms = resumed ? !resumed.accepted : !create;
   useEffect(() => {
     if (step !== "code") return;
     const t = setInterval(() => setNow(Date.now()), 1000);
@@ -132,8 +150,9 @@ export function SignIn() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-      held.current = !s.user.firstName && !terms;
-      const names = s.user.deleteAt || held.current ? [] : await moveEverything(api);
+      // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
+      const held = !s.user.firstName && !terms;
+      const names = s.user.deleteAt || held ? [] : await moveEverything(api);
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
@@ -153,9 +172,10 @@ export function SignIn() {
     const me = await api.call("updateMe", { body: { firstName: name.trim() } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-    if (held.current && terms) {
-      held.current = false;
-      setMoved(await moveEverything(api));
+    // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.
+    if (agreed) {
+      const names = await moveEverything(api);
+      if (names.length > 0) setMoved(names);
     }
     setStep("taste");
   });
@@ -243,14 +263,14 @@ export function SignIn() {
             <Text variant="body" color="text-2" as="p" style={{ marginTop: 4 }}>Your first name shows on plans you join.</Text>
           </div>
           <TextField label="First name" name="firstName" autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} error={error ?? undefined} />
-          {!create ? (
+          {askTerms ? (
             // A new account made from Sign in hasn't seen the terms yet.
             <label className="c-check" data-testid="terms">
               <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />{" "}
               I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
-          <Button type="submit" full loading={busy} disabled={!name.trim() || !terms}>Next</Button>
+          <Button type="submit" full loading={busy} disabled={!name.trim() || !agreed}>Next</Button>
         </form>
       ) : step === "taste" ? (
         <form className="c-form" data-step="taste" onSubmit={(e) => { e.preventDefault(); void saveTaste(); }}>

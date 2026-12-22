@@ -1,6 +1,6 @@
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
-import { useLocalSearchParams, useRouter } from "expo-router";
-import { useRef, useState } from "react";
+import { useRouter } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
@@ -8,21 +8,32 @@ import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
-import { recordTerms } from "../terms";
+import { readTerms, recordTerms } from "../terms";
 import { AuthPage } from "../v3";
 import { useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
- * `terms=1`: the number was new but came in through Sign in, so the terms were not ticked yet; the
- * same unticked box is asked here before going on (docs/legal/07).
+ * With no acceptance kept for this account (the number was new but came in through Sign in), the same
+ * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
 export function NameScreen() {
   const router = useRouter();
   const { api, session, kv } = useShell();
   const s = useSession();
   const me = s.status === "signedIn" ? s.user : null;
-  const needsTerms = useLocalSearchParams<{ terms?: string }>().terms === "1";
+  // Null until read: Next waits for it.
+  const [accepted, setAccepted] = useState<boolean | null>(null);
+  const needsTerms = accepted === false;
+  const userId = me?.id;
+  useEffect(() => {
+    if (!userId) return;
+    let live = true;
+    void readTerms(kv, userId).then((t) => live && setAccepted(t !== null));
+    return () => {
+      live = false;
+    };
+  }, [kv, userId]);
   const { setMoved, setMovedPlans } = useOnboarding();
   const [name, setName] = useState(me?.firstName ?? "");
   const [agreedAt, setAgreedAt] = useState<string | null>(null);
@@ -31,7 +42,7 @@ export function NameScreen() {
   const inFlight = useRef(false);
   useSignedInGuard();
 
-  const ok = name.trim().length > 0 && (!needsTerms || agreedAt !== null);
+  const ok = name.trim().length > 0 && accepted !== null && (!needsTerms || agreedAt !== null);
   const next = async () => {
     if (!ok || inFlight.current || !me) return;
     inFlight.current = true;
@@ -41,12 +52,11 @@ export function NameScreen() {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
       const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
       await session.setUser(updated);
-      // The terms are accepted now: what waited on this phone moves into the account.
-      if (needsTerms) {
-        const { plans, saves } = await moveIn(api, kv, me.id);
-        setMovedPlans(plans);
-        setMoved(saves);
-      }
+      // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
+      // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
+      const { plans, saves } = await moveIn(api, kv, me.id);
+      if (plans.length > 0) setMovedPlans(plans);
+      if (saves.length > 0) setMoved(saves);
       router.push("/taste");
     } catch (e) {
       setError(messageFor(e));

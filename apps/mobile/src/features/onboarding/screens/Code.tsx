@@ -64,8 +64,7 @@ export function CodeScreen() {
       const waiting = held && !s.isNewAccount && (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0;
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
-      if (s.isNewAccount) router.replace(termsTickedAt ? "/name" : "/name?terms=1");
-      else if (waiting) router.replace("/name?terms=1");
+      if (s.isNewAccount || waiting) router.replace("/name");
       else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
       else router.replace("/tonight");
     } catch (e) {

@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiCallError, type KeptPlan } from "@tonightly/contracts";
 import { LINK_PLANS_KEY, rememberLinkPlan, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
-import { BROWSER_PLANS_KEY, keepPlan, moveBrowserPlans, readKeptPlans } from "../kept/browserPlans";
+import { BROWSER_PLANS_KEY, keepPlan, MOVE_CALL_MS, moveBrowserPlans, readKeptPlans } from "../kept/browserPlans";
 
 const nav = vi.hoisted(() => ({ search: "" }));
 vi.mock("next/navigation", () => {
@@ -16,6 +16,7 @@ vi.mock("next/navigation", () => {
 
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
+const { NameGate } = await import("../session/NameGate");
 const { StillInBrowser, NoAccountPlans } = await import("../plan/KeptPlans");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
 
@@ -123,6 +124,34 @@ describe("major 1: a session that ends by itself", () => {
     expect(calls).toContain("DELETE /guest-api/abcdef12");
   });
 
+  it("fix 2: and the saves held in this browser", async () => {
+    localStorage.setItem("tonightly.browser.saves", JSON.stringify([{ target: { kind: "place", placeId: "p1" }, name: "Rooftop A", savedAt: "2026-12-20T10:00:00Z" }]));
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ sessionEndsAt: new Date(Date.now() - 1000).toISOString() })));
+    await mount(provider);
+    expect(localStorage.getItem("tonightly.browser.saves")).toBeNull();
+  });
+
+  const html = (status: number) => () => new Response("<html>Made-up proxy page</html>", { status, headers: { "content-type": "text/html" } });
+  it.each([
+    ["a dropped reply", () => ({ ok: true, status: 200, text: async () => { throw new TypeError("terminated"); } }) as unknown as Response],
+    ["a cut-off reply", () => new Response('{"accessToken":"made', { status: 200 })],
+    ["a 200 HTML page", html(200)],
+    ["a 429 HTML page", html(429)],
+    ["a 403 HTML page", html(403)],
+    ["a server error", html(502)],
+  ])("fix 2: %s on refresh keeps the session and everything in the browser", async (_name, reply) => {
+    seedLists();
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
+    const fetched = vi.fn(async () => reply());
+    vi.stubGlobal("fetch", fetched);
+    await mount(provider);
+    await vi.waitFor(() => expect(fetched).toHaveBeenCalled());
+    await settle();
+    expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+    expect(readLinkPlans(localStorage)).toHaveLength(1);
+  });
+
   it("a passed end date does the same", async () => {
     seedLists();
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ sessionEndsAt: new Date(Date.now() - 1000).toISOString() })));
@@ -212,14 +241,79 @@ describe("major 2: a kept plan does not become two", () => {
       return { status: 201, body: { plan: { id: "p2" } } };
     };
     routes["GET /plans"] = () => ({ body: { plans } });
-    await mount(<SessionProvider><StillInBrowser /></SessionProvider>);
+    const onUnsure = vi.fn();
+    await mount(<SessionProvider><StillInBrowser onUnsure={onUnsure} /></SessionProvider>);
     await click(button("Add Made-up Friday to my account"));
     expect(box.textContent).toContain("We couldn't tell if that plan was added. Check your plans first.");
+    expect(onUnsure).toHaveBeenCalledTimes(1);
     await click(button("Add Made-up Friday to my account"));
     expect(plans).toHaveLength(1);
     expect(document.body.textContent).toContain("It may already be in your plans");
     await click(button("Add it again"));
     expect(plans).toHaveLength(2);
+    expect(readKeptPlans(localStorage)).toEqual([]);
+  });
+});
+
+describe("fix 2: a move call has a time limit", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("no answer is unsure: the plan is kept with its mark, and the next move gets its turn", async () => {
+    vi.useFakeTimers();
+    keepPlan(localStorage, kept());
+    const call = vi.fn(() => new Promise(() => undefined));
+    const moving = moveBrowserPlans({ call: call as never }, localStorage);
+    await vi.advanceTimersByTimeAsync(MOVE_CALL_MS);
+    const r = await moving;
+    expect(r.unsure).toHaveLength(1);
+    expect(readKeptPlans(localStorage)[0]!.sentAt).toBeTruthy();
+    // Marked, so it is looked for first; the look-up is limited too.
+    const again = moveBrowserPlans({ call: call as never }, localStorage);
+    await vi.advanceTimersByTimeAsync(MOVE_CALL_MS);
+    expect((await again).unsure).toHaveLength(1);
+    expect(call.mock.calls.map((c) => (c as unknown[])[0])).toEqual(["createPlan", "listPlans"]);
+  });
+});
+
+describe("fix 2: left at the name step", () => {
+  const signedInUnnamed = () => localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+  const routesForMove = () => {
+    routes["PATCH /me"] = () => ({ body: user("Amani") });
+    routes["POST /plans"] = () => ({ status: 201, body: { plan: { id: "p1" } } });
+  };
+
+  it("another page sends a signed-in account with no name to sign-in, and a named one stays", async () => {
+    const { useRouter } = await import("next/navigation");
+    const replace = vi.mocked(useRouter().replace);
+    replace.mockClear();
+    signedInUnnamed();
+    await mount(<SessionProvider><NameGate /></SessionProvider>);
+    expect(replace).toHaveBeenCalledWith(`/sign-in?next=${encodeURIComponent("/")}`);
+  });
+
+  it("sign-in opens at the name step, asks for the terms, then moves what waited", async () => {
+    keepPlan(localStorage, kept());
+    signedInUnnamed();
+    routesForMove();
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    expect(box.querySelector("[data-step=name]")).toBeTruthy();
+    expect(calls).toEqual([]);
+    await type("input[name=firstName]", "Amani");
+    await click(box.querySelector("[data-testid=terms] input"));
+    await submit();
+    expect(calls).toContain("POST /plans");
+    expect(readKeptPlans(localStorage)).toEqual([]);
+  });
+
+  it("with the terms already accepted there is no box, and it still moves", async () => {
+    keepPlan(localStorage, kept());
+    signedInUnnamed();
+    localStorage.setItem("tonightly.terms.u-made-up", "{}");
+    routesForMove();
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    expect(box.querySelector("[data-testid=terms]")).toBeNull();
+    await type("input[name=firstName]", "Amani");
+    await submit();
     expect(readKeptPlans(localStorage)).toEqual([]);
   });
 });

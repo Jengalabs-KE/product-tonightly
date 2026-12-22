@@ -88,7 +88,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           ) : null}
         </>
       )}
-      <StillInBrowser />
+      <StillInBrowser onUnsure={load} />
       <section aria-labelledby="join-h" className="plw-card">
         <Heading id="join-h">Got a code?</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">Friends can read out their plan&apos;s 6-letter code. Enter it to join.</Text>

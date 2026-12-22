@@ -1,9 +1,10 @@
 // Plans kept in this browser by someone with no account (F4; plan/24 row PF27). The rules are in
 // @tonightly/contracts (kept-plans.ts); this is where the web keeps the list.
-import { KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
+import { ApiCallError, KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
 import type { KeptStore } from "../session/browserKept";
+import { BROWSER_PLANS_KEY, tellKeptPlans } from "./keptList";
 
-export const BROWSER_PLANS_KEY = "tonightly.browser.plans";
+export { BROWSER_PLANS_KEY, clearKeptPlans, subscribeKeptPlans } from "./keptList";
 
 export function parseKeptPlans(raw: string | null): KeptPlan[] {
   if (!raw) return [];
@@ -23,8 +24,6 @@ export function readKeptPlans(s: KeptStore | null): KeptPlan[] {
   }
 }
 
-const listeners = new Set<() => void>();
-
 function write(s: KeptStore, list: KeptPlan[]): boolean {
   let ok = true;
   try {
@@ -33,7 +32,7 @@ function write(s: KeptStore, list: KeptPlan[]): boolean {
   } catch {
     ok = false;
   }
-  for (const l of listeners) l();
+  tellKeptPlans();
   return ok;
 }
 
@@ -49,21 +48,19 @@ export function removeKeptPlan(s: KeptStore | null, id: string): void {
   if (s) write(s, readKeptPlans(s).filter((p) => p.id !== id));
 }
 
-export function clearKeptPlans(s: KeptStore | null): void {
-  if (s) write(s, []);
-}
-
-export function subscribeKeptPlans(cb: () => void): () => void {
-  listeners.add(cb);
-  if (typeof window !== "undefined") window.addEventListener("storage", cb);
-  return () => {
-    listeners.delete(cb);
-    if (typeof window !== "undefined") window.removeEventListener("storage", cb);
-  };
-}
-
 function mark(s: KeptStore, id: string, sentAt: string | undefined): void {
   write(s, readKeptPlans(s).map((p) => (p.id === id ? { ...p, sentAt } : p)));
+}
+
+/** The longest one call of a move may take: it holds the lock every tab waits for. */
+export const MOVE_CALL_MS = 20_000;
+
+/** No answer in time is like a lost reply: the plan may or may not have been made, so it is kept, still marked. */
+function inTime<T>(call: Promise<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => reject(new ApiCallError(0, "network", "No answer in time.")), MOVE_CALL_MS);
+    call.then(resolve, reject).finally(() => clearTimeout(t));
+  });
 }
 
 /** One move at a time across tabs (no lock in old browsers). */
@@ -81,8 +78,8 @@ export async function moveBrowserPlans(api: Pick<Client, "call">, s: KeptStore |
     moveKeptPlans({
       plans: readKeptPlans(s).filter((p) => only === undefined || p.id === only),
       read: (id) => readKeptPlans(s).find((p) => p.id === id),
-      create: (body) => api.call("createPlan", { body }),
-      listPlans: () => api.call("listPlans"),
+      create: (body) => inTime(api.call("createPlan", { body })),
+      listPlans: () => inTime(api.call("listPlans")),
       onSending: (id, at) => { if (s) mark(s, id, at); },
       onRefused: (id) => { if (s) mark(s, id, undefined); },
       onMoved: (id) => removeKeptPlan(s, id),

@@ -232,6 +232,92 @@ def test_the_term_filter():
     assert v.keep("Mawingu Rooftop") is None
 
 
+FOREIGN = ["Иван Петров", "محمد علي", "李 雷", "አበበ በለው"]  # made-up names in four other scripts
+
+
+def _vocab() -> st.Vocabulary:
+    v = st.Vocabulary(filler=set(st.FILLER) | {"nairobi", "kenya"})
+    for name in ("Mawingu Rooftop", "Café Lumière", "Savannah Sounds Festival"):
+        v.add_anchor(name)
+    return v
+
+
+@pytest.mark.parametrize("name", FOREIGN)
+def test_a_non_latin_name_next_to_a_known_venue_is_dropped(name):
+    v = _vocab()
+    assert v.keep(f"Mawingu Rooftop {name}") is None
+    assert v.keep(f"{name} Mawingu Rooftop") is None
+
+
+@pytest.mark.parametrize("term", ["MawinguИ Rooftop", "Mawingu Rooftoр", "Mawingu Rooftop™Ж", "Mawingu Roofтop"])
+def test_a_non_latin_letter_inside_or_on_a_known_word_is_dropped(term):
+    assert _vocab().keep(term) is None
+
+
+def test_plain_and_accented_latin_venues_are_still_kept():
+    v = _vocab()
+    assert v.keep("Mawingu Rooftop") == "mawingu rooftop"
+    assert v.keep("Café Lumière") == "cafe lumiere"
+
+
+@pytest.mark.parametrize("name", FOREIGN)
+def test_a_run_with_a_non_latin_name_stores_and_prints_none_of_it(name, tmp_path, capsys):
+    feed = (FIX / "web" / "feed-ke.xml").read_text(encoding="utf-8").replace(
+        "<title>Jane Testperson</title>", f"<title>Mawingu Rooftop {name}</title>")
+    assert name in feed
+    s = store_with_known()
+    state = st.RunState(tmp_path / "state.json")
+    notifier = Notifier(tmp_path / "alerts.log", webhook="")
+    rec = Recorder({FEED: Response(FEED, 200, feed, "text/xml; charset=utf-8")})
+    res = run(city(), s, rec, state=state, notifier=notifier)
+    assert res.status == "ok"
+    blob = json.dumps(res.as_dict(), ensure_ascii=False) + (tmp_path / "state.json").read_text(encoding="utf-8")
+    blob += capsys.readouterr().out + "\n".join(s.db.raw.iterdump())
+    if (tmp_path / "alerts.log").exists():
+        blob += (tmp_path / "alerts.log").read_text(encoding="utf-8")
+    for word in name.split():
+        assert word not in blob
+    assert all(ch.isascii() or not ch.isalnum() for t in stored_terms(s) for ch in t)
+    assert "Mawingu Rooftop" in stored_terms(s)  # the plain feed term still lands
+
+
+def _fresh(code: str) -> subprocess.CompletedProcess:
+    import os
+    import sys
+
+    src = str(Path(st.__file__).resolve().parents[1])
+    env = {**os.environ, "PYTHONPATH": src}
+    return subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, env=env, timeout=120)
+
+
+def test_search_trends_imports_first_in_a_fresh_interpreter():
+    r = _fresh("import discovery.search_trends")
+    assert r.returncode == 0, r.stderr
+
+
+def test_purge_source_works_when_only_the_store_was_imported():
+    code = ("from discovery.store import Store\nfrom datetime import datetime, timezone\n"
+            "Store().purge_source('gtrends:nairobi', datetime.now(timezone.utc), 'test')\n")
+    r = _fresh(code)
+    assert r.returncode == 0, r.stderr
+
+
+def test_venue_takedown_works_when_only_the_store_was_imported():
+    code = ("from discovery.store import Store\nfrom discovery.optout import OptOutList\n"
+            "from datetime import datetime, timezone\n"
+            "Store().takedown(OptOutList(), datetime.now(timezone.utc), reason='t', requested_by='t', venue='Nowhere')\n")
+    r = _fresh(code)
+    assert r.returncode == 0, r.stderr
+
+
+def test_adapters_first_still_registers_the_inert_adapter():
+    code = ("from discovery.adapters import REGISTRY\nimport discovery.search_trends\n"
+            "a = REGISTRY['search_trends']\nassert a.name == 'search_trends'\n"
+            "assert a.fetch.__qualname__.startswith('SearchTrendsAdapter')\n")
+    r = _fresh(code)
+    assert r.returncode == 0, r.stderr
+
+
 def test_every_record_carries_its_provenance():
     s = store_with_known()
     run(city(), s, Recorder())

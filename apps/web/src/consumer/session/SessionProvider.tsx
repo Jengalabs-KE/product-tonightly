@@ -8,8 +8,12 @@
 // Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
 import { ApiCallError, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { guestClient } from "../../../app/(guest)/_lib/guest/client";
+import { clearLinkPlans, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
+import { clearKeptPlans } from "../kept/browserPlans";
 import { API_URL } from "../lib/config";
 import { createLazyClient } from "../lib/lazy-client";
+import { browserStore } from "./browserKept";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -19,6 +23,14 @@ const DEVICE_KEY = "tn.device.v1";
 
 type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
 
+/** A session ended, however it did: the next person at this browser must not see plans this one opened or kept. */
+function forgetBrowser() {
+  // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
+  for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
+  clearKeptPlans(browserStore());
+  clearLinkPlans();
+}
+
 function read(): Stored | null {
   try {
     const raw = localStorage.getItem(KEY);
@@ -27,6 +39,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
       localStorage.removeItem(KEY);
+      forgetBrowser();
       return null;
     }
     return s;
@@ -125,6 +138,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         const now = read();
         if (now && now.refreshToken !== latest.refreshToken) return now;
         write(null);
+        forgetBrowser();
         return null;
       }
     }).finally(() => {
@@ -206,6 +220,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // storage off: nothing stored
     }
+    forgetBrowser();
     adopt(null);
   }, [adopt, api]);
 

@@ -6,6 +6,7 @@ import { GroupedList, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
+import { StillInBrowser } from "./KeptPlans";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
 import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
@@ -87,6 +88,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           ) : null}
         </>
       )}
+      <StillInBrowser />
       <section aria-labelledby="join-h" className="plw-card">
         <Heading id="join-h">Got a code?</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">Friends can read out their plan&apos;s 6-letter code. Enter it to join.</Text>

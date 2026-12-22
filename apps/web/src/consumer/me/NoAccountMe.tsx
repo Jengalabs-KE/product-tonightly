@@ -1,25 +1,43 @@
 "use client";
 // Me without an account (prototype v3 "no-account-me"): what is kept in this browser only, and the
-// way to keep it everywhere. Saves made here move to the account at sign-in.
+// way to keep it everywhere. Saves and plans made here move to the account at sign-in.
+import { keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
 import { Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
+import { useKeptPlans } from "../kept/useKept";
+import { occasionLabel, windowText } from "../plan/words";
 import { accountLinks } from "../session/RequireSignIn";
 import { keptId, useBrowserSaves, type BrowserSave, type KeptTarget } from "../session/browserKept";
 
 const pageOf = (t: KeptTarget) => `/${t.kind === "place" ? "places" : t.kind === "event" ? "events" : "activities"}/${keptId(t)}`;
 
-export function NoAccountMe({ initial }: { initial?: BrowserSave[] }) {
+export function NoAccountMe({ initial, initialPlans }: { initial?: BrowserSave[]; initialPlans?: KeptPlan[] }) {
   const here = useBrowserSaves();
   const saves = initial ?? here;
+  const keptHere = useKeptPlans();
+  const plans = initialPlans ?? keptHere;
   const l = accountLinks("/me");
   return (
     <div className="c-wrap c-narrow c-stack" data-testid="no-account-me" style={{ paddingTop: "2rem", maxWidth: 480 }}>
       <Text variant="title-1" as="h1">Me</Text>
       <Notice tone="plain">
-        <strong>In this browser only.</strong> You&apos;re looking around without an account. Saves stay in this browser; create an account to keep them on every device and plan with friends.
+        <strong>In this browser only.</strong> You&apos;re looking around without an account. Saves and plans stay in this browser; create an account to keep them on every device and plan with friends.
       </Notice>
       <ButtonLink href={l.create} full>Create account</ButtonLink>
       <ButtonLink href={l.signIn} variant="secondary" full>Sign in</ButtonLink>
+      {plans.length > 0 ? (
+        <section aria-label="Plans kept here">
+          <Text variant="title-3" as="h2">{`Plans · ${plans.length}`}</Text>
+          <ul className="c-list">
+            {plans.map((p) => (
+              <li key={p.id}>
+                <a href="/plans">{keptPlanTitle(p, occasionLabel(p.occasion))}</a>
+                <Text variant="caption" color="muted" as="p">{windowText({ planDate: p.planDate, proposedWindow: p.window })}</Text>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
       <section aria-label="Want to go">
         <Text variant="title-3" as="h2">{`Want to go · ${saves.length}`}</Text>
         {saves.length === 0 ? (

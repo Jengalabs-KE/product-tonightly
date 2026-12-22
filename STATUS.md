@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: full-data screens and Today states, review fixes (pf21)
+
+Review `.review/pf21-r1.md` findings 1 to 8 are fixed on the branch named in `.handover/pf21-fix1.md`; finding 9 was the merge. Done: fixes and tests. Next: the orchestrator checks and lands it.
+
 ## 22 Dec 2026: first screen under 300 KB again (pf26)
 
 All 57 measured pages are under 300 KB, and the check now builds its own copy so a leftover folder cannot hide a page over the limit. Next page to trim: `/plans/[id]/booking`, at 299.1 KB. Review `.review/pf26-r1.md`, fix checked in `.review/pf26-c1.md`: no blockers or majors. Open minors are listed there and in `.handover/pf26-fix1.md`.

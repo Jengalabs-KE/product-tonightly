@@ -12,12 +12,15 @@ const OWN_ROWS: ReadonlyArray<TodayRow["key"]> = ["visited", "want_to_go"];
 /** A picked area with fewer distinct places and events than this counts as quiet. */
 export const QUIET_AREA_CARDS = 3;
 
-export const TRENDS_SOURCE_WORDS = "activity on Plansy and public mentions";
+/** Public mentions are named only when a shown card has a mention count: the `social` row holds those. */
+const trendsSourceWords = (rows: readonly TodayRow[]): string =>
+  rows.some((r) => r.key === "social" && r.cards.length > 0) ? "activity on Plansy and public mentions" : "activity on Plansy";
 
 export type TodayTrendsState =
   | { state: "none" }
   | { state: "fresh"; rowKey: TodayRow["key"]; line: string }
-  | { state: "stale"; rowKey: TodayRow["key"]; line: string; tag: string }
+  /** `rowKey` carries the line and the tag; the other `tagRowKeys` show counts from the same run, so the tag. */
+  | { state: "stale"; rowKey: TodayRow["key"]; line: string; tag: string; tagRowKeys: TodayRow["key"][] }
   | { state: "paused"; rowKey: TodayRow["key"]; title: string; body: string; action: string };
 
 export type TodayStates = {
@@ -53,12 +56,13 @@ function trendsState(data: TodayResponse, now: Date): TodayTrendsState {
     return {
       state: "stale",
       rowKey: withCards.key,
-      line: `Counts from ${atWords(t.countedAt, now)}. Trends refresh every hour. From ${TRENDS_SOURCE_WORDS}.`,
+      line: `Counts from ${atWords(t.countedAt, now)}. Trends refresh every hour. From ${trendsSourceWords(trendRows)}.`,
       tag: `Counts from ${ago(t.countedAt, now)}`,
+      tagRowKeys: trendRows.filter((r) => r.cards.length > 0).map((r) => r.key),
     };
   }
   const day = atWords(t.countedAt, now);
-  return { state: "fresh", rowKey: withCards.key, line: `Counted ${day === clock(t.countedAt) ? "today at " : ""}${day} from ${TRENDS_SOURCE_WORDS}.` };
+  return { state: "fresh", rowKey: withCards.key, line: `Counted ${day === clock(t.countedAt) ? "today at " : ""}${day} from ${trendsSourceWords(trendRows)}.` };
 }
 
 export function buildTodayStates(input: {
@@ -86,7 +90,8 @@ export function buildTodayStates(input: {
   const publicRows = data.rows.filter((r) => !OWN_ROWS.includes(r.key));
   const listed = new Set(publicRows.flatMap((r) => r.cards.map((c) => `${c.kind}:${c.id}`))).size;
   // A row that did not load is not an empty one: never call an area quiet then.
-  const quiet = !areaName || !publicRows.length || failed.length || input.refreshFailed || listed >= QUIET_AREA_CARDS
+  // Paused trend rows are emptied, so what is listed only as trending is not counted: claim nothing then.
+  const quiet = !areaName || data.trends?.paused || !publicRows.length || failed.length || input.refreshFailed || listed >= QUIET_AREA_CARDS
     ? null
     : {
         title: `Not much listed ${input.near ? "near" : "in"} ${areaName} for this time`,

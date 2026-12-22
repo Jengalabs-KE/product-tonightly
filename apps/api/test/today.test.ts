@@ -102,6 +102,18 @@ describe("GET /today", () => {
     expect(r.rows.find((x: Row) => x.key === "trending_near")!.failed).toBe(false);
   });
 
+  it("marks an empty Reliable row failed when the nearby read fails, and not when it still has cards", async () => {
+    const feed = (items: unknown[]) => feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => {
+      if (name === "nearby") throw new Error("down");
+      return { items: name === "for_you" ? items : [], advisories: [] };
+    });
+    const reliable = async () => (await run({ at: "2026-12-10T15:00:00Z" })).rows.find((x: Row) => x.key === "reliable")!;
+    feed([]);
+    expect(await reliable()).toMatchObject({ failed: true, empty: null });
+    feed([place("p1")]);
+    expect((await reliable()).failed).toBe(false);
+  });
+
   it("with no account, reads nothing personal and says to sign in", async () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" });
     expect(r.personal).toBe(false);

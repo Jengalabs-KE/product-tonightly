@@ -25,7 +25,7 @@ const today = (over: Partial<TodayResponse> = {}): TodayResponse => ({
 describe("Today states", () => {
   it("fresh: says the hour and the source, and nothing else", () => {
     const s = buildTodayStates({ data: today(), now: NOW });
-    expect(s.trends).toEqual({ state: "fresh", rowKey: "trending_near", line: "Counted today at 5pm from activity on Plansy and public mentions." });
+    expect(s.trends).toEqual({ state: "fresh", rowKey: "trending_near", line: "Counted today at 5pm from activity on Plansy." });
     expect(s.errorBanner).toBeNull();
     expect(s.quiet).toBeNull();
     expect(s.rows).toHaveLength(2);
@@ -33,8 +33,25 @@ describe("Today states", () => {
 
   it("today-stale: over 2 hours old, with the hour and the age; the rows stay", () => {
     const s = buildTodayStates({ data: today({ trends: { countedAt: at(11, 14), paused: false } }), now: NOW });
-    expect(s.trends).toMatchObject({ state: "stale", tag: "Counts from 4 hours ago", line: "Counts from 2pm. Trends refresh every hour. From activity on Plansy and public mentions." });
+    expect(s.trends).toMatchObject({ state: "stale", tag: "Counts from 4 hours ago", line: "Counts from 2pm. Trends refresh every hour. From activity on Plansy." });
     expect(s.rows.map((r) => r.key)).toContain("trending_near");
+  });
+
+  it("names public mentions only when a shown card has a mention count (the social row)", () => {
+    const data = today({ rows: [row("trending_near", [card(1)]), row("social", [card(1)])] });
+    expect(buildTodayStates({ data, now: NOW }).trends).toMatchObject({ line: "Counted today at 5pm from activity on Plansy and public mentions." });
+    const empty = today({ rows: [row("trending_near", [card(1)]), row("social")] });
+    expect(buildTodayStates({ data: empty, now: NOW }).trends).toMatchObject({ line: "Counted today at 5pm from activity on Plansy." });
+  });
+
+  it("every trend row with cards is marked old", () => {
+    const data = today({ rows: [row("trending_near", [card(1)]), row("social", [card(1)]), row("new_rising"), row("whats_on", [card(4, "event")])], trends: { countedAt: at(11, 14), paused: false } });
+    expect(buildTodayStates({ data, now: NOW }).trends).toMatchObject({ rowKey: "trending_near", tagRowKeys: ["trending_near", "social"] });
+  });
+
+  it("no area is called quiet while trends are paused", () => {
+    const data = today({ rows: [row("trending_near"), row("picks", [card(1)])], trends: { countedAt: null, paused: true } });
+    expect(buildTodayStates({ data, now: NOW, areaName: "Karen" }).quiet).toBeNull();
   });
 
   it("one missed hourly run is not stale", () => {
@@ -127,6 +144,10 @@ describe("why it's trending", () => {
     expect(why({ placeId: "u1-leaf" })).toMatchObject({ state: "missing", title: "Not trending this week" });
   });
 
+  it("old counts make no claim about this week", () => {
+    expect(why({ placeId: "u1-leaf", lastRunAt: at(3, 9) })).toMatchObject({ state: "missing", title: "No fresh trend counts for this place", body: expect.stringContaining("Counted 3 Dec at 9am.") });
+  });
+
   it("paused sources give no number", () => {
     const one = why({ paused: ["tiktok_cc"] });
     expect(one).toMatchObject({ state: "ready", pausedNote: "TikTok counts are paused for now and are not shown." });
@@ -137,6 +158,11 @@ describe("why it's trending", () => {
   it("saved counts say when they were saved and make no stale claim", () => {
     const v = why({ lastRunAt: at(11, 9), savedAt: at(11, 9, 10) });
     expect(v).toMatchObject({ state: "ready", stale: false, checkedLine: "Saved at 9:10am. Checked 9am. Numbers are rounded down." });
+  });
+
+  it("a time saved on another day says the day", () => {
+    expect(why({ lastRunAt: at(9, 9), savedAt: at(9, 9, 10) })).toMatchObject({ checkedLine: "Saved 9 Dec at 9:10am. Checked 9 Dec at 9am. Numbers are rounded down." });
+    expect(why({ lastRunAt: at(10, 21), savedAt: at(10, 21) })).toMatchObject({ checkedLine: "Saved yesterday at 9pm. Checked yesterday at 9pm. Numbers are rounded down." });
   });
 
   it("the shared fixture loads with a failed scenario as an error", async () => {

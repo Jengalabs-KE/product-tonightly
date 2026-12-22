@@ -8,14 +8,22 @@ import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { router, searchParams } from "@/src/shell/__tests__/setup";
+import { isU1On } from "../data";
 import { EventView, EventsView, type EventsViewProps } from "../EventViews";
 import { PlaceRoute, TrendingRoute } from "../index";
 import { PlacePhotosView, PlaceSourcesView, PlaceView, type PlaceViewProps } from "../PlaceViews";
 import { SourcesView } from "../SourcesView";
 import { TrendWhyView, TrendingView, type TrendingViewProps } from "../TrendingViews";
 
+// The app loads the fixture with `require`, which the test runner cannot do for a TypeScript package.
+vi.mock("../fixture", async () => {
+  const fixture = await import("@tonightly/contracts/u1-fixture");
+  return { u1Fixture: () => fixture };
+});
+
 afterEach(() => {
   cleanup();
+  delete process.env.EXPO_PUBLIC_STORE_BUILD;
   delete process.env.EXPO_PUBLIC_U1;
   for (const k of Object.keys(searchParams)) delete searchParams[k];
 });
@@ -36,6 +44,14 @@ describe("the switch (EXPO_PUBLIC_U1)", () => {
   it("without it the screens are not there at all", () => {
     route(<TrendingRoute />);
     expect(screen.queryByTestId("u1-trending")).toBeNull();
+    expect(screen.getByTestId("not-found")).toBeTruthy();
+  });
+
+  it("the store build ignores it", () => {
+    process.env.EXPO_PUBLIC_STORE_BUILD = "1";
+    process.env.EXPO_PUBLIC_U1 = "fixtures";
+    expect(isU1On()).toBe(false);
+    route(<TrendingRoute />);
     expect(screen.getByTestId("not-found")).toBeTruthy();
   });
 

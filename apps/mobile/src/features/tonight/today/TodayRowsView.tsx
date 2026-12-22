@@ -70,10 +70,13 @@ export function TodayRowsView({ state, data, onOpen, onRetry, now = new Date(), 
           );
         }
         if (!states.rows.includes(row)) return null;
+        const fullLine = (trends.state === "fresh" || trends.state === "stale") && trends.rowKey === row.key;
+        const tagOnly = !fullLine && trends.state === "stale" && trends.tagRowKeys.includes(row.key);
         return (
           <View key={row.key} testID={`today-row-${row.key}`} style={{ marginTop: tokens.space[6] }}>
             <SectionHeader title={row.title} />
-            {(trends.state === "fresh" || trends.state === "stale") && trends.rowKey === row.key ? (
+            {tagOnly && trends.state === "stale" ? <View style={{ ...GUTTER, marginBottom: tokens.space[3], alignItems: "flex-start" }}><Tag kind="warning">{trends.tag}</Tag></View> : null}
+            {fullLine && (trends.state === "fresh" || trends.state === "stale") ? (
               <View testID={trends.state === "stale" ? "today-stale" : "today-counted"} style={{ ...GUTTER, marginBottom: tokens.space[3], gap: tokens.space[1], alignItems: "flex-start" }}>
                 {trends.state === "stale" ? <Tag kind="warning">{trends.tag}</Tag> : null}
                 <Text variant="footnote" color={trends.state === "stale" ? "warning" : "text-muted"}>{trends.line}</Text>

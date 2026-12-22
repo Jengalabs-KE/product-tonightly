@@ -53,12 +53,14 @@ function TodayCardView({ c, now }: { c: Card; now: Date }) {
 }
 
 /** The hour the trend counts are from and where they come from; amber when old (PF21 `today-stale`). */
-function TrendLine({ trends }: { trends: TodayTrendsState }) {
+function TrendLine({ trends, rowKey }: { trends: TodayTrendsState; rowKey: TodayData["rows"][number]["key"] }) {
   if (trends.state !== "fresh" && trends.state !== "stale") return null;
+  const full = trends.rowKey === rowKey;
+  if (!full && !(trends.state === "stale" && trends.tagRowKeys.includes(rowKey))) return null;
   return (
     <div data-state={trends.state === "stale" ? "today-stale" : undefined} style={{ marginBottom: "0.75rem" }}>
       {trends.state === "stale" ? <Badge tone="warning" icon="clock">{trends.tag}</Badge> : null}
-      <Text variant="caption" color={trends.state === "stale" ? "warning" : "muted"} as="p">{trends.line}</Text>
+      {full ? <Text variant="caption" color={trends.state === "stale" ? "warning" : "muted"} as="p">{trends.line}</Text> : null}
     </div>
   );
 }
@@ -96,7 +98,7 @@ export function TodayRows({ data, now, base = "/", areaId, areaName }: { data: T
         if (!states.rows.includes(row)) return null;
         return (
           <Section key={row.key} id={`today-${row.key}`} title={row.title}>
-            {trends.state !== "none" && trends.state !== "paused" && trends.rowKey === row.key ? <TrendLine trends={trends} /> : null}
+            <TrendLine trends={trends} rowKey={row.key} />
             {row.failed ? (
               <Notice tone="warning"><strong>{failedRowTitle(row)}</strong> We can&apos;t load this row right now. <Link href={here}>Try again</Link>.</Notice>
             ) : row.cards.length ? (

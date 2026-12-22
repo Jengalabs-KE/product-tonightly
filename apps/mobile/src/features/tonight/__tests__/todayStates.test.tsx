@@ -24,7 +24,7 @@ describe.each(["light", "dark"] as const)("Today states (phone, %s)", (theme) =>
 
   it("fresh counts carry their hour and source, with no warning", () => {
     show(data());
-    expect(screen.getByText("Counted today at 5pm from activity on Plansy and public mentions.")).toBeTruthy();
+    expect(screen.getByText("Counted today at 5pm from activity on Plansy.")).toBeTruthy();
     for (const id of ["today-stale", "today-paused", "today-error-banner", "today-empty"]) expect(screen.queryByTestId(id)).toBeNull();
   });
 
@@ -34,6 +34,13 @@ describe.each(["light", "dark"] as const)("Today states (phone, %s)", (theme) =>
     expect(screen.getByText("Counts from 4 hours ago")).toBeTruthy();
     expect(screen.getByText(/^Counts from 2pm\. Trends refresh every hour\./)).toBeTruthy();
     expect(screen.getByText("Made-up Bar 1")).toBeTruthy();
+  });
+
+  it("with mention cards, names public mentions and marks every trend row as old", () => {
+    const rows = [row("trending_near", "Trending near you", [card(1)]), row("social", "Buzzing online", [card(1)]), row("new_rising", "New and rising", [card(2)])];
+    show(data({ rows, trends: { countedAt: "2026-12-10T11:00:00Z", paused: false } }));
+    expect(screen.getAllByText(/From activity on Plansy and public mentions\./)).toHaveLength(1);
+    expect(screen.getAllByText("Counts from 4 hours ago")).toHaveLength(3);
   });
 
   it("today-paused: the card, a way to places, and no trend count", () => {

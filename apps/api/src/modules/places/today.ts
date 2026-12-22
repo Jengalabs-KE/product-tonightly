@@ -213,7 +213,8 @@ export const todayHandlers: Handlers = {
         case "trending_near": return { cards: dedupe(trends.filter((t) => t.kind === "place").map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok };
         case "social": return { cards: dedupe(trends.filter((t) => t.reasons.some((r) => r.signal === "buzz_mention" && r.count > 0)).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
         case "new_rising": return { cards: dedupe(trends.filter((t) => t.isNew).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
-        case "reliable": return { cards: reliable, failed: !nearby.ok && !forYou.ok };
+        // Without `nearby`, an empty row is unread, not empty: it says failed, so no area is called quiet.
+        case "reliable": return { cards: reliable, failed: !nearby.ok && (!forYou.ok || !reliable.some((c) => shown(c, at))) };
         case "visited": return { cards: visited.ok ? visited.v : [], failed: !visited.ok };
         case "want_to_go": return { cards: saved.ok ? saved.v : [], failed: !saved.ok };
       }

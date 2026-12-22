@@ -20,16 +20,24 @@ const html = (d: TodayData, props: Partial<Parameters<typeof TodayRows>[0]> = {}
 describe("Today states (web)", () => {
   it("fresh counts carry their hour and source, with no warning", () => {
     const out = html(data());
-    expect(out).toContain("Counted today at 5pm from activity on Plansy and public mentions.");
+    expect(out).toContain("Counted today at 5pm from activity on Plansy.");
+    expect(out).not.toContain("public mentions");
     expect(out).not.toContain("data-state=");
   });
 
   it("today-stale: the hour, the age, and the cards stay", () => {
     const out = html(data({ trends: { countedAt: "2026-12-10T11:00:00Z", paused: false } }));
     expect(out).toContain('data-state="today-stale"');
-    expect(out).toContain("Counts from 2pm. Trends refresh every hour. From activity on Plansy and public mentions.");
+    expect(out).toContain("Counts from 2pm. Trends refresh every hour. From activity on Plansy.");
     expect(out).toContain("Counts from 4 hours ago");
     expect(out).toContain("Made-up Bar 1");
+  });
+
+  it("with mention cards, names public mentions and marks every trend row as old", () => {
+    const rows = [row("trending_near", "Trending near you", [card(1)]), row("social", "Buzzing online", [card(1)]), row("new_rising", "New and rising", [card(2)])];
+    const out = html(data({ rows, trends: { countedAt: "2026-12-10T11:00:00Z", paused: false } }));
+    expect(out.match(/From activity on Plansy and public mentions\./g)).toHaveLength(1);
+    expect(out.match(/Counts from 4 hours ago/g)).toHaveLength(3);
   });
 
   it("today-paused: the card, a way to places, and no trend count", () => {

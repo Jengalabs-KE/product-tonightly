@@ -1,6 +1,5 @@
 // PF21 (U1): the phone's full-data screens as routes (app/u1/*). All of them are behind
 // EXPO_PUBLIC_U1=fixtures, on the made-up fixture, until a live route serves the same shapes.
-import { u1Places } from "@tonightly/contracts/u1-fixture";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking } from "react-native";
@@ -8,6 +7,7 @@ import { FreedAlertRow } from "@/src/features/alerts/FreedAlert";
 import { NEW_PLAN_PATH } from "@/src/features/plan/screens/Plans";
 import { useLowData } from "@/src/features/settings/lowData";
 import { useU1 } from "./data";
+import { u1Fixture } from "./fixture";
 import { EventView, EventsView, eventChipOf } from "./EventViews";
 import { U1Gate, U1Loading, U1Page } from "./parts";
 import { PlacePhotosView, PlaceSourcesView, PlaceView } from "./PlaceViews";
@@ -66,7 +66,7 @@ export function PlaceRoute() {
   const lowData = useLowData();
   const id = nav.params.placeId ?? "";
   // The error state keeps the name the list already showed.
-  const name = u1Places(now).find((p) => p.id === id)?.name ?? null;
+  const name = u1Fixture()?.u1Places(now).find((p) => p.id === id)?.name ?? null;
   return (
     <U1Gate>
       <U1Page title={name ?? "Place"} testID="u1-place">

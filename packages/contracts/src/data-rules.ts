@@ -141,6 +141,12 @@ export function atWords(at: string, now: Date): string {
   return day === "today" ? clock(at) : `${day} at ${clock(at)}`;
 }
 
+/** "Saved at 9:10am", "Saved yesterday at 9pm", "Saved 9 Dec at 9:10am". */
+function savedWords(savedAt: string, now: Date): string {
+  const words = atWords(savedAt, now);
+  return words === clock(savedAt) ? `Saved at ${words}` : `Saved ${words}`;
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Stale rules
 
@@ -330,7 +336,7 @@ export function buildTrendFeed(input: {
   return {
     state: "ready",
     rows,
-    headLine: `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : updatedAgo(input.lastRunAt, input.now)} · Counts this week`,
+    headLine: `${input.savedAt !== undefined ? savedWords(input.savedAt, input.now) : updatedAgo(input.lastRunAt, input.now)} · Counts this week`,
     stale,
     staleLine: !stale
       ? null
@@ -414,7 +420,8 @@ export function buildTrendWhy(input: {
     return {
       state: "missing",
       name: trend.name,
-      title: "Not trending this week",
+      // "Not trending this week" is a claim about this week: never make it from old counts.
+      title: input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now) ? "No fresh trend counts for this place" : "Not trending this week",
       body: `A place needs ${TREND_THRESHOLD}+ public posts in a week to trend. Counted ${at}.${pausedNote ? ` ${pausedNote}` : ""}`,
     };
   }
@@ -426,7 +433,7 @@ export function buildTrendWhy(input: {
     name: trend.name,
     kindLine: `${trend.kind} · ${trend.area}`,
     rows: why.rows,
-    checkedLine: `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}. ` : ""}Checked ${at}. Numbers are rounded down.`,
+    checkedLine: `${input.savedAt !== undefined ? `${savedWords(input.savedAt, input.now)}. ` : ""}Checked ${at}. Numbers are rounded down.`,
     stale,
     staleLine: stale ? `These counts are from ${at}. Trends normally refresh every hour.` : null,
     pausedNote,
@@ -529,7 +536,7 @@ export function buildEventsList(input: {
   const firstLabel = parts(nairobiDayStart(today, 12));
   const lastLabel = parts(nairobiDayStart(last, 12));
   const span = firstLabel.m === lastLabel.m ? `${firstLabel.wd} ${firstLabel.d}` : weekdayDayMonth(nairobiDayStart(today, 12));
-  const headLine = `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
+  const headLine = `${input.savedAt !== undefined ? savedWords(input.savedAt, now) : input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
 
   const group = (list: EventRecord[]): EventDay[] => {
     const days = new Map<string, EventDay>();

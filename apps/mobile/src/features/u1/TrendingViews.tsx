@@ -2,10 +2,11 @@
 // buildTrendFeed and buildTrendWhy in @tonightly/contracts; this file only draws them. Counts carry
 // their source and time; never who posted.
 import { buildTrendFeed, buildTrendWhy, roundDownCount } from "@tonightly/contracts";
-import { U1_AREAS, type U1Data } from "@tonightly/contracts/u1-fixture";
+import type { U1Data } from "@tonightly/contracts/u1-fixture";
 import { View } from "react-native";
 import { Art, Chip, ChipRow, ListGroup, ListRow, Notice, Segmented, Surface, Tag, Text, radius, space, useTheme } from "@/src/ui";
 import { Gutter, Say, artFor } from "./parts";
+import { u1Fixture } from "./fixture";
 
 const ART = 48;
 const BAR = 80;
@@ -31,7 +32,7 @@ export function TrendingView({ data, area, now, onArea, onOpen, onEvents, onExpl
       </Gutter>
       <ChipRow scroll label="Area">
         <Chip selected={area === null} onPress={() => onArea(null)}>All Nairobi</Chip>
-        {U1_AREAS.map((a) => <Chip key={a} selected={area === a} onPress={() => onArea(a)}>{a}</Chip>)}
+        {(u1Fixture()?.U1_AREAS ?? []).map((a) => <Chip key={a} selected={area === a} onPress={() => onArea(a)}>{a}</Chip>)}
       </ChipRow>
       <Feed data={data} area={area} now={now} onArea={onArea} onOpen={onOpen} onExplore={onExplore} onReload={onReload} />
       <Gutter>

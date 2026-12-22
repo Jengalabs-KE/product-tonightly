@@ -29,8 +29,11 @@ interface TakeRow {
 const COLS = `k.id, k.place_id, k.event_id, k.author_id, k.former_user, k.overall::float8 as overall, k.criteria, k.body,
   k.language, k.tags, k.custom_tags, k.dishes, k.verification_level, k.is_safety_report, k.status, k.comments_off, k.created_at, k.edited_at`;
 
-/** The Take's place or event is listed. Once it is removed or held, only the author still sees the Take. */
-const LISTED = "(private.place_is_live(k.place_id) or private.event_is_live(k.event_id))";
+/**
+ * The Take's place or event is listed, or was merged into one that is. Once it is removed or held, only the author
+ * still sees the Take. `takes_read` asks the same; it is repeated here because staff see every row there.
+ */
+const LISTED = "private.take_listed(k.place_id, k.event_id)";
 
 /** Which Takes a list asks for. Every list is read as the caller, under row-level security. */
 export type TakeFilter =
@@ -103,7 +106,7 @@ export async function visibleTake(deps: Deps, viewer: string | null, takeId: str
     select k.id, k.author_id, k.status, k.place_id, k.comments_off from public.takes k
      where k.id = ${takeId} and k.deleted_at is null
        and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')
-             and (private.place_is_live(k.place_id) or private.event_is_live(k.event_id))) or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
+             and private.take_listed(k.place_id, k.event_id)) or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
   if (!r || (liveOnly && r.status !== "live")) return null;
   return r;
 }

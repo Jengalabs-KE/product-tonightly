@@ -14,6 +14,11 @@
 --       removed and held places (private.discovery_held_places) and empties its copy of a removed place or
 --       event (private.discovery_forget_twin). It does so only for a clear match; an unsure one goes to a curator.
 --   P4  Listings removed before this migration get the same clean-up once (private.pf18_clear_removed).
+--   P5  A find that was already waiting with a curator when its listing was removed kept its open question and its
+--       candidate (name and facts). Both go now (private.pf18_drop_candidates).
+--   P6  The read rules for Takes did not look at the listing. A Take, its photos, comments, reactions and venue
+--       reply about a place or event that is not listed are now read only by the author and by staff
+--       (private.take_listed).
 --
 -- Not here: venue_changes.evidence (append-only; opening it is Nilay's decision, see the takedown runbook).
 
@@ -242,6 +247,21 @@ begin
   delete from public.discovery_extractions where url = any (urls);
 end $$;
 
+-- The candidates of these discovery items hold the find's name and facts. Their open questions in the console are
+-- closed as rejected first (so nothing is left in review), then the candidates go, decided ones too.
+create or replace function private.pf18_drop_candidates(p_items text[]) returns void
+language plpgsql security definer set search_path = '' as $$
+declare
+  cands uuid[];
+begin
+  select coalesce(array_agg(distinct q.candidate_id), '{}') into cands
+    from public.discovery_queue q where q.item_id = any (p_items) and q.candidate_id is not null;
+  update public.verification_queue
+     set state = 'decided', decision = 'reject', decided_at = now(), updated_at = now()
+   where state in ('open', 'assigned') and candidate_id = any (cands);
+  delete from public.candidates where id = any (cands);
+end $$;
+
 -- What a removal clears, for one place or event. The removal trigger runs it, and so does the one-time pass at the
 -- end of this file over the listings that were removed before it.
 create or replace function private.pf18_clear_listing(p_table text, p_id uuid) returns void
@@ -249,6 +269,7 @@ language plpgsql security definer set search_path = '' as $$
 declare
   menu_ids uuid[];
   items text[];
+  waiting text[];
   nights uuid[];
 begin
   if p_table not in ('places', 'events') then
@@ -265,6 +286,25 @@ begin
      set reasons = '[]'::jsonb, resolved_at = coalesce(resolved_at, now()), resolution = coalesce(resolution, 'rejected'),
          updated_at = now()
    where item_id = any (items) and (reasons <> '[]'::jsonb or resolved_at is null);
+  -- Finds that wait with a curator and are not linked to a listing, with this one's name (and place or time). The
+  -- question goes at once, so nobody publishes it meanwhile. The find itself stays: the writer's next run matches it
+  -- in full, and empties it or asks again with a warning. So a find that is something else is only asked twice.
+  if p_table = 'places' then
+    select array_agg(i.id) into waiting
+      from public.places p
+      join public.discovery_items i on i.kind in ('place', 'venue_change') and i.listing_id is null and i.visibility = 'pending'
+       and lower(btrim(i.title)) = lower(btrim(p.name))
+       and (i.location is null or extensions.st_dwithin(i.location, p.location, 150))
+     where p.id = p_id;
+  else
+    select array_agg(i.id) into waiting
+      from public.events e
+      join public.discovery_items i on i.kind = 'event' and i.listing_id is null and i.visibility = 'pending'
+       and lower(btrim(i.title)) = lower(btrim(e.title))
+       and i.start_at between e.starts_at - interval '90 minutes' and e.starts_at + interval '90 minutes'
+     where e.id = p_id;
+  end if;
+  perform private.pf18_drop_candidates(items || coalesce(waiting, '{}'));
 
   if p_table = 'places' then
     select coalesce(array_agg(id), '{}') into menu_ids from public.menus where place_id = p_id;
@@ -379,24 +419,28 @@ create trigger a_pf18_keep_out before insert or update on ranking.youtube_counts
   for each row execute function private.pf18_keep_derived_out();
 
 -- 3. The discovery writer and removed listings (P3) ---------------------------------------------------
--- Places in a box that are removed, or under a takedown (the writer matches only live places otherwise).
+-- Places in a box that are removed, under a takedown ('held'), or hidden by staff (the writer matches only live
+-- places otherwise).
 create or replace function private.discovery_held_places(p_south float8, p_west float8, p_north float8, p_east float8)
-returns table (id uuid, name text, lat float8, lng float8, removed boolean)
+returns table (id uuid, name text, lat float8, lng float8, state text)
 language sql stable security definer set search_path = '' as $$
   select p.id, p.name, extensions.st_y(p.location::extensions.geometry),
-         extensions.st_x(p.location::extensions.geometry), p.listing_status = 'removed'
+         extensions.st_x(p.location::extensions.geometry),
+         case when p.listing_status = 'removed' then 'removed' when h.held then 'held' else 'hidden' end
     from public.places p
-   where p.location operator(extensions.&&)
-         extensions.st_makeenvelope(p_west, p_south, p_east, p_north, 4326)::extensions.geography
-     and (p.listing_status = 'removed'
-          or (p.id in (select (x ->> 'id')::uuid from public.takedown_requests r
+    cross join lateral (
+      select p.id in (select (x ->> 'id')::uuid from public.takedown_requests r
                         cross join lateral jsonb_array_elements(r.targets) x
                         where jsonb_typeof(x) = 'object' and x ->> 'table' = 'places')
-              and private.admin_takedown_hold('places', p.id) is not null))
+             and private.admin_takedown_hold('places', p.id) is not null as held) h
+   where p.location operator(extensions.&&)
+         extensions.st_makeenvelope(p_west, p_south, p_east, p_north, 4326)::extensions.geography
+     and (p.listing_status in ('removed', 'hidden') or h.held)
 $$;
 
 -- A new find that is a removed place or event under another ID: empty our copy of it, as ps212 does for the
--- listing's own item (no payload, title, place or sightings; no cached pages or history). It does not stay
+-- listing's own item (no payload, title, place or sightings; no cached pages or history). A question about it that
+-- waits with a curator is closed as rejected, and its candidate goes. It does not stay
 -- linked to the listing: a 'taken_down' item is never written again, whatever a later run finds under the same ID.
 -- The link is set only while the history is deleted: the history is append-only except for a removed listing's item.
 create or replace function private.discovery_forget_twin(p_item text, p_table text, p_id uuid) returns void
@@ -409,6 +453,11 @@ begin
     return;   -- an item with a listing of its own is emptied by that listing's removal
   end if;
   perform private.pf18_forget_pages(array[p_item]);
+  perform private.pf18_drop_candidates(array[p_item]);
+  update public.discovery_queue
+     set reasons = '[]'::jsonb, resolved_at = coalesce(resolved_at, now()), resolution = coalesce(resolution, 'rejected'),
+         updated_at = now()
+   where item_id = p_item and (reasons <> '[]'::jsonb or resolved_at is null);
   delete from public.discovery_item_sources where item_id = p_item;
   update public.discovery_items
      set listing_table = p_table, listing_id = p_id, listing_role = 'attached',
@@ -420,7 +469,45 @@ begin
   update public.discovery_items set listing_table = null, listing_id = null, listing_role = null where id = p_item;
 end $$;
 
--- 4. Listings that were removed before this migration -------------------------------------------------
+-- 4. Who reads a Take about a listing that is not shown (P6) ------------------------------------------
+-- Is the place or event of a Take listed? A record merged into another is hidden, but its Takes stay on it: it counts
+-- as listed while the record it was merged into is live.
+create or replace function private.take_listed(p_place uuid, p_event uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case
+    when p_place is not null then
+      private.place_is_live(p_place)
+      or exists (select 1 from public.places d
+                   join public.merges m on m.kind = 'place' and m.merged_id = d.id and m.undone_at is null
+                  where d.id = p_place and d.listing_status = 'hidden'
+                    and exists (select 1 from public.places k where k.listing_status = 'live'
+                                 and k.id = any (private.admin_merge_family('place', d.id))))
+    when p_event is not null then
+      private.event_is_live(p_event)
+      or exists (select 1 from public.events d
+                   join public.merges m on m.kind = 'event' and m.merged_id = d.id and m.undone_at is null
+                  where d.id = p_event and d.listing_status = 'hidden'
+                    and exists (select 1 from public.events k where k.listing_status = 'live'
+                                 and k.id = any (private.admin_merge_family('event', d.id))))
+    else false end
+$$;
+
+-- B08's two rules, with "the place or event is listed" added for everyone but the author and staff. Photos, comments,
+-- reactions and venue replies ask take_visible.
+create or replace function private.take_visible(t uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select exists (select 1 from public.takes k where k.id = t
+    and ((k.status = 'live' and k.deleted_at is null and private.audience_allows(k.author_id, 'takes')
+          and (private.take_listed(k.place_id, k.event_id) or private.is_staff(array['moderator', 'founder'])))
+         or k.author_id = auth.uid()))
+$$;
+drop policy takes_read on public.takes;
+create policy takes_read on public.takes for select to anon, authenticated
+  using ((status = 'live' and deleted_at is null and private.audience_allows(author_id, 'takes')
+          and private.take_listed(place_id, event_id))
+         or author_id = auth.uid() or private.is_staff(array['moderator', 'founder']));
+
+-- 5. Listings that were removed before this migration -------------------------------------------------
 -- The same clean-up, once for each, plus what only a later loader could have added since. Safe to run again
 -- (after a restore, say). Their sightings are gone (ps2013), so the pages discovery cached are found by title:
 -- such a page is emptied, not deleted, so a site that refused us is still left alone, and is read in full next time.
@@ -464,17 +551,20 @@ begin
 end $$;
 select private.pf18_clear_removed();
 
--- 5. Rights: the service key and the discovery writer only ------------------------------------------
+-- 6. Rights: the service key and the discovery writer only ------------------------------------------
 revoke execute on function
   private.photo_url_hash(text), private.pf18_keep_photo_out(), private.photo_takedown(uuid, uuid),
   private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean), private.pf18_forget_pages(text[]),
-  private.pf18_clear_listing(text, uuid), private.pf18_clear_removed(),
+  private.pf18_drop_candidates(text[]), private.pf18_clear_listing(text, uuid), private.pf18_clear_removed(),
+  private.take_listed(uuid, uuid),
   private.pf18_on_listing_removed(), private.pf18_keep_place_copy_out(), private.pf18_keep_derived_out(),
   private.discovery_held_places(float8, float8, float8, float8), private.discovery_forget_twin(text, text, uuid)
   from public, anon, authenticated, service_role;
 grant execute on function
   private.photo_takedown(uuid, uuid), private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean)
   to service_role;
+-- The read rules above run as the reader.
+grant execute on function private.take_listed(uuid, uuid) to anon, authenticated, service_role;
 grant execute on function
   private.discovery_held_places(float8, float8, float8, float8), private.discovery_forget_twin(text, text, uuid)
   to tonightly_discovery;

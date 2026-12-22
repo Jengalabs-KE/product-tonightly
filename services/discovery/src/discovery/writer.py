@@ -33,16 +33,15 @@ from zoneinfo import ZoneInfo
 from .config import CityConfig, SourceConfig
 from .dedupe import (
     ASK,
-    PLACE_STOPWORDS,
     SAME,
     SAME_START,
     KnownVenue,
     LiveEvent,
     LiveMatch,
     VenueRegistry,
+    distance_m,
     generic_link,
     match_live_event,
-    similarity,
 )
 from .models import (
     BASE_RELIABILITY,
@@ -57,7 +56,7 @@ from .models import (
     SourceType,
     item_from_json,
 )
-from .optout import OptOutList
+from .optout import OptOutList, norm_name
 from .scoring import Verdict
 from .series import sync_series
 from .store import Store, _iso
@@ -250,6 +249,7 @@ class SyncReport:
 TWIN_NOTE = "may be a removed listing: check before publishing"
 VENUE_NOTE = "the venue may be a removed listing: check before publishing"
 
+SAME_PLACE_M = 50  # a find this near a removed place, with the same full name, is that place
 LIVE_WINDOW = timedelta(days=1)  # live listings read for a sighting: 1 day before to 1 day after its start
 
 
@@ -291,6 +291,7 @@ class LiveWriter:
         self.misfiled: set[str] = set()  # partner feeds whose sources row is filed as another kind: not read
         self._registry: VenueRegistry | None = None
         self._held_registry: VenueRegistry | None = None
+        self._hidden_registry: VenueRegistry | None = None
 
     # -------------------------------------------------------------- sources
 
@@ -379,14 +380,24 @@ class LiveWriter:
 
     # -------------------------------------------------------------- taken-down listings
 
-    def _held_places(self) -> VenueRegistry:
-        """The places that are removed or under a takedown, read once per sync."""
-        if self._held_registry is None:
+    def _read_closed_places(self) -> None:
+        """The places that are removed or under a takedown, and those staff hid, read once per sync."""
+        if self._held_registry is None or self._hidden_registry is None:
             s, w, n, e = self.city.bbox
-            rows = self.db.execute("select id, name, lat, lng from private.discovery_held_places(?, ?, ?, ?)",
+            rows = self.db.execute("select id, name, lat, lng, state from private.discovery_held_places(?, ?, ?, ?)",
                                    (s, w, n, e)).fetchall()
-            self._held_registry = VenueRegistry([KnownVenue(str(r["id"]), r["name"], r["lat"], r["lng"], False) for r in rows])
+            closed, hidden = [], []
+            for r in rows:
+                (hidden if r["state"] == "hidden" else closed).append(KnownVenue(str(r["id"]), r["name"], r["lat"], r["lng"], False))
+            self._held_registry, self._hidden_registry = VenueRegistry(closed), VenueRegistry(hidden)
+
+    def _held_places(self) -> VenueRegistry:
+        self._read_closed_places()
         return self._held_registry
+
+    def _hidden_places(self) -> VenueRegistry:
+        self._read_closed_places()
+        return self._hidden_registry
 
     def _taken_down_twin(self, item: Item) -> tuple[str, str, bool] | None:
         """(table, id, sure) when this find may be a place or event that is removed or under a takedown, seen
@@ -397,8 +408,11 @@ class LiveWriter:
             venue = self._held_places().match(item.name, item.lat, item.lng)
             if venue is None:
                 return None
-            # No map point: a branch of a chain can share the name.
-            sure = item.lat is not None and item.lng is not None and similarity(item.name, venue.name, PLACE_STOPWORDS) >= 0.8
+            # Sure only for the same full name within 50 m: "Zebra Bar" and "Zebra Restaurant" can be neighbours, a
+            # branch of a chain can share the name (no map point), and a place staff only hid may be the match.
+            d = distance_m(item.lat, item.lng, venue.lat, venue.lng)
+            sure = (d is not None and d <= SAME_PLACE_M and norm_name(item.name) == norm_name(venue.name) != ""
+                    and self._hidden_places().match(item.name, item.lat, item.lng) is None)
             return "places", venue.id, sure
         if not isinstance(item, Event) or item.start is None:
             return None
@@ -452,7 +466,7 @@ class LiveWriter:
     def sync(self, now: datetime, optout: OptOutList | None = None) -> SyncReport:
         """One reconcile, in one transaction (the store's own commits wait until the end)."""
         rep = SyncReport()
-        self._held_registry = None
+        self._held_registry = self._hidden_registry = None
         if not self.controls:
             self.load_controls()
         optout = optout or OptOutList()
@@ -1090,11 +1104,16 @@ class LiveWriter:
         if not r["listing_id"]:
             twin = self._refuse_taken_down_twin(item, rep)
             if twin:
-                return  # no candidate for something we took down
+                # No candidate for something we took down: a removed listing's is gone by now. One only under a
+                # takedown may be shown again, so its question stays, with the warning.
+                self._warn_curator(r["candidate_id"], [TWIN_NOTE])
+                return
             notes = [TWIN_NOTE] if twin is None else []
             if isinstance(item, Event) and self._at_held_venue(item):
                 notes.append(VENUE_NOTE)
             reasons = reasons + [n for n in notes if n not in reasons]
+            if r["vq_state"] == "assigned":
+                self._warn_curator(r["candidate_id"], notes)  # a person has it: the facts stay as they read them
         src = self._primary_source(item)
         if src is None:
             rep.errors.append(f"queue {item.id}: no known source")
@@ -1156,6 +1175,18 @@ class LiveWriter:
                           due_by = least(due_by, ?) where id = ?""",
                 (codes, urgent, _iso(due), r["vq_id"]))
             rep.queue_updated += 1
+
+    def _warn_curator(self, candidate_id: Any, notes: list[str]) -> None:
+        """Adds a note to a question that is already in the console (nothing when its candidate is gone)."""
+        row = self.db.execute("select evidence from candidates where id = ?", (candidate_id,)).fetchone() if candidate_id else None
+        if row is None:
+            return
+        evidence = json.loads(row["evidence"]) if isinstance(row["evidence"], str) else row["evidence"]
+        have = evidence.get("notes") or []
+        new = [n for n in notes if n not in have]
+        if new:
+            self.db.execute("update candidates set evidence = ? where id = ?",
+                            (json.dumps({**evidence, "notes": have + new}), candidate_id))
 
     def _held_without_new_source(self, item: Item, now: datetime) -> str | None:
         """A curator put this on hold within 7 days and no new source has joined: keep it held."""

@@ -435,3 +435,100 @@ def test_only_a_clear_match_to_a_removed_listing_is_emptied(live):
             r = one(db, "select visibility, title, payload from discovery_items where id = ?", (n,))
             assert r["visibility"] == "taken_down" and not r["title"] and json.loads(r["payload"]) == {}, n
             assert one(db, "select count(*) from discovery_queue where item_id = ? and candidate_id is not null", (n,))[0] == 0
+
+
+def test_a_find_waiting_with_a_curator_is_closed_when_its_listing_is_removed(live):
+    """pf18 round 2, finding 2: for a place and an event, the open question is rejected and its candidate goes."""
+    from discovery.dedupe import Cluster
+    from discovery.models import Decision, Event, Place, SourceLink, SourceType
+    from discovery.scoring import Verdict
+    from discovery.writer import TWIN_NOTE
+
+    store, writer, ctx = live
+    db, now = store.db, ctx.now
+    lat, lng = -1.2711, 36.8611
+    start = datetime(2026, 12, 9, 19, 0, tzinfo=NAIROBI)
+
+    def link(n: str) -> list[SourceLink]:
+        return [SourceLink("luma:nairobi", SourceType.TICKETING, f"https://lu.ma/{n}", "public-ical-facts", now, n)]
+
+    def place(n: str, name: str, metres: float = 0) -> Place:
+        return Place(id=n, name=name, category="food", lat=lat + metres / 111_195, lng=lng, sources=link(n), first_seen=now)
+
+    def event(n: str, title: str) -> Event:
+        return Event(id=n, title=title, start=start, end=start + timedelta(hours=3), timezone="Africa/Nairobi", category="nightlife",
+                     venue_name="Tamarind Yard", lat=lat + 0.02, lng=lng, sources=link(n), first_seen=now)
+
+    # Each find waits, and only then the listing is added and removed. "near" has the name but is 100 m off, "later"
+    # a name that is only partly alike, "taken" is with a curator already, "other" is something else.
+    finds = [place("w-place", "Saffron Terrace"), event("w-event", "Oud Night"), place("w-near", "Saffron Terrace", 100),
+             place("w-part", "Saffron Terrace Garden", 10), place("w-taken", "Saffron Terrace Garden", -10), place("w-other", "Blue Door", 5)]
+    for item in finds:
+        store.save(Cluster(item, [item]), Verdict(Decision.QUEUE, 0.7, {}, {}, ["new venue"]), now, None)
+    assert not writer.sync(now).errors
+    cand = {i.id: str(one(db, "select candidate_id from discovery_queue where item_id = ? and resolved_at is null", (i.id,))[0]) for i in finds}
+    asked = {n: str(one(db, "select id from verification_queue where candidate_id = ?", (c,))[0]) for n, c in cand.items()}
+    before = one(db, "select (select count(*) from events), (select count(*) from places)")
+
+    db.execute("reset role")
+    db.execute("update verification_queue set state = 'assigned' where id = ?", (asked["w-taken"],))
+    pid = one(db, """insert into places (name, category, location, status, listing_status) values ('Saffron Terrace', 'food', ?, 'open', 'live')
+                     returning id""", (f"SRID=4326;POINT({lng} {lat})",))[0]
+    eid = one(db, """insert into events (title, category, starts_at, venue_text, venue_location, listing_status, label, city_id)
+                     values ('Oud Night', 'nightlife', ?, 'Tamarind Yard', ?, 'live', 'verified', ?) returning id""",
+              (start.isoformat(), f"SRID=4326;POINT({lng} {lat + 0.02})", writer.city_uuid))[0]
+    for table, i in (("places", pid), ("events", eid)):
+        db.execute(f"update {table} set listing_status = 'removed' where id = ?", (i,))
+    db.execute("set role tonightly_discovery")
+
+    def question(n: str) -> tuple:
+        r = one(db, "select state, decision, candidate_id from verification_queue where id = ?", (asked[n],))
+        return r["state"], r["decision"], r["candidate_id"] is not None
+
+    # At once, before any run: nobody can publish a find with the same name.
+    for n in ("w-place", "w-event", "w-near"):
+        assert question(n) == ("decided", "reject", False), n
+        assert one(db, "select count(*) from candidates where id = ?", (cand[n],))[0] == 0, n
+    for n in ("w-part", "w-taken", "w-other"):
+        assert question(n)[2] and question(n)[0] != "decided", n
+
+    for _ in range(2):  # the next runs: a clear match is emptied, an unsure one asked about with the warning
+        rep = writer.sync(now)
+        assert not rep.errors, rep.errors
+        for n in ("w-place", "w-event"):
+            r = one(db, "select visibility, title, payload from discovery_items where id = ?", (n,))
+            assert r["visibility"] == "taken_down" and not r["title"] and json.loads(r["payload"]) == {}, n
+            q = one(db, "select reasons, resolution, resolved_at, candidate_id from discovery_queue where item_id = ?", (n,))
+            assert json.loads(q["reasons"]) == [] and q["resolution"] == "rejected" and q["resolved_at"] and q["candidate_id"] is None, n
+        for n, warned in (("w-near", 1), ("w-part", 1), ("w-taken", 1), ("w-other", 0)):
+            r = one(db, """select c.evidence from discovery_queue q join candidates c on c.id = q.candidate_id
+                            where q.item_id = ? and q.resolved_at is null""", (n,))
+            assert json.loads(r["evidence"])["notes"].count(TWIN_NOTE) == warned, (n, r["evidence"])
+        assert tuple(one(db, "select (select count(*) from events), (select count(*) from places)")) == (before[0] + 1, before[1] + 1)
+
+
+def test_an_open_question_about_a_removed_listing_is_closed_by_the_writer(live):
+    """The writer's own path (discovery_forget_twin): the name differs in accents, so the removal did not find it."""
+    from discovery.dedupe import Cluster
+    from discovery.models import Decision, Place, SourceLink, SourceType
+    from discovery.scoring import Verdict
+
+    store, writer, ctx = live
+    db, now = store.db, ctx.now
+    lat, lng = -1.2911, 36.8411
+    item = Place(id="w-accent", name="Café Zuhura", category="food", lat=lat, lng=lng, first_seen=now,
+                 sources=[SourceLink("luma:nairobi", SourceType.TICKETING, "https://lu.ma/w-accent", "public-ical-facts", now, "w-accent")])
+    store.save(Cluster(item, [item]), Verdict(Decision.QUEUE, 0.7, {}, {}, ["new venue"]), now, None)
+    writer.sync(now)
+    cid = str(one(db, "select candidate_id from discovery_queue where item_id = 'w-accent'")[0])
+    vid = str(one(db, "select id from verification_queue where candidate_id = ?", (cid,))[0])
+    db.execute("reset role")
+    pid = one(db, """insert into places (name, category, location, status, listing_status) values ('Cafe Zuhura', 'food', ?, 'open', 'live')
+                     returning id""", (f"SRID=4326;POINT({lng} {lat})",))[0]
+    db.execute("update places set listing_status = 'removed' where id = ?", (pid,))
+    db.execute("set role tonightly_discovery")
+    assert one(db, "select count(*) from candidates where id = ?", (cid,))[0] == 1  # still open: this is the writer's to close
+    assert not writer.sync(now).errors
+    assert one(db, "select count(*) from candidates where id = ?", (cid,))[0] == 0
+    assert tuple(one(db, "select state, decision from verification_queue where id = ?", (vid,))) == ("decided", "reject")
+    assert one(db, "select visibility from discovery_items where id = 'w-accent'")[0] == "taken_down"

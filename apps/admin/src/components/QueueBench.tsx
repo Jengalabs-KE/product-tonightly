@@ -186,6 +186,14 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
         </div>
       </div>
 
+      {item.evidence.notes.length > 0 ? (
+        <div className="msg bad" role="note" aria-label="Warning" data-testid="notes">
+          <strong>Before you decide:</strong>
+          <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            {item.evidence.notes.map((n, i) => <li key={i}>{n}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {alwaysHuman.length > 0 ? (
         <p className="msg bad small" data-testid="always-human">
           Always checked by a person: {alwaysHuman.map((r) => REASON_LABELS[r] ?? r).join(", ")}. Never published automatically.

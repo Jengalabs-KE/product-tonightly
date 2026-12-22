@@ -70,7 +70,7 @@ class FakeStore:
 
 
 def make_writer(rows: list[dict], held: set[str] = frozenset(), link_row: Any = None,
-                open_places: list[KnownVenue] = (), held_places: list[KnownVenue] = (), venue_open=True):
+                open_places: list[KnownVenue] = (), held_places: list[KnownVenue] = (), hidden_places: list[KnownVenue] = (), venue_open=True):
     w = LiveWriter.__new__(LiveWriter)
     w.db, w.store = FakeDb(), FakeStore()
     w.links, w.sources = [], []
@@ -78,6 +78,7 @@ def make_writer(rows: list[dict], held: set[str] = frozenset(), link_row: Any = 
     w._held = lambda table, lid: lid in held
     w._event_with_ticket = lambda url: link_row
     w._registry, w._held_registry = VenueRegistry(list(open_places)), VenueRegistry(list(held_places))
+    w._hidden_registry = VenueRegistry(list(hidden_places))
     w._place_uuid = lambda item: PLACE if venue_open else None
     w._usable_place = lambda pid: pid
     w._event_cols = lambda item, human: {
@@ -249,6 +250,28 @@ def test_the_removed_venue_itself_is_emptied_unless_an_open_one_matches():
     assert wiped(w) and w.store.enqueued == [] and len(rep.refused) == 1
     w = make_writer([], held_places=[gone], open_places=[KnownVenue("open", "Zebra Terrace Lounge", LAT, LNG, True)])
     assert w._taken_down_twin(place("Zebra Terrace Lounge")) is None
+
+
+@pytest.mark.parametrize("name,removed,metres", [
+    ("Marula Cafe", "Marula Mercantile", 120), ("Zebra Bar", "Zebra Restaurant", 5),
+    ("Zebra Terrace Lounge", "Zebra Terrace Lounge", 60), ("Zebra Terrace", "Zebra Terrace Lounge", 5)])
+def test_a_neighbour_with_a_partly_alike_name_or_further_off_goes_to_a_curator(name, removed, metres):
+    w = make_writer([], held_places=[KnownVenue(PLACE, removed, LAT + metres / 111_195, LNG, False)])
+    rep = publish_place(w, place(name))
+    assert asked(w, rep, TWIN_NOTE)
+
+
+def test_the_full_name_ignores_case_and_accents():
+    w = make_writer([], held_places=[KnownVenue(PLACE, "Café Zébra", LAT + 40 / 111_195, LNG, False)])
+    publish_place(w, place("CAFE ZEBRA"))
+    assert wiped(w) and w.store.enqueued == []
+
+
+def test_a_find_that_may_be_a_place_staff_hid_is_never_emptied():
+    gone, hid = KnownVenue(PLACE, "Zebra Terrace Lounge", LAT, LNG, False), KnownVenue("hid", "Zebra Terrace", LAT, LNG, False)
+    w = make_writer([], held_places=[gone], hidden_places=[hid])
+    rep = publish_place(w, place("Zebra Terrace Lounge"))
+    assert asked(w, rep, TWIN_NOTE)
 
 
 def test_a_removed_venue_found_with_no_map_point_goes_to_a_curator():  # finding 2

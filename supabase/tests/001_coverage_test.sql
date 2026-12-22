@@ -132,7 +132,9 @@ select set_eq(
         -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
         'own_row_market_on', 'source_review_text_on',
         -- pt39: the votes policy asks whether a plan's votes are hidden until the vote closes.
-        'plan_votes_hidden'],
+        'plan_votes_hidden',
+        -- pf18: the Takes policy asks whether a Take's place or event is listed (or merged into one that is).
+        'take_listed'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

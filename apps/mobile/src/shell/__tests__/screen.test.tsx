@@ -1,9 +1,9 @@
-// The page frame: the shrinking header fades on the UI thread (M3-10).
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+// The page frame: the shrinking header fades on the UI thread (M3-10), and a list can be the page's scroller (M5-02).
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MOTION, ReduceMotionProvider, ThemeProvider } from "@tonightly/ui-native/v2";
-import { Text } from "react-native";
+import { FlatList, Text } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { Screen } from "../Screen";
+import { Screen, type ScreenScroller } from "../Screen";
 
 vi.mock("react-native-safe-area-context", () => ({ useSafeAreaInsets: () => ({ top: 47, left: 0, right: 0, bottom: 34 }) }));
 
@@ -35,5 +35,37 @@ describe("the shrinking header", () => {
     expect(inline().getAttribute("aria-hidden")).not.toBe("true");
     scrollTo(scroller("Row"), 0);
     await waitFor(() => expect(seen()).toBe(0));
+  });
+});
+
+describe("a list as the page's scroller", () => {
+  const rows = Array.from({ length: 200 }, (_, i) => `Row ${i}`);
+  const list = (s: ScreenScroller) => <FlatList {...s} testID="rows" data={rows} keyExtractor={(r) => r} renderItem={({ item }) => <Text>{item}</Text>} initialNumToRender={10} />;
+
+  it("puts the large title and the children above the first row, and does not draw every row", () => {
+    render(wrap(<Screen header={header} list={list}><Text>Above</Text></Screen>));
+    expect(screen.getByRole("heading", { name: "Plans" })).toBeTruthy();
+    const text = screen.getByTestId("rows").textContent!;
+    expect(text.indexOf("Plans")).toBeLessThan(text.indexOf("Above"));
+    expect(text.indexOf("Above")).toBeLessThan(text.indexOf("Row 0"));
+    expect(screen.queryByText("Row 199")).toBeNull();
+  });
+
+  it("is the only scroller, with the page's padding, and the header still shrinks", async () => {
+    render(wrap(<Screen header={header} list={list} />));
+    const el = scroller("Row 0");
+    expect(el).toBe(screen.getByTestId("rows"));
+    expect(el.parentElement!.closest('[style*="overflow-y"]')).toBeNull();
+    expect((el.firstElementChild as HTMLElement).style.paddingLeft || (el.firstElementChild as HTMLElement).style.paddingInline).toBeTruthy();
+    act(() => scrollTo(el, 200));
+    await waitFor(() => expect(seen()).toBe(1));
+  });
+
+  it("keeps the page's gap for what is above the rows, and off the list's own container", () => {
+    let got: ScreenScroller | undefined;
+    render(wrap(<Screen style={{ gap: 16 }} list={(s) => { got = s; return list(s); }}><Text>Above</Text></Screen>));
+    expect(got!.contentContainerStyle).not.toHaveProperty("gap");
+    expect(got!.contentContainerStyle).toMatchObject({ paddingTop: 47 + 8, paddingBottom: 34 + 24 });
+    expect(screen.getByText("Above").parentElement!.style.gap).toBe("16px");
   });
 });

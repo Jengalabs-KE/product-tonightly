@@ -1,7 +1,7 @@
 import { GlassButton, LARGE_TITLE_COLLAPSE_AT, MOTION, Text, tokens, useReducedMotion, useTheme, type IconName } from "@tonightly/ui-native/v2";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactElement, type ReactNode } from "react";
 import {
-  KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions,
+  KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle,
 } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
@@ -24,6 +24,16 @@ export type ScreenHeader = {
   right?: ScreenHeaderAction[];
 };
 
+/** What a list needs to be a page's scroller: spread it onto a FlashList, a FlatList or the kit's list. */
+export type ScreenScroller = {
+  contentContainerStyle: ViewStyle;
+  /** The page's large title and `children`, above the first row. They scroll away with the rows. */
+  ListHeaderComponent: ReactElement;
+  onScroll?: (e: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  scrollEventThrottle: number;
+  keyboardShouldPersistTaps: "handled";
+};
+
 /** Side padding of a page: 16, or 20 on a phone 430 points wide or wider. */
 export function gutterFor(width: number): number {
   return width >= WIDE ? space[5] : space.gutter;
@@ -35,9 +45,11 @@ export function gutterFor(width: number): number {
  * `tilly`: draws the Tilly button in a header row at the top right, inside the safe area (UI plan 2.4).
  * The row is part of the page's top bar and does not scroll; without the prop the page is unchanged.
  * Use `header` or `tilly`, not both: the two bars would overlap.
+ * `list`: the page scrolls with this list instead of a scroll view, so a long page recycles its rows. Children sit above
+ * the first row, and the header still shrinks: `<Screen header={h} list={(s) => <FlashList {...s} data={rows} renderItem={row} />}>`.
  */
-export function Screen({ children, bottom, scroll = true, padded = true, style, testID, header, tilly }: {
-  children: ReactNode;
+export function Screen({ children, bottom, scroll = true, padded = true, style, testID, header, tilly, list }: {
+  children?: ReactNode;
   bottom?: ReactNode;
   scroll?: boolean;
   padded?: boolean;
@@ -45,6 +57,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   testID?: string;
   header?: ScreenHeader;
   tilly?: TillyContext;
+  list?: (scroller: ScreenScroller) => ReactElement;
 }) {
   const c = useTheme().colors;
   const insets = useSafeAreaInsets();
@@ -55,7 +68,9 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
   const top = tilly ? 6 : insets.top + (header ? BAR : space[2]);
   const end = bottom ? space[6] : onTab ? tabInset : insets.bottom + space[6];
   const body = [{ paddingHorizontal: padded ? gutter : 0, paddingTop: top, paddingBottom: end }, style];
-  const onScroll = header && scroll
+  // A list lays out its own rows: the page's gap belongs to what sits above them.
+  const { gap, ...around } = StyleSheet.flatten(body) ?? {};
+  const onScroll = header && (scroll || list)
     ? (e: NativeSyntheticEvent<NativeScrollEvent>) => {
       const next = e.nativeEvent.contentOffset.y > LARGE_TITLE_COLLAPSE_AT;
       setCollapsed((was) => (was === next ? was : next));
@@ -79,7 +94,7 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
           <TillyHeaderButton context={tilly} />
         </View>
       ) : null}
-      {scroll ? (
+      {list ? list({ contentContainerStyle: around, ListHeaderComponent: <View style={{ gap }}>{content}</View>, onScroll, scrollEventThrottle: 16, keyboardShouldPersistTaps: "handled" }) : scroll ? (
         <ScrollView contentContainerStyle={body} keyboardShouldPersistTaps="handled" onScroll={onScroll} scrollEventThrottle={16}>{content}</ScrollView>
       ) : (
         <View style={[{ flex: 1 }, body]}>{content}</View>

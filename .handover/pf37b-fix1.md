@@ -14,6 +14,7 @@ Fixes for the review in `.review/pf37b-r1.md` (copied into this branch).
 3. **One answer**: a wrong, used-up, expired or missing code all give status 400, `code_wrong` and the same words. The guest and venue web pages say "That code isn't right or has run out. Check the SMS, or send a new one." The phone app and the main web app show the API's words, so they needed no change. People no longer see how many tries are left. The error codes `code_expired` and `code_used_up` stay in the contracts for now, but sign-in no longer sends them.
 4. **Tests added** (`apps/api/test/auth/security-t9.test.ts`): tries sent together, then the owner signs in; the other limits stop first and the owner signs in. Also: one answer for all four cases, and a right code works once.
 5. **`.handover/pf37b.md`**: "Known limits" shortened.
+6. **`apps/api/README.md`**: the sign-in line gives the new limit.
 
 **Other sign-in and code limits looked through.** One had the same shape: the limits on asking for a code. Fixed the same way (small): the number's, the device's and the company-wide allowances are now counted together, and only when the code will be sent. No sizes changed. The Google and Apple sign-in, guest link, join code, venue claim code and WhatsApp limits count by account, by address or by code, so they were left alone.
 

@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: four failing tests on main fixed (pf13)
+
+`freed_up` has a tracked name (new generated migration `20261222150000`), the store listing path and the old-name storage keys are settled, and the chat limit test no longer crosses a minute. Review `.review/pf13-r1.md`: no blockers or majors. Open minors: `docs/product/22-habit-loop.md` does not list `freed_up`; the chat limit test could still cross a minute on a very slow machine. The six old browser tests in PF13 are not part of this.
+
 ## 22 Dec 2026: Reddit, Meetup and allevents.in access (pf42, rows PF42 and PF43)
 
 All three stay off. Reddit needs a written commercial agreement and may be closed to new requests. Meetup needs paid Meetup Pro. allevents.in has a self-serve API (100 trial credits, prices after sign-up, storing rights not published): Nilay sends the draft message first. See `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.

@@ -2,8 +2,10 @@
 // Rules: counts round down; a place not checked for over 7 days is stale ("Usually open", amber date);
 // distances show only after location is allowed; offline rows never claim an open status.
 
-export const STALE_AFTER_DAYS = 7;
-const DAY_MS = 86_400_000;
+import { STALE_LIMITS, dayMonth, isPlaceStale } from "./data-rules";
+
+/** The place stale limit, from the one shared rule (data-rules, pu1). */
+export const STALE_AFTER_DAYS = STALE_LIMITS.placeMs / 86_400_000;
 
 /** Counts are rounded down to a ten once they reach 30 ("30+"); small counts stay exact. Never rounds up. */
 export function countLabel(n: number): string {
@@ -12,18 +14,12 @@ export function countLabel(n: number): string {
 }
 
 export function isStale(checkedAt: string | null | undefined, now: Date): boolean {
-  if (!checkedAt) return true;
-  const t = Date.parse(checkedAt);
-  if (Number.isNaN(t)) return true;
-  return now.getTime() - t > STALE_AFTER_DAYS * DAY_MS;
+  if (!checkedAt || Number.isNaN(Date.parse(checkedAt))) return true;
+  return isPlaceStale(checkedAt, now);
 }
 
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-/** "8 Dec", in Nairobi time (UTC+3, no daylight saving). */
-function shortDate(iso: string): string {
-  const d = new Date(Date.parse(iso) + 3 * 3_600_000);
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
+/** "8 Dec", in Nairobi time, from the shared rule. */
+const shortDate = dayMonth;
 export function checkedLabel(checkedAt: string | null | undefined): string {
   return checkedAt && !Number.isNaN(Date.parse(checkedAt)) ? `Checked ${shortDate(checkedAt)}` : "Not checked yet";
 }
@@ -87,7 +83,23 @@ export function chipWords(chips: readonly string[]): string | null {
 
 // Search (reskin only): what a made-up search returns, so both apps draw the same screens. The real search
 // stays as it is; this reads the fixture.
-import { EXPLORE_PLACES, EXPLORE_ALSO } from "./exploreFixture";
+import { EXPLORE_PLACES, EXPLORE_ALSO, EXPLORE_EVERYDAY, EXPLORE_EVENTS, type ExploreEvent } from "./exploreFixture";
+
+/** "Today 9:00 pm" or "Sun 20 Dec, 11:00 am", in Nairobi time. */
+export function eventWhen(e: ExploreEvent, now: Date): string {
+  const tz = "Africa/Nairobi";
+  const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
+  const at = new Date(e.startsAt);
+  const time = new Intl.DateTimeFormat("en-GB", { timeZone: tz, hour: "numeric", minute: "2-digit", hourCycle: "h12" }).format(at).replace(/\s?(am|pm)/i, (m) => ` ${m.trim().toLowerCase()}`);
+  if (day(at) === day(now)) return `Today ${time}`;
+  const date = new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short" }).format(at).replace(",", "");
+  return `${date}, ${time}`;
+}
+
+/** T25: an event leaves Explore at its start time (until Nilay answers Question 5 otherwise). */
+export function liveEvents(now: Date, shelf?: ExploreEvent["shelf"]): ExploreEvent[] {
+  return EXPLORE_EVENTS.filter((e) => new Date(e.startsAt).getTime() > now.getTime() && (!shelf || e.shelf === shelf));
+}
 export type ExploreSearchResult = {
   /** Words the search understood, drawn as removable "Looking for" chips. */
   looking: string[];
@@ -98,11 +110,12 @@ export type ExploreSearchResult = {
   total: number;
 };
 const LOOKING: Record<string, string> = { "live music": "Live music", jazz: "Live music", rooftop: "Rooftop", choma: "Choma", chill: "Chill", "open now": "Open now" };
-export function searchExplore(q: string): ExploreSearchResult {
+export function searchExplore(q: string, opts: { everyday?: boolean } = {}): ExploreSearchResult {
+  const pool = opts.everyday ? [...EXPLORE_PLACES, ...EXPLORE_EVERYDAY] : EXPLORE_PLACES;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const looking = [...new Set(words.flatMap((w, i) => [LOOKING[w], LOOKING[`${w} ${words[i + 1] ?? ""}`]].filter((x): x is string => !!x)))];
-  const unmatched = words.filter((w) => !Object.keys(LOOKING).some((k) => k.split(" ").includes(w)) && !EXPLORE_PLACES.some((p) => `${p.name} ${p.kind} ${p.area}`.toLowerCase().includes(w)) && !EXPLORE_ALSO.some((a) => a.title.toLowerCase().includes(w)));
-  const places = EXPLORE_PLACES.filter((p) => matchesChips(p, looking) && words.every((w) => `${p.name} ${p.kind} ${p.area} ${p.reason ?? ""}`.toLowerCase().includes(w) || Object.keys(LOOKING).some((k) => k.split(" ").includes(w))));
+  const unmatched = words.filter((w) => !Object.keys(LOOKING).some((k) => k.split(" ").includes(w)) && !pool.some((p) => `${p.name} ${p.kind} ${p.area}`.toLowerCase().includes(w)) && !EXPLORE_ALSO.some((a) => a.title.toLowerCase().includes(w)));
+  const places = pool.filter((p) => matchesChips(p, looking) && words.every((w) => `${p.name} ${p.kind} ${p.area} ${p.reason ?? ""}`.toLowerCase().includes(w) || Object.keys(LOOKING).some((k) => k.split(" ").includes(w))));
   const also = EXPLORE_ALSO.filter((a) => words.some((w) => a.title.toLowerCase().includes(w)));
   return { looking, unmatched, places, also, total: places.length + also.length };
 }

@@ -6,7 +6,10 @@ import { EXPLORE_NOW, searchExplore } from "@tonightly/contracts";
 import { useRouter } from "next/navigation";
 import { useSyncExternalStore, type ComponentType } from "react";
 import { ExploreFilters, ExploreSearchEmpty, ExploreSearch, ExploreArea, ExploreEmpty, ExploreError, ExploreFiltered, ExploreHome, ExploreLoading, ExploreLowData, ExploreMap, ExploreMapEmpty, ExploreMapOffline, ExploreMapPin, ExploreOffline, LocationConsent, type ScreenProps } from "./ExploreScreens";
-import { hrefV3, step, type Action, type ScreenId, type V3State } from "@tonightly/contracts";
+import { useOffline } from "./useOffline";
+import { ScreenBoundary } from "./ScreenBoundary";
+import { useLowData } from "@/src/consumer/components/LowDataSwitch";
+import { hrefV3, screenWhenOffline, step, type Action, type ScreenId, type V3State } from "@tonightly/contracts";
 
 export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> = {
   explore: ExploreHome, "explore-filtered": ExploreFiltered, "explore-area": ExploreArea, "explore-map": ExploreMap, "explore-map-pin": ExploreMapPin,
@@ -18,6 +21,7 @@ export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> 
 export function leaveHref(next: V3State): string | null {
   if (next.screen === "place") return next.pin ? `/places/${encodeURIComponent(next.pin)}` : "/explore";
   if (next.screen === "me-low-data") return "/me";
+  if (next.screen === "event") return next.pin ? `/events/${encodeURIComponent(next.pin)}` : "/explore";
   return null;
 }
 
@@ -34,9 +38,14 @@ function useLocated(): [boolean, (v: boolean) => void] {
 export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowIso?: string }) {
   const router = useRouter();
   const [located, setLocated] = useLocated();
+  // The one low-data switch (Me, the footer, or the browser asking to save data) counts, as well as ?lowdata=1.
+  const lowOn = useLowData();
   const state = { ...fromAddress, located };
   // A search with words and no match is the empty search, whichever address it came from.
-  const screen = state.screen === "search" && state.q && searchExplore(state.q).total === 0 ? "search-empty" : state.screen;
+  const asked = state.screen === "search" && state.q && searchExplore(state.q, { everyday: state.everyday }).total === 0 ? "search-empty" : state.screen;
+  // No internet: the lists and the map become the offline screens (saved places only); back online, the asked screen returns.
+  const offline = useOffline();
+  const screen = screenWhenOffline(asked, offline);
   const View = SCREEN_VIEW[screen] ?? ExploreLoading;
   const go = (a: Action) => {
     // "Allow" is only a yes to our own question: the browser must say yes too before any distance shows.
@@ -49,5 +58,12 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
     const next = step(state, a);
     router.push(leaveHref(next) ?? hrefV3(next));
   };
-  return <View go={go} now={new Date(nowIso ?? EXPLORE_NOW)} area={state.area} chips={state.chips} located={state.located} pin={state.pin} lowData={state.lowData} q={state.q} />;
+  const props = { go, now: new Date(nowIso ?? EXPLORE_NOW), area: state.area, chips: state.chips, located: state.located, pin: state.pin, from: state.from, lowData: state.lowData, lowSwitch: lowOn, everyday: state.everyday, q: state.q };
+  // A screen that fails to draw shows the Explore error screen; Try again draws it anew.
+  return (
+    <ScreenBoundary resetKey={`${screen}|${state.area}|${state.chips.join(",")}|${state.pin ?? ""}|${state.q ?? ""}`}
+      fallback={(retry) => <ExploreError {...props} go={(a) => (a.type === "retry" ? retry() : go(a))} />}>
+      <View {...props} />
+    </ScreenBoundary>
+  );
 }

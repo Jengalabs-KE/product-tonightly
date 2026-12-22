@@ -3,7 +3,7 @@
 // offline rows carry no open status). Presentational: every tap calls `go` with an action; nav.ts says where it leads.
 import {
   AREA_CHIPS, EXPLORE_AREAS, EXPLORE_PLACES, EXPLORE_SHELVES, QUICK_CHIPS, SAVED_LIST, VIBE_CHIPS,
-  areaPointer, chipWords, countLabel, matchesChips, offlineRow, rowLines, searchExplore, withoutLooking, type ExplorePlace,
+  areaPointer, chipWords, countLabel, eventWhen, liveEvents, matchesChips, offlineRow, rowLines, searchExplore, withoutLooking, type ExplorePlace,
 } from "@tonightly/contracts";
 import {
   Art, ArtCard, ArtEmptyState, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, MatchScore, NavBar,
@@ -12,10 +12,10 @@ import {
 import { useState, type ReactNode } from "react";
 import { ExploreMapLoader } from "@/src/consumer/components/ExploreMapLoader";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { hrefV3, type Action } from "@tonightly/contracts";
+import { hrefV3, type Action, type ScreenId } from "@tonightly/contracts";
 
 export type Go = (a: Action) => void;
-export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean; q?: string };
+export type ScreenProps = { go: Go; now: Date; area: string; chips: string[]; located: boolean; pin?: string; lowData?: boolean; from?: ScreenId; /** the one real switch (Me, footer, browser): shows low data but never goes into the address */ lowSwitch?: boolean; /** "Show everyday places" in search */ everyday?: boolean; q?: string };
 
 const KIND_ART: Record<string, ArtName> = {
   "Rooftop bar": "rooftop", Choma: "nyama-choma", "Live music": "live-music", Restaurant: "garden", Cafe: "brunch", "Garden cafe": "garden", "Cocktail bar": "dj-night",
@@ -25,7 +25,11 @@ const SPOT: Record<string, { lat: number; lng: number }> = {
   "p-sky": { lat: -1.2641, lng: 36.8027 }, "p-acacia": { lat: -1.2669, lng: 36.8101 }, "p-jazz": { lat: -1.2603, lng: 36.8062 },
   "p-old": { lat: -1.2688, lng: 36.8004 }, "p-nohrs": { lat: -1.2622, lng: 36.8119 }, "p-garden": { lat: -1.2899, lng: 36.7872 }, "p-lamp": { lat: -1.2931, lng: 36.7905 },
 };
-const pinsOf = (list: ExplorePlace[], s: { area: string; chips: string[]; located: boolean; lowData?: boolean }) => list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: hrefV3({ screen: "explore-map-pin", area: s.area, chips: s.chips, located: s.located, lowData: !!s.lowData, pin: p.id }), meta: p.kind, ...SPOT[p.id]! }] : []));
+type MapPin = { id: string; name: string; href: string; meta: string; lat: number; lng: number; kind?: "place" | "event" };
+/** Events that have not started yet (T25), at their place, drawn as rounded squares. */
+const eventPins = (list: ExplorePlace[], now: Date, _s: unknown): MapPin[] =>
+  liveEvents(now).flatMap((e) => (list.some((p) => p.id === e.placeId) && SPOT[e.placeId] ? [{ id: e.id, name: e.title, kind: "event" as const, meta: eventWhen(e, now), href: `/events/${encodeURIComponent(e.id)}`, ...SPOT[e.placeId]! }] : []));
+export const pinsOf = (list: ExplorePlace[], s: { area: string; chips: string[]; located: boolean; lowData?: boolean; from?: ScreenId }, now?: Date): MapPin[] => [...list.flatMap((p) => (SPOT[p.id] ? [{ id: p.id, name: p.name, href: hrefV3({ screen: "explore-map-pin", area: s.area, chips: s.chips, located: s.located, lowData: !!s.lowData, ...(s.from ? { from: s.from } : {}), pin: p.id }), meta: p.kind, ...SPOT[p.id]! }] : [])), ...(now ? eventPins(list, now, s) : [])];
 const artOf = (p: Pick<ExplorePlace, "kind">): ArtName => KIND_ART[p.kind] ?? "matatu-art";
 /** Places that match the chips (all areas when `area` is null): best match first, unknown hours after the rest (decision 8). */
 const visible = (area: string | null, chips: string[]) =>
@@ -109,6 +113,10 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
               const r = rowLines(p, now, false);
               return [<ArtCard key={p.id} art={artOf(p)} title={p.name} meta={`${r.meta} · ${r.checked}`} match={p.match} reason={{ lead: it.reason }} tag={it.tag} onClick={() => go({ type: "pin", id: p.id })} />];
             })}
+            {sh.id === "trending" || sh.id === "weekend" ? liveEvents(now, sh.id).map((e) => {
+              const p = EXPLORE_PLACES.find((x) => x.id === e.placeId);
+              return <ArtCard key={e.id} art={p ? artOf(p) : "dj-night"} title={e.title} meta={`${eventWhen(e, now)}${p ? ` · ${p.name}` : ""}`} tag="Event" onClick={() => go({ type: "open-event", id: e.id })} />;
+            }) : null}
           </div>
         </section>
       ))}
@@ -118,7 +126,8 @@ export function ExploreHome({ go, now, area, chips }: ScreenProps) {
 
 /** 2. Chips on: the list narrowed, with Reset. */
 export function ExploreFiltered(props: ScreenProps) {
-  const { go, now, chips, located, lowData } = props;
+  const { go, now, chips, located } = props;
+  const lowData = props.lowData || props.lowSwitch;
   const list = visible(null, chips);
   if (!list.length) return <ExploreEmpty {...props} />;
   return (
@@ -133,7 +142,8 @@ export function ExploreFiltered(props: ScreenProps) {
 
 /** 3. One area, with a checked date on every row. */
 export function ExploreArea(props: ScreenProps & { icons?: boolean }) {
-  const { go, now, area, chips, located, icons, lowData } = props;
+  const { go, now, area, chips, located, icons } = props;
+  const lowData = props.lowData || props.lowSwitch;
   const list = areaPlaces(area, chips);
   if (!list.length) return <ExploreEmpty {...props} />;
   return (
@@ -160,7 +170,7 @@ export function ExploreMap(props: ScreenProps) {
       <ChipRow scroll label="Map filters">
         {["Open now", "Tonight", "Live music", "Rooftop"].map((c) => <Chip key={c} size="sm" selected={chips.includes(c)} onPress={() => go({ type: "chip", chip: c })}>{c}</Chip>)}
       </ChipRow>
-      <ExploreMapLoader pins={pinsOf(list, props)} centre={DEFAULT_CITY.centre} />
+      <MapGate lowData={props.lowData || props.lowSwitch}><ExploreMapLoader pins={pinsOf(list, props, now)} centre={DEFAULT_CITY.centre} /></MapGate>
       <ul className="tn-sr" aria-label="Pins">
         {list.slice(0, 3).map((p) => <li key={p.id}><button type="button" aria-label={`${p.name}, ${p.kind}`} onClick={() => go({ type: "pin", id: p.id })}>{p.name}</button></li>)}
       </ul>
@@ -172,15 +182,26 @@ export function ExploreMap(props: ScreenProps) {
   );
 }
 
+/** Low data: the map does not load until a tap (it is the heaviest part of the page). Lists and dates still show. */
+export function MapGate({ lowData, children }: { lowData?: boolean; children: ReactNode }) {
+  const [shown, setShown] = useState(false);
+  if (!lowData || shown) return <>{children}</>;
+  return (
+    <div className="tn-map-wait" data-testid="map-wait">
+      <Callout tone="info" action="Show map" onAction={() => setShown(true)}>Low data is on. The map loads when you tap it.</Callout>
+    </div>
+  );
+}
+
 /** 5. A tapped pin: its card rises. The card opens the place page. */
-export function ExploreMapPin({ go, now, area, located, pin }: ScreenProps) {
+export function ExploreMapPin({ go, now, area, located, pin, lowData, lowSwitch }: ScreenProps) {
   const p = EXPLORE_PLACES.find((x) => x.id === pin) ?? areaPlaces(area)[0];
   if (!p) return <ExploreError go={go} now={now} area={area} chips={[]} located={located} />;
   const r = rowLines(p, now, located);
   return (
     <Page id="explore-map-pin">
       <NavBar onBack={() => go({ type: "back" })} />
-      <ExploreMapLoader pins={pinsOf([p], { area, chips: [], located })} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} />
+      <MapGate lowData={lowData || lowSwitch}><ExploreMapLoader pins={pinsOf([p], { area, chips: [], located })} centre={SPOT[p.id] ?? DEFAULT_CITY.centre} /></MapGate>
       <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
       <button type="button" className="ac" data-testid="pin-card" onClick={() => go({ type: "open-place" })}>
         <Art name={artOf(p)} height={120} topRight={<MatchScore value={p.match} />} />
@@ -212,13 +233,13 @@ export function ExploreEmpty({ go, area, chips }: ScreenProps) {
 }
 
 /** 7. The map with the same chips and no pins. */
-export function ExploreMapEmpty({ go, area, chips }: ScreenProps) {
+export function ExploreMapEmpty({ go, area, chips, lowData, lowSwitch }: ScreenProps) {
   const pointer = pointerFor(area, chips);
   return (
     <Page id="explore-map-empty">
       <NavBar onBack={() => go({ type: "back" })} />
       <ChipRow scroll label="Map filters">{chips.map((c) => <Chip key={c} size="sm" selected>{c}</Chip>)}</ChipRow>
-      <ExploreMapLoader pins={[]} centre={DEFAULT_CITY.centre} />
+      <MapGate lowData={lowData || lowSwitch}><ExploreMapLoader pins={[]} centre={DEFAULT_CITY.centre} /></MapGate>
       <Text variant="footnote" color="muted" as="p">© OpenStreetMap contributors</Text>
       <Text variant="headline" as="h2">{`No pins in ${area}`}</Text>
       <Text variant="body" color="2" as="p">Nothing here matches those filters right now.</Text>
@@ -292,13 +313,14 @@ export function ExploreLoading() {
 }
 
 /** The search box: a plain form, so it works with no script. Cancel goes back to Explore. */
-function SearchForm({ q, state }: { q?: string; state: Pick<ScreenProps, "area" | "chips" | "located" | "lowData"> }) {
+function SearchForm({ q, state }: { q?: string; state: Pick<ScreenProps, "area" | "chips" | "located" | "lowData" | "everyday"> }) {
   return (
     <form action="/explore" method="get" role="search" className="c-searchrow">
       <input type="hidden" name="screen" value="search" />
       {state.area !== "Westlands" ? <input type="hidden" name="area" value={state.area} /> : null}
       {state.chips.length ? <input type="hidden" name="chips" value={state.chips.join(",")} /> : null}
       {state.lowData ? <input type="hidden" name="lowdata" value="1" /> : null}
+      {state.everyday ? <input type="hidden" name="everyday" value="1" /> : null}
       <input className="search" name="q" defaultValue={q ?? ""} placeholder="Places, food, events, areas" aria-label="Search places, food, events and areas" maxLength={80} />
       <a className="btn plain sm" href="/explore"><span className="t-label">Cancel</span></a>
     </form>
@@ -306,11 +328,11 @@ function SearchForm({ q, state }: { q?: string; state: Pick<ScreenProps, "area" 
 }
 
 /** Search (reskin only): the words it understood as removable chips, places, then "Also". */
-export function ExploreSearch({ go, now, area, chips, located, lowData, q = "" }: ScreenProps) {
-  const r = searchExplore(q);
+export function ExploreSearch({ go, now, area, chips, located, lowData, everyday, q = "" }: ScreenProps) {
+  const r = searchExplore(q, { everyday });
   return (
     <Page id="search">
-      <SearchForm q={q} state={{ area, chips, located, lowData }} />
+      <SearchForm q={q} state={{ area, chips, located, lowData, everyday }} />
       {r.looking.length ? (
         <ChipRow scroll label="Looking for">
           {r.looking.map((c) => <Chip key={c} size="sm" selected icon="x" onPress={() => go({ type: "search-submit", q: withoutLooking(q, c) })}>{c}</Chip>)}
@@ -318,19 +340,21 @@ export function ExploreSearch({ go, now, area, chips, located, lowData, q = "" }
       ) : null}
       <ListGroup header="Places">{r.places.map((p) => <PlaceRow key={p.id} p={p} now={now} located={located} go={go} />)}</ListGroup>
       {r.also.length ? <ListGroup header="Also">{r.also.map((a) => <ListRow key={a.title} title={a.title} subtitle={a.kind} accessory="chevron" />)}</ListGroup> : null}
-      <Foot>Showing going-out places only.</Foot>
+      <Foot>{everyday ? "Showing going-out and everyday places." : "Showing going-out places only."}</Foot>
+      <div className="tn-state-actions"><Button kind="plain" size="sm" onClick={() => go({ type: "toggle-everyday" })}>{everyday ? "Hide everyday places" : "Show everyday places too"}</Button></div>
     </Page>
   );
 }
 
 /** Nothing matched: the words it did not match, and a way to search the area instead. */
-export function ExploreSearchEmpty({ go, area, chips, located, lowData, q = "" }: ScreenProps) {
-  const r = searchExplore(q);
+export function ExploreSearchEmpty({ go, area, chips, located, lowData, everyday, q = "" }: ScreenProps) {
+  const r = searchExplore(q, { everyday });
   return (
     <Page id="search-empty">
-      <SearchForm q={q} state={{ area, chips, located, lowData }} />
-      <ArtEmptyState art="empty-search" title="No going-out places match" body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
+      <SearchForm q={q} state={{ area, chips, located, lowData, everyday }} />
+      <ArtEmptyState art="empty-search" title={everyday ? "No places match" : "No going-out places match"} body={r.unmatched.length ? `We did not match: ${r.unmatched.join(", ")}.` : undefined} />
       <div className="tn-state-actions"><Button kind="tinted" size="sm" onClick={() => go({ type: "area", area })}>{`Search ${area} instead`}</Button></div>
+      <ListGroup><ListRow title="Show everyday places" subtitle="Pharmacies, supermarkets and the like" toggle={{ checked: !!everyday, onChange: () => go({ type: "toggle-everyday" }) }} /></ListGroup>
     </Page>
   );
 }

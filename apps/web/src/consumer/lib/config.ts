@@ -20,5 +20,14 @@ export function exploreSource(): "fixtures" | "v3" | null {
   return v === "fixtures" || v === "v3" ? v : null;
 }
 
+/**
+ * pu1: where the full-data screens (/trending, /sources) read from. Unset by default: they are then
+ * not shown, because the live route for trend counts and the source registry does not exist yet.
+ * TONIGHTLY_U1=fixtures shows them on a made-up fixture for review. Read on each request.
+ */
+export function u1Source(): "fixtures" | null {
+  return process.env.TONIGHTLY_U1 === "fixtures" ? "fixtures" : null;
+}
+
 /** Launch city. The web app works for any city the API lists; Nairobi is the default. */
 export const DEFAULT_CITY = { slug: "nairobi", name: "Nairobi", centre: { lat: -1.2864, lng: 36.8172 } } as const;

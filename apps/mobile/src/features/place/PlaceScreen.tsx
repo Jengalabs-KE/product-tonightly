@@ -10,7 +10,7 @@ import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensi
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
-import { Button, Credential, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
+import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
 import { ApiCallError, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
@@ -19,6 +19,7 @@ import { isMissingRoute } from "../explore/hub/call";
 import { fromContractEvent, fromContractPlace, type EventItem } from "../explore/hub/cards";
 import { openState, weekLines } from "../explore/hub/hours";
 import { useLowData } from "../explore/hub/lowData";
+import { LowDataBanner, LowDataPhoto } from "../settings/LowDataParts";
 import { openItem, type ViewFrom } from "../explore/hub/nav";
 import type { MenuResponse, PlaceRatings } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
@@ -216,14 +217,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       <ScrollView testID="place-scroll" contentContainerStyle={{ paddingBottom: space[6] }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
         {/* ps204: the first free photo (venue, venue website, Take), credited. None: the kit's
             "No photo yet" fallback stands in, never a stock picture. */}
-        {lowData ? <View style={{ height: insets.top + space[12] }} /> : (
-          <Photo height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} topScrim={!!hero} alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
-        )}
-        {hero && !lowData ? (
-          <View style={{ paddingHorizontal: space.gutter, marginTop: space[1] }} testID="place-photo-credit">
-            <Text variant="caption" color="text-muted">{hero.creditLine}</Text>
-          </View>
-        ) : null}
+        {/* pu1b: with low data on, the photo waits for a tap; the drawn fallback (small) shows meanwhile. */}
+        <LowDataPhoto lowData={lowData} height={HERO_HEIGHT} radius={space[0]} uri={hero?.uri ?? null} credit={hero?.creditLine ?? null} topScrim={!!hero}
+          alt={hero ? `Photo of ${place.name}. ${hero.creditLine}` : `Photo of ${place.name}`} />
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
@@ -233,6 +229,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           </View>
         </View>
         <View style={{ paddingHorizontal: space.gutter, marginTop: space[4], gap: space[3] }}>
+          {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           {offer ? <OfferCard offer={offer} /> : null}
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>

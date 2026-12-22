@@ -189,4 +189,61 @@ describe("leaving Explore", () => {
     expect(leaveHref({ screen: "me-low-data", area: "Westlands", chips: [], located: false, lowData: true })).toBe("/me");
     expect(leaveHref({ screen: "explore", area: "Westlands", chips: [], located: false, lowData: false })).toBeNull();
   });
+
+  it("low data: the map waits for a tap (with the credit and the list still there); off, it draws at once", () => {
+    const wait = draw(<S.ExploreMap {...base} lowData />);
+    expect(wait).toContain('data-testid="map-wait"');
+    expect(text(wait)).toContain("Low data is on. The map loads when you tap it.");
+    expect(text(wait)).toMatch(/places open now/);
+    expect(draw(<S.ExploreMap {...base} />)).not.toContain("map-wait");
+    expect(draw(<S.ExploreMapPin {...base} pin="p-sky" lowData />)).toContain("map-wait");
+  });
+
+  it("the one switch (lowSwitch) makes the map wait and rows icons, but never writes ?lowdata=1 into a pin link", () => {
+    const html = draw(<S.ExploreMap {...base} lowSwitch />);
+    expect(html).toContain("map-wait");
+    expect(html).not.toContain("lowdata");
+    expect(draw(<S.ExploreArea {...base} lowSwitch />)).toBe(draw(<S.ExploreArea {...base} lowData />));
+    expect(draw(<S.ExploreMapEmpty {...base} area="Karen" chips={["Open now", "Live music"]} lowSwitch />)).toContain("map-wait");
+  });
+
+  it("map pins keep where the person came from, so Back from a pin still finds it", () => {
+    const west = EXPLORE_PLACES.filter((p) => p.area === "Westlands");
+    const pins = S.pinsOf(west, { area: "Westlands", chips: [], located: false, from: "explore-area" });
+    expect(pins.length).toBeGreaterThan(0);
+    for (const p of pins) expect(p.href).toContain("from=explore-area");
+    expect(S.pinsOf(west, { area: "Westlands", chips: [], located: false })[0]!.href).not.toContain("from=");
+  });
+
+  it("T25: events that have not started are on the shelves; one that has started is not", () => {
+    const html = text(draw(<S.ExploreHome {...base} />));
+    expect(html).toContain("Live music night at Blue Door");
+    expect(html).toContain("Today 9:00 pm");
+    expect(html).toContain("Sunday choma brunch");
+    expect(html).toContain("Sun 20 Dec, 11:00 am");
+    expect(html).not.toContain("Rooftop sundowner");   // started at 9am
+    expect(text(draw(<S.ExploreHome {...base} now={new Date("2026-12-14T22:00:00+03:00")} />))).not.toContain("Live music night at Blue Door");
+  });
+
+  it("events are rounded-square pins on the map, only the ones that have not started, at places in view", () => {
+    const west = EXPLORE_PLACES.filter((p) => p.area === "Westlands");
+    const pins = S.pinsOf(west, { area: "Westlands", chips: [], located: false }, NOW);
+    const ev = pins.filter((p) => p.kind === "event");
+    expect(ev.map((p) => p.id)).toEqual(["ev-jazz", "ev-brunch"]);   // ev-sunset started at 9am: gone
+    expect(ev[0]!.href).toBe("/events/ev-jazz");
+    expect(pins.filter((p) => p.kind !== "event").length).toBe(west.filter((p) => ["p-sky", "p-acacia", "p-jazz", "p-old", "p-nohrs"].includes(p.id)).length);
+    expect(S.pinsOf(EXPLORE_PLACES.filter((p) => p.area === "Karen"), { area: "Karen", chips: [], located: false }, NOW).some((p) => p.kind === "event")).toBe(false);
+    expect(S.pinsOf(west, { area: "Westlands", chips: [], located: false }).some((p) => p.kind === "event")).toBe(false);
+  });
+
+  it("search: Show everyday places is a button under the results and a switch row on the empty search", () => {
+    expect(text(draw(<S.ExploreSearch {...base} q="rooftop" />))).toContain("Show everyday places too");
+    expect(text(draw(<S.ExploreSearch {...base} q="rooftop" everyday />))).toContain("Hide everyday places");
+    expect(text(draw(<S.ExploreSearch {...base} q="pharmacy" everyday />))).toContain("Westlands Pharmacy");
+    expect(text(draw(<S.ExploreSearch {...base} q="pharmacy" />))).not.toContain("Westlands Pharmacy");
+    const empty = draw(<S.ExploreSearchEmpty {...base} q="pharmacy" />);
+    expect(empty).toContain('role="switch"');
+    expect(empty).toContain('aria-checked="false"');
+    expect(draw(<S.ExploreSearch {...base} q="x" everyday />)).toContain('name="everyday"');
+  });
 });

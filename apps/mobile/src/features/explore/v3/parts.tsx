@@ -1,6 +1,6 @@
 // Small parts shared by the pb3b Explore screens (phone). Kit parts and tokens only; the rules come from @tonightly/contracts.
 import { areaPointer, offlineRow, rowLines, type AreaCount, type ExplorePlace, type OpenTone, type SavedPlace } from "@tonightly/contracts";
-import { Art, ChipRow, Chip, GlassButton, Icon, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
+import { Art, ChipRow, Chip, GlassButton, Icon, IconTile, MatchScore, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { Pressable, ScrollView, View } from "react-native";
 
@@ -52,7 +52,7 @@ export function PlaceRow({ place, now, located, onPress, noPhoto }: { place: Exp
   return (
     <Pressable role="button" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: 72, paddingVertical: space[2], paddingHorizontal: tokens.space.gutter }}>
-      {noPhoto ? null : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
+      {noPhoto ? <IconTile icon="map-pin" /> : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="headline" lines={1}>{place.name}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{l.meta}</Text>
@@ -92,13 +92,13 @@ export { GlassButton };
 export const pointerFor = (areas: readonly AreaCount[], current: string, words?: string | null) => areaPointer(areas, current, words);
 
 /** A drawn stand-in for the map: pins sit on a quiet surface, placed by their order (no real positions in fixtures). */
-export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins: Array<{ id: string; label: string }>; selected?: string; height: number; onPin?: (id: string) => void; decorative?: boolean }) {
+export function MapCanvas({ pins, selected, height, onPin, decorative }: { pins: Array<{ id: string; label: string; kind?: "place" | "event" }>; selected?: string; height: number; onPin?: (id: string) => void; decorative?: boolean }) {
   const c = useTheme().colors;
   return (
     <View style={{ height, backgroundColor: c["surface-2"], overflow: "hidden" }}>
       {pins.map((p, i) => {
         const on = p.id === selected;
-        const dot = <View style={{ width: on ? 22 : 14, height: on ? 22 : 14, borderRadius: tokens.radius.pill, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} />;
+        const dot = <View testID={p.kind === "event" ? "pin-event" : "pin-place"} style={{ width: on ? 22 : 14, height: on ? 22 : 14, borderRadius: p.kind === "event" ? tokens.radius.sm : tokens.radius.pill, backgroundColor: on ? c["primary-fill"] : c.text, borderWidth: 2, borderColor: c.bg }} />;
         const pos = { position: "absolute", left: `${12 + ((i * 29) % 60)}%`, top: `${30 + ((i * 17) % 40)}%`, minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" } as const;
         if (decorative) return <View key={p.id} aria-hidden style={pos}>{dot}{on ? <Text variant="footnote-em" lines={1}>{p.label}</Text> : null}</View>;
         return (

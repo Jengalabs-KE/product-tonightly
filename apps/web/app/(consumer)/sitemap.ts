@@ -1,5 +1,5 @@
 // Every live place and upcoming event, so search engines can reach pages Explore's lists don't show.
-// Built from the API once a day: one search per kind of place and launch area (the API returns at
+// Built from the API every six hours (a removed listing must leave well inside the 24-hour takedown): one search per kind of place and launch area (the API returns at
 // most 50 per search), de-duplicated.
 import type { MetadataRoute } from "next";
 import { launchAreas } from "@/src/consumer/lib/areas";
@@ -9,12 +9,12 @@ import { eventHref, placeHref } from "@/src/consumer/lib/format";
 import { serverApi } from "@/src/consumer/lib/server-api";
 import { weekRange } from "@/src/consumer/lib/time";
 
-export const revalidate = 86400;
+export const revalidate = 21600;
 
 const KINDS = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "events"];
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const api = serverApi(86400);
+  const api = serverApi(21600);
   const out: MetadataRoute.Sitemap = [
     { url: `${SITE_URL}/`, changeFrequency: "hourly", priority: 1 },
     { url: `${SITE_URL}/explore`, changeFrequency: "daily", priority: 0.8 },

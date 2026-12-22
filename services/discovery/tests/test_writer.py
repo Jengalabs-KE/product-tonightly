@@ -367,3 +367,71 @@ def test_pii_scan_is_clean_after_a_live_run_and_catches_a_leak(live):
     leak = scan(store.db)
     assert [f["kind"] for f in leak.findings] == ["phone number"] and leak.findings[0]["row"] == item
     assert "0712" not in json.dumps(leak.findings)
+
+
+def test_only_a_clear_match_to_a_removed_listing_is_emptied(live):
+    """pf18 review, findings 1 to 3, on the real schema: everything unsure is one open question in the console."""
+    from discovery.dedupe import Cluster
+    from discovery.models import Decision, Event, Place, SourceLink, SourceType
+    from discovery.scoring import Verdict
+    from discovery.writer import TWIN_NOTE, VENUE_NOTE
+
+    store, writer, ctx = live
+    db, now = store.db, ctx.now
+    lat, lng = -1.2511, 36.8811
+    start = datetime(2026, 12, 9, 19, 0, tzinfo=NAIROBI)
+
+    def seed_place(name: str, dlat: float = 0.0) -> str:
+        return str(one(db, """insert into places (name, category, location, status, listing_status)
+                              values (?, 'food', ?, 'open', 'live') returning id""", (name, f"SRID=4326;POINT({lng} {lat + dlat})"))[0])
+
+    def seed_event(title: str, venue: str, dlat: float) -> str:
+        return str(one(db, """insert into events (title, category, starts_at, venue_text, venue_location, listing_status, label, city_id)
+                              values (?, 'nightlife', ?, ?, ?, 'live', 'verified', ?) returning id""",
+                       (title, start.isoformat(), venue, f"SRID=4326;POINT({lng} {lat + dlat})", writer.city_uuid))[0])
+
+    db.execute("reset role")
+    seed_place("Marula Yard", 0.01)
+    gone_events = [seed_event("Jazz Night", "Marula Yard", 0.01), seed_event("Comedy Night with Oketch", "Marula Yard", 0.01)]
+    gone_places = [seed_place("Nyama Mama"), seed_place("Zebra Terrace Lounge", 0.02)]
+    for table, ids in (("events", gone_events), ("places", gone_places)):
+        for i in ids:
+            db.execute(f"update {table} set listing_status = 'removed' where id = ?", (i,))
+    db.execute("set role tonightly_discovery")
+
+    def link(n: str) -> list[SourceLink]:
+        return [SourceLink("luma:nairobi", SourceType.TICKETING, f"https://lu.ma/{n}", "public-ical-facts", now, n)]
+
+    def event(n: str, title: str, at=start, venue="Marula Yard", dlat=0.01) -> Event:
+        return Event(id=n, title=title, start=at, end=at + timedelta(hours=3), timezone="Africa/Nairobi", category="nightlife",
+                     venue_name=venue, lat=lat + dlat, lng=lng, sources=link(n), first_seen=now)
+
+    def place(n: str, name: str, at: tuple[float | None, float | None]) -> Place:
+        return Place(id=n, name=name, category="food", lat=at[0], lng=at[1], sources=link(n), first_seen=now)
+
+    finds = {
+        "later": event("later", "Jazz Night", start + timedelta(hours=2)),
+        "act": event("act", "Comedy Night with Wanjiru"),
+        "near": place("near", "Nyama Choma Place", (lat + 0.00014, lng)),
+        "nopoint": place("nopoint", "Zebra Terrace Lounge", (None, None)),
+        "karaoke": event("karaoke", "Karaoke Fridays", venue="Zebra Terrace Lounge", dlat=0.02),
+        "same": event("same", "Jazz Night"),
+        "sameplace": place("sameplace", "Zebra Terrace Lounge", (lat + 0.02, lng)),
+    }
+    before = one(db, "select (select count(*) from events), (select count(*) from places)")
+    for decision in (Decision.PUBLISH, Decision.QUEUE):  # found good enough to list, then found as a question
+        for item in finds.values():
+            store.save(Cluster(item, [item]), Verdict(decision, 0.9, {}, {}, ["new venue"]), now, None)
+        rep = writer.sync(now)
+        assert not rep.errors, rep.errors
+        assert tuple(one(db, "select (select count(*) from events), (select count(*) from places)")) == tuple(before)
+        for n, note in (("later", TWIN_NOTE), ("act", TWIN_NOTE), ("near", TWIN_NOTE), ("nopoint", TWIN_NOTE), ("karaoke", VENUE_NOTE)):
+            r = one(db, """select i.visibility, i.title, c.evidence from discovery_items i
+                             join discovery_queue q on q.item_id = i.id and q.resolved_at is null
+                             join candidates c on c.id = q.candidate_id where i.id = ?""", (n,))
+            assert r["visibility"] == "pending" and r["title"], n
+            assert json.loads(r["evidence"])["notes"].count(note) == 1, (n, r["evidence"])
+        for n in ("same", "sameplace"):
+            r = one(db, "select visibility, title, payload from discovery_items where id = ?", (n,))
+            assert r["visibility"] == "taken_down" and not r["title"] and json.loads(r["payload"]) == {}, n
+            assert one(db, "select count(*) from discovery_queue where item_id = ? and candidate_id is not null", (n,))[0] == 0

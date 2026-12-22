@@ -29,6 +29,9 @@ interface TakeRow {
 const COLS = `k.id, k.place_id, k.event_id, k.author_id, k.former_user, k.overall::float8 as overall, k.criteria, k.body,
   k.language, k.tags, k.custom_tags, k.dishes, k.verification_level, k.is_safety_report, k.status, k.comments_off, k.created_at, k.edited_at`;
 
+/** The Take's place or event is listed. Once it is removed or held, only the author still sees the Take. */
+const LISTED = "(private.place_is_live(k.place_id) or private.event_is_live(k.event_id))";
+
 /** Which Takes a list asks for. Every list is read as the caller, under row-level security. */
 export type TakeFilter =
   | { placeId: string; network: boolean }
@@ -61,9 +64,11 @@ export async function listTakes(
       // Staff see what everyone sees here: privacy settings and blocks apply to them too.
       const v = arg(viewer);
       where.push(`((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or (${v}::uuid is not null and k.author_id = ${v}::uuid))`);
-      if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)}`);
-      if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)}`);
-      if ("authorId" in filter) where.push(`k.author_id = ${arg(filter.authorId)}`);
+      // A removed or held listing shows no Takes to others, on its own list or on a person's.
+      const own = `${v}::uuid is not null and k.author_id = ${v}::uuid`;
+      if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)} and private.place_is_live(k.place_id)`);
+      if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)} and private.event_is_live(k.event_id)`);
+      if ("authorId" in filter) where.push(`k.author_id = ${arg(filter.authorId)} and ((${own}) or ${LISTED})`);
       if ("network" in filter && filter.network) {
         where.push(`k.author_id in (select f.followed_id from public.follows f where f.follower_id = ${arg(viewer)}::uuid)`);
       }
@@ -86,7 +91,7 @@ export async function listTakes(
 export async function readTake(deps: Deps, viewer: string | null, takeId: string): Promise<Take | null> {
   const rows = await deps.db.asCaller(viewer, (tx) =>
     tx.unsafe(`select ${COLS} from public.takes k where k.id = $1 and k.deleted_at is null
-                and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
+                and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes') and ${LISTED}) or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
   );
   if (!rows[0]) return null;
   return (await decorate(deps, viewer, rows))[0]!;
@@ -97,7 +102,8 @@ export async function visibleTake(deps: Deps, viewer: string | null, takeId: str
   const [r] = await deps.db.asCaller(viewer, (tx) => tx<{ id: string; authorId: string | null; status: string; placeId: string | null; commentsOff: boolean }[]>`
     select k.id, k.author_id, k.status, k.place_id, k.comments_off from public.takes k
      where k.id = ${takeId} and k.deleted_at is null
-       and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')) or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
+       and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes')
+             and (private.place_is_live(k.place_id) or private.event_is_live(k.event_id))) or (${viewer}::uuid is not null and k.author_id = ${viewer}::uuid))`);
   if (!r || (liveOnly && r.status !== "live")) return null;
   return r;
 }

@@ -91,7 +91,7 @@ REGISTRY: dict[str, str] = {
     "public.taste_profiles": MINE, "public.whatsapp_consent_log": MINE, "public.source_decisions": MINE,
     "public.spot_checks": MINE, "public.mart_place_momentum": MINE, "public.mart_source_reliability": MINE,
     "public.mart_venue_reply_time": MINE, "public.events_raw": MINE, "public.gmaps_web_takedowns": MINE,
-    "private.take_takedown_blocks": MINE,
+    "private.take_takedown_blocks": MINE, "private.photo_takedown_blocks": MINE,
 }
 NOTES_OWN_DATA = (
     "own_data means: a person's or a venue's own rows (bookings, reports, submissions, pitches, consent log), a log or "

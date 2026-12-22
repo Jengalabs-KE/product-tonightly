@@ -7,7 +7,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { MemoryUploadSigner, setUploadSigner } from "../../src/modules/system/uploads";
 import { jobHandlers } from "../../src/worker/handlers";
-import { caller, expectApiError, seedEvent, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -66,6 +66,13 @@ describe("one takedown request, seen from the API (pf18)", () => {
     expect(await found(goneName)).toContain(gone!);
     expect(await found(eventRow!.title)).toContain(event);
 
+    // A group's plan that already has the venue on it.
+    const { plan } = await author.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    expect((await author.raw("POST", `/plans/${plan.id}/pitches`, { placeId: gone! })).status).toBe(201);
+    const planPaths = [`/plans/${plan.id}`, `/plans/${plan.id}/pitches`, "/plans"];
+    const planText = async () => (await Promise.all(planPaths.map(async (p) => (await author.raw("GET", p)).text()))).join("\n");
+    expect(await planText()).toContain(goneName);
+
     // One request, run by the founder the way the console does it: the listings, then the named photo.
     const founder = await signIn(env);
     await env.admin.sql`insert into public.staff_roles (user_id, role) values (${founder.userId}, 'founder')`;
@@ -94,6 +101,7 @@ describe("one takedown request, seen from the API (pf18)", () => {
       expect(text).not.toContain(gone!);
       expect(text).not.toContain(event);
     }
+    expect(await planText()).not.toContain(goneName);
     // The author still has their own Take about the removed venue.
     expect((await takes(author, "/me/takes")).map((t) => t.id)).toContain(goneTake.takeId);
 

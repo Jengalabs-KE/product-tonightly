@@ -347,6 +347,9 @@ KEPT = {
     "public.discovery_optouts.value": "the same opt-out, in the list discovery reads",
     # The delete queue names each file until the worker deletes it (paths only, staff only).
     "public.storage_deletions.path": "the delete queue",
+    # NOT CLEARED, open for Nilay: the table is append-only (docs/runbooks/takedown-drill.md, known gaps).
+    # Delete this line when a removal clears it.
+    "public.venue_changes.evidence": "open question for Nilay",
     # A person's own words and own photo, in their own Take. Not listed under a removed place (API check).
     "public.take_media.storage_path": "the author's own Take photo",
     "public.takes.body": "the author's own Take",
@@ -383,6 +386,10 @@ def seed_by_hand(c, place: str, other: str, event: str):
                          (select id from sources where key = 'osm'))""", (place,))
     c.execute("""insert into deals (place_id, title, terms, source_id)
                  values (%s, 'Drill staff deal', 'Made-up terms.', (select id from sources where key = 'staff'))""", (place,))
+
+    # A dated venue change with its evidence. A removal does not clear it: see KEPT.
+    c.execute("""insert into venue_changes (place_id, type, evidence)
+                 values (%s, 'new_menu', '{"note": "zebrawood menu seen"}')""", (place,))
 
     # A public submission about each listing.
     c.execute("""insert into place_submissions (submitter_id, channel, payload, extracted, place_id, status)
@@ -478,7 +485,7 @@ def test_seed_one_item_in_every_store(db, tmp_path_factory):
     before = traces(db, MARKS)
     for store in ("public.place_review_excerpts.body", "public.menus.page_hash", "public.menu_items.name",
                   "public.menus_history.row_data", "public.place_kinds.source_words", "public.deals.title",
-                  "public.place_submissions.payload", "public.event_submissions.payload",
+                  "public.place_submissions.payload", "public.event_submissions.payload", "public.venue_changes.evidence",
                   "public.take_media.storage_path", "public.place_photos.storage_path",
                   "public.place_photos.outside_url", "public.discovery_items.payload", "public.discovery_item_sources.url",
                   "public.discovery_page_state.url", "public.discovery_extractions.result", "ranking.place_docs.name_norm",

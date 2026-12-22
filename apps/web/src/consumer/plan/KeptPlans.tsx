@@ -12,6 +12,7 @@ import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { moveBrowserPlans, removeKeptPlan } from "../kept/browserPlans";
 import { useKeptPlans, useLinkPlans } from "../kept/useKept";
 import { browserStore } from "../session/browserKept";
+import { accountLinks } from "../session/RequireSignIn";
 import { useSession } from "../session/SessionProvider";
 import { ActionButton, Heading, LinkButton, Notice, Sheet } from "./kit";
 import { occasionLabel, windowText } from "./words";
@@ -101,7 +102,8 @@ export function KeptRows({ plans, header, footer, onAdd, adding, now = new Date(
 }
 
 /** /plans with no account: what is kept here, and the way to an account. */
-export function NoAccountPlans({ create, signIn }: { create: string; signIn: string }) {
+export function NoAccountPlans() {
+  const { create, signIn } = accountLinks("/plans");
   const router = useRouter();
   const kept = useKeptPlans();
   const links = useLinkPlans();

@@ -1,13 +1,17 @@
 "use client";
 // Create account and sign in, built to prototype v3 (DECISIONS #48): phone number, the six-digit
 // code, then for a new account a first name, the taste pick and three quick taps, then a stop that
-// names what moved from this browser. /sign-in?mode=create is Create account (with the terms box);
+// names what moved from this browser (saves, and plans kept without an account). /sign-in?mode=create is Create account (with the terms box);
 // /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
+import { keptPlanTitle } from "@tonightly/contracts";
+import { moveBrowserPlans } from "../kept/browserPlans";
+import { useKeptPlans } from "../kept/useKept";
+import { occasionLabel } from "../plan/words";
 import { browserStore, moveBrowserSaves, useBrowserSaves } from "./browserKept";
 import { AREAS, BUDGET_BANDS, C_PER, C_SEN, FOOD_NEEDS, MAX_AREAS, TASTES, TERMS_VERSION, afterCode, codeHelp, sensitiveFromNeeds, toggle, type Step } from "./onboarding";
 import { deviceId, errorText, useSession } from "./SessionProvider";
@@ -31,6 +35,23 @@ export function safeNext(raw: string | null): string {
   }
   if (u.origin !== "https://tonightly.invalid" || u.pathname.startsWith("/sign-in") || u.pathname.startsWith("//")) return "/";
   return u.pathname + u.search + u.hash;
+}
+
+/** "Your 1 plan and 2 saves in this browser move to your account." */
+export function moveLine(plans: number, saves: number): string {
+  const count = (n: number, one: string) => (n > 0 ? `${n} ${one}${n === 1 ? "" : "s"}` : null);
+  const what = [count(plans, "plan"), count(saves, "save")].filter(Boolean).join(" and ");
+  return `Your ${what} in this browser move${plans + saves === 1 ? "s" : ""} to your account.`;
+}
+
+/**
+ * After sign-in: what was kept in this browser goes into the account, plans first. Returns what moved, by name.
+ * Anything that could not move stays in the browser, and Plans offers to add it again.
+ */
+export async function moveEverything(api: Parameters<typeof moveBrowserSaves>[0], store = browserStore()): Promise<string[]> {
+  const plans = await moveBrowserPlans(api, store).then((r) => r.moved, () => []);
+  const saves = await moveBrowserSaves(api, store).catch(() => []);
+  return [...plans.map((m) => `Plan: ${keptPlanTitle(m.plan, occasionLabel(m.plan.occasion))}`), ...saves];
 }
 
 const CODE_SECONDS = 300;
@@ -71,6 +92,7 @@ export function SignIn() {
   const [resendAt, setResendAt] = useState(0);
   const [now, setNow] = useState(() => Date.now());
   const kept = useBrowserSaves().length;
+  const keptPlans = useKeptPlans().length;
 
   useEffect(() => {
     if (state.status === "signed-in" && step === "phone") router.replace(next);
@@ -107,7 +129,7 @@ export function SignIn() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-      const names = s.user.deleteAt ? [] : await moveBrowserSaves(api, browserStore()).catch(() => []);
+      const names = s.user.deleteAt ? [] : await moveEverything(api);
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
@@ -180,7 +202,7 @@ export function SignIn() {
               I agree to the <a href="/terms">terms of use</a>. I am 18 or older.
             </label>
           ) : null}
-          {kept > 0 ? <Notice tone="plain">{`Your ${kept} save${kept === 1 ? "" : "s"} in this browser move to your account.`}</Notice> : null}
+          {kept + keptPlans > 0 ? <Notice tone="plain">{moveLine(keptPlans, kept)}</Notice> : null}
           <Button type="submit" full loading={busy} disabled={phone.trim().length < 9 || (create && !terms)}>Send code</Button>
           <Text variant="caption" color="muted" as="p">We use your number to sign you in and to let friends add you to plans. We never show it to anyone. How we use it and your rights: <a href="/privacy">privacy at a glance</a>.</Text>
           <Text variant="body" as="p" className="c-center">

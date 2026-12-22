@@ -8,7 +8,10 @@
 // Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
 import { ApiCallError, createClient, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { clearLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
+import { clearKeptPlans } from "../kept/browserPlans";
 import { API_URL } from "../lib/config";
+import { browserStore } from "./browserKept";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -205,6 +208,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // storage off: nothing stored
     }
+    // The next person at this browser must not see plans this one opened or kept.
+    clearKeptPlans(browserStore());
+    clearLinkPlans();
     adopt(null);
   }, [adopt, api]);
 

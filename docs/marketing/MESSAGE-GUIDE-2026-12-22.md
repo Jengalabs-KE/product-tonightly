@@ -2,7 +2,7 @@
 
 22 Dec 2026. Row PM1 of the finish plan. **Draft for Nilay's approval. Nothing is published or sent.**
 
-**Checked against** `STATUS.md` and the code on `main` (`dc13a409`). Some `STATUS.md` entries still say "not merged" for work that has since landed, so the code decides.
+**Checked against** `STATUS.md` and the code on `main` (`dc13a409`). Some `STATUS.md` entries still say "not merged" for work that has since landed, so the code decides. The one later commit, `94c1f241`, touches only a trends source that stays off.
 
 **"On main" does not mean people can use it.** Nothing is public. The test site is an older build (9 Dec). The whole journey is not yet proven end to end (`plan/24` sections 1 and 2, on branch `mac/plansy-finish-plan`). Publish nothing until PM8 has checked it in the finished app.
 

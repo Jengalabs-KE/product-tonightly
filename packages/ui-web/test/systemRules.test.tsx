@@ -92,7 +92,7 @@ describe("disabled and loading", () => {
     expect(v2Css).toContain(".p2 .btn[disabled] { background: var(--surface-2); color: var(--text-muted);");
     expect(v2Css).toContain(".p2 .btn:active:not([disabled])");
     expect(kitCss).toMatch(/\.tn-btn\[disabled\]:not\(\.tn-btn-busy\), \.tn-btn\[aria-disabled="true"\] \{ background: var\(--surface-2\); color: var\(--text-muted\);/);
-    expect(kitCss).toContain(".tn-btn:active:not([disabled])");
+    expect(kitCss).toContain('.tn-ask button):active:not([disabled], [aria-disabled="true"], .tn-btn-busy)');
     expect(kitCss).not.toMatch(/\.tn-btn\[disabled\][^{]*\{[^}]*opacity/);
   });
   it("the spinner waits 300 ms in CSS alone, so both Buttons run as server components (no hooks)", () => {
@@ -120,6 +120,24 @@ describe("disabled and loading", () => {
     expect(rule).toMatch(/animation: tn-show 0s linear 300ms forwards !important/);
     expect(rule).not.toContain("tn-spin ");
     expect(rule).not.toMatch(/tn-spin\b(?!\w)/);
+  });
+});
+
+describe("everything you can tap answers a press (design/MOTION.md)", () => {
+  /** The selector lists of the rules in `css` whose body holds `body`. */
+  const having = (css: string, body: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[2]!.includes(body)).map((m) => m[1]!).join("\n");
+  it("first kit: buttons, chips, tabs, segments, switches, votes and cards", () => {
+    const press = having(kitCss, "transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press)");
+    for (const c of [".tn-btn", ".tn-ibtn", ".tn-chip", ".tn-tab", ".tn-seg-opt", ".tn-toggle", ".tn-hud-opt", ".tn-round", ".tn-ask button", ".tn-card:has(.tn-stretch:active)"]) expect(press, c).toContain(c);
+    // It comes after the chosen vote's own scale, so a chosen vote answers too.
+    expect(kitCss.lastIndexOf("scale(0.97)")).toBeGreaterThan(kitCss.lastIndexOf("scale(1.03)"));
+  });
+  it("Reduce Motion keeps the dim and drops the scale, for the same parts", () => {
+    const last = kitCss.slice(kitCss.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
+    expect(last).toMatch(/transform: none;/);
+    expect(last).not.toContain("opacity");
+    const parts = (t: string) => t.match(/:is\((\.tn-btn[^)]*)\):active/)?.[1];
+    expect(parts(last)).toBe(parts(kitCss));
   });
 });
 

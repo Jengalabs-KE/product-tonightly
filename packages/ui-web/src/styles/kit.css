@@ -56,11 +56,8 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
   font: 700 1rem/1.2 var(--font-body); background: var(--primary-fill); color: var(--on-primary-fill);
   border: 0; cursor: pointer; white-space: nowrap; text-decoration: none;
-  transition: transform var(--duration-state) var(--ease-standard), opacity var(--duration-state) var(--ease-standard);
 }
 /* Filled is Cobalt with white text in light AND dark (the fill roles, design fix spec rule 7). */
-.tn-btn:active:not([disabled]):not(.tn-btn-busy) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--duration-press); }
-@media (prefers-reduced-motion: reduce) { .tn-btn:active:not([disabled]) { transform: none; } }
 .tn-btn-busy { cursor: progress; }
 .tn-btn-full { width: 100%; }
 /* "glow" (the v1 orange gradient) is retired: it draws exactly as primary. */
@@ -362,3 +359,17 @@
 /* ---------- logo ---------- */
 .tn-logo { display: inline-block; line-height: 0; }
 .tn-logo > svg { width: 100%; height: 100%; }
+
+/* ---------- press ----------
+   The one answer to a finger (design/MOTION.md): scale to 0.97 and dim to 0.85, in over the press time and back over the
+   state time. Last in the file, so it wins over a chosen vote's own scale. A card answers for its stretched link. Under
+   Reduce Motion only the dim is left. Disabled and busy controls stay still. */
+:where(.tn-btn, .tn-ibtn, .tn-chip, .tn-tab, .tn-seg-opt, .tn-toggle, .tn-hud-opt, .tn-round, .tn-ask button, .tn-card:has(.tn-stretch)) {
+  transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard);
+}
+:is(.tn-btn, .tn-ibtn, .tn-chip, .tn-tab, .tn-seg-opt, .tn-toggle, .tn-hud-opt, .tn-round, .tn-ask button):active:not([disabled], [aria-disabled="true"], .tn-btn-busy),
+.tn-card:has(.tn-stretch:active) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.tn-btn, .tn-ibtn, .tn-chip, .tn-tab, .tn-seg-opt, .tn-toggle, .tn-hud-opt, .tn-round, .tn-ask button):active:not([disabled], [aria-disabled="true"], .tn-btn-busy),
+  .tn-card:has(.tn-stretch:active) { transform: none; }
+}

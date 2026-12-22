@@ -10,7 +10,7 @@ import { isDecidedStatus, type NightCard } from "./card";
 import { createSquareUp, discardSquareUp, loadLinkGuests, loadNight, loadSquareUp, notePosted, postToChat, sendShareAction, type LinkGuestsLoad, type ShareAction } from "./load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "./parts";
 import type { SquareUpInput } from "./split";
-import { CollectorView, PayerView, SetupView, messageFromView } from "./SquareUpView";
+import { CollectorView, PayerGoneView, PayerView, SetupView, messageFromView } from "./SquareUpView";
 import "./night.css";
 
 type State =
@@ -29,6 +29,8 @@ export function SquareUpPage({ planId }: { planId: string }) {
   const [postError, setPostError] = useState<string | null>(null);
   const [restartError, setRestartError] = useState<string | null>(null);
   const [sharing, setSharing] = useState(false);
+  // pf37a: the Square up without a payer that this person is replacing with a new one.
+  const [replacing, setReplacing] = useState<string | null>(null);
   // One tap, one call: a double tap before the button greys out must not send a second one.
   const running = useRef(false);
 
@@ -148,9 +150,10 @@ export function SquareUpPage({ planId }: { planId: string }) {
     }
   };
 
-  if (su === null) {
+  if (su === null || (su.payerGone && su.id === replacing)) {
     return <SetupView card={card} guests={guests.kind === "ok" ? guests.guests : []} guestsError={guests.kind === "error" ? guests.message : null} busy={sharing} error={error} onShare={(i, p) => void create(i, p)} />;
   }
+  if (su.payerGone) return <PayerGoneView card={card} su={su} names={names} onStartNew={() => { setError(null); setReplacing(su.id); }} />;
   if (su.collectorId === card.myId) {
     return (
       <CollectorView card={card} su={su} names={names} busy={busy} error={error} postBusy={postBusy} postError={postError} restartError={restartError}

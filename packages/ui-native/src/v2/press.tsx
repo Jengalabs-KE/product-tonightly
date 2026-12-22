@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, type ComponentRef, type ReactNode, type Ref } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, type ComponentRef, type ReactNode, type Ref, type RefObject } from "react";
 import {
   Pressable as RNPressable, StyleSheet, type AccessibilityActionEvent, type AccessibilityActionInfo, type GestureResponderEvent,
   type PressableProps as RNPressableProps, type StyleProp, type ViewStyle,
@@ -16,6 +16,18 @@ export type RowActions = { actions: AccessibilityActionInfo[]; run: (name: strin
 const RowActionsCtx = createContext<RowActions | null>(null);
 export const RowActionsProvider = RowActionsCtx.Provider;
 export const useRowActions = () => useContext(RowActionsCtx);
+
+/**
+ * True while a drag or a hold owns the touch, and for a moment after. The phone takes the touch away from what is under
+ * the finger; a browser still sends the click when the finger lifts, so a swipe would also open the row.
+ */
+const TakenCtx = createContext<RefObject<boolean> | null>(null);
+export const TouchTakenProvider = TakenCtx.Provider;
+const LET_GO_MS = 80;
+export function useTouchTaken() {
+  const taken = useRef(false);
+  return useMemo(() => ({ taken, take: () => { taken.current = true; }, free: () => { setTimeout(() => { taken.current = false; }, LET_GO_MS); } }), []);
+}
 
 export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
   children?: ReactNode;
@@ -46,6 +58,7 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
   // Read here, not at the top of the file: motion.ts and this file import each other through the play parts.
   const { pressScale, pressOpacity } = MOTION;
   const extra = useRowActions();
+  const taken = useContext(TakenCtx);
   const p = useSharedValue(0);
   const live = !disabled && feedback !== "none";
   const row = feedback === "row";
@@ -62,7 +75,7 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
       opacity: base * (1 - (1 - pressOpacity) * p.value),
       transform: [...(own ?? []), { scale: reduced ? 1 : 1 - (1 - pressScale) * p.value }] as never,
     };
-  }, [row, from, to, base, ownKey, reduced, pressScale, pressOpacity]);
+  }, [p, row, from, to, base, ownKey, reduced, pressScale, pressOpacity]);
 
   // Turned off mid-press (a button that disables itself): no press-out comes, so let go here.
   useEffect(() => { if (!live) p.set(0); }, [live, p]);
@@ -75,6 +88,7 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
       onPressIn={(e: GestureResponderEvent) => { if (live) go(1); onPressIn?.(e); }}
       onPressOut={(e: GestureResponderEvent) => { if (live) go(0); onPressOut?.(e); }}
       onPress={onPress || haptic !== "none" ? (e: GestureResponderEvent) => {
+        if (taken?.current) return;
         if (haptic !== "none") play(haptic);
         onPress?.(e);
       } : undefined}

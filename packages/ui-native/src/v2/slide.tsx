@@ -37,7 +37,7 @@ export function SegmentThumb({ index, count, width, pad, style, reduceMotion }: 
   const seg = (width - pad * 2) / Math.max(1, count);
   // Moves in whole segments, so a new track width (rotation) needs no slide.
   const { x, shown } = useSlide(index, reduced);
-  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * seg }] }), [seg]);
+  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * seg }] }), [shown, x, seg]);
   return <Animated.View aria-hidden testID="segment-thumb" pointerEvents="none" style={[{ position: "absolute", left: pad, top: pad, bottom: pad, width: seg }, style, move]} />;
 }
 
@@ -50,8 +50,8 @@ export function SwitchTrack({ on, onColor, offColor, edge, knob, disabled, reduc
   const track = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(x.value, [0, 1], [offColor, onColor]),
     borderColor: interpolateColor(x.value, [0, 1], [edge, onColor]),
-  }), [offColor, onColor, edge]);
-  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * 20 }] }), []);
+  }), [x, offColor, onColor, edge]);
+  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateX: x.value * 20 }] }), [shown, x]);
   return (
     <Animated.View aria-hidden style={[{ width: 51, height: 31, borderRadius: 16, borderWidth: 1 }, disabled ? { opacity: 0.4 } : null, track]}>
       <View style={{ position: "absolute", left: 1, top: 1 }}>

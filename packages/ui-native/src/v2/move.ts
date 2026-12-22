@@ -1,5 +1,7 @@
 // The motion rules for Reanimated (design/MOTION.md): the same springs, times and curve as motion.ts, in a form that
 // also works inside a worklet, so nothing here runs on the JavaScript thread while a finger is down.
+// Name each shared value in the list after `useAnimatedStyle`: where the app's build step does not run (tests, the
+// gallery), only the values in that list are watched.
 // Reduce Motion is decided by the kit's own `useReducedMotion` (it knows the app's switch), so Reanimated's own check is off.
 import { Easing, ReduceMotion, withSpring, withTiming } from "react-native-reanimated";
 import { tokens } from "./tokens";

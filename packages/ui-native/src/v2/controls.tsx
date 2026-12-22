@@ -393,7 +393,7 @@ export function Toast({ children, icon = "check-circle", action, onAction, onDis
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms]);
   const from = top ? -TOAST_SLIDE : TOAST_SLIDE;
-  const slide = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: reduced ? 0 : (1 - at.value) * from }] }), [reduced, from]);
+  const slide = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: reduced ? 0 : (1 - at.value) * from }] }), [seen, at, reduced, from]);
   const place = inline ? { alignSelf: "center" as const } : { position: "absolute" as const, left: space[4], right: space[4], alignItems: "center" as const, ...(top ? { top: 64 } : { bottom: bottomOffset }) };
   return (
     <View pointerEvents="box-none" style={place}>

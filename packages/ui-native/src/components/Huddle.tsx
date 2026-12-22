@@ -36,7 +36,7 @@ function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boole
     const to = on ? 1.03 : 1;
     if (scale.value !== to) scale.set(reduced ? to : spring(to, "pop"));
   }, [on, scale, reduced]);
-  const grow = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), []);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), [scale]);
   const look = !on
     ? { bg: c["surface-2"], fg: c.text }
     : o.v === "in" ? { bg: c.accent, fg: c["on-accent"] }
@@ -165,7 +165,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   const follow = useAnimatedStyle(() => ({
     opacity: seen.value,
     transform: [{ translateX: x.value }, { rotate: `${reduced ? -1.5 : -1.5 + Math.max(-15, Math.min(15, x.value / 20))}deg` }],
-  }), [reduced]);
+  }), [seen, x, reduced]);
   const shown = stamp ?? dragStamp;
   const tone = (t?: Reason["tone"]) => (t === "primary" ? c["primary-text"] : t === "warning" ? c.warning : c.success);
   return (

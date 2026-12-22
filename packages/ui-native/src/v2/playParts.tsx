@@ -102,7 +102,7 @@ export function Pop({ motionId, trigger, reduceMotion, style, shape: shapeProp, 
     if (kind === "grow") return { opacity: 1, transform: [{ scale: interpolate(v.value, [0, 1], [from, 1]) }] };
     if (kind === "land") return { opacity: v.value, transform: [{ scale: interpolate(v.value, [0, 1], [from, 1]) }] };
     return { opacity: v.value, transform: [{ translateY: interpolate(v.value, [0, 1], [kind === "roll" ? 6 : 8, 0]) }] };
-  }, [reduced, kind, peak, from]);
+  }, [v, reduced, kind, peak, from]);
   return <Animated.View style={[style, play]}>{children}</Animated.View>;
 }
 

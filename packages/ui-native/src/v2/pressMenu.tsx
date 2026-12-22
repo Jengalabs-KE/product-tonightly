@@ -7,7 +7,7 @@ import { Icon, Text, type IconName } from "./base";
 import { useHaptics } from "./haptics";
 import { useReducedMotion } from "./motion";
 import { spring } from "./move";
-import { Pressable, RowActionsProvider } from "./press";
+import { Pressable, RowActionsProvider, TouchTakenProvider, useTouchTaken } from "./press";
 import { GroupedList, Sheet } from "./structure";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
@@ -36,14 +36,16 @@ export function PressMenu({ title, items, children, reduceMotion }: PressMenuPro
   const reduced = useReducedMotion(reduceMotion);
   const [open, setOpen] = useState(false);
   const up = useSharedValue(0);
+  const { taken, take, free } = useTouchTaken();
   const show = () => { play("medium"); setOpen(true); };
+  const held = () => { take(); show(); };
   const hold = useLongPressGesture({
     enabled: items.length > 0,
     minDuration: HOLD_MS,
-    onActivate: () => { "worklet"; up.set(spring(1, "snappy")); scheduleOnRN(show); },
-    onFinalize: () => { "worklet"; up.set(spring(0, "smooth")); },
+    onActivate: () => { "worklet"; up.set(spring(1, "snappy")); scheduleOnRN(held); },
+    onFinalize: () => { "worklet"; up.set(spring(0, "smooth")); scheduleOnRN(free); },
   });
-  const lift = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : 1 + (LIFT - 1) * up.value }] }), [reduced]);
+  const lift = useAnimatedStyle(() => ({ transform: [{ scale: reduced ? 1 : 1 + (LIFT - 1) * up.value }] }), [up, reduced]);
   const run = useRef(show);
   run.current = show;
   const forReader = useMemo(() => (items.length ? { actions: [{ name: "menu", label: "More actions" }], run: () => run.current() } : null), [items.length]);
@@ -51,7 +53,7 @@ export function PressMenu({ title, items, children, reduceMotion }: PressMenuPro
     <>
       <GestureDetector gesture={hold}>
         <Animated.View testID="press-menu" style={lift}>
-          <RowActionsProvider value={forReader}>{children}</RowActionsProvider>
+          <TouchTakenProvider value={taken}><RowActionsProvider value={forReader}>{children}</RowActionsProvider></TouchTakenProvider>
         </Animated.View>
       </GestureDetector>
       {/* "light" is the sheet's own haptic; the menu has already said "medium". */}

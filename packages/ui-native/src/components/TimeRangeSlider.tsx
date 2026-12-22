@@ -77,7 +77,7 @@ function Handle({ at, other, held, first, track, gap, reduced, onStep, value, on
       at.set(reduced ? to : spring(to, "snappy"));
     },
   });
-  const place = useAnimatedStyle(() => ({ transform: [{ translateX: at.value }] }), []);
+  const place = useAnimatedStyle(() => ({ transform: [{ translateX: at.value }] }), [at]);
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -136,7 +136,7 @@ export function TimeRangeSlider({ min, max, step = 15, value, onChange, histogra
   // The bar between the handles is one full bar, moved and scaled: nothing changes size while the finger moves.
   const fill = useAnimatedStyle(() => ({
     transform: [{ translateX: (left.value + right.value) / 2 - track / 2 }, { scaleX: Math.max(0, right.value - left.value) / track }],
-  }), [track]);
+  }), [left, right, track]);
   const handle = (i: 0 | 1) => (
     <Handle key={i} first={i === 0} at={i ? right : left} other={i ? left : right} held={held} track={track} gap={gap} reduced={reduced}
       onStep={(n) => set(i, min + n * step)} onNudge={(by) => set(i, latest.current.value[i] + by * step)}

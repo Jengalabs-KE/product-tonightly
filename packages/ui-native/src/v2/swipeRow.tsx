@@ -7,7 +7,7 @@ import { Icon, Text, type IconName } from "./base";
 import { useHaptics } from "./haptics";
 import { useReducedMotion } from "./motion";
 import { rubber, spring } from "./move";
-import { Pressable, RowActionsProvider } from "./press";
+import { Pressable, RowActionsProvider, TouchTakenProvider, useTouchTaken } from "./press";
 import { rowOnRelease } from "./settle";
 import { useTheme } from "./theme";
 
@@ -49,6 +49,7 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
   // Without a measured width a full swipe cannot be judged, so it stays off.
   const full = fullSwipe && width ? Math.max(width * 0.6, wide + 40) : Infinity;
 
+  const { taken, take, free } = useTouchTaken();
   const x = useSharedValue(0);
   const start = useSharedValue(0);
   const armed = useSharedValue(false);
@@ -79,6 +80,7 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
     activeOffsetX: [-10, 10],
     failOffsetY: [-10, 10],
     onBegin: () => { "worklet"; cancelAnimation(x); start.set(x.value); ended.set(false); },
+    onActivate: () => { "worklet"; scheduleOnRN(take); },
     onUpdate: (e) => {
       "worklet";
       const to = start.value + e.translationX;
@@ -87,9 +89,9 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
       if (now !== armed.value) { armed.set(now); if (now) scheduleOnRN(arm); }
     },
     onDeactivate: (e) => { "worklet"; ended.set(true); release(e.canceled ? 0 : e.velocityX); },
-    onFinalize: () => { "worklet"; if (!ended.value) release(0); },
+    onFinalize: () => { "worklet"; if (!ended.value) release(0); scheduleOnRN(free); },
   });
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }), []);
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }), [x]);
   const forReader = useMemo(() => ({ actions: actions.map((a) => ({ name: a.key, label: a.label })), run }), [actions]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const look = (tone: SwipeAction["tone"]) => tone === "danger" ? { bg: c["error-soft"], fg: c["error-text"] } : tone === "primary" ? { bg: c["primary-soft"], fg: c["primary-text"] } : { bg: c.fill, fg: c.text };
@@ -113,7 +115,7 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
       </View>
       <GestureDetector gesture={pan}>
         <Animated.View testID="swipe-row" style={[{ backgroundColor: background ?? c.card }, slide]}>
-          <RowActionsProvider value={forReader}>{children}</RowActionsProvider>
+          <TouchTakenProvider value={taken}><RowActionsProvider value={forReader}>{children}</RowActionsProvider></TouchTakenProvider>
           {/* Open: a tap on the row shuts it, and does not open the page. */}
           {open ? <Pressable feedback="none" aria-hidden onPress={() => settle(0)} style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} /> : null}
         </Animated.View>

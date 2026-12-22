@@ -6,7 +6,8 @@ import { StyleSheet, type StyleProp, type ImageStyle } from "react-native";
 type Props = {
   source?: { uri?: string } | null;
   placeholder?: { blurhash?: string };
-  transition?: number | { duration?: number };
+  transition?: number | { duration?: number; effect?: string };
+  placeholderContentFit?: string;
   contentFit?: string;
   recyclingKey?: string | null;
   onLoad?: () => void;

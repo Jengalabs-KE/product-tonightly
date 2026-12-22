@@ -4,6 +4,7 @@ import { GestureDetector, GestureHandlerRootView, usePanGesture } from "react-na
 import Animated, { cancelAnimation, interpolate, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { fade, rubber, spring } from "./move";
+import { TouchTakenProvider, useTouchTaken } from "./press";
 import { sheetRest } from "./settle";
 
 /*
@@ -83,6 +84,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const [more, setMore] = useState(false);
   const H = useRef(win.height);
   const panel = useRef(0);
+  const rooted = useRef(false);
   const view = useRef(0);
   const content = useRef(0);
   const live = useRef({ open, onClose, tall });
@@ -118,10 +120,15 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   };
   const onRoot = (e: LayoutChangeEvent) => {
     const h = e.nativeEvent.layout.height;
-    if (!h || h === H.current) return;
+    if (!h) return;
+    if (h === H.current) { rooted.current = true; return; }
+    const first = !rooted.current;
+    rooted.current = true;
     H.current = h;
     full.set(h);
-    if (live.current.open) put(false);
+    // The room is not what the window said (an Android status bar): start the way in again from the real bottom.
+    if (first) { y.set(h); rest.set(-1); }
+    if (live.current.open) put(first);
   };
   const fits = () => {
     // Measured while short only: tall, the content may fit, and it still needs the room.
@@ -162,6 +169,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
       put(true);
     }, REFUSED_MS);
   };
+  const { taken, take, free } = useTouchTaken();
   const grow = () => setTall(true);
   const shrink = () => setTall(false);
 
@@ -181,27 +189,25 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
     const landed = canGrow.value && to === short.value ? (finished?: boolean) => { "worklet"; if (finished) { grown.set(false); scheduleOnRN(shrink); } } : undefined;
     if (reduced) { y.set(to); landed?.(true); } else y.set(spring(to, "gentle", velocity, landed));
   };
-  const drag = {
-    onBegin: () => { "worklet"; cancelAnimation(y); start.set(y.value); held.set(true); ended.set(false); },
-    onActivate: () => { "worklet"; if (canGrow.value && !grown.value) { grown.set(true); scheduleOnRN(grow); } },
-    onUpdate: (e: { translationY: number }) => {
-      "worklet";
-      const to = start.value + e.translationY;
-      const top = canGrow.value ? full.value * TOP : rest.value;
-      y.set(to < top ? top + rubber(to - top) : to);
-    },
-    onDeactivate: (e: { velocityY: number; canceled: boolean }) => { "worklet"; ended.set(true); release(e.canceled ? 0 : e.velocityY); },
-    // A touch that caught the sheet and did not drag it: let it go on.
-    onFinalize: () => { "worklet"; if (!ended.value) release(0); },
+  const onBegin = () => { "worklet"; cancelAnimation(y); start.set(y.value); held.set(true); ended.set(false); };
+  const onActivate = () => { "worklet"; scheduleOnRN(take); if (canGrow.value && !grown.value) { grown.set(true); scheduleOnRN(grow); } };
+  const onUpdate = (e: { translationY: number }) => {
+    "worklet";
+    const to = start.value + e.translationY;
+    const top = canGrow.value ? full.value * TOP : rest.value;
+    y.set(to < top ? top + rubber(to - top) : to);
   };
-  const bar = usePanGesture({ ...drag, enabled: open, activeOffsetY: [-4, 4] });
+  const onDeactivate = (e: { velocityY: number; canceled: boolean }) => { "worklet"; ended.set(true); release(e.canceled ? 0 : e.velocityY); };
+  // A touch that caught the sheet and did not drag it: let it go on.
+  const onFinalize = () => { "worklet"; if (!ended.value) release(0); scheduleOnRN(free); };
+  const bar = usePanGesture({ onBegin, onActivate, onUpdate, onDeactivate, onFinalize, enabled: open, activeOffsetY: [-4, 4] });
   // Content that fits has nothing to scroll, so the whole sheet can be dragged by it.
-  const body = usePanGesture({ ...drag, enabled: open && !more, activeOffsetY: [-10, 10], failOffsetX: [-12, 12] });
+  const body = usePanGesture({ onBegin, onActivate, onUpdate, onDeactivate, onFinalize, enabled: open && !more, activeOffsetY: [-10, 10], failOffsetX: [-12, 12] });
 
-  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: y.value }] }), []);
+  const move = useAnimatedStyle(() => ({ opacity: shown.value, transform: [{ translateY: y.value }] }), [shown, y]);
   const shade = useAnimatedStyle(() => ({
     opacity: shown.value * interpolate(y.value, [Math.min(rest.value < 0 ? 0 : rest.value, full.value - 1), full.value], [1, 0], "clamp"),
-  }), []);
+  }), [shown, y, rest, full]);
   const height: ViewStyle = size === "fit" ? { maxHeight: "90%" } : tall ? { height: `${(1 - TOP) * 100}%` } : { minHeight: "50%", maxHeight: "55%" };
 
   return (
@@ -212,6 +218,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
           <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dim }, shade]} />
           <Pressable style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} aria-label="Close" role="button" />
           <Animated.View role="dialog" aria-modal aria-label={title} testID="sheet" onLayout={onPanel} style={[{ position: "absolute", left: 0, right: 0, top: 0 }, height, look, move]}>
+            <TouchTakenProvider value={taken}>
             <GestureDetector gesture={bar}>
               <View collapsable={false} testID="sheet-bar">{header}</View>
             </GestureDetector>
@@ -224,6 +231,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
                 )}
               </View>
             </GestureDetector>
+            </TouchTakenProvider>
             {/* Pulled past its top, the sheet shows more of itself and not the page. */}
             <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 0, right: 0, top: "100%", height: 400, backgroundColor: look.backgroundColor }} />
           </Animated.View>

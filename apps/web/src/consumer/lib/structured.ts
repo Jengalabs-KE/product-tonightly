@@ -41,7 +41,8 @@ export function placeJsonLd(p: Place, area: string | null, url: string): string 
   const site = safeHttpUrl(p.website);
   if (site) data.sameAs = [site];
   data.image = `${new URL(url).origin}/cards/place/${p.id}`;
-  if (week && !p.status.startsWith("closed"))
+  // A day left out here reads as closed to a search engine, so a week with an unread day says nothing.
+  if (week && !week.some((d) => d.unknown) && !p.status.startsWith("closed"))
     data.openingHoursSpecification = week.flatMap((d) =>
       d.ranges.map(([a, b]) => ({ "@type": "OpeningHoursSpecification", dayOfWeek: DAY[d.day], opens: hhmm(a), closes: hhmm(b) })),
     );

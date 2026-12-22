@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { parseAsk } from "../lib/ask";
 import { artFor, clock, dayLabel, freshness, kindLabel, money, placeHref, priceLine, slugify, whenLabel } from "../lib/format";
-import { openState, parseHours, rangesText } from "../lib/hours";
+import { dayText, openState, parseHours, rangesText } from "../lib/hours";
+import { placeJsonLd } from "../lib/structured";
 import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE } from "../lib/votes";
@@ -106,6 +107,27 @@ describe("opening hours", () => {
     expect(openState(hours, new Date("2026-12-04T06:00:00Z"))).toEqual({ open: false, text: "Closed now · opens 12pm" });
     expect(openState(hours, new Date("2026-12-06T09:00:00Z"))?.text).toBe("Closed now · opens tomorrow 12pm");
     expect(openState(null)).toBeNull();
+  });
+  it("shows a day that was not read as not known, never as closed", () => {
+    // Monday open, Tuesday not read (null), Wednesday closed ([]), Thursday left out (closed).
+    const h = { "0": ["12:00-22:00"], "1": null, "2": [], "4": ["12:00-22:00"] };
+    expect(parseHours(h)?.slice(0, 4).map(dayText)).toEqual(["12pm – 10pm", "Not known", "Closed", "Closed"]);
+    // Tuesday 3pm: the day is not known, so neither "open" nor "closed".
+    expect(openState(h, new Date("2026-12-01T12:00:00Z"))).toBeNull();
+    // Monday 11pm: closed, and no next opening is named, because it may be Tuesday.
+    expect(openState(h, new Date("2026-11-30T20:00:00Z"))).toEqual({ open: false, text: "Closed now" });
+    // Wednesday 1am: Tuesday's night may still be running. Wednesday 3pm: closed, opens Friday.
+    expect(openState(h, new Date("2026-12-01T22:00:00Z"))).toBeNull();
+    expect(openState(h, new Date("2026-12-02T12:00:00Z"))).toEqual({ open: false, text: "Closed now · opens Friday 12pm" });
+  });
+});
+
+describe("search engine data", () => {
+  const place = { id: "p", name: "Fixture", category: "food", status: "open", location: { lat: -1.28, lng: 36.8 }, hours: { "0": ["12:00-22:00"], "1": null } };
+  it("claims no hours for a week with a day that was not read", () => {
+    const of = (hours: unknown) => JSON.parse(placeJsonLd({ ...place, hours } as never, null, "https://example.test/places/p"));
+    expect(of(place.hours).openingHoursSpecification).toBeUndefined();
+    expect(of({ "0": ["12:00-22:00"], "1": [] }).openingHoursSpecification).toHaveLength(1);
   });
 });
 

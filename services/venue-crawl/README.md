@@ -74,7 +74,10 @@ refused the source mid-run.
   `no_match`, `review`, `empty`, `venue_menu_kept`, `taken_down`, `hours_held` or an error, the page is
   loaded again next run (a place whose website is added later, a chain a person resolves).
 - **Hours:** the hours stored from `venue_site` are replaced only by an `hours` page, and never by a page
-  that covers fewer days; that case goes to a person's review (`venue_site_hours`). Hours lines are read
+  that covers fewer days; that case goes to a person's review (`venue_site_hours`). The stored week has all
+  seven days: times, `[]` when the site says closed (a "closed" line, or `opens` and `closes` both `00:00`
+  with no dates), and `null` when the day was not read. The app and the web page show `null` as "Not known".
+  A week with no opening time at all is not stored. Hours lines are read
   day group by day group ("Mon-Thu 10am-10pm, Sun closed"); a line that does not read cleanly is left out.
   Two-letter days (Mo, Tu) are read only in schema.org `openingHours` strings. A range of bare hours
   ("Sat 10-4", "Sun 1-6") is left out: it is read only when the end is later than the start on the same day and

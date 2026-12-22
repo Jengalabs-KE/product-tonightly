@@ -242,8 +242,10 @@ def parse_hours(spec: str | None) -> dict[str, list[str]] | None:
     """Common OSM opening_hours forms -> {"0": ["09:00-17:00"], ...} with 0 = Monday.
 
     Handles "24/7", "Mo-Fr 08:00-22:00; Sa,Su 10:00-23:00", "off" and spans past midnight
-    ("18:00-02:00" stays as written). Anything else (public holidays, months, "sunset") returns
-    None: the raw text stays in raw_facts, and a wrong guess is worse than no hours.
+    ("18:00-02:00" stays as written). Times with no days ("08:00-22:00") mean every day, and are
+    read only as the first rule: after a rule with days they would wipe it, which is not clear.
+    Anything else (public holidays, months, "sunset") returns None: the raw text stays in
+    raw_facts, and a wrong guess is worse than no hours.
     """
     if not spec:
         return None
@@ -253,6 +255,10 @@ def parse_hours(spec: str | None) -> dict[str, list[str]] | None:
     week: dict[str, list[str]] = {}
     for rule in (r.strip() for r in spec.split(";")):
         if not rule:
+            continue
+        bare = [s.strip() for s in rule.split(",")]
+        if not week and all(_SPAN_RE.match(s) for s in bare):
+            week = {str(d): bare for d in range(7)}
             continue
         parts = rule.split(None, 1)
         if len(parts) != 2:

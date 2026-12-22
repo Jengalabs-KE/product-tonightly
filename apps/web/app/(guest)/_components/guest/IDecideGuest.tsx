@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clockIn, dayIn, hourIn, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
-import { DEFAULT_GUEST_NAME, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
+import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
 import { Frame } from "./Frame";
 import { ItsOn } from "./GuestApp";
@@ -247,7 +247,8 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
         card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
         onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
       />
-      {card.iDecide.phase === "on" && card.you ? <div className="pg"><div className="pg-col pg-pad"><GuestSquareUpSection code={code} /></div></div> : null}
+      {/* The bill outlasts the night: by the plan's status, not by the clock. */}
+      {isDecidedStatus(card.status) && card.you ? <div className="pg"><div className="pg-col pg-pad"><GuestSquareUpSection code={code} /></div></div> : null}
     </>
   );
 }

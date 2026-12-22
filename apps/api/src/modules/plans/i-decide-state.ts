@@ -33,7 +33,7 @@ export const READABLE_AFTER_END_MS = 48 * 3600_000;
 type WithSettings = { settings: unknown };
 
 export function iDecideOf(row: WithSettings): IDecideMark | null {
-  const m = (row.settings as Record<string, unknown>).i_decide as Partial<IDecideMark> | undefined;
+  const m = (row.settings as Record<string, unknown> | undefined)?.i_decide as Partial<IDecideMark> | undefined;
   if (typeof m !== "object" || m === null) return null;
   return { show_name: m.show_name === true, ...(m.changed ? { changed: m.changed } : {}), suggestions: Array.isArray(m.suggestions) ? m.suggestions : [] };
 }

@@ -7,6 +7,8 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { IDECIDE_WALLPAPERS, type GuestIDecide } from "@tonightly/contracts";
 
 const h = vi.hoisted(() => ({ jar: new Map<string, string>() }));
+// The bill panel loads itself in a browser; here it only has to be on the page or not.
+vi.mock("../_components/guest/SquareUp", () => ({ GuestSquareUpSection: () => <div data-testid="square-up" /> }));
 vi.mock("next/headers", () => ({
   cookies: async () => ({
     get: (n: string) => (h.jar.has(n) ? { name: n, value: h.jar.get(n)! } : undefined),
@@ -16,13 +18,14 @@ vi.mock("next/headers", () => ({
   headers: async () => new Headers(),
 }));
 
-import { IDecideView, type IDecideCardData, type SuggestForm } from "../_components/guest/IDecideGuest";
+import { IDecideGuest, IDecideView, type IDecideCardData, type SuggestForm } from "../_components/guest/IDecideGuest";
 import { POST, PUT } from "../guest-api/[code]/[action]/route";
 import { GET } from "../guest-api/[code]/route";
 import { apiBackend } from "../_lib/guest/backend";
 import { isGuestCard } from "../_lib/guest/contract";
 import { guestPlanMetadata } from "../_lib/guest/metadata";
 import { mockBackend, resetMock, setMockStatus } from "../_lib/guest/mock";
+import { iDecideCard } from "../_og/i-decide-card";
 import { askedBy, fitHeadline, lineWidth, shareText, TEXT_WIDTH, wrap } from "../_og/i-decide-text";
 import { smallPng } from "../_og/small-png";
 
@@ -98,6 +101,22 @@ describe("the guest's page", () => {
     const time = page(card(), { open: "time" });
     expect(time).toContain('type="date"');
     expect(time).not.toContain("<textarea");
+  });
+  it("keeps the bill on the link after the plan's time, for a guest of a plan that was on", () => {
+    const bill = (c: IDecideCardData) => renderToStaticMarkup(<IDecideGuest code={CODE} initial={c} />).includes('data-testid="square-up"');
+    const you = { firstName: "Baraka", state: "in" as const };
+    for (const status of ["locked", "booking", "booked"] as const) {
+      expect(bill(card({ phase: "over" }, { status, you }))).toBe(true);
+      expect(bill(card({ phase: "on" }, { status, you }))).toBe(true);
+      expect(bill(card({ phase: "over" }, { status }))).toBe(false);
+    }
+    expect(bill(card({ phase: "asking" }, { you }))).toBe(false);
+    expect(bill(card({ phase: "over" }, { status: "voting", you }))).toBe(false);
+    expect(bill(card({ phase: "off" }, { status: "cancelled", you }))).toBe(false);
+  });
+  it("leaves room for the logo above a very long name on a phone", () => {
+    const css = readFileSync(join(import.meta.dirname, "../_styles/guest-v2.css"), "utf8");
+    expect(css).toMatch(/@media \(max-width: 39\.99rem\) \{ \.pg-hero--ask \{ padding-top: 56px; \} \}/);
   });
   it("says who a name is for", () => {
     const you = { firstName: "Guest", state: "out" as const };
@@ -199,6 +218,16 @@ describe("the link's title and picture", () => {
     const other = Buffer.from("not a png at all, and long enough to look at");
     expect(smallPng(other)).toBe(other);
   });
+  it("still draws a picture when a name is in a script the drawing cannot set", async () => {
+    const arabic = "\u0645\u0637\u0639\u0645 \u0627\u0644\u0646\u064a\u0644";
+    for (const [name, organiser] of [[arabic, "Amani"], [arabic, arabic], ["Mlima Rooftop", arabic]] as const) {
+      const res = await iDecideCard(facts({ place: { name, area: null, kind: "place" } }), organiser);
+      expect(res.status).toBe(200);
+      const png = Buffer.from(await res.arrayBuffer());
+      expect(png.subarray(1, 4).toString()).toBe("PNG");
+      expect(png.length).toBeGreaterThan(1000);
+    }
+  }, 30_000);
   it("the mock's card passes the page's own check", async () => {
     const c = await mockBackend().card(CODE, null);
     expect(c.ok && isGuestCard(c.value)).toBe(true);

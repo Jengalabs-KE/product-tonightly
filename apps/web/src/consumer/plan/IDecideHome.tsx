@@ -12,7 +12,7 @@ import { Chat } from "./Chat";
 import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
 import type { PlanData } from "./usePlan";
-import { canBringBack, onTheNight, type Plan } from "./words";
+import { canBringBack, isDecided, onTheNight, type Plan } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 export type IDecideInitial = { send?: SendHow; confirm?: "cancel" | "leave"; editTime?: boolean; place?: Place; venue?: string[] };
@@ -179,7 +179,11 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
         </section>
       ) : null}
 
-      {view.phase === "on" ? <Night data={data} plan={plan} view={view} host={host} initial={initial?.place} /> : null}
+      {view.phase === "on" ? <Night data={data} plan={plan} view={view} host={host} initial={initial?.place} /> : view.phase === "over" && isDecided(plan.status) ? (
+        <Card id="bill" title="The bill">
+          <div className="plw-row plw-card-body"><LinkButton href={`/night/${plan.id}/square-up`} kind="tinted" size="sm">Square up</LinkButton></div>
+        </Card>
+      ) : null}
 
       {view.phase === "off" && organiser ? (
         <section className="plw-card plw-stack" aria-labelledby="back-h">

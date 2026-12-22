@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: "I decide" fix round (idecide-fix1; done, waiting for a check)
+
+All eight review findings are fixed and origin/main is merged in. The bill stays on the link after the plan's time, and the booking page's first screen is down from 301.8 KB to 232.6 KB. One test already failing on main: the old-name check trips on `apps/web/scripts/first-screen-replies.json` line 71. Hand-over: `.handover/idecide-fix1.md`.
+
 ## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
 
 Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).

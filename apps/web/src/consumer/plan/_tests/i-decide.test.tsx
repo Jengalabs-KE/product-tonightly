@@ -7,7 +7,7 @@ import { draw, makeAsk, text } from "./views";
 import { makePlan } from "./world";
 
 const said = (name: string) => text(draw(name)).replace(/\s+/g, " ");
-const asks = Object.fromEntries(["ask-from-place", "ask-event", "ask-search", "ask-asking", "ask-sheet", "ask-changed", "ask-on-sheet", "ask-on", "ask-off", "ask-off-sheet", "ask-over", "ask-gone", "ask-member", "ask-confirm-cancel"].map((n) => [n, said(n)]));
+const asks = Object.fromEntries(["ask-from-place", "ask-event", "ask-search", "ask-asking", "ask-sheet", "ask-changed", "ask-on-sheet", "ask-on", "ask-off", "ask-off-sheet", "ask-over", "ask-over-on", "ask-gone", "ask-member", "ask-confirm-cancel"].map((n) => [n, said(n)]));
 
 describe("the organiser's page", () => {
   it("is drawn from what the API sends", () => {
@@ -36,6 +36,11 @@ describe("the organiser's page", () => {
   it("offers no decision when it is off or over", () => {
     for (const n of ["ask-off", "ask-over"]) for (const s of ["Use this", "Change the time", "Your call", "I'm in"]) expect(asks[n]).not.toContain(s);
     expect(asks["ask-over"]).toContain("This one is over");
+  });
+  it("keeps the way to the bill after the plan's time, only for one that was on", () => {
+    expect(draw("ask-over-on")).toMatch(/href="\/night\/[^"]+\/square-up"/);
+    expect(asks["ask-over-on"]).toContain("Square up");
+    for (const n of ["ask-over", "ask-off", "ask-asking"]) expect(asks[n]).not.toContain("Square up");
   });
   it("speaks of no vote, no pitch and no deadline, and never says Plansy posts anywhere", () => {
     for (const [n, t] of Object.entries(asks)) {

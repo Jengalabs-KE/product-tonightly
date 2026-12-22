@@ -48,6 +48,7 @@ export const VIEWS: Record<string, View> = {
   "ask-off": { el: () => asked({ phase: "off" }, { status: "cancelled" }) },
   "ask-off-sheet": { el: () => asked({ phase: "off" }, { status: "cancelled" }, { send: "off", venue: ["Hi, we have to cancel our table. Thank you."] }) },
   "ask-over": { el: () => asked({ phase: "over" }, { status: "expired" }) },
+  "ask-over-on": { el: () => asked({ phase: "over" }, locked) },
   "ask-gone": { el: () => asked({ place: { name: null, area: null, kind: "place" } }) },
   "ask-member": { as: WANJIRU, el: () => asked(hidden, {}, {}, WANJIRU) },
   "ask-confirm-cancel": { el: () => asked({}, {}, { confirm: "cancel" }) },

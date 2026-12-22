@@ -27,8 +27,25 @@ const WHITE = "#FFFFFF";
 const AMBER = "#FFB547";
 const MARGIN = 64;
 
+/**
+ * The drawing library cannot set every script (Arabic is one) and throws part way. The picture is then
+ * drawn again without the place's name, and after that without the organiser's too.
+ */
 export async function iDecideCard(facts: GuestIDecide, organiser: string | null): Promise<Response> {
   const bg = await wallpaper(facts.wallpaper).catch(() => null);
+  const unnamed = { ...facts, place: { ...facts.place, name: null } };
+  try {
+    return await picture(facts, organiser, bg);
+  } catch {
+    try {
+      return await picture(unnamed, organiser, bg);
+    } catch {
+      return picture(unnamed, null, bg);
+    }
+  }
+}
+
+async function picture(facts: GuestIDecide, organiser: string | null, bg: string | null): Promise<Response> {
   for (const art of [bg, null]) {
     const drawn = await draw(facts, organiser, art);
     const png = smallPng(Buffer.from(await drawn.arrayBuffer()));

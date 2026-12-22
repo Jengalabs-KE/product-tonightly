@@ -33,6 +33,7 @@ On the merged code, with local databases built from all 128 migrations.
 ## Known limits
 
 - Times were measured on one local machine, 40 tries per case. They show no difference by account; they are not a load test.
+- Main moved to d77526244 during the review. It does not touch the sign-in or limit files, and the merge is still clean, but the tests ran on 76cfb9e5c.
 - The full API suite was not run, as the brief asks only for the sign-in, guest and limit tests.
 
 ## What is left

@@ -74,8 +74,11 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | One photo: a venue upload, a linked photo or a photo on a Take | `admin_takedown_item` with `photo` (pf18). The same link cannot be added again | At once; the file within 15 minutes |
 | The place page's copy of a Take photo | Removal of the place (pf18). The author keeps their Take | At once; the file within 15 minutes |
 | Text of public submissions about the listing | Removal (pf18). The sealed contact and consent record stay | At once |
-| Discovery's cached pages and extractions of the listing's sources | Removal (pf18) | At once |
-| The same venue or event found again under a new ID | The discovery writer refuses it and empties its copy (pf18) | The same run |
+| Discovery's cached pages and extractions of the listing's sources | Removal (pf18). The next read of the page leaves out what is taken down | At once |
+| The same venue or event found again under a new ID | A clear match: the discovery writer refuses it and empties its copy (pf18). An unsure one (a partly alike name, another start, no map point, or an open listing it could be instead) is not published: a curator sees it with the note "may be a removed listing" | The same run |
+| A new event found at a removed venue | Not published: a curator sees it with the note "the venue may be a removed listing" | The same run |
+| Other people's view of a Take about a removed place or event | Hidden everywhere by the API; the author keeps it | At once |
+| Leftovers of listings removed before pf18 | The migration clears them once (`private.pf18_clear_removed()`, safe to run again) | At the deploy |
 | Saves kept on a phone or browser without an account | Dropped when Me is next opened (pf18) | Next open |
 | `candidates`, `verification_queue`, `page_cache` | Purge; removal of the place or event also deletes the candidates matched to it and closes their open queue items (gap G9, fixed) | At once |
 | `venue_changes` (its `evidence`) | Purge only. **Not cleared by a removal**: the table is append-only and a door is Nilay's open question (see "Known gaps") | Purge: at once. Removal: not cleared |
@@ -137,7 +140,9 @@ The script's last line is `PASS`. Write the date, who ran it, the two times it p
 - **Phones** are checked by hand: see [takedown-drill-staging.md](takedown-drill-staging.md).
 - **The console has no button for an item** (excerpt, Take, photo, social counts). A person runs `private.admin_takedown_item` on the server.
 - **A removed photo sent again as a new file** (the same picture, uploaded again) is not recognised. Only the same link is blocked.
-- **An event at a removed venue** is its own listing. Name it on the request too.
+- **An event at a removed venue** is its own listing and keeps the venue's name. The console lists the upcoming ones on the request before Remove: tick them to take them down too.
+- **A page read by a model** (`discovery_extractions`) may be read again after its text changes, and that reading can name a removed event again. It is staff only, and it is never listed.
+- **A photo link that ends in an image type** is blocked whatever its query, so a site that serves different pictures from one such path loses all of them.
 
 ## Walked once
 

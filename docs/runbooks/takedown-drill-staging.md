@@ -20,12 +20,12 @@ The automatic drill is the proof for every store and for the next import (stagin
 
 ## Do it
 
-1. **Seed.** `db -At < scripts/takedown-drill-staging/seed.sql`. It prints the IDs of Drill Terrace, Drill Cafe and Drill Night.
+1. **Seed.** `db -At < scripts/takedown-drill-staging/seed.sql`. It prints three IDs. Keep them for every later step: `V="-v terrace=<id> -v cafe=<id> -v night=<id>"`. The files refuse a database whose name does not say staging, test or drill.
 2. **Look, and keep copies.** `SITE` is `STAGING_PUBLIC_URL`.
    - Web: open `$SITE/places/<Drill Terrace id>`, `$SITE/events/<Drill Night id>` and `$SITE/places/<Drill Cafe id>`.
    - Phone or browser, signed out: save Drill Terrace and Drill Night.
    - Phone, signed in with a made-up number: add a Take to Drill Cafe with a photo of an object (no people), and allow it on the place page.
-3. **Take down.** Write the time. `db -At < scripts/takedown-drill-staging/takedown.sql`. The last line must say `removed`.
+3. **Take down.** Write the time. `db -At $V < scripts/takedown-drill-staging/takedown.sql`. The last row must say `removed`. If it stops, nothing was changed.
    - It is one request naming the venue, the event and both photos.
    - In the console (Takedowns) you can tick places and events, then Hide and Remove. It has no button for a photo: that step is `private.admin_takedown_item(founder, request, 'photo', id)`, after naming `item:photo:<id>` on the request.
 4. **Check after 10 minutes.** Load each web page **twice**: the first load may be the last saved copy.
@@ -37,9 +37,11 @@ The automatic drill is the proof for every store and for the next import (stagin
 | Search for "Drill" on web and phone | Drill Cafe only |
 | `$SITE/places/<Cafe id>` | Still there, no photos |
 | Phone or browser: open **Me**, signed out | The two saves are gone |
-| `db -At < scripts/takedown-drill-staging/check.sql` | Terrace and Night `removed`; 0 cafe photos; 0 Take photos; each file `deleted` or `not_found` with a time (the job runs every 15 minutes); 0 overdue |
+| The Take's own link and its author's list of Takes, if you added a Take to Drill Terrace: signed out | Not found, and not in the list. The author still sees it |
+| `db -At $V < scripts/takedown-drill-staging/check.sql` | Terrace and Night `removed`; 0 cafe photos; 0 Take photos; each file `deleted` or `not_found` with a time (the job runs every 15 minutes); 0 overdue |
 
 5. **Next day.** `$SITE/sitemap.xml` names neither removed page, and the pages are still not found. Run check.sql again.
+6. **Clean up.** `db -At $V < scripts/takedown-drill-staging/cleanup.sql` removes Drill Cafe, so no made-up venue stays live. It must say `Drill Cafe|removed`.
 
 ## Check it worked
 
@@ -52,7 +54,8 @@ Any row not true: tell Nilay the same day, with the row and the address. It is a
 ## What this does not remove, on purpose
 
 - The removed rows themselves (name, point, outside IDs), so an import cannot add them again.
-- A person's own Take about a removed place (only they see it, under their own Takes).
+- A person's own Take about a removed place or event. Only they see it: nobody else can open it, read its comments or find it on their list of Takes.
+- The venue's name on events that are listed there already. They are other people's listings. The console shows the upcoming ones before Remove, so staff can tick them too. A new event found there later goes to a curator first.
 - The takedown request, the audit log and the block lists. Database backups until they age out.
 - Phones keep a night or plan already opened until it is next refreshed.
 

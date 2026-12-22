@@ -50,11 +50,11 @@ async function codeAfter(from: number): Promise<string> {
 export async function signIn(page: Page, opts: { firstName: string; next?: string }): Promise<string> {
   const phone = fakePhone();
   await page.goto(`/sign-in${opts.next ? `?next=${encodeURIComponent(opts.next)}` : ""}`);
-  await page.getByLabel("Phone number").fill(phone);
+  await page.getByLabel("Mobile number").fill(phone);
   const from = logSize();
   await page.getByRole("button", { name: "Send code" }).click();
   await expect(page.getByRole("heading", { name: "Enter the code" })).toBeVisible();
-  await page.getByLabel("6-digit code").fill(await codeAfter(from));
+  await page.getByLabel("Six-digit code").fill(await codeAfter(from));
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page.getByRole("heading", { name: "What should your crew call you?" })).toBeVisible();
   await page.getByLabel("First name").fill(opts.firstName);

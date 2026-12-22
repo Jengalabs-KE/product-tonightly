@@ -106,13 +106,18 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     vote?.();
   };
   useEffect(() => {
-    // A press anywhere else (a vote button, a tab) comes after this vote, not before it.
-    const onDown = (e: Event) => {
+    // A press anywhere else (a vote button, a tab) comes after this vote, not before it. A keyboard or a
+    // screen reader presses with no pointerdown, so keys and clicks count too.
+    const onAct = (e: Event) => {
       if (pending.current && !card.current?.contains(e.target as Node)) cast();
     };
-    document.addEventListener("pointerdown", onDown, true);
+    const acts = ["pointerdown", "keydown", "click"];
+    for (const a of acts) document.addEventListener(a, onAct, true);
+    // A reload or a closed tab while the card is still leaving: the vote goes now.
+    window.addEventListener("pagehide", cast);
     return () => {
-      document.removeEventListener("pointerdown", onDown, true);
+      for (const a of acts) document.removeEventListener(a, onAct, true);
+      window.removeEventListener("pagehide", cast);
       cast();
     };
   }, []);

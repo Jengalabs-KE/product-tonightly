@@ -203,6 +203,32 @@ describe("swipe card", () => {
     unmount();
     expect(onVote.mock.calls).toEqual([["in"], ["pass"]]);
   });
+  it("a reload or a closed tab while it is leaving sends the vote, once", () => {
+    const { card } = show();
+    swipe(card, 120);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(onVote.mock.calls).toEqual([["in"]]);
+    act(() => void window.dispatchEvent(new Event("pagehide")));
+    expect(onVote).toHaveBeenCalledTimes(1);
+  });
+  // A keyboard or a screen reader presses with no pointerdown: the swipe still goes first, so the press is the newer choice.
+  it.each(["click", "keydown"])("a %s on a button elsewhere comes after the swipe's vote", (type) => {
+    const order: string[] = [];
+    onVote.mockImplementationOnce((v) => order.push(v));
+    const { card } = show();
+    render(<button onClick={() => order.push("button")} onKeyDown={() => order.push("button")}>Maybe</button>);
+    swipe(card, 120);
+    const button = screen.getByRole("button", { name: "Maybe" });
+    act(() => void (type === "click" ? fireEvent.click(button) : fireEvent.keyDown(button, { key: "Enter" })));
+    expect(order).toEqual(["in", "button"]);
+  });
+  it("a click or a key on the card itself does not hurry the vote", () => {
+    const { card } = show();
+    swipe(card, 120);
+    fireEvent.click(card);
+    fireEvent.keyDown(card, { key: "Tab" });
+    expect(onVote).not.toHaveBeenCalled();
+  });
   it("a touch the browser took for scrolling is not a vote", () => {
     const { card } = show();
     swipe(card, 200, "pointercancel");

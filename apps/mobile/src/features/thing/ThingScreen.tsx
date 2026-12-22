@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApi, useSession } from "@/src/shell/Shell";
 import { Button, IconButton, Notice, Surface, Text, space, useTheme } from "@/src/ui";
 import { LoadError, Loading } from "../explore/components/Parts";
+import { useSaves } from "../explore/hub/saves";
 import { useAsync } from "../explore/hub/useHub";
 import { safeTicketUrl } from "../event/EventScreen";
 import { openOut, pitchablePlans, PitchSheet } from "../place/sheets";
@@ -41,6 +42,9 @@ function ThingBody({ thing }: { thing: Activity }) {
   const [pitching, setPitching] = useState(false);
   const api = useApi();
   const signedIn = useSession().status === "signedIn";
+  const saves = useSaves();
+  const target = { activityId: thing.id };
+  const saved = saves.isSaved(target);
   const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const open = pitchablePlans(plans.data?.plans ?? []);
   const booking = safeTicketUrl(thing.bookingUrl);
@@ -59,6 +63,11 @@ function ThingBody({ thing }: { thing: Activity }) {
         <Text variant="footnote" color="accent-text" weight={600}>{thing.kindName}</Text>
         <Text variant="title-1" heading>{thing.title}</Text>
         {thing.placeName || thing.areaName ? <Text variant="body" color="text-2">{[thing.placeName, thing.areaName].filter(Boolean).join(" · ")}</Text> : null}
+        <View style={{ flexDirection: "row" }}>
+          <Button size="sm" kind="tinted" icon="heart" testID="save-thing" aria-label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
+            onPress={() => (saves.canSave ? void saves.toggle(target, thing.title) : router.push("/welcome"))}>{saved ? "Saved" : "Save"}</Button>
+        </View>
+        {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
         <Surface flat style={{ padding: space[4], gap: space[2] }}>
           {facts.map(([label, value]) => (
             <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: space[3] }}>

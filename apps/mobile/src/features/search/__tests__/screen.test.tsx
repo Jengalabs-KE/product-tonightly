@@ -10,6 +10,7 @@ vi.mock("expo-router", async () => {
 });
 
 const { SearchView } = await import("../SearchScreen");
+import type { SearchLoader } from "../SearchScreen";
 const { ROWS, THINGS, applyQuery, fakeLoader, fakeThings } = await import("./fakeSearch");
 const { EMPTY, forKinds, toQuery, toThingsQuery } = await import("../model");
 
@@ -181,6 +182,20 @@ describe("things to do in search, on GET /activities", () => {
     await waitFor(() => expect(thingIds()).toEqual([THINGS[0]!.id]));
     expect(screen.queryByText("Nothing matches yet")).toBeNull();
     expect(load.calls.at(-1)).toMatchObject({ q: "pottery" });
+  });
+
+  it("words that only things to do matched put them first, above the stand-in places", async () => {
+    const standIns: SearchLoader = async (q) => {
+      const r = await fakeLoader()({ ...q, q: undefined });
+      return { ...r, results: r.results.map((x) => ({ ...x, flags: ["words_not_matched"] })) };
+    };
+    render(wrap(<SearchView load={standIns} loadThings={fakeThings()} onOpen={() => {}} />));
+    await typeWords("pottery");
+    await waitFor(() => expect(thingIds()).toEqual([THINGS[0]!.id]));
+    const things = screen.getByTestId("search-things");
+    expect(things.compareDocumentPosition(screen.getByTestId("results-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByTestId("words-not-matched").textContent).toContain("didn't match any place or event");
+    expect(screen.getAllByTestId("search-things")).toHaveLength(1);
   });
 
   it("if things cannot be read beside places, the places still show", async () => {

@@ -13,6 +13,8 @@ brand
 # packages/ui-web builds its theme from this one file.
 !brand/tokens.json
 !brand/v2/tokens.json
+# The ui-web build checks its kit v3 roles against this one file.
+!design/prototype-v3/tokens.css
 docs
 plan
 briefs

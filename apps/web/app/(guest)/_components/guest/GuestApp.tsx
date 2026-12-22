@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { choiceKey, markedOptions, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
+import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
@@ -39,17 +39,21 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     setCard(next);
   }, []);
 
-  const stop = useCallback((e: unknown): void => {
+  /** Read the card again after a refusal; a newer change makes the read out of date. */
+  const reread = useCallback(() => queue.read(() => guestClient.card(code), apply), [code, apply, queue]);
+
+  /** Shows why a change failed. `said` names what did not save. */
+  const stop = useCallback((e: unknown, said = ""): Promise<void> | void => {
     if (e instanceof GuestCallError) {
       // A wrong or ended token, or an ended link: drop the plan from the page, show only the message.
       if (e.code === "guest_token_invalid") { apply(null); setBlocked("bad_token"); return; }
       if (e.code === "link_gone") { apply(null); setBlocked("gone"); return; }
-      setError(e.message);
-      if (e.code === "plan_closed") void guestClient.card(code).then(apply, () => undefined);
+      setError(said + e.message);
+      if (e.code === "plan_closed") return reread();
       return;
     }
-    setError("That didn't work on our side. Try again in a moment.");
-  }, [code, apply]);
+    setError(`${said}That didn't work on our side. Try again in a moment.`);
+  }, [apply, reread]);
 
   /** One change that is not a vote or an answer: its own control waits, and it takes its turn. */
   const run = useCallback(
@@ -66,7 +70,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
           apply(await change());
           after?.();
         } catch (e) {
-          stop(e);
+          await stop(e);
         } finally {
           busyRef.current = null;
           setBusy(null);
@@ -82,22 +86,37 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     setError(null);
     setNotice(null);
     setAnswerFailed(false);
-    void queue.choose(choiceKey(choice, card.mode), choice, async () => {
+    void queue.choose(choiceKey(choice, card.mode), choice, async (newer, replaced) => {
       const prev = cardRef.current;
       if (!prev) return;
       let joinedCard: GuestCard | null = null;
       try {
         if (!prev.you) joinedCard = await guestClient.join(code, name.trim() || undefined);
-        const next = choice.kind === "vote" ? await guestClient.vote(code, choice.pitchId, choice.value) : await guestClient.answer(code, choice.state);
+        const sent = choice.kind === "vote" ? guestClient.vote(code, choice.pitchId, choice.value) : guestClient.answer(code, choice.state);
+        const next = await sent.catch(async (e: unknown) => {
+          // No reply, or a server fault: it may have saved. Read the card before saying it did not.
+          if (!(e instanceof GuestCallError) || (e.status !== 0 && e.status < 500)) throw e;
+          const now = await guestClient.card(code).catch(() => null);
+          if (!now) throw e;
+          if (savedOn(now, choice)) return now;
+          apply(now);
+          joinedCard = null; // the fresh card has it
+          throw e;
+        });
         apply(next);
-        if (choice.kind === "vote" && prev.you?.state !== "in" && next.you?.state === "in") {
+        // No "You're in." while a "can't make it" tapped since is still on its way.
+        if (choice.kind === "vote" && prev.you?.state !== "in" && next.you?.state === "in" && savingAnswer(newer()) !== "out") {
           if (next.mode === "simple") setCelebrate(true);
           else setNotice("You're in. Vote on the rest if you like.");
         }
       } catch (e) {
         if (joinedCard) apply(joinedCard); // they did join: say so
+        // A newer tap on the same thing speaks for itself. An ended link or token is still acted on.
+        const ended = e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone");
+        if (replaced() && !ended) return;
         setAnswerFailed(choice.kind === "answer");
-        stop(e);
+        const place = choice.kind === "vote" ? prev.options.find((o) => o.pitchId === choice.pitchId)?.name : undefined;
+        await stop(e, place ? `Your vote for ${place} didn't save. ` : "");
       }
     });
   };
@@ -122,6 +141,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       }
     },
     apply,
+    reread: () => void reread(),
     stop,
   };
 
@@ -143,9 +163,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     if (blocked) return;
     const id = window.setInterval(() => {
       if (document.visibilityState !== "visible" || busyRef.current || !queue.idle()) return;
-      const at = queue.version();
-      guestClient.card(code).then((c) => { if (!busyRef.current && queue.version() === at) apply(c); }, (e) => {
-        if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) stop(e);
+      void queue.read(() => guestClient.card(code), (c) => { if (!busyRef.current) apply(c); }, (e) => {
+        if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) void stop(e);
       });
     }, POLL_MS);
     return () => window.clearInterval(id);
@@ -165,10 +184,14 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const saidOut = card.you?.state === "out" && !saving.some((c) => c.kind === "vote");
   const goneNote = nothingListed ? <p className="pg-note" role="status" data-testid="all-gone">{allGoneLine(card)}</p> : null;
 
+  // A tap that is marked but not yet saved must not look saved.
+  const savingLine = <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>;
+
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
     return (
       <Frame>
+        {savingLine}
         <section className="pg-done" data-testid="you-are-in" aria-live="polite">
           <span className="pg-tick"><CheckIcon size={30} /></span>
           <h1 className="pg-display">You&apos;re in.</h1>
@@ -201,6 +224,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   if (rsvpOnly) {
     return (
       <ItsOn code={code} card={card} busy={busy} saving={answering} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+        {savingLine}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
       </ItsOn>
@@ -209,6 +233,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   return (
     <Frame bar="wide">
+      {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
         {card.mode === "open" ? (
@@ -295,8 +320,8 @@ export function LinePanel({ card, busy, onTake, onLeave }: { card: GuestCard; bu
 }
 
 /** A locked plan, or an RSVP plan: the winner, when, who is coming, and in or can't. */
-export function ItsOn({ code, card, busy, saving, error, name, setName, onAnswer, onSaveName, children }: {
-  code: string; card: GuestCard; busy: string | null; saving: "in" | "out" | null; error: string | null; name: string; setName: (v: string) => void;
+export function ItsOn({ code, card, busy, saving = null, error, name, setName, onAnswer, onSaveName, children }: {
+  code: string; card: GuestCard; busy: string | null; saving?: "in" | "out" | null; error: string | null; name: string; setName: (v: string) => void;
   onAnswer: (s: "in" | "out") => void; onSaveName: () => void; children?: ReactNode;
 }) {
   const w = card.winner;

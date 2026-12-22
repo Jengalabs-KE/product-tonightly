@@ -49,6 +49,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   const join = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    void loadHome().catch(() => undefined); // in hand by the time the join answers, so the invite stays put
     try {
       const r = await call("joinPlan", { body: { linkCode: code } });
       const who = readSession()?.userId;

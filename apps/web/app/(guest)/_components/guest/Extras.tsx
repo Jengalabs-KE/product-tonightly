@@ -18,6 +18,8 @@ export type ExtrasLink = {
   /** One change at a time; the answer is undefined when another change is still running. */
   act: <T>(key: string, work: () => Promise<T>) => Promise<T | undefined>;
   apply: (card: GuestCard) => void;
+  /** Read the card again, dropped if a change has been made since. */
+  reread: () => void;
   /** An ended link or token: the page shows only that message. */
   stop: (e: unknown) => void;
 };
@@ -166,7 +168,7 @@ export function GuestExtras({ code, card, busy, link }: { code: string; card: Gu
     if (ended(e)) { link.stop(e); return; }
     show(said(e));
     if (e instanceof GuestCallError && (e.code === "plan_closed" || e.code === "conflict")) {
-      void guestClient.card(code).then(link.apply, () => undefined);
+      link.reread();
     }
   };
 

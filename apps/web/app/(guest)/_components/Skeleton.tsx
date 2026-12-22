@@ -83,16 +83,19 @@ export function WhereSkeleton() {
 /** The form to host a party: its title and first fields. */
 export function HostFormSkeleton() {
   return (
-    <div className="c-wrap c-narrow c-stack g-skel-form" aria-busy="true" data-testid="host-loading">
+    <div className="c-wrap c-narrow g-skel-form" data-testid="host-loading">
       <span className="tn-sr" role="status">Loading…</span>
-      <Bar w="45%" h="2rem" />
-      <Bar w="80%" />
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="g-skel-lines" aria-hidden>
-          <Bar w="30%" />
-          <Bar h="3rem" />
-        </div>
-      ))}
+      {/* Busy is the grey blocks only: on the whole area it could hold back the word above. */}
+      <div className="c-stack" aria-busy="true">
+        <Bar w="45%" h="2rem" />
+        <Bar w="80%" />
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="g-skel-lines" aria-hidden>
+            <Bar w="30%" />
+            <Bar h="3rem" />
+          </div>
+        ))}
+      </div>
     </div>
   );
 }

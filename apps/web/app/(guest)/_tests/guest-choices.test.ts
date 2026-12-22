@@ -1,6 +1,6 @@
 /** A guest's taps: marked at once, sent one at a time, and put back when a save fails. Made-up names only. */
 import { describe, expect, it, vi } from "vitest";
-import { choiceKey, markedOptions, savingAnswer, writeQueue, type Choice } from "../_lib/guest/choices";
+import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../_lib/guest/choices";
 import type { GuestCard, GuestOption } from "../_lib/guest/contract";
 
 const option = (pitchId: string, over: Partial<GuestOption> = {}): GuestOption =>
@@ -109,5 +109,84 @@ describe("the write queue", () => {
     await expect(q.run(async () => "next")).resolves.toBe("next");
     // A read that started before these changes is out of date.
     expect(q.version()).toBeGreaterThan(before);
+  });
+});
+
+const out: Choice = { kind: "answer", state: "out" };
+
+/** Taps `choices` while the first is on the wire, then lets it land. Gives what was sent. */
+async function tapped(choices: Choice[]) {
+  const q = writeQueue(() => undefined);
+  const gate = held();
+  const sent: Choice[] = [];
+  const tap = (c: Choice, first = false) => q.choose(choiceKey(c, "simple"), c, async () => {
+    if (first) await gate.promise;
+    sent.push(c);
+  });
+  const all = [tap(choices[0]!, true)];
+  await tick(); // the first is on the wire
+  all.push(...choices.slice(1).map((c) => tap(c)));
+  gate.done();
+  await Promise.all(all);
+  await tick();
+  return sent;
+}
+
+describe("a fast change of mind", () => {
+  it("can't, a place, can't again: the last word is sent last", async () => {
+    expect(await tapped([out, vote("a"), out])).toEqual([out, vote("a"), out]);
+  });
+
+  it("a place, can't, the same place again: the last word is sent last", async () => {
+    expect(await tapped([vote("b"), out, vote("b")])).toEqual([vote("b"), out, vote("b")]);
+  });
+
+  it("open vote: a later can't takes the In marks, and a tap on In brings one back", () => {
+    const c = card({ mode: "open", options: [option("a", { mine: "in" }), option("b", { mine: "maybe" })] });
+    expect(markedOptions(c, [out]).map((o) => o.mine)).toEqual([null, "maybe"]);
+    expect(markedOptions(c, [vote("b"), out]).map((o) => o.mine)).toEqual([null, null]);
+    expect(markedOptions(c, [out, vote("a")]).map((o) => o.mine)).toEqual(["in", "maybe"]);
+    expect(savingAnswer([out, vote("a")])).toBeNull();
+    expect(savingAnswer([out, vote("a", "pass")])).toBe("out");
+  });
+
+  it("tells a save what was tapped after it, and whether it was replaced", async () => {
+    const q = writeQueue(() => undefined);
+    const gate = held();
+    let seen: [Choice[], boolean] | null = null;
+    const first = q.choose("pick", vote("a"), async (newer, replaced) => {
+      await gate.promise;
+      seen = [newer(), replaced()];
+    });
+    await tick();
+    void q.choose("pick", vote("b"), async () => undefined);
+    void q.choose("answer", out, async () => undefined);
+    gate.done();
+    await first;
+    expect(seen).toEqual([[vote("b"), out], true]);
+  });
+});
+
+describe("after a lost reply, and late reads", () => {
+  it("knows when the card already holds the choice", () => {
+    const you = { firstName: "Brian", state: "in" as const };
+    expect(savedOn(card({ you, options: [option("a", { picked: true })] }), vote("a"))).toBe(true);
+    expect(savedOn(card({ you, options: [option("a")] }), vote("a"))).toBe(false);
+    expect(savedOn(card({ mode: "open", you, options: [option("a", { mine: "maybe" })] }), vote("a", "maybe"))).toBe(true);
+    expect(savedOn(card({ you }), out)).toBe(false);
+    expect(savedOn(card({ you: { ...you, state: "out" } }), out)).toBe(true);
+  });
+
+  it("drops a read when a change was made after it began", async () => {
+    const q = writeQueue(() => undefined);
+    const use = vi.fn();
+    const slow = held();
+    const late = q.read(() => slow.promise.then(() => "old"), use);
+    await q.run(async () => undefined);
+    slow.done();
+    await late;
+    expect(use).not.toHaveBeenCalled();
+    await q.read(async () => "fresh", use);
+    expect(use).toHaveBeenCalledWith("fresh");
   });
 });

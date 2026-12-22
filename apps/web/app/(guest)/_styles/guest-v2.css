@@ -219,6 +219,9 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-faces .pg-avatar:first-child { margin-left: 0; }
 
 .pg-error { margin-top: 10px; font: 400 13px/18px var(--pg-font); color: var(--pg-error); }
+/* "Saving your answer…": always in the page so it is spoken, seen only while something waits. */
+.pg-saving { position: fixed; top: 8px; left: 0; right: 0; z-index: 10; margin: 0; text-align: center; pointer-events: none; }
+.pg-saving span { display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--pg-text); color: var(--pg-bg); font: 600 13px/18px var(--pg-font); }
 .pg-note { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--pg-primary-soft); color: var(--pg-text); font: 400 15px/20px var(--pg-font); letter-spacing: -0.23px; }
 
 /* ---------- name field ---------- */

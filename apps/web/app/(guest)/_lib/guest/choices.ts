@@ -15,9 +15,16 @@ export function choiceKey(c: Choice, mode: GuestCard["mode"]): string {
   return mode === "simple" ? "pick" : `vote:${c.pitchId}`;
 }
 
-/** The answer still being saved, if any. */
+/** The answer still being saved, if any. A later "In" on a place replaces it. */
 export function savingAnswer(saving: readonly Choice[]): "in" | "out" | null {
-  return saving.reduce<"in" | "out" | null>((state, c) => (c.kind === "answer" ? c.state : state), null);
+  return saving.reduce<"in" | "out" | null>((state, c) => (c.kind === "answer" ? c.state : c.value === "in" ? null : state), null);
+}
+
+/** True when the card already holds this choice. */
+export function savedOn(card: Pick<GuestCard, "mode" | "options" | "you">, choice: Choice): boolean {
+  if (choice.kind === "answer") return card.you?.state === choice.state;
+  const option = card.options.find((o) => o.pitchId === choice.pitchId);
+  return card.mode === "simple" ? option?.picked === true : option?.mine === choice.value;
 }
 
 /** The places as the guest has just marked them. Counts stay as the server last gave them. */
@@ -31,6 +38,9 @@ export function markedOptions(card: Pick<GuestCard, "mode" | "options" | "you">,
       else if (c.state === "out") options = options.map((o) => ({ ...o, picked: false }));
     } else if (c.kind === "vote") {
       options = options.map((o) => (o.pitchId === c.pitchId ? { ...o, mine: c.value } : o));
+    } else if (c.state === "out") {
+      // "Can't make it" takes the In marks away, so In can be tapped again.
+      options = options.map((o) => (o.mine === "in" ? { ...o, mine: null } : o));
     }
   }
   return options;
@@ -58,10 +68,14 @@ export function writeQueue(onSaving: (saving: Choice[]) => void) {
 
   return {
     run,
-    /** `send` saves the choice and handles its own failure. */
-    choose(key: string, choice: Choice, send: () => Promise<void>): Promise<void> {
-      const held = saving.get(key)?.choice;
-      if (held && JSON.stringify(held) === JSON.stringify(choice)) return Promise.resolve(); // the same tap again
+    /**
+     * `send` saves the choice and handles its own failure. `newer` gives the choices tapped after this one
+     * that are still waiting; `replaced` says a newer tap on the same thing has taken its place.
+     */
+    choose(key: string, choice: Choice, send: (newer: () => Choice[], replaced: () => boolean) => Promise<void>): Promise<void> {
+      // The same tap again, with nothing tapped since. After another tap it is a new word from the guest.
+      const newest = [...saving].at(-1);
+      if (newest && newest[0] === key && JSON.stringify(newest[1].choice) === JSON.stringify(choice)) return Promise.resolve();
       const id = ++next;
       saving.delete(key); // the newest tap goes last
       saving.set(key, { id, choice });
@@ -70,7 +84,7 @@ export function writeQueue(onSaving: (saving: Choice[]) => void) {
       return run(async () => {
         if (!latest()) return; // replaced before it was sent
         try {
-          await send();
+          await send(() => [...saving.values()].filter((v) => v.id > id).map((v) => v.choice), () => !latest());
         } finally {
           if (latest()) {
             saving.delete(key);
@@ -78,6 +92,13 @@ export function writeQueue(onSaving: (saving: Choice[]) => void) {
           }
         }
       });
+    },
+    /** A read outside the queue. Its result is dropped if a change was made or ended after it began. */
+    read<T>(get: () => Promise<T>, use: (value: T) => void, failed: (e: unknown) => void = () => undefined): Promise<void> {
+      const at = version;
+      return get().then((value) => {
+        if (version === at) use(value);
+      }, failed);
     },
     idle: () => open === 0,
     /** Moves whenever a change starts or ends: a read that began before one is out of date. */

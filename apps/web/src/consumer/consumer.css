@@ -18,6 +18,17 @@
 .c-skip { position: absolute; left: -999px; top: 0; z-index: 100; background: var(--surface); padding: 0.75rem 1rem; border-radius: var(--radius-md); }
 .c-skip:focus { left: 1rem; top: 1rem; }
 
+/* ---------- press and waiting ----------
+   The kits' press (design/MOTION.md) for the shell's own links: scale to 0.97 and dim to 0.85. Any other link on the page
+   dims. A link whose page is still loading stays dimmed (lib/LinkWait.tsx), so a slow line never looks like a missed tap. */
+:where(.c-page a, .c-logo, .c-link-btn) { transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.c-page a:not(.tn-stretch, .li, .li3, [aria-disabled="true"]):active { opacity: 0.85; transition-duration: var(--motion-duration-press); }
+:is(.c-top-links a, .c-foot a, .c-crumbs a, .c-view a, .c-logo, .c-avatar-link, .c-link-btn, .c-more, .c-collection, .c-planrow):active { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  :is(.c-top-links a, .c-foot a, .c-crumbs a, .c-view a, .c-logo, .c-avatar-link, .c-link-btn, .c-more, .c-collection, .c-planrow):active { transform: none; }
+}
+a:has(> .c-wait) { opacity: 0.6; }
+
 /* ---------- theme-aware logo ---------- */
 .c-only-dark { display: none; }
 @media (prefers-color-scheme: dark) {

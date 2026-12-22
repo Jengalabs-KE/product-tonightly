@@ -1,12 +1,14 @@
-import { GlassButton, LARGE_TITLE_COLLAPSE_AT, Text, tokens, useReducedMotion, useTheme, type IconName } from "@tonightly/ui-native/v2";
+import { GlassButton, LARGE_TITLE_COLLAPSE_AT, MOTION, Text, tokens, useReducedMotion, useTheme, type IconName } from "@tonightly/ui-native/v2";
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  Animated, KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions,
+  KeyboardAvoidingView, Platform, ScrollView, View, useWindowDimensions,
   type NativeScrollEvent, type NativeSyntheticEvent, type StyleProp, type ViewStyle,
 } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { TillyHeaderButton, type TillyContext } from "@/src/features/ask/anywhere";
-import { MOTION, useOnTab, useTabBarInset } from "./frame";
+import { fadeTo } from "@/src/ui/motion";
+import { useOnTab, useTabBarInset } from "./frame";
 
 const space = tokens.space;
 /** Height of the bar that holds the inline title and the right-hand buttons. */
@@ -96,20 +98,17 @@ export function Screen({ children, bottom, scroll = true, padded = true, style, 
 function HeaderBar({ header, collapsed, topInset, gutter }: { header: ScreenHeader; collapsed: boolean; topInset: number; gutter: number }) {
   const c = useTheme().colors;
   const reduced = useReducedMotion();
-  const [fade] = useState(() => new Animated.Value(0));
+  const seen = useSharedValue(collapsed ? 1 : 0);
   useEffect(() => {
-    Animated.timing(fade, {
-      toValue: collapsed ? 1 : 0,
-      duration: reduced ? MOTION.reducedFade : MOTION.state,
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
-  }, [collapsed, fade, reduced]);
+    seen.set(fadeTo(collapsed ? 1 : 0, reduced ? MOTION.reduced : MOTION.state));
+  }, [collapsed, reduced, seen]);
+  const fade = useAnimatedStyle(() => ({ opacity: seen.get() }), [seen]);
   const right = (header.right ?? []).slice(0, 2);
   return (
     <View pointerEvents="box-none" style={{ position: "absolute", top: 0, left: 0, right: 0, paddingTop: topInset }} testID="screen-header">
-      <Animated.View pointerEvents="none" aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, opacity: fade, backgroundColor: c.glass, borderBottomWidth: 1, borderBottomColor: c.line }} />
+      <Animated.View pointerEvents="none" aria-hidden style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: c.glass, borderBottomWidth: 1, borderBottomColor: c.line }, fade]} />
       <View pointerEvents="box-none" style={{ height: BAR, flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: space[2], paddingHorizontal: gutter }}>
-        <Animated.View pointerEvents="none" aria-hidden={!collapsed} style={{ position: "absolute", left: space[16], right: space[16], opacity: fade }}>
+        <Animated.View pointerEvents="none" aria-hidden={!collapsed} style={[{ position: "absolute", left: space[16], right: space[16] }, fade]}>
           <Text variant="headline" lines={1} style={{ textAlign: "center" }}>{header.title}</Text>
         </Animated.View>
         {right.map((a) => <GlassButton key={a.label} icon={a.icon} label={a.label} onPress={a.onPress} size={space["cell-min"]} />)}

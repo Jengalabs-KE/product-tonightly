@@ -11,14 +11,16 @@ import { Hero, Shell } from "../Shell";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
 import { LinkGone } from "../LinkGone";
+import { HeroSkeleton, PlanCardSkeleton } from "../Skeleton";
 
 const loadHome = () => import("./PlanHome");
 /** W3 loads after the first screen: the guest is typing their name meanwhile. */
 const PlanHome = dynamic(() => loadHome().then((m) => m.PlanHome), {
   loading: () => (
-    <section className="g-card g-center" aria-live="polite">
-      <span className="tn-spinner tn-spinner-primary" aria-hidden />
-    </section>
+    <Shell>
+      <HeroSkeleton />
+      <PlanCardSkeleton label="Opening the plan…" />
+    </Shell>
   ),
 });
 const call: typeof import("../../_lib/api").call = async (name, req) => (await import("../../_lib/api")).call(name, req);
@@ -47,6 +49,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   const join = useCallback(async () => {
     if (busy.current) return;
     busy.current = true;
+    void loadHome().catch(() => undefined); // in hand by the time the join answers, so the invite stays put
     try {
       const r = await call("joinPlan", { body: { linkCode: code } });
       const who = readSession()?.userId;
@@ -113,7 +116,18 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
     setPhase({ kind: "signin" });
   }
 
-  if (phase.kind === "home") return <PlanHome planId={phase.planId} onSignedOut={() => setPhase({ kind: "signin" })} />;
+  // The invite card stays put while the plan home loads under it.
+  const invite = preview ? (
+    <Hero
+      overline={`${preview.organiserFirstName ?? "Someone"} invited you to`}
+      organiser={preview.organiserFirstName ?? "Someone"}
+      title={planTitle(preview.title, preview.occasion)}
+      when={formatWhen(preview.planDate, preview.proposedWindow)}
+      count={people(preview.memberCount)}
+    />
+  ) : null;
+
+  if (phase.kind === "home") return <PlanHome planId={phase.planId} invite={invite} onSignedOut={() => setPhase({ kind: "signin" })} />;
 
   // No preview: the link is closed to newcomers. Members signed in here were let through above.
   if (!preview && (phase.kind === "gone" || (phase.kind === "signin" && !showSignIn)))
@@ -124,15 +138,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
   return (
     <Shell>
       {!preview ? <h1 className="tn-sr">Your plan</h1> : null}
-      {preview ? (
-        <Hero
-          overline={`${preview.organiserFirstName ?? "Someone"} invited you to`}
-          organiser={preview.organiserFirstName ?? "Someone"}
-          title={planTitle(preview.title, preview.occasion)}
-          when={formatWhen(preview.planDate, preview.proposedWindow)}
-          count={people(preview.memberCount)}
-        />
-      ) : null}
+      {invite ?? (phase.kind === "joining" ? <HeroSkeleton /> : null)}
 
       {phase.kind === "confirm" ? (
         <section className="g-card" aria-labelledby="g-confirm-title">
@@ -144,10 +150,7 @@ export function PlanApp({ code, preview, gone }: { code: string; preview: PlanPr
           </div>
         </section>
       ) : phase.kind === "joining" ? (
-        <section className="g-card g-center" aria-live="polite">
-          <span className="tn-spinner tn-spinner-primary" aria-hidden />
-          <Text variant="label" as="p">Opening the plan…</Text>
-        </section>
+        <PlanCardSkeleton label="Opening the plan…" />
       ) : phase.kind === "waiting" ? (
         <section className="g-card" aria-live="polite">
           <Text variant="title-3" as="h2">Almost in</Text>

@@ -6,16 +6,25 @@ Model and effort: as set in the brief (effort medium).
 
 Branch `claude/pf20-fix2-ygybux`: the pf20-fix1 branch, with `main` merged in, then the fixes. The review is copied to `.review/pf20-fix1-r1.md`.
 
+`main` gained pf21, pfp1 and pfw5 during the work, so it was merged a second time. Four files conflicted and three things needed a decision, worth a reviewer's look:
+
+- Today rows (web and phone): pf21's new states are kept, with pf20's warning and last-check line on each card.
+- pf21's phone `/u1` fixture now also needs a dev or marked preview build before it is bundled.
+- pf21's `why.test.tsx` now sets the test environment, which the made-up-content guard requires.
+
 ## Tests run (count lines)
+
+All run after the second merge of `main` (see below).
 
 | Suite | Result |
 | --- | --- |
 | Database (pgTAP) | Files=63, Tests=5336 ... Result: PASS |
-| contracts | Tests  282 passed (282) |
-| API (with its database) | Test Files  122 passed (122); Tests  1383 passed \| 10 expected fail (1393) |
-| web | Test Files  102 passed (102); Tests  1767 passed (1767) |
+| contracts | Tests  304 passed (304) |
+| ui-native | Tests  1342 passed (1342) |
+| API (with its database) | Test Files  123 passed (123); Tests  1390 passed \| 10 expected fail (1400) |
+| web | Test Files  108 passed (108); Tests  1813 passed (1813) |
 | web night config | Test Files  4 passed (4); Tests  100 passed (100) |
-| phone | Test Files  111 passed (111); Tests  1773 passed \| 2 skipped (1775) |
+| phone | Test Files  114 passed (114); Tests  1832 passed \| 2 skipped (1834) |
 | notify | Tests  268 passed (268) |
 | notify, database | Tests  98 passed (98) |
 | ranking | Tests  345 passed (345) |
@@ -23,9 +32,9 @@ Branch `claude/pf20-fix2-ygybux`: the pf20-fix1 branch, with `main` merged in, t
 | huddle-engine | Tests  238 passed (238) |
 | whatsapp | Tests  846 passed (846) |
 | agents | Tests  2183 passed (2183) |
-| First screens | 57 measured, 0 over 300.0 KB; biggest `/plans/[id]/booking` at 299.3 KB |
+| First screens | 58 measured, 0 over 300.0 KB; biggest `/plans/[id]/booking` at 299.3 KB |
 
-Typecheck: clean in contracts, api, web, mobile, notify, agents. Lint: clean in the same six.
+Typecheck and lint: clean in contracts, ui-native, api, web, mobile, notify, agents.
 
 ## Done when, line by line
 

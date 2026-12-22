@@ -4,7 +4,6 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { Image } from "react-native";
 import * as kit from "../src/v2";
 import { ExploreCard, MAX_CARD_REASONS, ThemeProvider, cardReasons, cardTag, exploreCardStories, themeColors, tokens, type ExploreCardProps, type ExploreCardWarning, type ExploreReason } from "../src/v2";
 import { StoryFrame } from "../src/v2/stories";
@@ -513,18 +512,18 @@ describe("photo and loading", () => {
     expect(container.querySelector("img")).toBeNull();
   });
 
-  it("a photo that fails to load falls back to the same tile", async () => {
-    const prefetch = vi.spyOn(Image, "prefetch").mockRejectedValue(new Error("not found"));
-    const { container } = draw();
-    expect(prefetch).toHaveBeenCalledWith(base.photo);
-    expect(await screen.findByText("No photo yet")).toBeTruthy();
+  it("a photo that fails to load falls back to the same tile, and a new photo gets its own try", () => {
+    const { container, rerender } = draw();
+    fireEvent.error(container.querySelector("img")!);
+    expect(screen.getByText("No photo yet")).toBeTruthy();
     expect(container.querySelector("img")).toBeNull();
+    rerender(<ThemeProvider theme="light"><ExploreCard {...base} photo="https://example.com/other.jpg" /></ThemeProvider>);
+    expect(container.querySelector("img")!.getAttribute("src")).toBe("https://example.com/other.jpg");
   });
 
-  it("a photo that loads stays", async () => {
-    vi.spyOn(Image, "prefetch").mockResolvedValue(true);
+  it("a photo that loads stays", () => {
     const { container } = draw();
-    await act(async () => { await Promise.resolve(); });
+    fireEvent.load(container.querySelector("img")!);
     expect(screen.queryByText("No photo yet")).toBeNull();
     expect(container.innerHTML).toContain(base.photo);
   });

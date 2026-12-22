@@ -8,6 +8,7 @@ export default defineConfig({
     alias: [
       { find: /^react-native$/, replacement: "react-native-web" },
       { find: "@react-native/assets-registry/registry", replacement: new URL("./src/shell/__tests__/stubs/assets-registry.js", import.meta.url).pathname },
+      { find: /^expo-image$/, replacement: new URL("../../packages/ui-native/test/stubs/expo-image.tsx", import.meta.url).pathname },
       { find: /^@\//, replacement: new URL("./", import.meta.url).pathname },
     ],
     mainFields: ["module", "jsnext:main", "jsnext"],
@@ -21,7 +22,7 @@ export default defineConfig({
     globals: true,
     // Screen tests render through react-native-web in jsdom and run slowly when the machine is busy.
     testTimeout: 30000,
-    setupFiles: ["src/shell/__tests__/setup.ts"],
-    server: { deps: { inline: ["react-native-svg", "phosphor-react-native", "react-native-web", "@tonightly/ui-native", "react-native-gesture-handler", "react-native-reanimated", "react-native-worklets"] } },
+    setupFiles: ["../../packages/ui-native/test/setup.ts", "src/shell/__tests__/setup.ts"],
+    server: { deps: { inline: ["react-native-svg", "phosphor-react-native", "react-native-web", "@tonightly/ui-native", "react-native-gesture-handler", "react-native-reanimated", "react-native-worklets", "@shopify/flash-list"] } },
   },
 });

@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Pressable } from "../v2/press";
+import { SwitchTrack } from "../v2/slide";
 import { tokens } from "../tokens/generated";
 import { useTheme } from "../theme";
 import { GradientFill } from "./Gradient";
@@ -32,15 +34,13 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
   const theme = useTheme();
   const c = theme.colors;
   return (
-    <Pressable role="switch" aria-checked={checked} aria-label={label} aria-disabled={disabled} disabled={disabled} onPress={() => onChange?.(!checked)}
+    <Pressable role="switch" aria-checked={checked} aria-label={label} aria-disabled={disabled} disabled={disabled} feedback="row" highlight="transparent" haptic="selection" onPress={() => onChange?.(!checked)}
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 44 }}>
       <View style={{ flex: 1 }}>
         <Text variant="label">{label}</Text>
         {description ? <Text variant="caption" color="muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: 51, height: 31, borderRadius: 16, backgroundColor: checked ? c.primary : c["text-muted"], justifyContent: "center", paddingHorizontal: 2, alignItems: checked ? "flex-end" : "flex-start" }}>
-        <View style={{ width: 27, height: 27, borderRadius: 14, backgroundColor: "#FFFFFF", boxShadow: "0 2px 4px #00000033" } as object} />
-      </View>
+      <SwitchTrack on={checked} onColor={c.primary} offColor={c["text-muted"]} edge={c["text-muted"]} knob={{ backgroundColor: "#FFFFFF", boxShadow: "0 2px 4px #00000033" }} reduceMotion={theme.reduceMotion || undefined} />
     </Pressable>
   );
 }

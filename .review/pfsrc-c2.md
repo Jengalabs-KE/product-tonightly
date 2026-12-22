@@ -1,6 +1,6 @@
 # Check of the second fix: pfsrc, data sources switched on (rows PF15, PF16, PF41)
 
-Checked: `origin/claude/pfsrc-fix2-discovery-db-kvt2ee` at `08d832ec5`, merged locally into `origin/main`, not pushed. First into `76cfb9e5c` (clean), then again into `e63183157`, because `main` moved during the review (one conflict, see "Landing"). The results are the same on both. File and line numbers are those of the reviewed branch. The checker did not write it. Only the fix commit and what it touches were read. No collector was run against a live site: every run used saved or made-up answers and made-up names.
+Checked: `origin/claude/pfsrc-fix2-discovery-db-kvt2ee` at `08d832ec5`, merged locally into `origin/main`, not pushed. First into `76cfb9e5c` (clean), then again into `e63183157`, because `main` moved during the review (one conflict, see "Landing"). The suites and the checks for the two old majors and for findings 2 and 3 ran on both, with the same results. The cancelled and flag checks of finding 1 ran on the first only; the new `main` does not change the code they use. File and line numbers are those of the reviewed branch. The checker did not write it. Only the fix commit and what it touches were read. No collector was run against a live site: every run used saved or made-up answers and made-up names.
 
 Round: 3
 Findings: 3

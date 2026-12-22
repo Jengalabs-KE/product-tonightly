@@ -275,8 +275,8 @@ describe("a paused source's data stops showing", () => {
     // live bookings and members who are not "out".
     const bookingFor = (plan: string, place: string, state: string) =>
       db.q(
-        `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
-         values ($1, $2, $3, 1, 'whatsapp', $4, now() + interval '6 hours', 4, $5)`,
+        `insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code, confirmed_by)
+         values ($1, $2, $3, 1, 'whatsapp', $4, now() + interval '6 hours', 4, $5, case when $4::text = 'confirmed' then 'user_reported' end)`,
         [plan, place, db.world.users.member, state, `TNL-${randomUUID().slice(0, 4).toUpperCase().replace(/[^A-Z0-9]/g, "X")}`],
       );
 
@@ -425,7 +425,7 @@ describe("a paused source's data stops showing", () => {
 
   it("photos: a photo from a paused source stops showing; a photo with no source (the venue's own) stays", async () => {
     await db.q(`insert into public.place_photos (place_id, outside_url, origin, source_id) values ($1, 'https://photos.example.test/s.jpg', 'link_only', $2)`, [db.world.place, db.world.page]);
-    await db.q(`insert into public.place_photos (place_id, outside_url, origin) values ($1, 'https://photos.example.test/own.jpg', 'venue')`, [db.world.place]);
+    await db.q(`insert into public.place_photos (place_id, outside_url, origin, consent_kind, consent_at, page_url) values ($1, 'https://photos.example.test/own.jpg', 'venue', 'venue_site_written', now(), 'https://venue.example.test/')`, [db.world.place]);
     const sql = `select count(*) as n from public.place_photos where place_id = $1`;
     expect(await countAsMember(sql, [db.world.place])).toBe(2);
     await pause(db.world.page);
@@ -457,7 +457,10 @@ describe("a paused source's data stops showing", () => {
   });
 
   it("trend counts: a paused source's rows are refused, and its counts no longer feed the hourly buzz", async () => {
-    const row = (mentions: number) => ({ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "instagram", channel: "hashtag", voice_key: "*", voices: 1, mentions, observed_at: new Date().toISOString() });
+    // One made-up count is enough for a label here: the thresholds are not what this test is about.
+    await db.q(`insert into public.app_config (scope, key, value) values ('global', 'ranking.buzz', '{"min_mentions":1,"min_families":1,"min_family_voices":1,"min_score":0}')
+                on conflict (scope, key) do update set value = excluded.value`);
+    const row = (mentions: number) => ({ kind: "event", item_id: db.world.event, source_id: db.world.page, family: "whatsapp", channel: "poster", voice_key: "*", voices: 5, mentions, observed_at: new Date(Date.now() - 3600_000).toISOString() });
     const record = (batch: unknown[]) => db.one<{ r: { written: number; skipped: number } }>(`select ranking.record_buzz($1::jsonb) as r`, [JSON.stringify(batch)]).then((x) => x.r);
     expect(await record([row(5)])).toEqual({ written: 1, skipped: 0 });
     const labelled = async () => Number((await db.one<{ n: string }>(`select count(*) as n from ranking.buzz where kind = 'event' and id = $1`, [db.world.event])).n);

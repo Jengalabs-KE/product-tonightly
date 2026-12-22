@@ -25,11 +25,11 @@ let mixedEv: string;
 let noSrcEv: string;
 const sources: string[] = [];
 
-async function source(paused: boolean, optedOut: boolean): Promise<string> {
+async function source(): Promise<string> {
   const key = `pu2fix2-${randomUUID().slice(0, 8)}`;
   const [s] = await env.admin.sql<{ id: string }[]>`
     insert into public.sources (key, type, name, url_or_handle, risk_tier, reliability, licence_class, paused, opted_out)
-    values (${key}, 'site', ${`Made-up ${key}`}, 'https://x.example.test', 2, 0.5, 'public_page', ${paused}, ${optedOut})
+    values (${key}, 'site', ${`Made-up ${key}`}, ${`https://x.example.test/${key}`}, 2, 0.5, 'public_page', false, false)
     returning id`;
   sources.push(s!.id);
   return s!.id;
@@ -61,14 +61,17 @@ beforeAll(async () => {
             ${city}, ${area!.id}, 'live', 'walk_in', 0.9, now())
     returning id`;
   venue = p!.id;
-  const paused = await source(true, false);
-  const optedOut = await source(false, true);
-  const live = await source(false, false);
+  // A paused source cannot write, so all three start live and two are switched off after they found events.
+  const paused = await source();
+  const optedOut = await source();
+  const live = await source();
   pausedEv = await event("paused", [paused]);
   optedOutEv = await event("opted-out", [optedOut]);
   liveSrcEv = await event("live", [live]);
   mixedEv = await event("mixed", [paused, live]);
   noSrcEv = await event("no-source", []);
+  await env.admin.sql`update public.sources set paused = true where id = ${paused}`;
+  await env.admin.sql`update public.sources set opted_out = true where id = ${optedOut}`;
   await env.admin.sql`select ranking.refresh_events(${[pausedEv, optedOutEv, liveSrcEv, mixedEv, noSrcEv]}::uuid[])`;
 });
 

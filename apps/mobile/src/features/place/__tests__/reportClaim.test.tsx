@@ -191,16 +191,16 @@ describe("the ticket link", () => {
     await waitFor(() => expect(opened).toHaveBeenCalledWith("https://tickets.example.com/night"));
   });
 
-  it("is switched off without a real link, and says why", async () => {
-    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+  it("has no button without a real link, and says why", async () => {
     for (const bad of [null, "https://user:pw@example.com", "http://localhost/x", "http://10.0.0.1/x"]) {
       await openEvent(bad);
-      expect(disabled("get-tickets"), String(bad)).toBe(true);
+      expect(screen.queryByTestId("get-tickets"), String(bad)).toBeNull();
+      expect(screen.queryByText("Get tickets")).toBeNull();
       expect(screen.getByText("No ticket link yet. Check with the organiser.")).toBeTruthy();
-      await tap(screen.getByTestId("get-tickets"));
+      // "Plan this" until the person's open plans load, then "Pitch": either way the bar is still there.
+      expect(screen.queryByTestId("plan-this") ?? screen.queryByTestId("pitch")).toBeTruthy();
       cleanup();
       restore?.();
     }
-    expect(opened).not.toHaveBeenCalled();
   });
 });

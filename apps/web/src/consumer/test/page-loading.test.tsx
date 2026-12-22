@@ -16,3 +16,6 @@ it("shows a page skeleton, not a spinner, while the session loads", () => {
 it("the page is at least one screen high", () => {
   expect(readFileSync(new URL("../consumer.css", import.meta.url), "utf8")).toMatch(/\.c-main \{[^}]*min-height: 100dvh/);
 });
+it("a long page can skip laying out what is far below (M5-09)", () => {
+  expect(readFileSync(new URL("../consumer.css", import.meta.url), "utf8")).toMatch(/\.c-below \{ content-visibility: auto; contain-intrinsic-size: auto var\(--c-below, 40rem\);/);
+});

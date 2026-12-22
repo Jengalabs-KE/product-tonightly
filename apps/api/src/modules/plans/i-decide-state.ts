@@ -1,0 +1,176 @@
+/**
+ * "I decide" (plan/25): what the plan is now, and what each reader sees of it. A group-loop Plan in
+ * Simple mode with one place is one of these when its settings carry `i_decide`. No new table: the
+ * marker keeps the organiser's yes to showing their name, the last change, and one suggestion per
+ * guest (a time or a listed place, never their words).
+ *
+ * Everything here runs with the service key and only reads. The changes are in i-decide.ts.
+ */
+import {
+  hourIn, wallpaperFor, type GuestIDecide, type IDecideChange, type IDecideFacts, type IDecideSuggestion, type IDecideView, type Occasion,
+} from "@tonightly/contracts";
+import type { z } from "zod";
+import type { Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
+
+export interface StoredSuggestion {
+  id: string;
+  guest_id: string;
+  start?: string;
+  place_id?: string;
+}
+
+export interface IDecideMark {
+  show_name: boolean;
+  /** The last change to the time or the place: `rev` is the plan's version from then on. */
+  changed?: { what: IDecideChange; at: string; rev: number };
+  suggestions: StoredSuggestion[];
+}
+
+/** A cancelled or finished one can still be read this long after its end, so the link says so. */
+export const READABLE_AFTER_END_MS = 48 * 3600_000;
+
+type WithSettings = { settings: unknown };
+
+export function iDecideOf(row: WithSettings): IDecideMark | null {
+  const m = (row.settings as Record<string, unknown>).i_decide as Partial<IDecideMark> | undefined;
+  if (typeof m !== "object" || m === null) return null;
+  return { show_name: m.show_name === true, ...(m.changed ? { changed: m.changed } : {}), suggestions: Array.isArray(m.suggestions) ? m.suggestions : [] };
+}
+
+export const isIDecide = (row: WithSettings): boolean => iDecideOf(row) !== null;
+
+/** Refuses what an "I decide" plan does not have: a vote, a list of places, a cutoff. */
+export function noVoteHere(row: WithSettings): void {
+  if (isIDecide(row)) throw new ApiError(409, "conflict", "The organiser decides this one, so there is no vote and no list of places.");
+}
+
+export const iDecideOver = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
+
+export interface IDecideRow {
+  mark: IDecideMark;
+  facts: IDecideFacts;
+  organiserId: string | null;
+  coOrganiserId: string | null;
+  /** The one place or event, or null when it was taken off. */
+  pitchId: string | null;
+  placeId: string | null;
+  cityId: string | null;
+  people: { id: string; guest: boolean; name: string | null; state: "invited" | "in" | "out"; beforeChange: boolean }[];
+  full: boolean;
+  suggestions: (IDecideSuggestion & { guestId: string; placeId: string | null })[];
+}
+
+const DECIDED = ["locked", "booking", "booked"];
+
+/** Null on any other plan. Times are read against the server's clock. */
+export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | null> {
+  const [p] = await tx<{
+    status: string; stateVersion: number; settings: Record<string, unknown>; organiserId: string | null; coOrganiserId: string | null; maxMembers: number;
+    start: Date | null; end: Date | null; now: Date; timeZone: string | null; cityId: string | null;
+    pitchId: string | null; placeId: string | null; eventId: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
+  }[]>`
+    select p.status, p.state_version, p.settings, p.organiser_id, p.co_organiser_id, p.max_members, p.city_id, c.time_zone, now() as now,
+           lower(coalesce(p.agreed_window, p.proposed_window)) as start, upper(coalesce(p.agreed_window, p.proposed_window)) as "end",
+           x.id as pitch_id, x.place_id, x.event_id, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
+           pl.subcategory, coalesce(pl.locality, evp.locality) as area
+      from public.plans p
+      left join public.cities c on c.id = p.city_id
+      left join lateral (select id, place_id, event_id from public.pitches
+                          where plan_id = p.id and status = 'active' order by created_at desc, id limit 1) x on true
+      left join public.places pl on pl.id = x.place_id and private.place_is_live(pl.id)
+      left join public.events ev on ev.id = x.event_id and private.event_is_live(ev.id)
+      left join public.places evp on evp.id = ev.place_id and private.place_is_live(evp.id)
+     where p.id = ${planId}`;
+  const mark = p ? iDecideOf(p) : null;
+  if (!p || !mark || !p.start || !p.end) return null;
+  const changedAt = mark.changed ? Date.parse(mark.changed.at) : null;
+  const rows = await tx<{ id: string; guest: boolean; name: string | null; state: "invited" | "in" | "maybe" | "out"; at: Date }[]>`
+    select m.user_id as id, false as guest, u.first_name as name, m.state, coalesce(m.answered_at, m.created_at) as at, m.created_at as joined
+      from public.plan_members m left join public.users u on u.id = m.user_id where m.plan_id = ${planId} and m.join_approved
+    union all
+    select g.id, true, g.first_name, g.state, coalesce(g.answered_at, g.created_at), g.created_at
+      from public.plan_guests g where g.plan_id = ${planId} and g.join_approved
+     order by joined, id`;
+  const people = rows.map((r) => ({
+    id: r.id, guest: r.guest, name: r.name,
+    state: r.state === "maybe" ? ("invited" as const) : r.state,
+    // The organiser made the change, so their own yes is never old.
+    beforeChange: changedAt !== null && r.state !== "invited" && r.state !== "maybe" && r.id !== p.organiserId && r.at.getTime() < changedAt,
+  }));
+  const now = p.now.getTime();
+  const phase = p.status === "cancelled" ? "off"
+    : p.status === "happened" || p.status === "expired" || p.end.getTime() <= now ? "over"
+    : DECIDED.includes(p.status) ? "on" : "asking";
+  const timeZone = p.timeZone ?? "Africa/Nairobi";
+  const kind = p.eventId ? "event" as const : "place" as const;
+  const start = p.start.toISOString();
+
+  const byGuest = new Map(rows.filter((r) => r.guest).map((r) => [r.id, r.name ?? "Guest"]));
+  const kept = mark.suggestions.filter((s) => byGuest.has(s.guest_id));
+  const placeIds = kept.flatMap((s) => (s.place_id ? [s.place_id] : []));
+  const placeNames = new Map(placeIds.length === 0 ? [] : (await tx<{ id: string; name: string }[]>`
+    select id, name from public.places where id = any(${placeIds}::uuid[]) and private.place_is_live(id)`).map((r) => [r.id, r.name] as const));
+  // One that can no longer be taken (its time has gone by, its place is off the list) is not shown.
+  const suggestions = kept
+    .map((s) => ({ id: s.id, by: byGuest.get(s.guest_id)!, guestId: s.guest_id, start: s.start ?? null, placeId: s.place_id ?? null, placeName: s.place_id ? placeNames.get(s.place_id) ?? null : null }))
+    .filter((s) => (s.start !== null ? Date.parse(s.start) > now && s.start !== start : s.placeName !== null && s.placeId !== p.placeId));
+
+  return {
+    mark,
+    organiserId: p.organiserId,
+    coOrganiserId: p.coOrganiserId,
+    pitchId: p.pitchId,
+    placeId: p.placeId,
+    cityId: p.cityId,
+    people,
+    full: people.filter((x) => x.state !== "out").length >= p.maxMembers,
+    suggestions,
+    facts: {
+      phase,
+      rev: p.stateVersion,
+      place: { name: p.name, area: p.area, kind },
+      start,
+      end: p.end.toISOString(),
+      timeZone,
+      timeFixed: typeof p.settings.time_from_event === "string",
+      wallpaper: wallpaperFor({ kind, category: p.category, subcategory: p.subcategory, hour: hourIn(start, timeZone) }),
+      inCount: people.filter((x) => x.state === "in" && !x.beforeChange).length,
+      inBeforeChange: people.filter((x) => x.state === "in" && x.beforeChange).length,
+      changed: mark.changed?.what ?? null,
+    },
+  };
+}
+
+const shown = (s: IDecideRow["suggestions"][number]): IDecideSuggestion => ({ id: s.id, by: s.by, start: s.start, placeName: s.placeName });
+
+/** The block on `plan.loop`. Names and suggestions go to the organiser (and a co-organiser) only. */
+export async function iDecideView(tx: Tx, planId: string, callerId: string): Promise<IDecideView | null> {
+  const r = await readIDecide(tx, planId);
+  if (!r) return null;
+  const host = callerId === r.organiserId || callerId === r.coOrganiserId;
+  return {
+    ...r.facts,
+    showName: r.mark.show_name,
+    people: host ? r.people.map((p) => ({ name: p.name ?? "Someone", state: p.state, you: p.id === callerId, beforeChange: p.beforeChange })) : null,
+    suggestions: host ? r.suggestions.map(shown) : null,
+  };
+}
+
+/** The block on the guest card. */
+export function guestIDecide(r: IDecideRow, guestId: string | null): GuestIDecide {
+  const me = guestId === null ? undefined : r.people.find((p) => p.id === guestId);
+  const mine = guestId === null ? undefined : r.suggestions.find((s) => s.guestId === guestId);
+  return { ...r.facts, askAgain: me?.beforeChange === true, full: r.full, mySuggestion: mine ? shown(mine) : null };
+}
+
+/** The word for the plan in lists and messages ("dinner", "drinks"), from the kind of place and the hour. */
+export function occasionFor(kind: "place" | "event", category: string | null, hour: number): z.infer<typeof Occasion> {
+  if (kind === "event" || category === "events") return "event";
+  if (category === "nightlife") return "night_out";
+  if (category === "drinks") return "drinks";
+  if (hour >= 5 && hour < 11) return "breakfast";
+  if (hour >= 11 && hour < 16) return "lunch";
+  if (hour >= 16 && hour < 18) return "coffee";
+  return "dinner";
+}

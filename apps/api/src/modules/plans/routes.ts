@@ -19,6 +19,8 @@ import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from ".
 import { guestAdminHandlers } from "./guests-admin";
 import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
+import { changeWindow, sayItsOn } from "./i-decide";
+import { iDecideOf, isIDecide, noVoteHere } from "./i-decide-state";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -188,15 +190,16 @@ export const planHandlers: Handlers = {
 
   listPlans: handler("listPlans", async ({ deps, user, query }) => {
     const rows = await deps.db.asUser(user.userId, (tx) => tx<
-      { id: string; title: string | null; occasion: string; status: string; planDate: string | null; deadline: Date | null; myRole: string; myState: string; memberCount: number }[]
+      { id: string; title: string | null; occasion: string; status: string; planDate: string | null; deadline: Date | null; myRole: string; myState: string; memberCount: number; iDecide: boolean }[]
     >`select p.id, p.title, coalesce(p.occasion, 'dinner') as occasion, p.status, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
              p.deadline + case when p.extended then interval '30 minutes' else interval '0' end as deadline,
              m.role as my_role, m.state as my_state,
-             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved) as member_count
+             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved) as member_count,
+             p.settings -> 'i_decide' is not null as i_decide
         from public.plans p join public.plan_members m on m.plan_id = p.id and m.user_id = ${user.userId}
        where m.join_approved ${query.status ? tx`and p.status = ${query.status}` : tx``}
        order by p.plan_date desc nulls last, p.created_at desc limit 100`);
-    return { plans: rows.map((r) => ({ ...r, deadline: iso(r.deadline) })) as never };
+    return { plans: rows.map(({ iDecide, ...r }) => ({ ...r, deadline: iso(r.deadline), ...(iDecide ? { iDecide } : {}) })) as never };
   }),
 
   getPlan: handler("getPlan", ({ deps, user, params }) => readPlanView(deps, params.planId, user.userId)),
@@ -216,6 +219,8 @@ export const planHandlers: Handlers = {
       // Lock and re-pick are for the organiser or co-organiser (checked by the engine's rules).
       if (body.lock) {
         await requireMember(tx, row.id, user.userId);
+        // plan/25: the app's lock buttons are "It's on" here. There is one place to lock on.
+        if (isIDecide(row)) return sayItsOn(tx, row.id, user.userId);
         await lockOnPlace(tx, row.id, user.userId, body.lock.pitchId, body.lock.how);
         return;
       }
@@ -225,6 +230,15 @@ export const planHandlers: Handlers = {
         return;
       }
       await requireOrganiser(tx, row, user.userId);
+      if (isIDecide(row)) {
+        if (body.mode !== undefined || body.slots !== undefined || body.deadline !== undefined || body.pitchUntil !== undefined) noVoteHere(row);
+        if (body.proposedWindow) {
+          // The rest of this handler would write back the row it read before the change.
+          if (Object.keys(body).length > 1) throw bad("Change the time on its own.");
+          checkWindow(body.proposedWindow, await dbNow(tx));
+          return changeWindow(tx, row, user.userId, body.proposedWindow);
+        }
+      }
       if (body.thenNote !== undefined) {
         // R9: the "then:" line can be set or cleared after the lock too, so it is handled before the open check.
         await setThenNote(tx, row, body.thenNote);
@@ -309,6 +323,7 @@ export const planHandlers: Handlers = {
       requireOpen(row);
       requireSameTime(row, body);
       checkWindow(body, await dbNow(tx));
+      if (isIDecide(row)) return changeWindow(tx, row, user.userId, body);
       await tx`update public.plans set agreed_window = tstzrange(${body.start}::timestamptz, ${body.end}::timestamptz, '[)'), updated_at = now()
                 where id = ${row.id}`;
       await bumpVersion(tx, row.id);
@@ -350,7 +365,8 @@ export const planHandlers: Handlers = {
       occasion: (p.occasion ?? "dinner") as never,
       planDate: p.planDate,
       proposedWindow: p.wStart && p.wEnd ? { start: isoReq(p.wStart), end: isoReq(p.wEnd) } : null,
-      organiserFirstName: p.organiserFirstName,
+      // plan/25: on an "I decide" link only when the organiser agreed.
+      organiserFirstName: iDecideOf(p)?.show_name === false ? null : p.organiserFirstName,
       memberCount: p.memberCount,
       status: p.status as never,
       joinable: linkOn && (isOpen(p.status) || (isLoop(p) && ["locked", "booking", "booked"].includes(p.status))) &&
@@ -478,7 +494,7 @@ export const planHandlers: Handlers = {
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       // T36: "I'm in" on a plan with its most people going puts you in line instead; you keep your answer.
-      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = ${isIDecide(row) ? sp`clock_timestamp()` : sp`coalesce(answered_at, now())`}, updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`);
       if (!seated) {
         // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
@@ -681,7 +697,8 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  *
  * `concierge` (plg3d, only from the "Let Tilly pick" confirm tap, after its token was checked): the
  * one place is Tilly's pitch, the plan gets the token's id, and the lock reason is `concierge_pick`
- * with the line "Plansy's pick, confirmed by <first name>." The place is checked against everyone's
+ * with the line "Plansy's pick, confirmed by <first name>." `iDecide` (plan/25): the organiser asks about
+ * this one place and decides alone; see i-decide.ts. The place is checked against everyone's
  * limits here, at the tap, exactly as a place the organiser picked is.
  */
 export async function createLoopPlan(
@@ -690,6 +707,7 @@ export async function createLoopPlan(
   input: CreateBody,
   concierge?: ConciergeClaim,
   request?: PlanRequestInput,
+  iDecide?: { showName: boolean },
 ): Promise<string> {
   // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
   // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
@@ -738,7 +756,8 @@ export async function createLoopPlan(
   const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
     anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2",
-    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}) }, body.settings ?? {});
+    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}),
+    ...(iDecide ? { i_decide: { show_name: iDecide.showName, suggestions: [] } } : {}) }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                               deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
@@ -763,7 +782,9 @@ export async function createLoopPlan(
     const pitch = await addLoopPitch(tx, planId, userId, { [kind]: target, source: "search" });
     if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
-  if (request) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
+  // plan/25: one place the organiser chose is not an Ask, so no request is kept; nobody asks for another place after "It's on".
+  if (iDecide) await tx`update public.plans set repick_asks_on = false where id = ${planId}`;
+  if (request && !iDecide) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;

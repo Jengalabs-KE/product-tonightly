@@ -4,6 +4,8 @@ import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
 import { isLoop, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
+import { sayItsOn } from "../plans/i-decide";
+import { isIDecide } from "../plans/i-decide-state";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
 import { requireVoteOpen } from "../plans/flow";
 import { lockOnLeader, repickLoop, requireLoopOpen } from "../plans/loop";
@@ -54,6 +56,8 @@ async function castLoopVote(tx: Tx, row: PlanRow, userId: string, pitchId: strin
               where plan_id = ${row.id} and user_id = ${userId}`);
     if (!seated) await joinLine(tx, row.id, { userId });
   }
+  // plan/25: a yes after a change of time or place is a new answer.
+  if (isIDecide(row)) await tx`update public.plan_members set answered_at = clock_timestamp() where plan_id = ${row.id} and user_id = ${userId} and state = 'in'`;
   const [v] = await tx<{ pitchId: string; value: Value; via: Via; castAt: Date; kind: Kind }[]>`
     insert into public.votes (pitch_id, user_id, plan_id, value, via, cast_at, kind)
     values (${pitchId}, ${userId}, ${row.id}, ${value}, ${via}, now(), ${kind})
@@ -160,6 +164,7 @@ export const voteHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       // Group loop: "Lock on X now?" Yes (organiser or co-organiser; no quorum, GD-2).
+      if (isIDecide(row)) return sayItsOn(tx, row.id, user.userId);
       if (isLoop(row)) return lockOnLeader(tx, row.id, user.userId);
       requireOpen(row);
       await evaluatePlan(tx, row.id, { trigger: "organiser", by: user.userId });

@@ -6,6 +6,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
 import { shownRequest } from "./from-request";
+import { isIDecide } from "./i-decide-state";
 import { loopView } from "./loop";
 import { seatsView } from "./seats";
 
@@ -85,6 +86,8 @@ export function requireOpen(row: PlanRow) {
  */
 async function loopAllowance(tx: Tx, state: PlanState, userId: string) {
   const r = state.row;
+  // plan/25: one place, and nobody adds another.
+  if (isIDecide(r)) return { limit: 1, used: 1, left: 0 };
   const oneShape = r.shape === "rsvp" || r.shape === "pick_time";
   const host = userId === r.organiserId || userId === r.coOrganiserId;
   const limit = host
@@ -121,7 +124,8 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
     const me = seen.find((m) => m.userId === userId);
     if (!me) throw notFound("No such Plan.");
     const allowance = isLoop(r) ? await loopAllowance(tx, state, userId) : pitchesLeft(state.pool, state.plan, userId);
-    const deadline = isOpen(r.status) ? new Date(effectiveDeadline(state.plan)) : r.deadline;
+    // plan/25: nothing closes an "I decide" plan but the organiser.
+    const deadline = isIDecide(r) ? null : isOpen(r.status) ? new Date(effectiveDeadline(state.plan)) : r.deadline;
     return {
       plan: {
         id: r.id,

@@ -21,6 +21,7 @@ import { ApiError, bad } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { queueNotification } from "../whatsapp/notify-lib";
 import { isLoop, lockPlanRow, type PlanRow } from "./engine";
+import { isIDecide, noVoteHere } from "./i-decide-state";
 import { loadLoop, requireHost, type Loop } from "./loop";
 import { requireMember, requireOrganiser } from "./read";
 import { joinLine, leaveLine, settleSeats, takeSeatOr } from "./seats";
@@ -89,6 +90,8 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   requireHost(loop, by);
   if (loop.plan.state !== "open") throw new ApiError(409, "plan_closed", "The vote is over. Nobody needs a nudge.");
+  // The nudge asks for a vote, and an "I decide" plan has none.
+  noVoteHere(loop.row);
   const rows = await tx<{ userId: string; at: Date }[]>`
     select user_id, max(sent_at) as at from public.plan_reminders_sent where plan_id = ${planId} and slot = 'manual' group by user_id`;
   const last = new Map(rows.map((r) => [r.userId, r.at.getTime()]));
@@ -106,7 +109,7 @@ async function nudgeNow(tx: Tx, planId: string, by: string): Promise<{ nudged: n
 
 /** How many people the organiser's "Nudge N people" would reach now (organiser view only). */
 export async function nudgeCount(tx: Tx, loop: Loop): Promise<number> {
-  if (loop.plan.state !== "open") return 0;
+  if (loop.plan.state !== "open" || isIDecide(loop.row)) return 0;
   const rows = await tx<{ userId: string; at: Date }[]>`
     select user_id, max(sent_at) as at from public.plan_reminders_sent where plan_id = ${loop.row.id} and slot = 'manual' group by user_id`;
   const mem = members(loop);

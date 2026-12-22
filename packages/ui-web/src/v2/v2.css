@@ -193,6 +193,8 @@
 .p2 .loading-rows { display: grid; gap: 12px; padding: 16px var(--gutter); }
 .p2 .loading-rows .row { display: flex; align-items: center; gap: 12px; }
 .p2 .loading-rows .lines { flex: 1; display: grid; gap: 8px; }
+.p2 .page-skel { gap: 20px; }
+.p2 .card-skel { display: grid; gap: 8px; }
 .p2 .loading { display: grid; place-items: center; padding: 32px 0; }
 .p2 .spinner { width: 22px; height: 22px; border-radius: 50%; border: 2.5px solid var(--fill-2); border-top-color: var(--text-muted); }
 /* The one allowed loop: the spinner inside a button, shown after 300 ms (rule 2). */

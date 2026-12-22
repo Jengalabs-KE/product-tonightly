@@ -2,7 +2,8 @@
    Shapes follow design/prototype (web screens at 1440, phone at 393). Phone first. */
 
 .c-page { min-height: 100dvh; display: flex; flex-direction: column; }
-.c-main { flex: 1; padding-bottom: 2rem; }
+/* At least one screen high, so the footer starts below the fold and never jumps down when the page fills in. */
+.c-main { flex: 1; min-height: 100dvh; padding-bottom: 2rem; }
 /* Room for the fixed phone tab bar below everything, the footer's map credit included. */
 .c-page { padding-bottom: calc(4.5rem + env(safe-area-inset-bottom)); }
 @media (min-width: 900px) { .c-main { padding-bottom: 3rem; } .c-page { padding-bottom: 0; } }

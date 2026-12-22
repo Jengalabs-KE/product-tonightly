@@ -192,15 +192,42 @@ export function EmptyState({ title, body, action, onAction, icon = "moon-stars",
 export function LoadingState({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
   return (
     <div className="loading-rows" role="progressbar" aria-label={label} aria-busy="true">
-      {Array.from({ length: rows }, (_, i) => (
-        <div className="row" key={i}>
-          <Skeleton width={48} height={48} radius={12} />
-          <div className="lines">
-            <Skeleton width="70%" height={14} radius={7} />
-            <Skeleton width="45%" height={12} radius={6} />
-          </div>
-        </div>
-      ))}
+      {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}
+    </div>
+  );
+}
+
+/** One list row on its way. Alone it says nothing to a screen reader: put it in LoadingState or PageSkeleton. */
+export function RowSkeleton() {
+  return (
+    <div className="row">
+      <Skeleton width={48} height={48} radius={12} />
+      <div className="lines">
+        <Skeleton width="70%" height={14} radius={7} />
+        <Skeleton width="45%" height={12} radius={6} />
+      </div>
+    </div>
+  );
+}
+
+/** One picture card on its way: the picture, a name and one line. */
+export function CardSkeleton({ width = "100%", height = 160 }: { width?: number | string; height?: number }) {
+  return (
+    <div className="card-skel" aria-hidden style={{ width }}>
+      <Skeleton height={height} radius={16} />
+      <Skeleton width="60%" height={16} radius={8} />
+      <Skeleton width="80%" height={12} radius={6} />
+    </div>
+  );
+}
+
+/** A whole page on its way: its title, one card and a few rows. Announced once as loading. */
+export function PageSkeleton({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div className="loading-rows page-skel" role="progressbar" aria-label={label} aria-busy="true">
+      <Skeleton width="50%" height={32} radius={8} />
+      <CardSkeleton />
+      {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}
     </div>
   );
 }

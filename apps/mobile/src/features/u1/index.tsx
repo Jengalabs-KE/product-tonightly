@@ -5,6 +5,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { Linking } from "react-native";
 import { FreedAlertRow } from "@/src/features/alerts/FreedAlert";
+import { NEW_PLAN_PATH } from "@/src/features/plan/screens/Plans";
 import { useLowData } from "@/src/features/settings/lowData";
 import { useU1 } from "./data";
 import { EventView, EventsView, eventChipOf } from "./EventViews";
@@ -72,7 +73,7 @@ export function PlaceRoute() {
         {!data ? <U1Loading /> : (
           <PlaceView data={data} placeId={id} now={now} lowData={lowData} knownName={name} onReload={reload} onBack={() => nav.back("/u1/trending")}
             onPhotos={() => nav.go(`/u1/places/${encodeURIComponent(id)}/photos`)} onSources={() => nav.go(`/u1/places/${encodeURIComponent(id)}/sources`)}
-            onEvent={(e) => nav.go(`/u1/events/${encodeURIComponent(e)}`)} onPlan={() => nav.router.push("/plan/new" as never)} onAsk={() => nav.router.push("/ask" as never)}
+            onEvent={(e) => nav.go(`/u1/events/${encodeURIComponent(e)}`)} onPlan={() => nav.router.push(NEW_PLAN_PATH as never)} onAsk={() => nav.router.push("/ask" as never)}
             onDirections={(p) => void Linking.openURL(`https://www.openstreetmap.org/search?query=${encodeURIComponent(`${p.name}, ${p.area}, Nairobi`)}`).catch(() => undefined)}
             onLowData={() => nav.router.push("/me" as never)} alert={<FreedAlertRow target={{ kind: "table", placeId: id }} name={name ?? ""} />} />
         )}
@@ -128,7 +129,7 @@ export function EventRoute() {
   return (
     <U1Gate>
       <U1Page title="Event" testID="u1-event">
-        {!data ? <U1Loading /> : <EventView data={data} eventId={nav.params.eventId ?? ""} now={now} onBack={() => nav.back("/u1/events")} onPlace={nav.place} onPlan={() => nav.router.push("/plan/new" as never)} onReload={reload} />}
+        {!data ? <U1Loading /> : <EventView data={data} eventId={nav.params.eventId ?? ""} now={now} onBack={() => nav.back("/u1/events")} onPlace={nav.place} onPlan={() => nav.router.push(NEW_PLAN_PATH as never)} onReload={reload} />}
       </U1Page>
     </U1Gate>
   );

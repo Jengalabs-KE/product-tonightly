@@ -7,7 +7,7 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import type { ReactElement } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { searchParams } from "@/src/shell/__tests__/setup";
+import { router, searchParams } from "@/src/shell/__tests__/setup";
 import { EventView, EventsView, type EventsViewProps } from "../EventViews";
 import { PlaceRoute, TrendingRoute } from "../index";
 import { PlacePhotosView, PlaceSourcesView, PlaceView, type PlaceViewProps } from "../PlaceViews";
@@ -52,6 +52,16 @@ describe("the switch (EXPO_PUBLIC_U1)", () => {
     route(<PlaceRoute />);
     expect(await screen.findByText("Mlima Rooftop didn't load.")).toBeTruthy();
     expect(screen.getByText("Try again")).toBeTruthy();
+  });
+});
+
+describe("moving on", () => {
+  it("Add to plan opens the app's new plan screen, with no made-up id", async () => {
+    process.env.EXPO_PUBLIC_U1 = "fixtures";
+    searchParams.placeId = "u1-leaf";
+    route(<PlaceRoute />);
+    fireEvent.click(await screen.findByText("Add to plan"));
+    expect(router.push).toHaveBeenCalledWith("/crew/pick/new-plan");
   });
 });
 

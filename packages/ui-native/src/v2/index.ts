@@ -30,6 +30,14 @@ export {
   SAMPLE_BIG_CHALLENGE, SAMPLE_BOARD, SAMPLE_CHALLENGES, SAMPLE_CHALLENGES_DONE, SAMPLE_DROP_OPEN, SAMPLE_DROP_WRAPPED, SAMPLE_FRIENDS_OUT, SAMPLE_LEVEL,
   SAMPLE_REACTIONS, SAMPLE_STAMP, SAMPLE_STREAK,
 } from "./playSample";
+// touch, sheets and lists that move with the finger (plan/23, M3 to M9)
+export { Pressable, type PressableProps } from "./press";
+export { SegmentThumb, SwitchTrack, useTrack, type SwitchTrackProps } from "./slide";
+export { Roll } from "./roll";
+export { CardRow, List, type ListProps, type ListRef } from "./list";
+export { SwipeRow, type SwipeAction, type SwipeRowProps } from "./swipeRow";
+export { PressMenu, HOLD_MS, type PressMenuItem, type PressMenuProps } from "./pressMenu";
+export { CardRowSkeleton, FormSkeleton, ListRowSkeleton, PlacePageSkeleton } from "./skeletons";
 export {
   ExploreCard, cardReasons, cardTag,
   type ExploreCardBuzz, type ExploreCardKind, type ExploreCardProps, type ExploreCardSocial, type ExploreCardTag, type ExploreCardWarning,

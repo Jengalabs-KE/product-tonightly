@@ -1,7 +1,13 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Platform, Pressable, ScrollView, TextInput, View, type TextInputProps } from "react-native";
+import { AccessibilityInfo, Platform, ScrollView, TextInput, View, type TextInputProps, type ViewStyle } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { ERROR_COPY, type ErrorKind } from "../lib/copy";
 import { Button, Icon, Text, type IconName } from "./base";
+import { useReducedMotion } from "./motion";
+import { STATE_MS, fade, spring } from "./move";
+import { Pressable } from "./press";
+import { Roll } from "./roll";
+import { SegmentThumb, SwitchTrack, useTrack } from "./slide";
 import { useHaptics } from "./haptics";
 import { tokens } from "./tokens";
 import { elevation, typeStyle, useTheme, type Colors } from "./theme";
@@ -65,7 +71,6 @@ export type ChipProps = {
 
 export function Chip({ children, onPress, icon, selected, check, count, tilly, react, size = "md", disabled, testID }: ChipProps) {
   const c = useTheme().colors;
-  const play = useHaptics();
   const look = selected
     ? react ? { bg: c["primary-soft"], fg: c["primary-text"] } : { bg: c.text, fg: c.bg }
     : tilly ? { bg: c["accent-soft"], fg: c["accent-text"] } : { bg: c.fill, fg: disabled ? c["text-muted"] : c.text };
@@ -73,7 +78,7 @@ export function Chip({ children, onPress, icon, selected, check, count, tilly, r
   const spoken = count === undefined ? children : `${children}, ${count}`;
   return (
     <Pressable role="button" testID={testID} aria-label={spoken} aria-pressed={selected ?? false} aria-disabled={disabled || undefined} disabled={disabled}
-      onPress={() => { play("selection"); onPress?.(); }}
+      haptic="selection" onPress={onPress}
       style={{ minHeight: TAP, minWidth: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
       <View style={{ height: sm ? 30 : 34, borderRadius: radius.pill, paddingHorizontal: sm ? space[3] : 14, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: look.bg }}>
         {selected && check ? <Icon name="check" size={sm ? 14 : 16} color={look.fg} /> : icon ? <Icon name={icon} size={sm ? 14 : 16} color={look.fg} fill={selected} /> : null}
@@ -112,15 +117,20 @@ export function Segmented<T extends string>({ value, onChange, options, label, s
   const c = useTheme().colors;
   const play = useHaptics();
   const sm = size === "sm";
+  const track = useTrack();
+  const thumb: ViewStyle = { borderRadius: radius.pill, backgroundColor: c["seg-thumb"], boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` };
+  const at = options.findIndex((o) => o.value === value);
+  const slides = track.width > 0 && at >= 0;
   return (
-    <View role="tablist" aria-label={label} style={{ flexDirection: "row", padding: sm ? 2 : 3, borderRadius: radius.pill, backgroundColor: c["seg-track"] }}>
+    <View role="tablist" aria-label={label} onLayout={track.onLayout} style={{ flexDirection: "row", padding: sm ? 2 : 3, borderRadius: radius.pill, backgroundColor: c["seg-track"] }}>
+      {slides ? <SegmentThumb index={at} count={options.length} width={track.width} pad={sm ? 2 : 3} style={thumb} /> : null}
       {options.map((o) => {
         const on = o.value === value;
         return (
           <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label}
             onPress={() => { if (!on) { play("selection"); onChange(o.value); } }}
             style={{ flex: 1, minHeight: TAP, marginVertical: -(TAP - (sm ? 28 : 30)) / 2, justifyContent: "center" }}>
-            <View style={{ height: sm ? 28 : 30, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space[3], backgroundColor: on ? c["seg-thumb"] : "transparent", ...(on ? { boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` } : null) }}>
+            <View style={{ height: sm ? 28 : 30, borderRadius: radius.pill, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingHorizontal: space[3], ...(on && !slides ? thumb : null) }}>
               {o.icon ? <Icon name={o.icon} size={14} color={c.text} /> : null}
               <Text variant={sm ? "footnote" : "body"} weight={on ? 600 : undefined}>{o.label}</Text>
             </View>
@@ -188,18 +198,15 @@ export type SwitchProps = { checked: boolean; onChange?: (v: boolean) => void; l
 /** A settings row: label (and a second line) on the left, the 51 by 31 switch on the right. Off has a 3:1 edge. */
 export function Switch({ checked, onChange, label, description, disabled, testID }: SwitchProps) {
   const c = useTheme().colors;
-  const play = useHaptics();
   return (
-    <Pressable role="switch" testID={testID} aria-checked={checked} aria-label={label} accessibilityHint={description} aria-disabled={disabled || undefined} disabled={disabled}
-      onPress={() => { play("selection"); onChange?.(!checked); }}
+    <Pressable role="switch" feedback="row" highlight="transparent" haptic="selection" testID={testID} aria-checked={checked} aria-label={label} accessibilityHint={description} aria-disabled={disabled || undefined} disabled={disabled}
+      onPress={() => onChange?.(!checked)}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP, opacity: disabled ? 0.4 : 1 }}>
       <View style={{ flex: 1 }}>
         <Text variant="body-lg">{label}</Text>
         {description ? <Text variant="footnote" color="text-muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: 51, height: 31, borderRadius: radius.pill, backgroundColor: checked ? c["switch-on"] : c["fill-2"], borderWidth: checked ? 0 : 1, borderColor: c["control-edge"], justifyContent: "center", paddingHorizontal: checked ? 2 : 1, alignItems: checked ? "flex-end" : "flex-start" }}>
-        <View style={{ width: 27, height: 27, borderRadius: radius.pill, backgroundColor: c.knob, boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` }} />
-      </View>
+      <SwitchTrack on={checked} onColor={c["switch-on"]} offColor={c["fill-2"]} edge={c["control-edge"]} knob={{ backgroundColor: c.knob, boxShadow: `0px 3px 8px 0px ${c["knob-shadow"]}` }} />
     </Pressable>
   );
 }
@@ -224,7 +231,7 @@ export function Stepper({ value, onChange, min = 0, max = 99, label, format = St
     <View role="group" aria-label={label} style={{ height: 36, padding: 2, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", alignSelf: "flex-start" }}>
       {btn(-1, "minus", "One fewer", value <= min)}
       <View accessible aria-label={format(value)} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
-        <Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(value)}</Text>
+        <Roll value={value}><Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(value)}</Text></Roll>
       </View>
       {btn(1, "plus", "One more", value >= max)}
     </View>
@@ -351,7 +358,11 @@ export const ACTION_TOAST_MS = 8000;
 /** The shortest time a toast with an action stays while a screen reader is on: time to swipe to Undo. */
 const READER_TOAST_MS = 30000;
 
-/** The dark pill in both themes: "Saved to Want to go · Undo". Spoken politely, never steals focus. */
+/** How far a toast slides in. */
+const TOAST_SLIDE = 24;
+
+/** The dark pill in both themes: "Saved to Want to go · Undo". Spoken politely, never steals
+ * focus. It slides in on a spring and has faded out by the time `onDismiss` runs. Reduce Motion: it fades both ways. */
 export function Toast({ children, icon = "check-circle", action, onAction, onDismiss, duration = 4000, top, bottomOffset = 108, inline }: ToastProps) {
   const theme = useTheme();
   const c = theme.colors;
@@ -368,15 +379,25 @@ export function Toast({ children, icon = "check-circle", action, onAction, onDis
   }, []);
   // With an action (Undo), give time to reach it: at least 8 seconds, or 30 while a screen reader is on. 0 still keeps it.
   const ms = action && duration ? Math.max(duration, reader ? READER_TOAST_MS : ACTION_TOAST_MS) : duration;
+  const reduced = useReducedMotion();
+  const at = useSharedValue(0);
+  const seen = useSharedValue(0);
+  useEffect(() => { at.set(spring(1, "smooth")); seen.set(fade(1)); }, [at, seen]);
   useEffect(() => {
     if (!ms) return;
+    // Back to fully seen first: the time can grow (a screen reader) while it is already leaving.
+    seen.set(fade(1));
+    const out = setTimeout(() => { seen.set(fade(0, STATE_MS)); if (!reduced) at.set(fade(0, STATE_MS)); }, Math.max(0, ms - STATE_MS));
     const id = setTimeout(() => dismiss.current?.(), ms);
-    return () => clearTimeout(id);
+    return () => { clearTimeout(out); clearTimeout(id); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ms]);
+  const from = top ? -TOAST_SLIDE : TOAST_SLIDE;
+  const slide = useAnimatedStyle(() => ({ opacity: seen.value, transform: [{ translateY: reduced ? 0 : (1 - at.value) * from }] }), [reduced, from]);
   const place = inline ? { alignSelf: "center" as const } : { position: "absolute" as const, left: space[4], right: space[4], alignItems: "center" as const, ...(top ? { top: 64 } : { bottom: bottomOffset }) };
   return (
     <View pointerEvents="box-none" style={place}>
-      <View role="status" aria-live="polite" style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space[4], paddingRight: action ? space[1] : space[4], minHeight: TAP + 4, borderRadius: radius.pill, backgroundColor: c.toast, ...elevation(theme, "lg") }}>
+      <Animated.View role="status" aria-live="polite" style={[{ flexDirection: "row", alignItems: "center", gap: 10, paddingLeft: space[4], paddingRight: action ? space[1] : space[4], minHeight: TAP + 4, borderRadius: radius.pill, backgroundColor: c.toast, ...elevation(theme, "lg") }, slide]}>
         {icon ? <Icon name={icon} size={18} fill color={c["toast-icon"]} /> : null}
         <Text variant="body" color="inherit" style={{ color: c["on-toast"], flexShrink: 1 }}>{children}</Text>
         {action ? (
@@ -384,7 +405,7 @@ export function Toast({ children, icon = "check-circle", action, onAction, onDis
             <Text variant="body" color="inherit" weight={600} style={{ color: c["toast-action"] }}>{action}</Text>
           </Pressable>
         ) : null}
-      </View>
+      </Animated.View>
     </View>
   );
 }

@@ -1,0 +1,93 @@
+import { createContext, useContext, useEffect, type ComponentRef, type ReactNode, type Ref } from "react";
+import {
+  Pressable as RNPressable, StyleSheet, type AccessibilityActionEvent, type AccessibilityActionInfo, type GestureResponderEvent,
+  type PressableProps as RNPressableProps, type StyleProp, type ViewStyle,
+} from "react-native";
+import Animated, { interpolateColor, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { useHaptics, type HapticKind } from "./haptics";
+import { MOTION, useReducedMotion } from "./motion";
+import { fade, spring } from "./move";
+import { useTheme } from "./theme";
+
+const AnimatedPressable = Animated.createAnimatedComponent(RNPressable);
+
+/** Extra actions a wrapper gives the thing inside it, so a screen reader reaches what a swipe or a long press does. */
+export type RowActions = { actions: AccessibilityActionInfo[]; run: (name: string) => void };
+const RowActionsCtx = createContext<RowActions | null>(null);
+export const RowActionsProvider = RowActionsCtx.Provider;
+export const useRowActions = () => useContext(RowActionsCtx);
+
+export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
+  children?: ReactNode;
+  /** A plain style. The press look comes from the kit, so there is no `pressed` function. */
+  style?: StyleProp<ViewStyle>;
+  /**
+   * What a press looks like. "scale" (default): 0.97 on the `snappy` spring and a slight dim.
+   * "row": a row of a grouped list keeps its size and gets a highlight. "none": for a scrim.
+   */
+  feedback?: "scale" | "row" | "none";
+  /** The row highlight. Default: the theme's fill. */
+  highlight?: string;
+  /** Haptic on press, from the table in design/MOTION.md. Default: none (a tap that only navigates stays quiet). */
+  haptic?: HapticKind | "none";
+  /** Forces Reduce Motion (the first kit's theme, stories, tests). */
+  reduceMotion?: boolean;
+  ref?: Ref<ComponentRef<typeof RNPressable>>;
+};
+
+/**
+ * The one tappable box of the phone app. Use it for everything a person can tap.
+ * The press runs off the JavaScript thread. Reduce Motion keeps the dim and drops the scale. Disabled: no feedback.
+ */
+export function Pressable({ children, style, feedback = "scale", highlight, haptic = "none", reduceMotion, disabled, onPress, onPressIn, onPressOut, accessibilityActions, onAccessibilityAction, ...rest }: PressableProps) {
+  const c = useTheme().colors;
+  const play = useHaptics();
+  const reduced = useReducedMotion(reduceMotion);
+  // Read here, not at the top of the file: motion.ts and this file import each other through the play parts.
+  const { pressScale, pressOpacity } = MOTION;
+  const extra = useRowActions();
+  const p = useSharedValue(0);
+  const live = !disabled && feedback !== "none";
+  const row = feedback === "row";
+  // The caller's own opacity, transform and fill stay; the press works on top of them.
+  const flat = StyleSheet.flatten(style) as ViewStyle | undefined;
+  const base = typeof flat?.opacity === "number" ? flat.opacity : 1;
+  const own = Array.isArray(flat?.transform) ? (flat.transform as Array<Record<string, number | string>>) : null;
+  const ownKey = own ? JSON.stringify(own) : "";
+  const from = typeof flat?.backgroundColor === "string" ? flat.backgroundColor : "transparent";
+  const to = highlight ?? c.fill;
+  const animated = useAnimatedStyle(() => {
+    if (row) return { backgroundColor: interpolateColor(p.value, [0, 1], [from, to]) };
+    return {
+      opacity: base * (1 - (1 - pressOpacity) * p.value),
+      transform: [...(own ?? []), { scale: reduced ? 1 : 1 - (1 - pressScale) * p.value }] as never,
+    };
+  }, [row, from, to, base, ownKey, reduced, pressScale, pressOpacity]);
+
+  // Turned off mid-press (a button that disables itself): no press-out comes, so let go here.
+  useEffect(() => { if (!live) p.set(0); }, [live, p]);
+  const go = (v: number) => { p.set(reduced || row ? fade(v, v ? MOTION.press : MOTION.state) : spring(v, "snappy")); };
+  const actions = extra ? [...(accessibilityActions ?? []), ...extra.actions] : accessibilityActions;
+  return (
+    <AnimatedPressable
+      {...rest}
+      disabled={disabled}
+      onPressIn={(e: GestureResponderEvent) => { if (live) go(1); onPressIn?.(e); }}
+      onPressOut={(e: GestureResponderEvent) => { if (live) go(0); onPressOut?.(e); }}
+      onPress={onPress || haptic !== "none" ? (e: GestureResponderEvent) => {
+        if (haptic !== "none") play(haptic);
+        onPress?.(e);
+      } : undefined}
+      {...(actions ? {
+        accessibilityActions: actions,
+        onAccessibilityAction: (e: AccessibilityActionEvent) => {
+          if (extra?.actions.some((a) => a.name === e.nativeEvent.actionName)) extra.run(e.nativeEvent.actionName);
+          else onAccessibilityAction?.(e);
+        },
+      } : null)}
+      style={live ? [style, animated] : style}
+    >
+      {children}
+    </AnimatedPressable>
+  );
+}

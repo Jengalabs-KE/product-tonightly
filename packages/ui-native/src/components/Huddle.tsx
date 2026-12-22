@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Easing, PanResponder, Pressable, View, type LayoutChangeEvent } from "react-native";
+import { View, type LayoutChangeEvent } from "react-native";
+import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
+import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import { scheduleOnRN } from "react-native-worklets";
 import type { ArtKind } from "../art/svg";
 import { tokens } from "../tokens/generated";
 import { fontFor, useTheme } from "../theme";
 import { shadow } from "../lib/util";
+import { useHaptics } from "../v2/haptics";
+import { useReducedMotion } from "../v2/motion";
+import { fade, spring } from "../v2/move";
+import { Pressable } from "../v2/press";
+import { voteOnRelease, voteSide } from "../v2/settle";
 import { Illustration } from "./Art";
 import { a11yText } from "../lib/a11yText";
 import { Card } from "./Cards";
@@ -17,26 +25,26 @@ const OPTIONS: Array<{ v: Vote; label: string; icon: IconName }> = [
   { v: "maybe", label: "Maybe", icon: "hand-palm" },
   { v: "pass", label: "Pass", icon: "x" },
 ];
-const bounce = Easing.bezier(...(tokens.motion.easing.bounce as unknown as [number, number, number, number]));
 
 function VoteOption({ o, on, onPress }: { o: (typeof OPTIONS)[number]; on: boolean; onPress: () => void }) {
   const theme = useTheme();
   const c = theme.colors;
-  const scale = useRef(new Animated.Value(on ? 1.03 : 1)).current;
+  const reduced = useReducedMotion(theme.reduceMotion || undefined);
+  const scale = useSharedValue(on ? 1.03 : 1);
+  // A selected vote is one-shot joy: one small overshoot, never a loop.
   useEffect(() => {
     const to = on ? 1.03 : 1;
-    if (theme.reduceMotion) scale.setValue(to);
-    // A selected vote is a state change: 180 ms on the pop curve (one-shot joy), never a loop.
-    else Animated.timing(scale, { toValue: to, duration: 180, easing: bounce, useNativeDriver: true }).start();
-  }, [on, scale, theme.reduceMotion]);
+    if (scale.value !== to) scale.set(reduced ? to : spring(to, "pop"));
+  }, [on, scale, reduced]);
+  const grow = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }), []);
   const look = !on
     ? { bg: c["surface-2"], fg: c.text }
     : o.v === "in" ? { bg: c.accent, fg: c["on-accent"] }
     : o.v === "maybe" ? { bg: tokens.color.brand["glow-300"], fg: tokens.color.neutral.ink }
     : { bg: c.text, fg: c.bg };
   return (
-    <Animated.View style={{ flex: 1, transform: [{ scale }] }}>
-      <Pressable role="radio" aria-checked={on} aria-label={o.label} onPress={onPress}
+    <Animated.View style={[{ flex: 1 }, grow]}>
+      <Pressable role="radio" aria-checked={on} aria-label={o.label} onPress={onPress} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
         style={{ minHeight: 44, borderRadius: 14, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, backgroundColor: look.bg }}>
         <Icon name={o.icon} size={18} weight={on && o.v === "in" ? "fill" : "regular"} color={look.fg} />
         <Text variant="label" color="inherit" style={[fontFor(theme, "body", 700), { color: look.fg }]}>{o.label}</Text>
@@ -58,8 +66,8 @@ export function RoundVoteButtons({ onVote, placeName }: { onVote?: (v: Vote) => 
   const theme = useTheme();
   const c = theme.colors;
   const btn = (v: Vote, size: number, icon: IconName, weight: "bold" | "fill", bg: string, fg: string, label: string) => (
-    <Pressable role="button" aria-label={label} onPress={() => onVote?.(v)}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: v === "in" ? 0 : 1, borderColor: c.line }, shadow(theme, "lg"), pressed && { transform: [{ scale: 0.95 }] }]}>
+    <Pressable role="button" aria-label={label} onPress={() => onVote?.(v)} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
+      style={[{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: v === "in" ? 0 : 1, borderColor: c.line }, shadow(theme, "lg")]}>
       <Icon name={icon} weight={weight} size={Math.round(size * 0.44)} color={fg} />
     </Pressable>
   );
@@ -88,50 +96,91 @@ export type SwipeCardProps = {
 };
 
 /**
- * Top card of the Huddle swipe stack. Drag right for In, left for Pass; past 30% it votes.
+ * Top card of the Huddle swipe stack. Drag right for In, left for Pass. Let go past 30%, or flick, and it flies off at
+ * the finger's speed; `onVote` runs once it has gone. A new touch catches it on the way. If the same card is still the
+ * one to vote on, it fades back in.
  * Screen readers get In, Maybe and Pass as actions on the card.
  */
 export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons, onVote, stamp, width: fixed }: SwipeCardProps) {
   const theme = useTheme();
   const c = theme.colors;
   const [w, setW] = useState(fixed ?? 320);
-  // The pan handlers are built once; read the latest width and onVote through refs.
-  const live = useRef({ w, onVote });
-  live.current = { w, onVote };
-  const x = useRef(new Animated.Value(0)).current;
+  const play = useHaptics();
+  const reduced = useReducedMotion(theme.reduceMotion || undefined);
+  const live = useRef({ onVote });
+  live.current = { onVote };
+  const x = useSharedValue(0);
+  const seen = useSharedValue(1);
+  const start = useSharedValue(0);
+  const side = useSharedValue(0);
+  const ended = useSharedValue(false);
   const [dragStamp, setStamp] = useState<"in" | "pass" | null>(null);
-  const pan = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, g) => Math.abs(g.dx) > 8 && Math.abs(g.dx) > Math.abs(g.dy),
-      onPanResponderMove: (_, g) => {
-        x.setValue(g.dx);
-        const t = live.current.w * 0.3;
-        setStamp(g.dx > t ? "in" : g.dx < -t ? "pass" : null);
-      },
-      onPanResponderRelease: (_, g) => {
-        const t = live.current.w * 0.3;
-        const vote: Vote | null = g.dx > t ? "in" : g.dx < -t ? "pass" : null;
-        setStamp(null);
-        if (vote) live.current.onVote?.(vote);
-        Animated.timing(x, { toValue: 0, duration: 240, easing: Easing.bezier(0.2, 0, 0, 1), useNativeDriver: true }).start();
-      },
-    }),
-  ).current;
-  const rotate = x.interpolate({ inputRange: [-300, 0, 300], outputRange: ["-16.5deg", "-1.5deg", "13.5deg"] });
+  const [votes, setVotes] = useState(0);
+
+  const cross = (s: number) => {
+    setStamp(s > 0 ? "in" : s < 0 ? "pass" : null);
+    if (s) play("medium");
+  };
+  const flown = (s: number) => {
+    setStamp(null);
+    setVotes((n) => n + 1);
+    live.current.onVote?.(s > 0 ? "in" : "pass");
+  };
+  // After the screen has drawn what comes next: back in the middle, faded in.
+  useEffect(() => {
+    if (!votes) return;
+    x.set(0);
+    side.set(0);
+    seen.set(0);
+    seen.set(fade(1));
+  }, [votes, x, side, seen]);
+
+  const release = (velocity: number) => {
+    "worklet";
+    const vote = voteOnRelease(x.value, velocity, w);
+    if (vote) {
+      const done = (finished?: boolean) => { "worklet"; if (finished) scheduleOnRN(flown, vote); };
+      if (reduced) seen.set(fade(0, undefined, done));
+      else x.set(spring(vote * w * 1.5, "smooth", velocity, done, true));
+      return;
+    }
+    if (side.value !== 0) { side.set(0); scheduleOnRN(cross, 0); }
+    seen.set(1);
+    x.set(reduced ? 0 : spring(0, "smooth", velocity));
+  };
+  const pan = usePanGesture({
+    activeOffsetX: [-8, 8],
+    failOffsetY: [-12, 12],
+    onBegin: () => { "worklet"; cancelAnimation(x); start.set(x.value); ended.set(false); },
+    onUpdate: (e) => {
+      "worklet";
+      x.set(start.value + e.translationX);
+      const now = voteSide(x.value, w);
+      if (now !== side.value) { side.set(now); scheduleOnRN(cross, now); }
+    },
+    onDeactivate: (e) => { "worklet"; ended.set(true); if (e.canceled) x.set(spring(0, "smooth")); else release(e.velocityX); },
+    onFinalize: () => { "worklet"; if (!ended.value) release(0); },
+  });
+  // 1.5 degrees to the left at rest, and 5 more for each 100 points of drag.
+  const follow = useAnimatedStyle(() => ({
+    opacity: seen.value,
+    transform: [{ translateX: x.value }, { rotate: `${reduced ? -1.5 : -1.5 + Math.max(-15, Math.min(15, x.value / 20))}deg` }],
+  }), [reduced]);
   const shown = stamp ?? dragStamp;
   const tone = (t?: Reason["tone"]) => (t === "primary" ? c["primary-text"] : t === "warning" ? c.warning : c.success);
   return (
     <View style={{ width: fixed ?? "100%", aspectRatio: 353 / 500 }} onLayout={(e: LayoutChangeEvent) => !fixed && setW(e.nativeEvent.layout.width)}>
       <Card style={{ position: "absolute", top: 18, left: 18, right: 18, height: "92%", opacity: 0.5, transform: [{ rotate: "-4deg" }] }}>{null}</Card>
       <Card style={{ position: "absolute", top: 8, left: 8, right: 8, height: "96%", opacity: 0.8, transform: [{ rotate: "3deg" }] }}>{null}</Card>
+      <GestureDetector gesture={pan}>
       <Animated.View
-        {...pan.panHandlers}
+        testID="swipe-card"
         accessible
         role="group"
         aria-label={[name, a11yText(badge), meta, ...reasons.map((r) => r.text)].filter(Boolean).join(". ")}
         accessibilityActions={[{ name: "in", label: "In" }, { name: "maybe", label: "Maybe" }, { name: "pass", label: "Pass" }]}
         onAccessibilityAction={(e) => live.current.onVote?.(e.nativeEvent.actionName as Vote)}
-        style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, transform: [{ translateX: x }, { rotate }] }]}
+        style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, follow]}
       >
         <Card style={[{ flex: 1 }, shadow(theme, "lg")]}>
           <Illustration kind={art} variant={artVariant} style={{ height: "60%" }} topLeft={badge} />
@@ -162,6 +211,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
           </View>
         </Card>
       </Animated.View>
+      </GestureDetector>
     </View>
   );
 }

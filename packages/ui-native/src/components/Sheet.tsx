@@ -1,8 +1,12 @@
-import type { ReactNode } from "react";
-import { Modal, Pressable, ScrollView, View } from "react-native";
+import { useEffect, type ReactNode } from "react";
+import { ScrollView, View } from "react-native";
 import { tokens } from "../tokens/generated";
 import { useTheme } from "../theme";
 import { shadow } from "../lib/util";
+import { useHaptics } from "../v2/haptics";
+import { useReducedMotion } from "../v2/motion";
+import { Pressable } from "../v2/press";
+import { SheetFrame } from "../v2/sheetFrame";
 import { IconButton } from "./Button";
 import { Text } from "./Text";
 
@@ -15,29 +19,41 @@ export type SheetProps = {
   inline?: boolean;
 };
 
-/** Bottom sheet. Android back and the scrim close it; screen readers treat it as a modal. */
+/**
+ * Bottom sheet, as tall as its content. It follows the finger and closes at the finger's speed. Android back and the
+ * scrim close it; screen readers treat it as a modal.
+ */
 export function Sheet({ open, title, onClose, children, inline }: SheetProps) {
   const theme = useTheme();
   const c = theme.colors;
-  if (!open) return null;
-  const body = (
-    <View style={{ flex: inline ? undefined : 1, justifyContent: "flex-end", backgroundColor: c.scrim, minHeight: inline ? 320 : undefined, borderRadius: inline ? 20 : 0, overflow: "hidden" }}>
-      <Pressable style={{ flex: 1, minHeight: inline ? 60 : undefined }} onPress={onClose} aria-label="Close" role="button" />
-      <View role="dialog" aria-modal aria-label={title}
-        style={[{ backgroundColor: c.surface, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, paddingTop: 8, paddingHorizontal: 20, paddingBottom: 24, maxHeight: "90%" }, shadow(theme, "lg")]}>
-        <View aria-hidden style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.line, alignSelf: "center", marginBottom: 12 }} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 }}>
-          <Text variant="title-3" style={{ flex: 1 }}>{title}</Text>
-          <IconButton icon="x" label="Close" onPress={onClose} />
-        </View>
-        <ScrollView bounces={false}>{children}</ScrollView>
+  const play = useHaptics();
+  const reduced = useReducedMotion(theme.reduceMotion || undefined);
+  useEffect(() => { if (open) play("light"); }, [open, play]);
+  const look = { ...shadow(theme, "lg"), backgroundColor: c.surface as string, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, paddingTop: 8, paddingHorizontal: 20, paddingBottom: 24 };
+  const header = (
+    <>
+      <View aria-hidden style={{ width: 40, height: 5, borderRadius: 3, backgroundColor: c.line, alignSelf: "center", marginBottom: 12 }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 12 }}>
+        <Text variant="title-3" style={{ flex: 1 }}>{title}</Text>
+        <IconButton icon="x" label="Close" onPress={onClose} />
       </View>
-    </View>
+    </>
   );
-  if (inline) return body;
+  if (inline) {
+    if (!open) return null;
+    return (
+      <View style={{ justifyContent: "flex-end", backgroundColor: c.scrim, minHeight: 320, borderRadius: 20, overflow: "hidden" }}>
+        <Pressable feedback="none" style={{ flex: 1, minHeight: 60 }} onPress={onClose} aria-label="Close" role="button" />
+        <View role="dialog" aria-modal aria-label={title} style={[look, { maxHeight: "90%" }]}>
+          {header}
+          <ScrollView bounces={false}>{children}</ScrollView>
+        </View>
+      </View>
+    );
+  }
   return (
-    <Modal visible transparent animationType={theme.reduceMotion ? "fade" : "slide"} onRequestClose={onClose} statusBarTranslucent>
-      {body}
-    </Modal>
+    <SheetFrame open={open} title={title} onClose={onClose} size="fit" reduced={reduced} dim={c.scrim} look={look} header={header}>
+      {children}
+    </SheetFrame>
   );
 }

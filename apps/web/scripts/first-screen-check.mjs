@@ -10,12 +10,13 @@
 //
 //   node scripts/first-screen-check.mjs            (--all lists every file of every page)
 import { spawn } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import http from "node:http";
 import net from "node:net";
 import { dirname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { checkBudget, DEFAULT_BUDGET_BYTES, formatReport, kb } from "./budget-lib.mjs";
+import { buildFresh } from "./build-lib.mjs";
 import { measureRoute } from "./measure-lib.mjs";
 
 const WEB = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -111,17 +112,6 @@ const run = (args) =>
     child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`first-screen check: ${args.at(-1)} failed\n${out}`))));
   });
 
-async function build() {
-  // next build rewrites these two to point at the build folder; put them back.
-  const kept = ["tsconfig.json", "next-env.d.ts"].map((f) => join(WEB, f)).filter(existsSync).map((f) => [f, readFileSync(f)]);
-  try {
-    await run(["scripts/copy-maplibre-worker.mjs"]);
-    await run([NEXT, "build"]);
-  } finally {
-    for (const [f, body] of kept) writeFileSync(f, body);
-  }
-}
-
 async function serve(extra) {
   await free(PORT);
   const child = spawn(process.execPath, [NEXT, "start", "--port", String(PORT), "--hostname", "127.0.0.1"], {
@@ -153,7 +143,10 @@ const api = http.createServer((req, res) => {
 async function main() {
   await free(API_PORT);
   await new Promise((r) => api.listen(API_PORT, "127.0.0.1", r));
-  await build();
+  await buildFresh(WEB, DIST, async () => {
+    await run(["scripts/copy-maplibre-worker.mjs"]);
+    await run([NEXT, "build"]);
+  });
   const all = routesIn(join(WEB, "app")).map(address).sort();
   const rows = [];
   const unmeasured = [];

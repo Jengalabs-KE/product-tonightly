@@ -1,5 +1,14 @@
 # Status
 
+## 22 Dec 2026: honest-words check (pbp12) and source register check (pbp01)
+
+`ops/tools/copylint.py` refuses false countdown and scarcity wording in English, Swahili and Sheng; `ops/sources/register_check.py` lets a source be on only if it is Clear or an accepting decision is cited. DECISIONS.md gains rows #53 to #56. Review `.review/pl2-checks-c2.md`: no blockers or majors.
+
+Open minors:
+1. "You have only one hour" passes when the hour is written "saa" ("Uko na saa moja tu"), which can also mean a clock time.
+2. An honest closure notice is refused ("Baa itafungwa kwa siku mbili kwa ukarabati").
+3. A decision saying a source is "off" still lets it be on; only "waiting" wording is read.
+
 ## 22 Dec 2026: Plus's Tilly limits and M-Pesa payment design, two documents (pl2-plus)
 
 `docs/business/08-business-model.md` leaves Plus's Tilly turns, live searches and nudge reach open for Nilay, with the rule that Plus gives more than Free. `docs/product/26-paying-for-plus-by-mpesa.md` now has reconciliation covering accounts in grace. Review `.review/pl2-plus-c1.md`: no blockers or majors.

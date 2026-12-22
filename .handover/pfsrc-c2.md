@@ -19,11 +19,14 @@ Round 3: 0 blockers, 1 major, 2 minors. Both round 2 majors are closed, and so a
 
 ## Tests run
 
+On the local merge with `origin/main` at `e63183157`, which moved during the review. On the first merge (`76cfb9e5c`) discovery gave 1523 and 1659 passed, the same as the fix's hand-over.
+
 ```
-services/discovery pytest, SQLite:           1523 passed, 137 skipped
-services/discovery pytest, with Postgres:    1659 passed, 1 skipped
+services/discovery pytest, SQLite:           1528 passed, 141 skipped
+services/discovery pytest, with Postgres:    1668 passed, 1 skipped
 ops/tools/tests unittest:                    Ran 313 tests ... OK (skipped=9)
 infra/jobs/test.sh:                          infra/jobs tests: 114 passed, 0 failed
+infra/jobs/systemd/test-systemd.sh:          infra/jobs/systemd tests: 56 passed, 1 failed (not asked for; fails the same on main alone, no systemd in this container)
 register_check.py:                           OK: 126 sources checked, 0 problem(s)
 opscheck.py validate:                        OK: 10 data files checked, 0 problem(s)
 opscheck.py source-health:                   OK: 37 list rows, 20 config sources, 15 database sources checked, 0 problem(s), 29 known gap(s)
@@ -49,5 +52,6 @@ The checker's own probes (three-night runs, every table searched, both opt-out t
 ## Left
 
 - A small fix round for finding 1, best with findings 2 and 3, then a re-check.
+- When landing: `services/discovery/deploy/search-trends.sh` conflicts with the new `main`. Keep the checks of both sides; the review gives the order.
 - When landing: `.handover/pfsrc-fix1.md` on the reviewed branch names a model, which the week's brief does not allow in committed files.
 - Round 1 minors still open: 7, the second half of 8, and the public source id in 10.

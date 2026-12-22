@@ -70,6 +70,7 @@ Typecheck and lint: clean in contracts, ui-native, api, web, mobile, notify, age
 
 ## Known limits
 
+- `main` moved again after the last test run (pfjobs, the data job units). It merges cleanly with this branch but is not merged in, so the branch needs that one merge before a fast-forward.
 - The "It's on" push sent at lock time does not look at the event's status. The plan lists and status chips on the home screens can still say "It's on".
 - A reminder already handed to the WhatsApp worker before the event is called off still goes.
 - Sold out and moved events keep "It's on" and their reminders; the warning says what changed.

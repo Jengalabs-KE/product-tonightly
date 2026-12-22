@@ -253,8 +253,9 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .pg-tick { animation: pg-pop var(--motion-spring-pop-duration) var(--motion-spring-pop) both; }
 }
+/* The body is .tn-root, where the kit switches every animation off when motion is reduced: the fade says it matters. */
 @media (prefers-reduced-motion: reduce) {
-  .pg-tick { animation: pg-fade var(--motion-duration-reduced) var(--motion-easing-standard) both; }
+  .pg .pg-tick { animation: pg-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
 }
 @keyframes pg-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 @keyframes pg-fade { from { opacity: 0; } to { opacity: 1; } }

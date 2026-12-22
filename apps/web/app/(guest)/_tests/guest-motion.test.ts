@@ -46,7 +46,8 @@ describe("press", () => {
 describe("the tick and the moon", () => {
   it("each moves once on a kit spring, only when motion is allowed, and fades under Reduce Motion", () => {
     expect(motionBlocks(v2, "no-preference").inside).toContain("animation: pg-pop var(--motion-spring-pop-duration) var(--motion-spring-pop) both;");
-    expect(motionBlocks(v2, "reduce").inside).toContain("animation: pg-fade var(--motion-duration-reduced)");
+    // The page's body is .tn-root, where the kit turns animation off: the fade must outrank that to be seen.
+    expect(motionBlocks(v2, "reduce").inside).toMatch(/\.pg \.pg-tick \{ animation: pg-fade var\(--motion-duration-reduced\)[^}]*!important/);
     expect(motionBlocks(v1, "no-preference").inside).toContain("animation: g-rise var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both;");
     expect(motionBlocks(v1, "reduce").inside).toContain("animation: g-fade var(--motion-duration-reduced)");
     // No hand-written time, no bounce curve, and nothing loops.

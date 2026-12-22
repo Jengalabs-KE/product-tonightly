@@ -1,5 +1,25 @@
 # Status
 
+## 22 Dec 2026: first screen under 300 KB again (pf26)
+
+All 57 measured pages are under 300 KB, and the check now builds its own copy so a leftover folder cannot hide a page over the limit. Next page to trim: `/plans/[id]/booking`, at 299.1 KB. Review `.review/pf26-r1.md`, fix checked in `.review/pf26-c1.md`: no blockers or majors. Open minors are listed there and in `.handover/pf26-fix1.md`.
+
+## 22 Dec 2026: source health check (pex17s)
+
+The source list, the city config and the migrations are now checked against each other, and the schedule reports source health. OpenStreetMap is listed "on" (weekly places job, DECISIONS #52). 31 known gaps: `python3 ops/tools/opscheck.py source-health`. One to watch: `google_maps_web` is tier 4 (founder's risk), seeded paused and off; keep it so unless Nilay says otherwise. Reviews `.review/pl2-pex17s-c2.md`, `-c3.md`: no blockers or majors left.
+
+Open minors:
+1. `google` is seeded unpaused while the list says waiting (cannot run without a key and a second setting); pause it in a migration.
+2. `tilly_finder` and `partner` are unpaused with no list row.
+3. The check always reports `vendor.apify` paused; a later write of `vendor_sources` would unpause it unseen (the database test catches it).
+4. Jobs that make their own source row (`ig:trends`, music charts, TikTok, YouTube, Wikimedia) are not read by the check.
+5. `source-register.csv` src-002 and src-003 still say off.
+6. A test pins the temporary `--osm-fetch overpass` text.
+
+## 22 Dec 2026: four failing tests on main fixed (pf13)
+
+`freed_up` has a tracked name (new generated migration `20261222150000`), the store listing path and the old-name storage keys are settled, and the chat limit test no longer crosses a minute. Review `.review/pf13-r1.md`: no blockers or majors. Open minors: `docs/product/22-habit-loop.md` does not list `freed_up`; the chat limit test could still cross a minute on a very slow machine. The six old browser tests in PF13 are not part of this.
+
 ## 22 Dec 2026: screen claims traced to their sources (pf20, row PF20; report only)
 
 `docs/quality/SCREEN-CLAIMS-2026-12-22.md`: 207 claims, 82 supported, 107 unsupported, 18 only on made-up data; 89 small fixes in order of harm, none started. Read M1 and M2 before `WA_PEOPLE_FLOW=1` or PF14: both would show made-up places. Also first: the allergy promise (U1), cancelled and sold-out events looking normal (U2, U3), "Open now" from old hours (U4 to U7), two privacy promises not kept (U23, U24). For Nilay: how old a place check may be before a screen says so (report suggests 7 days).

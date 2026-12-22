@@ -79,6 +79,7 @@ services/scrapers/nairobi_listings:      1 failed, 68 passed
 ## For the orchestrator
 
 - The assigned branch name carries a vendor name, against `CLAUDE.md`. Rename when landing.
+- The merge commit `e5516f94c` quotes that branch name in its subject. Not rewritten (no force-push). Squash or reword it when landing.
 
 ## What is left
 

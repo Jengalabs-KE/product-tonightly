@@ -105,6 +105,19 @@
 }
 .g-fine { margin-top: var(--space-1); }
 
+/* ---------- loading ---------- */
+/* The shape of what is coming (_components/Skeleton.tsx). Still: no shimmer. */
+.g-skel { display: block; flex: none; max-width: 100%; border-radius: var(--radius-pill); background: var(--surface-2); }
+.g-hero .g-skel { background: currentColor; opacity: 0.16; position: relative; z-index: 1; }
+.g-skel-round { border-radius: 50%; }
+.g-skel-art { width: 4.5rem; height: 4.5rem; border-radius: var(--radius-md); }
+.g-skel-row { display: flex; align-items: center; gap: var(--space-4); }
+.g-skel-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.g-skel-card { display: flex; flex-direction: column; gap: var(--space-4); }
+.g-skel-form { padding-top: 1.5rem; max-width: 640px; gap: var(--space-4); }
+/* What takes a skeleton's place fades in; nothing slides. */
+.g-arrive { animation: g-fade var(--motion-duration-state) var(--motion-easing-standard) both; }
+
 /* ---------- forms ---------- */
 .g-form { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 .g-form-row { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }

@@ -270,6 +270,11 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-x { appearance: none; border: 0; background: none; cursor: pointer; width: 44px; height: 44px; margin: -6px -8px -6px 0; display: grid; place-items: center; color: var(--pg-muted); border-radius: 50%; }
 .pg-x:focus-visible { outline: 2.5px solid var(--pg-primary); outline-offset: 2px; }
 
+/* ---------- loading ---------- */
+/* The shape of what is coming (p/[code]/loading.tsx). Still: no shimmer. */
+.pg-skel { display: block; flex: none; max-width: 100%; border-radius: 999px; background: var(--pg-surface-2); }
+.pg-hero .pg-skel { background: var(--pg-on-photo); opacity: 0.16; }
+
 /* ---------- messages ---------- */
 .pg-msg { margin: 56px 16px 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .pg-msg-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--pg-surface-2); color: var(--pg-text-2); }

@@ -7,6 +7,7 @@ import { errorText } from "../../_lib/errors";
 import { formatWhen } from "../../_lib/format";
 import { LinkGone } from "../../_components/LinkGone";
 import { Shell } from "../../_components/Shell";
+import { PlanCardSkeleton } from "../../_components/Skeleton";
 import { SignIn } from "../../_components/SignIn";
 import { GuestParty } from "./GuestParty";
 import type { PartyView } from "../_lib/guest";
@@ -57,7 +58,7 @@ export function PartyGone() {
       </Shell>
     );
   }
-  if (phase.kind === "loading") return <Shell><section className="g-card g-center" aria-live="polite"><Text variant="label" as="p">Opening your parties…</Text></section></Shell>;
+  if (phase.kind === "loading") return <Shell><PlanCardSkeleton label="Opening your parties…" art={false} /></Shell>;
   if (phase.kind === "error") {
     return <Shell><section className="g-card" role="alert"><Text variant="title-3" as="h2">We couldn&apos;t open your parties</Text><Text as="p" color="text-2" className="g-gap-xs">{phase.text}</Text></section></Shell>;
   }

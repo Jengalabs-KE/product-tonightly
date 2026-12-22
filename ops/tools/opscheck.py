@@ -956,13 +956,12 @@ KNOWN_GAPS: dict[str, str] = {
     "switch:venue-sites": (
         "the list says venue sites are on, but their one config source is off. Fix: set the sources.csv row to "
         "waiting (or switch the source on with Nilay's yes), then remove this line"),
-    **{f"db-differs:{key}:paused": (
-        f"migrations seed {key!r} unpaused, but the list row is not switched on. Fix: pause it in a new migration, "
-        "or set the sources.csv row to on, then remove this line")
-       for key in ("google", "osm")},
+    "db-differs:google:paused": (
+        "migrations seed 'google' unpaused, but the list row is not switched on. Fix: pause it in a new migration, "
+        "or set the sources.csv row to on, then remove this line"),
     "switch:luma-nairobi": (
-        "the config switched the Luma feed off until Nilay's yes (plan/18 2c); the list still says on. "
-        "Fix: set the sources.csv row to waiting, then remove this line"),
+        "the config still has the Luma feed off (plan/18 2c); DECISIONS #53 says Luma is on, and so does the list. "
+        "Fix: switch the config source on (#53), then remove this line"),
     "switch:ical-venues": (
         "both calendar feed sources are off until feeds are cleared one by one (plan/18 2c); the list still says on. "
         "Fix: set the sources.csv row to waiting, then remove this line"),
@@ -1000,7 +999,6 @@ KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
     "db-differs:venue_site:risk_tier": ("2", "3"),
     "switch:venue-sites": ("off: venue_events:nairobi", "on"),
     "db-differs:google:paused": ("paused false", "waiting"),
-    "db-differs:osm:paused": ("paused false", "waiting"),
     "config-no-list-row:eventbrite:nairobi": ("site/public_page/2 off", "no list row"),
     "config-no-list-row:reddit:nairobi": ("feed/public_page/2 off", "no list row"),
     "config-no-list-row:gtrends:nairobi": ("feed/public_page/1 off", "no list row"),

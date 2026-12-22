@@ -3,6 +3,7 @@ Run: python3 -m unittest discover -s ops/tools/tests -v
 Everything here is made up (repo rule 2): made-up sources, made-up sites, no real people."""
 
 import contextlib
+import csv
 import io
 import sys
 import tempfile
@@ -756,6 +757,20 @@ class NothingHidesBehindAGap(unittest.TestCase):
 
     def test_every_known_gap_is_pinned(self):
         self.assertEqual(sorted(oc.KNOWN_GAPS), sorted(oc.KNOWN_GAP_VALUES))
+
+
+class OsmIsOn(unittest.TestCase):
+    """The weekly places job loads OpenStreetMap (DECISIONS #46 and #52), so the list must say it is on."""
+
+    def test_the_list_says_on_weekly_and_no_gap_excuses_it(self):
+        repo = oc.OPS.parent
+        self.assertIn("--osm-fetch overpass", (repo / "infra/jobs/job-places.sh").read_text(encoding="utf-8"))
+        with (oc.OPS / "sources/sources.csv").open(newline="", encoding="utf-8") as f:
+            row = next(r for r in csv.DictReader(f) if r["key"] == "osm")
+        self.assertEqual((row["switch"], row["waits_for"]), ("on", ""))
+        self.assertTrue(row["schedule"].startswith("weekly"), row["schedule"])
+        self.assertNotIn("db-differs:osm:paused", oc.KNOWN_GAPS)
+        self.assertNotIn("db-differs:osm:paused", oc.KNOWN_GAP_VALUES)
 
 
 class RealTree(unittest.TestCase):

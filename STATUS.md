@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
+
+Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 
 The phone app has the shared press, motion, haptics and list parts (rows M3-01, 02, 06, 10, 11, M5-02, M6-02, M8-02). It adds native libraries, so it needs a new app build, and no phone or native build has been tried yet: the first build is the proof that it starts. M6-02 shows nothing until M6-03 and 04. Review `.review/pfp2-r1.md`: no blockers or majors. Open minors: the shared `Pressable` replaces a caller's own `opacity` or `transform` (groups P3 to P8, note this); Android gains the VIBRATE permission.

@@ -1,5 +1,22 @@
 # Status
 
+## 22 Dec 2026: Plus's Tilly limits and M-Pesa payment design, two documents (pl2-plus)
+
+`docs/business/08-business-model.md` leaves Plus's Tilly turns, live searches and nudge reach open for Nilay, with the rule that Plus gives more than Free. `docs/product/26-paying-for-plus-by-mpesa.md` now has reconciliation covering accounts in grace. Review `.review/pl2-plus-c1.md`: no blockers or majors.
+
+Open minors (from the review):
+1. Two figures in 08 that rest on the limits carry no [open] mark (option D's KES 0.25M net, and "about KES 2.5M better than file 03").
+2. 26 exempts only the late "paid" staff refund from the once-a-year window, so other staff send-backs could count against the user; the new rule has no [A] or [N] mark.
+3. 26 says ops sends money back by hand but names no record of it, nor whether the 72-hour limit applies.
+4. "Sends back whatever arrived" and "We've sent it back" do not cover a mismatch where nothing arrived; the ops texts in code still say the venue or partner must send it back.
+5. 08 says Free reminders reach everyone; `tiers.ts` says only the first 15 (already on main).
+6. 08 refers to the app's daily cap (20 asks a day) without giving it (already on main).
+7. `docs/business/06`, `docs/product/03` and `07` still give Plus 200 turns and 60 searches.
+
+## 22 Dec 2026: pdgtr search-trend counts ready to land (PL1, row PF2; source stays off)
+
+`oracle/pdgtr` is merged with `main` on the PL1 branch. `main` already had the 10 Dec build. What is new is the review fix: a search term with a name in another script is now dropped, and the import cycle is gone. Nothing was switched on and Google got no request. Before switching on, see `.handover/pl1-trends.md`, "Known limits".
+
 ## 16 Dec 2026: F23 premium feel task added (not started)
 
 Nilay asked for the app to feel buttery smooth and premium. The research, the ten-point bar and the work list (M1 audit to M10 re-audit) are in `plan/23-premium-feel-and-motion.md`; tracker row F23 in `plan/16`. Today the phone app has no Reanimated, Gesture Handler or FlashList, seven files use the old `Animated` API, and Reduce Motion is ignored. Best run after the Explore v3 and Takes screens land. Nothing launched.

@@ -8,6 +8,16 @@ import { deletionDay, rights, storedToken, type DeletionStatus } from "./rights-
 
 type Load = { kind: "loading" } | { kind: "error"; message: string } | { kind: "ready"; status: DeletionStatus };
 
+/** What deletion does today (private.delete_account, plus the sign-outs the request itself makes). */
+export function DeleteScope() {
+  return (
+    <Text variant="body" as="p">
+      We sign you out on your other devices now. After 7 days we delete your account, profile, plans you alone are in, votes, messages,
+      saves, private answers and contact matches. Plans other people are in stay for them. Until then you can sign in again and keep your account.
+    </Text>
+  );
+}
+
 export function DataRights() {
   const { api, signOut } = useSession();
   const router = useRouter();
@@ -136,7 +146,7 @@ export function DataRights() {
           </div>
         ) : confirming ? (
           <div className="c-stack" style={{ marginTop: "0.5rem", gap: "0.75rem" }}>
-            <Text variant="body" as="p">We sign you out on your other devices now and delete your account, plans you alone are in, votes, messages and profile after 7 days. Until then you can sign in again and keep your account.</Text>
+            <DeleteScope />
             <Toggle checked={keepTakes} onChange={setKeepTakes} label="Keep my Takes public" description="They stay as &quot;former user&quot;, with no name, photo or link to you. Off: they are deleted." />
             <TextField label="Type DELETE to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" autoCapitalize="characters" maxLength={6} />
             {actionError ? <Notice tone="error">{actionError}</Notice> : null}

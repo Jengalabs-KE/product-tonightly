@@ -210,11 +210,21 @@ describe("pitches and votes", () => {
   });
 });
 
+/**
+ * The chat limit counts in fixed clock minutes by the database's clock. Waits for the next minute when
+ * this one has less than `seconds` left, so that the posts which follow are all counted in one window.
+ */
+async function minuteWithRoom(seconds: number): Promise<void> {
+  const [row] = await env.admin.sql<{ left: number }[]>`select (60 - mod(extract(epoch from clock_timestamp()), 60))::float8 as left`;
+  if (row!.left < seconds) await new Promise((r) => setTimeout(r, row!.left * 1000 + 100));
+}
+
 describe("chat", () => {
-  it("post, page backwards, members only, limit 30 a minute", async () => {
+  it("post, page backwards, members only, limit 30 a minute", { timeout: 60_000 }, async () => {
     const a = await signIn(env);
     const stranger = await signIn(env);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await minuteWithRoom(20); // before the first post that counts
     const m = await a.client.call("postMessage", { params: { planId: plan.id }, body: { body: "Who's in?" } });
     expect(m.message).toMatchObject({ authorId: a.userId, authorKind: "user", kind: "text", body: "Who's in?" });
     const page = await a.client.call("listMessages", { params: { planId: plan.id }, query: { limit: 1 } });

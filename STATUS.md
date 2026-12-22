@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: four failing tests on main fixed (pf13)
+
+`freed_up` has a tracked name (new generated migration `20261222150000`), the store listing path and the old-name storage keys are settled, and the chat limit test no longer crosses a minute. Review `.review/pf13-r1.md`: no blockers or majors. Open minors: `docs/product/22-habit-loop.md` does not list `freed_up`; the chat limit test could still cross a minute on a very slow machine. The six old browser tests in PF13 are not part of this.
+
 ## 22 Dec 2026: screen claims traced to their sources (pf20, row PF20; report only)
 
 `docs/quality/SCREEN-CLAIMS-2026-12-22.md`: 207 claims, 82 supported, 107 unsupported, 18 only on made-up data; 89 small fixes in order of harm, none started. Read M1 and M2 before `WA_PEOPLE_FLOW=1` or PF14: both would show made-up places. Also first: the allergy promise (U1), cancelled and sold-out events looking normal (U2, U3), "Open now" from old hours (U4 to U7), two privacy promises not kept (U23, U24). For Nilay: how old a place check may be before a screen says so (report suggests 7 days).

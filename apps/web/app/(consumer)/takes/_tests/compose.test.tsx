@@ -207,3 +207,13 @@ describe("T31: tag a dish", () => {
     expect(f).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("just posted (pb7)", () => {
+  it("the toast stands in for the form, so nothing can be typed that would then be lost", () => {
+    const html = draw({ posted: true, d: { ...VIEW.d, text: "Great nyama." } });
+    expect(html).toContain("Your Take is up. Friends see it in Takes.");
+    expect(html).not.toContain("<textarea");
+    expect(html).not.toContain("Post Take");
+    expect(draw()).toContain("Post Take");
+  });
+});

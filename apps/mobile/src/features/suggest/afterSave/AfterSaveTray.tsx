@@ -3,7 +3,8 @@
  * one reason under each, a × and the "Don't show after saves" line. Built from v2 kit parts only.
  */
 import { Icon, Photo, Text, elevation, tokens, useTheme } from "@tonightly/ui-native/v2";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
+import { Pressable } from "@/src/ui/press";
 import { WORDS, type AfterSaveItem } from "./model";
 
 const HIT = tokens.space["cell-min"];
@@ -44,7 +45,7 @@ export function AfterSaveTray({ name, items, onClose, onOpen, onDontShow, onHold
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
           <Text variant="headline" lines={1} style={{ flexShrink: 1 }}>{WORDS.title(name)}</Text>
           <Pressable testID="after-save-close" role="button" aria-label={WORDS.close} onPress={onClose}
-            style={({ pressed }) => ({ width: HIT, height: HIT, marginTop: -tokens.space[2], borderRadius: tokens.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.fill : "transparent" })}>
+            style={{ width: HIT, height: HIT, marginTop: -tokens.space[2], borderRadius: tokens.radius.pill, alignItems: "center", justifyContent: "center" }}>
             <Icon name="x" size={20} color={c["text-2"]} />
           </Pressable>
         </View>
@@ -57,7 +58,7 @@ export function AfterSaveTray({ name, items, onClose, onOpen, onDontShow, onHold
             </Pressable>
           ))}
         </View>
-        <Pressable testID="after-save-off" role="button" aria-label={WORDS.off} onPress={onDontShow}
+        <Pressable testID="after-save-off" role="button" aria-label={WORDS.off} feedback="dim" onPress={onDontShow}
           style={{ minHeight: HIT, justifyContent: "center", alignSelf: "flex-start", paddingRight: tokens.space[3] }}>
           <Text variant="footnote" color="text-muted">{WORDS.off}</Text>
         </Pressable>

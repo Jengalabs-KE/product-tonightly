@@ -89,6 +89,19 @@ WRITER = """
 SOURCE_KIND = {"rss": ("feed", "public_page"), "jsonld": ("site", "public_page"), "vendor": ("vendor", "vendor"),
                "poster": ("form", "public_page"), "venue_connected": ("venue", "venue")}
 RISK = {"low": 1, "low-medium": 2, "medium": 3, "medium-high": 3, "high": 4}
+
+
+def source_kind(s):
+    if s.source_type == SourceType.PARTNER_FEED:
+        return "partner", "partner", s.options["name"]
+    stype, licence = SOURCE_KIND.get(s.adapter, ("site", "public_page"))
+    return stype, licence, s.id
+
+
+class LiveWriter:
+    def _ensure_source(self, s):
+        stype, licence, name = source_kind(s)
+        risk = RISK.get(s.risk_tier.split(" ")[0].lower(), 2)
 """
 
 
@@ -510,6 +523,152 @@ class PinnedGaps(unittest.TestCase):
     def test_every_pin_names_a_known_gap(self):
         for gid in oc.KNOWN_GAP_VALUES:
             self.assertIn(gid, oc.KNOWN_GAPS)
+
+
+class NothingHidesBehindAGap(unittest.TestCase):
+    """A known gap excuses only the exact thing it names, never a changed value beside it (pl2-pex17s)."""
+
+    NAIROBI = PinnedGaps.NAIROBI
+    DEFAULT = 'SOURCE_KIND.get(s.adapter, ("site", "public_page"))'
+
+    def errs(self, t):
+        return oc.source_health(t.repo, t.ops)[0]
+
+    def failing(self, t, gid, *shown):
+        errs = self.errs(t)
+        hit = [e for e in errs if e.startswith(gid + ":")]
+        self.assertTrue(hit, f"{gid} not in {errs}")
+        for s in shown:
+            self.assertTrue(any(s in e for e in hit), (s, hit))
+
+    def in_block(self, t, sid, old, new):
+        text = (t.repo / self.NAIROBI).read_text(encoding="utf-8")
+        j = text.index(old, text.index(f'id = "{sid}"'))
+        t.put(self.NAIROBI, text[:j] + new + text[j + len(old):])
+
+    def sql(self, t, sql):
+        t.put("supabase/migrations/29990101000000_planted.sql", sql)
+
+    def seed_edit(self, t, pattern, old, new):
+        p = next(t.repo.glob(f"supabase/migrations/*{pattern}*.sql"))
+        text = p.read_text(encoding="utf-8")
+        self.assertIn(old, text)
+        p.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+    def test_the_writers_default_kind_changed_to_open_fails(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, self.DEFAULT, 'SOURCE_KIND.get(s.adapter, ("site", "open"))')
+        self.failing(t, "writer-differs:ig:connected:licence_class", "('open', 'venue')")
+
+    def test_a_gap_source_turned_into_a_partner_feed_fails(self):
+        t = copy_of_main(self)
+        self.in_block(t, "ig:connected", 'source_type = "', 'source_type = "partner_feed"  # "')
+        self.failing(t, "writer-differs:ig:connected:licence_class", "('partner', 'venue')")
+
+    def test_the_writers_partner_licence_is_read_from_the_writer(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, 'return "partner", "partner"', 'return "partner", "open"')
+        self.in_block(t, "ig:connected", 'source_type = "', 'source_type = "partner_feed"  # "')
+        self.failing(t, "writer-differs:ig:connected:licence_class", "('open', 'venue')")
+
+    def test_a_later_write_to_a_writer_table_fails_closed(self):
+        for line in ('SOURCE_KIND["ig_connected"] = ("venue", "open")', 'RISK.update({"high": 1})',
+                     'SOURCE_KIND |= {"poster": ("form", "open")}', 'OTHER = RISK'):
+            t = copy_of_main(self)
+            t.edit(oc.WRITER_PATH, "def source_kind(", line + "\n\n\ndef source_kind(")
+            with self.assertRaises(ValueError, msg=line):
+                self.errs(t)
+
+    def test_a_changed_writer_risk_line_fails_closed(self):
+        t = copy_of_main(self)
+        line = 's.risk_tier.split(" ")[0].lower(), 2)'
+        t.edit(oc.WRITER_PATH, line, line + " - 1")
+        with self.assertRaises(ValueError):
+            self.errs(t)
+
+    def test_a_writer_that_changes_the_answer_afterwards_fails_closed(self):
+        line = "stype, licence, name = source_kind(s)"
+        for extra in ('licence = "open"', "risk = 1"):
+            t = copy_of_main(self)
+            t.edit(oc.WRITER_PATH, line, f"{line}\n        {extra}")
+            with self.assertRaises(ValueError, msg=extra):
+                self.errs(t)
+
+    def test_a_migration_that_updates_a_gap_value_fails(self):
+        for sql in ("update public.sources set licence_class = 'open' where key = 'submissions';",
+                    "update sources s set name = 'x', risk_tier = 4 where s.key = 'partner';",
+                    "insert into public.sources (key) values ('submissions') on conflict (key) do update "
+                    "set licence_class = 'open';"):
+            t = copy_of_main(self)
+            self.sql(t, sql)
+            self.assertTrue(any(e.startswith("db-update:29990101000000_planted.sql:") for e in self.errs(t)), sql)
+
+    def test_a_do_block_update_fails_and_a_function_body_does_not(self):
+        update = "update public.sources set risk_tier = 4 where key = 'partner';"
+        t = copy_of_main(self)
+        self.sql(t, f"create or replace function public.made_up() returns void language sql as $$ {update} $$;")
+        self.assertEqual(self.errs(t), [])
+        self.sql(t, f"create function public.made_up() returns void language sql as $f$ select 1 $f$;\n"
+                    f"do $$ begin {update} end $$;")
+        self.failing(t, "db-update:29990101000000_planted.sql:risk_tier")
+
+    def test_a_second_seed_does_not_replace_the_first(self):
+        t = copy_of_main(self)
+        self.sql(t, "insert into public.sources (key, type, licence_class, risk_tier) values "
+                    "('submissions', 'form', 'venue', 1) on conflict (key) do nothing;")
+        self.failing(t, "db-duplicate:submissions")
+        self.assertFalse(any("no longer happens" in e for e in self.errs(t)), self.errs(t))
+
+    def test_a_second_config_block_does_not_replace_the_first(self):
+        t = copy_of_main(self)
+        t.put("services/discovery/config/cities/aaa.toml",
+              '[[sources]]\nid = "ticketing:ticketsasa"\nadapter = "ticketing"\nsource_type = "ticketing"\n'
+              'risk_tier = "low"\n')
+        self.failing(t, "config-duplicate:ticketing:ticketsasa")
+
+    def test_a_second_list_row_does_not_replace_the_first(self):
+        t = copy_of_main(self)
+        p = t.repo / "ops/sources/sources.csv"
+        text = p.read_text(encoding="utf-8")
+        row = next(x for x in text.splitlines() if x.startswith("submissions,"))
+        p.write_text(text.rstrip("\n") + "\n" + row + "\n", encoding="utf-8")
+        self.failing(t, "list-duplicate:submissions")
+
+    def test_a_value_beside_a_no_list_row_gap_fails(self):
+        t = copy_of_main(self)
+        self.seed_edit(t, "b28_01", "'tilly_finder', 'public_page', 3,", "'tilly_finder', 'open', 3,")
+        self.failing(t, "db-no-list-row:tilly_finder", "open")
+
+    def test_a_renamed_column_behind_a_no_list_row_gap_fails(self):
+        t = copy_of_main(self)
+        old = "url_or_handle, licence_class, risk_tier, reliability)\nvalues ('tilly_finder'"
+        self.seed_edit(t, "b28_01", old, old.replace("licence_class", "license_class"))
+        self.failing(t, "db-no-list-row:tilly_finder", "pinned")
+
+    def test_a_value_beside_the_spelling_gap_fails(self):
+        t = copy_of_main(self)
+        self.in_block(t, "vendor:apify", 'risk_tier = "high', 'risk_tier = "low"  # "')
+        self.failing(t, "spelling:vendor.apify:vendor:apify", "pinned")
+
+    def test_a_value_changed_and_a_gap_gone_at_once_shows_both(self):
+        t = copy_of_main(self)
+        t.edit(oc.WRITER_PATH, '"submissions": ("form", "public_page"),',
+               '"submissions": ("form", "public_page"),\n    "ig_connected": ("venue", "open"),')
+        self.failing(t, "writer-differs:ig:connected:db_type", "no longer happens")
+        self.failing(t, "writer-differs:ig:connected:licence_class", "('open', 'venue')")
+
+    def test_two_gaps_on_one_field_both_fail(self):
+        t = copy_of_main(self)
+        p = t.repo / "ops/sources/sources.csv"
+        lines = p.read_text(encoding="utf-8").splitlines(keepends=True)
+        lines = [x.replace(",venue,real time", ",open,real time", 1) if x.startswith("submissions,") else x
+                 for x in lines]
+        p.write_text("".join(lines), encoding="utf-8")
+        self.failing(t, "db-differs:submissions:licence_class", "('public_page', 'open')")
+        self.failing(t, "writer-differs:poster:inbox:licence_class", "('public_page', 'open')")
+
+    def test_every_known_gap_is_pinned(self):
+        self.assertEqual(sorted(oc.KNOWN_GAPS), sorted(oc.KNOWN_GAP_VALUES))
 
 
 class RealTree(unittest.TestCase):

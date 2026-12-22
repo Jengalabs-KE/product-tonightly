@@ -27,6 +27,7 @@ import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 OPS = Path(__file__).resolve().parent.parent
@@ -916,14 +917,29 @@ KNOWN_GAPS: dict[str, str] = {
         "the list row 'submissions' says venue. Fix: change the sources.csv row to public_page (same fix as the "
         "'submissions' seed gap), then remove this line")
        for sid in ("poster:inbox", "poster:whatsapp", "submissions:form")},
+    # Added by main after this check was written. None is approved by being here: each waits for its list row.
+    **{f"config-no-list-row:{sid}": (
+        f"main added config source {sid!r} (switched off) with no row in sources.csv. "
+        "Fix: add its row and its CONFIG_TO_LIST line, then remove this line")
+       for sid in ("ig:hashtag", "eventbrite:nairobi", "venue_events:nairobi", "reddit:nairobi", "gtrends:nairobi")},
+    **{f"db-no-list-row:{key}": (
+        f"a migration on main seeds {key!r} (paused) with no row in sources.csv. "
+        "Fix: add its row and its DB_TO_LIST line, then remove this line")
+       for key in ("wikidata", "eventbrite:nairobi", "venue_site", "fsq", "google_maps_web")},
+    "switch:luma-nairobi": (
+        "the config switched the Luma feed off until Nilay's yes (plan/18 2c); the list still says on. "
+        "Fix: set the sources.csv row to waiting, then remove this line"),
+    "switch:ical-venues": (
+        "both calendar feed sources are off until feeds are cleared one by one (plan/18 2c); the list still says on. "
+        "Fix: set the sources.csv row to waiting, then remove this line"),
     "spelling:vendor.apify:vendor:apify": (
         "the vendor importer and migration b27_01 use 'vendor.apify'; the discovery config and its purge command "
         "use 'vendor:apify', so the writer would make a second row. Fix: one spelling in the config and its CLI help"),
 }
 
-# Each valued gap above is pinned to the two values it compares, as (what the writer or database makes, what the list
-# says). A change to either value, however small, is a new mismatch and fails the check; the pin has to be changed
-# on purpose. Gaps that carry no values (`db-no-list-row:*`, `spelling:*`) have no pin.
+# Every gap above is pinned to the values it is about, as (what the writer, database or config makes, what it is
+# held against). Rows read type/licence/tier; a database seed adds its `paused` value. A change to either value,
+# however small, is a new mismatch and fails the check; the pin has to be changed on purpose.
 KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
     "db-differs:submissions:licence_class": ("public_page", "venue"),
     "db-differs:submissions:risk_tier": ("2", "1"),
@@ -941,6 +957,21 @@ KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
     "writer-differs:poster:inbox:licence_class": ("public_page", "venue"),
     "writer-differs:poster:whatsapp:licence_class": ("public_page", "venue"),
     "writer-differs:submissions:form:licence_class": ("public_page", "venue"),
+    "db-no-list-row:partner": ("partner/partner/2/-", "no list row"),
+    "db-no-list-row:tilly_finder": ("site/public_page/3/-", "no list row"),
+    "db-no-list-row:wikidata": ("dataset/open/1/true", "no list row"),
+    "db-no-list-row:eventbrite:nairobi": ("site/partner/2/true", "no list row"),
+    "db-no-list-row:venue_site": ("site/public_page/2/true", "no list row"),
+    "db-no-list-row:fsq": ("dataset/open/1/true", "no list row"),
+    "db-no-list-row:google_maps_web": ("site/public_page/4/true", "no list row"),
+    "config-no-list-row:ig:hashtag": ("site/public_page/2 off", "no list row"),
+    "config-no-list-row:eventbrite:nairobi": ("site/public_page/2 off", "no list row"),
+    "config-no-list-row:venue_events:nairobi": ("site/public_page/2 off", "no list row"),
+    "config-no-list-row:reddit:nairobi": ("feed/public_page/2 off", "no list row"),
+    "config-no-list-row:gtrends:nairobi": ("feed/public_page/1 off", "no list row"),
+    "switch:luma-nairobi": ("off: luma:nairobi", "on"),
+    "switch:ical-venues": ("off: ical:venues, rss:organisers", "on"),
+    "spelling:vendor.apify:vendor:apify": ("vendor/vendor/4/-", "vendor/vendor/3"),
 }
 
 # List rows that are switched on but that no config source and no migration seed stands for, each with the reason.
@@ -1018,9 +1049,10 @@ def _sql_item(s: str, i: int) -> tuple[str, int]:
     return (m.group(1).replace("''", "'") if m else raw), i
 
 
-def parse_db_sources(migrations: Path) -> dict[str, dict[str, str]]:
+def parse_db_sources(migrations: Path, clashes: set[str] | None = None) -> dict[str, dict[str, str]]:
     """The rows every `insert into [public.]sources (...) values (...), (...)` in the migrations seeds, by key.
-    Only inserts are read; a later `update sources` would not show here (none exists today)."""
+    The first insert of a key wins (a later one does nothing in the database); a later one with other values is
+    added to `clashes`. Updates are not applied here: sql_source_updates reports the ones that matter."""
     seeds: dict[str, dict[str, str]] = {}
     head = re.compile(r"insert\s+into\s+(?:public\.)?sources\s*\(([^)]*)\)\s*values\s*", re.I)
     for path in sorted(migrations.glob("*.sql")):
@@ -1040,7 +1072,10 @@ def parse_db_sources(migrations: Path) -> dict[str, dict[str, str]]:
                     break
                 row = dict(zip(cols, vals))
                 if row.get("key"):
-                    seeds[row["key"]] = row
+                    first = seeds.setdefault(row["key"], row)
+                    if clashes is not None and any(first.get(c) != row.get(c)
+                                                   for c in ("type", "licence_class", "risk_tier")):
+                        clashes.add(row["key"])
                 while i < len(sql) and sql[i] in " \t\r\n":
                     i += 1
                 if sql[i:i + 1] != ",":
@@ -1051,20 +1086,93 @@ def parse_db_sources(migrations: Path) -> dict[str, dict[str, str]]:
     return seeds
 
 
-def writer_tables(repo: Path) -> tuple[dict[str, tuple[str, str]], dict[str, int]]:
-    """SOURCE_KIND and RISK, read from the writer's own file (never imported, never changed): the rows it makes."""
+def writer_tables(repo: Path) -> tuple[dict[str, tuple[str, str]], dict[str, int], tuple[str, str], tuple[str, str]]:
+    """What the writer does, read from its own file (never imported, never changed): SOURCE_KIND, RISK, the
+    (type, licence) of an adapter SOURCE_KIND does not list, and the (type, licence) of a partner feed.
+    A known gap is pinned to what these produce, so any other way of changing them fails here: a second write
+    to a table, or a `source_kind` or risk line of another shape."""
     import ast
 
-    path = repo / WRITER_PATH
+    def fail(what: str):
+        raise ValueError(f"{WRITER_PATH} {what}: update writer_tables in opscheck.py")
+
+    tree = ast.parse((repo / WRITER_PATH).read_text(encoding="utf-8"))
     found: dict[str, Any] = {}
-    for node in ast.parse(path.read_text(encoding="utf-8")).body:
+    allowed: set[int] = set()  # the table names that are the one definition or a `.get(...)` read
+    for node in tree.body:
         if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) \
-                and node.targets[0].id in ("SOURCE_KIND", "RISK"):
+                and node.targets[0].id in ("SOURCE_KIND", "RISK") and node.targets[0].id not in found:
             found[node.targets[0].id] = ast.literal_eval(node.value)
+            allowed.add(id(node.targets[0]))
     missing = {"SOURCE_KIND", "RISK"} - set(found)
     if missing:
-        raise ValueError(f"{WRITER_PATH} no longer defines {', '.join(sorted(missing))}: update opscheck.py")
-    return found["SOURCE_KIND"], found["RISK"]
+        fail(f"no longer defines {', '.join(sorted(missing))}")
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get":
+            allowed.add(id(node.func.value))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Name) and node.id in ("SOURCE_KIND", "RISK") and id(node) not in allowed:
+            fail(f"line {node.lineno} uses {node.id} other than by its one definition or .get()")
+
+    funcs = {n.name: n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef)}
+    if "source_kind" not in funcs or "_ensure_source" not in funcs:
+        fail("no longer has source_kind and _ensure_source")
+    body = funcs["source_kind"].body
+    if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+        body = body[1:]  # the docstring
+    try:
+        branch, assign, last = body
+        assert ast.unparse(branch.test) == "s.source_type == SourceType.PARTNER_FEED" and not branch.orelse
+        (partner_return,) = branch.body
+        partner = tuple(ast.literal_eval(e) for e in partner_return.value.elts[:2])
+        call = assign.value
+        assert ast.unparse(assign.targets[0]) == "(stype, licence)" and len(call.args) == 2
+        assert ast.unparse(call.func) == "SOURCE_KIND.get" and ast.unparse(call.args[0]) == "s.adapter"
+        default = tuple(ast.literal_eval(call.args[1]))
+        assert ast.unparse(last).startswith("return (stype, licence, ")
+    except (AssertionError, AttributeError, ValueError, TypeError):
+        fail("source_kind has a new shape")
+
+    wrote = {"risk": [], "stype": [], "licence": []}
+    for node in ast.walk(funcs["_ensure_source"]):
+        if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Store) and node.id in wrote:
+            wrote[node.id].append(node.lineno)
+    lines = [ast.unparse(n) for n in funcs["_ensure_source"].body if isinstance(n, ast.Assign)]
+    risk_line = re.compile(r"risk = RISK\.get\(s\.risk_tier\.split\(' '\)\[0\]\.lower\(\), \d+\)")
+    lines = [x.replace("(stype, licence, name)", "stype, licence, name") for x in lines]
+    if "stype, licence, name = source_kind(s)" not in lines \
+            or not any(risk_line.fullmatch(x) for x in lines) or any(len(v) != 1 for v in wrote.values()):
+        fail("_ensure_source no longer takes type, licence and risk tier straight from source_kind and RISK")
+    return found["SOURCE_KIND"], found["RISK"], default, partner
+
+
+def _duplicate_config_sources(cities: Path) -> list[str]:
+    """Ids that two [[sources]] blocks define differently: only one of them would be checked."""
+    seen: dict[str, set[tuple]] = {}
+    for p in sorted(cities.glob("*.toml")):
+        for s in tomllib.loads(p.read_text(encoding="utf-8")).get("sources", []):
+            seen.setdefault(s["id"], set()).add((s.get("adapter"), s.get("source_type"), str(s.get("risk_tier")),
+                                                 s.get("enabled", True)))
+    return sorted(sid for sid, v in seen.items() if len(v) > 1)
+
+
+def sql_source_updates(migrations: Path) -> list[tuple[str, str]]:
+    """(file, column) for every statement that changes what a source is (key, type, licence class, risk tier)
+    after it was seeded, by `update sources` or `on conflict ... do update`. parse_db_sources reads only the
+    inserted values, so such a change would sit unseen behind a known gap."""
+    update = re.compile(r"\bupdate\s+(?:only\s+)?(?:public\.)?sources\b(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\b([^;]*)",
+                        re.I)
+    upsert = re.compile(r"insert\s+into\s+(?:public\.)?sources\b[^;]*?\bdo\s+update\s+set\b([^;]*)", re.I)
+    # A function's body runs when someone calls it (a staff edit), not when the migration is applied. A `do` block stays.
+    function = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?function\b[^;]*?\bas\s+(\$\w*\$).*?\1", re.I | re.S)
+    out = []
+    for path in sorted(migrations.glob("*.sql")):
+        sql = function.sub(" ", _sql_without_comments(path.read_text(encoding="utf-8")))
+        for m in [*update.finditer(sql), *upsert.finditer(sql)]:
+            sets = re.sub(r"'(?:[^']|'')*'", "''", re.split(r"\bwhere\b", m.group(1), flags=re.I)[0])
+            for col in re.findall(r"(?:^|,)\s*(key|type|licence_class|risk_tier)\s*=", sets, re.I):
+                out.append((path.name, col.lower()))
+    return out
 
 
 def _load_config_sources(cities: Path) -> dict[str, dict]:
@@ -1109,23 +1217,54 @@ def source_health_problems(repo: Path, ops: Path, config_map: dict[str, str] | N
 def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | None = None,
                             db_map: dict[str, str] | None = None,
                             list_only: dict[str, str] | None = None) -> list[tuple[str, str, tuple[str, str] | None]]:
-    """As source_health_problems, plus the two values a problem compares (ours, theirs), or None when it has none.
-    A known gap is pinned to those two values (KNOWN_GAP_VALUES), so a change behind a gap id still fails."""
+    """As source_health_problems, plus the two values a problem is about (ours, theirs), or None for a problem that
+    is never named a gap. A known gap is pinned to those values (KNOWN_GAP_VALUES), so a change behind it fails."""
     config_map = CONFIG_TO_LIST if config_map is None else config_map
     db_map = DB_TO_LIST if db_map is None else db_map
     list_only = LIST_ONLY if list_only is None else list_only
     disc = repo / "services/discovery"
     out: list[tuple[str, str, tuple[str, str] | None]] = []
-    listed = {r["key"]: r for r in read_csv(ops / "sources/sources.csv")[1]}
+    list_rows = read_csv(ops / "sources/sources.csv")[1]
+    listed = {r["key"]: r for r in list_rows}
     config = _load_config_sources(disc / "config/cities")
-    seeds = parse_db_sources(repo / "supabase/migrations")
+    clashes: set[str] = set()
+    seeds = parse_db_sources(repo / "supabase/migrations", clashes)
+    kind, risk_scale, default_kind, partner_kind = writer_tables(repo)
+
+    def risk_word(s: dict) -> str:
+        return str(s.get("risk_tier", "")).split(" ")[0].lower()
+
+    def writer_row(s: dict) -> tuple[str, str, int | str]:
+        """(type, licence class, risk tier) the writer makes for a config source; the tier is '?' for an unknown word."""
+        pair = partner_kind if s.get("source_type") == "partner_feed" else kind.get(s.get("adapter"), default_kind)
+        return pair[0], pair[1], risk_scale.get(risk_word(s), "?")
+
+    def shown(row: tuple) -> str:
+        return "/".join(str(v) for v in row)
+
+    def seed_row(row: dict) -> tuple:
+        return tuple(row.get(c, "-") for c in ("type", "licence_class", "risk_tier", "paused"))
+
+    for key in sorted(k for k in listed if sum(r["key"] == k for r in list_rows) > 1):
+        out.append((f"list-duplicate:{key}", f"sources.csv has more than one row for {key!r}: keep one", None))
+    for sid in _duplicate_config_sources(disc / "config/cities"):
+        out.append((f"config-duplicate:{sid}", f"config source {sid!r} is defined more than once, differently: "
+                                               "make the blocks agree or give one its own id", None))
+    for key in sorted(clashes):
+        out.append((f"db-duplicate:{key}", f"database source {key!r} is inserted twice with different values: the "
+                                           "database keeps the first, so make the later one match", None))
+    for name, col in sql_source_updates(repo / "supabase/migrations"):
+        out.append((f"db-update:{name}:{col}", f"{name} changes `{col}` on sources after the seed, which this check "
+                                               "does not apply: teach parse_db_sources the change", None))
 
     # 1. Each side is named in the crosswalk, and the crosswalk names only what exists.
     for sid in config:
         if sid not in config_map:
             out.append((f"config-no-list-row:{sid}",
                         f"config source {sid!r} has no row in the source list: add its row to ops/sources/sources.csv "
-                        "and its line to CONFIG_TO_LIST in ops/tools/opscheck.py"))
+                        "and its line to CONFIG_TO_LIST in ops/tools/opscheck.py",
+                        (shown(writer_row(config[sid])) + (" on" if config[sid].get("enabled", True) else " off"),
+                         "no list row")))
     for sid in config_map:
         if sid not in config:
             out.append((f"config-stale-map:{sid}", f"the crosswalk names config source {sid!r}, which is no longer "
@@ -1134,7 +1273,8 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
         if key not in db_map:
             out.append((f"db-no-list-row:{key}",
                         f"database source {key!r} (seeded by a migration) has no row in the source list: add its row "
-                        "to ops/sources/sources.csv and its line to DB_TO_LIST in ops/tools/opscheck.py"))
+                        "to ops/sources/sources.csv and its line to DB_TO_LIST in ops/tools/opscheck.py",
+                        (shown(seed_row(seeds[key])), "no list row")))
     for key in db_map:
         if key not in seeds:
             out.append((f"db-stale-map:{key}", f"the crosswalk names database source {key!r}, which is no longer "
@@ -1154,10 +1294,12 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
         on = [i for i in ids if config[i].get("enabled", True)]
         if switch == "on" and not on:
             out.append((f"switch:{target}", f"sources.csv says {target!r} is on, but every config source for it is "
-                                            f"off ({', '.join(sorted(ids))}): the night reads nothing from it"))
+                                            f"off ({', '.join(sorted(ids))}): the night reads nothing from it",
+                        ("off: " + ", ".join(sorted(ids)), switch)))
         if switch != "on" and on:
             out.append((f"switch:{target}", f"sources.csv says {target!r} is {switch}, but the config has "
-                                            f"{', '.join(sorted(on))} switched on: the night would read it"))
+                                            f"{', '.join(sorted(on))} switched on: the night would read it",
+                        ("on: " + ", ".join(sorted(on)), switch)))
 
     # 2b. A list row that is on must be read by something: a config source, a seed, or a LIST_ONLY row with its reason.
     mapped = set(config_map.values()) | set(db_map.values())
@@ -1179,17 +1321,16 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
     # 3. The row the writer will make for each config source against its list row. The writer has its own scales
     #    (adapter -> type and licence, risk word -> tier 1 to 3), so what reaches the database is compared, not the
     #    config's words. Type and licence must match; the tier may be stricter than the list, never softer.
-    kind, risk_scale = writer_tables(repo)
     for sid, s in sorted(config.items()):
         target = config_map.get(sid)
         if target not in listed:
             continue
-        word = str(s.get("risk_tier", "")).split(" ")[0].lower()
+        word = risk_word(s)
         if word not in risk_scale:
             out.append((f"config-risk:{sid}", f"config source {sid!r} has risk_tier {s.get('risk_tier')!r}; "
-                                              f"use one of {sorted(risk_scale)}"))
+                                              f"use one of {sorted(risk_scale)}", None))
             continue
-        row = list(kind.get(s.get("adapter"), ("site", "public_page"))) + [risk_scale[word]]
+        row = writer_row(s)
         row_ref = listed[target]
         for col, ours_row, theirs in (("db_type", row[0], row_ref["db_type"]),
                                       ("licence_class", row[1], row_ref["licence_class"])):
@@ -1222,7 +1363,9 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
         for key, t2 in db_map.items():
             if t2 == target and key != sid and re.sub(r"[.:_-]", "", key) == re.sub(r"[.:_-]", "", sid):
                 out.append((f"spelling:{key}:{sid}", f"database source {key!r} and config source {sid!r} are the same "
-                                                     "source spelled two ways: the writer will make a second row"))
+                                                     "source spelled two ways: the writer will make a second row",
+                            (shown(seed_row(seeds[key])) if key in seeds else "no seed",
+                             shown(writer_row(config[sid])) if sid in config else "no config source")))
 
     # 6. Feed seeds (event-feeds.csv) against what the enabled config sources read.
     feeds_path = ops / "sources/event-feeds.csv"
@@ -1257,8 +1400,8 @@ def source_health(repo: Path, ops: Path, config_map: dict[str, str] | None = Non
                   list_only: dict[str, str] | None = None,
                   pins: dict[str, tuple[str, str]] | None = None) -> tuple[list[str], list[str]]:
     """(errors, notes). A problem named in `known` is a note with its reason; a name that matches no problem is an error.
-    A gap that compares two values is pinned to them (`pins`, default KNOWN_GAP_VALUES for the real list): if either
-    value has changed, or a valued gap has no pin, it is an error. With a made-up `known`, only the pins given apply."""
+    Every gap is pinned to the values it is about (`pins`, default KNOWN_GAP_VALUES for the real list): if either
+    value has changed, or a gap has no pin, it is an error. With a made-up `known`, only the pins given apply."""
     strict = known is None
     known = KNOWN_GAPS if known is None else known
     if pins is None:
@@ -1274,9 +1417,9 @@ def source_health(repo: Path, ops: Path, config_map: dict[str, str] | None = Non
                 errors.append(f"{gid}: the gap is pinned to (ours, theirs) = {pins[gid]}, but it now reads {vals}: {msg}. "
                               "A changed value is a new mismatch: fix it, or re-pin it in KNOWN_GAP_VALUES in "
                               "ops/tools/opscheck.py with the reason")
-            elif strict and vals is not None and gid not in pins:
-                errors.append(f"{gid}: this gap compares two values {vals} but has no pin: add it to "
-                              "KNOWN_GAP_VALUES in ops/tools/opscheck.py")
+            elif strict and gid not in pins:
+                errors.append(f"{gid}: this gap has no pin (it reads {vals}): add it to KNOWN_GAP_VALUES in "
+                              "ops/tools/opscheck.py")
             else:
                 notes.append(f"known gap {gid}: {msg} ({known[gid]})")
         else:

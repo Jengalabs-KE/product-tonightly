@@ -31,7 +31,7 @@ function inSendingHours() {
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - ((hour - 12 + 24) % 24) * 3600_000) });
 }
 
-type Script = "confirms" | "silent";
+type Script = "confirms" | "silent" | "counter" | "full" | "asks_name";
 const NEW_NAME = "Newlead";
 
 async function demoVenue(script: Script): Promise<string> {
@@ -379,5 +379,259 @@ describe("a new organiser takes over a booking", () => {
     await drain(id);
     expect((await row(id)).state).toBe("withdrawn");
     expect(await refusedSends(id)).toBe(0);
+  });
+});
+
+// ---------- pf25 fix round 1 (.review/pf25-r1.md) ----------
+
+/** 07:00 Nairobi: before the agent's sending hours, so a tapped request waits for 9am. */
+function beforeSendingHours() {
+  const real = new Date();
+  const hour = (real.getUTCHours() + 3) % 24;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - ((hour - 7 + 24) % 24) * 3600_000) });
+}
+
+/** A request the organiser tapped before 9am: approved, nothing sent yet. */
+async function queued(c: Crew): Promise<{ id: string; placeId: string }> {
+  beforeSendingHours();
+  const d = await draft(c);
+  const approvalId = await tap(c.org, "booking_send", d.id, d.approvalDetails.booking_send);
+  await ok(c.org, "POST", `${base(c.planId)}/${d.id}/send`, { approvalId });
+  expect((await row(d.id)).state).toBe("approved");
+  return { id: d.id, placeId: d.placeId };
+}
+
+/** The queued request fails at 9am: the venue has left the list. */
+async function failedToSend(c: Crew): Promise<string> {
+  const q = await queued(c);
+  await env.admin.sql`delete from public.demo_venues where place_id = ${q.placeId}`;
+  await fireNext(q.id, "queued_send");
+  expect((await row(q.id)).state).toBe("send_failed");
+  return q.id;
+}
+
+const whats = async (id: string) =>
+  (await env.admin.sql<{ w: string }[]>`select detail ->> 'what' as w from public.booking_events where booking_id = ${id} order by seq`).map((r) => r.w);
+
+/** Only what the demo venue sends back: the agent's own timers (a counter's hold) do not run. */
+async function venueAnswers(bookingId: string): Promise<void> {
+  for (let i = 0; i < 10; i++) if (!(await fireDelivery(bookingId))) return;
+}
+async function fireDelivery(bookingId: string): Promise<boolean> {
+  const [t] = await env.admin.sql<{ id: string }[]>`select id from public.job_timers
+    where target_id = ${bookingId} and fired_at is null and kind = 'demo_venue_delivery' order by due_at, created_at limit 1`;
+  if (!t) return false;
+  await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where id = ${t.id}`;
+  await new Worker(env.deps).tick();
+  return true;
+}
+
+/** A reply from the venue with these words, brought in by the worker. */
+async function venueSays(id: string, text: string): Promise<void> {
+  const delivery = { kind: "reply", at: new Date().toISOString(), messageId: `test:${randomUUID()}`, text };
+  await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, payload)
+    values ('demo_venue_delivery', ${id}, now() - interval '1 second', ${env.admin.sql.json({ delivery })})`;
+  await new Worker(env.deps).tick();
+}
+
+describe("pf25 fix 1: the venue's reply kept for the desk is seen", () => {
+  it("logs one row, and at the hard stop a kept yes is not called unconfirmed", async () => {
+    const c = await crew();
+    const id = await sent(c, "confirms");
+    await takeOver(await staff(), id);
+    await drain(id);
+    expect((await whats(id)).filter((w) => w === "venue_reply_kept")).toHaveLength(1);
+    await fireNext(id, "hard_stop");
+    expect((await row(id)).state).toBe("expired");
+    expect(await notices(c.org)).toEqual(["desk", "desk_expired_yes"]);
+  });
+
+  it("a kept no is still a table not confirmed", async () => {
+    const c = await crew();
+    const id = await sent(c, "full");
+    await takeOver(await staff(), id);
+    await drain(id);
+    expect((await whats(id)).filter((w) => w === "venue_reply_kept")).toHaveLength(1);
+    await fireNext(id, "hard_stop");
+    expect(await notices(c.org)).toEqual(["desk", "desk_expired"]);
+  });
+});
+
+describe("pf25 fix 2: put back does not start the agent again", () => {
+  it("the venue's question is kept, not answered", async () => {
+    const c = await crew();
+    const id = await sent(c, "asks_name");
+    const ops = await staff();
+    await takeOver(ops, id);
+    await release(ops, id);
+    await drain(id);
+    expect(await outbound(id)).toBe(1);
+    expect((await row(id)).state).not.toBe("confirmed");
+    const mine = await get(c.org, c.planId);
+    expect(mine.handoff).toMatchObject({ withDesk: true });
+    expect(mine.status.headline).toBe("Our desk has this booking");
+  });
+
+  it("the organiser cannot take the venue's other time", async () => {
+    const c = await crew();
+    const id = await sent(c, "counter");
+    await venueAnswers(id);
+    const offered = await get(c.org, c.planId);
+    expect(offered.state).toBe("counter_offered");
+    const ops = await staff();
+    await takeOver(ops, id);
+    await release(ops, id);
+    const approvalId = await tap(c.org, "counter_accept", id, offered.approvalDetails.counter_accept);
+    const before = await outbound(id);
+    await refused(c.org, "POST", `${base(c.planId)}/${id}/counter`, 409, "conflict", { accept: true, approvalId });
+    expect(await outbound(id)).toBe(before);
+    expect((await get(c.org, c.planId)).status.actions).toEqual(["withdraw"]);
+  });
+
+  it("a request queued for the morning is shown as with the desk", async () => {
+    const c = await crew();
+    const { id } = await queued(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await release(ops, id);
+    const mine = await get(c.org, c.planId);
+    expect(mine.status.headline).toBe("Our desk has this booking");
+    expect(await outbound(id)).toBe(0);
+  });
+});
+
+describe("pf25 fix 3: the desk confirms only the plan it was asked for", () => {
+  it("not while the group is voting again", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    await drain(id);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await env.admin.sql`update public.plans set status = 'voting' where id = ${c.planId}`;
+    await expect(resolve(ops, id, "confirm")).rejects.toThrow(/voting again/);
+    await expect(resolve(ops, id, "needs_info")).rejects.toThrow(/voting again/);
+    expect((await row(id)).state).toBe("no_reply");
+    expect(await notices(c.org)).toEqual(["desk"]);
+    await resolve(ops, id, "decline");
+    expect((await row(id)).state).toBe("declined");
+  });
+
+  it("not after the plan moved to another day", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    await drain(id);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await env.admin.sql`update public.plans set plan_date = plan_date + 7,
+      proposed_window = tstzrange(lower(proposed_window) + interval '7 days', upper(proposed_window) + interval '7 days', '[)'),
+      agreed_window = null where id = ${c.planId}`;
+    await expect(resolve(ops, id, "confirm")).rejects.toThrow(/another day/);
+    await expect(resolve(ops, id, "needs_info")).rejects.toThrow(/another day/);
+    expect((await row(id)).state).toBe("no_reply");
+  });
+});
+
+describe("pf25 fix 4: a held booking that failed to send still ends", () => {
+  it("gets a hard stop on take-over, ends at it, and the organiser is told", async () => {
+    const c = await crew();
+    const id = await failedToSend(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await release(ops, id);
+    await takeOver(ops, id);
+    expect(await fireNext(id, "hard_stop")).toBe("booking_agent");
+    expect(await row(id)).toMatchObject({ state: "expired", holder: null });
+    expect(await planStatus(env, c.planId)).toBe("locked");
+    expect(await notices(c.org)).toEqual(["desk", "desk", "desk_expired"]);
+    expect(await fireNext(id, "hard_stop")).toBeNull();
+  });
+
+  it("ending the failed one leaves a newer request's plan alone", async () => {
+    const c = await crew();
+    const failed = await failedToSend(c);
+    vi.useRealTimers();
+    inSendingHours();
+    await takeOver(await staff(), failed);
+    const next = await sent(c);
+    // Park the new request's own timers, so this tick runs the old one's hard stop and nothing else.
+    await env.admin.sql`update public.job_timers set due_at = now() + interval '1 day' where target_id = ${next} and fired_at is null`;
+    await fireNext(failed, "hard_stop");
+    expect((await row(next)).state).toBe("sent");
+    expect((await row(failed)).state).toBe("expired");
+    expect(await planStatus(env, c.planId)).toBe("booking");
+  });
+
+  it("cannot be taken over after the hard stop", async () => {
+    const c = await crew();
+    const id = await failedToSend(c);
+    await env.admin.sql`update public.bookings set hard_stop_at = now() - interval '1 minute' where id = ${id}`;
+    await expect(takeOver(await staff(), id)).rejects.toThrow(/hard stop/);
+    expect((await row(id)).holder).toBeNull();
+  });
+});
+
+describe("pf25 fix 5: no table is confirmed under the old name with nobody told", () => {
+  it("no reply: the new organiser gets the words, and keeps them when the desk confirms", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    await drain(id);
+    await leave(c.org, c.planId);
+    expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
+    const ops = await staff();
+    await takeOver(ops, id);
+    await resolve(ops, id, "confirm");
+    expect(await row(id)).toMatchObject({ state: "confirmed", nameChangeDue: true });
+    expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
+  });
+
+  it("send failed: the same", async () => {
+    const c = await crew();
+    const id = await failedToSend(c);
+    await leave(c.org, c.planId);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await resolve(ops, id, "confirm");
+    expect(await row(id)).toMatchObject({ state: "confirmed", nameChangeDue: true });
+    expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
+  });
+});
+
+describe("pf25 small fixes", () => {
+  it("a queued request goes under the new organiser's name, with nothing to tell the venue", async () => {
+    const c = await crew();
+    const { id } = await queued(c);
+    await leave(c.org, c.planId);
+    expect(await row(id)).toMatchObject({ tableName: NEW_NAME, nameChangeDue: null });
+    expect((await get(c.member, c.planId)).handoff).toBeNull();
+  });
+
+  it("the organiser can call the venue about the desk's question, and the desk can ask another", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await resolve(ops, id, "needs_info", undefined, "They can do 9pm. Take it?");
+    expect((await get(c.org, c.planId)).status.actions).toEqual(["call_yourself", "withdraw"]);
+    expect((await get(c.member, c.planId)).status.actions).toEqual([]);
+    await resolve(ops, id, "needs_info", undefined, "Is 9:30pm fine instead?");
+    expect((await get(c.org, c.planId)).handoff.line).toBe("Our desk asks: Is 9:30pm fine instead?");
+    expect(await notices(c.org)).toEqual(["desk", "desk_question", "desk_question"]);
+  });
+
+  it("a counter-offer the desk holds is not sent to old screens as one to answer", async () => {
+    const c = await crew();
+    const id = await sent(c, "counter");
+    await venueAnswers(id);
+    await takeOver(await staff(), id);
+    expect((await get(c.org, c.planId)).state).toBe("human_review");
+  });
+
+  it("a venue's STOP while the desk holds the booking is told to the organiser", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    await takeOver(await staff(), id);
+    await venueSays(id, "STOP");
+    expect((await row(id)).state).toBe("venue_opted_out");
+    expect(await notices(c.org)).toEqual(["desk", "desk_venue_stop"]);
   });
 });

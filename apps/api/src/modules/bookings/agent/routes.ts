@@ -84,7 +84,7 @@ async function organiserEvent(
   await requireOrganiser(tx, plan, userId);
   const row = await loadAgentBooking(tx, planId, bookingId, true);
   // pf25: two people never act on one booking. While the desk has it, the organiser can only call it off.
-  if ((await holdOf(tx, row.id)).holder && !withdrawing)
+  if ((await holdOf(tx, row.id)).withDesk && !withdrawing)
     throw new ApiError(409, "conflict", "Our desk is handling this booking. We'll tell you what the venue says.");
   const ctx = await contextFor(tx, row);
   const { event, tap } = await build(row, ctx);

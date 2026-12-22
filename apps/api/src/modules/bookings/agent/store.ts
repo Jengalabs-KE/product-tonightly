@@ -289,7 +289,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
   let status = TB.bookingStatus(m);
-  // With a person on the desk, the agent's buttons are off: the organiser can only call it off.
+  // With the desk, the agent's buttons are off: the organiser can call it off, and when the desk has a
+  // question they can call the venue.
   const withDesk = handoff?.withDesk ?? false;
   if (withDesk) {
     status = {
@@ -298,7 +299,10 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
       headline: "Our desk has this booking",
       detail: handoff!.line,
       counter: null,
-      actions: TB.WITHDRAWABLE.includes(m.state) ? ["withdraw"] : [],
+      actions: [
+        ...(m.state === "needs_info" ? (["call_yourself"] as const) : []),
+        ...(TB.WITHDRAWABLE.includes(m.state) ? (["withdraw"] as const) : []),
+      ],
     };
   }
   return {
@@ -307,7 +311,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
     placeId: row.placeId,
     placeName: row.placeName,
     demo: true as const,
-    state: row.state,
+    // Old screens show a counter-offer as one to answer; while the desk has it there is nothing to tap.
+    state: withDesk && row.state === "counter_offered" ? ("human_review" as const) : row.state,
     code: row.code,
     slot: m.confirmed?.slot ?? m.details.slot,
     partySize: m.confirmed?.partySize ?? m.details.partySize,

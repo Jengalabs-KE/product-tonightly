@@ -26,15 +26,21 @@ export async function bookingsChangeHands(tx: Tx, planId: string, organiserId: s
   // The agent takes orders from the organiser it has on record: without this the new one is refused.
   await tx`update public.bookings set agent_memory = jsonb_set(agent_memory, '{organiserId}', to_jsonb(${organiserId}::text)), updated_at = now()
             where plan_id = ${planId} and agent_memory is not null`;
-  // Never sent: the new organiser sends it under their own name.
+  // Never sent (a draft, or tapped and waiting for 9am): it goes under the new organiser's name.
+  const unsent = tx`(state = 'draft' or (state = 'approved' and message_count = 0))`;
   await tx`update public.bookings set table_name = ${who.firstName},
              agent_memory = jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${who.firstName}::text))
-            where plan_id = ${planId} and agent_memory is not null and state = 'draft'`;
+            where plan_id = ${planId} and agent_memory is not null and ${unsent}`;
   if (who.closed) return false;
 
+  // No reply, or a failed send, can still end in a table (a late yes, or the desk rings), so those are
+  // flagged too.
+  const settled = noTableStates.filter((s) => s !== "no_reply" && s !== "send_failed");
   const flagged = await tx`
     insert into public.booking_handoffs as h (booking_id, name_change_due)
-    select id, true from public.bookings where plan_id = ${planId} and state <> all(${noTableStates as string[]}::text[])
+    select id, true from public.bookings
+     where plan_id = ${planId} and not ${unsent}
+       and state <> all(case when agent_memory is null then ${noTableStates as string[]}::text[] else ${settled}::text[] end)
     on conflict (booking_id) do update set name_change_due = true, updated_at = now()
     returning booking_id`;
 

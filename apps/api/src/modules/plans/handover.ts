@@ -82,14 +82,16 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
               and expected_version <> ${version} and expected_version >= ${row.stateVersion}`;
 
   // pf25: the new organiser takes the bookings over, and is told.
-  await bookingsChangeHands(tx, row.id, next.userId, NO_TABLE_AT_VENUE);
+  const flagged = await bookingsChangeHands(tx, row.id, next.userId, NO_TABLE_AT_VENUE);
 
-  const [booking] = await tx<{ id: string }[]>`
+  // A booking the organiser made themselves stands while the venue has a table or a request for it.
+  const [own] = await tx<{ id: string }[]>`
     select id from public.bookings
-     where plan_id = ${row.id} and state <> all(${NO_TABLE_AT_VENUE}::text[]) limit 1`;
+     where plan_id = ${row.id} and agent_memory is null and state <> all(${NO_TABLE_AT_VENUE}::text[]) limit 1`;
+  const booking = flagged || Boolean(own);
   if (booking) {
     await tx`insert into public.plan_changes (plan_id, what, by_kind, summary)
              values (${row.id}, 'booking', 'system', ${TABLE_NAME_CHANGE_LINE})`;
   }
-  return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: Boolean(booking) };
+  return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: booking };
 }

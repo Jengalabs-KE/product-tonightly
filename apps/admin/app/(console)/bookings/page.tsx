@@ -1,9 +1,21 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
-import { bookingEvents, handoffOf, stuckBookings } from "@/src/server/data.ts";
+import { bookingEvents, bookingReplies, handoffOf, stuckBookings } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, relative, show } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Bookings desk" };
+
+/** How the reply reader took the venue's words. The desk decides; this is a hint. */
+const READ_AS: Record<string, string> = {
+  yes: "yes",
+  yes_unsure: "probably yes",
+  no: "no",
+  other_time: "another time",
+  needs_info: "a question",
+  deposit: "asks for a deposit",
+  stop: "stop messaging",
+  unclear: "unclear",
+};
 
 const WHY: Record<string, string> = {
   human_review: "Unclear venue reply: read it and decide",
@@ -22,7 +34,8 @@ function windowText(w: unknown): string {
 export default async function Bookings() {
   const staff = await requireStaff("bookings");
   const list = await stuckBookings(staff);
-  const events = await bookingEvents(staff, list.map((b) => String(b.id)));
+  const ids = list.map((b) => String(b.id));
+  const [events, replies] = await Promise.all([bookingEvents(staff, ids), bookingReplies(staff, ids)]);
   const byBooking = new Map<string, typeof events>();
   for (const e of events) byBooking.set(String(e.booking_id), [...(byBooking.get(String(e.booking_id)) ?? []), e]);
   return (
@@ -41,6 +54,7 @@ export default async function Bookings() {
           const hist = byBooking.get(String(b.id)) ?? [];
           const handoff = handoffOf(b);
           const mine = handoff?.holder === staff.userId;
+          const said = replies.filter((r) => String(r.booking_id) === String(b.id)).slice(0, 3);
           const othersHaveIt = Boolean(handoff?.holder) && !mine;
           return (
             <div key={String(b.id)} className="panel" data-testid="booking-row">
@@ -55,6 +69,8 @@ export default async function Bookings() {
                   {mine ? "You have this booking" : "Someone else on the desk has this booking"}
                   {handoff.taken_at ? ` since ${formatTime(handoff.taken_at)}` : ""}.
                 </p>
+              ) : handoff?.with_desk ? (
+                <p className="small" data-testid="desk-put-back">Put back in the queue. It stays with the desk: the booking agent does nothing with it.</p>
               ) : handoff?.asked_at ? (
                 <p className="small" data-testid="desk-asked">The booking agent handed this to the desk {relative(handoff.asked_at)}.</p>
               ) : null}
@@ -65,6 +81,12 @@ export default async function Bookings() {
                 {place?.phone ? ` · venue phone ${place.phone}` : ""}
               </p>
               {b.notes ? <p className="small">Note: {show(b.notes)}</p> : null}
+              {said.map((r) => (
+                <p key={String(r.id)} className="small" data-testid="venue-reply">
+                  The venue wrote {formatTime(r.created_at as string)}: {r.body ? `“${String(r.body)}”` : "(words no longer kept)"} · read as{" "}
+                  {READ_AS[String(r.parsed_answer)] ?? "not read"}
+                </p>
+              ))}
               {hist.length ? (
                 <p className="small muted">
                   {hist
@@ -96,13 +118,11 @@ export default async function Bookings() {
                     <input name="note" placeholder="What they said (required)" aria-label="Why declined" required minLength={3} />
                   </div>
                 </ActionForm>
-                {b.state !== "needs_info" ? (
-                  <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "needs_info", expectedVersion: b.state_version }} submit="Ask the organiser" variant="plain" inline>
-                    <div className="field">
-                      <input name="note" placeholder="The question for the organiser (required)" aria-label="Question for the organiser" required minLength={3} />
-                    </div>
-                  </ActionForm>
-                ) : null}
+                <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "needs_info", expectedVersion: b.state_version }} submit="Ask the organiser" variant="plain" inline>
+                  <div className="field">
+                    <input name="note" placeholder="The question for the organiser (required)" aria-label="Question for the organiser" required minLength={3} />
+                  </div>
+                </ActionForm>
               </div>
               )}
             </div>

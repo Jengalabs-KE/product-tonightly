@@ -422,9 +422,16 @@ export async function stuckBookings(staff: Staff): Promise<Row[]> {
 }
 
 /** The embedded hand-off row, whether the database returns it as one object or a list. */
-export function handoffOf(b: Row): { asked_at: string | null; holder: string | null; taken_at: string | null; question: string | null } | null {
+export function handoffOf(b: Row): { asked_at: string | null; holder: string | null; taken_at: string | null; with_desk: boolean; question: string | null } | null {
   const h = Array.isArray(b.booking_handoffs) ? b.booking_handoffs[0] : b.booking_handoffs;
   return (h as ReturnType<typeof handoffOf>) ?? null;
+}
+
+/** pf25: what the venues wrote on these bookings, newest first. The words are dropped after 90 days. */
+export async function bookingReplies(staff: Staff, ids: string[]): Promise<Row[]> {
+  if (ids.length === 0) return [];
+  return rows(await db(staff).from("booking_messages").select(COLUMNS.booking_messages).in("booking_id", ids).eq("direction", "inbound")
+    .order("created_at", { ascending: false }).limit(500), "venue replies");
 }
 
 export async function bookingEvents(staff: Staff, ids: string[]): Promise<Row[]> {

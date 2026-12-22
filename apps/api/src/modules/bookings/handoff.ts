@@ -20,14 +20,16 @@ export const deskAsks = (question: string) => `Our desk asks: ${question}`;
 export interface Hold {
   /** The staff member who has it, or null. */
   holder: string | null;
+  /** A person has taken it (put back or not): the agent and the organiser's agent buttons stay off. */
+  withDesk: boolean;
   question: string | null;
   nameChangeDue: boolean;
 }
 
-const NONE: Hold = { holder: null, question: null, nameChangeDue: false };
+const NONE: Hold = { holder: null, withDesk: false, question: null, nameChangeDue: false };
 
 export async function holdOf(tx: Tx, bookingId: string): Promise<Hold> {
-  const [h] = await tx<Hold[]>`select holder, question, name_change_due from public.booking_handoffs where booking_id = ${bookingId}`;
+  const [h] = await tx<Hold[]>`select holder, with_desk, question, name_change_due from public.booking_handoffs where booking_id = ${bookingId}`;
   return h ?? NONE;
 }
 
@@ -37,7 +39,7 @@ export async function askDeskFor(tx: Tx, bookingId: string): Promise<void> {
            on conflict (booking_id) do update set asked_at = coalesce(h.asked_at, excluded.asked_at), updated_at = now()`;
 }
 
-export type HandoffNotice = "desk" | "desk_expired" | "you_organise";
+export type HandoffNotice = "desk" | "desk_expired" | "desk_expired_yes" | "desk_venue_stop" | "you_organise";
 
 /** A row in the organiser's Activity. None on a plan that is called off or over. */
 export async function tellOrganiser(tx: Tx, planId: string, booking: { id: string; placeId: string }, what: HandoffNotice): Promise<void> {
@@ -68,7 +70,7 @@ interface Row extends Hold {
 /** What the screens show about a hand-off, or null when there is nothing to say. */
 export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: boolean): Promise<BookingHandoff | null> {
   const [r] = await tx<Row[]>`
-    select h.holder, h.question, h.name_change_due, b.state, b.party_size, b.code,
+    select h.holder, h.with_desk, h.question, h.name_change_due, b.state, b.party_size, b.code,
            coalesce(b.confirmed_slot, b.requested_slot) as slot, c.time_zone, u.first_name
       from public.booking_handoffs h
       join public.bookings b on b.id = h.booking_id
@@ -83,7 +85,7 @@ export async function handoffView(tx: Tx, booking: { id: string }, isOrganiser: 
         messageToSend: `Hi, about our table for ${r.partySize} on ${when(r.slot, r.timeZone ?? "Africa/Nairobi")}, ref ${r.code}: please put it under ${r.firstName} now. Thank you.`,
       }
     : null;
-  if (r.holder) {
+  if (r.withDesk) {
     // The desk's question is for the organiser; friends see only that the desk has it.
     const line = isOrganiser && r.state === "needs_info" && r.question ? deskAsks(r.question) : DESK_LINE;
     return { withDesk: true, line, nameChange };

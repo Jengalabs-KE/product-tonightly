@@ -1,6 +1,6 @@
 # Status
 
-## 16 Dec 2026: Takes follow-ups, phone and web (pb7, on `oracle/pb7-takes`, not merged)
+## 16 Dec 2026: Takes follow-ups, phone and web (pb7, from `oracle/pb7-takes`, ready to land, not merged)
 
 Builds on the Takes feed that landed in `ae8eaeb5` (despite that commit's message, the feed and the posted toast are on main).
 - **Friends:** a "More Takes" button loads older friends' Takes, with no repeats.
@@ -19,6 +19,18 @@ Open minors:
 - Reaction chips are 30 px tall (the kit's small chip).
 - The web feed container has no component test: the web tests have no browser DOM.
 - v3's Agree / Want to go / Useful still need Nilay's call.
+
+Two later reviews ran: the first found 2 majors, both fixed; the second found no blocker or major. Also open from them:
+- Phone and web: a reaction tapped while More Takes is loading is undone on screen until a reload.
+- Phone: a late More Takes answer can put back an old list, even the previous account's friends feed after an account change.
+- Web: a second reaction tap on a Take while the first is still sending is dropped with no sign.
+- Phone: after a failed delete the error sits under the whole list, often off screen.
+- Phone: after a failed Undo and then a working one, the old error line stays.
+- Web: a failed Undo after posting shows the server's own message or an HTTP status, not a plain line.
+- Phone: the feed's error line stays when you change tab.
+- Two phone tests check the error line too loosely.
+
+Merged with main `dc13a409` on 22 Dec, with no code changes needed. Lint and typecheck clean on web and mobile. Web 1,698 tests pass, plus 61 Takes and 11 Seen. Mobile 1,698 pass, 2 skipped.
 
 ## 16 Dec 2026: F23 premium feel task added (not started)
 

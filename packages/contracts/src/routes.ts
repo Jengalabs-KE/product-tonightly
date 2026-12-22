@@ -23,6 +23,8 @@ import { submissionRoutes } from "./submissions";
 import { editorialRoutes } from "./editorial";
 // pt28 table and ticket alerts
 import { freedAlertRoutes } from "./alerts";
+// pf22 report a problem, claim this page
+import { listingRoutes } from "./listings";
 
 export type Method = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
@@ -418,6 +420,8 @@ export const routes = {
   ...tierRoutes,
   // pt28: "tell me if a table or ticket frees up" (packages/contracts/src/alerts.ts)
   ...freedAlertRoutes,
+  // pf22: "Report a problem" and "Claim this page" (packages/contracts/src/listings.ts)
+  ...listingRoutes,
 } as const;
 
 export type Routes = typeof routes;

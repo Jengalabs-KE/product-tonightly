@@ -2,7 +2,7 @@
  * The event page (screen 19): details, where it came from and when we checked, Get tickets (the
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
-import { ApiCallError, ticketAlertOffered, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -45,7 +45,7 @@ const STATUS: Record<string, { text: string; tone: "error" | "warning" }> = {
 const HERO_HEIGHT = space[16] * 4;
 const DATE_TILE = space[16] + space[3];
 
-/** A ticket link we may open: http(s) only. */
+/** A booking link we may open: http(s) only (things to do use it; tickets use the stricter webLink). */
 export function safeTicketUrl(u: string | null | undefined): string | null {
   if (!u) return null;
   try {
@@ -101,7 +101,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const now = new Date();
   const start = cityParts(new Date(event.startsAt), event.timeZone);
   const fresh = checked(event.lastChecked, "event", now);
-  const ticket = safeTicketUrl(event.ticketUrl);
+  const ticket = webLink(event.ticketUrl);
   const status = STATUS[event.status];
   const ended = new Date(event.endsAt ?? event.startsAt).getTime() < now.getTime() - 3 * 3600_000;
   const target = { eventId: event.id };

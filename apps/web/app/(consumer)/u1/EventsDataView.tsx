@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Badge, EmptyState, Illustration, Notice, Text } from "@tonightly/ui-web";
 import { EVENT_CHIPS, buildEventView, buildEventsList, type EventChip } from "@tonightly/contracts";
 import { ButtonLink, ChipLink } from "@/src/consumer/components/links";
+import { ReportProblem } from "@/src/consumer/components/PlaceActions";
 import type { U1Data } from "../_lib/u1/load";
 import { eventHref, placeHref } from "./PlaceDataView";
 
@@ -106,7 +107,7 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
       </div>
       <div className="c-row" style={{ gap: "0.5rem", marginTop: "1rem" }}>
         <ButtonLink href="/plans/new" size="sm">Add to plan</ButtonLink>
-        {/* Tickets links to the seller's page once the live route carries that link. */}
+        {v.ticketUrl ? <ButtonLink href={v.ticketUrl} size="sm" variant="secondary" icon="ticket" external>Get tickets</ButtonLink> : null}
       </div>
       <ul style={{ ...LIST, marginTop: "1rem" }} className="tn-card">
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Price</Text><Text as="span">{v.price}</Text></li>
@@ -116,6 +117,8 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
         </li>
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Source</Text><Text variant="caption" color="muted" as="span">{v.source}</Text></li>
       </ul>
+      {v.ticketUrl ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Tickets are sold by the organiser, not Plansy.</Text> : null}
+      <div style={{ marginTop: "0.5rem" }}><ReportProblem name={v.name} target={{ kind: "event", id: eventId }} /></div>
     </div>
   );
 }

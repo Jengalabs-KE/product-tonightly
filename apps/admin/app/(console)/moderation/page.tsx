@@ -110,6 +110,7 @@ export default async function Moderation() {
                   <td>
                     {show(r.reason)}
                     {r.target_field ? <div className="small muted">field: {show(r.target_field)}</div> : null}
+                    {r.note ? <div className="small" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>“{show(r.note)}”</div> : null}
                   </td>
                   <td className="small">{formatTime(r.created_at as string)}</td>
                   <td>

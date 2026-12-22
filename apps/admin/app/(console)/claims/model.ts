@@ -16,7 +16,7 @@ export const CLAIM_PLACE = "places(id, name, address, locality, website, is_clai
 
 export const METHOD_LABEL: Record<string, string> = {
   code: "Code sent to the listed number",
-  site_link: "Link from the venue's own website",
+  site_link: "A web link to check",
   documents: "Documents",
 };
 

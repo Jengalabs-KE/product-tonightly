@@ -1,6 +1,10 @@
 # Status
 
-## 16 Dec 2026: Takes follow-ups, phone and web (pb7, from `oracle/pb7-takes`, ready to land, not merged)
+## 22 Dec 2026: pdgtr search-trend counts ready to land (PL1, row PF2; source stays off)
+
+`oracle/pdgtr` is merged with `main` on the PL1 branch. `main` already had the 10 Dec build. What is new is the review fix: a search term with a name in another script is now dropped, and the import cycle is gone. Nothing was switched on and Google got no request. Before switching on, see `.handover/pl1-trends.md`, "Known limits".
+
+## 16 Dec 2026: Takes follow-ups, phone and web (pb7, on main)
 
 Builds on the Takes feed that landed in `ae8eaeb5` (despite that commit's message, the feed and the posted toast are on main).
 - **Friends:** a "More Takes" button loads older friends' Takes, with no repeats.

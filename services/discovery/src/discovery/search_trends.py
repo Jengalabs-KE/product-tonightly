@@ -36,6 +36,7 @@ import fcntl
 import json
 import re
 import sys
+import unicodedata
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -216,6 +217,8 @@ class Vocabulary:
     def keep(self, term: str) -> str | None:
         """The normalised term when it may be kept, else None. Every word must be covered by a whole known
         name, a going-out word or a filler word, and at least one known name or going-out word must be there."""
+        if has_unchecked_letters(term):
+            return None  # a letter normalisation would drop (other script) was never checked: drop the whole term
         key = norm_name(term)
         if not key or self.is_blocked(key):
             return None
@@ -237,6 +240,13 @@ class Vocabulary:
     def is_blocked(self, key: str) -> bool:
         padded = f" {key} "
         return any(b and (key == b or f" {b} " in padded) for b in self.blocked)
+
+
+def has_unchecked_letters(term: str) -> bool:
+    """True when the term has a letter or digit that `norm_name` silently drops (it keeps ASCII only), such as
+    Cyrillic, Arabic, Chinese or Amharic text, alone or inside or on a word. Accents on Latin letters decompose
+    to an ASCII letter and are fine. The filter checked only what norm_name kept, so such a term is not kept."""
+    return any(c.isalnum() and not c.isascii() for c in unicodedata.normalize("NFKD", term))
 
 
 def vocabulary(city: CityConfig, settings: TrendSettings, store, optout: OptOutList, now: datetime) -> Vocabulary:
@@ -656,19 +666,4 @@ if __name__ == "__main__":  # pragma: no cover
     a = p.parse_args()
     sys.exit(a.func(a))
 
-
-# ------------------------------------------------------------------ registry guard
-
-
-from .adapters.base import BaseAdapter  # noqa: E402
-
-
-class SearchTrendsAdapter(BaseAdapter):
-    """In the adapter registry only so no lookup of a configured adapter fails. The nightly run never selects
-    this source (config.select, schedule.NOT_CRAWLED); if anything did call it, it reads nothing and gives no
-    events. The counts come from `discovery search-trends` alone."""
-
-    name = ADAPTER
-
-    def fetch(self) -> list:
-        return []
+# The registry guard (SearchTrendsAdapter) lives in adapters/search_trends.py, so this module never imports adapters.

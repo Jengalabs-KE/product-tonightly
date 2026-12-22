@@ -11,7 +11,7 @@ import { FULL_TIE, PLACES, type PlaceKey } from "./support/env";
 import { expect, test, type Person } from "./support/people";
 import {
   guestAnswers, guestPicks, guestVotes, joinByCode, lockNow, memberVote, openLink, pickAndSignUp, pitch,
-  startPlan, startSimplePlan, type Choice, type Plan,
+  startPlan, startSimplePlan, ready, type Choice, type Plan,
 } from "./support/steps";
 
 type Votes = Partial<Record<PlaceKey, Choice>>;
@@ -143,6 +143,7 @@ for (const group of GROUPS) {
       for (const g of stayingGuests().slice(0, 2)) {
         await g.page.reload();
         await expect(g.page.getByText(`${going} in so far`).first()).toBeVisible();
+        await ready(g.page);
       }
     });
 

@@ -22,14 +22,26 @@ export async function createAccount(person: Person): Promise<void> {
 }
 
 /** Open the app and ask Tilly, then "Plan this" on one of the picks. */
-export async function askAndPick(page: Page, place: PlaceKey): Promise<void> {
+export async function askAndPick(page: Page, place: PlaceKey, insideTheApp = false): Promise<void> {
   await page.goto("/");
   await page.locator("#hero-ask").fill("dinner in Westlands");
   await page.locator("#hero-ask").press("Enter");
+  await page.waitForURL(/\/ask\?q=/);
+  await ready(page);
+  // A mark that survives only if "Plan this" changes the page inside the app, without a full load.
+  await page.evaluate(() => Object.assign(window, { journeyMark: true }));
   await planThis(page, place);
+  if (insideTheApp) expect(await page.evaluate(() => "journeyMark" in window), "\"Plan this\" stayed inside the app").toBe(true);
 }
 
+/**
+ * Waits until the page's scripts have run. A tap before that loads the next page in full (or, on a
+ * button, does nothing), which is not what a person on a loaded page gets.
+ */
+export const ready = (page: Page) => page.waitForLoadState("networkidle");
+
 async function planThis(page: Page, place: PlaceKey): Promise<void> {
+  await ready(page);
   await page.locator(`a[href="/plans/new?placeId=${PLACES[place].id}"]`).filter({ visible: true }).first().click();
   await page.waitForURL(/\/plans\/new\?placeId=/);
 }
@@ -38,7 +50,9 @@ async function planThis(page: Page, place: PlaceKey): Promise<void> {
 export async function searchAndPick(page: Page, place: PlaceKey): Promise<void> {
   await page.goto("/");
   await page.goto(`/search?q=${encodeURIComponent(PLACES[place].name)}`);
+  await ready(page);
   await page.getByRole("link", { name: new RegExp(PLACES[place].name) }).filter({ visible: true }).first().click();
+  await ready(page);
   await page.getByRole("link", { name: /^Start a plan/ }).filter({ visible: true }).first().click();
   await page.waitForURL(/\/plans\/new\?placeId=/);
 }
@@ -54,7 +68,6 @@ export async function pickAndSignUp(person: Person, via: "ask" | "search", place
   else await searchAndPick(page, place);
   await createAccount(person);
   if (!/\/plans\/new/.test(page.url())) {
-    await page.waitForLoadState("networkidle");
     await planThis(page, place);
   }
   await expect(page.getByRole("heading", { name: "New plan" })).toBeVisible();
@@ -171,6 +184,7 @@ export async function joinByCode(person: Person, plan: Plan, title: string): Pro
 export async function openLink(guest: Person, plan: Plan): Promise<void> {
   await guest.page.goto(plan.link);
   await expect(guest.page.getByText("Which places work?").or(guest.page.getByText("Which works for you?")).or(guest.page.getByTestId("its-on"))).toBeVisible();
+  await ready(guest.page);
 }
 
 async function saveName(guest: Person): Promise<void> {

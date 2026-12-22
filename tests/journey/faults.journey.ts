@@ -40,7 +40,7 @@ async function recordBooking(page: Page, planId: string): Promise<void> {
 
 test("KNOWN FAULT F1: after sign-up the chosen place is lost (apps/web/src/consumer/session/RequireSignIn.tsx:35)", async ({ crowd }) => {
   const person = await crowd.account("Wanjiru");
-  await askAndPick(person.page, "acacia");
+  await askAndPick(person.page, "acacia", true);
   await createAccount(person);
   await person.page.waitForLoadState("networkidle");
   test.fail(true, "F1: the account ask remembers the page before the one the person is on");

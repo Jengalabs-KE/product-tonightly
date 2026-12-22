@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoTime } from "./common";
+import { webLink } from "./listings";
 import { DATA_TIME_ZONE, HOUR, MINUTE, DAY, STALE_LIMITS, WEEKDAYS_LONG, parts, toDate, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale } from "./data-dates";
 export { DATA_TIME_ZONE, STALE_LIMITS, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale };
 
@@ -457,6 +458,8 @@ export const EventRecord = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   ticketState: z.enum(["on_sale", "few_left", "sold_out"]).nullable(),
   source: z.enum(["ticket_seller", "venue_site"]),
+  /** The organiser's or seller's own page, when we hold one. */
+  ticketUrl: z.string().max(2000).nullable().optional(),
   checkedAt: IsoTime,
   tags: z.array(z.enum(["live_music"])),
 });
@@ -598,9 +601,12 @@ function eventsStaleLine(runFinishedAt: string | null, now: Date): string {
 export function buildEventView(e: EventRecord, registry: readonly DataSource[], now: Date, dropAt: "start" | "end" = "start", runFinishedAt?: string | null): {
   staleLine: string | null;
   name: string; when: string; venueName: string; placeId: string | null; tag: EventRow["tag"]; checked: string; price: string; source: string; tickets: boolean;
+  /** Set only when tickets are on sale and we hold a real link (pf22). */
+  ticketUrl: string | null;
 } | null {
   if (!isLive(registry, e.source)) return null;
   if (Date.parse(dropAt === "end" && e.endsAt ? e.endsAt : e.startsAt) <= now.getTime()) return null;
+  const tickets = e.source === "ticket_seller" && !!e.priceMinor && e.ticketState !== "sold_out";
   return {
     staleLine: runFinishedAt !== undefined && isEventsStale(runFinishedAt, now) ? eventsStaleLine(runFinishedAt, now) : null,
     name: e.name,
@@ -611,7 +617,8 @@ export function buildEventView(e: EventRecord, registry: readonly DataSource[], 
     checked: checkedEvent(e.checkedAt, now),
     price: price(e),
     source: creditLine(e.source, e.checkedAt),
-    tickets: e.source === "ticket_seller" && !!e.priceMinor && e.ticketState !== "sold_out",
+    tickets,
+    ticketUrl: tickets ? webLink(e.ticketUrl) : null,
   };
 }
 

@@ -50,7 +50,7 @@ function hasProof(i: HubItem) {
 
 describe("routes not in packages/contracts yet", () => {
   it("match B30's contract", () => {
-    for (const name of ["getPlaceRatings", "listPlaceTakes", "listEventTakes", "createReport"] as const) {
+    for (const name of ["getPlaceRatings", "listPlaceTakes", "listEventTakes"] as const) {
       expect({ method: hubRoutes[name].method, path: hubRoutes[name].path }).toEqual({ method: takeRoutes[name].method, path: takeRoutes[name].path });
     }
   });

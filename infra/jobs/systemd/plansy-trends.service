@@ -1,0 +1,14 @@
+[Unit]
+Description=Plansy trends watch (hourly, read only)
+OnFailure=plansy-job-alert@trends.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+# Settings (names only here; values only on the server). TRENDS_DB may be set in jobs.env.
+Environment=JOBS_ENV_FILE=@ROOT@/infra/jobs/jobs.env
+Environment=MONITORING_ENV_FILE=@ROOT@/infra/monitoring/monitoring.env
+ExecStart=/usr/bin/env bash @ROOT@/infra/jobs/run-job.sh trends
+# Above the runner's worst case (3 tries of 5 min and the waits), and well inside the hour.
+TimeoutStartSec=25min
+UMask=0077

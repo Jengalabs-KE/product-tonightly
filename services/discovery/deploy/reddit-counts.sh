@@ -26,6 +26,9 @@ if [[ "$MODE" == "--print" ]]; then
 fi
 ENV_FILE="${DISCOVERY_ENV_FILE:-$HOME/.config/plansy/discovery-$CITY.env}"
 [[ -f "$ENV_FILE" ]] || { echo "missing $ENV_FILE" >&2; exit 1; }
+# Tried first with all output thrown away: a badly quoted value would be printed in part.
+bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
+  || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
 set -a; source "$ENV_FILE"; set +a
 mkdir -p "$HERE/var/log"
 LOG="$HERE/var/log/reddit-counts-$CITY-$(date +%F).log"

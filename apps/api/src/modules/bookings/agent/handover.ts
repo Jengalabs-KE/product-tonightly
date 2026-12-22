@@ -26,14 +26,16 @@ export async function bookingsChangeHands(tx: Tx, planId: string, organiserId: s
   // The agent takes orders from the organiser it has on record: without this the new one is refused.
   await tx`update public.bookings set agent_memory = jsonb_set(agent_memory, '{organiserId}', to_jsonb(${organiserId}::text)), updated_at = now()
             where plan_id = ${planId} and agent_memory is not null`;
-  // Never sent (a draft, or tapped and waiting for 9am): it goes under the new organiser's name.
-  const unsent = tx`(state = 'draft' or (state = 'approved' and message_count = 0))`;
+  // Never sent (a draft, tapped and waiting for 9am, or failed to send): it goes under the new
+  // organiser's name. Not once the desk has it: a person may already have rung the venue.
+  const unsent = tx`((state = 'draft' or (state in ('approved', 'send_failed') and message_count = 0))
+    and not exists (select 1 from public.booking_handoffs d where d.booking_id = bookings.id and d.with_desk))`;
   await tx`update public.bookings set table_name = ${who.firstName},
              agent_memory = jsonb_set(agent_memory, '{details,tableName}', to_jsonb(${who.firstName}::text))
             where plan_id = ${planId} and agent_memory is not null and ${unsent}`;
   if (who.closed) return false;
 
-  // No reply, or a failed send, can still end in a table (a late yes, or the desk rings), so those are
+  // No reply, or a failed send the desk has, can still end in a table (a late yes, or the desk rings), so those are
   // flagged too.
   const settled = noTableStates.filter((s) => s !== "no_reply" && s !== "send_failed");
   const flagged = await tx`

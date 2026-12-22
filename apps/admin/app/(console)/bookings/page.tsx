@@ -60,7 +60,7 @@ export default async function Bookings() {
             <div key={String(b.id)} className="panel" data-testid="booking-row">
               <div className="spread">
                 <div>
-                  <strong>{place?.name ?? "Venue"}</strong> · table for {show(b.party_size)} · {formatTime(b.requested_slot as string)} <span className="badge">{show(b.code)}</span>
+                  <strong>{place?.name ?? "Venue"}</strong> · table for {show(b.party_size)}{b.table_name ? ` under ${String(b.table_name)}` : ""} · {formatTime(b.requested_slot as string)} <span className="badge">{show(b.code)}</span>
                 </div>
                 <span className={`badge ${b.state === "human_review" ? "bad" : "warn"}`}>{show(b.state)}</span>
               </div>

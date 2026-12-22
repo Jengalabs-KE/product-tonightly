@@ -1,5 +1,13 @@
 # Status
 
+## 23 Dec 2026: booking hand-offs (pf25), second fix, on its branch, not landed
+
+Both majors and minors 3 to 6 in `.review/pf25-c1.md` are fixed. Next: a check of these changes, then landing.
+
+Deploy order: apply migration `20261222210000` first, then the API, then the console. Do not use "Take over" until the new API is live.
+
+Open minors: a second request can start while the desk holds a failed one; a suspended member can become the new organiser; friends can read the desk's question. Waiting on Nilay: a yes or no answer to the desk's question.
+
 ## 23 Dec 2026: sign-in attempt limits (pf37b), checked and ready to land
 
 Second check (`.review/pf37b-c1.md`): no blockers, no majors.

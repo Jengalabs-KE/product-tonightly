@@ -525,8 +525,8 @@ describe("pf25 fix 3: the desk confirms only the plan it was asked for", () => {
     await env.admin.sql`update public.plans set plan_date = plan_date + 7,
       proposed_window = tstzrange(lower(proposed_window) + interval '7 days', upper(proposed_window) + interval '7 days', '[)'),
       agreed_window = null where id = ${c.planId}`;
-    await expect(resolve(ops, id, "confirm")).rejects.toThrow(/another day/);
-    await expect(resolve(ops, id, "needs_info")).rejects.toThrow(/another day/);
+    await expect(resolve(ops, id, "confirm")).rejects.toThrow(/place or time changed/);
+    await expect(resolve(ops, id, "needs_info")).rejects.toThrow(/place or time changed/);
     expect((await row(id)).state).toBe("no_reply");
   });
 });
@@ -584,12 +584,12 @@ describe("pf25 fix 5: no table is confirmed under the old name with nobody told"
     expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
   });
 
-  it("send failed: the same", async () => {
+  it("send failed, with the desk: the same", async () => {
     const c = await crew();
     const id = await failedToSend(c);
-    await leave(c.org, c.planId);
     const ops = await staff();
     await takeOver(ops, id);
+    await leave(c.org, c.planId);
     await resolve(ops, id, "confirm");
     expect(await row(id)).toMatchObject({ state: "confirmed", nameChangeDue: true });
     expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
@@ -633,5 +633,116 @@ describe("pf25 small fixes", () => {
     await venueSays(id, "STOP");
     expect((await row(id)).state).toBe("venue_opted_out");
     expect(await notices(c.org)).toEqual(["desk", "desk_venue_stop"]);
+  });
+});
+
+// ---------- pf25 fix 2 (.review/pf25-c1.md) ----------
+
+const hardStops = (id: string) =>
+  count(env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.job_timers
+    where target_id = ${id} and fired_at is null and payload ->> 'kind' = 'hard_stop'`);
+
+describe("pf25 check 1: asking the organiser without a take-over still ends", () => {
+  it("a failed send gets a hard stop, ends at it, and the organiser is told", async () => {
+    const c = await crew();
+    const id = await failedToSend(c);
+    const ops = await staff();
+    await resolve(ops, id, "needs_info", undefined, "Is a high chair needed?");
+    expect(await hardStops(id)).toBe(1);
+    await release(ops, id);
+    await takeOver(ops, id);
+    expect(await hardStops(id)).toBe(1);
+    expect(await fireNext(id, "hard_stop")).toBe("booking_agent");
+    expect(await row(id)).toMatchObject({ state: "expired", holder: null });
+    expect(await planStatus(env, c.planId)).toBe("locked");
+    expect(await notices(c.org)).toEqual(["desk_question", "desk", "desk_expired"]);
+    expect(await outbound(id)).toBe(0);
+  });
+});
+
+/** The plan has moved since the request: the desk may only close it. */
+async function onlyNo(ops: string, c: Crew, id: string): Promise<void> {
+  await expect(resolve(ops, id, "confirm")).rejects.toThrow(/place or time changed/);
+  await expect(resolve(ops, id, "needs_info")).rejects.toThrow(/place or time changed/);
+  expect((await row(id)).state).toBe("no_reply");
+  expect(await planStatus(env, c.planId)).toBe("locked");
+  await resolve(ops, id, "decline");
+  expect((await row(id)).state).toBe("declined");
+}
+
+describe("pf25 check 2: the desk does not confirm a table the plan has moved away from", () => {
+  /** The group's pick: a pitch for a made-up place, decided. */
+  async function pick(c: Crew): Promise<void> {
+    const place = await demoVenue("silent");
+    const [p] = await env.admin.sql<{ id: string }[]>`insert into public.pitches (plan_id, place_id) values (${c.planId}, ${place}) returning id`;
+    await env.admin.sql`update public.plans set decided_pitch_id = ${p!.id} where id = ${c.planId}`;
+  }
+
+  async function held(): Promise<{ c: Crew; id: string; ops: string }> {
+    const c = await crew();
+    await pick(c);
+    const id = await sent(c);
+    await drain(id);
+    const ops = await staff();
+    await takeOver(ops, id);
+    return { c, id, ops };
+  }
+
+  it("another place", async () => {
+    const { c, id, ops } = await held();
+    await pick(c);
+    await onlyNo(ops, c, id);
+  });
+
+  it("another time the same day", async () => {
+    const { c, id, ops } = await held();
+    await env.admin.sql`update public.plans set
+      proposed_window = tstzrange(lower(proposed_window) + interval '2 hours', upper(proposed_window) + interval '2 hours', '[)'),
+      agreed_window = case when agreed_window is null then null
+        else tstzrange(lower(agreed_window) + interval '2 hours', upper(agreed_window) + interval '2 hours', '[)') end
+      where id = ${c.planId}`;
+    await onlyNo(ops, c, id);
+  });
+
+  it("a request for another day than the plan's is still good while the plan stays put", async () => {
+    const c = await crew();
+    const id = await sent({ ...c, slot: new Date(new Date(c.slot).getTime() + 7 * 24 * 3600_000).toISOString() });
+    const ops = await staff();
+    await takeOver(ops, id);
+    await resolve(ops, id, "confirm");
+    expect((await row(id)).state).toBe("confirmed");
+  });
+});
+
+describe("pf25 check, small fixes", () => {
+  it("a failed send goes under the new organiser's name, with nothing to tell the venue", async () => {
+    const c = await crew();
+    const id = await failedToSend(c);
+    await leave(c.org, c.planId);
+    expect(await row(id)).toMatchObject({ tableName: NEW_NAME, nameChangeDue: null });
+    expect((await get(c.member, c.planId)).handoff).toBeNull();
+    const lines = await env.admin.sql`select 1 from public.plan_changes where plan_id = ${c.planId} and what = 'booking'`;
+    expect(lines).toHaveLength(0);
+  });
+
+  it("a waiting request the desk holds keeps the old name and is flagged", async () => {
+    const c = await crew();
+    const { id } = await queued(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await leave(c.org, c.planId);
+    expect(await row(id)).toMatchObject({ tableName: "Oldname", nameChangeDue: true });
+    expect((await get(c.member, c.planId)).handoff?.nameChange).toMatchObject({ name: NEW_NAME });
+  });
+
+  it("a reply kept for the desk makes an open desk page out of date", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    const seen = await versionOf(id);
+    await venueSays(id, "Sorry, we are full");
+    await expect(resolve(ops, id, "confirm", seen)).rejects.toThrow(/reload/);
+    expect((await row(id)).state).not.toBe("confirmed");
   });
 });

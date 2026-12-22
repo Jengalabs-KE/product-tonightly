@@ -7,7 +7,8 @@
 -- 3. private.admin_booking_take_over and private.admin_booking_release.
 -- 4. private.admin_booking_resolve again, now with the hold: only the holder may resolve a held
 --    booking, the booking agent's state and timers follow the desk, the plan follows the booking, and
---    the organiser is told. A booking is confirmed only by the venue's yes (heard by the desk).
+--    the organiser is told. A booking is confirmed only by the venue's yes (heard by the desk), and
+--    only while the plan's place and time are those it had when the table was asked for.
 --
 -- Lock order everywhere: the plan row first, then its bookings in id order.
 -- Safe to run again: B21's file redefines admin_booking_resolve, so this one is applied after it
@@ -38,6 +39,34 @@ grant select on public.booking_handoffs to authenticated;
 drop policy if exists booking_handoffs_staff_read on public.booking_handoffs;
 create policy booking_handoffs_staff_read on public.booking_handoffs for select to authenticated
   using (private.is_staff(array['ops', 'founder']));
+
+-- What the plan had decided when the table was asked for: its place and its time. The desk confirms
+-- only that. The venue of the booking is not compared: a request may go to another venue on purpose.
+alter table public.bookings add column if not exists plan_asked jsonb;
+create or replace function private.pf25_plan_now(p_plan uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('pitch', p.decided_pitch_id, 'day', p.plan_date,
+           -- Instants as numbers, so the session's time zone makes no difference.
+           'from', extract(epoch from lower(coalesce(p.agreed_window, p.proposed_window))),
+           'to', extract(epoch from upper(coalesce(p.agreed_window, p.proposed_window))))
+    from public.plans p where p.id = p_plan
+$$;
+create or replace function private.pf25_keep_plan_asked() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op = 'INSERT' then
+    new.plan_asked := private.pf25_plan_now(new.plan_id);
+  elsif old.state = 'draft' and new.state <> 'draft' then
+    -- The organiser's tap is when the request is made: the plan may have moved since the draft.
+    new.plan_asked := private.pf25_plan_now(new.plan_id);
+  end if;
+  return new;
+end $$;
+drop trigger if exists bookings_pf25_keep_plan_asked on public.bookings;
+create trigger bookings_pf25_keep_plan_asked before insert or update of state on public.bookings
+  for each row execute function private.pf25_keep_plan_asked();
+-- A booking made before this file: what its plan says now is the best record there is.
+update public.bookings set plan_asked = private.pf25_plan_now(plan_id) where plan_asked is null and plan_id is not null;
 
 -- 2. A holder never outlives the booking ----------------------------------------------------------
 create or replace function private.pf25_clear_handoff() returns trigger
@@ -100,8 +129,8 @@ begin
 end $$;
 
 -- A request that failed to send has no timers left, so a desk that forgot it would never let go. This
--- gives it the hard stop back (2 hours before the table); the worker then ends it
--- (apps/api/src/modules/bookings/agent/jobs.ts, which the booking machine does not do for this state).
+-- gives a booking with no hard stop one (2 hours before the table); the worker then ends it
+-- (apps/api/src/modules/bookings/agent/jobs.ts for send_failed, which the booking machine does not end).
 create or replace function private.pf25_arm_hard_stop(p_booking uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
@@ -111,7 +140,7 @@ declare
   timer_id text;
 begin
   select * into b from public.bookings where id = p_booking;
-  if b.state <> 'send_failed' or exists (
+  if b.agent_memory is null or exists (
        select 1 from jsonb_array_elements(b.agent_memory -> 'timers') t where t ->> 'kind' = 'hard_stop') then
     return;
   end if;
@@ -217,7 +246,7 @@ declare
   note text;
   h uuid;
   plan_status text;
-  other_day boolean;
+  plan_changed boolean;
   seq integer;
   done_at timestamptz;
   memory jsonb;
@@ -240,14 +269,9 @@ begin
      and not (h is not null and b.state in ('approved', 'sending', 'counter_offered', 'deposit_info')) then
     raise exception 'the desk cannot resolve a booking that is %', b.state using errcode = '55000';
   end if;
-  -- The plan's day still holds the booking when the table falls on its date, or inside its window.
-  select p.status,
-         p.plan_date is not null
-           and (b.requested_slot at time zone coalesce(c.time_zone, 'Africa/Nairobi'))::date <> p.plan_date
-           and not coalesce(coalesce(p.agreed_window, p.proposed_window) @> b.requested_slot, false)
-    into plan_status, other_day
-    from public.plans p left join public.cities c on c.id = p.city_id
-   where p.id = b.plan_id;
+  select p.status, b.plan_asked is distinct from private.pf25_plan_now(p.id)
+    into plan_status, plan_changed
+    from public.plans p where p.id = b.plan_id;
   if p_outcome <> 'decline' and plan_status in ('cancelled', 'expired', 'happened') then
     raise exception 'the plan is called off or over: only "Venue said no" closes this' using errcode = '55000';
   end if;
@@ -255,8 +279,9 @@ begin
     raise exception '%', case when plan_status = 'booked' then 'the plan already has a table: only "Venue said no" closes this'
                              else 'the group is voting again: only "Venue said no" closes this' end using errcode = '55000';
   end if;
-  if p_outcome <> 'decline' and other_day then
-    raise exception 'the plan moved to another day: only "Venue said no" closes this' using errcode = '55000';
+  if p_outcome <> 'decline' and plan_changed then
+    raise exception 'the plan''s place or time changed since this table was asked for: only "Venue said no" closes this'
+      using errcode = '55000';
   end if;
   if p_outcome <> 'decline' and b.hard_stop_at is not null and now() >= b.hard_stop_at then
     raise exception 'past the hard stop (2 hours before the time): the booking has expired; offer the organiser other options'
@@ -297,6 +322,7 @@ begin
   -- The booking agent's copy follows the desk, so the agent never writes an old state back.
   if to_state = 'needs_info' then
     perform private.pf25_hold(p_booking, p_actor);
+    perform private.pf25_arm_hard_stop(p_booking);
     update public.booking_handoffs set question = note, updated_at = now() where booking_id = p_booking;
     update public.bookings set agent_memory = agent_memory || jsonb_build_object('state', to_state)
      where id = p_booking and agent_memory is not null;
@@ -357,7 +383,8 @@ begin
   return jsonb_build_object('id', p_booking, 'state', to_state, 'state_version', b.state_version + 1);
 end $$;
 
-revoke execute on function private.pf25_clear_handoff(), private.pf25_lock_booking(uuid), private.pf25_hold(uuid, uuid),
+revoke execute on function private.pf25_plan_now(uuid), private.pf25_keep_plan_asked(),
+  private.pf25_clear_handoff(), private.pf25_lock_booking(uuid), private.pf25_hold(uuid, uuid),
   private.pf25_arm_hard_stop(uuid), private.pf25_tell_organiser(public.bookings, text) from public, anon, authenticated, service_role;
 revoke execute on function private.admin_booking_take_over(uuid, uuid, integer),
   private.admin_booking_release(uuid, uuid, integer),

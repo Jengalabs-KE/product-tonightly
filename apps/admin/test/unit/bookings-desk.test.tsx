@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/src/server/session.ts", () => ({ requireStaff: async () => ({ userId: "u1", roles: ["ops"], accessToken: "t" }) }));
 vi.mock("@/src/components/ActionForm.tsx", () => ({ ActionForm: ({ submit }: { submit: string }) => <button>{submit}</button> }));
 vi.mock("@/src/server/data.ts", () => ({
-  stuckBookings: async () => [{ id: "b1", state: "needs_info", party_size: 4, state_version: 3, demo: true, places: { name: "Made-up Terrace" } }],
+  stuckBookings: async () => [{ id: "b1", state: "needs_info", party_size: 4, state_version: 3, demo: true, table_name: "Oldname", places: { name: "Made-up Terrace" } }],
   handoffOf: () => ({ asked_at: "2026-12-22T09:00:00Z", holder: null, taken_at: null, with_desk: true, question: "9pm?" }),
   bookingEvents: async () => [],
   bookingReplies: async () => [
@@ -29,6 +29,10 @@ describe("the bookings desk (pf25)", () => {
     expect(html).toContain("read as yes");
     expect(html).not.toContain("Not this one");
     expect(html).toContain("stays with the desk");
+  });
+
+  it("shows the name the table is under", async () => {
+    expect(renderToStaticMarkup(await Bookings()).replace(/<!-- -->/g, "")).toContain("table for 4 under Oldname");
   });
 
   it("can ask the organiser a new question while one is open", async () => {

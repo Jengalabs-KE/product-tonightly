@@ -127,6 +127,8 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
     await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
              values (${row.id}, ${row.planId}, ${row.state}, ${row.state}, 'venue',
                      jsonb_build_object('what', 'venue_reply_kept', 'messageId', ${d.messageId}::text))`;
+    // A desk page opened before this reply is out of date: its buttons ask for a reload.
+    await tx`update public.bookings set state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
     return { action: "with_desk" };
   }
   const r = await runAgentEvent(tx, row, event, { cause: "venue", by: null, now: at });

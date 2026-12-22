@@ -245,6 +245,8 @@ class Scheduler:
                 self.alerts.resolve(f"tick_step_failed:{self.city.id}:{name}", set(), self.clock())
         self._beat(self.clock())
         out["alerts"] = [a.key for a in raised]
+        if (out.get("night_report") or {}).get("not_finished"):  # finish_night raised it; say so to the caller
+            out["alerts"].append(f"night_unfinished:{self.city.id}:{closing.isoformat()}")
         self.db.commit()
         return out
 
@@ -322,6 +324,11 @@ class Scheduler:
         if not self.due_sources(night, self.clock()):
             out["sweep"] = self.store.sweep(self.clock())
             out["top_recheck"] = self.top_recheck(self.clock(), night)
+        # A good run closes a failed night. When nothing is left to try, no run may come to do it (the source
+        # was switched off). A source that failed three times tonight was not reached: the alert stands.
+        now = self.clock()
+        if not self.due_sources(night, now) and not self._gave_up(night, self.cfg.window_bounds(night, now)[0]):
+            self.alerts.resolve(f"night_failed:{self.city.id}", set(), now)
 
     def top_recheck(self, now: datetime, night: date | None = None) -> dict[str, Any] | None:
         """Once the night's sources are done: re-check the most-viewed places (at most 300) when the job is

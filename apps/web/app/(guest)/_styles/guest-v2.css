@@ -292,6 +292,7 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-btn--said { background: var(--pg-text-2); color: var(--pg-surface); }
 .pg-mine { color: var(--pg-text); font-weight: 600; }
 .pg-ask > * { min-width: 0; }
+.pg-hero--ask + .pg-section > .pg-note + .pg-panel { margin-top: 12px; }
 .pg-ask .pg-btn { gap: 6px; }
 .pg .pg-ask-foot { margin-top: 16px; }
 .pg .pg-ask + .pg-error { margin-top: 10px; }

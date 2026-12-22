@@ -33,6 +33,7 @@ Only the files changed and those beside them, as the brief says. All on the merg
 - Web: `Test Files 107 passed (107)`, `Tests 1899 passed (1899)`
 - Browser, guest page, mock and stand-in API: phone `30 passed (25.8s)`, laptop `30 passed (26.2s)`
 - Browser, "I decide" from start to end on the real API, phone and laptop, light and dark: `4 passed (50.9s)`
+- After the runs above, one style line was added: a 12px gap between the "over" line and the bill. Then run again: the bill check in a browser, phone and laptop, `2 passed (4.4s)`; the "I decide" web tests, `Test Files 3 passed (3)`, `Tests 46 passed (46)`. The first-screen check was not run again for it.
 - `node scripts/first-screen-check.mjs`: `First screens: 60 measured, 0 over 300.0 KB; biggest /venues/0eb3c8b6-1a39-5abb-9b4f-63f852d68398 at 291.3 KB.`
 - Typecheck: contracts, API and web clean. Lint: clean for `apps/web/app/(guest)`, `apps/api/src/modules` and the changed API test.
 

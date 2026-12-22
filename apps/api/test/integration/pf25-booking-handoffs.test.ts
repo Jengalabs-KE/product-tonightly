@@ -177,6 +177,16 @@ describe("a person on the desk takes over from the booking agent", () => {
     expect((await ok(c.org, "POST", `${base(c.planId)}/${id}/cancel`, { approvalId })).booking.state).toBe("cancelled_by_user");
   });
 
+  it("a table the desk confirmed closes after the night, like any other", async () => {
+    const c = await crew();
+    const id = await sent(c);
+    const ops = await staff();
+    await takeOver(ops, id);
+    await resolve(ops, id, "confirm");
+    expect(await fireNext(id, "complete")).toBe("booking_agent");
+    expect((await row(id)).state).toBe("completed");
+  });
+
   it("the desk's no sends the plan back; its question reaches the organiser only", async () => {
     const c = await crew();
     const id = await sent(c);

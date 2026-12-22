@@ -47,8 +47,12 @@ Type check and lint clean for the kit and the phone app. Frozen install clean. G
 ## Left
 
 - The builder fixes 1 to 4, then a short check round.
-- For the orchestrator or Nilay: should a quick flick count as a vote? The brief says no; the branch says yes.
+- Decided: a swipe votes only past the line, so finding 3 is to be fixed that way. The orchestrator adds it to `DECISIONS.md` if it should stand there.
 
 ## Founder said
 
-Nothing in this session.
+Asked: "Should a quick flick count as a vote before the card passes the line?" The recommended answer was "Only past the line".
+
+> do recommneded
+
+Taken as: only past the line. It was not taken as a go-ahead to fix the code here, because the brief says report only.

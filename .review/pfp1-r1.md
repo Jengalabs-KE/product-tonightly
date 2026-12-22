@@ -36,7 +36,8 @@ Paths are under `packages/ui-native/src/` unless they start with `apps/`.
 
 - Trigger: move the card 29 points (the line is at 106 on a 353-wide card) at 650 points a second. It votes In, with no haptic and no stamp. A quick sideways brush is enough.
 - The rule in this review's brief is that a swipe votes only past the line, and the old card worked that way. The branch's own test asks for the flick, so it was meant, but it is not in the work list.
-- Smallest fix: return 0 when `voteSide` is 0. If a flick should count, that is a decision to write down, and it should give the haptic and the stamp first.
+- Decided after this review (22 Dec 2026, see the hand-over): a swipe votes only past the line. A flick short of it does not count.
+- Smallest fix: return 0 when `voteSide` is 0, and drop the flick from the card's comment (`components/Huddle.tsx:99`) and from `test/settle.test.ts:26-27`.
 
 **4. A swipe the phone cancels still runs the delete.** `v2/swipeRow.tsx:69-77, 91-92`.
 

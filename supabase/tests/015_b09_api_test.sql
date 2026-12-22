@@ -57,9 +57,9 @@ select cmp_ok((select count(*)::int from realtime.messages where topic = 'plan:'
 select is((select count(*)::int from realtime.messages where topic = 'plan:' || pg_temp.id('plan')
             and (payload::text like '%' || pg_temp.uid('alice') || '%' or payload::text like '%' || pg_temp.uid('bob') || '%')),
           0, 'the broadcast never names a voter');
-select is((select payload -> 'pitches' -> 0 ->> 'pass' from realtime.messages
-            where topic = 'plan:' || pg_temp.id('plan') and event = 'totals' order by inserted_at desc limit 1), '1',
-          'it carries the totals');
+select is((select count(*)::int from realtime.messages
+            where topic = 'plan:' || pg_temp.id('plan') and event = 'totals' and (payload ? 'pitches' or payload ? 'voters')),
+          0, 'while the plan is open it carries no counts (GD-10)');
 select is((select private from realtime.messages where topic = 'plan:' || pg_temp.id('plan') limit 1), true, 'on a private channel');
 
 select set_config('realtime.topic', 'plan:' || pg_temp.id('plan'), true);

@@ -343,13 +343,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       ink=rgb(243,244,246) "Late nights"
   ink=rgb(158,162,170) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(243,244,246,0.09)
-    role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(32,34,39)
+    role=tab name="Under 1,000" selected=false
       ink=rgb(211,214,220) "Under 1,000"
-    role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="1–2,000" selected=false
       ink=rgb(211,214,220) "1–2,000"
-    role=tab name="2–4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2–4,000" selected=false
       ink=rgb(211,214,220) "2–4,000"
-    role=tab name="More" selected=false bg=rgba(0,0,0,0)
+    role=tab name="More" selected=false
       ink=rgb(211,214,220) "More"
   ink=rgb(158,162,170) "Your areas"
   role=group name="Your areas"
@@ -429,13 +430,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       ink=rgb(23,24,28) "Late nights"
   ink=rgb(103,106,114) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(23,24,28,0.07)
-    role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(255,255,255)
+    role=tab name="Under 1,000" selected=false
       ink=rgb(71,74,81) "Under 1,000"
-    role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="1–2,000" selected=false
       ink=rgb(71,74,81) "1–2,000"
-    role=tab name="2–4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2–4,000" selected=false
       ink=rgb(71,74,81) "2–4,000"
-    role=tab name="More" selected=false bg=rgba(0,0,0,0)
+    role=tab name="More" selected=false
       ink=rgb(71,74,81) "More"
   ink=rgb(103,106,114) "Your areas"
   role=group name="Your areas"
@@ -509,13 +511,14 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(158,162,170) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(158,162,170) "Most I'll spend each (KSh)"
   role=tablist name="Most I'll spend each" bg=rgba(243,244,246,0.09)
-    role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(32,34,39)
+    role=tab name="1,000" selected=false
       ink=rgb(211,214,220) "1,000"
-    role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2,000" selected=false
       ink=rgb(211,214,220) "2,000"
-    role=tab name="4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="4,000" selected=false
       ink=rgb(211,214,220) "4,000"
-    role=tab name="No limit" selected=false bg=rgba(0,0,0,0)
+    role=tab name="No limit" selected=false
       ink=rgb(211,214,220) "No limit"
   ink=rgb(158,162,170) "Can't travel to"
   role=group name="Can't travel to"
@@ -565,13 +568,14 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(103,106,114) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(103,106,114) "Most I'll spend each (KSh)"
   role=tablist name="Most I'll spend each" bg=rgba(23,24,28,0.07)
-    role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(255,255,255)
+    role=tab name="1,000" selected=false
       ink=rgb(71,74,81) "1,000"
-    role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2,000" selected=false
       ink=rgb(71,74,81) "2,000"
-    role=tab name="4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="4,000" selected=false
       ink=rgb(71,74,81) "4,000"
-    role=tab name="No limit" selected=false bg=rgba(0,0,0,0)
+    role=tab name="No limit" selected=false
       ink=rgb(71,74,81) "No limit"
   ink=rgb(103,106,114) "Can't travel to"
   role=group name="Can't travel to"

@@ -1,0 +1,56 @@
+<!doctype html>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Figtree; font-weight: 800; src: url("../../../apps/web/app/(guest)/_og/fonts/Figtree_800ExtraBold.ttf"); }
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1080px; height: 1920px; overflow: hidden; background: #2457F5; font: 800 80px/1.08 Figtree; letter-spacing: -0.02em; color: #fff; }
+  body > div { position: absolute; }
+  #phone { left: 76px; width: 928px; height: 1772px; background: #17181C; border-radius: 78px; padding: 12px; }
+  #screen { position: relative; width: 904px; height: 1748px; border-radius: 66px; overflow: hidden; background: #F5F6F8; }
+  #screen img { position: absolute; inset: 0; width: 904px; height: 1748px; display: block; }
+  #dot { position: absolute; width: 76px; height: 76px; margin: -38px; border-radius: 50%; background: rgba(23,24,28,.34); border: 5px solid #fff; box-shadow: 0 0 0 2px rgba(23,24,28,.35); }
+  #strip { inset: 0 0 auto 0; height: 420px; background: #2457F5; }
+  #words { left: 76px; width: 928px; top: 180px; height: 210px; display: flex; align-items: flex-end; text-wrap: balance; }
+  #title { left: 76px; width: 928px; top: 300px; font-size: 124px; line-height: 1.02; text-wrap: balance; }
+  #title p + p { margin-top: 44px; }
+  #end { inset: 0; background: #F5F6F8; color: #17181C; text-align: center; }
+  #end img { position: absolute; width: 640px; left: 220px; top: 660px; }
+  #end p { position: absolute; left: 100px; right: 100px; top: 1010px; text-wrap: balance; white-space: pre-line; }
+</style>
+<div id="phone"><div id="screen"><img id="a"><img id="b"><i id="dot"></i></div></div>
+<div id="strip"></div><div id="words"><p></p></div><div id="title"></div>
+<div id="end"><img src="../../../brand/v2/logo/plansy-wordmark.svg"><p></p></div>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let last = {};
+  const pic = async (el, src) => { if (last[el.id] !== src) { el.src = src; last[el.id] = src; await el.decode(); } };
+  // One frame, wholly described by `f`, so any frame can be drawn on its own and in any order.
+  window.draw = async (f) => {
+    await document.fonts.load("800 80px Figtree");
+    $("phone").style.display = f.phone ? "" : "none";
+    if (f.phone) {
+      $("phone").style.top = `${f.phone.y}px`;
+      await pic($("a"), f.phone.img);
+      $("b").style.display = f.phone.under ? "" : "none";
+      if (f.phone.under) { await pic($("b"), f.phone.under); $("b").style.opacity = f.phone.mix; }
+      const p = f.phone.dot;
+      $("dot").style.display = p ? "" : "none"; if (p) $("dot").style.opacity = p[3];
+      if (p) { $("dot").style.left = `${p[0] * 2.3}px`; $("dot").style.top = `${p[1] * 2.3}px`; $("dot").style.transform = `scale(${p[2] ? 0.78 : 1})`; }
+    }
+    $("strip").style.display = $("words").style.display = f.words ? "" : "none";
+    if (f.words) { const p = $("words").firstElementChild; p.textContent = f.words.text; p.style.transform = `translateY(${(1 - f.words.k) * 26}px)`; p.style.opacity = f.words.k; }
+    $("title").style.display = f.title ? "" : "none";
+    if (f.title) {
+      $("title").replaceChildren(...f.title.lines.map((l) => { const p = document.createElement("p"); p.textContent = l.text; p.style.opacity = Math.min(1, l.k * 1.5); p.style.transform = `scale(${0.86 + 0.14 * l.k})`; p.style.transformOrigin = "0 60%"; return p; }));
+      $("title").style.transform = `translateY(${f.title.up}px)`; $("title").style.opacity = f.title.o;
+    }
+    $("end").style.display = f.end ? "" : "none";
+    if (f.end) { $("end").style.transform = `translateY(${f.end.y}px)`; $("end").querySelector("p").textContent = f.end.text; }
+  };
+  // Anything written that leaves its own box or the part of the picture the apps keep clear.
+  window.faults = () => [["words", 170, 420], ["title", 200, 1240], ["end", 200, 1560]].flatMap(([id, top, bottom]) =>
+    [...$(id).querySelectorAll("p")].filter((p) => p.getClientRects().length && $(id).style.display !== "none").flatMap((p) => {
+      const r = document.createRange(); r.selectNodeContents(p); const b = r.getBoundingClientRect();
+      return b.left < 60 || b.right > 1020 || b.top < top || b.bottom > bottom ? [`"${p.textContent}" at ${Math.round(b.left)},${Math.round(b.top)} to ${Math.round(b.right)},${Math.round(b.bottom)}`] : [];
+    }));
+</script>

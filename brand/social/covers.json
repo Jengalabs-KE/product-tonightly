@@ -1,0 +1,14 @@
+{
+  "about": "First-frame covers for the main video and the eight short videos. Words are the opening lines in docs/marketing/CONTENT-CALENDAR-2026-12-22.md.",
+  "videos": [
+    { "id": "M", "ground": "cobalt", "headline": "So, what are we doing?" },
+    { "id": "V1", "ground": "dark", "headline": "Always the\none who has\nto choose?\nSend this instead." },
+    { "id": "V2", "ground": "cobalt", "headline": "Form ni gani?\n...and the group goes quiet.", "language_check": "needed" },
+    { "id": "V3", "ground": "paper", "headline": "Your friend won't\ndownload apps.\nGood. They\ndon't have to." },
+    { "id": "V4", "ground": "dark", "headline": "Hate long votes?" },
+    { "id": "V5", "ground": "cobalt", "headline": "Tight week?\nOnly you need to know." },
+    { "id": "V6", "ground": "paper", "headline": "In.\nMaybe.\nPass." },
+    { "id": "V7", "ground": "dark", "headline": "It's on. Now\nget there." },
+    { "id": "V8", "ground": "cobalt", "headline": "The bill lands.\nSuddenly\neveryone needs\nthe washroom." }
+  ]
+}

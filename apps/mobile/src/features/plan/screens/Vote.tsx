@@ -1,6 +1,6 @@
 /**
  * The Huddle: vote list (screen 27) and swipe (screen 28). Three votes, In, Maybe and Pass (founder
- * decision 17). Live totals only from 3 voters or after the lock (decision 4); names never shown.
+ * decision 17). Totals follow the one rule (voteTotalsVisible); names never shown.
  */
 import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
@@ -52,6 +52,8 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
   const voters = d.totals?.voters ?? 0;
   const inMembers = plan.members.filter((m) => m.state === "in" || m.state === "maybe").length;
   const open = isOpen(plan.status);
+  // Before your own vote the API sends no counts, so 0 on an open Plan is not "nobody voted" (GD-10).
+  const countsKnown = !open || voters > 0;
   const totalsBy = useMemo(() => new Map((d.totals?.pitches ?? []).map((t) => [t.pitchId, t])), [d.totals]);
   const names = useMemo(() => new Map(plan.members.map((m) => [m.userId, nameOf(m)])), [plan.members]);
 
@@ -112,17 +114,17 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
-          <Text variant="label" testID="voters">{!d.totals ? "Couldn't load the votes" : plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text>
+          {!d.totals ? <Text variant="label" testID="voters">{"Couldn't load the votes"}</Text> : countsKnown ? <Text variant="label" testID="voters">{plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text> : <View />}
           {open && plan.deadline ? <Text variant="caption" color="warning">{`Closes ${deadlineText(plan.deadline, new Date())}`}</Text> : null}
         </View>
-        {plan.loop || !d.totals ? null : (
+        {plan.loop || !d.totals || !countsKnown ? null : (
           <View style={{ marginTop: 10, height: 6, borderRadius: 3, backgroundColor: c.line, overflow: "hidden" }} aria-hidden>
             <View style={{ width: `${inMembers ? Math.min(100, (voters / inMembers) * 100) : 0}%`, height: 6, backgroundColor: c.accent }} />
           </View>
         )}
       </Card>
       <View style={{ marginTop: 10, gap: 8 }}>
-        {d.totals ? <SmallPlanNotice voters={voters} status={plan.status} /> : null}
+        {d.totals ? <SmallPlanNotice status={plan.status} hidden={d.totals.hidden} /> : null}
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
@@ -187,7 +189,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                     <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
                     <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
                     {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    <TotalsLine t={totalsBy.get(p.id)} voters={voters} status={plan.status} />
+                    <TotalsLine t={totalsBy.get(p.id)} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
                   </View>
                 </View>
                 {open && p.target && !joining ? (
@@ -203,7 +205,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       <Sheet open={lockOpen} title="Lock it now?" onClose={() => setLockOpen(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">{`${!d.totals ? "Couldn't load how many have voted." : `${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted.`} The votes so far decide, and nobody can vote after this.`}</Text>
+          <Text variant="body" color="text-2">{`${!d.totals ? "Couldn't load how many have voted. " : countsKnown ? `${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted. ` : ""}The votes so far decide, and nobody can vote after this.`}</Text>
           <Button full loading={locking} onPress={() => void lock()} testID="lock-confirm">Lock and decide</Button>
           <Button variant="ghost" full onPress={() => setLockOpen(false)}>Keep voting</Button>
         </View>

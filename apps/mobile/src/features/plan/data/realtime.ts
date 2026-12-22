@@ -7,6 +7,9 @@
  * the session refreshes, and reconnects with back-off. When the address or key is not set, or the
  * socket is down, the Plan screens poll `planTotals` instead (usePlan), so totals still move.
  */
+import { PlanTotals } from "@tonightly/contracts";
+import type { Totals } from "../logic/types";
+
 export interface RealtimeConfig {
   /** e.g. ws://127.0.0.1:54421/realtime/v1 (local) or wss://<project>.supabase.co/realtime/v1 */
   url: string;
@@ -49,6 +52,18 @@ export interface SubscribeOptions {
   heartbeatMs?: number;
   /** How often to offer the socket a fresh token (access tokens live 15 minutes). */
   tokenEveryMs?: number;
+}
+
+/**
+ * What a "totals" event says for this Plan: the counts, "ask" when it carries none (the Plan is
+ * still open, so only the API knows what this person may see), or null when it is not usable.
+ */
+export function readTotalsEvent(payload: unknown, planId: string): Totals | "ask" | null {
+  const p = payload as { planId?: unknown; pitches?: unknown; voters?: unknown } | null;
+  if (!p || p.planId !== planId) return null;
+  if (p.pitches === undefined && p.voters === undefined) return "ask";
+  const parsed = PlanTotals.safeParse(p);
+  return parsed.success ? parsed.data : null;
 }
 
 /** Listens to one Plan's topic. Returns a function that stops listening. */

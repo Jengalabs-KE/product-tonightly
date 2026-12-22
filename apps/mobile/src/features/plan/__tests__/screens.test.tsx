@@ -108,22 +108,23 @@ describe("F-4: group plan with three members", () => {
     h.api.tillyPick(planId, PLACES[3]!.id, "Fits everyone's budget, 20 min max for all");
     const mine = plan.pitches[0]!.id;
 
-    // Huddle: 1 voter so far: no totals, the small-Plan notice instead.
+    // Huddle: someone else voted, I have not: no totals yet, only the small-Plan note.
+    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await find(`vote-card-${mine}`);
-    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
-    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
     expect(await find("small-plan-notice")).toBeTruthy();
     expect(screen.queryByTestId("tally")).toBeNull();
     expect(screen.queryByRole("radio", { name: "Love" })).toBeNull();
+
+    // My own vote shows the totals, however few have voted.
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
+    await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("1 In · 0 Maybe · 0 Pass"));
     cleanup();
 
-    // Two more vote: totals appear (3 voters).
     h.api.as(WANJIRU).vote(planId, mine, "in");
-    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("2 In · 0 Maybe · 0 Pass"));
-    expect(screen.queryByTestId("small-plan-notice")).toBeNull();
     cleanup();
     env.params = { planId, mode: "swipe" };
     render(h.wrap(<PlanVoteScreen />));
@@ -626,5 +627,23 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     expect((await find("event-changed")).textContent).toContain("Cancelled. The event page says so now.");
     expect(document.body.textContent).toMatch(/table for 2/);
     expect(document.body.textContent).not.toMatch(/table for 3/);
+  });
+});
+
+describe("a member who has not voted (GD-10)", () => {
+  it("is not told that nobody has voted when the API sends no counts", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU] } });
+    const planId = r.plan.id;
+    const pitch = h.api.as(ME).pitch(planId, PLACES[1]!.id);
+    env.params = { planId };
+    // The fake API sends what the real one does before your own vote: nothing to count.
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${pitch}`);
+    expect(screen.queryByTestId("voters")).toBeNull();
+    fireEvent.click(id("lock-now"));
+    expect(screen.queryByText(/\d+( of \d+)? (have|has) voted/)).toBeNull();
+    expect(screen.getByText(/^The votes so far decide/)).toBeTruthy();
   });
 });

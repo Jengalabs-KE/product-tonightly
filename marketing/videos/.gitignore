@@ -1,0 +1,4 @@
+build/
+out/
+# The repository ignores videos; the small previews are the one exception.
+!previews/*.mp4

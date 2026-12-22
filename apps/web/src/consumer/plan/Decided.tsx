@@ -84,7 +84,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
               ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
               : timeUp
               ? "The time to vote is over. Lock it when you're ready, then check the pick."
-              : `${totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
+              : `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
           <div className="plw-row plw-card-body">
             <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>
@@ -155,6 +155,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
   // the night, else "Square up".
   const waIsMain = canBook && !!wa;
+  // The booking page is the organiser's: save a table booked by hand, or open the one already saved.
+  const booked = plan.status === "booking" || plan.status === "booked";
+  const bookingLink = organiser && winner.placeId && (booked || plan.status === "locked") ? (booked ? "See the booking" : "Booked it? Save it here") : null;
 
   return (
     <div className="plw-sections">
@@ -212,6 +215,11 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
               {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${seats}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
               {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
+          </div>
+        ) : null}
+        {bookingLink ? (
+          <div className="plw-row plw-gap-top">
+            <LinkButton href={`/plans/${plan.id}/booking`} kind="tinted" size="sm">{bookingLink}</LinkButton>
           </div>
         ) : null}
       </Card>

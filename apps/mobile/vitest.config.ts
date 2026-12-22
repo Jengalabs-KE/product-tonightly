@@ -22,6 +22,6 @@ export default defineConfig({
     // Screen tests render through react-native-web in jsdom and run slowly when the machine is busy.
     testTimeout: 30000,
     setupFiles: ["src/shell/__tests__/setup.ts"],
-    server: { deps: { inline: ["react-native-svg", "phosphor-react-native", "react-native-web", "@tonightly/ui-native"] } },
+    server: { deps: { inline: ["react-native-svg", "phosphor-react-native", "react-native-web", "@tonightly/ui-native", "react-native-gesture-handler", "react-native-reanimated", "react-native-worklets"] } },
   },
 });

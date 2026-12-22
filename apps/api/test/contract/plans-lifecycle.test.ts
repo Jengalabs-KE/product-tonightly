@@ -206,7 +206,8 @@ describe("picks and votes", () => {
     const [perPerson] = await env.admin.sql<{ n: number }[]>`
       select count(*)::int as n from public.votes where plan_id = ${plan.id} and user_id = ${b!.userId} and pitch_id = ${B}`;
     expect(perPerson!.n).toBe(1);
-    const totals = await org.client.call("planTotals", { params: { planId: plan.id } });
+    // Read by someone who has voted: before your own vote there are no totals (GD-10).
+    const totals = await b!.client.call("planTotals", { params: { planId: plan.id } });
     expect(totals.totals.pitches.find((p) => p.pitchId === B)!.in).toBe(3);
 
     // d passes on B: that replaces d's In. B 2, C 2; B has a Pass, so C wins on fewest Pass.

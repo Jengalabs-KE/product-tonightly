@@ -290,9 +290,10 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     ink=rgb(158,162,170) "Checked just now"
     ink=rgb(158,162,170) "Source: Made-up Events (fixture)"
     role=tablist name="Event sections" bg=rgba(243,244,246,0.09)
-      role=tab name="About" bg=rgb(32,34,39)
+      bg=rgb(32,34,39)
+      role=tab name="About"
         ink=rgb(243,244,246) "About"
-      role=tab name="Takes" bg=rgba(0,0,0,0)
+      role=tab name="Takes"
         ink=rgb(211,214,220) "Takes"
     id=event-about
       ink=rgb(243,244,246) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
@@ -343,9 +344,10 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     ink=rgb(103,106,114) "Checked just now"
     ink=rgb(103,106,114) "Source: Made-up Events (fixture)"
     role=tablist name="Event sections" bg=rgba(23,24,28,0.07)
-      role=tab name="About" bg=rgb(255,255,255)
+      bg=rgb(255,255,255)
+      role=tab name="About"
         ink=rgb(23,24,28) "About"
-      role=tab name="Takes" bg=rgba(0,0,0,0)
+      role=tab name="Takes"
         ink=rgb(71,74,81) "Takes"
     id=event-about
       ink=rgb(23,24,28) "Stand-up night. At Night Heron Lounge. Tickets on the door or online."
@@ -584,9 +586,10 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
     ink=rgb(243,244,246) "Nairobi"
     id=phosphor-react-native-caret-down-regular
   role=tablist name="Show as" bg=rgba(243,244,246,0.09)
-    role=tab name="List" bg=rgb(32,34,39)
+    bg=rgb(32,34,39)
+    role=tab name="List"
       ink=rgb(243,244,246) "List"
-    role=tab name="Map" bg=rgba(0,0,0,0)
+    role=tab name="Map"
       ink=rgb(211,214,220) "Map"
   id=pull-refresh
     id=explore-browse
@@ -741,9 +744,10 @@ exports[`each screen renders in light and dark > Explore: a snapshot in each the
     ink=rgb(23,24,28) "Nairobi"
     id=phosphor-react-native-caret-down-regular
   role=tablist name="Show as" bg=rgba(23,24,28,0.07)
-    role=tab name="List" bg=rgb(255,255,255)
+    bg=rgb(255,255,255)
+    role=tab name="List"
       ink=rgb(23,24,28) "List"
-    role=tab name="Map" bg=rgba(0,0,0,0)
+    role=tab name="Map"
       ink=rgb(71,74,81) "Map"
   id=pull-refresh
     id=explore-browse
@@ -892,13 +896,14 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
         id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(243,244,246) "Write a Take"
     role=tablist name="Place sections" bg=rgba(243,244,246,0.09)
-      role=tab name="Overview" bg=rgb(32,34,39)
+      bg=rgb(32,34,39)
+      role=tab name="Overview"
         ink=rgb(243,244,246) "Overview"
-      role=tab name="Menu" bg=rgba(0,0,0,0)
+      role=tab name="Menu"
         ink=rgb(211,214,220) "Menu"
-      role=tab name="Takes" bg=rgba(0,0,0,0)
+      role=tab name="Takes"
         ink=rgb(211,214,220) "Takes"
-      role=tab name="Events" bg=rgba(0,0,0,0)
+      role=tab name="Events"
         ink=rgb(211,214,220) "Events"
     id=overview-tab
       ink=rgb(243,244,246) "Late club with a proper sound system. Busiest after midnight."
@@ -983,13 +988,14 @@ exports[`each screen renders in light and dark > Place: a snapshot in each theme
         id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(23,24,28) "Write a Take"
     role=tablist name="Place sections" bg=rgba(23,24,28,0.07)
-      role=tab name="Overview" bg=rgb(255,255,255)
+      bg=rgb(255,255,255)
+      role=tab name="Overview"
         ink=rgb(23,24,28) "Overview"
-      role=tab name="Menu" bg=rgba(0,0,0,0)
+      role=tab name="Menu"
         ink=rgb(71,74,81) "Menu"
-      role=tab name="Takes" bg=rgba(0,0,0,0)
+      role=tab name="Takes"
         ink=rgb(71,74,81) "Takes"
-      role=tab name="Events" bg=rgba(0,0,0,0)
+      role=tab name="Events"
         ink=rgb(71,74,81) "Events"
     id=overview-tab
       ink=rgb(23,24,28) "Late club with a proper sound system. Busiest after midnight."
@@ -1130,9 +1136,10 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=heading ink=rgb(243,244,246) "What's on"
         ink=rgb(211,214,220) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(243,244,246,0.09)
-      role=tab name="For you" bg=rgb(32,34,39)
+      bg=rgb(32,34,39)
+      role=tab name="For you"
         ink=rgb(243,244,246) "For you"
-      role=tab name="Seen" bg=rgba(0,0,0,0)
+      role=tab name="Seen"
         ink=rgb(211,214,220) "Seen"
     id=for-you
       bg=rgb(32,34,39)
@@ -1305,9 +1312,10 @@ exports[`each screen renders in light and dark > Tonight: a snapshot in each the
         role=heading ink=rgb(23,24,28) "What's on"
         ink=rgb(71,74,81) "Nothing listed for this row yet."
     role=tablist name="Your feed" bg=rgba(23,24,28,0.07)
-      role=tab name="For you" bg=rgb(255,255,255)
+      bg=rgb(255,255,255)
+      role=tab name="For you"
         ink=rgb(23,24,28) "For you"
-      role=tab name="Seen" bg=rgba(0,0,0,0)
+      role=tab name="Seen"
         ink=rgb(71,74,81) "Seen"
     id=for-you
       bg=rgb(255,255,255)

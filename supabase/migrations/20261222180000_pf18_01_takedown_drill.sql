@@ -316,13 +316,18 @@ language sql stable security definer set search_path = '' as $$
               and private.admin_takedown_hold('places', p.id) is not null))
 $$;
 
--- A new find that is a removed place or event under another ID: link it to that listing (ps2013's rule then
--- keeps the record empty) and drop its sightings, cached pages and history.
+-- A new find that is a removed place or event under another ID: empty our copy of it, as ps212 does for the
+-- listing's own item (no payload, title, place or sightings; no cached pages or history). It does not stay
+-- linked to the listing: a 'taken_down' item is never written again, whatever a later run finds under the same ID.
+-- The link is set only while the history is deleted: the history is append-only except for a removed listing's item.
 create or replace function private.discovery_forget_twin(p_item text, p_table text, p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_table not in ('places', 'events') or not private.ps2013_item_removed(p_table, p_id) then
     raise exception '% % is not removed', p_table, p_id using errcode = '55000';
+  end if;
+  if not exists (select 1 from public.discovery_items where id = p_item and listing_id is null) then
+    return;   -- an item with a listing of its own is emptied by that listing's removal
   end if;
   perform private.pf18_forget_pages(array[p_item]);
   delete from public.discovery_item_sources where item_id = p_item;
@@ -333,6 +338,7 @@ begin
   perform set_config('tonightly.removing_listing', 'on', true);
   delete from public.discovery_history where item_id = p_item;
   perform set_config('tonightly.removing_listing', '', true);
+  update public.discovery_items set listing_table = null, listing_id = null, listing_role = null where id = p_item;
 end $$;
 
 -- 4. Rights: the service key and the discovery writer only ------------------------------------------

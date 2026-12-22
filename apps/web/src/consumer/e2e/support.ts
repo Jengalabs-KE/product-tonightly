@@ -59,7 +59,7 @@ export async function signIn(page: Page, opts: { firstName: string; next?: strin
   await expect(page.getByRole("heading", { name: "What should friends call you?" })).toBeVisible();
   await page.getByLabel("First name").fill(opts.firstName);
   await page.getByRole("checkbox", { name: /I agree to the terms of use/ }).check();
-  await page.getByRole("button", { name: "Next" }).click();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
   // Taste and food needs are optional: skip both.
   await expect(page.getByRole("heading", { name: "What do you like?" })).toBeVisible();
   await page.getByRole("button", { name: "Skip" }).click();

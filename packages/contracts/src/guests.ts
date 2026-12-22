@@ -43,7 +43,7 @@ import type { RouteDef } from "./routes";
  *    guest in, it first needs `{ confirm: true }`: without it the answer is 409 and nothing
  *    changes, and the message says how many will rejoin and what the head count goes to. On a plan
  *    that is over the light guests stay as the record of who came;
- *  - totals per option are returned only after the guest's own vote; first names only to a guest
+ *  - totals per option are returned only after the guest's own vote, or once the plan is decided; first names only to a guest
  *    who is in (and approved), a named guest the organiser has not ticked "they know" is "+1 guest";
  *  - "We're here" (plan/12 T11): a guest who is in (and approved) on a decided plan; the plan has
  *    happened. No visit and no mark for the guest is kept. A second tap changes nothing; a plan that

@@ -3,7 +3,7 @@ import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Deps } from "../../deps";
 import { reopenLoop } from "../plans/close";
-import { isLoop, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
+import { isLoop, isOpen, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
 import { sayItsOn } from "../plans/i-decide";
 import { isIDecide } from "../plans/i-decide-state";
 import { evaluatePlan, scheduleTimers } from "../plans/lock";
@@ -149,6 +149,11 @@ export const voteHandlers: Handlers = {
       // T39: while votes are hidden, members get no counts; the organiser gets them.
       const row = await lockPlanRow(tx, params.planId, false);
       if (votesHiddenFor(row, user.userId)) return { planId: params.planId, pitches: [], voters: 0, hidden: true };
+      // GD-10: while the plan is open, no counts until the caller has voted, the organiser too.
+      if (isOpen(row.status)) {
+        const [mine] = await tx`select 1 from public.votes where plan_id = ${params.planId} and user_id = ${user.userId} limit 1`;
+        if (!mine) return { planId: params.planId, pitches: [], voters: 0 };
+      }
       const [t] = await tx<{ payload: { planId: string; pitches: unknown[]; voters: number } }[]>`
         select private.plan_totals_payload(${params.planId}::uuid) as payload`;
       return t!.payload;

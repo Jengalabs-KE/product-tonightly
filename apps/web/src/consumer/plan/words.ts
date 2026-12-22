@@ -57,6 +57,8 @@ export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering
 /** Decided, so there can be a bill to split, also after the plan's time has passed. */
 export const isDecided = (s: Plan["status"]) => s === "locked" || s === "booking" || s === "booked" || s === "happened";
 export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
+/** A decision was made. A cancelled or expired plan is closed, not decided. */
+export const isDecided = (s: Plan["status"]) => s === "locked" || s === "booking" || s === "booked" || s === "happened";
 
 /**
  * True when a decided plan's night is here: all of the plan's date in the city, and until 6am the

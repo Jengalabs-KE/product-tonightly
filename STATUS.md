@@ -79,6 +79,12 @@ Open minors (from the review):
 
 `docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).
 
+## 22 Dec 2026: gaps before the test group (pfgaps)
+
+The web plan page now links the booking page. Vote totals follow one rule on the app, web and guest page: after your own vote, or once decided (GD-10, DECISIONS #38). The web delete-account words match the code. "Report a problem" on the web is covered by the PF22 branch, not repeated here.
+
+Open: the privacy notice draft still says live totals, and that plans you organised are deleted; link-only testers still cannot delete their data. Review `.review/pfgaps-r1.md`, fix checked in `.review/pfgaps-c1.md`: no blockers or majors; six open minors are listed there. See `.handover/pfgaps.md`.
+
 ## 22 Dec 2026: honest-words check (pbp12) and source register check (pbp01)
 
 `ops/tools/copylint.py` refuses false countdown and scarcity wording in English, Swahili and Sheng; `ops/sources/register_check.py` lets a source be on only if it is Clear or an accepting decision is cited. DECISIONS.md gains rows #53 to #56. Review `.review/pl2-checks-c2.md`: no blockers or majors.
@@ -259,7 +265,7 @@ Today and Explore feeds, Pitch a spot (new `GET /plans/:planId/pitch-ideas`), Ti
 
 ## 9 Dec 2026: staging moved to today's main (`3d4154c7`, up to "Land ps15")
 
-Nilay asked for it. Same test link: https://pose-variety-representation-dale.trycloudflare.com. Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
+Nilay asked for it. Same test link: (address kept in the private plan repository). Deployed with `infra/staging/deploy.sh deploy --apply`. The database was backed up first, 13 new migrations were applied, and the API is healthy. Staging checks pass, and the home, Explore, sign-in, plans and guest pages load. Roll back with `deploy.sh rollback --apply`. The new staff-action settings (`ADMIN_AUTH_URL`, `ADMIN_AUTH_ANON_KEY`) are empty, so those actions are off. There is still no AI key on staging.
 
 ## 8 Dec 2026: the two red test files on main are fixed (`oracle/plmainfx-fix1-a1`, not merged)
 
@@ -277,7 +283,7 @@ Nilay reviewed staging and gave 22 points (F1 to F22); each is answered with a b
 
 **Waiting for the reset (Tue 8 Dec 18:00 EAT, usage 95%):** Review checklist for Nilay: https://claude.ai/artifact/V82uf8Jw4SBtWcD2XgivWJ. the full Plansy rename (plan/16 R3), Kenyan illustrations (R7), then a staging redeploy with today's four merges.
 
-Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link https://pose-variety-representation-dale.trycloudflare.com (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
+Nilay: "get it ready to review with a backlog of open items for the next sprint". Staging on jenga-cloud now runs main `81a3c740` (16 new migrations, health OK) at the public test link (address kept in the private plan repository) (changes if the tunnel restarts). Sign-in with any made-up number and any 6 digits (decision 44). 57,837 Nairobi places loaded from Overture; no events yet. Fixed on main today: every web page failing on the Explore theme (8b4235b3); staging build fixes stranded on `oracle/plansy-staging-seed-mac` (81a3c740). Not done: Android test build (no build tools on the server). Next sprint: `plan/16-next-sprint-backlog.md`. Review guide (Claude Doc): https://claude.ai/artifact/Xmd7CJuGj4i8qDtRuV1dwz
 
 ## 2 Dec 2026: launch hold lifted for the 2–8 Dec sprint
 

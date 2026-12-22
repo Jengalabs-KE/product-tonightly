@@ -39,8 +39,10 @@ select is((select round(extensions.st_x(start_point::extensions.geometry)::numer
 select is(pg_temp.rows('bob', 'select 1 from public.votes'), 1::bigint, 'a member sees only their own vote');
 select is(pg_temp.rows('dave', 'select 1 from public.votes'), 0::bigint, 'a member who has not voted sees no votes');
 select is(pg_temp.rows('carol', 'select 1 from public.votes'), 0::bigint, 'a stranger sees no votes');
-select is(pg_temp.rows('dave', 'select 1 from public.plan_vote_totals where love = 1 and pass = 1 and total = 2'), 1::bigint,
-          'every member sees the totals');
+select is(pg_temp.rows('bob', 'select 1 from public.plan_vote_totals where love = 1 and pass = 1 and total = 2'), 1::bigint,
+          'a member who has voted sees the totals');
+select is(pg_temp.rows('dave', 'select 1 from public.plan_vote_totals'), 0::bigint,
+          'while the plan is open, a member who has not voted sees none (GD-10)');
 select is(pg_temp.rows('carol', 'select 1 from public.plan_vote_totals'), 0::bigint, 'a stranger sees no totals');
 select is(pg_temp.rows('anon', 'select 1 from public.plan_vote_totals'), -1::bigint, 'signed out: refused');
 update public.plans set settings = settings || '{"open_voting": true}' where id = pg_temp.id('plan');

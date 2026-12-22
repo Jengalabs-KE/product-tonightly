@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
+
+A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
+
 ## 23 Dec 2026: premium feel, phone component kit (pfp1)
 
 The kit's sheet, swipe card, slider, swipe row, press menu and shared press follow the finger. A swipe votes only past the line. The app's own `Pressable` is gone: there is one, the kit's. It needs a new app build and has not been tried on a phone. Review `.review/pfp1-r1.md` (1 blocker, 3 majors), fix checked in `.review/pfp1-c1.md`: none left. Open minors there: in the browser build the page still cannot be scrolled from the vote card (round 1 finding 11 is only half fixed); a medium sheet that loads under a finger can end too low; an offline vote can look unsent after leaving the screen; a card removed at the instant of release can lose its vote.

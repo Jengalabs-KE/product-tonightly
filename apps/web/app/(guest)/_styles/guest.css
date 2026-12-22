@@ -105,6 +105,19 @@
 }
 .g-fine { margin-top: var(--space-1); }
 
+/* ---------- loading ---------- */
+/* The shape of what is coming (_components/Skeleton.tsx). Still: no shimmer. */
+.g-skel { display: block; flex: none; max-width: 100%; border-radius: var(--radius-pill); background: var(--surface-2); }
+.g-hero .g-skel { background: currentColor; opacity: 0.16; position: relative; z-index: 1; }
+.g-skel-round { border-radius: 50%; }
+.g-skel-art { width: 4.5rem; height: 4.5rem; border-radius: var(--radius-md); }
+.g-skel-row { display: flex; align-items: center; gap: var(--space-4); }
+.g-skel-lines { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.g-skel-card { display: flex; flex-direction: column; gap: var(--space-4); }
+.g-skel-form { padding-top: 1.5rem; max-width: 640px; gap: var(--space-4); }
+/* What takes a skeleton's place fades in; nothing slides. */
+.g-arrive { animation: g-fade var(--motion-duration-state) var(--motion-easing-standard) both; }
+
 /* ---------- forms ---------- */
 .g-form { display: flex; flex-direction: column; gap: var(--space-4); margin-top: var(--space-4); }
 .g-form-row { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
@@ -136,6 +149,33 @@
 .g-link:disabled { color: var(--text-muted); text-decoration: none; cursor: default; }
 .g-link:focus-visible { outline: 2.5px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
 .g-link-muted { color: var(--text-2); }
+
+/* ---------- press ---------- */
+/* design/MOTION.md, as on the plan page: chips scale and dim; rows in a group (a switch, a tick box) and text links dim.
+   .g-host is /party/new, which has no .g-root. The kit's own buttons already press; see the last rule. */
+:is(.g-root, .g-host) :is(.tn-chip, .g-link, .g-check, .tn-toggle-wrap, .g-inline-link, .g-foot a) {
+  transition:
+    transform var(--motion-duration-state) var(--motion-easing-standard),
+    opacity var(--motion-duration-state) var(--motion-easing-standard),
+    background-color var(--motion-duration-press) var(--motion-easing-standard),
+    color var(--motion-duration-press) var(--motion-easing-standard);
+}
+:is(.g-root, .g-host) :is(.tn-chip, .g-link, .g-check, .tn-toggle-wrap, .g-inline-link, .g-foot a):active:not(:disabled) {
+  opacity: 0.85;
+  transition-duration: var(--motion-duration-press);
+}
+:is(.g-root, .g-host) .tn-toggle-wrap:active {
+  border-radius: var(--radius-md);
+  background-color: var(--surface-2);
+  box-shadow: 0 0 0 0.5rem var(--surface-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :is(.g-root, .g-host) .tn-chip:active:not(:disabled) { transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  /* The kit's button still shrinks under Reduce Motion (its own reset is weaker than its press): stop it here. */
+  :is(.g-root, .g-host) .tn-btn:active:not([disabled]):not(.tn-btn-busy) { transform: none; }
+}
 
 /* ---------- vote list ---------- */
 .g-pitches { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
@@ -205,15 +245,19 @@
   overflow: hidden;
 }
 .g-moon { margin-bottom: var(--space-2); }
-.g-moon-rise { animation: g-rise var(--duration-celebrate) var(--ease-bounce) both; }
-@keyframes g-rise {
-  from { transform: translateY(2.5rem); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+/* The moon lands once on the kit's "smooth" spring, 24 px, no bounce; under Reduce Motion it only fades.
+   The kit switches every animation off under .tn-root when motion is reduced, so the fade says it matters. */
+@media (prefers-reduced-motion: no-preference) {
+  .g-moon-rise { animation: g-rise var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .g-moon-rise { animation: g-fade var(--duration-base) var(--ease-standard) both; }
-  @keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
+  .g-root .g-moon-rise { animation: g-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
 }
+@keyframes g-rise {
+  from { transform: translateY(1.5rem); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
 .g-night { padding: 0; overflow: hidden; }
 .g-night-art { height: 9rem; }
 .g-night-body { padding: var(--space-4) var(--space-5) var(--space-5); }

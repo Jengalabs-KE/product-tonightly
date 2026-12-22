@@ -10,7 +10,7 @@ import {
   PlusJakartaSans_700Bold,
   PlusJakartaSans_800ExtraBold,
 } from "@expo-google-fonts/plus-jakarta-sans";
-import { HapticsProvider, useTheme } from "@tonightly/ui-native/v2";
+import { HapticsProvider, MOTION, useReducedMotion, useTheme } from "@tonightly/ui-native/v2";
 import { useFonts } from "expo-font";
 import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
@@ -104,6 +104,7 @@ function useOfflineWithRetry() {
 
 function AppStack() {
   const theme = useTheme();
+  const reduced = useReducedMotion();
   const { offline, retry } = useOfflineWithRetry();
   const savedAt = useSavedAt();
   const insets = useSafeAreaInsets();
@@ -119,7 +120,7 @@ function AppStack() {
       <OfflineBanner offline={offline} savedAt={savedAt} onRetry={retry} />
       {/* The banner already covers the top safe area, so the screens below it start at zero. */}
       <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg } }}>
+        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
@@ -132,6 +133,11 @@ function AppStack() {
       </SafeAreaInsetsContext.Provider>
     </View>
   );
+}
+
+/** How a page arrives: the phone's own push, or a 150 ms fade under Reduce Motion (the phone's setting or the app's switch). */
+export function pageMove(reduced: boolean) {
+  return reduced ? ({ animation: "fade", animationDuration: MOTION.reduced } as const) : ({ animation: "default" } as const);
 }
 
 /** Names the current screen for track() (a fixed list, never the path with its IDs). */

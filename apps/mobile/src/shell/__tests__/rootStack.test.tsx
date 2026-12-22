@@ -1,0 +1,69 @@
+// The root stack's page moves (M3-02): the phone's own push, and a fade as soon as Reduce Motion is on, whether from the
+// app's own switch or from the phone. The touch root and the haptics engine wrap it (M3-01).
+import { cleanup, render, waitFor } from "@testing-library/react";
+import { AccessibilityInfo } from "react-native";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+type Options = { animation?: string; animationDuration?: number };
+const seen = vi.hoisted(() => ({ options: undefined as unknown, screens: {} as Record<string, unknown>, haptics: null as unknown, switchOn: false }));
+
+vi.mock("expo-router", async () => {
+  const React = await import("react");
+  const { useHaptics } = await import("@tonightly/ui-native/v2");
+  const { router } = await import("./setup");
+  function Stack({ screenOptions, children }: { screenOptions: unknown; children: React.ReactNode }) {
+    const play = useHaptics();
+    const screens = Object.fromEntries(React.Children.toArray(children).map((c) => (c as React.ReactElement<{ name: string; options: unknown }>).props).map((p) => [p.name, p.options]));
+    React.useEffect(() => { seen.options = screenOptions; seen.haptics = play; seen.screens = screens; });
+    return null;
+  }
+  return { router, useRouter: () => router, useLocalSearchParams: () => ({}), usePathname: () => "/", useFocusEffect: () => undefined, Redirect: () => null, Stack: Object.assign(Stack, { Screen: () => null }) };
+});
+vi.mock("expo-font", () => ({ useFonts: () => [true, null] }));
+vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
+vi.mock("@expo-google-fonts/bricolage-grotesque", () => ({ BricolageGrotesque_600SemiBold: 1, BricolageGrotesque_700Bold: 2, BricolageGrotesque_800ExtraBold: 3 }));
+vi.mock("@expo-google-fonts/plus-jakarta-sans", () => ({ PlusJakartaSans_400Regular: 1, PlusJakartaSans_500Medium: 2, PlusJakartaSans_600SemiBold: 3, PlusJakartaSans_700Bold: 4, PlusJakartaSans_800ExtraBold: 5 }));
+vi.mock("expo-linking", () => ({ openURL: vi.fn(async () => true) }));
+const engine = vi.hoisted(() => vi.fn());
+vi.mock("../haptics", () => ({ playHaptic: engine }));
+vi.mock("@/src/features/settings/appearance", async (real) => ({ ...(await real<object>()), useReduceMotionSwitch: () => seen.switchOn }));
+
+const { RootLayout } = await import("../RootLayout");
+const options = () => seen.options as Options | undefined;
+
+beforeEach(() => {
+  seen.options = undefined;
+  seen.switchOn = false;
+  engine.mockClear();
+  vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
+});
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe("how pages arrive", () => {
+  it("with motion on, the phone's own push", async () => {
+    render(<RootLayout />);
+    await waitFor(() => expect(options()?.animation).toBe("default"));
+  });
+
+  it("with the app's Reduce motion switch on, a 150 ms fade", async () => {
+    seen.switchOn = true;
+    render(<RootLayout />);
+    await waitFor(() => expect(options()).toMatchObject({ animation: "fade", animationDuration: 150 }));
+  });
+
+  it("with the phone's own setting on, the same fade", async () => {
+    vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(true);
+    render(<RootLayout />);
+    await waitFor(() => expect(options()).toMatchObject({ animation: "fade", animationDuration: 150 }));
+  });
+
+  it("a tap's haptic reaches the phone's engine", async () => {
+    render(<RootLayout />);
+    await waitFor(() => expect(seen.haptics).toBeTruthy());
+    (seen.haptics as (k: string) => void)("light");
+    expect(engine).toHaveBeenCalledWith("light");
+  });
+});

@@ -2,6 +2,9 @@
 // about one (the router, permissions) override it with vi.mocked(...).
 import { vi } from "vitest";
 
+// jsdom has no matchMedia, and Reanimated asks it once about Reduce Motion as it loads: motion on, light.
+window.matchMedia ??= ((media: string) => ({ media, matches: false, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
+
 /** The route's search params, as `useLocalSearchParams` gives them; tests set and clear keys. */
 export const searchParams: Record<string, string> = {};
 export const router = { push: vi.fn(), replace: vi.fn(), back: vi.fn(), canGoBack: vi.fn(() => true), canDismiss: vi.fn(() => true), dismissAll: vi.fn(), dismissTo: vi.fn() };

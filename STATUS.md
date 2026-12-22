@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: screen claims traced to their sources (pf20, row PF20; report only)
+
+`docs/quality/SCREEN-CLAIMS-2026-12-22.md`: 207 claims, 82 supported, 107 unsupported, 18 only on made-up data; 89 small fixes in order of harm, none started. Read M1 and M2 before `WA_PEOPLE_FLOW=1` or PF14: both would show made-up places. Also first: the allergy promise (U1), cancelled and sold-out events looking normal (U2, U3), "Open now" from old hours (U4 to U7), two privacy promises not kept (U23, U24). For Nilay: how old a place check may be before a screen says so (report suggests 7 days).
+
 ## 22 Dec 2026: Reddit, Meetup and allevents.in access (pf42, rows PF42 and PF43)
 
 All three stay off. Reddit needs a written commercial agreement and may be closed to new requests. Meetup needs paid Meetup Pro. allevents.in has a self-serve API (100 trial credits, prices after sign-up, storing rights not published): Nilay sends the draft message first. See `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.

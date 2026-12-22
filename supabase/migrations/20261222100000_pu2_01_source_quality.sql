@@ -229,11 +229,56 @@ begin
 end $$;
 revoke execute on function private.pu2_show_again() from public, anon, authenticated;
 
+-- Events a switch hid (pu2 fix3) -----------------------------------------------------------------------------
+-- Many reads check only events.listing_status (the feeds and search, trending, notifications, "make a plan from
+-- this", alerts). So the switch also writes the status, as it does for places, and remembers what it hid.
+create table if not exists private.source_switched_off_events (
+  event_id  uuid primary key references public.events (id) on delete cascade,
+  hidden_at timestamptz not null default now()
+);
+
+-- Hides the event when no live source is left, and shows one this switch hid when a live source has it again,
+-- unless a takedown holds it or staff merged it away. An event with no source row is never hidden here, and a
+-- hidden one is not shown just because its source rows were removed.
+create or replace function private.pu2_sync_event(e uuid) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not private.event_source_live(e) then
+    with hid as (
+      update public.events set listing_status = 'hidden' where id = e and listing_status = 'live' returning id)
+    insert into private.source_switched_off_events (event_id) select id from hid on conflict (event_id) do nothing;
+  elsif exists (select 1 from private.source_switched_off_events h where h.event_id = e)
+    and exists (select 1 from public.event_sources es join public.sources s on s.id = es.source_id
+                 where es.event_id = e and not s.paused and not s.opted_out)
+    and private.admin_takedown_hold('events', e) is null
+    and not exists (select 1 from public.merges m where m.merged_id = e and m.undone_at is null) then
+    update public.events set listing_status = 'live' where id = e and listing_status = 'hidden';
+    delete from private.source_switched_off_events where event_id = e;
+  end if;
+end $$;
+revoke execute on function private.pu2_sync_event(uuid) from public, anon, authenticated;
+
+create or replace function private.pu2_event_sources_changed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_op <> 'INSERT' then perform private.pu2_sync_event(old.event_id); end if;
+  if tg_op <> 'DELETE' then perform private.pu2_sync_event(new.event_id); end if;
+  return null;
+end $$;
+revoke execute on function private.pu2_event_sources_changed() from public, anon, authenticated;
+drop trigger if exists event_sources_pu2_changed on public.event_sources;
+create trigger event_sources_pu2_changed after insert or delete or update of event_id, source_id on public.event_sources
+  for each row execute function private.pu2_event_sources_changed();
+
 create or replace function private.pu2_source_switched() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
+  if (new.paused or new.opted_out) is distinct from (old.paused or old.opted_out) then
+    perform private.pu2_sync_event(es.event_id)
+       from (select distinct event_id from public.event_sources where source_id = new.id) es;
+  end if;
   if new.type = 'vendor' then
-    return null;  -- B27's trigger handles vendor sources
+    return null;  -- B27's trigger handles vendor places
   end if;
   if (new.paused or new.opted_out) and not (old.paused or old.opted_out) then
     with hid as (
@@ -293,6 +338,83 @@ drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff() or private.plan_kept_place(id));
 
+-- Sources switched off before this migration ----------------------------------------------------------------
+-- The triggers see only new switches, so hide what an already paused or opted-out source alone gave. Safe to
+-- run again.
+create or replace function private.pu2_backfill() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  with hid as (
+    update public.places p set listing_status = 'hidden'
+     where p.listing_status = 'live'
+       and p.id in (select v.place_id from public.place_field_values v join public.sources s on s.id = v.source_id
+                     where v.field = 'name' and (s.paused or s.opted_out) and s.type <> 'vendor')
+       and private.place_source_off(p.id)
+    returning p.id)
+  insert into private.source_switched_off_places (place_id) select id from hid on conflict (place_id) do nothing;
+  perform private.pu2_sync_event(es.event_id)
+     from (select distinct x.event_id from public.event_sources x join public.sources s on s.id = x.source_id
+            where s.paused or s.opted_out) es;
+end $$;
+revoke execute on function private.pu2_backfill() from public, anon, authenticated;
+select private.pu2_backfill();
+
+-- The map and its counts show only listed places (pu2 fix3) -------------------------------------------------
+-- They run as the reader, so without this a plan's member would see a kept place on the map for everyone's
+-- areas, outside that plan. Same definitions as schema_v0, plus the listing_status line.
+create or replace function public.places_pins(
+  min_lng double precision, min_lat double precision,
+  max_lng double precision, max_lat double precision,
+  cats text[] default null
+) returns jsonb
+language sql stable set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object(
+           'id', p.id,
+           'n',  p.name,
+           'c',  p.category,
+           's',  p.subcategory,
+           'x',  round(extensions.st_x(p.location::extensions.geometry)::numeric, 6),
+           'y',  round(extensions.st_y(p.location::extensions.geometry)::numeric, 6),
+           'a',  p.address)), '[]'::jsonb)
+  from public.places p
+  where p.listing_status = 'live'
+    and p.status <> 'closed_permanently'
+    and p.location operator(extensions.&&)
+        extensions.st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::extensions.geography
+    and (cats is null or p.category = any (cats))
+$$;
+
+create or replace function public.place_category_counts(
+  min_lng double precision, min_lat double precision,
+  max_lng double precision, max_lat double precision
+) returns table (category text, count bigint)
+language sql stable set search_path = '' as $$
+  select p.category, count(*)
+  from public.places p
+  where p.listing_status = 'live'
+    and p.status <> 'closed_permanently'
+    and p.location operator(extensions.&&)
+        extensions.st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::extensions.geography
+  group by p.category
+  order by count(*) desc
+$$;
+
+-- Booking a kept place (pu2 fix3) ---------------------------------------------------------------------------
+-- The API books with the service key. A place a switch hid can be booked or looked up only for a plan that
+-- already chose it (the winning pitch, an active pitch before any winner, or a booking of that plan). Every
+-- other place is left to the caller's own rule.
+create or replace function private.place_open_to_plan(p uuid, plan uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select not exists (select 1 from private.source_switched_off_places h join public.places pl on pl.id = h.place_id
+                      where h.place_id = p and pl.listing_status = 'hidden')
+      or exists (select 1 from public.pitches pi join public.plans pn on pn.id = pi.plan_id
+                  where pn.id = plan and pi.place_id = p and pi.status = 'active'
+                    and (pn.decided_pitch_id is null or pn.decided_pitch_id = pi.id))
+      or exists (select 1 from public.bookings b where b.plan_id = plan and b.place_id = p)
+$$;
+revoke execute on function private.place_open_to_plan(uuid, uuid) from public, anon, authenticated;
+grant execute on function private.place_open_to_plan(uuid, uuid) to service_role;
+
 -- Read paths and the kill switch (public.sources.paused; opted_out is read the same way) -----------------
 -- apps/admin/test/db/sourcequality.test.ts has one test for each:
 --   * Field values of places: private.recompute_place_fields takes winners only from sources that are not
@@ -304,7 +426,10 @@ create policy places_read on public.places for select to anon, authenticated
 --     (ratings, external ids and similar) still treat the place as hidden.
 --   * Ratings, review excerpts and photos: their read policies call private.source_readable. Honoured.
 --     (A photo with no source is the venue's or a user's own and is not tied to a source.)
---   * Events: events_read and private.event_is_live (event sessions) need a live source, or no source row.
+--   * Events: hidden at once when no live source is left and shown again when one is back (above), so every
+--     read that checks listing_status honours it. events_read and private.event_is_live check the sources too.
+--   * The map (places_pins, place_category_counts) and places search list only live places, kept ones too.
+--   * Booking routes refuse a hidden-by-switch place for a plan that did not choose it (place_open_to_plan).
 --   * Trend counts: ranking.record_buzz skips rows from a paused source, and the hourly ranking.refresh_buzz
 --     and the trending reads join sources that are not paused. Honoured; a label already computed
 --     disappears at the next hourly refresh, not at once.

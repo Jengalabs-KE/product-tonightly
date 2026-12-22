@@ -23,6 +23,7 @@ drop view if exists public.admin_source_quality, public.admin_source_quality_are
 -- pu2: its trigger, functions, table and indexes go; B08's own places_read, events_read and event_is_live come back.
 -- (Same list as db-unapply.sh. Places it hid need no un-hiding here: the whole run is rolled back.)
 drop trigger if exists sources_pu2_switched on public.sources;
+drop trigger if exists event_sources_pu2_changed on public.event_sources;
 drop policy if exists places_read on public.places;
 create policy places_read on public.places for select to anon, authenticated
   using (listing_status = 'live' or private.is_staff());
@@ -35,7 +36,29 @@ language sql stable security definer set search_path = '' as $f$
 $f$;
 drop function if exists private.plan_kept_place(uuid), private.event_source_live(uuid), private.pu2_source_switched(),
   private.pu2_show_again(), private.place_source_off(uuid), private.source_quality_extra(uuid);
-drop table if exists private.source_switched_off_places;
+drop function if exists private.pu2_event_sources_changed(), private.pu2_sync_event(uuid), private.pu2_backfill(),
+  private.place_open_to_plan(uuid, uuid);
+drop table if exists private.source_switched_off_places, private.source_switched_off_events;
+-- places_pins and place_category_counts as schema_v0 wrote them: without the listing_status line.
+create or replace function public.places_pins(
+  min_lng double precision, min_lat double precision, max_lng double precision, max_lat double precision, cats text[] default null
+) returns jsonb language sql stable set search_path = '' as $f$
+  select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'n', p.name, 'c', p.category, 's', p.subcategory,
+           'x', round(extensions.st_x(p.location::extensions.geometry)::numeric, 6),
+           'y', round(extensions.st_y(p.location::extensions.geometry)::numeric, 6), 'a', p.address)), '[]'::jsonb)
+  from public.places p
+  where p.status <> 'closed_permanently'
+    and p.location operator(extensions.&&) extensions.st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::extensions.geography
+    and (cats is null or p.category = any (cats))
+$f$;
+create or replace function public.place_category_counts(
+  min_lng double precision, min_lat double precision, max_lng double precision, max_lat double precision
+) returns table (category text, count bigint) language sql stable set search_path = '' as $f$
+  select p.category, count(*) from public.places p
+  where p.status <> 'closed_permanently'
+    and p.location operator(extensions.&&) extensions.st_makeenvelope(min_lng, min_lat, max_lng, max_lat, 4326)::extensions.geography
+  group by p.category order by count(*) desc
+$f$;
 drop index if exists ranking.ranking_tiktok_trend_counts_pu2_source_idx, public.public_discovery_trend_tag_days_pu2_source_idx,
   public.public_discovery_trend_venue_days_pu2_source_idx, public.public_discovery_trend_area_days_pu2_source_idx,
   public.public_discovery_trend_own_posts_pu2_source_idx;

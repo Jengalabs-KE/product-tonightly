@@ -9,7 +9,7 @@ import { Button, Chip, Icon, IconButton, Notice, radius, Sheet, space, TAP, Text
 import { useRouter } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UNDO_MS, undoOpen } from "./Feed";
-import { Image, Pressable, View } from "react-native";
+import { AccessibilityInfo, Image, Keyboard, Pressable, View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
@@ -30,6 +30,7 @@ import {
 /** The clock, read in handlers and effects only. */
 const nowMs = () => Date.now();
 
+const POSTED_LINE = "Your Take is up. Friends see it in Takes.";
 const PROMPTS = ["What did you have?", "Would you go back with friends?", "Best seat or time to go?"];
 
 export function Composer({ target, planId, editId }: { target: TakeTarget; planId?: string; editId?: string }) {
@@ -339,7 +340,11 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       }
       const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
       // v3 `take-posted`: say it is up, with Undo for 10 seconds; then the Take opens (see the effect below).
+      // The keyboard goes and the fields stop taking text: words typed now would be lost when the Take opens.
+      Keyboard.dismiss();
       setPosted({ id: take.id, at: nowMs() });
+      // VoiceOver and TalkBack do not read a live region that appears; say it (a no-op on web, where the region speaks).
+      AccessibilityInfo.announceForAccessibility?.(POSTED_LINE);
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
       if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
@@ -404,7 +409,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       bottom={
         posted ? (
           <View role="status" aria-live="polite" testID="take-posted" style={{ gap: space[2] }}>
-            <Text variant="body" style={{ textAlign: "center" }}>Your Take is up. Friends see it in Takes.</Text>
+            <Text variant="body" style={{ textAlign: "center" }}>{POSTED_LINE}</Text>
+            {error ? <Notice tone="error">{error}</Notice> : null}
             <View style={{ flexDirection: "row", gap: space[2], justifyContent: "center" }}>
               <Button variant="secondary" size="sm" loading={undoing} onPress={() => void undo()} testID="take-undo">Undo</Button>
               <Button variant="ghost" size="sm" disabled={undoing} onPress={() => router.replace(nav.take(posted.id) as never)}>See your Take</Button>
@@ -432,6 +438,8 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         }} />
       </View>
 
+      {/* Posted: the form is locked and hidden from screen readers until Undo, so nothing typed now is lost. */}
+      <View pointerEvents={posted ? "none" : "auto"} aria-hidden={posted ? true : undefined} style={posted ? { opacity: 0.4 } : undefined}>
       <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginTop: space[3] }}>
         <Thumb />
         <View style={{ flex: 1 }}>
@@ -480,7 +488,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
         {d.dishes.length < MAX_DISHES ? (
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[2] }}>
             <View style={{ flex: 1 }}>
-              <TextField label="What did you have?" value={dishInput} onChangeText={setDishInput} maxLength={MAX_DISH_CHARS} placeholder="Like “Mbuzi choma”" testID="dish-input" />
+              <TextField label="What did you have?" value={dishInput} onChangeText={setDishInput} maxLength={MAX_DISH_CHARS} placeholder="Like “Mbuzi choma”" testID="dish-input" editable={!posted} />
             </View>
             <Button size="sm" variant="secondary" disabled={!cleanDish(dishInput)} testID="dish-add"
               onPress={() => {
@@ -553,7 +561,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
 
       {/* Words */}
       <View style={{ marginTop: space[3], gap: space[2] }}>
-        <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4}
+        <TextField label={fromTilly ? "Tilly's tidy-up (edit anything)" : "A few words (optional)"} placeholder={PROMPTS[0]} multiline numberOfLines={4} editable={!posted}
           value={d.text} onChangeText={(t) => change((x) => ({ ...x, text: t }))} maxLength={MAX_TEXT + 50} testID="take-text"
           hint={d.text.length > MAX_TEXT - 200 ? `${d.text.length} of ${MAX_TEXT}` : undefined} />
         {tillyOffer ? (
@@ -632,7 +640,9 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       </View>
 
       {note ? <View style={{ marginTop: space[3] }}><Notice tone="plain">{note}</Notice></View> : null}
-      {error ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+      {error && !posted ? <View style={{ marginTop: space[3] }}><Notice tone="error">{error}</Notice></View> : null}
+
+      </View>
 
       <Sheet open={discardAsk} title={editId ? "Drop your changes?" : "Drop this Take?"} onClose={() => setDiscardAsk(false)}>
         <View style={{ gap: space[3] }}>

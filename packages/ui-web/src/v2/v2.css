@@ -129,10 +129,12 @@
 .p2 .search .q { flex: 1; display: flex; align-items: center; gap: 8px; height: 100%; color: inherit; }
 
 /* ---------- sheet ---------- */
-.p2 .sheet-wrap { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; justify-content: flex-end; background: var(--dim); }
+.p2 .sheet-wrap { position: fixed; inset: 0; z-index: 75; display: flex; flex-direction: column; justify-content: flex-end; }
+/* The dim is its own layer, so it can fade while the sheet moves (lib/sheetMotion.tsx plays both). */
+.p2 .sheet-wrap::before { content: ""; position: absolute; inset: 0; background: var(--dim); pointer-events: none; }
 .p2 .sheet-wrap.inline { position: relative; inset: auto; min-height: 360px; border-radius: var(--radius-xl); overflow: hidden; }
-.p2 .sheet-wrap > .scrim-btn { flex: 1; min-height: 40px; }
-.p2 .sheet { background: var(--sheet); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--elev-lg); padding-bottom: 24px; display: flex; flex-direction: column; overflow: hidden; }
+.p2 .sheet-wrap > .scrim-btn { position: relative; flex: 1; min-height: 40px; }
+.p2 .sheet { position: relative; background: var(--sheet); border-radius: var(--radius-xl) var(--radius-xl) 0 0; box-shadow: var(--elev-lg); padding-bottom: 24px; display: flex; flex-direction: column; overflow: hidden; }
 /* The dialog itself takes focus on open so screen readers land in it; it is not a control, so no ring on its edge. */
 .p2 .sheet[tabindex="-1"]:focus, .p2 .sheet[tabindex="-1"]:focus-visible { outline: none; }
 .p2 .sheet.medium { max-height: 55vh; min-height: 280px; }
@@ -142,11 +144,8 @@
 .p2 .sheet .grab { width: 36px; height: 5px; border-radius: 3px; background: var(--fill-2); margin: 6px auto 0; flex: none; }
 .p2 .sheet .sheet-h { display: flex; align-items: center; gap: 10px; padding: 8px var(--gutter) 4px; }
 .p2 .sheet .sheet-h .ttl { flex: 1; text-align: center; }
+.p2 .sheet .grab, .p2 .sheet .sheet-h { touch-action: none; user-select: none; -webkit-user-select: none; }
 .p2 .sheet .body { overflow-y: auto; }
-@media (prefers-reduced-motion: no-preference) {
-  .p2 .sheet-wrap:not(.inline) .sheet { animation: p2-up var(--motion-duration-move) var(--motion-easing-standard); }
-}
-@keyframes p2-up { from { transform: translateY(100%); } }
 
 /* ---------- sections and shelves ---------- */
 .p2 .shelf-h { padding: 0 var(--gutter); margin: var(--space-section) 0 12px; }

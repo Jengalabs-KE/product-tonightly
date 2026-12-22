@@ -1,4 +1,5 @@
 import { Children, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useSheetMotion, WhileOpen } from "../lib/sheetMotion";
 import { Button, GlassButton, Icon, Skeleton, Text, type IconName } from "./base";
 
 /* ---------------- tab bar: decision 41's five tabs ---------------- */
@@ -126,9 +127,10 @@ export type SheetProps = {
   inline?: boolean;
 };
 
-/** Form sheet with grabber: Esc and the dimmed area close it; focus moves in and goes back on close. */
+/** Form sheet with grabber: Esc and the dimmed area close it; focus moves in and goes back on close.
+ *  It comes up on a spring, follows a finger on its grab bar or title, and moves away on close (lib/sheetMotion.tsx). */
 export function Sheet({ open, title, onClose, detent = "medium", grouped, loading, emptyText = "Nothing here yet.", children, inline }: SheetProps) {
-  const ref = useRef<HTMLDivElement>(null);
+  const { wrap, sheet: ref, present, leaving, handlers } = useSheetMotion({ open, inline, onClose });
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useEffect(() => {
@@ -143,13 +145,14 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
       document.removeEventListener("keydown", onKey);
       before?.focus?.();
     };
-  }, [open]);
-  if (!open) return null;
+  }, [open, ref]);
+  if (!present) return null;
   const hasContent = Children.count(children) > 0;
   return (
-    <div className={inline ? "sheet-wrap inline" : "sheet-wrap"}>
+    <div ref={wrap} inert={leaving || undefined} className={inline ? "sheet-wrap inline" : "sheet-wrap"}>
       <button type="button" className="scrim-btn" aria-label="Close" tabIndex={-1} onClick={onClose} />
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={["sheet", detent, grouped ? "grouped" : ""].filter(Boolean).join(" ")}>
+      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={title} className={["sheet", detent, grouped ? "grouped" : ""].filter(Boolean).join(" ")} {...handlers}>
+        <WhileOpen open={open}>
         <div className="grab" aria-hidden />
         <div className="sheet-h">
           <span style={{ width: 36 }} />
@@ -157,6 +160,7 @@ export function Sheet({ open, title, onClose, detent = "medium", grouped, loadin
           <GlassButton icon="x" label="Close" small onClick={onClose} />
         </div>
         {loading ? <LoadingState label={`Loading ${title}`} /> : hasContent ? <div className="body">{children}</div> : <EmptyState title={emptyText} compact />}
+        </WhileOpen>
       </div>
     </div>
   );

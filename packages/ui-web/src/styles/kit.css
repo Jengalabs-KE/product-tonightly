@@ -209,17 +209,18 @@
 .tn-n-error { background: var(--error-soft); color: var(--text); } .tn-n-error > .tn-icon { color: var(--error-strong); }
 
 /* ---------- sheet ---------- */
-.tn-scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 100; display: flex; align-items: flex-end; justify-content: center; animation: tn-fade var(--duration-base) var(--ease-standard); }
+/* The dim is its own layer, so it can fade while the sheet moves (lib/sheetMotion.tsx plays both). */
+.tn-scrim { position: fixed; inset: 0; z-index: 100; display: flex; align-items: flex-end; justify-content: center; }
+.tn-scrim::before { content: ""; position: absolute; inset: 0; background: var(--scrim); pointer-events: none; }
 .tn-scrim-inline { position: relative; inset: auto; min-height: 22rem; border-radius: var(--radius-lg); overflow: hidden; }
 .tn-sheet {
-  width: 100%; max-width: 32rem; background: var(--surface); color: var(--text); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  padding: 0.5rem 1.25rem 1.5rem; box-shadow: var(--shadow-lg); animation: tn-up var(--duration-base) var(--ease-enter);
+  position: relative; width: 100%; max-width: 32rem; background: var(--surface); color: var(--text); border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+  padding: 0.5rem 1.25rem 1.5rem; box-shadow: var(--shadow-lg);
   max-height: 90vh; overflow: auto;
 }
 .tn-sheet-grab { width: 2.5rem; height: 0.3125rem; border-radius: 3px; background: var(--line); margin: 0 auto 0.75rem; }
+.tn-sheet-grab, .tn-sheet-head { touch-action: none; user-select: none; -webkit-user-select: none; }
 .tn-sheet-head { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.75rem; }
-@keyframes tn-fade { from { opacity: 0; } }
-@keyframes tn-up { from { transform: translateY(2rem); opacity: 0; } }
 
 /* ---------- tabs ---------- */
 .tn-tabbar {

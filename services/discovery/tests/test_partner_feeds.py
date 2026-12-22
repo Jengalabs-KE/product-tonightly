@@ -6,6 +6,7 @@ The partner here is made up; the real city file configures none.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 from pathlib import Path
 
@@ -168,6 +169,55 @@ def test_an_opted_out_partner_domain_is_not_read(tmp_path):
     assert report.rows == []
 
 
+# ---------------------------------------------------------------- the settings-file importer (adapter "partner")
+
+SETTINGS_DIR = FIXTURES / "partner"
+IMPORTER = {
+    "adapter": '"partner"',
+    "url": None,
+    "name": '"Brewhouse Example"',
+    "settings": '"partner/brewhouse.settings.json"',
+}
+
+
+def test_a_city_config_with_an_importer_partner_source_loads_and_is_read(tmp_path):
+    city = load(tmp_path, partner_toml(**IMPORTER))
+    src = city.source(PID)
+    assert src is not None and src.adapter == "partner" and src.source_type == SourceType.PARTNER_FEED
+    assert source_kind(src) == ("partner", "partner", "Brewhouse Example")
+    report = run(city, "all", store=Store(), fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+                 data_dir=FIXTURES, dry_run=False, link_check=False)
+    assert report.sources == [PID] and report.raw_count == 3 and len(report.rows) == 3
+    assert SETTINGS_DIR.joinpath("brewhouse.settings.json").exists()
+
+
+@pytest.mark.parametrize("missing", ["name", "agreement"])
+def test_an_enabled_importer_source_without_name_or_agreement_is_refused(tmp_path, missing):
+    with pytest.raises(PartnerSourceRefused, match="stays off"):
+        load(tmp_path, partner_toml(**{**IMPORTER, missing: None}))
+
+
+def test_the_importer_is_held_to_the_same_agreement_and_name_rules(tmp_path):
+    with pytest.raises(PartnerSourceRefused, match="short reference"):
+        load(tmp_path, partner_toml(**IMPORTER, agreement='{ ref = "Jane Wanjiku", signed = 2026-11-30 }'))
+    with pytest.raises(PartnerSourceRefused, match="name"):
+        load(tmp_path, partner_toml(**{**IMPORTER, "name": '"bookings@mtaa.example"'}))
+
+
+def test_a_switched_off_importer_source_without_a_name_can_still_be_filed(tmp_path):
+    city = load(tmp_path, partner_toml(**{**IMPORTER, "name": None}, agreement=None, enabled="false"))
+    assert not city.select("all")
+    assert source_kind(city.source(PID)) == ("partner", "partner", f"Discovery: {PID}")
+
+
+def test_the_importer_reads_nothing_when_the_two_partner_names_differ(tmp_path):
+    city = load(tmp_path, partner_toml(**{**IMPORTER, "name": '"Another Business"'}))
+    report = run(city, "all", store=Store(), fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+                 data_dir=FIXTURES, dry_run=True)
+    assert report.raw_count == 0
+    assert any("is not the city config's name" in e for e in report.errors)
+
+
 # ---------------------------------------------------------------- the writer files it (Postgres; owed to the server gate)
 
 
@@ -208,3 +258,42 @@ def test_the_writer_files_a_partner_feed_as_partner_and_never_relabels_another_s
     finally:
         conn.raw.rollback()
         conn.close()
+
+
+# ---------------------------------------------------------------- a shared booking link is not proof (pl3 fix4)
+
+
+def _run_feed(tmp_path: Path, store: Store, rows: list[dict]):
+    """One run of the importer on a made-up JSON feed with no id column and one shared booking link."""
+    city = load(tmp_path, partner_toml(**IMPORTER))
+    (tmp_path / "partner").mkdir(exist_ok=True)
+    (tmp_path / "partner" / "brewhouse.settings.json").write_text(
+        '{"partner": "Brewhouse Example", "format": "json", "feed": "f.json"}')
+    base = {"title": "Quiz Night", "venue": "Brewhouse Example", "ticket_url": "https://tickets.example/e/quiz-night"}
+    (tmp_path / "partner" / "f.json").write_text(json.dumps([{**base, **r} for r in rows]))
+    return run(city, "all", store=store, fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+               data_dir=tmp_path, dry_run=False, link_check=False)
+
+
+def _stored(store: Store) -> list[tuple[str, str]]:
+    return sorted((r["start_at"], r["visibility"]) for r in
+                  store.db.execute("select start_at, visibility from discovery_items").fetchall())
+
+
+def test_two_addresses_on_one_booking_link_are_two_items_and_a_person_is_asked(tmp_path):
+    store = Store()
+    start = "2026-12-09T19:00:00+03:00"
+    report = _run_feed(tmp_path, store, [{"start": start, "address": "Westlands Road"},
+                                         {"start": start, "address": "Ngong Road"}])
+    assert report.errors == [] and len(_stored(store)) == 2
+    assert all(any("possible duplicate" in why for why in r.reasons) for r in report.rows)
+
+
+@pytest.mark.parametrize("moved", ["18:00", "19:30", "20:30"])
+def test_a_moved_time_in_a_feed_with_no_ids_is_put_to_a_person(tmp_path, moved):
+    store = Store()
+    _run_feed(tmp_path, store, [{"start": "2026-12-09T19:00:00+03:00"}])
+    report = _run_feed(tmp_path, store, [{"start": f"2026-12-09T{moved}:00+03:00"}])
+    assert len(_stored(store)) == 2  # the new time is kept, not swallowed by the old one
+    assert [r.decision for r in report.rows] == ["queue"]
+    assert any("possible duplicate" in why for why in report.rows[0].reasons)

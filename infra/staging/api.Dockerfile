@@ -4,7 +4,8 @@ ENV CI=1 PNPM_HOME=/pnpm PATH=/pnpm:$PATH
 RUN corepack enable
 WORKDIR /repo
 COPY . .
-RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/api..." --filter "@tonightly/ranking..." \
+# The API also imports services/notify by path, so its own packages (contracts) are installed too.
+RUN pnpm install --frozen-lockfile --config.strict-dep-builds=false --filter "@tonightly/api..." --filter "@tonightly/ranking..." --filter "@tonightly/notify..." \
  && pnpm --filter "@tonightly/api..." build
 
 FROM node:22.23-slim

@@ -1,4 +1,5 @@
 import { readLink } from "@tonightly/contracts";
+import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -8,11 +9,12 @@ interface Row {
   placeId: string | null;
   eventId: string | null;
   collectionId: string | null;
+  activityId: string | null;
   folder: string | null;
   sourceLink: string | null;
   createdAt: Date;
 }
-const SAVE_COLS = "id, place_id, event_id, collection_id, folder, source_link, created_at";
+const SAVE_COLS = "id, place_id, event_id, collection_id, activity_id, folder, source_link, created_at";
 const toSave = (r: Row) => ({ ...r, createdAt: isoReq(r.createdAt) });
 
 /** A place that is for going out. Everyday places (a pharmacy, a bank) are not saved from a link. */
@@ -29,6 +31,17 @@ async function liveTarget(tx: Tx, placeId?: string, eventId?: string): Promise<b
   return !!r?.ok;
 }
 
+/**
+ * Which of these things to do are listed now. The rule (private.activity_is_listed) is the service
+ * connection's to call, so it is asked there; the saves themselves are still read as the person.
+ */
+async function listedActivities(db: Deps["db"], ids: string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db.service(null, (tx) => tx<{ id: string }[]>`
+    select id from unnest(${ids}::uuid[]) as t(id) where private.activity_is_listed(t.id)`);
+  return new Set(rows.map((r) => r.id));
+}
+
 /** Saves are the person's own rows; read and written as them, under their own policy. */
 export const saveHandlers: Handlers = {
   listSaves: handler("listSaves", async ({ deps, user }) => {
@@ -41,12 +54,17 @@ export const saveHandlers: Handlers = {
         [user.userId],
       ) as unknown as Promise<Row[]>,
     );
-    return { saves: rows.map(toSave) };
+    // The same for a thing to do that is no longer listed.
+    const listed = await listedActivities(deps.db, rows.flatMap((r) => (r.activityId ? [r.activityId] : [])));
+    return { saves: rows.filter((r) => !r.activityId || listed.has(r.activityId)).map(toSave) };
   }),
 
   createSave: handler("createSave", async ({ deps, user, body }) => {
+    if (body.activityId && !(await listedActivities(deps.db, [body.activityId])).size) {
+      throw notFound("That thing to do isn't listed.");
+    }
     const row = await deps.db.asUser(user.userId, async (tx) => {
-      if (!(await liveTarget(tx, body.placeId, body.eventId))) throw notFound("That place or event isn't listed.");
+      if (!body.activityId && !(await liveTarget(tx, body.placeId, body.eventId))) throw notFound("That place or event isn't listed.");
       // The link is kept as a note only. It is cleaned here again and never fetched.
       let sourceLink: string | null = null;
       if (body.sourceLink) {
@@ -55,13 +73,14 @@ export const saveHandlers: Handlers = {
         if (!(await goingOut(tx, body.placeId!))) throw bad("Pick a place for going out.");
         sourceLink = read.link;
       }
-      const conflictCols = body.placeId ? "(user_id, place_id) where place_id is not null" : "(user_id, event_id) where event_id is not null";
+      const target = body.placeId ? "place_id" : body.eventId ? "event_id" : "activity_id";
+      const conflictCols = `(user_id, ${target}) where ${target} is not null`;
       const [r] = (await tx.unsafe(
-        `insert into public.saves (user_id, place_id, event_id, folder, source_link) values ($1, $2, $3, $4, $5)
+        `insert into public.saves (user_id, place_id, event_id, folder, source_link, activity_id) values ($1, $2, $3, $4, $5, $6)
          on conflict ${conflictCols} do update set folder = coalesce(excluded.folder, public.saves.folder),
            source_link = coalesce(excluded.source_link, public.saves.source_link), updated_at = now()
          returning ${SAVE_COLS}`,
-        [user.userId, body.placeId ?? null, body.eventId ?? null, body.folder ?? null, sourceLink],
+        [user.userId, body.placeId ?? null, body.eventId ?? null, body.folder ?? null, sourceLink, body.activityId ?? null],
       )) as unknown as Row[];
       return r!;
     });

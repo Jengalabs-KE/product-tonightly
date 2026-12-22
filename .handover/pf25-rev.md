@@ -4,7 +4,7 @@ Status: finished
 
 Model: opus. Effort: high.
 
-Branch: claude/pf25-rev-b1z7mu, the one this session was assigned. It does not follow the branch name rule in CLAUDE.md; please rename it when you merge.
+Branch: the one this session was assigned. It does not follow the branch name rule in CLAUDE.md; please rename it when you merge.
 
 ## What changed
 

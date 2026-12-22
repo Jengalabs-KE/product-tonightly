@@ -16,6 +16,7 @@ const display = Bricolage_Grotesque({
   display: "swap",
   // Not preloaded (T50): a preload puts the file on the first screen's critical path. Text shows in the fallback font, then swaps.
   preload: false,
+  adjustFontFallback: false, // globals.css has fallbacks that fit each weight, and Android
 });
 const body = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -23,6 +24,7 @@ const body = Plus_Jakarta_Sans({
   variable: "--nf-body",
   display: "swap",
   preload: false,
+  adjustFontFallback: false,
 });
 
 export const metadata: Metadata = {

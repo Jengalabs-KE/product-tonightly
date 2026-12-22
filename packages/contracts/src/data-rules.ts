@@ -146,6 +146,11 @@ function relativeDay(at: string, now: Date): string {
   if (k === addDays(today, -1)) return "yesterday";
   return dayMonth(at);
 }
+/** "5pm", "yesterday at 5pm", "8 Dec at 5pm": a time of day, with its day when it is not today's. */
+export function atWords(at: string, now: Date): string {
+  const day = relativeDay(at, now);
+  return day === "today" ? clock(at) : `${day} at ${clock(at)}`;
+}
 
 // ---------------------------------------------------------------------------------------------------
 // Stale rules
@@ -366,6 +371,82 @@ export function trendWhy(trend: TrendRecord, registry: readonly DataSource[], ch
     count: live.reduce((n, s) => n + trend.counts[s]!.daily[i]!, 0),
   }));
   return { rows, foot: `Checked ${clock(checkedAt)}. Numbers are rounded down.`, daily };
+}
+
+export type TrendWhyView =
+  | { state: "paused" }
+  | { state: "missing"; name: string | null; title: string; body: string }
+  | {
+      state: "ready";
+      placeId: string;
+      name: string;
+      kindLine: string;
+      rows: Array<{ source: PublicTrendSource | "takes"; label: string; count: string }>;
+      /** When the counts were checked, with the day when it is not today. */
+      checkedLine: string;
+      stale: boolean;
+      staleLine: string | null;
+      pausedNote: string | null;
+      daily: Array<{ label: string; count: number }>;
+      /** The chart in words, for screen readers. */
+      chartLabel: string;
+    };
+
+/**
+ * "Why it's trending" for one place (U1 `trending-why`). Shown only from counts that have a live source and
+ * a check time: with no run time, no record or no live count, it says so and shows no number. Old counts
+ * stay, marked with their day and time; the seven days end on the day of the run, not on today.
+ */
+export function buildTrendWhy(input: {
+  trends: readonly TrendRecord[];
+  registry: readonly DataSource[];
+  lastRunAt: string | null;
+  placeId: string;
+  now: Date;
+  /** Offline: when the counts were saved. No stale claim then. */
+  savedAt?: string;
+}): TrendWhyView {
+  const live = liveTrendSources(input.registry);
+  if (!live.length) return { state: "paused" };
+  const trend = input.trends.find((t) => t.placeId === input.placeId);
+  const counted = trend ? live.filter((s) => trend.counts[s] !== undefined) : [];
+  if (!trend || !counted.length) {
+    return {
+      state: "missing",
+      name: trend?.name ?? null,
+      title: "No trend counts for this place",
+      body: "No live source has counted public posts naming it this week.",
+    };
+  }
+  if (input.lastRunAt === null) {
+    return { state: "missing", name: trend.name, title: "Trend counts have no check time", body: "We only show counts with the time they were checked." };
+  }
+  const paused = PUBLIC_TREND_SOURCES.filter((s) => !live.includes(s));
+  const pausedNote = paused.length ? `${paused.map((s) => TREND_SHORT[s]).join(" and ")} counts are paused for now and are not shown.` : null;
+  const at = atWords(input.lastRunAt, input.now);
+  if (counted.reduce((n, s) => n + trend.counts[s]!.week, 0) < TREND_THRESHOLD) {
+    return {
+      state: "missing",
+      name: trend.name,
+      title: "Not trending this week",
+      body: `A place needs ${TREND_THRESHOLD}+ public posts in a week to trend. Counted ${at}.${pausedNote ? ` ${pausedNote}` : ""}`,
+    };
+  }
+  const why = trendWhy(trend, input.registry, input.lastRunAt, new Date(input.lastRunAt));
+  const stale = input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now);
+  return {
+    state: "ready",
+    placeId: trend.placeId,
+    name: trend.name,
+    kindLine: `${trend.kind} · ${trend.area}`,
+    rows: why.rows,
+    checkedLine: `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}. ` : ""}Checked ${at}. Numbers are rounded down.`,
+    stale,
+    staleLine: stale ? `These counts are from ${at}. Trends normally refresh every hour.` : null,
+    pausedNote,
+    daily: why.daily,
+    chartLabel: `Public posts by day, rounded down: ${why.daily.map((d) => `${d.label} ${roundDownCount(d.count)}`).join(", ")}`,
+  };
 }
 
 // ---------------------------------------------------------------------------------------------------

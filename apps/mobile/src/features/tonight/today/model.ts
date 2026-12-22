@@ -1,5 +1,8 @@
 /** Today rows on the phone: loading the one `GET /today` call and turning a card into words. No second ranking. */
 import type { ResponseOf } from "@tonightly/contracts";
+import { formatClock } from "@tonightly/ui-native";
+import { checked, flagBadges } from "../../explore/hub/words";
+import { DEFAULT_TZ, dayOf, dayText, minutesOf } from "../../plan/logic/time";
 import type { HubSource, Where } from "../../explore/hub/feeds";
 
 export type TodayData = ResponseOf<"getToday">;
@@ -17,8 +20,19 @@ export function matchLine(c: Pick<TodayCard, "match">): string | null {
   return c.match ? `${Math.round(c.match.score)}% match · ${c.match.reason}` : null;
 }
 
-/** One ready meta line from real fields only. */
+/** "Sold out · Checked 3 hours ago": the card's warnings and its last check. Always said, never dropped. */
+export function careLine(c: Pick<TodayCard, "kind" | "flags" | "checkedAt">, now: Date): string {
+  return [...flagBadges(c.flags).map((b) => b.text), checked(c.checkedAt, c.kind, now).text].join(" · ");
+}
+
+/** One ready meta line from real fields only. An event starts with its day and time. */
 export function metaOf(c: TodayCard): string {
-  const parts: (string | null)[] = [c.category === "other" ? null : c.category.replace(/_/g, " "), c.area, c.priceFromKes === null ? null : c.priceFromKes === 0 ? "Free" : `KSh ${c.priceFromKes.toLocaleString("en-US")}${c.kind === "place" ? " a head" : ""}`];
+  const parts: (string | null)[] = [c.kind === "event" ? (c.startsAt ? startText(c.startsAt) : "Time not listed") : null, c.category === "other" ? null : c.category.replace(/_/g, " "), c.area, c.priceFromKes === null ? null : c.priceFromKes === 0 ? "Free" : `KSh ${c.priceFromKes.toLocaleString("en-US")}${c.kind === "place" ? " a head" : ""}`];
   return parts.filter((p): p is string => !!p).join(" · ");
+}
+
+/** "Fri 4 Dec, 8pm", in the city's time. */
+function startText(iso: string): string {
+  const day = dayOf(new Date(iso), DEFAULT_TZ);
+  return `${dayText(day)}, ${formatClock(minutesOf(iso, day, DEFAULT_TZ))}`;
 }

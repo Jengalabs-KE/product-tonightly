@@ -22,6 +22,7 @@ import {
   type Vote as EngineVote,
   type Occasion,
 } from "@tonightly/huddle-engine";
+import { isPlaceStale } from "@tonightly/contracts";
 import { estimateMinutes } from "@tonightly/geo";
 import type { Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
@@ -366,24 +367,34 @@ export function zoneOffset(zone: string, at: number): number {
 /**
  * Opening hours as time ranges around a window. Hours are JSON by weekday ("0" = Monday) with
  * "HH:MM-HH:MM" ranges in the place's local time; a range that ends before it starts runs past
- * midnight. Missing hours mean unknown (undefined), not closed.
+ * midnight. `special` days replace the week on their date. Missing hours mean unknown (undefined), not closed.
  */
 export function openingAround(hours: unknown, zone: string, window: EngineRange): EngineRange[] | undefined {
   if (!hours || typeof hours !== "object") return undefined;
   const h = hours as Record<string, unknown>;
-  if (!Object.keys(h).some((k) => /^[0-6]$/.test(k))) return undefined;
+  const KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+  const weekly = Object.keys(h).some((k) => /^[0-6]$/.test(k) || KEYS.includes(k));
+  const special = new Map(
+    (Array.isArray(h.special) ? (h.special as { date?: unknown; ranges?: unknown }[]) : [])
+      .filter((s) => typeof s?.date === "string")
+      .map((s) => [s.date as string, Array.isArray(s.ranges) ? s.ranges : []]),
+  );
   const out: EngineRange[] = [];
   const DAY = 86_400_000;
+  let known = weekly;
   for (let t = window.start - DAY; t <= window.end + DAY; t += DAY) {
     const local = new Date(t + zoneOffset(zone, t));
     const dayUtc = Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
     // The offset at local midnight itself (it can differ from midday on a day the clocks change).
     const midnight = dayUtc - zoneOffset(zone, dayUtc - zoneOffset(zone, dayUtc));
     const weekday = (local.getUTCDay() + 6) % 7;
-    const ranges = h[String(weekday)];
+    // A special day (a holiday, a closure) replaces the weekly hours on its date.
+    const own = special.get(new Date(dayUtc).toISOString().slice(0, 10));
+    if (own && midnight < window.end && midnight + DAY > window.start) known = true;
+    const ranges = own ?? h[String(weekday)] ?? h[KEYS[weekday]!];
     if (!Array.isArray(ranges)) continue;
     for (const r of ranges) {
-      const m = typeof r === "string" ? /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(r) : null;
+      const m = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(Array.isArray(r) ? r.join("-") : typeof r === "string" ? r : "");
       if (!m) continue;
       const start = midnight + (+m[1]! * 60 + +m[2]!) * 60_000;
       let end = midnight + (+m[3]! * 60 + +m[4]!) * 60_000;
@@ -391,7 +402,7 @@ export function openingAround(hours: unknown, zone: string, window: EngineRange)
       out.push({ start, end });
     }
   }
-  return out;
+  return known ? out : undefined;
 }
 
 async function loadPlaces(
@@ -405,12 +416,12 @@ async function loadPlaces(
   const placeRows = await tx<{
     id: string; name: string; category: string; subcategory: string | null; priceMinor: number | null;
     hours: unknown; groupCapacity: number | null; ageLimit: number | null; bookingMethod: string | null;
-    lat: number; lng: number; lastChecked: Date | null; rating: number | null; takeCount: number | null;
+    lat: number; lng: number; lastChecked: Date | null; lastVerified: Date | null; rating: number | null; takeCount: number | null;
     timeZone: string | null; tags: string[] | null; dietTags: string[] | null; areaId: string | null;
   }[]>`
     select p.id, p.area_id, p.name, p.category, p.subcategory, p.price_per_head_minor as price_minor, p.hours, p.group_capacity,
            p.age_limit, p.booking_method, extensions.st_y(p.location::extensions.geometry) as lat,
-           extensions.st_x(p.location::extensions.geometry) as lng, coalesce(p.last_verified, p.last_seen) as last_checked,
+           extensions.st_x(p.location::extensions.geometry) as lng, coalesce(p.last_verified, p.last_seen) as last_checked, p.last_verified,
            s.tonightly_rating::float8 as rating,
            (select coalesce(sum(v::int), 0)::int from jsonb_each_text(coalesce(s.take_counts, '{}')) t(k, v)) as take_count,
            c.time_zone,
@@ -462,6 +473,7 @@ async function loadPlaces(
     if (p.priceMinor != null) place.pricePerHead = p.priceMinor / 100;
     const opening = openingAround(p.hours, p.timeZone ?? "Africa/Nairobi", window);
     if (opening) place.opening = opening;
+    if (isPlaceStale(p.lastVerified ? new Date(p.lastVerified).toISOString() : null, new Date())) place.openingStale = true;
     if (p.groupCapacity != null) place.capacity = p.groupCapacity;
     if (p.ageLimit != null) place.adultsOnly = p.ageLimit >= 18;
     if (p.dietTags?.length) place.diets = Object.fromEntries(p.dietTags.map((t) => [t.replace(/-/g, "_"), true]));
@@ -523,13 +535,13 @@ export function flagsOf(
 /**
  * "Kilimani Rooftop won. 3 of 4 said yes and nobody said no." The engine's own line adds the
  * longest travel time, which in a small group tells everyone where someone starts, so it is said
- * only for groups of 4 or more.
+ * only for groups of 4 or more, and only when everyone's start is known. It is always "our estimate".
  */
 export function groupSummary(winner: Result["ranking"][number], inCount: number): string {
   const yes = winner.votes.love + winner.votes.yes;
   const nos = winner.votes.no;
-  const travel = inCount >= 4 && Number.isFinite(winner.travel.longest)
-    ? `, and everyone can get there in under ${Math.max(5, Math.ceil(winner.travel.longest / 5) * 5)} minutes`
+  const travel = inCount >= 4 && winner.travel.known && Number.isFinite(winner.travel.longest)
+    ? `, and everyone can get there in about ${Math.max(5, Math.ceil(winner.travel.longest / 5) * 5)} minutes, our estimate`
     : "";
   return `${winner.name} won. ${yes} of ${inCount} said yes${nos === 0 ? ", nobody said no" : `, ${nos} said no`}${travel}.`;
 }

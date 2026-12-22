@@ -30,7 +30,7 @@ import { isEveryday } from './everyday.js';
 import { extractFromText, type ExtractResult, type ExtractedItem } from './extract.js';
 import { fmtClock, fmtLocal, priceText, tagLabel } from './format.js';
 import { BudgetBreaker, MVP_LIMITS, STEP_ESTIMATE, UserQuota, byService, totalUsd, type BudgetPort, type FinderLimits, type Meter, type SpendLine, type StepEstimates, type UsagePort } from './limits.js';
-import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, openIn, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
+import { ALCOHOL_FLAG, EXPLORE_TIME, ageFromFlags, hoursKnown, hoursStale, openIn, openStretches, withSources, type ExploreCard, type ExploreReply, type ExploreRequest } from './explore.js';
 import { exploreWhen, resolveWindow, toExploreRequest, type StructuredQuery, type Window } from './query.js';
 import { ruleTopic } from './level1.js';
 import { DEFAULT_VOCABULARY, SOFT_TAGS, allergiesFromText, confidentRead, noAlcoholFromText, ruleParse, searchable, withExploreWords, withTypedLimits, type RuleVocabulary } from './rules.js';
@@ -952,8 +952,8 @@ export class Finder {
     for (const n of p.notices ?? []) check.cautions.push(n);
     if (q.partySize && q.partySize >= 10 && (p.capacity === undefined || p.capacity < q.partySize)) return undefined;
     // Unknown hours are not "closed" (decision #8): the place stays, with a caution.
-    if (w.checkHours && p.hours.length && !placeOpenIn(p, w, this.tz)) return undefined;
-    if (w.checkHours && !p.hours.length) check.cautions.push('Opening hours not confirmed.');
+    if (w.checkHours && hoursKnown(p.hours, w.from, w.to, this.tz) && !placeOpenIn(p, w, this.tz)) return undefined;
+    if (w.checkHours && !hoursKnown(p.hours, w.from, w.to, this.tz)) check.cautions.push('Opening hours not confirmed.');
     const now = this.d.clock.now();
     const fresh = now.getTime() - new Date(p.checkedAt).getTime() <= PLACE_FRESH_MS;
     const tagFit = q.tags.length ? q.tags.filter((t) => p.tags.includes(t)).length / q.tags.length : 1;
@@ -967,7 +967,7 @@ export class Finder {
       subtitle: p.subcategory ?? (p.tags[0] ? tagLabel(p.tags[0]) : undefined),
       area: p.area,
       priceFromKes: p.avgSpendKes,
-      why: placeWhy(p, q, limits, w, this.tz),
+      why: placeWhy(p, q, limits, w, this.tz, now),
       trust: p.trust,
       trustLabel: trustLabel(p.trust),
       confidence: p.confidence,
@@ -1320,7 +1320,12 @@ export function placeOpenIn(p: Place, w: Window, tz: CityTime): boolean {
   return openIn(p.hours, w.from, w.to, tz);
 }
 
-function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime): string {
+function clockWord(t: Date, tz: CityTime): string {
+  const p = localParts(t, tz);
+  return fmtClock(`${p.hour}:${p.minute}`);
+}
+
+function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, tz: CityTime, now: Date): string {
   const matched = q.tags.filter((t) => p.tags.includes(t)).map(tagLabel);
   const parts: string[] = [];
   if (matched.length) parts.push(matched.join(', '));
@@ -1331,9 +1336,9 @@ function placeWhy(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, t
   if (diets.length) parts.push(diets.join(', ').replace(/_/g, '-'));
   if (q.partySize && p.capacity) parts.push(`fits ${p.capacity}`);
   if (w.checkHours) {
-    const wd = localParts(w.from, tz).weekday;
-    const h = p.hours.find((x) => x.days.includes(wd));
-    if (h) parts.push(`open ${fmtClock(h.open)} to ${fmtClock(h.close)}`);
+    // The stretch the window falls in: split hours, a special day and last night's late hours all count.
+    const s = openStretches(p.hours, w.from, w.to, tz).sort((a, b) => a.open.getTime() - b.open.getTime())[0];
+    if (s) parts.push(`${hoursStale(p, now) ? 'usually open' : 'open'} ${clockWord(s.open, tz)} to ${clockWord(s.close, tz)}`);
   }
   return parts.join(' · ');
 }

@@ -95,7 +95,7 @@ function FiltersBody({ value, onClose, onApply }: { value: Filters; onClose: () 
           </ChipRow>
         </Group>
         <View style={{ gap: space[1] }}>
-          <Switch checked={!!f.openNow} onChange={(v) => setF({ ...f, openNow: v || undefined })} label="Open now" description="Places with checked hours that are open right now." />
+          <Switch checked={!!f.openNow} onChange={(v) => setF({ ...f, openNow: v || undefined })} label="Open now" description="By the hours we hold. A card says when nobody has checked them lately." />
           <Switch checked={!!f.bookable} onChange={(v) => setF({ ...f, bookable: v || undefined })} label="Takes bookings" />
           <Switch checked={f.minRating === 4} onChange={(v) => setF({ ...f, minRating: v ? 4 : undefined })} label="Rated 4 or more on Plansy" />
         </View>

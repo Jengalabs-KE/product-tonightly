@@ -9,9 +9,10 @@ import { useEffect, useMemo, useState } from "react";
 import { Linking, Platform, Pressable, ScrollView, Share, View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
+import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
-import { ApiCallError, takesPlansyBookings } from "@tonightly/contracts";
+import { ApiCallError, isPlaceStale, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError, Loading } from "../explore/components/Parts";
@@ -136,6 +137,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const session = useSession();
   const saves = useSaves();
   const lowData = useLowData();
+  const offline = useOffline();
   const mine = useMyAllergies();
   const { allergies } = mine;
   const [tab, setTab] = useState<Tab>(initialTab);
@@ -175,8 +177,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   const open = pitchablePlans(plans.data?.plans ?? []);
 
   // A place that is not open (closed for now, closed for good, opening soon) never says "Open now".
-  const hours = place.status === "open" ? openState(place.hours, now) : null;
+  const hours = place.status === "open" ? openState(place.hours, now, place.lastVerified) : null;
   const fresh = freshnessLine(place, now);
+  const hoursStale = isPlaceStale(place.lastVerified, now);
   const price = priceText(place);
   const target = { placeId: place.id };
   const saved = saves.isSaved(target);
@@ -204,7 +207,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   // Book opens the booking sheet filled in with this page's facts: the same two a card would show.
   const book = () => openBookingSheet({
     from: "place", venue: place.name, placeId: place.id, place, category: place.category, onPlan: planThis,
-    reasons: placeReasons(place, hours?.open ? hours.text.replace(/^Open now · until /, "Open till ") : null),
+    reasons: placeReasons(place, hours?.open && !offline ? hours.text.replace(/^Open now · until /, "Open till ") : null),
   });
 
   const menuData = menu.status === "ready" ? menu.data?.menu ?? null : null;
@@ -234,8 +237,8 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
           <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, place.ageLimit && place.ageLimit >= 18 ? "18+" : null].filter(Boolean).join(" · ")}</Text>
-          {place.status !== "open" ? null : hours ? (
-            <Text variant="headline" color={hours.open ? "success" : "text-2"}>{hours.text}</Text>
+          {place.status !== "open" || offline ? null : hours ? (
+            <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text>
           ) : (
             <Text variant="footnote" color="text-muted">Opening hours not checked yet</Text>
           )}
@@ -347,7 +350,9 @@ function Ratings({ ratings, state, signedIn, onOpen }: { ratings: PlaceRatings |
 }
 
 function Overview({ place, width }: { place: Place; width: number }) {
-  const lines = weekLines(place.hours);
+  const now = new Date();
+  const lines = weekLines(place.hours, now);
+  const stale = isPlaceStale(place.lastVerified, now);
   const how = bookingWords(place.bookingMethod);
   const facts = [
     how,
@@ -361,13 +366,16 @@ function Overview({ place, width }: { place: Place; width: number }) {
       {place.description ? <Text variant="body">{brandWords(place.description)}</Text> : null}
       {facts.length ? <View style={{ gap: space[1] }}>{facts.map((f) => <Text key={f} variant="body" color="text-2">{`• ${f}`}</Text>)}</View> : null}
       <View style={{ gap: space[2] }}>
-        <Text variant="headline" heading>Opening hours</Text>
+        <Text variant="headline" heading>{lines && stale ? "Usual hours" : "Opening hours"}</Text>
         {lines ? lines.map((l) => (
           <View key={l.day} style={{ flexDirection: "row", justifyContent: "space-between" }}>
             <Text variant="body" weight={l.today ? 700 : 400}>{l.day}</Text>
             <Text variant="body" weight={l.today ? 700 : 400} color="text-2">{l.text}</Text>
           </View>
         )) : <Text variant="body" color="text-2">Not checked yet. Call ahead.</Text>}
+        {lines && stale ? (
+          <Text variant="footnote" color="text-muted">{place.lastVerified ? `Last ${freshnessLine(place, now).text.replace("Checked", "checked")}. They may have changed: call ahead.` : "We haven't checked these hours. Call ahead."}</Text>
+        ) : null}
       </View>
       {place.address ? <Text variant="body" color="text-2">{place.address}</Text> : null}
       <Surface flat>

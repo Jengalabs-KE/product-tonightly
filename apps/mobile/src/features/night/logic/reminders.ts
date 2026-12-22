@@ -1,14 +1,14 @@
 /**
  * The reminders view (docs/product/03 E2, the prototype's Reminders timeline): what Plansy will send
  * for this night and when. B24 (services/notify) sends them; this only shows its schedule, with its
- * default times (services/notify DEFAULT_CONFIG; founder decision 15: day before 6pm, leave now 45
+ * default times (services/notify DEFAULT_CONFIG; founder decision 15: day before 6pm, or 45
  * minutes before, review nudge 10am). The admin console can move those times without a release, so
  * the screen says "about" for the times it cannot know for sure.
  *
  * Rules copied from services/notify producers.ts:
  * - day before at 18:00, only when the night was still more than 12 hours away then; to In and Maybe
- * - 2 hours before; to In only
- * - leave now, 45 minutes before; Plans only (not parties); to In only
+ * - a party: 3 hours before; to In only
+ * - a Plan gets one reminder: the day before, or, when that one was not sent, 45 minutes before; to In only
  * - "How was it?" the morning after at 10:00; to In only
  * - Home-safe check: on this phone only, when the person turns it on (see homeSafe.ts)
  */
@@ -17,7 +17,6 @@ import { cardTimes, type NightCard } from "./card";
 
 export const SCHEDULE = {
   dayBeforeAt: 18 * 60,
-  beforeH: 2,
   partyBeforeH: 3,
   leaveNowMin: 45,
   reviewNudgeAt: 10 * 60,
@@ -55,9 +54,8 @@ export function remindersFor(card: NightCard, now: number, opts: { homeSafeAt?: 
   // Parties: 3 hours before, and no "leave now" or "How was it?" (B24's producers).
   const party = card.kind === "party";
   if (state === "in") {
-    const h = party ? SCHEDULE.partyBeforeH : SCHEDULE.beforeH;
-    lines.push({ key: "soon", title: `${h} hours to go`, at: t.start - h * 3600_000, detail: "Push, and WhatsApp on the day if you turned it on" });
-    if (!party) lines.push({ key: "leave_now", title: "Leave-now nudge", at: t.start - SCHEDULE.leaveNowMin * 60_000, detail: `${SCHEDULE.leaveNowMin} minutes before, with directions` });
+    if (party) lines.push({ key: "soon", title: `${SCHEDULE.partyBeforeH} hours to go`, at: t.start - SCHEDULE.partyBeforeH * 3600_000, detail: "Push, and WhatsApp on the day if you turned it on" });
+    else lines.push({ key: "leave_now", title: "Time to get ready", at: t.start - SCHEDULE.leaveNowMin * 60_000, detail: `${SCHEDULE.leaveNowMin} minutes before, with directions` });
   }
   if (opts.homeSafeAt) {
     lines.push({ key: "home_safe", title: "\"Home safe?\" check", at: opts.homeSafeAt, detail: "On this phone. Tells your crew when you tap I'm home" });
@@ -67,7 +65,10 @@ export function remindersFor(card: NightCard, now: number, opts: { homeSafeAt?: 
   }
   // B24 reminds only once the plan is decided: nothing due before the decision was ever sent.
   const decidedAt = card.decision ? Date.parse(card.decision) : NaN;
-  const sent = Number.isFinite(decidedAt) ? lines.filter((l) => l.key === "home_safe" || l.at >= decidedAt) : lines;
+  // (The day-before one goes out for 3 hours, so a plan decided in that time still gets it.)
+  const due = Number.isFinite(decidedAt) ? lines.filter((l) => l.key === "home_safe" || l.at + (l.key === "day_before" ? 3 * 3600_000 : 0) > decidedAt) : [...lines];
+  // One reminder per plan: the day-before one stands in for the 45-minute one.
+  const sent = due.some((l) => l.key === "day_before") ? due.filter((l) => l.key !== "leave_now") : due;
   lines.length = 0;
   lines.push(...sent);
   lines.sort((a, b) => a.at - b.at);

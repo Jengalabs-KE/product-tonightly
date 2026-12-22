@@ -396,6 +396,25 @@ export function dayPartsBetween(from: Date, to: Date, tz: CityTime): DayPart[] {
   return DAY_PARTS.filter((p) => out.has(p));
 }
 
+const dateText = (d: Ymd): string => `${d.year}-${two(d.month)}-${two(d.day)}`;
+
+/** Whether opening hours say anything about a window: weekly hours, or a special day in it. */
+export function hoursKnown(hours: OpeningHours[], from: Date, to: Date, tz: CityTime): boolean {
+  if (hours.some((h) => h.date === undefined)) return true;
+  const a = localParts(from, tz);
+  const b = localParts(to, tz);
+  return hours.some((h) => h.date! >= dateText(a) && h.date! <= dateText(b));
+}
+
+/** A check of a place counts for 7 days: the shared rule (STALE_LIMITS.placeMs in packages/contracts), kept equal by a test in apps/api. */
+export const HOURS_CHECK_MS = 7 * DAY;
+
+/** True when nobody checked in the last 7 days: opening hours are then only what the place usually does. */
+export function hoursStale(p: { verifiedAt?: string | null; checkedAt: string }, now: Date): boolean {
+  const at = p.verifiedAt === undefined ? p.checkedAt : p.verifiedAt;
+  return at === null || !(now.getTime() - new Date(at).getTime() <= HOURS_CHECK_MS);
+}
+
 /** The stretches opening hours give inside a window, in city time. Hours that run past midnight count. */
 export function openStretches(hours: OpeningHours[], from: Date, to: Date, tz: CityTime): { open: Date; close: Date }[] {
   const out: { open: Date; close: Date }[] = [];
@@ -403,8 +422,9 @@ export function openStretches(hours: OpeningHours[], from: Date, to: Date, tz: C
   // Start the day before, for hours that run past midnight.
   for (let d: Ymd = { year: p.year, month: p.month, day: p.day }; at(d, 0, tz).getTime() <= to.getTime(); d = addDays(d, 1)) {
     const wd = weekdayOf(d);
-    for (const h of hours) {
-      if (!h.days.includes(wd)) continue;
+    const special = hours.filter((h) => h.date === dateText(d));
+    for (const h of special.length ? special : hours) {
+      if (special.length ? h.closed : h.date !== undefined || !h.days.includes(wd)) continue;
       const a = hhmm(h.open);
       let b = hhmm(h.close);
       if (b <= a) b += 24 * 60;
@@ -434,8 +454,8 @@ function priceOf(amount: number | undefined, currency: string): ExploreCard['pri
   return amount === undefined ? undefined : { amount: Math.max(0, Math.round(amount)), currency, free: amount === 0 };
 }
 
-/** "Opens 17:00" or "Open till 23:00", and the day parts the opening hours touch inside the window. */
-function openLine(hours: OpeningHours[], from: Date, to: Date, tz: CityTime): { timeLine?: string; dayParts: DayPart[] } {
+/** "Opens 17:00" or "Open till 23:00" ("Usually …" when the hours are old), and the day parts the opening hours touch inside the window. */
+function openLine(hours: OpeningHours[], from: Date, to: Date, tz: CityTime, stale: boolean): { timeLine?: string; dayParts: DayPart[] } {
   const stretches = openStretches(hours, from, to, tz).sort((a, b) => a.open.getTime() - b.open.getTime());
   const first = stretches[0];
   if (!first) return { dayParts: [] };
@@ -445,14 +465,14 @@ function openLine(hours: OpeningHours[], from: Date, to: Date, tz: CityTime): { 
     const b = new Date(Math.min(s.close.getTime(), to.getTime()));
     for (const p of dayPartsBetween(a, b, tz)) parts.add(p);
   }
-  const timeLine = first.open.getTime() > from.getTime() ? `Opens ${clockLabel(first.open, tz)}` : `Open till ${clockLabel(first.close, tz)}`;
+  const timeLine = first.open.getTime() > from.getTime() ? `${stale ? 'Usually opens' : 'Opens'} ${clockLabel(first.open, tz)}` : `${stale ? 'Usually open' : 'Open'} till ${clockLabel(first.close, tz)}`;
   return { timeLine, dayParts: DAY_PARTS.filter((p) => parts.has(p)) };
 }
 
 const BOOKING_WORD = { whatsapp: 'request', partner: 'partner', phone: 'call', walk_in: 'walk_in' } as const;
 
 /** A place as an Explore card, for the window asked. No score, no weight, no cost. */
-export function placeCard(p: Place, from: Date, to: Date, tz: CityTime, currency = 'KES'): ExploreCard {
+export function placeCard(p: Place, from: Date, to: Date, tz: CityTime, currency = 'KES', now: Date = from): ExploreCard {
   return {
     kind: 'place',
     id: p.id,
@@ -460,7 +480,7 @@ export function placeCard(p: Place, from: Date, to: Date, tz: CityTime, currency
     subtitle: p.subcategory,
     category: slugOf(p.category) || undefined,
     area: p.area || undefined,
-    ...openLine(p.hours, from, to, tz),
+    ...openLine(p.hours, from, to, tz, hoursStale(p, now)),
     price: priceOf(p.avgSpendKes, currency),
     booking: BOOKING_WORD[p.booking.kind],
     trust: TRUST_WORD[p.trust],
@@ -512,8 +532,8 @@ function aboutLine(minutes: number): string {
 }
 
 /** A thing to do as an Explore card, for the window asked. */
-export function thingCard(t: ThingToDo, from: Date, to: Date, tz: CityTime, currency = 'KES'): ExploreCard {
-  const open = openLine(t.hours, from, to, tz);
+export function thingCard(t: ThingToDo, from: Date, to: Date, tz: CityTime, currency = 'KES', now: Date = from): ExploreCard {
+  const open = openLine(t.hours, from, to, tz, hoursStale(t, now));
   return {
     kind: 'activity',
     id: t.id,

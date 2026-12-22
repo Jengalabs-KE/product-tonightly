@@ -22,7 +22,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const plan = d.plan;
   const day = plan.planDate ?? "";
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+  const going = plan.members.filter((m) => m.state === "in");
   const me = s.status === "signedIn" ? s.user : null;
   const iOrganise = plan.myRole === "organiser";
   const venue = pitch.target?.name ?? place?.name ?? "the venue";

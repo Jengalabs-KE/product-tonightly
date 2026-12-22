@@ -81,6 +81,8 @@ export interface NightCard {
   savedAt: number;
   /** The decision (result lockedAt) the card was made under: a saved booking counts only for the same one. */
   decision: string | null;
+  /** The event's own status when the card was made. Missing on a place, or a copy saved before this was kept. */
+  eventStatus?: string | null;
 }
 
 export interface PlaceFacts {
@@ -96,6 +98,8 @@ export interface PlaceFacts {
 
 export interface EventFacts {
   title: string;
+  /** The event's own status now ("cancelled", "sold_out"…). */
+  status?: string;
   startsAt: string;
   endsAt: string | null;
   placeId: string | null;
@@ -245,6 +249,7 @@ export function buildCard(input: {
     organiserName: organiser ? nameOf(organiser) : null,
     savedAt: input.now,
     decision: result?.lockedAt ?? null,
+    eventStatus: win?.eventId ? input.event?.status ?? win.target?.eventStatus ?? null : null,
   };
 }
 

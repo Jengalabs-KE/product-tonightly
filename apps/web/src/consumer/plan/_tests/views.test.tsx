@@ -127,7 +127,7 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");
-    for (const w of ["You're organising · Dinner", "Saturday dinner", "3 coming · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
+    for (const w of ["You're organising · Dinner", "Saturday dinner", "2 coming · 1 maybe · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
   });
   it("the plan page, deciding", () => {
     const html = draw("plan-deciding");
@@ -137,7 +137,7 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, It's on", () => {
     const t = words("plan-itson");
-    for (const w of ["It's on", "Saffron Yard", "3 coming", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru, Otieno", "Directions", "Square up", "Book the table", "Message on WhatsApp", "Call them", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
+    for (const w of ["It's on", "Saffron Yard", "2 coming · 1 maybe", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru · 1 maybe", "Directions", "Square up", "Book the table", "Message on WhatsApp", "Call them", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
     expect(t).not.toContain("Lock it now");
     const m = words("plan-itson-member");
     expect(m).toContain("It was a tie, so we flipped a coin.");

@@ -743,6 +743,16 @@ export function allGoneText(
     return `${ALL_GONE_LINE} Take back your own pitch first, then pitch another spot.`;
   return plan.pitchAllowance.left > 0 ? `${ALL_GONE_LINE} Pitch another spot.` : ALL_GONE_LINE;
 }
+/** An event status people must see before they vote, book or set off. Null for a normal one. */
+export function eventStatusWord(status: string | null | undefined): string | null {
+  switch (status) {
+    case "cancelled": return "Cancelled";
+    case "postponed": return "Postponed";
+    case "sold_out": return "Sold out";
+    case "moved": return "Moved to another venue";
+    default: return null;
+  }
+}
 export const Pitch = z.object({
   id: Uuid,
   placeId: Uuid.nullable(),
@@ -769,6 +779,8 @@ export const Pitch = z.object({
       label: z.enum(["verified", "found", "unconfirmed"]).nullable(),
       /** Sent for a thing to do only: its highest price, `pricePerHeadMinor` being its lowest. */
       priceMaxMinor: z.number().int().nullable().optional(),
+      /** An event's own status now ("cancelled", "sold_out"…). Null for a place or a thing to do. */
+      eventStatus: z.string().nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

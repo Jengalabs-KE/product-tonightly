@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseAsk } from "../lib/ask";
 import { artFor, clock, dayLabel, freshness, kindLabel, money, placeHref, priceLine, slugify, whenLabel } from "../lib/format";
-import { openState, parseHours, rangesText } from "../lib/hours";
+import { openState, parseHours, rangesText, specialDays, weekLines } from "../lib/hours";
 import { safeHttpUrl } from "../lib/safe-url";
 import { safeJson } from "../lib/structured";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE } from "../lib/votes";
@@ -72,7 +72,8 @@ describe("times in Nairobi", () => {
     const now = new Date("2026-12-04T09:00:00Z");
     expect(freshness("2026-12-04T07:00:00Z", "event", now)).toEqual({ text: "Checked 2h ago", stale: false });
     expect(freshness("2026-11-20T09:00:00Z", "event", now).stale).toBe(true);
-    expect(freshness("2026-11-20T09:00:00Z", "place", now).stale).toBe(false);
+    expect(freshness("2026-11-28T09:00:00Z", "place", now).stale).toBe(false);
+    expect(freshness("2026-11-26T09:00:00Z", "place", now).stale).toBe(true); // over 7 days: the shared rule
     expect(freshness(null, "place", now)).toEqual({ text: "Not checked yet", stale: true });
   });
 });
@@ -89,23 +90,38 @@ describe("voting deadline choices", () => {
   });
 });
 
+/** A real check, inside 7 days of every time below. */
+const CHECKED = "2026-12-01T09:00:00Z";
+
 describe("opening hours", () => {
   const hours = { "0": ["12:00-22:30"], "4": ["12:00-02:00"], "6": [] };
-  it("reads the API's shape and refuses anything else", () => {
+  it("reads both stored shapes and refuses anything else", () => {
     expect(parseHours(hours)?.[4]?.ranges).toEqual([[720, 1560]]);
-    expect(parseHours({ mon: [["08:00", "22:00"]] })).toBeNull();
+    expect(parseHours({ mon: [["08:00", "22:00"]] })?.[0]?.ranges).toEqual([[480, 1320]]);
     expect(parseHours({ "0": ["noon till late"] })).toBeNull();
     expect(parseHours(null)).toBeNull();
     expect(rangesText([[720, 1560]])).toBe("12pm – 2am");
   });
   it("knows open now, including past midnight", () => {
     // Fri 4 Dec 2026 is day 4 (Monday = 0).
-    expect(openState(hours, new Date("2026-12-04T17:00:00Z"))).toEqual({ open: true, text: "Open now · until 2am" });
+    expect(openState(hours, new Date("2026-12-04T17:00:00Z"), CHECKED)).toMatchObject({ open: true, text: "Open now · until 2am" });
     // Sat 01:00 Nairobi: still Friday's late opening.
-    expect(openState(hours, new Date("2026-12-04T22:00:00Z"))?.open).toBe(true);
-    expect(openState(hours, new Date("2026-12-04T06:00:00Z"))).toEqual({ open: false, text: "Closed now · opens 12pm" });
-    expect(openState(hours, new Date("2026-12-06T09:00:00Z"))?.text).toBe("Closed now · opens tomorrow 12pm");
-    expect(openState(null)).toBeNull();
+    expect(openState(hours, new Date("2026-12-04T22:00:00Z"), CHECKED)?.open).toBe(true);
+    expect(openState(hours, new Date("2026-12-04T06:00:00Z"), CHECKED)).toEqual({ open: false, text: "Closed now · opens 12pm" });
+    expect(openState(hours, new Date("2026-12-06T09:00:00Z"), CHECKED)?.text).toBe("Closed now · opens tomorrow 12pm");
+    expect(openState(null, new Date("2026-12-04T17:00:00Z"), CHECKED)).toBeNull();
+  });
+  it("never says 'Open now' from hours nobody checked in 7 days (U4)", () => {
+    const at = new Date("2026-12-04T17:00:00Z");
+    expect(openState(hours, at, null)?.text).toBe("Usually open till 2am");
+    expect(openState(hours, at, "2026-11-20T09:00:00Z")?.text).toBe("Usually open till 2am");
+    for (const t of ["2026-12-04T06:00:00Z", "2026-12-04T17:00:00Z", "2026-12-06T09:00:00Z"]) expect(openState(hours, new Date(t), null)?.text).not.toMatch(/now/i);
+  });
+  it("a special day wins over the weekly hours, and its note is said (U6)", () => {
+    const h = { ...hours, special: [{ date: "2026-12-04", ranges: [], note: "Private event" }] };
+    expect(openState(h, new Date("2026-12-04T17:00:00Z"), CHECKED)).toEqual({ open: false, text: "Closed today · Private event" });
+    expect(specialDays(h, "2026-12-01")).toHaveLength(1);
+    expect(weekLines(h, new Date("2026-12-04T09:00:00Z"))?.[4]?.text).toMatch(/Closed/);
   });
 });
 

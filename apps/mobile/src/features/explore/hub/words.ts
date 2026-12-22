@@ -3,6 +3,7 @@
  * illustration that stands in for a photo. Pure functions, so they are tested without a screen.
  */
 import type { ArtKind, BadgeTone, IconName } from "@tonightly/ui-native";
+import { STALE_LIMITS } from "@tonightly/contracts";
 import { agoText } from "./time";
 
 const NBSP = " ";
@@ -138,7 +139,7 @@ export function flagBadges(flags: readonly string[]): BadgeSpec[] {
 }
 
 /** How long a "checked" date stays fresh before the badge turns amber (DESIGN-NOTES, freshness badge). */
-export const FRESH_FOR_DAYS = { place: 30, event: 2, deal: 7 } as const;
+export const FRESH_FOR_DAYS = { place: STALE_LIMITS.placeMs / 86_400_000, event: 2, deal: 7 } as const;
 
 /** `neutral`: not a check at all (a collection, a Take's date): plain text, no green or amber dot. */
 export type Checked = { text: string; stale: boolean; neutral?: boolean };

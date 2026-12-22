@@ -122,9 +122,9 @@ describe("the brand samples", () => {
   it("votes", () => {
     expect(render(ctx("plan_nudge", { payload: { missing: ["vote"] } })).body).toBe("3 of 5 voted. Polls close at 6pm.");
   });
-  it("leave now, with the T35 question (DECISIONS #49)", () => {
+  it("45 minutes before: the place and time, never when to leave (U21), with the T35 question (DECISIONS #49)", () => {
     expect(render(ctx("plan_reminder", { payload: { when: "leave_now" } })).body).toBe(
-      "Leave now to make your 8pm at Saffron Yard. Still coming? Yes, no or running late.",
+      "Saffron Yard at 8pm. Time to get ready. Still coming? Yes, no or running late.",
     );
   });
   it("the day-before reminder carries the T35 question; a party's reminder does not", () => {

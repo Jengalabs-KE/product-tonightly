@@ -23,7 +23,10 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   const [error, setError] = useState<string | null>(null);
   const organiser = plan.members.find((m) => m.role === "organiser");
   const members = plan.members.filter((m) => m.joinApproved);
-  const coming = members.filter((m) => m.state !== "out");
+  const coming = members.filter((m) => m.state === "in");
+  const maybe = members.filter((m) => m.state === "maybe").length;
+  const invited = members.filter((m) => m.state !== "in" && m.state !== "maybe" && m.state !== "out").length;
+  const counts = [`${coming.length} coming`, maybe ? `${maybe} maybe` : null, invited ? `${invited} invited` : null].filter(Boolean).join(" · ");
   const answered = members.filter((m) => m.answered).length;
   const step = stepIndex(plan, pitchCount);
   const open = isOpen(plan.status);
@@ -56,7 +59,7 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
         </div>
         <div className="plw-hero-people">
           <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" }))} size={30} ring="transparent" label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
-          <Text variant="footnote" color="on-photo">{coming.length} coming{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
+          <Text variant="footnote" color="on-photo">{counts}{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
         </div>
       </div>
       <ol className="plw-steps" aria-label="Plan progress">

@@ -4,16 +4,16 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
 import { Badge, CredentialMark, EmptyState, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
-import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
+import { EventTile, PlaceCheckedLine, placeChecked } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { takesPlansyBookings } from "@tonightly/contracts";
+import { isPlaceStale, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
-import { artFor, artVariant, categoryName, cityParts, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
-import { DAY_NAMES, openState, parseHours, rangesText } from "@/src/consumer/lib/hours";
+import { artFor, artVariant, categoryName, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
+import { openState, weekLines } from "@/src/consumer/lib/hours";
 import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
@@ -68,9 +68,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
 
   const now = new Date();
   const area = areaNameAt(place.location);
-  const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now) : null;
-  const week = parseHours(place.hours);
-  const today = cityParts(now).dow;
+  const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now, place.lastVerified) : null;
+  const week = weekLines(place.hours, now);
+  const hoursChecked = !isPlaceStale(place.lastVerified, now);
   const [{ value: ev }, takes, ratings, dishes] = await Promise.all([
     orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
     placeTakes(place.id),
@@ -101,14 +101,14 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
       </dl>
       <section aria-labelledby="hours-h">
-        <Text variant="title-3" as="h2" id="hours-h">{place.status === "closed_temporarily" ? "Usual hours" : "Opening hours"}</Text>
+        <Text variant="title-3" as="h2" id="hours-h">{place.status === "closed_temporarily" || (week && !hoursChecked) ? "Usual hours" : "Opening hours"}</Text>
         {week ? (
           <table className="c-hours" style={{ marginTop: "0.5rem" }}>
             <tbody>
               {week.map((d) => (
-                <tr key={d.day} aria-current={d.day === today && !place.status.startsWith("closed") ? "date" : undefined}>
-                  <th scope="row">{DAY_NAMES[d.day]}</th>
-                  <td>{rangesText(d.ranges)}</td>
+                <tr key={d.day} aria-current={d.today && !place.status.startsWith("closed") ? "date" : undefined}>
+                  <th scope="row">{d.day}</th>
+                  <td>{d.text}</td>
                 </tr>
               ))}
             </tbody>
@@ -116,6 +116,9 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         ) : (
           <Text variant="body" color="muted" as="p" style={{ marginTop: "0.5rem" }}>We don&apos;t have checked hours yet. Call ahead.</Text>
         )}
+        {week && !hoursChecked ? (
+          <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{place.lastVerified ? `Last ${placeChecked(place, now).text.replace("Checked", "checked")}. They may have changed: call ahead.` : "We haven't checked these hours. Call ahead."}</Text>
+        ) : null}
       </section>
       <section aria-labelledby="contact-h">
         <Text variant="title-3" as="h2" id="contact-h">Contact</Text>

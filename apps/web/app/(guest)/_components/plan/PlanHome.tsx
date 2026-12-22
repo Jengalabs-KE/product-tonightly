@@ -270,7 +270,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
         <section className="g-card" role="status">
           <Text variant="title-3" as="h2">{plan.status === "cancelled" ? `${organiser} called this plan off` : "This plan closed"}</Text>
           <Text as="p" color="text-2" className="g-gap-xs">
-            {plan.status === "cancelled" ? "Nothing is booked, and nobody pays anything." : "Nobody picked a place before the deadline, so it closed. Nothing was booked."}
+            {plan.status === "cancelled" ? plan.myRole === "organiser" ? "This plan is off. If you booked a table, cancel it with the venue." : "This plan is off." : "Nobody picked a place before the deadline, so it closed. Nothing was booked."}
           </Text>
         </section>
       ) : decided ? (

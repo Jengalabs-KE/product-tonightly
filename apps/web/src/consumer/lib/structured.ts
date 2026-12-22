@@ -1,7 +1,7 @@
 // schema.org structured data for place and event pages (search engines read it as JSON-LD).
 // Only facts we hold; no ratings until we have our own (we never re-publish another site's).
-import type { ResponseOf } from "@tonightly/contracts";
-import { parseHours } from "./hours";
+import { isPlaceStale, type ResponseOf } from "@tonightly/contracts";
+import { dateKey, parseHours, specialDays } from "./hours";
 import { safeHttpUrl } from "./safe-url";
 
 type Place = ResponseOf<"getPlace">["place"];
@@ -25,8 +25,11 @@ export function safeJson(v: unknown): string {
 
 const hhmm = (m: number) => `${String(Math.floor((m % 1440) / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
-export function placeJsonLd(p: Place, area: string | null, url: string): string {
-  const week = parseHours(p.hours);
+export function placeJsonLd(p: Place, area: string | null, url: string, now: Date = new Date()): string {
+  // Hours nobody checked in the last 7 days are not published as fact.
+  const checked = !isPlaceStale(p.lastVerified, now) && !p.status.startsWith("closed");
+  const week = checked ? parseHours(p.hours) : null;
+  const special = checked ? specialDays(p.hours, dateKey(now)) : [];
   const data: Record<string, unknown> = {
     "@context": "https://schema.org",
     "@type": TYPE[p.category] ?? "LocalBusiness",
@@ -41,9 +44,13 @@ export function placeJsonLd(p: Place, area: string | null, url: string): string 
   const site = safeHttpUrl(p.website);
   if (site) data.sameAs = [site];
   data.image = `${new URL(url).origin}/cards/place/${p.id}`;
-  if (week && !p.status.startsWith("closed"))
+  if (week)
     data.openingHoursSpecification = week.flatMap((d) =>
       d.ranges.map(([a, b]) => ({ "@type": "OpeningHoursSpecification", dayOfWeek: DAY[d.day], opens: hhmm(a), closes: hhmm(b) })),
+    );
+  if (special.length)
+    data.specialOpeningHoursSpecification = special.flatMap((s) =>
+      (s.ranges.length ? s.ranges : [[0, 0] as [number, number]]).map(([a, b]) => ({ "@type": "OpeningHoursSpecification", opens: hhmm(a), closes: hhmm(b), validFrom: s.date, validThrough: s.date })),
     );
   if (p.status === "closed_permanently") data.publicAccess = false;
   return safeJson(data);

@@ -79,6 +79,8 @@ export function itemFromRanked(row: RankedRowLike, opts: { openIsForAsk?: boolea
   if (status) item.status = status;
   // A "closed" answer still counts for any status; an unverified place is never called open.
   if (row.kind === "place" && opts.openIsForAsk && typeof d.open_now === "boolean" && (!d.open_now || status === "open")) item.openAtAsk = d.open_now;
+  const verified = row.kind === "place" ? str(d.verified_at) : undefined;
+  if (verified) item.verifiedAt = verified;
   const starts = str(d.starts_at) ?? (d.starts_at instanceof Date ? d.starts_at.toISOString() : undefined);
   if (starts) item.startsAt = starts;
   const ends = str(d.ends_at) ?? (d.ends_at instanceof Date ? d.ends_at.toISOString() : undefined);

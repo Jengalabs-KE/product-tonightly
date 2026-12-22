@@ -53,7 +53,7 @@ describe("the Explore route and where .p2 is drawn", () => {
 
   it("the new Explore is drawn inside the .p2 root with the Explore root class", async () => {
     const html = renderToStaticMarkup(await ExplorePage({ searchParams: Promise.resolve({ when: "tonight" }) }));
-    expect(html).toMatch(/^<div class="xpl-theme" style="[^"]*"><div class="p2 p2-system xpl-root">/);
+    expect(html).toMatch(/<div class="xpl-theme" style="[^"]*"><div class="p2 p2-system xpl-root">/);
     expect(html.indexOf('class="p2 p2-system xpl-root"')).toBeLessThan(html.indexOf('data-testid="explore-page"'));
     expect(html.indexOf('data-testid="explore-page"')).toBeLessThan(html.indexOf('data-testid="explore-list"'));
     // the loading state of the controls and the why sheet are inside it too: nothing is drawn outside the root

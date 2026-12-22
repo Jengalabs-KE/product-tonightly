@@ -4,7 +4,7 @@
 // gives the venue's own WhatsApp or phone, and says so.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, eventStatusWord, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -141,7 +141,11 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
 
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
-  const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
+  const coming = plan.members.filter((m) => m.joinApproved && m.state === "in");
+  const maybe = plan.members.filter((m) => m.joinApproved && m.state === "maybe").length;
+  // The table is for the people who said they are in; never fewer than the person asking.
+  const seats = Math.max(1, coming.length);
+  const changed = eventStatusWord(winner.target?.eventStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
   const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
@@ -159,8 +163,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>
           <p className="plw-itson-kicker t-overline">It&apos;s on</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
-          <Text variant="body" color="2" as="p">{when} · {coming.length} coming</Text>
+          <Text variant="body" color="2" as="p">{when} · {coming.length} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
+        {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
         {result.reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">
@@ -190,7 +195,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         <dl className="plw-facts t-body">
           <div><dt>Where</dt><dd>{href ? <Link href={href}>{name}</Link> : name}{place?.address ? `, ${place.address}` : ""}</dd></div>
           <div><dt>When</dt><dd>{when}</dd></div>
-          <div><dt>Who</dt><dd>{coming.map((m) => m.firstName ?? "Guest").join(", ") || "Just you so far"}</dd></div>
+          <div><dt>Who</dt><dd>{coming.map((m) => m.firstName ?? "Guest").join(", ") || "Nobody has said they're in yet"}{maybe ? ` · ${maybe} maybe` : ""}</dd></div>
         </dl>
         <div className="plw-row plw-gap-top">
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
@@ -201,10 +206,10 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           <div className="plw-stack plw-gap-top">
             <div>
               <Text variant="label" as="p">Book the table</Text>
-              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {coming.length}, {when}.</Text>
+              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {seats}, {when}.</Text>
             </div>
             <div className="plw-row">
-              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
+              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${seats}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
               {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
           </div>

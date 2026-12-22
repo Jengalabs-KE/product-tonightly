@@ -4,7 +4,8 @@
  * - B09's note: {"0": ["08:00-23:30"]} with 0 = Monday.
  * Anything else is "hours not known": we never guess that a place is open.
  */
-import { addDays, cityParts, clock, CITY_TZ, DAY_LONG } from "./time";
+import { isPlaceStale } from "@tonightly/contracts";
+import { addDays, cityParts, clock, CITY_TZ, DAY_LONG, shortDate } from "./time";
 
 export type DayHours = { day: number; ranges: Array<[number, number]> };
 
@@ -76,39 +77,52 @@ export function specialFor(hours: Record<string, unknown> | null | undefined, da
 
 export type OpenState = { open: boolean; text: string; closesSoon?: boolean };
 
-/** "Open now · until 11pm", "Closed now · opens 12pm", or null when hours are not known. */
-export function openState(hours: Record<string, unknown> | null | undefined, now: Date = new Date(), tz = CITY_TZ): OpenState | null {
+/**
+ * "Open now · until 11pm", "Closed now · opens 12pm", or null when hours are not known. `lastVerified` is the
+ * last check by a person or the venue. Older than 7 days, or never: the hours are only what the place
+ * usually does ("Usually open till 11pm"), never "Open now" (the shared rule, data-rules.ts).
+ */
+export function openState(hours: Record<string, unknown> | null | undefined, now: Date, lastVerified: string | null, tz = CITY_TZ): OpenState | null {
   const week = parseHours(hours);
-  if (!week) return null;
   const p = cityParts(now, tz);
   const minute = p.hh * 60 + p.mm;
   // Special days replace the weekly hours, for today and for last night's late hours.
   const special = specialFor(hours, p.date);
   const lastNight = specialFor(hours, addDays(p.date, -1));
-  const today = special ? { day: p.dow, ranges: special.ranges } : week[p.dow]!;
-  const yesterday = lastNight ? { day: (p.dow + 6) % 7, ranges: lastNight.ranges } : week[(p.dow + 6) % 7]!;
-  for (const [, b] of yesterday.ranges) {
-    if (b > 24 * 60 && minute < b - 24 * 60) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - 24 * 60 - minute <= 60 };
+  if (!week && !special) return null;
+  const stale = isPlaceStale(lastVerified, now);
+  const openTill = (b: number): string => (stale ? `Usually open till ${clock(b)}` : `Open now · until ${clock(b)}`);
+  const opens = (when: string): string => (stale ? `Usually opens ${when}` : `Closed now · opens ${when}`);
+  const today = special?.ranges ?? week?.[p.dow]!.ranges ?? [];
+  const yesterday = lastNight?.ranges ?? week?.[(p.dow + 6) % 7]!.ranges ?? [];
+  for (const [, b] of yesterday) {
+    if (b > 24 * 60 && minute < b - 24 * 60) return { open: true, text: openTill(b), closesSoon: b - 24 * 60 - minute <= 60 };
   }
   if (special && !special.ranges.length) return { open: false, text: special.note ? `Closed today · ${special.note}` : "Closed today" };
-  for (const [a, b] of today.ranges) if (minute >= a && minute < b) return { open: true, text: `Open now · until ${clock(b)}`, closesSoon: b - minute <= 60 };
-  const later = today.ranges.find(([a]) => a > minute);
-  if (later) return { open: false, text: `Closed now · opens ${clock(later[0])}` };
+  for (const [a, b] of today) if (minute >= a && minute < b) return { open: true, text: openTill(b), closesSoon: b - minute <= 60 };
+  const later = today.find(([a]) => a > minute);
+  if (later) return { open: false, text: opens(clock(later[0])) };
   for (let i = 1; i <= 7; i++) {
-    const d = week[(p.dow + i) % 7]!;
-    if (d.ranges.length) return { open: false, text: `Closed now · opens ${i === 1 ? "tomorrow" : DAY_LONG[d.day]} ${clock(d.ranges[0]![0])}` };
+    const dow = (p.dow + i) % 7;
+    const first = (specialFor(hours, addDays(p.date, i))?.ranges ?? week?.[dow]!.ranges ?? [])[0];
+    if (first) return { open: false, text: opens(`${i === 1 ? "tomorrow" : DAY_LONG[dow]} ${clock(first[0])}`) };
   }
-  return { open: false, text: "Closed now" };
+  return { open: false, text: stale ? "Hours may have changed" : "Closed now" };
 }
 
 export function rangesText(ranges: Array<[number, number]>): string {
   return ranges.length ? ranges.map(([a, b]) => `${clock(a)} – ${clock(b)}`).join(", ") : "Closed";
 }
 
-/** Seven lines, Monday first, for the Overview tab. */
-export function weekLines(hours: Record<string, unknown> | null | undefined): Array<{ day: string; text: string; today: boolean }> | null {
+/** Seven lines, Monday first. A special day in the next seven days replaces that line, with its date. */
+export function weekLines(hours: Record<string, unknown> | null | undefined, now: Date = new Date(), tz = CITY_TZ): Array<{ day: string; text: string; today: boolean }> | null {
   const week = parseHours(hours);
   if (!week) return null;
-  const today = cityParts(new Date()).dow;
-  return week.map((d) => ({ day: DAY_LONG[d.day]!, text: rangesText(d.ranges), today: d.day === today }));
+  const p = cityParts(now, tz);
+  return week.map((d) => {
+    const date = addDays(p.date, (d.day - p.dow + 7) % 7);
+    const special = specialFor(hours, date);
+    const text = special ? `${rangesText(special.ranges)} (${shortDate(date)} only)` : rangesText(d.ranges);
+    return { day: DAY_LONG[d.day]!, text, today: d.day === p.dow };
+  });
 }

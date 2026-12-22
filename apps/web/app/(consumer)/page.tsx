@@ -46,7 +46,7 @@ export default async function HomePage({ searchParams }: { searchParams?: Search
         <div className="c-wrap c-hero-in">
           <p className="c-hero-over" style={{ margin: 0 }}>{dayLabel(now)} · {DEFAULT_CITY.name}</p>
           <h1 id="hero-h">What&apos;s on tonight?</h1>
-          <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi, each with its source. Decide with your crew, no app needed.</p>
+          <p className="c-hero-sub" style={{ marginBottom: 0 }}>Places and events across Nairobi. Decide with your crew, no app needed.</p>
           <AskForm large id="hero-ask" placeholder={'Try "dinner in Karen"'} />
           <nav className="c-hero-chips" aria-label="Try asking">
             {ASK_EXAMPLES.map((q) => (

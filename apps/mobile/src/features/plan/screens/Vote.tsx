@@ -112,17 +112,17 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       <Card flat style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           {/* The group loop counts guests' votes too, who are not in the members list: no "of". */}
-          <Text variant="label" testID="voters">{plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text>
+          <Text variant="label" testID="voters">{!d.totals ? "Couldn't load the votes" : plan.loop ? `${voters} voted` : `${voters} of ${inMembers} voted`}</Text>
           {open && plan.deadline ? <Text variant="caption" color="warning">{`Closes ${deadlineText(plan.deadline, new Date())}`}</Text> : null}
         </View>
-        {plan.loop ? null : (
+        {plan.loop || !d.totals ? null : (
           <View style={{ marginTop: 10, height: 6, borderRadius: 3, backgroundColor: c.line, overflow: "hidden" }} aria-hidden>
             <View style={{ width: `${inMembers ? Math.min(100, (voters / inMembers) * 100) : 0}%`, height: 6, backgroundColor: c.accent }} />
           </View>
         )}
       </Card>
       <View style={{ marginTop: 10, gap: 8 }}>
-        <SmallPlanNotice voters={voters} status={plan.status} />
+        {d.totals ? <SmallPlanNotice voters={voters} status={plan.status} /> : null}
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
@@ -203,7 +203,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
       <CantMakeIt plan={plan} onChanged={() => void q.refresh()} />
       <Sheet open={lockOpen} title="Lock it now?" onClose={() => setLockOpen(false)}>
         <View style={{ gap: 12 }}>
-          <Text variant="body" color="text-2">{`${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted. The votes so far decide, and nobody can vote after this.`}</Text>
+          <Text variant="body" color="text-2">{`${!d.totals ? "Couldn't load how many have voted." : `${plan.loop ? `${voters} ${voters === 1 ? "has" : "have"}` : `${voters} of ${inMembers} have`} voted.`} The votes so far decide, and nobody can vote after this.`}</Text>
           <Button full loading={locking} onPress={() => void lock()} testID="lock-confirm">Lock and decide</Button>
           <Button variant="ghost" full onPress={() => setLockOpen(false)}>Keep voting</Button>
         </View>

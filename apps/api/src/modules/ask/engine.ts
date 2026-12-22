@@ -150,8 +150,9 @@ export function orderThings(
 }
 
 /** A finder place as the engine's item. `hoursChecked`: the finder checked its weekly hours for the window. */
-export function thingPlaceItem(p: { id: string; name: string; category: string; tags: string[]; area: string; avgSpendKes?: number; rating?: number; hours: unknown[]; location?: { lat: number; lng: number }; alcoholFocus?: boolean; ageMin?: number }, hoursChecked: boolean): EngineItem {
+export function thingPlaceItem(p: { id: string; name: string; category: string; tags: string[]; area: string; avgSpendKes?: number; rating?: number; hours: unknown[]; verifiedAt?: string | null; location?: { lat: number; lng: number }; alcoholFocus?: boolean; ageMin?: number }, hoursChecked: boolean): EngineItem {
   const item: EngineItem = { id: p.id, kind: "place", name: p.name, category: p.category, tags: p.tags, area: p.area, openAtAsk: hoursChecked && p.hours.length > 0 ? true : null };
+  if (p.verifiedAt) item.verifiedAt = p.verifiedAt;
   if (typeof p.avgSpendKes === "number") item.pricePerHead = p.avgSpendKes;
   if (typeof p.rating === "number") item.rating = p.rating;
   if (p.location) {

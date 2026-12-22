@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { useLeaving } from "@/src/ui/motion";
 import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
 import { AppTheme } from "./AppTheme";
 import { screenFor } from "./analytics";
@@ -107,6 +108,8 @@ function AppStack() {
   const theme = useTheme();
   const reduced = useReducedMotion();
   const { offline, retry } = useOfflineWithRetry();
+  // The strip stays drawn while it closes, and the page keeps its zero top inset until it has gone.
+  const strip = useLeaving(offline || null);
   const savedAt = useSavedAt();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -118,9 +121,9 @@ function AppStack() {
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.bg }}>
       <StatusBar style={theme.name === "dark" ? "light" : "dark"} />
-      <OfflineBanner offline={offline} savedAt={savedAt} onRetry={retry} />
-      {/* The banner already covers the top safe area, so the screens below it start at zero. */}
-      <SafeAreaInsetsContext.Provider value={offline ? { ...insets, top: 0 } : insets}>
+      <OfflineBanner offline={strip.shown === true} leaving={strip.leaving} savedAt={savedAt} onRetry={retry} />
+      {/* The banner covers the top safe area, so the screens below it start at zero. */}
+      <SafeAreaInsetsContext.Provider value={strip.shown ? { ...insets, top: 0 } : insets}>
         <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.bg }, ...pageMove(reduced) }}>
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />

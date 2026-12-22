@@ -4,7 +4,7 @@
  */
 import { MOTION, tokens, useReducedMotion } from "@tonightly/ui-native/v2";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { StyleProp, ViewStyle } from "react-native";
+import type { StyleProp, ViewProps, ViewStyle } from "react-native";
 import Animated, { Easing, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 
 const [x1, y1, x2, y2] = tokens.motion.easing.standard;
@@ -25,7 +25,7 @@ export function springTo(to: number, spring: keyof typeof MOTION.spring) {
  * Fades its children in and lets them rise into place (`smooth`); `leaving` fades them out over `state`.
  * Reduce Motion: a 150 ms fade both ways, nothing moves. Only opacity and transform change, so nothing else shifts.
  */
-export function Appear({ children, leaving = false, rise = MOTION.rise, style, testID }: { children: ReactNode; leaving?: boolean; rise?: number; style?: StyleProp<ViewStyle>; testID?: string }) {
+export function Appear({ children, leaving = false, rise = MOTION.rise, style, testID, pointerEvents }: { children: ReactNode; leaving?: boolean; rise?: number; style?: StyleProp<ViewStyle>; testID?: string; pointerEvents?: ViewProps["pointerEvents"] }) {
   const reduced = useReducedMotion();
   const seen = useSharedValue(0);
   const up = useSharedValue(0);
@@ -35,7 +35,7 @@ export function Appear({ children, leaving = false, rise = MOTION.rise, style, t
     up.set(reduced ? 1 : leaving ? fadeTo(0, MOTION.state) : springTo(1, "smooth"));
   }, [leaving, reduced, seen, up]);
   const moving = useAnimatedStyle(() => ({ opacity: seen.get(), transform: [{ translateY: (1 - up.get()) * rise }] }), [seen, up, rise]);
-  return <Animated.View testID={testID} style={[style, moving]}>{children}</Animated.View>;
+  return <Animated.View testID={testID} pointerEvents={pointerEvents} style={[style, moving]}>{children}</Animated.View>;
 }
 
 /** Keeps the last thing for as long as its way out takes, so it can leave instead of vanish. */

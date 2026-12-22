@@ -104,6 +104,7 @@ def test_a_night_runs_each_due_source_once_and_writes_the_report(sched):
     clock.t = datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)
     done = s.tick()
     rep = done["night_report"]
+    assert not any(k.startswith(("night_", "tick_step_failed:")) for k in out["alerts"] + done["alerts"])
     assert rep["night"] == "2026-12-03" and rep["found"] == sum(r["fetched"] for r in runs)
     # Each item counts once in the night's totals, however many sources saw it (per-source rows count it per source).
     assert 1 <= rep["auto_published"] <= sum(r["published"] for r in runs) and rep["not_finished"] == []
@@ -145,8 +146,10 @@ def test_no_source_starts_too_close_to_six(sched):
     out = s.tick()
     assert out["sources"] and all("skipped" in x for x in out["sources"] if "source" in x)
     clock.t = datetime(2026, 12, 3, 6, 5, tzinfo=NAIROBI)
-    rep = s.tick()["night_report"]
+    closed = s.tick()
+    rep = closed["night_report"]
     assert set(rep["not_finished"]) >= {"luma:nairobi"}
+    assert "night_unfinished:nairobi:2026-12-03" in closed["alerts"]  # so `discovery tick` can exit 3
     assert s.db.execute("select severity from discovery_alerts where key like 'night_unfinished:%'").fetchone()[0] == "critical"
 
 

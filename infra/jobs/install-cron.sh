@@ -73,6 +73,13 @@ if [[ "$MODE" == "--remove" ]]; then
   echo "Removed the plansy-jobs schedule (places, events, trends)."
   exit 0
 fi
+UNIT_DIR=${SYSTEMD_USER_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user}
+if ls "$UNIT_DIR"/plansy-{places,events,trends}.timer 2>/dev/null | grep -q .; then
+  echo "The systemd job units are installed; the jobs would be started twice. Remove them first:" >&2
+  echo "  bash infra/jobs/systemd/install-systemd.sh --remove --apply" >&2
+  echo "Nothing changed." >&2
+  exit 1
+fi
 if printf '%s\n' "$CLEAN" | grep -q '^# >>> plansy-discovery-'; then
   echo "The discovery-only schedule is installed too; it would run the tick twice. Remove it first:" >&2
   echo "  bash services/discovery/deploy/install-cron.sh nairobi --remove" >&2

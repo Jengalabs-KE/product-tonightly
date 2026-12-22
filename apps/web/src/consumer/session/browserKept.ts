@@ -1,13 +1,13 @@
 // No-account mode on the web: what someone saves before they have an account stays in this browser
 // (prototype v3 "no-account-me": "On this phone only"), and moves to the account when they sign in.
-// Only place and event IDs and the name shown are kept; nothing about the person.
+// Only place, event and thing-to-do IDs and the name shown are kept; nothing about the person.
 import { useMemo, useSyncExternalStore } from "react";
 import type { Client } from "@tonightly/contracts";
 
 export const BROWSER_SAVES_KEY = "tonightly.browser.saves";
 export const MAX_BROWSER_SAVES = 100;
 
-export type KeptTarget = { kind: "place"; placeId: string } | { kind: "event"; eventId: string };
+export type KeptTarget = { kind: "place"; placeId: string } | { kind: "event"; eventId: string } | { kind: "activity"; activityId: string };
 export interface BrowserSave { target: KeptTarget; name: string; savedAt: string }
 
 /** The part of localStorage this needs, so tests can pass a plain object. */
@@ -21,7 +21,9 @@ export function browserStore(): KeptStore | null {
   }
 }
 
-const idOf = (t: KeptTarget) => (t.kind === "place" ? t.placeId : t.eventId);
+export const keptId = (t: KeptTarget) => (t.kind === "place" ? t.placeId : t.kind === "event" ? t.eventId : t.activityId);
+/** The body PUT /me/saves takes for it. */
+export const saveBody = (t: KeptTarget) => (t.kind === "place" ? { placeId: t.placeId } : t.kind === "event" ? { eventId: t.eventId } : { activityId: t.activityId });
 
 export function readBrowserSaves(s: KeptStore | null): BrowserSave[] {
   if (!s) return [];
@@ -71,15 +73,15 @@ export function useBrowserSaves(): BrowserSave[] {
 }
 
 export function isKept(s: KeptStore | null, id: string): boolean {
-  return readBrowserSaves(s).some((x) => idOf(x.target) === id);
+  return readBrowserSaves(s).some((x) => keptId(x.target) === id);
 }
 
 /** Save or unsave in this browser. Returns whether it is saved now. Newest first; at most 100. */
 export function toggleBrowserSave(s: KeptStore | null, t: KeptTarget, name: string, now = new Date()): boolean {
   if (!s) return false;
   const list = readBrowserSaves(s);
-  if (list.some((x) => idOf(x.target) === idOf(t))) {
-    write(s, list.filter((x) => idOf(x.target) !== idOf(t)));
+  if (list.some((x) => keptId(x.target) === keptId(t))) {
+    write(s, list.filter((x) => keptId(x.target) !== keptId(t)));
     return false;
   }
   write(s, [{ target: t, name, savedAt: now.toISOString() }, ...list]);
@@ -87,7 +89,7 @@ export function toggleBrowserSave(s: KeptStore | null, t: KeptTarget, name: stri
 }
 
 /**
- * Drops the saves whose place or event is no longer listed (a takedown, say), so its name does not stay
+ * Drops the saves whose place, event or thing to do is no longer listed (a takedown, say), so its name does not stay
  * in the browser. Stops at the first other failure (offline, too many calls); what was not checked stays.
  */
 export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<void> {
@@ -96,19 +98,20 @@ export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore 
   for (const x of readBrowserSaves(s)) {
     try {
       if (x.target.kind === "place") await api.call("getPlace", { params: { placeId: x.target.placeId } });
-      else await api.call("getEvent", { params: { eventId: x.target.eventId } });
+      else if (x.target.kind === "event") await api.call("getEvent", { params: { eventId: x.target.eventId } });
+      else await api.call("getActivity", { params: { activityId: x.target.activityId } });
     } catch (e) {
-      if ((e as { status?: number }).status === 404) gone.add(idOf(x.target));
+      if ((e as { status?: number }).status === 404) gone.add(keptId(x.target));
       else break;
     }
   }
   // Read again: a save may have been made while we were asking.
-  if (gone.size) write(s, readBrowserSaves(s).filter((x) => !gone.has(idOf(x.target))));
+  if (gone.size) write(s, readBrowserSaves(s).filter((x) => !gone.has(keptId(x.target))));
 }
 
 /**
  * After sign-in: each browser save becomes an account save. Already saved (409) counts as moved;
- * a place or event that has gone (404) is dropped; anything else stays here to try next time.
+ * a place, event or thing to do that has gone (404) is dropped; anything else stays here to try next time.
  * Returns the names that moved.
  */
 export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore | null): Promise<string[]> {
@@ -118,7 +121,7 @@ export async function moveBrowserSaves(api: Pick<Client, "call">, s: KeptStore |
   const left: BrowserSave[] = [];
   for (const x of list) {
     try {
-      await api.call("createSave", { body: x.target.kind === "place" ? { placeId: x.target.placeId } : { eventId: x.target.eventId } });
+      await api.call("createSave", { body: saveBody(x.target) });
       moved.push(x.name);
     } catch (e) {
       const status = (e as { status?: number }).status;

@@ -75,7 +75,10 @@ export function b17World() {
   let plusAskedAt: string | null = null;
   const plan = { asksUsedToday: 8 as number | null };
   const myPlan = () => ({ tier: "free", asksUsedToday: plan.asksUsedToday, asksPerDay: 20, remindPerPlan: 15, resetsAt: "2027-02-05T21:00:00.000Z", notifyWhenOpenAt: plusAskedAt });
-  const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
+  const saves: Array<{ id: string; placeId: string | null; eventId: string | null; activityId?: string; collectionId: null; folder: string | null; createdAt: string }> =
+    [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
+  /** pf23: the listed things to do that have a save, by ID. */
+  const things = new Map<string, string>();
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
@@ -164,6 +167,10 @@ export function b17World() {
       return json(200, settings);
     }
     if (method === "GET" && path === "/me/saves") return json(200, { saves });
+    if (method === "GET" && things.has(path.replace("/activities/", ""))) {
+      const id = path.replace("/activities/", "");
+      return json(200, { activity: { id, title: things.get(id), kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null } });
+    }
     if (method === "GET" && (path === "/me/following" || path === "/me/followers")) return json(200, { users: [{ id: FRIEND, handle: "wanjiru.ke", firstName: "Wanjiru", photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null }] });
     if (method === "GET" && path === "/plans") return json(200, { plans: [] });
     if (method === "GET" && (m = /^\/plans\/([^/]+)\/result$/.exec(path))) {
@@ -235,6 +242,10 @@ export function b17World() {
 
   return {
     takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, plan,
+    saveThing(id: string, title: string) {
+      things.set(id, title);
+      saves.push({ id: uuid(), placeId: null, eventId: null, activityId: id, collectionId: null, folder: null, createdAt: iso(1) });
+    },
     get plusAskedAt() { return plusAskedAt; },
     get settings() { return settings; },
     get deleted() { return deleted; },

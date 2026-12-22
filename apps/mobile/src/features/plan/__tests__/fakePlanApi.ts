@@ -401,6 +401,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ method, path, body, as: ME });
+    // Saves are the shell fake's: one list for the signed-in person.
+    if (path.startsWith("/me/saves")) return auth.fetch(url, init);
     return handle(method, path, body, ME, u.searchParams);
   }) as typeof fetch;
 

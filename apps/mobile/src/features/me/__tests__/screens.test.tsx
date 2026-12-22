@@ -360,6 +360,16 @@ describe("Seen, Me and people", () => {
     expect(router.push).toHaveBeenCalledWith(nav.seen());
   });
 
+  it("a saved thing to do is listed by name, opens its own page and can be moved to a list", async () => {
+    const h = await b17Harness();
+    const thing = "00000000-0000-4000-8000-0000000000a1";
+    h.world.saveThing(thing, "Test Forest Walk");
+    render(h.wrap(<MeProfile />));
+    press(await screen.findByTestId("open-spots"));
+    press(await screen.findByText("Test Forest Walk"));
+    expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
+  });
+
   it("Me is a large title, a profile row and grouped rows, with no tabs, and every place is still reachable", async () => {
     const h = await b17Harness();
     render(h.wrap(<MeProfile />));

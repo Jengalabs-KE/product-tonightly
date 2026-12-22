@@ -112,7 +112,8 @@ def source_kind(s: SourceConfig) -> tuple[str, str, str]:
     feed, read under a written agreement, is the `partner` type and licence, credited by the partner's
     name (config.check_partner_source makes sure it has one); every other source goes by its adapter."""
     if s.source_type == SourceType.PARTNER_FEED:
-        return "partner", "partner", str(s.options["name"]).strip()
+        # a switched-off one may still be waiting for its name, and the writer files switched-off sources too
+        return "partner", "partner", str(s.options.get("name") or f"Discovery: {s.id}").strip()
     stype, licence = SOURCE_KIND.get(s.adapter, ("site", "public_page"))
     return stype, licence, s.options.get("name") or f"Discovery: {s.id}"
 

@@ -4,10 +4,10 @@ import type { Kv } from "@/src/shell/kv";
 /**
  * No-account mode (prototype v3 F4): hearts tapped before there is an account are kept on this
  * phone, then moved into the account at sign-up or sign-in and removed from the phone. Only the
- * place or event id, its name for the "Moved" list, and when it was saved: nothing about the person.
+ * place, event or thing-to-do id, its name for the "Moved" list, and when it was saved: nothing about the person.
  */
 
-export type PhoneTarget = { placeId: string } | { eventId: string };
+export type PhoneTarget = { placeId: string } | { eventId: string } | { activityId: string };
 export interface PhoneSave {
   target: PhoneTarget;
   name?: string;
@@ -19,13 +19,15 @@ export const PHONE_SAVES_KEY = "tonightly.phone.saves";
 /** The most a phone keeps; the oldest goes first. */
 export const PHONE_SAVES_MAX = 100;
 
-export const phoneKey = (t: PhoneTarget) => ("placeId" in t ? `p:${t.placeId}` : `e:${t.eventId}`);
+export const phoneKey = (t: PhoneTarget) => ("placeId" in t ? `p:${t.placeId}` : "eventId" in t ? `e:${t.eventId}` : `a:${t.activityId}`);
+/** What a kept save is called when we hold no name for it. */
+export const phoneKindName = (t: PhoneTarget) => ("placeId" in t ? "A place" : "eventId" in t ? "An event" : "A thing to do");
 
 function valid(x: unknown): x is PhoneSave {
   if (!x || typeof x !== "object") return false;
   const t = (x as PhoneSave).target as Record<string, unknown> | undefined;
   if (!t || typeof t !== "object") return false;
-  const ok = typeof t.placeId === "string" || typeof t.eventId === "string";
+  const ok = typeof t.placeId === "string" || typeof t.eventId === "string" || typeof t.activityId === "string";
   return ok && typeof (x as PhoneSave).savedAt === "string";
 }
 
@@ -58,7 +60,7 @@ export async function togglePhoneSave(kv: Kv, target: PhoneTarget, name?: string
 
 /**
  * Moves the phone's saves into the signed-in account. A save the account already has (409) counts
- * as moved; a place or event that is gone (404) is dropped. Anything else (offline, a server error)
+ * as moved; a place, event or thing to do that is gone (404) is dropped. Anything else (offline, a server error)
  * stays on the phone for the next sign-in. Returns what moved.
  */
 export async function movePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> {
@@ -81,7 +83,7 @@ export async function movePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> 
 }
 
 /**
- * Drops the saves whose place or event is no longer listed (a takedown, say), so its name does not stay
+ * Drops the saves whose place, event or thing to do is no longer listed (a takedown, say), so its name does not stay
  * on the phone. Stops at the first other failure (offline, too many calls); what was not checked stays.
  */
 export async function prunePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> {
@@ -89,7 +91,8 @@ export async function prunePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]>
   for (const s of await readPhoneSaves(kv)) {
     try {
       if ("placeId" in s.target) await api.call("getPlace", { params: { placeId: s.target.placeId } });
-      else await api.call("getEvent", { params: { eventId: s.target.eventId } });
+      else if ("eventId" in s.target) await api.call("getEvent", { params: { eventId: s.target.eventId } });
+      else await api.call("getActivity", { params: { activityId: s.target.activityId } });
     } catch (e) {
       if (e instanceof ApiCallError && e.status === 404) gone.add(phoneKey(s.target));
       else break;

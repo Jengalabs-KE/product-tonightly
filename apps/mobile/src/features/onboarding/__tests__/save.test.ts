@@ -97,13 +97,13 @@ describe("no-account saves kept on the phone", () => {
     expect(await readPhoneSaves(kv)).toEqual([]);
   });
 
-  it("a saved place that was taken down leaves the phone with its name; offline keeps everything", async () => {
+  it("a saved place or thing to do that was taken down leaves the phone with its name; offline keeps everything", async () => {
     const kv = memoryKv();
     await togglePhoneSave(kv, { placeId: A }, "Leaf Garden");
-    await togglePhoneSave(kv, { placeId: GONE }, "Closed Bar");
+    await togglePhoneSave(kv, { activityId: GONE }, "Closed Bar");
     const api = (status: (id: string) => number | null) => ({
-      call: async (_name: string, opts: { params: { placeId: string } }) => {
-        const code = status(opts.params.placeId);
+      call: async (_name: string, opts: { params: { placeId?: string; activityId?: string } }) => {
+        const code = status((opts.params.placeId ?? opts.params.activityId)!);
         if (code) throw new ApiCallError(code, "not_found", "No such place.");
         return {};
       },
@@ -112,6 +112,18 @@ describe("no-account saves kept on the phone", () => {
     expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden", "Closed Bar"]);
     expect((await prunePhoneSaves(api((id) => (id === GONE ? 404 : null)), kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
     expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
+  });
+
+  it("a thing to do is kept, moved and dropped as places are", async () => {
+    const { api, kv, d } = await signedIn();
+    await togglePhoneSave(kv, { activityId: A }, "Made-up pottery class");
+    await togglePhoneSave(kv, { activityId: GONE }, "Closed walk");
+    expect((await readPhoneSaves(kv)).map((s) => s.target)).toEqual([{ activityId: A }, { activityId: GONE }]);
+    api.markGone(GONE);
+    const moved = await movePhoneSaves(d.api, kv);
+    expect(moved.map((m) => m.name)).toEqual(["Made-up pottery class"]);
+    expect(api.savedTargets()).toEqual([A]);
+    expect(await readPhoneSaves(kv)).toEqual([]);
   });
 
   it("a save that fails for another reason stays on the phone for next time", async () => {

@@ -5,8 +5,10 @@ import { useEffect } from "react";
 import { Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
 import { accountLinks } from "../session/RequireSignIn";
-import { browserStore, pruneBrowserSaves, useBrowserSaves, type BrowserSave } from "../session/browserKept";
+import { browserStore, keptId, pruneBrowserSaves, useBrowserSaves, type BrowserSave, type KeptTarget } from "../session/browserKept";
 import { useSession } from "../session/SessionProvider";
+
+const pageOf = (t: KeptTarget) => `/${t.kind === "place" ? "places" : t.kind === "event" ? "events" : "activities"}/${keptId(t)}`;
 
 export function NoAccountMe({ initial }: { initial?: BrowserSave[] }) {
   const here = useBrowserSaves();
@@ -31,8 +33,8 @@ export function NoAccountMe({ initial }: { initial?: BrowserSave[] }) {
         ) : (
           <ul className="c-list">
             {saves.slice(0, 5).map((s) => (
-              <li key={s.target.kind === "place" ? s.target.placeId : s.target.eventId}>
-                <a href={s.target.kind === "place" ? `/places/${s.target.placeId}` : `/events/${s.target.eventId}`}>{s.name}</a>
+              <li key={keptId(s.target)}>
+                <a href={pageOf(s.target)}>{s.name}</a>
               </li>
             ))}
           </ul>

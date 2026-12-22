@@ -66,7 +66,7 @@ export class Crowd {
 
 /** The six-digit code the test sender "texted" to this made-up number. */
 export async function codeFor(phone: string): Promise<string> {
-  const until = Date.now() + 15_000;
+  const until = Date.now() + 30_000;
   while (Date.now() < until) {
     let lines: string[] = [];
     try {

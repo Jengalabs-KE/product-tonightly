@@ -41,6 +41,8 @@ const CODE_NAMES: RegExp[] = [
 const CODE_NAMES_IN: Record<string, RegExp[]> = {
   "apps/mobile/app.json": [/"(?:slug|scheme)": "tonightly"/g],
   "apps/mobile/src/shell/links.ts": [/\bSCHEME = "tonightly"/g],
+  // A made-up API reply: the rating field, spelled as the API sends it and the web reads it.
+  "apps/web/scripts/first-screen-replies.json": [/"tonightly": \{/g],
   // The calendar event id. Calendars use it to match an event they already hold, so it never changes.
   "apps/web/app/(guest)/_lib/ics.ts": [/\$\{esc\(e\.uid\)\}@tonightly\b/g],
   // Storage keys on the phone and in the browser. Renaming one would lose what a person has saved.

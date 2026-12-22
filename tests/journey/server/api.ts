@@ -5,7 +5,7 @@
  *
  * Run from apps/api (the runner does this): tsx ../../tests/journey/server/api.ts
  */
-import { appendFileSync } from "node:fs";
+import { appendFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { buildApp } from "../../../apps/api/src/app";
 import { loadConfig } from "../../../apps/api/src/config";
@@ -20,6 +20,8 @@ const smsFile = process.env.JOURNEY_SMS_FILE;
 if (!smsFile) throw new Error("JOURNEY_SMS_FILE is not set");
 const config = loadConfig();
 if (config.env !== "local") throw new Error("the journey API runs with TONIGHTLY_ENV=local only");
+
+if (process.env.JOURNEY_PID_FILE) writeFileSync(process.env.JOURNEY_PID_FILE, String(process.pid));
 
 const log = jsonLogger("journey-api");
 const sms = new MockSmsProvider((m) => {

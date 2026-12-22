@@ -194,15 +194,22 @@ async function saveName(guest: Person): Promise<void> {
   await expect(field).toBeHidden();
 }
 
-/** A guest in a full vote: In, Maybe or Pass on each place, then their first name. */
+/**
+ * A guest in a full vote: In, Maybe or Pass on each place, then their first name. The page marks a tap
+ * before it is saved, so each vote waits for the server's OK, and the marks are read again after a reload.
+ */
 export async function guestVotes(guest: Person, votes: Partial<Record<PlaceKey, Choice>>): Promise<void> {
-  for (const [place, choice] of Object.entries(votes) as [PlaceKey, Choice][]) {
-    const button = guest.page.getByRole("button", { name: `${choice} on ${PLACES[place].name}` });
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-    await expect(button).toBeEnabled();
+  const taps = Object.entries(votes) as [PlaceKey, Choice][];
+  const button = (place: PlaceKey, choice: Choice) => guest.page.getByRole("button", { name: `${choice} on ${PLACES[place].name}` });
+  for (const [place, choice] of taps) {
+    const saved = guest.page.waitForResponse((r) => r.url().endsWith("/vote") && r.request().method() === "PUT");
+    await button(place, choice).click();
+    expect((await saved).ok(), `${guest.name}'s ${choice} on ${PLACES[place].name} was saved`).toBeTruthy();
   }
   await saveName(guest);
+  await guest.page.reload();
+  for (const [place, choice] of taps) await expect(button(place, choice)).toHaveAttribute("aria-pressed", "true");
+  await ready(guest.page);
 }
 
 /** A guest in "Simply decide": one tap, their first name, done. */

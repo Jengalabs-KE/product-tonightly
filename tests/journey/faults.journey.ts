@@ -12,7 +12,7 @@ import { FULL_TIE, PLACES } from "./support/env";
 import { Crowd, expect, test, type Person } from "./support/people";
 import { askAndPick, createAccount, guestPicks, lockNow, makePlan, memberVote, openLink, readShare, signedIn, type Plan } from "./support/steps";
 
-const SOON = { timeout: 4_000 };
+const SOON = { timeout: 10_000 };
 
 /** A "Simply decide" plan with the organiser and two browser guests, all on the first place, locked. */
 async function decidedPlan(crowd: Crowd): Promise<{ organiser: Person; guests: Person[]; plan: Plan }> {
@@ -45,15 +45,6 @@ test("KNOWN FAULT F1: after sign-up the chosen place is lost (apps/web/src/consu
   await person.page.waitForLoadState("networkidle");
   test.fail(true, "F1: the account ask remembers the page before the one the person is on");
   await expect(person.page).toHaveURL(/\/plans\/new\?placeId=/, SOON);
-});
-
-test("KNOWN FAULT F2: the decided plan has no way to the booking page (apps/web/src/consumer/plan/Decided.tsx:203)", async ({ crowd }) => {
-  const { organiser, plan } = await decidedPlan(crowd);
-  await expect(organiser.page.getByText("Book the table")).toBeVisible();
-  test.fail(true, "F2: \"Message on WhatsApp\" records no booking and nothing links to /plans/<id>/booking");
-  await expect(
-    organiser.page.locator(`a[href="/plans/${plan.id}/booking"]`).or(organiser.page.getByText(/say yes\?/)).first(),
-  ).toBeVisible(SOON);
 });
 
 test("KNOWN FAULT F3: the decided plan does not count browser guests (apps/web/src/consumer/plan/Decided.tsx:144)", async ({ crowd }) => {

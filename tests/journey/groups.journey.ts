@@ -199,10 +199,14 @@ for (const group of GROUPS) {
       const popup = await whatsapp;
       await popup.waitForURL(/wa\.me/);
       expect(popup.url()).toContain("wa.me/25400091000");
-      expect(decodeURIComponent(popup.url())).toContain("could we book a table for");
+      // Before typing over it: the message and the form count the account holders who are in. Browser
+      // guests are left out today (known fault F3). When they are counted too, this becomes `going`.
+      const { accounts } = goingCount(plan.id);
+      expect(decodeURIComponent(popup.url())).toContain(`could we book a table for ${accounts},`);
       await popup.close();
-      // known fault F2: the plan page has no way to the booking page, so go there by address.
-      await page.goto(`/plans/${plan.id}/booking`);
+      await page.getByRole("link", { name: "Booked it? Save it here" }).click();
+      await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/booking$`));
+      await expect(page.getByLabel("How many")).toHaveValue(String(accounts));
       // known fault F3: the head count leaves out browser guests, so the organiser types it.
       await page.getByLabel("How many").fill(String(going));
       // known fault F4: this records the booking but opens no message.

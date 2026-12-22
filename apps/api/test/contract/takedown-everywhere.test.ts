@@ -134,4 +134,21 @@ describe("one takedown request, seen from the API (pf18)", () => {
     expect((await queued()).every((r) => r.done)).toBe(true);
     expect(env.storage.removed.map((r) => r.path)).toEqual(expect.arrayContaining(files));
   });
+
+  it("keeps the Takes of a record that was merged into a listed one", async () => {
+    const [kept, copy] = await seedPlaces(env, 2);
+    const author = await signIn(env);
+    const { takeId } = await takeWithPhoto(author.userId, copy!);
+    const web = caller(env);
+    const listed = async () => (await takes(web, `/users/${author.userId}/takes`)).map((t) => t.id);
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${copy!}`;
+    expect(await listed()).toEqual([]); // hidden, not merged
+    await env.admin.sql`insert into public.merges (kind, kept_id, merged_id) values ('place', ${kept!}, ${copy!})`;
+    expect(await listed()).toEqual([takeId]);
+    expect((await web.raw("GET", `/takes/${takeId}`)).status).toBe(200);
+    expect((await web.raw("GET", `/takes/${takeId}/comments`)).status).toBe(200);
+    await env.admin.sql`update public.places set listing_status = 'removed' where id in (${kept!}, ${copy!})`;
+    expect(await listed()).toEqual([]);
+    expect((await web.raw("GET", `/takes/${takeId}`)).status).toBe(404);
+  });
 });

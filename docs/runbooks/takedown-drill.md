@@ -75,7 +75,8 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | The place page's copy of a Take photo | Removal of the place (pf18). The author keeps their Take | At once; the file within 15 minutes |
 | Text of public submissions about the listing | Removal (pf18). The sealed contact and consent record stay | At once |
 | Discovery's cached pages and extractions of the listing's sources | Removal (pf18). The next read of the page leaves out what is taken down | At once |
-| The same venue or event found again under a new ID | A clear match: the discovery writer refuses it and empties its copy (pf18). An unsure one (a partly alike name, another start, no map point, or an open listing it could be instead) is not published: a curator sees it with the note "may be a removed listing" | The same run |
+| The same venue or event found again under a new ID | A clear match (for a place: the same full name within 50 m): the discovery writer refuses it and empties its copy (pf18). An unsure one (a partly alike name, another start, no map point, or an open listing it could be instead) is not published: a curator sees it with the note "may be a removed listing" | The same run |
+| A find that already waits with a curator when its listing is removed | The same name (and time or place): the question is closed as rejected and its candidate deleted by the removal. The find's own copy is emptied by the next run, which also closes the ones spelled another way or adds the warning | At once; the rest on the next run |
 | A new event found at a removed venue | Not published: a curator sees it with the note "the venue may be a removed listing" | The same run |
 | Other people's view of a Take about a removed place or event | Hidden everywhere by the API; the author keeps it | At once |
 | Leftovers of listings removed before pf18 | The migration clears them once (`private.pf18_clear_removed()`, safe to run again) | At the deploy |
@@ -94,6 +95,7 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | Social counts (`ranking.buzz_observations`) | Removal (gap G2, fixed), `buzz_item_takedown` (gap G6, fixed), purge | At once |
 | Buzz labels (`ranking.buzz`) and trending rows (`ranking.trending_lists`, `ranking.trending_entries`) | Removal and `buzz_item_takedown`: at once. **Purge or pause of a whole source: not yet** (ps209's S11); until then the next hourly run | At once after S11; within 1 hour today |
 | Takes (text, photos) | `take_takedown` (gap G5, fixed) | At once |
+| Other people's Takes about a removed or held place or event | Hidden by the API and by the database's own read rules (`private.take_listed`). The author and moderators still read them | At once |
 | The warehouse lake | Tombstones written by removal and purge; the nightly run applies them to every file, then marks them done | Next nightly run (under 24 hours) |
 | Warehouse marts (`public.mart_*`) | Rebuilt from the cleaned lake at the same run | Next nightly run |
 | API and web response caches | Place pins (`apps/web/app/api/places/route.ts`), Take photos and share cards send `max-age=300` (5 minutes) | 5 minutes (limit: 1 hour) |
@@ -143,6 +145,9 @@ The script's last line is `PASS`. Write the date, who ran it, the two times it p
 - **An event at a removed venue** is its own listing and keeps the venue's name. The console lists the upcoming ones on the request before Remove: tick them to take them down too.
 - **A page read by a model** (`discovery_extractions`) may be read again after its text changes, and that reading can name a removed event again. It is staff only, and it is never listed.
 - **A photo link that ends in an image type** is blocked whatever its query, so a site that serves different pictures from one such path loses all of them.
+- pf18: discovery keeps the list of event links it read on a listing page. A link can spell the title of a removed event. Staff only. The list is written again at each read.
+- pf18: a new event at a removed venue goes to a curator only when the venue's name is spelled nearly the same. "Zebra Terrace Lounge, Westlands Rd" is published at once and shows that name.
+- pf18: the one-time pass in migration `20261222180000` compares every cached page with every removed name. 40 removed listings and 8,000 pages took 4 seconds; 3,000 removed took over 2 minutes. Count the removed listings before the deploy: `select (select count(*) from places where listing_status = 'removed') + (select count(*) from events where listing_status = 'removed')`.
 
 ## Walked once
 

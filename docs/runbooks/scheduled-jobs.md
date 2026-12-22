@@ -100,6 +100,22 @@ discovery Instagram source, in `public.sources`.
 **Alerts, not pauses**: after 3 failed tries the runner alerts once and keeps the schedule. It does not pause the
 source. A person decides whether to pause it in `public.sources`.
 
+## Google Maps reader: not scheduled
+
+The Google Maps public-page job (`services/gmaps`, source `google_maps_web`) has a reader but **no job
+line here**: nothing schedules it, `install-cron.sh` does not know it, and the source is paused in
+`public.sources`. It stays off until its review is clean and Nilay switches it on. On 23 Dec 2026 its
+one trial met Google's "limited view" for signed-out visitors and stopped, so switched on today it
+would stop at its first page each night. Details and commands: `services/gmaps/README.md`.
+
+By hand, for a look (it asks nothing while the source is paused):
+
+    DATABASE_URL=... GMAPS_DOCKER_NETWORK=... services/gmaps/bin/run.sh run --dry-run
+
+When a job line is added, it must treat exit code 3 (the site pushed back) like the Instagram job's
+deliberate stops: one alert, **no retry**. The job itself refuses to ask anything more on a day it has
+met a wall, so a retry would exit 0 and hide the alert.
+
 ## Switch the jobs off
 
     bash infra/jobs/install-cron.sh --remove

@@ -19,6 +19,8 @@ const MODAL_MOVE = Platform.OS === "web" ? "fade" : "none";
 const TOP = 0.06;
 /** Asked to close by a drag and still open after this long: the screen said no, so it comes back. */
 const REFUSED_MS = 250;
+/** Given to what is inside a sheet on its way out: a second press there does nothing. */
+const SHUT = { current: true };
 
 /**
  * Sheets still on their way out. The phone cannot show a second modal while one is leaving, so a sheet that opens
@@ -87,6 +89,8 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const rooted = useRef(false);
   const view = useRef(0);
   const content = useRef(0);
+  /** The height changed under a finger, so the rest is out of date. */
+  const missed = useRef(false);
   const live = useRef({ open, onClose, tall });
   live.current = { open, onClose, tall };
 
@@ -99,11 +103,17 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const start = useSharedValue(0);
   const held = useSharedValue(false);
   const ended = useSharedValue(false);
+  /**
+   * Closed and on its way out. Turning the gestures off cancels a finger that is still down, and that must not send
+   * the sheet back to its rest.
+   */
+  const going = useSharedValue(!open);
   const canGrow = useSharedValue(false);
   const grown = useSharedValue(size === "large");
 
   const put = (first: boolean) => {
-    if (!panel.current || held.value) return;
+    if (!panel.current) return;
+    if (held.value) { missed.current = true; return; }
     const to = live.current.tall && size !== "fit" ? H.current * TOP : H.current - panel.current;
     if (!live.current.tall || size === "fit") short.set(to);
     if (!first && to === rest.value) return;
@@ -138,11 +148,22 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
     canGrow.set(size === "medium" && over);
   };
 
+  // A new size asked for while open. The box's new height then moves it (onPanel).
+  const sized = useRef(size);
+  useEffect(() => {
+    if (sized.current === size) return;
+    sized.current = size;
+    setTall(size === "large");
+    grown.set(size === "large");
+    canGrow.set(false);
+  }, [size, grown, canGrow]);
+
   // Closed by its screen (a button, the dim area, Android back), or opened again while it was leaving.
   const wasOpen = useRef(open);
   useLayoutEffect(() => {
     if (wasOpen.current === open) return;
     wasOpen.current = open;
+    going.set(!open);
     if (open) {
       shown.set(1);
       rest.set(-1);
@@ -173,9 +194,15 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
   const grow = () => setTall(true);
   const shrink = () => setTall(false);
 
+  const caughtUp = () => {
+    if (!missed.current) return;
+    missed.current = false;
+    if (live.current.open) put(false);
+  };
   const release = (velocity: number) => {
     "worklet";
     held.set(false);
+    if (going.value) return;
     const rests = canGrow.value ? [full.value * TOP, short.value] : [rest.value];
     const to = sheetRest(y.value, velocity, rests, full.value);
     if (to >= full.value) {
@@ -188,11 +215,14 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
     // Short again: hand back the room below the screen's edge once it has landed, where no one sees it.
     const landed = canGrow.value && to === short.value ? (finished?: boolean) => { "worklet"; if (finished) { grown.set(false); scheduleOnRN(shrink); } } : undefined;
     if (reduced) { y.set(to); landed?.(true); } else y.set(spring(to, "gentle", velocity, landed));
+    // A sheet that can grow has already chosen between its two rests.
+    if (!canGrow.value) scheduleOnRN(caughtUp);
   };
-  const onBegin = () => { "worklet"; cancelAnimation(y); start.set(y.value); held.set(true); ended.set(false); };
+  const onBegin = () => { "worklet"; if (going.value) return; cancelAnimation(y); start.set(y.value); held.set(true); ended.set(false); };
   const onActivate = () => { "worklet"; scheduleOnRN(take); if (canGrow.value && !grown.value) { grown.set(true); scheduleOnRN(grow); } };
   const onUpdate = (e: { translationY: number }) => {
     "worklet";
+    if (going.value) return;
     const to = start.value + e.translationY;
     const top = canGrow.value ? full.value * TOP : rest.value;
     y.set(to < top ? top + rubber(to - top) : to);
@@ -218,7 +248,7 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
           <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0, backgroundColor: dim }, shade]} />
           <Pressable style={{ position: "absolute", left: 0, right: 0, top: 0, bottom: 0 }} onPress={onClose} aria-label="Close" role="button" />
           <Animated.View role="dialog" aria-modal aria-label={title} testID="sheet" onLayout={onPanel} style={[{ position: "absolute", left: 0, right: 0, top: 0 }, height, look, move]}>
-            <TouchTakenProvider value={taken}>
+            <TouchTakenProvider value={open ? taken : SHUT}>
             <GestureDetector gesture={bar}>
               <View collapsable={false} testID="sheet-bar">{header}</View>
             </GestureDetector>

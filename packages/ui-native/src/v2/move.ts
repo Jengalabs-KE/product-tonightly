@@ -19,17 +19,21 @@ const POP = { ...tokens.motion.spring.pop };
 export const FADE_MS = ms(T.reduced);
 export const STATE_MS = ms(T.state);
 
+/** The share of its starting energy a leaving thing has when it counts as gone. */
+const LEFT = 1e-4;
+
 export type SpringName = "snappy" | "smooth" | "gentle" | "pop";
 export type Done = (finished?: boolean) => void;
 
 /**
  * Move to `to` on one of the kit's springs. `velocity` carries on at the finger's speed (points a second).
- * `clamp` stops dead at the end, for a thing that leaves the screen.
+ * `clamp` is for a thing that leaves the screen: it never passes the end, and counts as there once it is within about
+ * 1% of the way, so nothing waits for the last points of a move no one can see.
  */
 export function spring(to: number, name: SpringName, velocity = 0, done?: Done, clamp = false): number {
   "worklet";
   const s = name === "snappy" ? SNAPPY : name === "smooth" ? SMOOTH : name === "gentle" ? GENTLE : POP;
-  return withSpring(to, { mass: s.mass, stiffness: s.stiffness, damping: s.damping, velocity, overshootClamping: clamp, reduceMotion: ReduceMotion.Never }, done);
+  return withSpring(to, { mass: s.mass, stiffness: s.stiffness, damping: s.damping, velocity, overshootClamping: clamp, ...(clamp ? { energyThreshold: LEFT } : null), reduceMotion: ReduceMotion.Never }, done);
 }
 
 /** A timed change on the kit's curve: fades and colour. Default: the Reduce Motion fade, 150 ms. */

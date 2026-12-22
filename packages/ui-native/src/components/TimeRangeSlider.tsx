@@ -79,7 +79,7 @@ function Handle({ at, other, held, first, track, gap, reduced, onStep, value, on
   });
   const place = useAnimatedStyle(() => ({ transform: [{ translateX: at.value }] }), [at]);
   return (
-    <GestureDetector gesture={pan}>
+    <GestureDetector gesture={pan} touchAction="pan-y">
       <Animated.View
         accessible
         role="slider"

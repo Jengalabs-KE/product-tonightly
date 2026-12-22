@@ -1,5 +1,6 @@
 // Where a dragged thing goes when the finger lets go. Plain maths, safe in a worklet, tested on its own.
-// Each looks a little ahead of the finger, so a quick flick counts as much as a long drag.
+// A sheet and a swipe row look a little ahead of the finger, so a quick flick counts as much as a long drag.
+// A vote does not: only a card let go past the line votes.
 
 /** How far ahead to look, in seconds. */
 const AHEAD = 0.15;
@@ -24,15 +25,12 @@ export function voteSide(x: number, width: number): -1 | 0 | 1 {
   return x > line ? 1 : x < -line ? -1 : 0;
 }
 
-/** The vote on release: past the line and not moving back, or a quick flick the same way. */
+/** The vote on release: past the line and not being flicked back. A flick short of the line is no vote. */
 export function voteOnRelease(x: number, velocity: number, width: number): -1 | 0 | 1 {
   "worklet";
-  const dir = x > 0 ? 1 : x < 0 ? -1 : 0;
-  if (dir === 0 || velocity * dir < -FLICK) return 0;
-  if (voteSide(x, width) !== 0) return dir;
-  return velocity * dir > FLICK && Math.abs(x) > width * 0.08 ? dir : 0;
+  const side = voteSide(x, width);
+  return side !== 0 && velocity * side >= -FLICK ? side : 0;
 }
-
 /** A swipe row: shut (0), open on its buttons (1), or run the first action (2). `x` is how far it is pulled, positive. */
 export function rowOnRelease(x: number, velocity: number, open: number, full: number): 0 | 1 | 2 {
   "worklet";

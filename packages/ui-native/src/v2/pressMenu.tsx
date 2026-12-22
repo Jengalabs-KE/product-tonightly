@@ -51,7 +51,7 @@ export function PressMenu({ title, items, children, reduceMotion }: PressMenuPro
   const forReader = useMemo(() => (items.length ? { actions: [{ name: "menu", label: "More actions" }], run: () => run.current() } : null), [items.length]);
   return (
     <>
-      <GestureDetector gesture={hold}>
+      <GestureDetector gesture={hold} touchAction="pan-y">
         <Animated.View testID="press-menu" style={lift}>
           <TouchTakenProvider value={taken}><RowActionsProvider value={forReader}>{children}</RowActionsProvider></TouchTakenProvider>
         </Animated.View>

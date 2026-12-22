@@ -20,11 +20,15 @@ describe("vote card", () => {
   it("the line is 30% of the width, each way", () => {
     expect([voteSide(91, 300), voteSide(89, 300), voteSide(-91, 300)]).toEqual([1, 0, -1]);
   });
-  it("votes past the line, or on a quick flick the same way", () => {
+  it("votes past the line, each way", () => {
     expect(voteOnRelease(120, 0, 300)).toBe(1);
     expect(voteOnRelease(-120, 0, 300)).toBe(-1);
-    expect(voteOnRelease(40, 900, 300)).toBe(1);
-    expect(voteOnRelease(-40, -900, 300)).toBe(-1);
+    expect(voteOnRelease(120, 900, 300)).toBe(1);
+  });
+  it("a flick short of the line is no vote", () => {
+    expect(voteOnRelease(40, 900, 300)).toBe(0);
+    expect(voteOnRelease(-40, -900, 300)).toBe(0);
+    expect(voteOnRelease(89, 5000, 300)).toBe(0);
   });
   it("does not vote on a small move, a tap, or a throw back to the middle", () => {
     expect(voteOnRelease(40, 100, 300)).toBe(0);

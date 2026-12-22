@@ -35,9 +35,10 @@ export type PressableProps = Omit<RNPressableProps, "style" | "children"> & {
   style?: StyleProp<ViewStyle>;
   /**
    * What a press looks like. "scale" (default): 0.97 on the `snappy` spring and a slight dim.
+   * "dim": the dim without the scale, for full-width rows, segments and text links, where a shrinking box looks wrong.
    * "row": a row of a grouped list keeps its size and gets a highlight. "none": for a scrim.
    */
-  feedback?: "scale" | "row" | "none";
+  feedback?: "scale" | "dim" | "row" | "none";
   /** The row highlight. Default: the theme's fill. */
   highlight?: string;
   /** Haptic on press, from the table in design/MOTION.md. Default: none (a tap that only navigates stays quiet). */
@@ -62,6 +63,7 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
   const p = useSharedValue(0);
   const live = !disabled && feedback !== "none";
   const row = feedback === "row";
+  const keeps = reduced || feedback === "dim";
   // The caller's own opacity, transform and fill stay; the press works on top of them.
   const flat = StyleSheet.flatten(style) as ViewStyle | undefined;
   const base = typeof flat?.opacity === "number" ? flat.opacity : 1;
@@ -73,9 +75,9 @@ export function Pressable({ children, style, feedback = "scale", highlight, hapt
     if (row) return { backgroundColor: interpolateColor(p.value, [0, 1], [from, to]) };
     return {
       opacity: base * (1 - (1 - pressOpacity) * p.value),
-      transform: [...(own ?? []), { scale: reduced ? 1 : 1 - (1 - pressScale) * p.value }] as never,
+      transform: [...(own ?? []), { scale: keeps ? 1 : 1 - (1 - pressScale) * p.value }] as never,
     };
-  }, [p, row, from, to, base, ownKey, reduced, pressScale, pressOpacity]);
+  }, [p, row, from, to, base, ownKey, keeps, pressScale, pressOpacity]);
 
   // Turned off mid-press (a button that disables itself): no press-out comes, so let go here.
   useEffect(() => { if (!live) p.set(0); }, [live, p]);

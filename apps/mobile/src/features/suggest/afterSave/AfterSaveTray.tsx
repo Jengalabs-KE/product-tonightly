@@ -5,7 +5,7 @@
 import { Icon, Photo, Text, elevation, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { View } from "react-native";
 import { Appear } from "@/src/ui/motion";
-import { Pressable } from "@/src/ui/press";
+import { Pressable } from "@/src/ui";
 import { WORDS, type AfterSaveItem } from "./model";
 
 const HIT = tokens.space["cell-min"];

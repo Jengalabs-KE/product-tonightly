@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: premium feel, phone component kit (pfp1), review fixes
+
+Built, not landed. The kit's sheet, swipe card, slider, swipe row, press menu and shared press follow the finger. Review round 1 (`.review/pfp1-r1.md`) found 1 blocker, 3 majors and 7 minors; all are fixed with tests (`.handover/pfp1-fix1.md`). A swipe now votes only past the line. The app's own `Pressable` is gone: there is one, the kit's. Next: a short check round, then landing. Not tried on a phone.
+
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 
 The phone app has the shared press, motion, haptics and list parts (rows M3-01, 02, 06, 10, 11, M5-02, M6-02, M8-02). It adds native libraries, so it needs a new app build, and no phone or native build has been tried yet: the first build is the proof that it starts. M6-02 shows nothing until M6-03 and 04. Review `.review/pfp2-r1.md`: no blockers or majors. Open minors: the shared `Pressable` replaces a caller's own `opacity` or `transform` (groups P3 to P8, note this); Android gains the VIBRATE permission.

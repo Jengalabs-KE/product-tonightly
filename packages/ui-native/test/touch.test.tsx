@@ -6,16 +6,38 @@ import { Text } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Phase = "onBegin" | "onActivate" | "onUpdate" | "onDeactivate" | "onFinalize";
-type Config = Partial<Record<Phase, (e?: unknown) => void>> & { minDuration?: number };
+type Config = Partial<Record<Phase, (e?: unknown) => void>> & { minDuration?: number; enabled?: boolean };
 const pans: Config[] = [];
 const holds: Config[] = [];
-vi.mock("react-native-gesture-handler", async (load) => ({
-  ...(await load<object>()),
-  // Every draw adds its configs, so the newest are at the end.
-  usePanGesture: (c: Config) => { pans.push(c); return c; },
-  useLongPressGesture: (c: Config) => { holds.push(c); return c; },
-  GestureDetector: ({ children }: { children: ReactNode }) => children,
-}));
+const touchActions: unknown[] = [];
+vi.mock("react-native-gesture-handler", async (load) => {
+  const { useEffect, useRef } = await import("react");
+  return {
+    ...(await load<object>()),
+    // Every draw adds its configs, so the newest are at the end. Like the library on web, Android and iOS, a gesture
+    // turned off under a live touch cancels that touch.
+    usePanGesture: (c: Config) => {
+      const touch = useRef({ down: false, active: false });
+      const got: Config = {
+        ...c,
+        onBegin: () => { touch.current = { down: true, active: false }; c.onBegin?.(); },
+        onActivate: () => { touch.current.active = true; c.onActivate?.(); },
+        onFinalize: () => { touch.current.down = false; c.onFinalize?.(); },
+      };
+      const latest = useRef(got);
+      latest.current = got;
+      useEffect(() => {
+        if (c.enabled !== false || !touch.current.down) return;
+        if (touch.current.active) latest.current.onDeactivate?.({ velocityX: 0, velocityY: 0, canceled: true });
+        latest.current.onFinalize?.();
+      }, [c.enabled]);
+      pans.push(got);
+      return got;
+    },
+    useLongPressGesture: (c: Config) => { holds.push(c); return c; },
+    GestureDetector: ({ children, touchAction }: { children: ReactNode; touchAction?: string }) => { touchActions.push(touchAction); return children; },
+  };
+});
 
 // jsdom counts frame time from when its window opened, and the motion library from when the process did: one clock for both.
 window.requestAnimationFrame = globalThis.requestAnimationFrame = (cb) => Number(setTimeout(() => cb(performance.now()), 8));
@@ -25,14 +47,21 @@ window.cancelAnimationFrame = globalThis.cancelAnimationFrame = (id) => clearTim
 const boxes: Record<string, [w: number, h: number]> = {};
 Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, get(this: HTMLElement) { return boxes[this.dataset.testid ?? ""]?.[0] ?? boxes["*"]?.[0] ?? 0; } });
 Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get(this: HTMLElement) { return boxes[this.dataset.testid ?? ""]?.[1] ?? boxes["*"]?.[1] ?? 0; } });
+/** Tells every watched box to measure itself again, after a test changes its size. */
+const watched = new Map<Element, () => void>();
+const relayout = () => act(async () => { watched.forEach((f) => f()); await new Promise((r) => setTimeout(r, 30)); });
 window.ResizeObserver = class {
   constructor(private cb: ResizeObserverCallback) {}
-  observe(target: Element) { queueMicrotask(() => { if (boxes["*"]) this.cb([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver); }); }
+  observe(target: Element) {
+    const tell = () => { if (boxes["*"]) this.cb([{ target } as ResizeObserverEntry], this as unknown as ResizeObserver); };
+    watched.set(target, tell);
+    queueMicrotask(tell);
+  }
   unobserve() {}
   disconnect() {}
 };
 
-import { SwipeCard, TimeRangeSlider } from "../src/index";
+import { RoundVoteButtons, SwipeCard, TimeRangeSlider } from "../src/index";
 import {
   CardRowSkeleton, FormSkeleton, HapticsProvider, ListRowSkeleton, Photo, PlacePageSkeleton, PressMenu, Pressable, ReduceMotionProvider, Segmented, Sheet, SwipeRow,
   Switch, ThemeProvider, Toast, type SwipeAction,
@@ -62,7 +91,7 @@ const drag = async (g: Config, by: { x?: number; y?: number }, velocity = 0, let
   });
 };
 
-beforeEach(() => { pans.length = 0; holds.length = 0; felt.mockClear(); for (const k of Object.keys(boxes)) delete boxes[k]; });
+beforeEach(() => { pans.length = 0; holds.length = 0; touchActions.length = 0; watched.clear(); felt.mockClear(); for (const k of Object.keys(boxes)) delete boxes[k]; });
 afterEach(() => vi.useRealTimers());
 
 describe("M3-04 Pressable", () => {
@@ -102,6 +131,14 @@ describe("M3-04 Pressable", () => {
     for (const name of ["Loud", "Quiet", "Off"]) fireEvent.click(screen.getByRole("button", { name }));
     expect(tap).toHaveBeenCalledTimes(2);
     expect(felt.mock.calls).toEqual([["selection"]]);
+  });
+  it("dim: dims and keeps its size", async () => {
+    render(<Kit><Pressable role="button" aria-label="Link" feedback="dim"><Text>Link</Text></Pressable></Kit>);
+    const el = screen.getByRole("button");
+    press(el);
+    await waitFor(() => expect(Number(css(el).opacity)).toBeLessThan(0.9));
+    expect(css(el).transform).toBe("scale(1)");
+    letGo(el);
   });
   it("a grouped row gets a highlight and keeps its size", async () => {
     render(<Kit><Pressable role="button" aria-label="Row" feedback="row" highlight="rgb(1, 2, 3)"><Text>Row</Text></Pressable></Kit>);
@@ -227,6 +264,57 @@ describe("M6-01 Sheet", () => {
     expect(screen.getByText("Body")).toBeTruthy();
     await waitFor(() => expect(screen.queryByTestId("sheet")).toBeNull(), { timeout: 3000 });
   });
+  it.each([["still", false], ["dragging", false], ["still", true], ["dragging", true]])("closed by its screen with a finger %s on it (reduced %s), it still leaves", async (finger, reduced) => {
+    size();
+    const { rerender } = render(sheet(true, () => undefined, reduced));
+    await settled();
+    if (finger === "still") await act(async () => { bar().onBegin!(); });
+    else await drag(bar(), { y: 40 }, 0, false);
+    rerender(sheet(false, () => undefined, reduced));
+    await waitFor(() => expect(screen.queryByTestId("sheet")).toBeNull(), { timeout: 3000 });
+  });
+  it("on its way out it is gone once past the bottom edge, not when the spring has fully rested", async () => {
+    size();
+    const { rerender } = render(sheet(true, () => undefined));
+    await settled();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance", "Date"] });
+    rerender(sheet(false, () => undefined));
+    await act(() => vi.advanceTimersByTimeAsync(450));
+    expect(screen.queryByTestId("sheet")).toBeNull();
+  });
+  it("a press inside a sheet on its way out does nothing", async () => {
+    size();
+    const go = vi.fn();
+    const at = (open: boolean) => <Kit><Sheet open={open} title="Sure?" onClose={() => undefined}><Pressable role="button" aria-label="Lock and decide" onPress={go}><Text>Lock</Text></Pressable></Sheet></Kit>;
+    const { rerender } = render(at(true));
+    await settled();
+    rerender(at(false));
+    fireEvent.click(screen.getByText("Lock"));
+    expect(go).not.toHaveBeenCalled();
+  });
+  it("a sheet that grows under a finger takes its new place when let go", async () => {
+    size();
+    render(<Kit><Sheet open title="Filters" onClose={() => undefined}><Text>Body</Text></Sheet></Kit>);
+    await settled();
+    const panel = y();
+    await act(async () => { bar().onBegin!(); });
+    boxes.sheet = [390, 560];
+    await relayout();
+    expect(y()).toBeCloseTo(panel, 0);
+    await act(async () => { bar().onFinalize!(); });
+    await waitFor(() => expect(y()).toBeCloseTo(240, 0), { timeout: 3000 });
+  });
+  it("a new detent while open is followed", async () => {
+    size();
+    const at = (detent: "medium" | "large") => <Kit><Sheet open title="Filters" detent={detent} onClose={() => undefined}><Text>Body</Text></Sheet></Kit>;
+    const { rerender } = render(at("medium"));
+    await settled();
+    rerender(at("large"));
+    expect(parseFloat(css(screen.getByTestId("sheet")).height)).toBeCloseTo(94, 0);
+    boxes.sheet = [390, 752];
+    await relayout();
+    await waitFor(() => expect(y()).toBeCloseTo(48, 0), { timeout: 3000 });
+  });
   it("Reduce Motion: it fades in where it belongs, and still follows the finger", async () => {
     size();
     render(sheet(true, () => undefined, true));
@@ -263,6 +351,77 @@ describe("M7-01 swipe card", () => {
     await act(async () => { pans.at(-1)!.onDeactivate!({ velocityX: 700, canceled: false }); });
     expect(vote).not.toHaveBeenCalled();
     await waitFor(() => expect(vote.mock.calls).toEqual([["in"]]), { timeout: 3000 });
+  });
+  it("votes as soon as it is past the screen's edge, not when the spring rests", async () => {
+    let at = 0;
+    const vote = vi.fn(() => { at = Number(/translateX\(([-\d.]+)px\)/.exec(look().transform)?.[1]); });
+    render(card(vote));
+    await drag(pans.at(-1)!, { x: 120 });
+    await waitFor(() => expect(vote).toHaveBeenCalledTimes(1), { timeout: 3000, interval: 5 });
+    expect(at).toBeGreaterThanOrEqual(300);
+    expect(at).toBeLessThan(440);
+    await wait(700);
+    expect(vote).toHaveBeenCalledTimes(1);
+  });
+  it("taken down on its way out, the vote is still sent, once", async () => {
+    const vote = vi.fn();
+    const { unmount } = render(card(vote));
+    await drag(pans.at(-1)!, { x: -120 });
+    expect(vote).not.toHaveBeenCalled();
+    unmount();
+    expect(vote.mock.calls).toEqual([["pass"]]);
+  });
+  it("caught and held, then taken down: no vote", async () => {
+    const vote = vi.fn();
+    const { unmount } = render(card(vote));
+    await drag(pans.at(-1)!, { x: -120 });
+    await act(async () => { pans.at(-1)!.onBegin!(); });
+    unmount();
+    expect(vote).not.toHaveBeenCalled();
+  });
+  it("the round buttons leave a card that is already flying alone", async () => {
+    const swiped = vi.fn();
+    const tapped = vi.fn();
+    render(<Kit><SwipeCard name="Lantern House" meta="Bar" art="rooftop" reasons={[]} width={300} onVote={swiped} /><RoundVoteButtons placeName="Lantern House" onVote={tapped} /></Kit>);
+    const pass = () => fireEvent.click(screen.getByRole("button", { name: "Pass on Lantern House" }));
+    await drag(pans.at(-1)!, { x: 120 });
+    pass();
+    await waitFor(() => expect(swiped.mock.calls).toEqual([["in"]]), { timeout: 3000 });
+    expect(tapped).not.toHaveBeenCalled();
+    pass();
+    expect(tapped.mock.calls).toEqual([["pass"]]);
+  });
+  it("a flick short of the line is no vote", async () => {
+    const vote = vi.fn();
+    render(card(vote));
+    await drag(pans.at(-1)!, { x: 29 }, 650);
+    await wait(700);
+    expect(vote).not.toHaveBeenCalled();
+  });
+  it("Reduce Motion: a voted card can be caught while it fades", async () => {
+    const vote = vi.fn();
+    render(card(vote, true));
+    await drag(pans.at(-1)!, { x: -120 });
+    await act(async () => { pans.at(-1)!.onBegin!(); });
+    await wait(400);
+    expect(vote).not.toHaveBeenCalled();
+    expect(look().opacity).toBe("1");
+    await act(async () => { pans.at(-1)!.onFinalize!(); });
+    await waitFor(() => expect(vote.mock.calls).toEqual([["pass"]]));
+  });
+  it("a cancelled swipe takes its stamp with it and does not vote", async () => {
+    const vote = vi.fn();
+    render(card(vote));
+    await drag(pans.at(-1)!, { x: 120 }, 0, false);
+    expect(await screen.findByText("IN")).toBeTruthy();
+    await act(async () => { pans.at(-1)!.onDeactivate!({ velocityX: 0, canceled: true }); pans.at(-1)!.onFinalize!(); });
+    await waitFor(() => expect(screen.queryByText("IN")).toBeNull());
+    await wait(500);
+    expect(vote).not.toHaveBeenCalled();
+  });
+  it("leaves up and down scrolling to the browser", () => {
+    render(card(vi.fn()));
+    expect(touchActions.at(-1)).toBe("pan-y");
   });
   it("can be caught while it flies: no vote until it is let go", async () => {
     const vote = vi.fn();
@@ -334,6 +493,27 @@ describe("M7-03 swipe row and press menu", () => {
     await act(async () => { pans.at(-1)!.onDeactivate!({ velocityX: 0, canceled: false }); });
     await waitFor(() => expect(hide).toHaveBeenCalledTimes(1));
     expect(felt.mock.calls.at(-1)).toEqual(["warning"]);
+  });
+  it.each(["cancelled", "ended without a drag"])("a touch past the line that the phone %s runs nothing", async (how) => {
+    const { hide } = setup();
+    await flush();
+    await drag(pans.at(-1)!, { x: -220 }, 0, false);
+    await act(async () => {
+      if (how === "cancelled") pans.at(-1)!.onDeactivate!({ velocityX: 0, canceled: true });
+      pans.at(-1)!.onFinalize!();
+    });
+    await wait(100);
+    expect(hide).not.toHaveBeenCalled();
+  });
+  it.each(["a tap", "another swipe"])("%s right after a full swipe does not run it again", async (next) => {
+    const { hide } = setup();
+    await flush();
+    await drag(pans.at(-1)!, { x: -220 });
+    const g = pans.at(-1)!;
+    if (next === "a tap") await act(async () => { g.onBegin!(); g.onFinalize!(); });
+    else await drag(g, { x: -1 });
+    await wait(100);
+    expect(hide).toHaveBeenCalledTimes(1);
   });
   it("the tap a browser sends when a swipe or a hold ends does not reach the row; the next one does", async () => {
     const { open } = setup();

@@ -54,6 +54,8 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
   const start = useSharedValue(0);
   const armed = useSharedValue(false);
   const ended = useSharedValue(false);
+  /** A full swipe has run its action and the row is not yet back: it cannot run again from here. */
+  const ran = useSharedValue(false);
 
   const run = (key: string) => {
     const a = live.current.find((it) => it.key === key);
@@ -66,30 +68,31 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
   const first = () => { const a = live.current[0]; if (a) run(a.key); };
   const arm = () => play("medium");
 
-  const release = (velocity: number) => {
+  /** `line`: the full-swipe line, or Infinity for a release that must not run anything. */
+  const release = (velocity: number, line: number) => {
     "worklet";
-    const go = rowOnRelease(-x.value, -velocity, wide, full);
+    const go = rowOnRelease(-x.value, -velocity, wide, ran.value ? Infinity : line);
     armed.set(false);
     const to = go === 1 ? -wide : 0;
     x.set(reduced ? to : spring(to, "smooth", velocity));
     scheduleOnRN(setOpen, go === 1);
-    if (go === 2) scheduleOnRN(first);
+    if (go === 2) { ran.set(true); scheduleOnRN(first); }
   };
   const pan = usePanGesture({
     enabled: actions.length > 0,
     activeOffsetX: [-10, 10],
     failOffsetY: [-10, 10],
-    onBegin: () => { "worklet"; cancelAnimation(x); start.set(x.value); ended.set(false); },
+    onBegin: () => { "worklet"; cancelAnimation(x); start.set(x.value); ended.set(false); if (x.value > -1) ran.set(false); },
     onActivate: () => { "worklet"; scheduleOnRN(take); },
     onUpdate: (e) => {
       "worklet";
       const to = start.value + e.translationX;
       x.set(to > 0 ? rubber(to, 24) : to);
-      const now = -x.value >= full;
+      const now = -x.value >= full && !ran.value;
       if (now !== armed.value) { armed.set(now); if (now) scheduleOnRN(arm); }
     },
-    onDeactivate: (e) => { "worklet"; ended.set(true); release(e.canceled ? 0 : e.velocityX); },
-    onFinalize: () => { "worklet"; if (!ended.value) release(0); scheduleOnRN(free); },
+    onDeactivate: (e) => { "worklet"; ended.set(true); if (e.canceled) release(0, Infinity); else release(e.velocityX, full); },
+    onFinalize: () => { "worklet"; if (!ended.value) release(0, Infinity); scheduleOnRN(free); },
   });
   const slide = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }), [x]);
   const forReader = useMemo(() => ({ actions: actions.map((a) => ({ name: a.key, label: a.label })), run }), [actions]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,7 +116,7 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
           );
         })}
       </View>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan} touchAction="pan-y">
         <Animated.View testID="swipe-row" style={[{ backgroundColor: background ?? c.card }, slide]}>
           <TouchTakenProvider value={taken}><RowActionsProvider value={forReader}>{children}</RowActionsProvider></TouchTakenProvider>
           {/* Open: a tap on the row shuts it, and does not open the page. */}

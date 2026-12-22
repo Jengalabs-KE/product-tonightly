@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { View, type LayoutChangeEvent } from "react-native";
+import { View, useWindowDimensions, type LayoutChangeEvent } from "react-native";
 import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
+import Animated, { cancelAnimation, useAnimatedReaction, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import type { ArtKind } from "../art/svg";
 import { tokens } from "../tokens/generated";
@@ -62,11 +62,17 @@ export function HuddleVote({ value, onChange, placeName }: { value: Vote | null;
   );
 }
 
+/**
+ * Places whose swiped card is on its way off the screen. It already has its vote, so the round buttons under it
+ * leave it alone.
+ */
+const flying = new Set<string>();
+
 export function RoundVoteButtons({ onVote, placeName }: { onVote?: (v: Vote) => void; placeName: string }) {
   const theme = useTheme();
   const c = theme.colors;
   const btn = (v: Vote, size: number, icon: IconName, weight: "bold" | "fill", bg: string, fg: string, label: string) => (
-    <Pressable role="button" aria-label={label} onPress={() => onVote?.(v)} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
+    <Pressable role="button" aria-label={label} onPress={() => { if (!flying.has(placeName)) onVote?.(v); }} haptic="selection" reduceMotion={theme.reduceMotion || undefined}
       style={[{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: bg, borderWidth: v === "in" ? 0 : 1, borderColor: c.line }, shadow(theme, "lg")]}>
       <Icon name={icon} weight={weight} size={Math.round(size * 0.44)} color={fg} />
     </Pressable>
@@ -96,9 +102,9 @@ export type SwipeCardProps = {
 };
 
 /**
- * Top card of the Huddle swipe stack. Drag right for In, left for Pass. Let go past 30%, or flick, and it flies off at
- * the finger's speed; `onVote` runs once it has gone. A new touch catches it on the way. If the same card is still the
- * one to vote on, it fades back in.
+ * Top card of the Huddle swipe stack. Drag right for In, left for Pass. Let go past 30% and it flies off at the
+ * finger's speed; `onVote` runs as soon as it is past the screen's edge, or when the card is taken down first. A new
+ * touch catches it on the way. If the same card is still the one to vote on, it fades back in.
  * Screen readers get In, Maybe and Pass as actions on the card.
  */
 export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons, onVote, stamp, width: fixed }: SwipeCardProps) {
@@ -116,16 +122,48 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   const ended = useSharedValue(false);
   const [dragStamp, setStamp] = useState<"in" | "pass" | null>(null);
   const [votes, setVotes] = useState(0);
+  const win = useWindowDimensions();
+  /** How far the middle of the card goes before none of it is on the screen. */
+  const edge = Math.min((Math.max(win.width, w) + w) / 2, w * 1.2);
+  const going = useSharedValue(0);
+  /** The vote of a card that is on its way and not yet sent. */
+  const pending = useRef(0);
+  const place = useRef(name);
+  place.current = name;
 
   const cross = (s: number) => {
     setStamp(s > 0 ? "in" : s < 0 ? "pass" : null);
     if (s) play("medium");
   };
-  const flown = (s: number) => {
-    setStamp(null);
-    setVotes((n) => n + 1);
+  const leaving = (s: number) => {
+    pending.current = s;
+    flying.add(place.current);
+  };
+  const caught = () => {
+    pending.current = 0;
+    flying.delete(place.current);
+  };
+  const send = () => {
+    const s = pending.current;
+    if (!s) return;
+    caught();
     live.current.onVote?.(s > 0 ? "in" : "pass");
   };
+  const flown = () => {
+    if (!pending.current) return;
+    setStamp(null);
+    setVotes((n) => n + 1);
+    send();
+  };
+  // Taken down on the way (the list, another screen): the swipe still counts.
+  const last = useRef(send);
+  last.current = send;
+  useEffect(() => () => last.current(), []);
+  useAnimatedReaction(
+    () => going.value !== 0 && Math.abs(x.value) >= edge,
+    (gone) => { "worklet"; if (gone) { going.set(0); scheduleOnRN(flown); } },
+    [going, x, edge],
+  );
   // After the screen has drawn what comes next: back in the middle, faded in.
   useEffect(() => {
     if (!votes) return;
@@ -139,7 +177,9 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     "worklet";
     const vote = voteOnRelease(x.value, velocity, w);
     if (vote) {
-      const done = (finished?: boolean) => { "worklet"; if (finished) scheduleOnRN(flown, vote); };
+      const done = (finished?: boolean) => { "worklet"; if (finished) { going.set(0); scheduleOnRN(flown); } };
+      scheduleOnRN(leaving, vote);
+      going.set(vote);
       if (reduced) seen.set(fade(0, undefined, done));
       else x.set(spring(vote * w * 1.5, "smooth", velocity, done, true));
       return;
@@ -151,14 +191,30 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   const pan = usePanGesture({
     activeOffsetX: [-8, 8],
     failOffsetY: [-12, 12],
-    onBegin: () => { "worklet"; cancelAnimation(x); start.set(x.value); ended.set(false); },
+    onBegin: () => {
+      "worklet";
+      going.set(0);
+      cancelAnimation(x);
+      cancelAnimation(seen);
+      seen.set(1);
+      start.set(x.value);
+      ended.set(false);
+      scheduleOnRN(caught);
+    },
     onUpdate: (e) => {
       "worklet";
       x.set(start.value + e.translationX);
       const now = voteSide(x.value, w);
       if (now !== side.value) { side.set(now); scheduleOnRN(cross, now); }
     },
-    onDeactivate: (e) => { "worklet"; ended.set(true); if (e.canceled) x.set(spring(0, "smooth")); else release(e.velocityX); },
+    onDeactivate: (e) => {
+      "worklet";
+      ended.set(true);
+      if (!e.canceled) { release(e.velocityX); return; }
+      side.set(0);
+      scheduleOnRN(cross, 0);
+      x.set(reduced ? 0 : spring(0, "smooth"));
+    },
     onFinalize: () => { "worklet"; if (!ended.value) release(0); },
   });
   // 1.5 degrees to the left at rest, and 5 more for each 100 points of drag.
@@ -172,14 +228,14 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     <View style={{ width: fixed ?? "100%", aspectRatio: 353 / 500 }} onLayout={(e: LayoutChangeEvent) => !fixed && setW(e.nativeEvent.layout.width)}>
       <Card style={{ position: "absolute", top: 18, left: 18, right: 18, height: "92%", opacity: 0.5, transform: [{ rotate: "-4deg" }] }}>{null}</Card>
       <Card style={{ position: "absolute", top: 8, left: 8, right: 8, height: "96%", opacity: 0.8, transform: [{ rotate: "3deg" }] }}>{null}</Card>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={pan} touchAction="pan-y">
       <Animated.View
         testID="swipe-card"
         accessible
         role="group"
         aria-label={[name, a11yText(badge), meta, ...reasons.map((r) => r.text)].filter(Boolean).join(". ")}
         accessibilityActions={[{ name: "in", label: "In" }, { name: "maybe", label: "Maybe" }, { name: "pass", label: "Pass" }]}
-        onAccessibilityAction={(e) => live.current.onVote?.(e.nativeEvent.actionName as Vote)}
+        onAccessibilityAction={(e) => { if (!pending.current) live.current.onVote?.(e.nativeEvent.actionName as Vote); }}
         style={[{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }, follow]}
       >
         <Card style={[{ flex: 1 }, shadow(theme, "lg")]}>

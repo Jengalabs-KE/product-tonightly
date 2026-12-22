@@ -2,7 +2,7 @@
 // contract's own table (packages/contracts/src/bookings.ts), not yet in the shared route table the
 // session's client reads, so this small caller reads that table directly. Same rules as the client:
 // bearer token, JSON in and out, the API's error body turned into an ApiCallError.
-import { ApiCallError, ErrorBody, fillPath, selfBookingRoutes } from "@tonightly/contracts";
+import { ApiCallError, type selfBookingRoutes } from "@tonightly/contracts";
 
 export type SelfCaller = { getToken: () => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
 
@@ -14,7 +14,11 @@ type Req<N extends Name> = N extends "planBooking" ? { params: Params } : { para
 type Res<N extends Name> = Out<Routes[N]["response"]>;
 
 export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<N>): Promise<Res<N>> {
-  const def = selfBookingRoutes[name];
+  // The schemas download with the first call, not with the first screen (as in ../lib/lazy-client).
+  const { ErrorBody, fillPath, selfBookingRoutes: table } = await import("@tonightly/contracts").catch((e: unknown) => {
+    throw new ApiCallError(0, "network", e instanceof Error ? e.message : "network error");
+  });
+  const def = table[name];
   const r = req as { params: Record<string, string>; body?: unknown };
   const headers: Record<string, string> = { accept: "application/json", ...c.headers };
   const token = await c.getToken();

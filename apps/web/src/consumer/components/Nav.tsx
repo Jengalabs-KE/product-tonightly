@@ -6,6 +6,7 @@ import { LowDataSwitch } from "./LowDataSwitch";
 import { usePathname } from "next/navigation";
 import { Avatar, Icon, Mark } from "@tonightly/ui-web";
 import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
+import { LinkWait } from "../lib/LinkWait";
 import { useSession } from "../session/SessionProvider";
 import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
@@ -23,13 +24,14 @@ export function TopBar() {
         <Logo />
         <nav className="c-top-links" aria-label="Main">
           {TOP_LINKS.map((item) => (
-            <Link key={item.key} href={item.path} aria-current={current === item.key ? "page" : undefined}>{item.label}</Link>
+            <Link key={item.key} href={item.path} aria-current={current === item.key ? "page" : undefined}>{item.label}<LinkWait /></Link>
           ))}
           {/* The key cap is a hint for the eye only: the link's name stays the item's label. */}
           <Link href={ASK_TILLY.path} className="c-ask-tilly" aria-current={current === ASK_TILLY.key ? "page" : undefined}>
             <Icon name={ASK_TILLY.icon} size={18} weight="fill" />
             <span>{ASK_TILLY.label}</span>
             <kbd className="c-kbd" aria-hidden>{ASK_TILLY.shortcut}</kbd>
+            <LinkWait />
           </Link>
         </nav>
         <div className="c-top-ask"><AskForm id="top-ask" /></div>
@@ -38,6 +40,7 @@ export function TopBar() {
           {state.status === "signed-in" ? (
             <Link href="/me" className="c-avatar-link" aria-label={`Your profile, ${state.me.firstName ?? "you"}`}>
               <Avatar name={state.me.firstName ?? "You"} size={36} decorative />
+              <LinkWait />
             </Link>
           ) : state.status === "signed-out" && !path.startsWith("/sign-in") ? (
             <ButtonLink href={`/sign-in?next=${next}`} size="sm">Sign in</ButtonLink>
@@ -66,6 +69,7 @@ export function BottomTabs() {
             <Link key={item.key} href={item.path} className="tn-tab" aria-current={on ? "page" : undefined}>
               <Icon name={item.icon} weight={on ? "fill" : "regular"} size={26} />
               <span>{item.label}</span>
+              <LinkWait />
             </Link>
           );
         })}
@@ -80,9 +84,9 @@ export function Footer() {
       <div className="c-wrap c-row-between">
         <span className="c-wrap-row"><Mark size={16} label={null} /> Plansy. Everyone&apos;s in.</span>
         <span className="c-wrap-row" style={{ gap: "1rem" }}>
-          <Link href="/explore">Explore Nairobi</Link>
-          <Link href="/events">Events</Link>
-          <Link href="/privacy">Privacy</Link>
+          <Link href="/explore">Explore Nairobi<LinkWait /></Link>
+          <Link href="/events">Events<LinkWait /></Link>
+          <Link href="/privacy">Privacy<LinkWait /></Link>
           <LowDataSwitch compact />
           <span>Map data © OpenStreetMap contributors, Overture Maps</span>
         </span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Icon, type IconName, type ButtonVariant } from "@tonightly/ui-web";
+import { LinkWait } from "../lib/LinkWait";
 
 type Common = { href: string; children: ReactNode; icon?: IconName; className?: string; external?: boolean; prefetch?: boolean; "aria-label"?: string };
 
@@ -16,7 +17,7 @@ export function ButtonLink({ href, children, icon, variant = "primary", size = "
     </>
   );
   if (external) return <a className={cls} href={href} target="_blank" rel="noopener noreferrer" {...rest}>{inner}</a>;
-  return <Link className={cls} href={href} prefetch={prefetch} {...rest}>{inner}</Link>;
+  return <Link className={cls} href={href} prefetch={prefetch} {...rest}>{inner}<LinkWait /></Link>;
 }
 
 export function ChipLink({ href, children, icon, selected, variant = "default", size = "md", className, prefetch }: Common & { selected?: boolean; variant?: "default" | "soft" | "tilly"; size?: "md" | "sm" }) {
@@ -26,6 +27,7 @@ export function ChipLink({ href, children, icon, selected, variant = "default", 
     <Link className={cls} href={href} prefetch={prefetch} aria-current={selected ? "page" : undefined} data-selected={selected || undefined}>
       {ic ? <Icon name={ic} size={size === "sm" ? 15 : 17} weight={variant === "tilly" ? "fill" : "regular"} /> : null}
       {children}
+      <LinkWait />
     </Link>
   );
 }

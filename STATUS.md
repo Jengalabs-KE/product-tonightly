@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: web motion (pfw1), checked and ready to land
+
+Third check (`.review/pfw1-c2.md`): no blockers, no majors. The ten later web groups can start from it. `/plans/[id]` has under 10 KB left of its 300 KB.
+
+Open minors: a press on a round vote button that never becomes a click drops the swipe's vote (the card comes back); the last step of the group-plan browser test is out of date (newer Square up screen).
+
 ## 23 Dec 2026: report and claim links (pf22), checked and ready to land
 
 Checked again after the fix round (`.review/pf22-c1.md`): no blockers, no majors. It includes the account-deletion fix for people who reported the same thing. When releasing: start the new API first, then apply migration `20261222190000`; a rollback must put the old index back.

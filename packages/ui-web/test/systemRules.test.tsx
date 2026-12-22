@@ -5,7 +5,8 @@ import { render } from "@testing-library/react";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { Button as V1Button, themeColors as v1Colors } from "../src/index";
-import { Button, MOTION, TAG_ORDER, Tag, pickTag, pickTags } from "../src/v2";
+import { Button, MOTION, TAG_ORDER, Tag, pickTag, pickTags, useReducedMotion } from "../src/v2";
+import { useReducedMotion as tableHook } from "../src/v2/motion";
 
 const src = resolve(__dirname, "../src");
 const read = (p: string) => readFileSync(resolve(src, p), "utf8");
@@ -40,6 +41,22 @@ describe("motion values", () => {
     expect([MOTION.press, MOTION.state, MOTION.move, MOTION.reduced]).toEqual([120, 180, 240, 150]);
     expect(MOTION.curve).toBe("cubic-bezier(0.32, 0.72, 0, 1)");
     expect(MOTION.popCurve).toBe("cubic-bezier(0.34, 1.2, 0.64, 1)");
+    expect([MOTION.slow, MOTION.celebrate]).toEqual([300, 350]);
+  });
+  it("has the same four springs as the phone, as linear() curves with their times", () => {
+    expect(Object.keys(MOTION.spring)).toEqual(["snappy", "smooth", "gentle", "pop"]);
+    for (const s of Object.values(MOTION.spring)) {
+      expect(s.easing).toMatch(/^linear\(0, .*, 1\)$/);
+      expect(s.duration).toBeGreaterThanOrEqual(150);
+      expect(s.duration).toBeLessThanOrEqual(350);
+    }
+  });
+  it("one Reduce Motion rule: nothing moves, a 150 ms fade", () => {
+    expect(MOTION.rule(false, MOTION.move)).toEqual({ moves: true, duration: 240 });
+    for (const d of [MOTION.press, MOTION.move, MOTION.celebrate]) expect(MOTION.rule(true, d)).toEqual({ moves: false, duration: 150 });
+  });
+  it("useReducedMotion from the motion table is the kit's one hook", () => {
+    expect(tableHook).toBe(useReducedMotion);
   });
 });
 

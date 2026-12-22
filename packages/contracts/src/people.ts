@@ -135,6 +135,8 @@ export const SaveTarget = z
   .strictObject({
     placeId: Uuid.optional(),
     eventId: Uuid.optional(),
+    /** pf23: a thing to do. */
+    activityId: Uuid.optional(),
     folder: z.string().trim().min(1).max(40).optional(),
     /** T27: a TikTok or Instagram link kept as the person's own private note on a place save. */
     sourceLink: z.string().max(2000).optional(),
@@ -147,14 +149,16 @@ export const SaveTarget = z
     message: "A link goes with a place.",
     path: ["sourceLink"],
   })
-  .refine((b) => [b.placeId, b.eventId].filter(Boolean).length === 1, {
-    message: "send exactly one of placeId or eventId",
+  .refine((b) => [b.placeId, b.eventId, b.activityId].filter(Boolean).length === 1, {
+    message: "send exactly one of placeId, eventId or activityId",
   });
 export const Save = z.object({
   id: Uuid,
   placeId: Uuid.nullable(),
   eventId: Uuid.nullable(),
   collectionId: Uuid.nullable(),
+  /** pf23: set when the saved thing is a thing to do. */
+  activityId: Uuid.nullable().optional(),
   folder: z.string().nullable(),
   /** The link this save came from. Only ever sent to its owner. */
   sourceLink: z.string().nullable().optional(),

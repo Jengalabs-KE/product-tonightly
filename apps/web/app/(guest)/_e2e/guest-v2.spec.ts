@@ -48,6 +48,127 @@ test.describe("guest plan page v2", () => {
     expect((await page.context().cookies()).find((c) => c.name === "pgt_FRIDINNER")?.httpOnly).toBe(true);
   });
 
+  test("a vote is marked at once while it saves, and nothing greys out", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    await page.route("**/guest-api/**/vote", async (route) => { await held; await route.continue(); });
+    await page.goto(OPEN);
+    const inSaffron = page.getByRole("button", { name: "In on Saffron Yard" });
+    await inSaffron.click();
+    await expect(inSaffron).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("button:disabled")).toHaveCount(0);
+    // A second place can be answered while the first is still saving.
+    await page.getByRole("button", { name: "Pass on Lantern House" }).click();
+    await expect(page.getByRole("button", { name: "Pass on Lantern House" })).toHaveAttribute("aria-pressed", "true");
+    release();
+    await expect(page.getByTestId("who-in")).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Pass on Lantern House" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByRole("button", { name: "In on Saffron Yard" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a vote that does not save is put back, and the page says so", async ({ page }) => {
+    await page.route("**/guest-api/**/vote", (route) =>
+      route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { code: "unavailable", message: "That didn't work on our side. Try again in a moment." } }) }));
+    await page.goto(OPEN);
+    const inSaffron = page.getByRole("button", { name: "In on Saffron Yard" });
+    await inSaffron.click();
+    await expect(page.locator("p.pg-error[role=alert]")).toContainText("That didn't work on our side");
+    await expect(inSaffron).toHaveAttribute("aria-pressed", "false");
+  });
+
+  /** Keeps the first save of `kind` on the wire until the returned function is called. */
+  const holdFirst = async (page: Page, kind: "vote" | "answer") => {
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    let first = true;
+    await page.route(`**/guest-api/**/${kind}`, async (route) => {
+      if (first) { first = false; await held; }
+      await route.continue();
+    });
+    return () => release();
+  };
+  const savingWords = (page: Page) => page.getByText("Saving your answer…");
+
+  test("can't, a place, can't again: the guest ends as can't", async ({ page }) => {
+    await page.goto(SIMPLE);
+    const release = await holdFirst(page, "answer");
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await expect(page.getByRole("status").filter({ hasText: "Saving your answer…" })).toBeVisible();
+    await page.getByRole("button", { name: /I.m in, Saffron Yard/ }).click();
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    release();
+    await expect(savingWords(page)).toHaveCount(0);
+    await expect(page.getByTestId("you-cant")).toBeVisible();
+    await expect(page.getByTestId("you-are-in")).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByTestId("you-cant")).toBeVisible();
+  });
+
+  test("a place, can't, the same place again: the guest ends as in", async ({ page }) => {
+    await page.goto(SIMPLE);
+    const release = await holdFirst(page, "vote");
+    await page.getByRole("button", { name: /I.m in, Lantern House/ }).click();
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await page.getByRole("button", { name: /I.m in, Lantern House/ }).click();
+    await expect(page.getByRole("button", { name: "Your pick: Lantern House" })).toBeVisible();
+    release();
+    await expect(savingWords(page)).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Your pick: Lantern House" })).toBeVisible();
+    await expect(page.getByTestId("you-cant")).toHaveCount(0);
+  });
+
+  test("open vote: In, can't, In again on the same place", async ({ page }) => {
+    await page.goto(OPEN);
+    const release = await holdFirst(page, "vote");
+    const inSaffron = page.getByRole("button", { name: "In on Saffron Yard" });
+    await inSaffron.click();
+    await page.getByRole("button", { name: "I can't make it" }).click();
+    await expect(inSaffron).toHaveAttribute("aria-pressed", "false");
+    await inSaffron.click();
+    await expect(inSaffron).toHaveAttribute("aria-pressed", "true");
+    release();
+    await expect(savingWords(page)).toHaveCount(0);
+    await page.reload();
+    await expect(inSaffron).toHaveAttribute("aria-pressed", "true");
+    await expect(page.getByTestId("coming")).toContainText("You're coming");
+  });
+
+  test("a vote that saved but lost its reply is not called a failure", async ({ page }) => {
+    await page.route("**/guest-api/**/vote", async (route) => {
+      await route.fetch();
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    });
+    await page.goto(OPEN);
+    await page.getByRole("button", { name: "In on Saffron Yard" }).click();
+    await expect(page.getByTestId("who-in")).toBeVisible();
+    await expect(savingWords(page)).toHaveCount(0);
+    await expect(page.locator("p.pg-error")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "In on Saffron Yard" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("a failure names its place, and says nothing once a newer tap has replaced it", async ({ page }) => {
+    let release = () => {};
+    const held = new Promise<void>((r) => { release = r; });
+    let votes = 0;
+    await page.route("**/guest-api/**/vote", async (route) => {
+      const n = ++votes;
+      if (n === 1) await held;
+      if (n === 2) return route.continue();
+      await route.fulfill({ status: 503, contentType: "application/json", body: "{}" });
+    });
+    await page.goto(OPEN);
+    await page.getByRole("button", { name: "In on Saffron Yard" }).click();
+    await page.getByRole("button", { name: "Pass on Saffron Yard" }).click();
+    release();
+    await expect(savingWords(page)).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Pass on Saffron Yard" })).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("p.pg-error")).toHaveCount(0);
+    await page.getByRole("button", { name: "In on Lantern House" }).click();
+    await expect(page.locator("p.pg-error")).toContainText("Your vote for Lantern House didn't save.");
+  });
+
   test("a guest can change their pick, and say they can't make it", async ({ page }) => {
     await page.goto(SIMPLE);
     await page.getByRole("button", { name: /I.m in, Lantern House/ }).click();
@@ -112,7 +233,9 @@ test.describe("guest plan page v2", () => {
     await expect(page.getByRole("button", { name: "I'm coming" })).toBeVisible();
     await expect(page.getByRole("button", { name: "I can't make it" })).toBeVisible();
     await expect(page.getByTestId("answers-closed")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /^I.m in/ })).toHaveCount(0);
+    // No place can be voted for. (The "Ask Tilly" panel has its own plain "I'm in".)
+    await expect(page.getByRole("button", { name: /^I.m in, / })).toHaveCount(0);
+    await expect(page.getByRole("group", { name: /^Your vote on/ })).toHaveCount(0);
   });
 
   test("a friend opens a locked RSVP plan, taps I'm coming and is shown as coming", async ({ page }) => {

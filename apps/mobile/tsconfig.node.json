@@ -5,7 +5,7 @@
     "types": ["node"],
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
-    "paths": { "@/*": ["./*"] }
+    "paths": { "@/*": ["./*"], "expo-image": ["../../packages/ui-native/test/stubs/expo-image.tsx"] }
   },
   "include": ["src/**/*.integration.test.ts"]
 }

@@ -3,9 +3,12 @@
 // Colours come from the theme and tokens only. The flame is the one warm colour (warning-300 to error-300).
 // Every part reads correctly with motion off: animations are decoration, and Reduce Motion swaps each for a fade.
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { AccessibilityInfo, Animated, Easing as RNEasing, Pressable, View, type ViewStyle } from "react-native";
+import { AccessibilityInfo, View, type ViewStyle } from "react-native";
+import Animated, { Easing as REasing, ReduceMotion, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Circle } from "react-native-svg";
 import { useHaptics } from "./haptics";
+import { spring } from "./move";
+import { Pressable } from "./press";
 import { tokens } from "./tokens";
 import { elevation, useTheme } from "./theme";
 import { AvatarStack, Avatar, Button, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
@@ -62,13 +65,9 @@ export function useReducedMotion(override?: boolean): boolean {
   return override ?? (app || system);
 }
 
-const EASE: Record<Easing, (t: number) => number> = {
-  standard: RNEasing.bezier(...(tokens.motion.easing.standard as unknown as [number, number, number, number])),
-  enter: RNEasing.bezier(...(tokens.motion.easing.enter as unknown as [number, number, number, number])),
-  exit: RNEasing.bezier(...(tokens.motion.easing.exit as unknown as [number, number, number, number])),
-  bounce: RNEasing.bezier(...(tokens.motion.easing.bounce as unknown as [number, number, number, number])),
-  linear: RNEasing.linear,
-};
+const bez = (b: readonly number[]) => REasing.bezier(b[0]!, b[1]!, b[2]!, b[3]!);
+const E = tokens.motion.easing;
+const EASE = { standard: bez(E.standard), enter: bez(E.enter), exit: bez(E.exit), bounce: bez(E.bounce), linear: REasing.linear } satisfies Record<Easing, unknown>;
 
 /**
  * Plays one of the 14 motions on its child (rule 10). It plays when `trigger` changes, and a Stamp also on mount
@@ -80,31 +79,31 @@ export function Pop({ motionId, trigger, reduceMotion, style, shape: shapeProp, 
   const reduced = useReducedMotion(reduceMotion);
   const shape = shapeProp ?? popShape(motionId);
   const onMount = playsOnMount(motionId);
-  const v = useRef(new Animated.Value(onMount ? 0 : 1)).current;
+  const v = useSharedValue(onMount ? 0 : 1);
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
       first.current = false;
-      if (!onMount) return undefined;
+      if (!onMount) return;
     }
     const plan = motionPlan(motionId, reduced);
-    v.setValue(0);
     const springy = !plan.fadeOnly && (shape.kind === "pop" || shape.kind === "land" || shape.kind === "grow");
-    const anim = springy
-      ? Animated.spring(v, { toValue: 1, ...tokens.motion.spring.pop, useNativeDriver: true })
-      : Animated.timing(v, { toValue: 1, duration: shape.kind === "roll" && !plan.fadeOnly ? 180 : plan.duration, easing: EASE[plan.easing], useNativeDriver: true });
-    anim.start();
-    return () => anim.stop();
+    v.set(0);
+    v.set(springy
+      ? spring(1, "pop")
+      : withTiming(1, { duration: shape.kind === "roll" && !plan.fadeOnly ? 180 : plan.duration, easing: EASE[plan.easing], reduceMotion: ReduceMotion.Never }));
   }, [trigger, motionId, reduced, v]); // eslint-disable-line react-hooks/exhaustive-deps
-  const lerp = (out: number[], inp: number[] = [0, 1]) => v.interpolate({ inputRange: inp, outputRange: out });
-  let opacity: Animated.AnimatedInterpolation<number> | Animated.Value | number = 1;
-  let transform: ViewStyle["transform"] = [];
-  if (reduced) opacity = v;
-  else if (shape.kind === "pop") transform = [{ scale: lerp([1, shape.peak, 1], [0, 0.5, 1]) }];
-  else if (shape.kind === "grow") transform = [{ scale: lerp([shape.from, 1]) }];
-  else if (shape.kind === "land") { opacity = v; transform = [{ scale: lerp([shape.from, 1]) }]; }
-  else { opacity = v; transform = [{ translateY: lerp([shape.kind === "roll" ? 6 : 8, 0]) }]; }
-  return <Animated.View style={[style, { opacity, transform }]}>{children}</Animated.View>;
+  const kind = shape.kind;
+  const peak = shape.kind === "pop" ? shape.peak : 1;
+  const from = shape.kind === "grow" || shape.kind === "land" ? shape.from : 1;
+  const play = useAnimatedStyle(() => {
+    if (reduced) return { opacity: v.value, transform: [] };
+    if (kind === "pop") return { opacity: 1, transform: [{ scale: interpolate(v.value, [0, 0.5, 1], [1, peak, 1]) }] };
+    if (kind === "grow") return { opacity: 1, transform: [{ scale: interpolate(v.value, [0, 1], [from, 1]) }] };
+    if (kind === "land") return { opacity: v.value, transform: [{ scale: interpolate(v.value, [0, 1], [from, 1]) }] };
+    return { opacity: v.value, transform: [{ translateY: interpolate(v.value, [0, 1], [kind === "roll" ? 6 : 8, 0]) }] };
+  }, [v, reduced, kind, peak, from]);
+  return <Animated.View style={[style, play]}>{children}</Animated.View>;
 }
 
 /* ---------------- small parts ---------------- */
@@ -399,7 +398,7 @@ export function ChallengeList({ challenges, done = [], loading, onPress }: Chall
       {challenges.length ? (
         <GroupedList inset={80}>
           {challenges.map((ch) => (
-            <Pressable key={ch.id} role="button" aria-label={`${ch.title}. ${ch.done} of ${ch.of}. Reward: ${ch.reward.label}`} onPress={() => onPress?.(ch.id)} style={{ flexDirection: "row", gap: 12, padding: 14, alignItems: "flex-start" }}>
+            <Pressable key={ch.id} role="button" aria-label={`${ch.title}. ${ch.done} of ${ch.of}. Reward: ${ch.reward.label}`} onPress={() => onPress?.(ch.id)} feedback="row" style={{ flexDirection: "row", gap: 12, padding: 14, alignItems: "flex-start" }}>
               <Photo uri={ch.photo} width={52} height={52} radius={R.md} quiet>
                 <View aria-hidden style={{ position: "absolute", right: 0, bottom: 0, width: 22, height: 22, borderTopLeftRadius: 7, borderBottomRightRadius: 12, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }}>
                   <Icon name={ch.icon} size={13} fill color={c["on-primary"]} />
@@ -627,7 +626,6 @@ export type ReactionBarProps = {
 /** Yummy, Helpful, Found it. A tap fills the icon, pops it and ticks the count (light haptic). Real counts only. */
 export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", loading, reduceMotion }: ReactionBarProps) {
   const c = useTheme().colors;
-  const play = useHaptics();
   const [state, setState] = useState(reactions);
   const [burst, setBurst] = useState<{ key: ReactionKey; n: number } | null>(null);
   // New counts from the server replace the local ones (the "adjust state on prop change" pattern, no effect).
@@ -645,10 +643,9 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
         const on = !!r.on;
         const fg = on ? c["primary-text"] : c["text-2"];
         return (
-          <Pressable key={def.key} role="button" aria-pressed={on} aria-label={`${def.label}, ${r.count}`}
+          <Pressable key={def.key} role="button" aria-pressed={on} aria-label={`${def.label}, ${r.count}`} haptic="light"
             onPress={() => {
               const next = !on;
-              play("light");
               setState((s) => {
                 const has = s.some((x) => x.key === def.key);
                 const upd = { key: def.key, on: next, count: Math.max(0, r.count + (next ? 1 : -1)) };
@@ -667,7 +664,7 @@ export function ReactionBar({ reactions, onToggle, onWantToGo, size = "md", load
         );
       })}
       {onWantToGo ? (
-        <Pressable role="button" aria-label="Want to go" onPress={onWantToGo} style={{ flexDirection: "row", alignItems: "center", gap: 5, height: h, paddingHorizontal: 10, borderRadius: R.pill, backgroundColor: c.fill }}>
+        <Pressable role="button" aria-label="Want to go" onPress={onWantToGo} haptic="light" style={{ flexDirection: "row", alignItems: "center", gap: 5, height: h, paddingHorizontal: 10, borderRadius: R.pill, backgroundColor: c.fill }}>
           <Icon name="bookmark-simple" size={16} color={c["text-2"]} /><Text variant="footnote" weight={600} color="text-2">Want to go</Text>
         </Pressable>
       ) : null}
@@ -691,11 +688,10 @@ export function ReactionSummary({ people, count, kind = "yummy" }: { people: Per
 /** "3 new from friends": floats over the feed; the feed never moves under your thumb. Nothing at 0. */
 export function NewFromFriendsPill({ count, people = [], onPress, reduceMotion }: { count: number; people?: Person[]; onPress?: () => void; reduceMotion?: boolean }) {
   const c = useTheme().colors;
-  const play = useHaptics();
   if (count <= 0) return null;
   return (
     <Pop motionId="new-pill" trigger={count} reduceMotion={reduceMotion} style={{ alignSelf: "center" }}>
-      <Pressable role="button" aria-label={`${count} new from friends. Show`} onPress={() => { play("selection"); onPress?.(); }}
+      <Pressable role="button" aria-label={`${count} new from friends. Show`} haptic="selection" onPress={() => onPress?.()}
         style={{ flexDirection: "row", alignItems: "center", gap: 8, height: 40, paddingLeft: 6, paddingRight: 14, borderRadius: R.pill, backgroundColor: c.primary }}>
         {people.length ? <AvatarStack people={people} size={22} max={3} ring={c.primary} /> : null}
         <Text variant="body" weight={600} color="inherit" style={{ color: c["on-primary"] }}>{count} new from friends</Text>
@@ -729,7 +725,6 @@ export function FriendsOutCard({ data, loading, reduceMotion }: { data: FriendsO
 /** A friend's crew streak inline on Today, with cheers. */
 export function FriendStreakCard({ person, title, sub, cheers, cheered, onCheer, loading }: { person: Person; title: string; sub: string; cheers: number; cheered?: boolean; onCheer?: () => void; loading?: boolean }) {
   const c = useTheme().colors;
-  const play = useHaptics();
   if (loading) return <Busy label="Loading" style={{ marginHorizontal: G }}><Skeleton height={72} radius={R.lg} /></Busy>;
   return (
     <Card style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -743,10 +738,10 @@ export function FriendStreakCard({ person, title, sub, cheers, cheered, onCheer,
         <Text variant="headline">{title}</Text>
         <Text variant="footnote" color="text-muted">{sub}</Text>
       </View>
-      <Pressable role="button" aria-pressed={!!cheered} aria-label={`Cheer, ${cheers}`} onPress={() => { play("light"); onCheer?.(); }}
+      <Pressable role="button" aria-pressed={!!cheered} aria-label={`Cheer, ${cheers}`} haptic="light" onPress={() => onCheer?.()}
         style={{ flexDirection: "row", alignItems: "center", gap: 4, height: 34, paddingHorizontal: 10, borderRadius: R.pill, backgroundColor: cheered ? c["primary-soft"] : c.fill }}>
         <Icon name="hands-clapping" size={16} fill={cheered} color={cheered ? c["primary-text"] : c["text-2"]} />
-        <Text variant="footnote" weight={700}>{cheers}</Text>
+        <Pop motionId="count-tick" trigger={cheers}><Text variant="footnote" weight={700} style={{ fontVariant: ["tabular-nums"] }}>{cheers}</Text></Pop>
       </Pressable>
     </Card>
   );

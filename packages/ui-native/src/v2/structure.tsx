@@ -1,8 +1,9 @@
-import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Animated, Image, Modal, Pressable, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Children, useCallback, useEffect, useState, type ReactNode } from "react";
+import { Image, ScrollView, View, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { useHaptics } from "./haptics";
-import { MOTION, usePress } from "./motion";
 import { useReducedMotion } from "./playParts";
+import { Pressable } from "./press";
+import { SheetFrame } from "./sheetFrame";
 import { tokens } from "./tokens";
 import { elevation, useTheme } from "./theme";
 import { Button, GlassButton, Icon, Skeleton, Text, type IconName } from "./base";
@@ -60,12 +61,11 @@ export function TabBar({ active, onChange, dots = [], mePhoto, bottomInset = 0 }
  */
 function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean; dot: boolean; mePhoto?: string | null; onPress: () => void }) {
   const c = useTheme().colors;
-  const press = usePress();
   const col = on ? c["primary-text"] : c["text-muted"];
   return (
     <Pressable role="tab" aria-selected={on} aria-label={dot ? `${t.label}, new` : t.label}
-      onPress={onPress} onPressIn={press.onPressIn} onPressOut={press.onPressOut} style={{ flex: 1, maxWidth: 76, height: 48 }}>
-      <Animated.View style={[{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }, press.style]}>
+      onPress={onPress} style={{ flex: 1, maxWidth: 76, height: 48 }}>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 3 }}>
         {t.key === "me" && mePhoto ? (
           <Image aria-hidden source={{ uri: mePhoto }} style={{ width: 26, height: 26, borderRadius: 13, borderWidth: on ? 2 : 0, borderColor: c.primary }} />
         ) : (
@@ -73,7 +73,7 @@ function Tab({ tab: t, on, dot, mePhoto, onPress }: { tab: TabItem; on: boolean;
         )}
         {dot ? <View aria-hidden style={{ position: "absolute", top: 0, left: "58%", width: 8, height: 8, borderRadius: 4, backgroundColor: c.primary, borderWidth: 2, borderColor: c.surface }} /> : null}
         <Text variant="caption" color="inherit" style={{ color: col, fontSize: 10, lineHeight: 12, fontWeight: "600" }}>{t.label}</Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -179,53 +179,50 @@ export type SheetProps = {
   children?: ReactNode;
   /** Render in place instead of in a Modal (gallery, tests). */
   inline?: boolean;
+  /** No haptic of its own when it opens (what opened it has already given one). */
+  quiet?: boolean;
 };
 
-export function Sheet({ open, title, onClose, detent = "medium", grouped, loading, emptyText = "Nothing here yet.", children, inline }: SheetProps) {
+/**
+ * A bottom sheet that follows the finger. Drag it by its top bar (or anywhere, when the content fits). A medium sheet
+ * with more to read pulls up to nearly full height. Reduce Motion: it fades.
+ */
+export function Sheet({ open, title, onClose, detent = "medium", grouped, loading, emptyText = "Nothing here yet.", children, inline, quiet }: SheetProps) {
   const theme = useTheme();
   const c = theme.colors;
   const play = useHaptics();
   const reduced = useReducedMotion();
-  const enter = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    if (!open) { enter.setValue(0); return; }
-    play("light");
-    // Rises from the bottom edge on the gentle spring (no overshoot); Reduce Motion: a 150 ms fade.
-    const anim = reduced
-      ? Animated.timing(enter, { toValue: 1, duration: MOTION.reduced, easing: MOTION.curve, useNativeDriver: true })
-      : Animated.spring(enter, { toValue: 1, ...MOTION.spring.gentle, useNativeDriver: true });
-    anim.start();
-    return () => anim.stop();
-  }, [open, play, reduced, enter]);
-  if (!open) return null;
+  useEffect(() => { if (open && !quiet) play("light"); }, [open, quiet, play]);
   const hasContent = Children.count(children) > 0;
   const bg = grouped && theme.name === "light" ? c.bg : c.sheet;
-  const body = (
-    <View style={{ flex: inline ? undefined : 1, justifyContent: "flex-end", backgroundColor: c.dim, minHeight: inline ? 360 : undefined, borderRadius: inline ? tokens.radius.xl : 0, overflow: "hidden" }}>
-      <Pressable style={{ flex: 1, minHeight: inline ? 40 : undefined }} onPress={onClose} aria-label="Close" role="button" />
-      <Animated.View role="dialog" aria-modal aria-label={title}
-        style={[inline ? null : { opacity: reduced ? enter : 1, transform: reduced ? [] : [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [480, 0] }) }] }, { backgroundColor: bg, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, maxHeight: detent === "large" ? "94%" : "55%", minHeight: inline ? 280 : detent === "large" ? "94%" : "50%", paddingBottom: 24 }, elevation(theme, "lg")]}>
-        <View aria-hidden style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c["fill-2"], alignSelf: "center", marginTop: 6 }} />
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: tokens.space.gutter, paddingTop: 8, paddingBottom: 4 }}>
-          <View style={{ width: 36 }} />
-          <Text variant="headline" heading style={{ flex: 1, textAlign: "center" }}>{title}</Text>
-          <GlassButton icon="x" label="Close" size={36} onPress={onClose} />
-        </View>
-        {loading ? (
-          <LoadingState label={`Loading ${title}`} />
-        ) : hasContent ? (
-          <ScrollView bounces={false}>{children}</ScrollView>
-        ) : (
-          <EmptyState title={emptyText} compact />
-        )}
-      </Animated.View>
-    </View>
+  const look = { backgroundColor: bg, borderTopLeftRadius: tokens.radius.xl, borderTopRightRadius: tokens.radius.xl, paddingBottom: 24, ...elevation(theme, "lg") };
+  const header = (
+    <>
+      <View aria-hidden style={{ width: 36, height: 5, borderRadius: 3, backgroundColor: c["fill-2"], alignSelf: "center", marginTop: 6 }} />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: tokens.space.gutter, paddingTop: 8, paddingBottom: 4 }}>
+        <View style={{ width: 36 }} />
+        <Text variant="headline" heading style={{ flex: 1, textAlign: "center" }}>{title}</Text>
+        <GlassButton icon="x" label="Close" size={36} onPress={onClose} />
+      </View>
+    </>
   );
-  if (inline) return body;
+  const still = loading ? <LoadingState label={`Loading ${title}`} /> : hasContent ? undefined : <EmptyState title={emptyText} compact />;
+  if (inline) {
+    if (!open) return null;
+    return (
+      <View style={{ justifyContent: "flex-end", backgroundColor: c.dim, minHeight: 360, borderRadius: tokens.radius.xl, overflow: "hidden" }}>
+        <Pressable feedback="none" style={{ flex: 1, minHeight: 40 }} onPress={onClose} aria-label="Close" role="button" />
+        <View role="dialog" aria-modal aria-label={title} style={[look, { maxHeight: detent === "large" ? "94%" : "55%", minHeight: 280 }]}>
+          {header}
+          {still ?? <ScrollView bounces={false}>{children}</ScrollView>}
+        </View>
+      </View>
+    );
+  }
   return (
-    <Modal visible transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      {body}
-    </Modal>
+    <SheetFrame open={open} title={title} onClose={onClose} size={detent} reduced={reduced} dim={c.dim} look={look} header={header} still={still}>
+      {children}
+    </SheetFrame>
   );
 }
 

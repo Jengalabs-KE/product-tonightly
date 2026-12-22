@@ -8,6 +8,7 @@ import { formatDeadline, formatWhen, people } from "../../_lib/format";
 import { icsFile } from "../../_lib/ics";
 import { partyTypeLabel, rsvpProblem, type PartyPreview, type PartyView, type RsvpAnswer } from "../../_lib/party";
 import { Hero, Shell } from "../Shell";
+import { RsvpCardSkeleton } from "../Skeleton";
 import { reminderAnswer, remindersConsent, SignIn, type SignInResult } from "../SignIn";
 
 const ANSWERS: Array<{ v: RsvpAnswer; label: string; icon: "heart" | "hand-palm" | "x" }> = [
@@ -124,7 +125,7 @@ export function PartyApp({ code, preview }: { code: string; preview: PartyPrevie
           />
         )
       ) : phase.kind === "loading" ? (
-        <section className="g-card g-center" aria-live="polite"><span className="tn-spinner tn-spinner-primary" aria-hidden /><Text variant="label" as="p">Opening the invite…</Text></section>
+        <RsvpCardSkeleton label="Opening the invite…" />
       ) : phase.kind === "error" ? (
         <section className="g-card" role="alert">
           <Text variant="title-3" as="h2">We couldn&apos;t open the invite</Text>
@@ -192,7 +193,7 @@ function RsvpForm({ code, view, onSaved, onCancel }: { code: string; view: Party
   }
 
   return (
-    <section className="g-card" aria-labelledby="g-rsvp-title">
+    <section className="g-card g-arrive" aria-labelledby="g-rsvp-title">
       <Text variant="title-3" as="h2" id="g-rsvp-title">Are you coming?</Text>
       <ChipRow label="Your answer">
         {ANSWERS.map((a) => (
@@ -253,7 +254,7 @@ function RsvpStatus({ view, host, onChange }: { view: PartyView; host: string; o
   const label = ANSWERS.find((a) => a.v === r.answer)!.label;
   return (
     <>
-      <section className="g-card" aria-live="polite">
+      <section className="g-card g-arrive" aria-live="polite">
         <Text variant="overline" color="primary" as="p">Your RSVP</Text>
         <Text variant="title-2" as="h2">{r.answer === "cant" ? "You can't make it" : `${label}${r.plusOnes ? ` + ${r.plusOnes}` : ""}`}</Text>
         <Text as="p" color="text-2" className="g-gap-xs">

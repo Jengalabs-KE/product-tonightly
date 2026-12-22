@@ -2,6 +2,7 @@
 
 import { VOTE_TOTALS_NOTE } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
@@ -18,7 +19,7 @@ const POLL_MS = 15_000;
 
 /**
  * The guest plan page. No sign-up: the first tap joins the guest (a token in an httpOnly cookie),
- * and every answer is saved at once. The server sends the first card, so the page is ready on load.
+ * and every answer is marked and saved at once. The server sends the first card, so the page is ready on load.
  */
 export function GuestApp({ code, initial }: { code: string; initial: GuestCard }) {
   const [card, setCard] = useState<GuestCard | null>(initial);
@@ -28,6 +29,10 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const [celebrate, setCelebrate] = useState(false);
   const [name, setName] = useState("");
   const [notice, setNotice] = useState<string | null>(null);
+  /** Votes and answers marked on screen and not yet saved. */
+  const [saving, setSaving] = useState<Choice[]>([]);
+  const [answerFailed, setAnswerFailed] = useState(false);
+  const [queue] = useState(() => writeQueue(setSaving));
   const busyRef = useRef<string | null>(null);
   const cardRef = useRef<GuestCard | null>(initial);
   const apply = useCallback((next: GuestCard | null) => {
@@ -35,80 +40,115 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     setCard(next);
   }, []);
 
-  const stop = useCallback((e: unknown): void => {
+  /** Read the card again after a refusal; a newer change makes the read out of date. */
+  const reread = useCallback(() => queue.read(() => guestClient.card(code), apply), [code, apply, queue]);
+
+  /** Shows why a change failed. `said` names what did not save. */
+  const stop = useCallback((e: unknown, said = ""): Promise<void> | void => {
     if (e instanceof GuestCallError) {
       // A wrong or ended token, or an ended link: drop the plan from the page, show only the message.
       if (e.code === "guest_token_invalid") { apply(null); setBlocked("bad_token"); return; }
       if (e.code === "link_gone") { apply(null); setBlocked("gone"); return; }
-      setError(e.message);
-      if (e.code === "plan_closed") void guestClient.card(code).then(apply, () => undefined);
+      setError(said + e.message);
+      if (e.code === "plan_closed") return reread();
       return;
     }
-    setError("That didn't work on our side. Try again in a moment.");
-  }, [code, apply]);
+    setError(`${said}That didn't work on our side. Try again in a moment.`);
+  }, [apply, reread]);
 
-  /** Runs one change: joins first when this browser has not joined, and keeps taps from overlapping. */
+  /** One change that is not a vote or an answer: its own control waits, and it takes its turn. */
   const run = useCallback(
-    async (key: string, change: () => Promise<GuestCard>, after?: (prev: GuestCard, next: GuestCard) => void) => {
+    async (key: string, change: () => Promise<GuestCard>, after?: () => void) => {
       if (busyRef.current) return;
       busyRef.current = key;
       setBusy(key);
       setError(null);
       setNotice(null);
-      try {
-        const prev = cardRef.current;
-        const next = await change();
-        apply(next);
-        if (prev && after) after(prev, next);
-      } catch (e) {
-        stop(e);
-      } finally {
-        busyRef.current = null;
-        setBusy(null);
-      }
+      setAnswerFailed(false);
+      await queue.run(async () => {
+        try {
+          if (!cardRef.current) return; // the page is only a message now
+          apply(await change());
+          after?.();
+        } catch (e) {
+          await stop(e);
+        } finally {
+          busyRef.current = null;
+          setBusy(null);
+        }
+      });
     },
-    [stop, apply],
+    [stop, apply, queue],
   );
+
+  /** A vote or an answer: marked at once, sent in turn, and put back if it does not save. */
+  const choose = (choice: Choice) => {
+    if (!card) return;
+    setError(null);
+    setNotice(null);
+    setAnswerFailed(false);
+    void queue.choose(choiceKey(choice, card.mode), choice, async (newer, replaced) => {
+      const prev = cardRef.current;
+      if (!prev) return;
+      let joinedCard: GuestCard | null = null;
+      try {
+        if (!prev.you) joinedCard = await guestClient.join(code, name.trim() || undefined);
+        const sent = choice.kind === "vote" ? guestClient.vote(code, choice.pitchId, choice.value) : guestClient.answer(code, choice.state);
+        const next = await sent.catch(async (e: unknown) => {
+          // No reply, or a server fault: it may have saved. Read the card before saying it did not.
+          if (!(e instanceof GuestCallError) || (e.status !== 0 && e.status < 500)) throw e;
+          const now = await guestClient.card(code).catch(() => null);
+          if (!now) throw e;
+          if (savedOn(now, choice)) return now;
+          apply(now);
+          joinedCard = null; // the fresh card has it
+          throw e;
+        });
+        apply(next);
+        // No "You're in." while a "can't make it" tapped since is still on its way.
+        if (choice.kind === "vote" && prev.you?.state !== "in" && next.you?.state === "in" && savingAnswer(newer()) !== "out") {
+          if (next.mode === "simple") setCelebrate(true);
+          else setNotice("You're in. Vote on the rest if you like.");
+        }
+      } catch (e) {
+        if (joinedCard) apply(joinedCard); // they did join: say so
+        // A newer tap on the same thing speaks for itself. An ended link or token is still acted on.
+        const ended = e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone");
+        if (replaced() && !ended) return;
+        setAnswerFailed(choice.kind === "answer");
+        const place = choice.kind === "vote" ? prev.options.find((o) => o.pitchId === choice.pitchId)?.name : undefined;
+        await stop(e, place ? `Your vote for ${place} didn't save. ` : "");
+      }
+    });
+  };
 
   const joined = card?.you != null;
 
-  // "Pitch a spot" and "Ask Tilly" share the one-change-at-a-time rule and show their own errors.
+  // "Pitch a spot" and "Ask Tilly" show their own errors. Adding a place changes the plan, so it takes its turn.
   const link: ExtrasLink = {
-    sayIn: () => answer("in"),
+    sayIn: () => choose({ kind: "answer", state: "in" }),
     act: async (key, work) => {
       if (busyRef.current) return undefined;
       busyRef.current = key;
       setBusy(key);
       setError(null);
       setNotice(null);
+      setAnswerFailed(false);
       try {
-        return await work();
+        return await (key === "pitch" ? queue.run(work) : work());
       } finally {
         busyRef.current = null;
         setBusy(null);
       }
     },
     apply,
+    reread: () => void reread(),
     stop,
   };
 
-  const vote = (pitchId: string, value: VoteValue) =>
-    void run(`vote:${pitchId}:${value}`, async () => {
-      if (!joined) await guestClient.join(code, name.trim() || undefined);
-      return guestClient.vote(code, pitchId, value);
-    }, (prev, next) => {
-      const wasIn = prev.you?.state === "in";
-      if (!wasIn && next.you?.state === "in") {
-        if (next.mode === "simple") setCelebrate(true);
-        else setNotice("You're in. Vote on the rest if you like.");
-      }
-    });
+  const vote = (pitchId: string, value: VoteValue) => choose({ kind: "vote", pitchId, value });
 
-  const answer = (state: "in" | "out") =>
-    void run(`answer:${state}`, async () => {
-      if (!joined) await guestClient.join(code, name.trim() || undefined);
-      return guestClient.answer(code, state);
-    });
+  const answer = (state: "in" | "out") => choose({ kind: "answer", state });
 
   const takeSeat = () => void run("seat", () => guestClient.takeSeat(code));
   const leaveLine = () => void run("leave-line", () => guestClient.leaveLine(code));
@@ -123,13 +163,13 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   useEffect(() => {
     if (blocked) return;
     const id = window.setInterval(() => {
-      if (document.visibilityState !== "visible" || busyRef.current) return;
-      guestClient.card(code).then((c) => { if (!busyRef.current) apply(c); }, (e) => {
-        if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) stop(e);
+      if (document.visibilityState !== "visible" || busyRef.current || !queue.idle()) return;
+      void queue.read(() => guestClient.card(code), (c) => { if (!busyRef.current) apply(c); }, (e) => {
+        if (e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone")) void stop(e);
       });
     }, POLL_MS);
     return () => window.clearInterval(id);
-  }, [code, blocked, stop, apply]);
+  }, [code, blocked, stop, apply, queue]);
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
   if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
@@ -140,12 +180,19 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const closes = closesLine(card);
   const isIn = card.you?.state === "in";
   const nothingListed = allGone(card);
+  const options = markedOptions(card, saving);
+  const answering = savingAnswer(saving);
+  const saidOut = card.you?.state === "out" && !saving.some((c) => c.kind === "vote");
   const goneNote = nothingListed ? <p className="pg-note" role="status" data-testid="all-gone">{allGoneLine(card)}</p> : null;
+
+  // A tap that is marked but not yet saved must not look saved.
+  const savingLine = <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
     return (
       <Frame>
+        {savingLine}
         <section className="pg-done" data-testid="you-are-in" aria-live="polite">
           <span className="pg-tick"><CheckIcon size={30} /></span>
           <h1 className="pg-display">You&apos;re in.</h1>
@@ -177,23 +224,26 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   if (rsvpOnly) {
     return (
-      <ItsOn code={code} card={card} busy={busy} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+      <ItsOn code={code} card={card} busy={busy} saving={answering} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={() => saveName()}>
+        {savingLine}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
-        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null} link={link} /> : null}
+        {takesAnswers(card) ? <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} /> : null}
       </ItsOn>
     );
   }
 
   return (
     <Frame bar="wide">
+      {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
         {card.mode === "open" ? (
           <>
-            <ComingPanel card={card} busy={busy} onAnswer={answer} />
+            <ComingPanel card={card} saving={answering} onAnswer={answer} />
+            {error && answerFailed ? <p className="pg-error" role="alert">{error}</p> : null}
             <h2 className="pg-h2" style={{ marginTop: 24 }}>Which places work?</h2>
             {goneNote ?? <p className="pg-sub">Tap In, Maybe or Pass. Your votes save as you go.</p>}
-            <VoteOptions options={card.options} busy={busy} onVote={vote} />
+            <VoteOptions options={options} onVote={vote} />
             {nothingListed || card.votesHidden ? null : (
               <p className="pg-fn" style={{ marginTop: 12 }}>
                 {VOTE_TOTALS_NOTE}
@@ -209,15 +259,15 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
                 {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
               </p>
             )}
-            <SimpleOptions options={card.options} busy={busy} onVote={vote} out={card.you?.state === "out"} />
+            <SimpleOptions options={options} onVote={vote} />
             {/* With no place to tap, in or out is asked on its own: it is also the way back in. */}
             {nothingListed ? (
-              <ComingPanel card={card} busy={busy} onAnswer={answer} />
-            ) : card.you?.state === "out" ? (
+              <ComingPanel card={card} saving={answering} onAnswer={answer} />
+            ) : saidOut ? (
               <p className="pg-note" role="status" data-testid="you-cant">You told {card.organiser ?? "the organiser"} you can&apos;t make it. Tap a place if that changes.</p>
             ) : (
               <div className="pg-center">
-                <button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => answer("out")}>I can&apos;t make it</button>
+                <button type="button" className={answering === "out" ? "pg-btn pg-btn--plain pg-btn--out" : "pg-btn pg-btn--plain"} aria-pressed={answering === "out" || undefined} onClick={() => answer("out")}>I can&apos;t make it</button>
               </div>
             )}
             {closes ? <p className="pg-fn" style={{ marginTop: 8, textAlign: "center" }}>{closes}.</p> : null}
@@ -226,8 +276,8 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         {card.votesHidden ? <p className="pg-fn" style={{ marginTop: 8 }} data-testid="votes-hidden">Votes are hidden until the vote closes.</p> : null}
         <LinePanel card={card} busy={busy} onTake={takeSeat} onLeave={leaveLine} />
         {notice ? <p className="pg-note" role="status">{notice}</p> : null}
-        {error ? <p className="pg-error" role="alert">{error}</p> : null}
-        <GuestExtras code={code} card={card} busy={busy !== null} link={link} />
+        {error && !(card.mode === "open" && answerFailed) ? <p className="pg-error" role="alert">{error}</p> : null}
+        <GuestExtras code={code} card={card} busy={busy !== null || (!joined && answering !== null)} link={link} />
         {card.names ? <div style={{ marginTop: 20 }}><WhoIn card={card} /></div> : null}
         {joined && card.you?.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>
@@ -271,8 +321,8 @@ export function LinePanel({ card, busy, onTake, onLeave }: { card: GuestCard; bu
 }
 
 /** A locked plan, or an RSVP plan: the winner, when, who is coming, and in or can't. */
-export function ItsOn({ code, card, busy, error, name, setName, onAnswer, onSaveName, children }: {
-  code: string; card: GuestCard; busy: string | null; error: string | null; name: string; setName: (v: string) => void;
+export function ItsOn({ code, card, busy, saving = null, error, name, setName, onAnswer, onSaveName, children }: {
+  code: string; card: GuestCard; busy: string | null; saving?: "in" | "out" | null; error: string | null; name: string; setName: (v: string) => void;
   onAnswer: (s: "in" | "out") => void; onSaveName: () => void; children?: ReactNode;
 }) {
   const w = card.winner;
@@ -302,7 +352,7 @@ export function ItsOn({ code, card, busy, error, name, setName, onAnswer, onSave
         )}
         {/* In, out, a join and a name stay open after the lock; a happened plan takes nothing. */}
         {open ? (
-          <div style={{ marginTop: 16 }}><ComingPanel card={card} busy={busy} onAnswer={onAnswer} /></div>
+          <div style={{ marginTop: 16 }}><ComingPanel card={card} saving={saving} onAnswer={onAnswer} /></div>
         ) : (
           <p className="pg-sub" style={{ marginTop: 16 }} data-testid="answers-closed">
             Answers are closed. {card.you?.state === "out" ? "" : `Message ${card.organiser ?? "the organiser"} if your plans change.`}

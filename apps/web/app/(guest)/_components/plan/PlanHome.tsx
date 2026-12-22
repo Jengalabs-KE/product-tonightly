@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Countdown, ErrorState, Notice, Text } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { clearSession, readSession } from "../../_lib/store";
@@ -8,6 +8,7 @@ import { errorCode, errorText } from "../../_lib/errors";
 import { formatWhen, people, planTitle } from "../../_lib/format";
 import { isDecided, isOpen, type Availability, type Needs, type Pitch, type Plan, type Result, type Totals, type VoteValue } from "../../_lib/types";
 import { Hero, Shell } from "../Shell";
+import { HeroSkeleton, PlanCardSkeleton } from "../Skeleton";
 import { AvailabilityCard } from "./AvailabilityCard";
 import { NeedsCard } from "./NeedsCard";
 import { PitchCard } from "./PitchCard";
@@ -82,7 +83,7 @@ function merge(prev: PlanData | null, d: Awaited<ReturnType<typeof loadAll>>): P
 export type Track = <T>(p: Promise<T>) => Promise<T>;
 
 /** W3: the light plan home for a web guest. */
-export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut: () => void }) {
+export function PlanHome({ planId, onSignedOut, invite }: { planId: string; onSignedOut: () => void; /** The link's own card, kept on screen while the plan loads. */ invite?: ReactNode }) {
   const [data, setData] = useState<PlanData | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [stateBusy, setStateBusy] = useState(false);
@@ -201,10 +202,10 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
         {loadError ? (
           <ErrorState kind="network" actions={["Try again"]} onAction={() => void refresh()} />
         ) : (
-          <section className="g-card g-center" aria-live="polite">
-            <span className="tn-spinner tn-spinner-primary" aria-hidden />
-            <Text variant="label" as="p">Opening the plan…</Text>
-          </section>
+          <>
+            {invite ?? <HeroSkeleton />}
+            <PlanCardSkeleton label="Opening the plan…" />
+          </>
         )}
       </Shell>
     );
@@ -236,7 +237,7 @@ export function PlanHome({ planId, onSignedOut }: { planId: string; onSignedOut:
   }
 
   return (
-    <Shell>
+    <Shell arrive>
       <div ref={heading} tabIndex={-1} className="g-focus-target">
         <Hero
           overline={plan.myRole === "organiser" ? "Your plan" : `${organiser} invited you to`}

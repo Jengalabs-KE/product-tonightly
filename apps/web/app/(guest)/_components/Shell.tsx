@@ -4,7 +4,7 @@ import type { ReactNode } from "react";
 import { Avatar, AvatarStack, Icon, Text, ThemeProvider, Wordmark, type Person } from "@tonightly/ui-web";
 
 /** The guest page frame: wordmark, "No app needed", one narrow column (prototype: web-guest). */
-export function Shell({ children }: { children: ReactNode }) {
+export function Shell({ children, arrive = false }: { children: ReactNode; /** This content takes a skeleton's place: it fades in. */ arrive?: boolean }) {
   return (
     <ThemeProvider theme="system" className="g-root">
       <header className="g-top">
@@ -13,7 +13,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <span className="g-wm g-wm-dark" aria-hidden><Wordmark height={28} dark /></span>
         <Text variant="caption" color="muted">No app needed</Text>
       </header>
-      <main className="g-main" id="main">{children}</main>
+      <main className={arrive ? "g-main g-arrive" : "g-main"} id="main">{children}</main>
     </ThemeProvider>
   );
 }

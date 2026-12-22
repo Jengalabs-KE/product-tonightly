@@ -5,11 +5,24 @@ import { useMemo, useState } from "react";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Toggle } from "@tonightly/ui-web";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { cityDate } from "@/src/consumer/lib/time";
+import { RequireSignIn } from "@/src/consumer/session/RequireSignIn";
 import { errorText, useSession } from "@/src/consumer/session/SessionProvider";
+import { HostFormSkeleton } from "../../_components/Skeleton";
 import { formatWhen } from "../../_lib/format";
 import { createBody, draftProblem, fromClocks, newDraft, PARTY_TYPES, partyInvite, partyLink, toClock, withQuestion, type PartyDraft } from "../_lib/create";
 
 type Created = { planId: string; title: string; linkCode: string; when: string; host: string | null };
+
+/** The sign-in check, with the form's shape while it runs, then the form for a member. */
+export function HostParty() {
+  const { state } = useSession();
+  if (state.status === "loading") return <HostFormSkeleton />;
+  return (
+    <RequireSignIn title="Sign in to host a party" body="Guests RSVP from a link, no app needed. You just need a phone number to host one.">
+      <NewParty />
+    </RequireSignIn>
+  );
+}
 
 export function NewParty({ site = SITE_URL }: { site?: string }) {
   const { api } = useSession();

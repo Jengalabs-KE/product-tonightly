@@ -108,22 +108,23 @@ describe("F-4: group plan with three members", () => {
     h.api.tillyPick(planId, PLACES[3]!.id, "Fits everyone's budget, 20 min max for all");
     const mine = plan.pitches[0]!.id;
 
-    // Huddle: 1 voter so far: no totals, the small-Plan notice instead.
+    // Huddle: someone else voted, I have not: no totals yet, only the small-Plan note.
+    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await find(`vote-card-${mine}`);
-    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
-    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
     expect(await find("small-plan-notice")).toBeTruthy();
     expect(screen.queryByTestId("tally")).toBeNull();
     expect(screen.queryByRole("radio", { name: "Love" })).toBeNull();
+
+    // My own vote shows the totals, however few have voted.
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
+    await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("1 In · 0 Maybe · 0 Pass"));
     cleanup();
 
-    // Two more vote: totals appear (3 voters).
     h.api.as(WANJIRU).vote(planId, mine, "in");
-    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("2 In · 0 Maybe · 0 Pass"));
-    expect(screen.queryByTestId("small-plan-notice")).toBeNull();
     cleanup();
     env.params = { planId, mode: "swipe" };
     render(h.wrap(<PlanVoteScreen />));

@@ -1,13 +1,14 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { allGoneText } from "@tonightly/contracts";
+import { allGoneText, voteTotalsVisible } from "@tonightly/contracts";
 import { Badge, EmptyState, HuddleVote, Illustration, Notice, RoundVoteButtons, SegmentedControl, SwipeCard, Text, TrustLabel, type Vote } from "@tonightly/ui-web";
 import { call } from "../../_lib/api";
 import { errorText } from "../../_lib/errors";
 import { artForPlace, pitchMeta } from "../../_lib/places";
 import type { Pitch, VoteValue } from "../../_lib/types";
 import { shown, totalsLine, TOTALS_NOTE } from "../../_lib/vote";
+import { isDecided } from "../../_lib/types";
 import type { PlanData, Track } from "./PlanHome";
 
 /** D11 and D12: vote on every spot, as a list or one card at a time. Votes save on each tap. */
@@ -83,6 +84,7 @@ export function VoteCard({
     }
   }
 
+  const showTotals = voteTotalsVisible({ voted: Object.keys(votes).length > 0, decided: isDecided(data.plan.status), hidden: !!totals?.hidden });
   // A pitch whose place or event has gone comes with no target. The API refuses votes on it.
   const unvoted = pitches.filter((p) => p.target && !votes[p.id]);
   const top = unvoted[0];
@@ -136,7 +138,7 @@ export function VoteCard({
         <ul className="g-pitches">
           {pitches.map((p) => {
             const t = totals?.pitches.find((x) => x.pitchId === p.id);
-            const line = totalsLine(t);
+            const line = showTotals ? totalsLine(t) : null;
             const name = p.target?.name ?? "No longer listed";
             return (
               <li key={p.id} className="g-pitch" aria-busy={saving.has(p.id) || undefined}>

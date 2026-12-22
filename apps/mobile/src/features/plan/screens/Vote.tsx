@@ -1,6 +1,6 @@
 /**
  * The Huddle: vote list (screen 27) and swipe (screen 28). Three votes, In, Maybe and Pass (founder
- * decision 17). Live totals only from 3 voters or after the lock (decision 4); names never shown.
+ * decision 17). Totals follow the one rule (voteTotalsVisible); names never shown.
  */
 import { allGoneText, TABLE_STATUS_TEXT } from "@tonightly/contracts";
 import { Avatar, Badge, Button, Card, HuddleVote, IconButton, Illustration, Notice, RoundVoteButtons, Sheet, SwipeCard, Text, TillyAvatar, useTheme } from "@tonightly/ui-native";
@@ -122,7 +122,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
         )}
       </Card>
       <View style={{ marginTop: 10, gap: 8 }}>
-        <SmallPlanNotice voters={voters} status={plan.status} />
+        <SmallPlanNotice status={plan.status} hidden={d.totals?.hidden} />
         <QueueNotice q={q} />
         {err ? <Notice tone="error">{err}</Notice> : null}
         {!open ? <Notice tone="plain">Voting has closed.</Notice> : null}
@@ -187,7 +187,7 @@ function Huddle({ q, d, startSwipe }: { q: UsePlan; d: PlanBundle; startSwipe: b
                     <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{pitchMeta(p)}</Text>
                     <Text variant="caption" color={p.flags.length ? "warning" : "text-2"} style={{ marginTop: 2 }}>{reasons[0]!.text}</Text>
                     {p.tableStatus ? <Text variant="caption" color="muted" style={{ marginTop: 2 }}>{TABLE_STATUS_TEXT[p.tableStatus]}</Text> : null}
-                    <TotalsLine t={totalsBy.get(p.id)} voters={voters} status={plan.status} />
+                    <TotalsLine t={totalsBy.get(p.id)} voted={d.votes.size > 0} status={plan.status} hidden={d.totals?.hidden} />
                   </View>
                 </View>
                 {open && p.target && !joining ? (

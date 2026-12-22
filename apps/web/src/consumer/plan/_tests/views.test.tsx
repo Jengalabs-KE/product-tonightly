@@ -244,3 +244,12 @@ describe("the plan page links the booking page", () => {
     expect(text(html)).toContain("See the booking");
   });
 });
+
+describe("vote totals follow the one rule", () => {
+  it("wait for your own vote", () => {
+    expect(draw("plan-voting-unvoted")).not.toContain("plw-tally");
+  });
+  it("show once you have voted", () => {
+    expect(draw("plan-voting")).toContain("plw-tally");
+  });
+});

@@ -1,11 +1,11 @@
 "use client";
 // Suggest and vote (screens 26, 27, 28): the pitch counter, Tilly's marked picks, a search to pitch
 // a spot, and the Huddle vote by list or by a simple swipe. Three votes: In, Maybe, Pass (founder
-// decision #17); live totals with a plain note that small plans are not anonymous (#4).
+// decision #17); totals follow the one rule, with a plain note that small plans are not anonymous (#4).
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { allGoneText, ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, ApiCallError, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
@@ -87,6 +87,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
     }
   };
 
+  const showTotals = voteTotalsVisible({ voted: votes.size > 0, decided: !isOpen(plan.status), hidden: !!totals?.hidden });
   const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
@@ -135,7 +136,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
           {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}
           <ul className="plw-pitches">
             {pitches.map((p) => (
-              <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={tally(totals, p.id)} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
+              <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={showTotals ? tally(totals, p.id) : null} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
             ))}
           </ul>
           </>

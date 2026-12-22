@@ -43,6 +43,8 @@ export const VIEWS: Record<string, View> = {
   "plan-itson": { el: () => home({ data: makeData({ planOver: locked, result: makeResult() }), decided: { place: makePlace() } }) },
   "plan-itson-member": { as: OTIENO, el: () => home({ data: makeData({ as: OTIENO, planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace() } }) },
   "plan-itson-confirm": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", canPickOther: true, needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace({ whatsapp: null }) } }) },
+  // A friend who has not voted yet: the totals wait for her own vote.
+  "plan-voting-unvoted": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }) }) },
   "plan-itson-booking": { el: () => home({ data: makeData({ planOver: { ...locked, status: "booking" }, result: makeResult() }), decided: { place: makePlace() } }) },
   "plan-itson-booked": { el: () => home({ data: makeData({ planOver: { ...locked, status: "booked" }, result: makeResult() }), decided: { place: makePlace() } }) },
   "plan-no-winner": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ status: "nothing_passes", winningPitchId: null, runnerUpIds: [], reasons: [], summary: null, help: "Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again." }) }) }) },

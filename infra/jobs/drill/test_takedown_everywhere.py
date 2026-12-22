@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+from contextlib import suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -438,6 +439,72 @@ def seed_by_hand(c, place: str, other: str, event: str):
     c.execute("select ranking.refresh_places(array[%s, %s]::uuid[])", (place, other))
     c.execute("select ranking.refresh_events(array[%s]::uuid[])", (event,))
 
+    seed_derived(c, place, event)
+    # A series made from the event, and an open review question about its sighting.
+    series = one(c, """insert into event_series (city_id, title, organiser_name, made_by_discovery)
+                       values ((select id from cities where slug = 'nairobi'), 'Quillfeather Night',
+                               'Quillfeather Collective', true) returning id""")
+    c.execute("update events set series_id = %s where id = %s", (series, event))
+    c.execute("""insert into discovery_queue (item_id, reasons, confidence, due_by)
+                 values ('pf18-evt-1', '["quillfeather: check the time"]', 0.5, now() + interval '1 day')""")
+
+
+#: What later jobs keep about one listing: caches of outside counts, evidence, picks, series. None is public
+#: for a removed listing; each is still a copy, so each must be empty afterwards.
+DERIVED = {
+    "public.good_for_evidence": "item_id::text = %s",
+    "public.good_for_levels": "item_id::text = %s",
+    "ranking.youtube_counts": "item_id::text = %s",
+    "ranking.wikipedia_article_links": "coalesce(place_id, event_id)::text = %s",
+    "public.reddit_mention_counts": "item_id in (select id from discovery_items where listing_id::text = %s)",
+    "public.editorial_picks": "place_id::text = %s",
+    "public.event_sessions": "event_id::text = %s",
+}
+
+
+def derived_rows(c, place: str, event: str) -> dict[str, int]:
+    out = {}
+    for table, where in DERIVED.items():
+        ids = [place] if table == "public.editorial_picks" else [event] if table == "public.event_sessions" else [place, event]
+        out[table] = sum(one(c, f"select count(*) from {table} where {where}", i) for i in ids)
+    return out
+
+
+def seed_derived(c, place: str, event: str):
+    """The loaders that run beside the importers. Run again after the takedown: nothing may be taken in."""
+    source = one(c, """insert into sources (key, name, type, licence_class)
+                       select 'pf18-drill', 'Drill made-up source', type, licence_class from sources where key = 'staff'
+                       on conflict (key) do update set name = excluded.name returning id""")
+    tag = one(c, "select key from good_for_tags where enabled order by key limit 1")
+    for kind, item, mark, name in (("place", place, VENUE_MARK, VENUE), ("event", event, EVENT_MARK, EVENT)):
+        c.execute("""insert into good_for_evidence (kind, item_id, tag_key, family, direction, weight, voice_fp, source_id,
+                                                    link, observed_at)
+                     values (%s, %s, %s, 7, 'for', 1, repeat('a', 32), %s, %s, now()) on conflict do nothing""",
+                  (kind, item, tag, source, f"https://example.com/{mark}-night-out"))
+        c.execute("""insert into good_for_levels (kind, item_id, tag_key, level, state)
+                     values (%s, %s, %s, 'likely', 'shown') on conflict do nothing""", (kind, item, tag))
+        c.execute("""insert into ranking.youtube_counts (kind, item_id, day, source_id, video_count, view_total, query,
+                                                         api_method, fetched_at, expires_at)
+                     values (%s, %s, current_date, %s, 1, 10, %s, 'search.list', now(), now() + interval '1 day')
+                     on conflict do nothing""", (kind, item, source, f"{name} Nairobi"))
+        # The Wikipedia loader's own guard refuses out loud once the listing is removed.
+        with suppress(psycopg.errors.RaiseException), c.transaction():
+            c.execute("""insert into ranking.wikipedia_article_links (kind, place_id, event_id, lang, title, page_id, how,
+                                                                      distance_m, source_id, fetched_at)
+                         values (%s, %s, %s, 'en', %s, 1, 'geo+name', 5, %s, now()) on conflict do nothing""",
+                      (kind, item if kind == "place" else None, item if kind == "event" else None, name, source))
+        c.execute("""insert into reddit_mention_counts (source_key, source_id, item_kind, item_id, subreddit, day,
+                                                        mentions, endpoint, licence_class, fetched_at)
+                     select 'luma:nairobi', %s, %s, id, 'nairobi', current_date, 2, '/r/nairobi/new', 'public_page', now()
+                       from discovery_items where listing_id = %s limit 1
+                     on conflict do nothing""", (source, kind, item))
+    c.execute("""insert into event_sessions (event_id, starts_at, title)
+                 select id, starts_at, 'Quillfeather first set' from events where id = %s""", (event,))
+    c.execute("""insert into editorial_picks (area_id, month, place_id, reason, position)
+                 select area_id, date_trunc('month', now())::date, id, 'The zebrawood bar is worth a visit.', 7
+                   from places where id = %s and listing_status = 'live' and area_id is not null
+                    and not exists (select 1 from editorial_picks where place_id = places.id)""", (place,))
+
 
 def searched(c, words: str, lat: float, lng: float) -> list[str]:
     rows = c.execute("select id from ranking.search(null, %s::jsonb)",
@@ -491,6 +558,8 @@ def test_seed_one_item_in_every_store(db, tmp_path_factory):
                   "public.discovery_page_state.url", "public.discovery_extractions.result", "ranking.place_docs.name_norm",
                   "ranking.event_docs.name_norm"):
         assert store in before, f"the seed did not reach {store}: {sorted(before)}"
+    derived = derived_rows(db, place, event)
+    assert all(derived.values()), f"the seed left a cache empty: {derived}"
     assert place in searched(db, VENUE, VENUE_LAT, VENUE_LNG)
     assert event in searched(db, EVENT, OTHER_LAT, OTHER_LNG)
 
@@ -516,6 +585,11 @@ def test_one_request_takes_everything_down(db):
     db.execute("select ranking.refresh_dirty()")   # the worker's every-minute job
 
 
+def test_the_caches_and_picks_are_empty(db):
+    assert not {t: n for t, n in derived_rows(db, STATE["place"], STATE["event"]).items() if n}
+    assert not one(db, "select exists (select 1 from events where id = %s and series_id is not null)", STATE["event"])
+
+
 def test_files_are_queued_for_deletion(db):
     queued = {r[0] for r in db.execute("select path from storage_deletions").fetchall()}
     # The Take photo at the open venue was named; the one at the removed venue keeps its Take (the author's)
@@ -532,6 +606,11 @@ def test_nothing_is_found_after_the_takedown(db):
 
 
 # ------------------------------------------------------------------------------------------- 3. import again
+
+
+def test_a_later_loader_takes_nothing_in(db):
+    seed_derived(db, STATE["place"], STATE["event"])
+    assert not {t: n for t, n in derived_rows(db, STATE["place"], STATE["event"]).items() if n}
 
 
 def test_import_everything_again(db, tmp_path_factory):

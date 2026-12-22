@@ -69,6 +69,8 @@ It also runs the older purge drill, `supabase/tests/005_purge_drill_test.sql`.
 | Ratings, review excerpts, photo links | Removal, purge, `vendor_excerpt_takedown` (one excerpt, every source, blocked by hash) | At once |
 | Deals at the place | Removal (gap G4, fixed) and purge. A deal staff typed in stays, marked `removed` | At once |
 | Menus and their old versions, tags, kind words | Removal (pf18) | At once |
+| Good-for evidence, video, article and Reddit counts, editor picks | Removal (the older rules, and pf18 stops a later loader refilling evidence, video, Reddit and event article links) | At once |
+| An event's sessions, a series made only from it, open review notes about its sightings | Removal (pf18) | At once |
 | One photo: a venue upload, a linked photo or a photo on a Take | `admin_takedown_item` with `photo` (pf18). The same link cannot be added again | At once; the file within 15 minutes |
 | The place page's copy of a Take photo | Removal of the place (pf18). The author keeps their Take | At once; the file within 15 minutes |
 | Text of public submissions about the listing | Removal (pf18). The sealed contact and consent record stay | At once |

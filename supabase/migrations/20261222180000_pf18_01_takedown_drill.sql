@@ -6,7 +6,9 @@
 --       Its file is queued for deletion and the same link cannot be added again.
 --   P2  A removed place kept its menus and their old versions, its tags and its kind words, and the copies of
 --       Take photos made for its place page. A removed place or event kept the pages its discovery sources had
---       cached, and the text of the public submissions about it.
+--       cached, and the text of the public submissions about it. A removed event kept the title of a series made
+--       only from it and of its sessions; an open review question about its sighting kept its note; and a later
+--       loader could again add good-for evidence, video or Reddit counts, an event's Wikipedia link or a session.
 --   P3  The discovery writer matched only live places, so the next run could publish a removed venue again as a
 --       new listing, and a removed event seen under a new ID was stored or queued again. It now reads the
 --       removed and held places (private.discovery_held_places) and empties its copy of a removed place or
@@ -236,12 +238,19 @@ create or replace function private.pf18_on_listing_removed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 declare
   menu_ids uuid[];
+  items text[];
 begin
-  perform private.pf18_forget_pages(array(
-    select i.id from public.discovery_items i
-     where (i.listing_table = tg_table_name and i.listing_id = new.id)
-        or (tg_table_name = 'places' and i.listing_table = 'venue_changes'
-            and i.listing_id in (select v.id from public.venue_changes v where v.place_id = new.id))));
+  select coalesce(array_agg(i.id), '{}') into items
+    from public.discovery_items i
+   where (i.listing_table = tg_table_name and i.listing_id = new.id)
+      or (tg_table_name = 'places' and i.listing_table = 'venue_changes'
+          and i.listing_id in (select v.id from public.venue_changes v where v.place_id = new.id));
+  perform private.pf18_forget_pages(items);
+  -- Review questions about these sightings quote them; the open ones are closed.
+  update public.discovery_queue
+     set reasons = '[]'::jsonb, resolved_at = coalesce(resolved_at, now()), resolution = coalesce(resolution, 'rejected'),
+         updated_at = now()
+   where item_id = any (items);
 
   if tg_table_name = 'places' then
     select coalesce(array_agg(id), '{}') into menu_ids from public.menus where place_id = new.id;
@@ -255,6 +264,11 @@ begin
      where k.id = m.take_id and k.place_id = new.id and m.place_copy_path is not null;
     update public.place_submissions set payload = '{}'::jsonb, extracted = null where place_id = new.id;
   else
+    delete from public.event_sessions where event_id = new.id;
+    -- A series no other listed event belongs to holds only this event's title (events.series_id is set to null).
+    delete from public.event_series s
+     where s.id = new.series_id
+       and not exists (select 1 from public.events e where e.series_id = s.id and e.listing_status <> 'removed');
     -- The submitted text. The sealed contact and the consent record stay (we may have to reply); the
     -- columns a site form requires are filled with a marker.
     update public.event_submissions
@@ -298,6 +312,44 @@ begin
 end $$;
 create trigger pf18_take_media_place_copy before insert or update of place_copy_path on public.take_media
   for each row execute function private.pf18_keep_place_copy_out();
+
+-- A later loader adds no evidence, count or session for a removed listing. Dropped quietly, as ps2013 does for
+-- buzz counts, so a batch goes on with its other rows.
+create or replace function private.pf18_keep_derived_out() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  -- One branch per shape: NEW has only its own table's columns.
+  if tg_table_name = 'event_sessions' then
+    if private.ps2013_removed('event', new.event_id) then
+      return null;
+    end if;
+  elsif tg_table_name = 'reddit_mention_counts' then
+    if exists (select 1 from public.discovery_items i
+                where i.id = new.item_id and private.ps2013_item_removed(i.listing_table, i.listing_id)) then
+      return null;
+    end if;
+  elsif tg_table_name = 'wikipedia_article_links' then
+    -- Places are already refused out loud by the loader's own opt-out guard; events were not.
+    if new.kind = 'event' and private.ps2013_removed('event', new.event_id) then
+      return null;
+    end if;
+  elsif private.ps2013_removed(new.kind, new.item_id) then
+    return null;
+  end if;
+  return new;
+end $$;
+create trigger a_pf18_keep_out before insert or update on public.event_sessions
+  for each row execute function private.pf18_keep_derived_out();
+create trigger a_pf18_keep_out before insert or update on public.good_for_evidence
+  for each row execute function private.pf18_keep_derived_out();
+create trigger a_pf18_keep_out before insert or update on public.good_for_levels
+  for each row execute function private.pf18_keep_derived_out();
+create trigger a_pf18_keep_out before insert or update on public.reddit_mention_counts
+  for each row execute function private.pf18_keep_derived_out();
+create trigger a_pf18_keep_out before insert or update on ranking.wikipedia_article_links
+  for each row execute function private.pf18_keep_derived_out();
+create trigger a_pf18_keep_out before insert or update on ranking.youtube_counts
+  for each row execute function private.pf18_keep_derived_out();
 
 -- 3. The discovery writer and removed listings (P3) ---------------------------------------------------
 -- Places in a box that are removed, or under a takedown (the writer matches only live places otherwise).
@@ -345,7 +397,7 @@ end $$;
 revoke execute on function
   private.photo_url_hash(text), private.pf18_keep_photo_out(), private.photo_takedown(uuid, uuid),
   private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean), private.pf18_forget_pages(text[]),
-  private.pf18_on_listing_removed(), private.pf18_keep_place_copy_out(),
+  private.pf18_on_listing_removed(), private.pf18_keep_place_copy_out(), private.pf18_keep_derived_out(),
   private.discovery_held_places(float8, float8, float8, float8), private.discovery_forget_twin(text, text, uuid)
   from public, anon, authenticated, service_role;
 grant execute on function

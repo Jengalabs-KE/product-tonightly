@@ -35,3 +35,5 @@ export * from "./data-rules"; // pu1
 export * from "./exploreRules";
 export * from "./exploreFixture";
 export * from "./exploreNav";
+export * from "./activity-feed"; // pf27: shared by web and phone Activity
+export * from "./kept-plans"; // pf27: plans kept on a device with no account

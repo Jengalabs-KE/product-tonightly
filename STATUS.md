@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel, phone component kit (pfp1)
+
+The kit's sheet, swipe card, slider, swipe row, press menu and shared press follow the finger. A swipe votes only past the line. The app's own `Pressable` is gone: there is one, the kit's. It needs a new app build and has not been tried on a phone. Review `.review/pfp1-r1.md` (1 blocker, 3 majors), fix checked in `.review/pfp1-c1.md`: none left. Open minors there: in the browser build the page still cannot be scrolled from the vote card (round 1 finding 11 is only half fixed); a medium sheet that loads under a finger can end too low; an offline vote can look unsent after leaving the screen; a card removed at the instant of release can lose its vote.
+
 ## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".

@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
-import { Pressable, TextInput, View, type TextInputProps } from "react-native";
+import { TextInput, View, type TextInputProps } from "react-native";
+import { Pressable } from "../v2/press";
 import { fontFor, useTheme } from "../theme";
 import { shadow } from "../lib/util";
 import { Icon, type IconName } from "./Icon";

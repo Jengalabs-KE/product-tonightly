@@ -1,6 +1,8 @@
 import { useState } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
 import { Button, Icon, Text, type IconName } from "./base";
+import { Pressable } from "./press";
+import { Roll } from "./roll";
 import { Sheet } from "./structure";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
@@ -83,7 +85,7 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
           const on = value.includes(o.id);
           const text = o.id === "groups" && on && size ? `Groups of ${size}` : o.label;
           return (
-            <Pressable key={o.id} role="button" aria-selected={on} aria-label={text} testID={`good-for-${o.id}`} onPress={() => tap(o.id)}
+            <Pressable key={o.id} role="button" aria-selected={on} aria-label={text} testID={`good-for-${o.id}`} haptic="selection" onPress={() => tap(o.id)}
               style={{ minHeight: HIT, minWidth: HIT, justifyContent: "center" }}>
               <View style={{ height: 34, paddingHorizontal: 14, borderRadius: tokens.radius.pill, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: on ? c.text : c.fill }}>
                 {on ? <Icon name="check" size={16} color={c.bg} /> : null}
@@ -98,7 +100,7 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
           <View role="group" aria-label="Group size" style={{ height: 36, padding: 2, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center" }}>
             <StepButton label="One fewer" icon="minus" off={n <= GROUP_SIZE.min} onPress={() => setN((v) => clampSize(v - 1))} />
             <View accessible aria-label={`${n} people`} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
-              <Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text>
+              <Roll value={n}><Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text></Roll>
             </View>
             <StepButton label="One more" icon="plus" off={n >= GROUP_SIZE.max} onPress={() => setN((v) => clampSize(v + 1))} />
           </View>

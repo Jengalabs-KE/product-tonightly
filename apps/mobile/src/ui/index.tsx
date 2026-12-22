@@ -7,13 +7,11 @@
 import { useState, type ComponentType, type ReactNode } from "react";
 import { ActivityIndicator, Linking, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
-import { EmptyState as KitEmptyState, ICONS, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
+import { EmptyState as KitEmptyState, ICONS, Pressable, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
 import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated";
 import { useThumb } from "./motion";
-import { Pressable } from "./press";
 
 export * from "@tonightly/ui-native/v2";
-export { Pressable, type PressableProps } from "./press";
 export { Appear } from "./motion";
 export { SharedPhoto, type SharedKind } from "./sharedPhoto";
 

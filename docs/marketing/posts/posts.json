@@ -1,0 +1,146 @@
+{
+  "about": "The twelve picture posts. Words come from docs/marketing/CONTENT-CALENDAR-2026-12-22.md (row PM2). Pictures are made by `node brand/social/build.mjs`. Draft: nothing is posted.",
+  "made_up": {
+    "people": ["Amani", "Wanjiru", "Brian", "Zawadi", "Otieno", "Njeri"],
+    "places": ["The Tin Giraffe (demo)", "Mango Steps (demo)", "Blue Kettle Yard (demo)"],
+    "plan_date": "2027-01-15",
+    "bill_ksh": 12600
+  },
+  "posts": [
+    {
+      "id": "P1", "slug": "p01-anywhere-is-fine", "week": 1, "slot": "Tue 19:00", "language_check": "needed",
+      "caption": "Leo tunaenda wapi? Pitch a few spots and let the crew choose.",
+      "cards": [
+        { "template": "statement", "ground": "cobalt", "headline": "“Anywhere\nis fine.”\nIt never is.", "alt": "White words on Plansy blue: “Anywhere is fine.” It never is." },
+        { "template": "panel", "ground": "paper", "headline": "Put a few spots on the list.", "panel": "pitchSearch", "alt": "Words: Put a few spots on the list. Below, the app's Pitch a spot screen. A search for Mango Steps, a made-up place, shows one result with a Pitch button." },
+        { "template": "panel", "ground": "paper", "headline": "Then let the crew choose.", "panel": "pitchPool", "alt": "Words: Then let the crew choose. Below, the app's list of three made-up places pitched by Amani, Wanjiru and Brian, and a button that says Go to the Huddle." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/Pitch.tsx": ["Pitch a spot", "Pitched so far", "Pitched by", "Go to the Huddle", "a head"]
+      }
+    },
+    {
+      "id": "P2", "slug": "p02-one-link", "week": 1, "slot": "Thu 17:00", "language_check": "not needed",
+      "caption": "Drop one link in the group. The vote and the answer stay in one place. Plansy does not read your chat.",
+      "cards": [
+        { "template": "panel", "ground": "dark", "headline": "Keep the group chat. Add one link.", "panel": "invite", "alt": "Words: Keep the group chat. Add one link. Below, the app's preview of the invite: Amani started a plan: Dinner, Friday 7:30 to 10pm. Say if you're in and vote. The link and the code are covered. Under it, a Share on WhatsApp button." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/Members.tsx": ["Preview in WhatsApp", "Share on WhatsApp"],
+        "apps/mobile/src/features/plan/logic/invite.ts": ["started a plan", "Say if you're in and vote", "and enter the code"]
+      }
+    },
+    {
+      "id": "P3", "slug": "p03-not-only-friday", "week": 1, "slot": "Sat 11:00", "language_check": "not needed",
+      "caption": "Pick the occasion, pitch a few spots, let people vote. One place to see who's in.",
+      "cards": [
+        { "template": "panel", "ground": "cobalt", "headline": "Birthday? Team lunch? Sunday brunch?", "panel": "occasions", "alt": "Words: Birthday? Team lunch? Sunday brunch? Below, the app asks What's the occasion? with six choices: Dinner, Brunch, Birthday, Team, Lunch and Coffee. Birthday is picked." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/NewPlan.tsx": ["What's the occasion?"],
+        "apps/mobile/src/features/plan/logic/rules.ts": ["Dinner", "Brunch", "Birthday", "Team", "Lunch", "Coffee"]
+      }
+    },
+    {
+      "id": "P4", "slug": "p04-no-app-needed", "week": 2, "slot": "Mon 12:30", "language_check": "needed",
+      "caption": "They open the link and tap. Hakuna ku-download, gusa link tu.",
+      "cards": [
+        { "template": "panel", "ground": "paper", "headline": "Your friends don't need the app.", "panel": "guestHero", "alt": "Words: Your friends don't need the app. Below, the top of the page a friend sees in a browser: the Plansy logo, No app needed, Amani's plan, Dinner, Friday 7:30pm, 4 in so far, and the question Are you coming?" }
+      ],
+      "app_words": {
+        "apps/web/app/(guest)/_components/guest/Parts.tsx": ["No app needed", "s plan", "Are you coming?", "m coming", "t make it"],
+        "apps/web/app/(guest)/_lib/guest/present.ts": ["in so far"]
+      }
+    },
+    {
+      "id": "P5", "slug": "p05-in-or-out", "week": 2, "slot": "Wed 12:30", "language_check": "not needed",
+      "caption": "No long message to the group. Tap yes or no. Plans changed? Open the link again.",
+      "cards": [
+        { "template": "panel", "ground": "cobalt", "headline": "In or out? One tap.", "panel": "coming", "alt": "Words: In or out? One tap. Below, two panels from the page friends open. The first asks Are you coming? with the buttons I'm coming and I can't make it. The second, after the tap, says You're coming." }
+      ],
+      "app_words": {
+        "apps/web/app/(guest)/_components/guest/Parts.tsx": ["Are you coming?", "You're coming", "m coming", "t make it"]
+      }
+    },
+    {
+      "id": "P6", "slug": "p06-gone-quiet", "week": 2, "slot": "Fri 16:00", "language_check": "not needed",
+      "caption": "One tap opens WhatsApp with the words ready. You choose the chat and send.",
+      "cards": [
+        { "template": "statement", "ground": "dark", "headline": "Still waiting on Brian?", "alt": "White words on dark grey: Still waiting on Brian?" },
+        { "template": "panel", "ground": "paper", "headline": "The reminder is written. You send it.", "panel": "reminder", "alt": "Words: The reminder is written. You send it. Below, the app's Remind them to vote button and the message it writes: Quick reminder: we still need your vote for Dinner on Friday 7:30 to 10pm. It takes a minute. The link is covered." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/Members.tsx": ["Remind them to vote"],
+        "apps/mobile/src/features/plan/logic/invite.ts": ["Quick reminder: we still need your vote for", "It takes a minute"]
+      }
+    },
+    {
+      "id": "P7", "slug": "p07-totals-not-names", "week": 3, "slot": "Mon 12:30", "language_check": "not needed",
+      "caption": "Vote without being put on the spot. You see totals, not who chose what. In a small group, people may still guess.",
+      "cards": [
+        { "template": "panel", "ground": "paper", "headline": "Totals, not names.", "panel": "huddle", "alt": "Words: Totals, not names. Below, the app's vote screen: 5 of 6 voted. The Tin Giraffe, a made-up place, has 3 In, 1 Maybe and 1 Pass, with the buttons In, Maybe and Pass. No names are shown." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/Vote.tsx": ["Huddle", "voted"],
+        "apps/mobile/src/features/plan/logic/rules.ts": ["In · ", "Maybe · ", "Pass"],
+        "apps/mobile/src/features/plan/logic/huddle.ts": ["a head"]
+      }
+    },
+    {
+      "id": "P8", "slug": "p08-hide-the-votes", "week": 3, "slot": "Wed 12:30", "language_check": "not needed",
+      "caption": "The organiser can hide the counts from the crew until the vote closes. The organiser still sees them.",
+      "cards": [
+        { "template": "panel", "ground": "cobalt", "headline": "No following the crowd.", "panel": "hideVotes", "alt": "Words: No following the crowd. Below, the organiser's switch in the app, turned on: Hide votes until the vote closes. The crew sees no counts until the vote closes. You still see them." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/ui/Seats.tsx": ["Hide votes until the vote closes", "The crew sees no counts until the vote closes. You still see them."],
+        "apps/mobile/src/features/plan/screens/Members.tsx": ["Who's coming"]
+      }
+    },
+    {
+      "id": "P9", "slug": "p09-its-on", "week": 3, "slot": "Fri 16:00", "language_check": "needed",
+      "caption": "Imeamuliwa: Ijumaa, saa mbili usiku. Every vote counts the same. Everyone's in.",
+      "cards": [
+        { "template": "panel", "ground": "dark", "headline": "It's on.", "panel": "winner", "alt": "Words: It's on. Below, the app's winner card: The Tin Giraffe, a made-up place, on Friday from 8 to 10pm. 3 In, 1 Maybe, 1 Pass. Reasons: most liked, and fair travel for all." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/screens/Result.tsx": ["It's on.", "Everyone voted", "Locked by the organiser"],
+        "packages/huddle-engine/src/decide.ts": ["Most liked", "fair travel for all"]
+      }
+    },
+    {
+      "id": "P10", "slug": "p10-message-is-written", "week": 4, "slot": "Mon 12:30", "language_check": "not needed",
+      "caption": "Plansy writes the table request. You send it from your own WhatsApp, or you call.",
+      "cards": [
+        { "template": "panel", "ground": "cobalt", "headline": "The message is written. You send it.", "panel": "bookingMessage", "alt": "Words: The message is written. You send it. Below, the app's card, From you to The Tin Giraffe, a made-up place: Hi, I'd like to book a table for 6 on Friday at 8pm, name Amani. A quiet table, please. Do you have space? Under it, a button: Message them on WhatsApp." },
+        { "template": "panel", "ground": "cobalt", "headline": "Set the time, the number and a note.", "panel": "bookingDetails", "alt": "Words: Set the time, the number and a note. Below, the app's booking details: 8pm is picked, the party size is 6, the name is Amani and the note says A quiet table, please." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/plan/booking/PlanForm.tsx": ["From you to ", "Message them on WhatsApp", "The details", "Party size", "Name on the booking", "Notes for the venue (optional)"],
+        "apps/mobile/src/features/plan/logic/invite.ts": ["Hi, I'd like to book a table for", "Do you have space?"]
+      }
+    },
+    {
+      "id": "P11", "slug": "p11-the-bill", "week": 4, "slot": "Wed 12:30", "language_check": "not needed",
+      "caption": "Split the bill evenly, by item or with your own amounts. Plansy does the maths. Nobody pays through Plansy.",
+      "cards": [
+        { "template": "panel", "ground": "paper", "headline": "Who paid the bill?", "panel": "whoPaid", "alt": "Words: Who paid the bill? Below, the app's Square up screen with six made-up people to pick from. I did is picked." },
+        { "template": "panel", "ground": "paper", "headline": "Split it your way.", "panel": "howToSplit", "alt": "Words: Split it your way. Below, the app's three ways to split: Even, By item and Custom. Even is picked and the bill total is KSh 12,600." },
+        { "template": "panel", "ground": "paper", "headline": "See each share.", "panel": "whoPaysWhat", "alt": "Words: See each share. Below, the app's list Who pays what: You (paid the bill), Wanjiru, Brian, Zawadi, Otieno and Njeri, KSh 2,100 each. Total KSh 12,600." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/night/screens/SquareUp.tsx": ["Square up", "Who paid the bill?", "I did", "How to split", "Even", "By item", "Custom", "Bill total (KSh)", "Who pays what", "(paid the bill)", "Nobody pays through Plansy.", "Rounded up to whole shillings, so the bill is never short."]
+      }
+    },
+    {
+      "id": "P12", "slug": "p12-home-safe", "week": 4, "slot": "Fri 16:00", "language_check": "not needed",
+      "caption": "Tap once and your crew sees you're home, on the plan's night card. Plansy doesn't check on anyone by itself, so still look out for each other.",
+      "cards": [
+        { "template": "panel", "ground": "dark", "headline": "Home? Say so.", "panel": "homeSafe", "alt": "Words: Home? Say so. Below, the app asks Did you get home? Tap once and your crew sees you're home safe on the night card. The button says I'm home." }
+      ],
+      "app_words": {
+        "apps/mobile/src/features/night/screens/HomeSafe.tsx": ["Did you get home?", "Tap once and your crew sees you're home safe on the night card.", "I'm home"]
+      }
+    }
+  ]
+}

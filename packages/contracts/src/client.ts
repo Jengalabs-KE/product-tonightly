@@ -1,19 +1,8 @@
-import { ErrorBody, type ErrorCode } from "./common";
+import { ApiCallError } from "./api-error";
+import { ErrorBody } from "./common";
 import { fillPath, routes, type RequestOf, type ResponseOf, type RouteName } from "./routes";
 
-export class ApiCallError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: ErrorCode | "network",
-    message: string,
-    readonly retryAfterSeconds?: number,
-    /** Field-level detail, when the API sends it (for example `livePlanId` on a repeat 409). */
-    readonly issues?: { path: string; message: string }[],
-  ) {
-    super(message);
-    this.name = "ApiCallError";
-  }
-}
+export { ApiCallError };
 
 export interface ClientOptions {
   baseUrl: string;

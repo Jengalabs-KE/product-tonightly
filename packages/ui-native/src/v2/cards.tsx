@@ -1,8 +1,9 @@
 import type { ReactNode } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
 import { Avatar, AvatarStack, Button, Icon, Photo, Skeleton, Tag, Text } from "./base";
+import { Pressable } from "./press";
 import type { Person, PlanSummary } from "./feed";
 
 /* ---------------- the one photo card, for places and events ---------------- */
@@ -194,7 +195,7 @@ export function TakeCard({ author, place, when, kind, photo, rating, criteria, t
         {reactions?.yummy ? <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}><Icon name="fork-knife" size={14} color={c["text-2"]} /><Text variant="footnote" color="text-2">Yummy {reactions.yummy}</Text></View> : null}
         {reactions?.helpful ? <View style={{ flexDirection: "row", gap: 4, alignItems: "center" }}><Icon name="thumbs-up" size={14} color={c["text-2"]} /><Text variant="footnote" color="text-2">Helpful {reactions.helpful}</Text></View> : null}
         {onWantToGo ? (
-          <Pressable role="button" aria-label={`Want to go to ${place}`} onPress={onWantToGo} hitSlop={10} style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
+          <Pressable role="button" aria-label={`Want to go to ${place}`} onPress={onWantToGo} haptic="light" hitSlop={10} style={{ flexDirection: "row", gap: 4, alignItems: "center" }}>
             <Icon name="bookmark-simple" size={14} color={c["primary-text"]} />
             <Text variant="footnote" color="primary-text" weight={600}>Want to go</Text>
           </Pressable>
@@ -287,7 +288,7 @@ export function FeedRow({ person, action, sub, thumb, onPress, loading }: FeedRo
     );
   }
   return (
-    <Pressable role="button" aria-label={`${person.name} ${action}${sub ? `. ${sub}` : ""}`} onPress={onPress}
+    <Pressable role="button" aria-label={`${person.name} ${action}${sub ? `. ${sub}` : ""}`} onPress={onPress} feedback="row"
       style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: tokens.space["cell-min"], paddingVertical: 11, paddingHorizontal: 16 }}>
       <Avatar person={person} size={40} />
       <View style={{ flex: 1 }}>

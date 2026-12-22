@@ -4,9 +4,10 @@
 // Built from v2 kit parts and the v2 theme only. packages/ui-web has the same part with the same props
 // (onClick there, onPress here). The block between the two "rules" markers is the same text in both kits.
 import { useEffect, useRef, useState } from "react";
-import { Image, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
 import { AvatarStack, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
+import { Pressable } from "./press";
 import type { Person } from "./feed";
 import { GroupedList, Sheet } from "./structure";
 import { tokens } from "./tokens";
@@ -221,7 +222,7 @@ function IconAction({ icon, label, onPress, on }: { icon: IconName; label: strin
   const c = useTheme().colors;
   return (
     <Pressable role="button" aria-label={label} aria-selected={on} onPress={onPress}
-      style={({ pressed }) => ({ width: HIT, height: HIT, borderRadius: tokens.radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: pressed ? c.fill : "transparent" })}>
+      style={{ width: HIT, height: HIT, borderRadius: tokens.radius.pill, alignItems: "center", justifyContent: "center" }}>
       <Icon name={icon} size={ICON} color={on ? c["primary-text"] : c["text-2"]} fill={on} />
     </Pressable>
   );
@@ -230,29 +231,18 @@ function IconAction({ icon, label, onPress, on }: { icon: IconName; label: strin
 function MenuRow({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="button" aria-label={label} onPress={onPress}
-      style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: tokens.space[3], minHeight: HIT, minWidth: HIT, paddingVertical: 11, paddingHorizontal: tokens.space[4], backgroundColor: pressed ? c.fill : "transparent" })}>
+    <Pressable role="button" aria-label={label} onPress={onPress} feedback="row"
+      style={{ flexDirection: "row", alignItems: "center", gap: tokens.space[3], minHeight: HIT, minWidth: HIT, paddingVertical: 11, paddingHorizontal: tokens.space[4] }}>
       <Icon name={icon} size={ICON} color={c["text-2"]} />
       <Text variant="body-lg">{label}</Text>
     </Pressable>
   );
 }
 
-/** True once this photo address has failed to load, so the card can fall back to the "No photo yet" tile. */
-function usePhotoFailed(uri: string | null | undefined): boolean {
+/** True once this photo could not be loaded, so the card shows "No photo yet". A new address starts again. */
+function usePhotoFailed(uri: string | null | undefined) {
   const [failed, setFailed] = useState<string | null>(null);
-  useEffect(() => {
-    if (!uri) return;
-    let live = true;
-    const fail = () => {
-      if (live) setFailed(uri);
-    };
-    Image.prefetch(uri).then((ok) => (ok === false ? fail() : undefined), fail);
-    return () => {
-      live = false;
-    };
-  }, [uri]);
-  return !!uri && failed === uri;
+  return [!!uri && failed === uri, () => { if (uri) setFailed(uri); }] as const;
 }
 
 export function ExploreCard(props: ExploreCardProps) {
@@ -260,7 +250,7 @@ export function ExploreCard(props: ExploreCardProps) {
   const c = useTheme().colors;
   const [menuOpen, setMenuOpen] = useState(false);
   const notForMe = useNotForMe(onNotForMe, onUndo);
-  const photoFailed = usePhotoFailed(loading ? null : photo);
+  const [photoFailed, onPhotoError] = usePhotoFailed(loading ? null : photo);
 
   if (loading) {
     return (
@@ -309,7 +299,7 @@ export function ExploreCard(props: ExploreCardProps) {
 
   const body = (
     <>
-      <Photo uri={photoFailed ? null : photo} height={0} style={{ height: "auto", aspectRatio: PHOTO_RATIO }}>
+      <Photo uri={photoFailed ? null : photo} onError={onPhotoError} height={0} style={{ height: "auto", aspectRatio: PHOTO_RATIO }}>
         {tag ? (
           <View testID="xc-tag" style={{ position: "absolute", top: tokens.space[3], right: tokens.space[3], borderRadius: tokens.radius.pill, backgroundColor: c["photo-glass"] }}>
             <Tag kind="glass" icon={tag.kind === "buzz" ? "trend-up" : undefined}>{tag.text}</Tag>

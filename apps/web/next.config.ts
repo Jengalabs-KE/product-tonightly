@@ -39,6 +39,8 @@ const CSP = [
 const config: NextConfig = {
   transpilePackages: ["@tonightly/core", "@tonightly/tokens", "@tonightly/contracts", "@tonightly/ui-web", "@tonightly/geo", "@tonightly/payments"],
   poweredByHeader: false,
+  // The first-screen check builds into its own folder, so it never overwrites a build someone is serving.
+  distDir: process.env.PLANSY_DIST_DIR || ".next",
   // Do not write agent instruction files into the repo on `next dev`.
   agentRules: false,
   async headers() {

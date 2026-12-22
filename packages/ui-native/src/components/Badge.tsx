@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Pressable } from "../v2/press";
 import { tokens } from "../tokens/generated";
 import { fontFor, useTheme } from "../theme";
 import type { ThemeColors } from "../tokens/extra";

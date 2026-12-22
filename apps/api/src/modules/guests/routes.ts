@@ -7,7 +7,7 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import type { GuestCard, RouteName } from "@tonightly/contracts";
+import { voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict, rateLimited } from "../../lib/errors";
@@ -172,12 +172,13 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     plus = h!.n;
   }
 
-  // Totals only after this guest's own vote, so the list is not read top-down. An out guest's own
+  const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
+  // Totals follow the one rule (voteTotalsVisible), for a guest of this plan; the link alone shows none. An out guest's own
   // pick is not counted (answer out clears it), so `picked` follows the live row. Their own votes
   // are not shown back as theirs while they are out: they stopped counting.
   // T39: with votes hidden until the vote closes, a guest sees no counts while it is open.
   const votesHidden = p.settings.hide_votes === true && OPEN.includes(p.status);
-  const hasVoted = mineRows.length > 0 && !votesHidden;
+  const showTotals = g !== null && voteTotalsVisible({ voted: mineRows.length > 0, decided, hidden: votesHidden });
   const out = g?.state === "out";
   const cardOpts = opts.map((o) => {
     const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
@@ -187,13 +188,12 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
       name: o.name ?? "No longer listed",
       meta: words(o.category),
       photoUrl: null,
-      counts: hasVoted ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
+      counts: showTotals ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,
       picked: mine?.kind === "pick",
       ...(o.name === null ? { gone: true as const } : {}),
     };
   });
-  const decided = ["locked", "booking", "booked", "happened"].includes(p.status);
   const win = decided && p.decidedPitchId ? cardOpts.find((o) => o.pitchId === p.decidedPitchId) : undefined;
   const slots = hasSlots(p.shape) ? await slotsOf(tx, p, g, votesHidden) : undefined;
   const seats = await guestSeats(tx, p.id, g);

@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "@/src/shell/kv.web";
 import { approvalDetails, currentBooking, localBookings } from "../data/booking";
 import { dropQueued, flushOutbox, forgetPlanData, queueVote, readOutbox, sendVote } from "../data/outbox";
-import { realtimeConfig, subscribePlan } from "../data/realtime";
+import { readTotalsEvent, realtimeConfig, subscribePlan } from "../data/realtime";
 
 const PLAN = "11111111-1111-4111-8111-111111111111";
 const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -36,6 +36,15 @@ class FakeSocket {
 }
 
 describe("Realtime totals", () => {
+  it("asks the API again when the event carries no counts (the plan is open, GD-10)", () => {
+    expect(readTotalsEvent({ planId: PLAN }, PLAN)).toBe("ask");
+    expect(readTotalsEvent({ planId: PLAN, hidden: true }, PLAN)).toBe("ask");
+    const full = { planId: PLAN, pitches: [], voters: 2 };
+    expect(readTotalsEvent(full, PLAN)).toEqual(full);
+    expect(readTotalsEvent({ planId: "22222222-2222-4222-8222-222222222222" }, PLAN)).toBeNull();
+    expect(readTotalsEvent({ planId: PLAN, pitches: "bad", voters: 1 }, PLAN)).toBeNull();
+  });
+
   it("is off without an address and key", () => {
     expect(realtimeConfig({})).toBeNull();
     expect(realtimeConfig({ EXPO_PUBLIC_REALTIME_URL: "http://127.0.0.1:54421/realtime/v1/", EXPO_PUBLIC_SUPABASE_ANON_KEY: "k" })).toEqual({ url: "http://127.0.0.1:54421/realtime/v1", apiKey: "k" });

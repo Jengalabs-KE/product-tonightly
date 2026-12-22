@@ -8,7 +8,7 @@
  *   the outbox and send when the phone is back online.
  * - Private needs are never part of this bundle: only the needs sheet reads them, for their owner.
  */
-import { PlanTotals, type Client } from "@tonightly/contracts";
+import { type Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState } from "react-native";
 import { messageFor } from "@/src/shell/api";
@@ -19,7 +19,7 @@ import { voteMap, type AppVote } from "../logic/huddle";
 import { isDecided } from "../logic/rules";
 import type { AvailabilityList, Pitch, Plan, PlanStatus, Result, Totals } from "../logic/types";
 import { flushOutbox, isNetwork, readOutbox, sendVote } from "./outbox";
-import { realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
+import { readTotalsEvent, realtimeConfig, subscribePlan, type RealtimeConfig } from "./realtime";
 
 export interface PlanBundle {
   plan: Plan;
@@ -157,6 +157,13 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     wasOffline.current = offline;
   }, [offline, flush]);
 
+  /** The totals as the API gives them to this person. A failed read keeps the ones on screen. */
+  const askTotals = useCallback(async () => {
+    const totals = await api.call("planTotals", { params: { planId } }).then((r) => r.totals).catch(() => null);
+    const cur = k ? memory.get(k) : null;
+    if (cur && totals) store({ ...cur, totals });
+  }, [api, planId, k, store]);
+
   // Realtime totals and status.
   const rt = opts.realtime === undefined ? realtimeConfig() : opts.realtime;
   useEffect(() => {
@@ -165,12 +172,12 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
       planId,
       {
         onTotals: (t) => {
-          // Checked against the contract: a malformed broadcast never replaces good totals.
-          const parsed = PlanTotals.safeParse(t);
-          if (!parsed.success || parsed.data.planId !== planId) return;
-          const totals: Totals = parsed.data;
-          const cur = k ? memory.get(k) : null;
-          if (cur) store({ ...cur, totals });
+          const read = readTotalsEvent(t, planId);
+          if (read === "ask") void askTotals();
+          else if (read) {
+            const cur = k ? memory.get(k) : null;
+            if (cur) store({ ...cur, totals: read });
+          }
         },
         onStatus: (p) => {
           const st = (p as { status?: PlanStatus }).status;
@@ -182,7 +189,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
     );
     // rt is read from the environment once per mount.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planId, myId, k, store, refresh, session]);
+  }, [planId, myId, k, store, refresh, askTotals, session]);
 
   // Polling: the whole Plan every 15 s when not live (60 s when live), only while the app is open.
   useEffect(() => {
@@ -217,11 +224,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
           if (!offline) void flush();
           return { ok: true, queued: true };
         }
-        if (!live) {
-          const totals = await api.call("planTotals", { params: { planId } }).then((r) => r.totals).catch(() => null);
-          const cur = memory.get(k);
-          if (cur && totals) store({ ...cur, totals });
-        }
+        if (!live) await askTotals();
         return { ok: true, queued: false };
       } catch (e) {
         // Undo only this place's vote; anything newer on screen stays.
@@ -238,7 +241,7 @@ export function usePlan(planId: string, opts: { realtime?: RealtimeConfig | null
         return { ok: false, message: messageFor(e) };
       }
     },
-    [api, kv, myId, planId, k, store, live, offline, flush, refresh],
+    [api, kv, myId, planId, k, store, live, offline, flush, refresh, askTotals],
   );
 
   const patch = useCallback(

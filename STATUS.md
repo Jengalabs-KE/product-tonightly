@@ -1,5 +1,18 @@
 # Status
 
+## 22 Dec 2026: premium feel scores for every screen (pl7, row PF32, the part with no real phone)
+
+`docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).
+
+## 22 Dec 2026: honest-words check (pbp12) and source register check (pbp01)
+
+`ops/tools/copylint.py` refuses false countdown and scarcity wording in English, Swahili and Sheng; `ops/sources/register_check.py` lets a source be on only if it is Clear or an accepting decision is cited. DECISIONS.md gains rows #53 to #56. Review `.review/pl2-checks-c2.md`: no blockers or majors.
+
+Open minors:
+1. "You have only one hour" passes when the hour is written "saa" ("Uko na saa moja tu"), which can also mean a clock time.
+2. An honest closure notice is refused ("Baa itafungwa kwa siku mbili kwa ukarabati").
+3. A decision saying a source is "off" still lets it be on; only "waiting" wording is read.
+
 ## 22 Dec 2026: Plus's Tilly limits and M-Pesa payment design, two documents (pl2-plus)
 
 `docs/business/08-business-model.md` leaves Plus's Tilly turns, live searches and nudge reach open for Nilay, with the rule that Plus gives more than Free. `docs/product/26-paying-for-plus-by-mpesa.md` now has reconciliation covering accounts in grace. Review `.review/pl2-plus-c1.md`: no blockers or majors.
@@ -16,6 +29,38 @@ Open minors (from the review):
 ## 22 Dec 2026: pdgtr search-trend counts ready to land (PL1, row PF2; source stays off)
 
 `oracle/pdgtr` is merged with `main` on the PL1 branch. `main` already had the 10 Dec build. What is new is the review fix: a search term with a name in another script is now dropped, and the import cycle is gone. Nothing was switched on and Google got no request. Before switching on, see `.handover/pl1-trends.md`, "Known limits".
+
+## 16 Dec 2026: Takes follow-ups, phone and web (pb7, on main)
+
+Builds on the Takes feed that landed in `ae8eaeb5` (despite that commit's message, the feed and the posted toast are on main).
+- **Friends:** a "More Takes" button loads older friends' Takes, with no repeats.
+- **Your own Takes:** a "…" menu on each card. On the phone: Edit, or Delete after one more tap. On the web: Open, or Delete after one more tap. Web Yours cards now show the place name, filled in after the cards appear.
+- **Reactions on web cards:** Yummy and Helpful, plus any kind already used. The friends-only kinds show only when already yours, because the web feed cannot tell a mutual follow. One call per Take at a time.
+- **After posting:** on the web, the toast stands in for the form until Undo, and Undo takes focus. On the phone, the keyboard goes, the fields stop taking text, and the form is hidden from screen readers. VoiceOver and TalkBack read "Your Take is up".
+- **Leave a Take** now goes to Explore on the web too.
+
+No migration. One Opus review: no blockers. One major fixed: on the phone, typing could still reach the locked form after posting (tested). Minors fixed: crossed reaction answers, friends-only reactions failing for non-friends, raw "HTTP 403" error lines, Yours waiting for every place name, a misplaced doc comment.
+
+Checks: typecheck and lint are clean on web and mobile. Web 1,621 tests pass, plus 48 Takes and 11 Seen. Mobile 1,657 pass, 2 skipped. The Yours menu test failed once in a full run while files were being edited, then passed in two runs on its own and in a full run.
+
+Open minors:
+- Phone: More Takes pages drop back to page 0 when the screen comes back into view.
+- Web: focus drops to the page after Undo and after deleting from the menu. The Yours menu does not close on Escape.
+- Reaction chips are 30 px tall (the kit's small chip).
+- The web feed container has no component test: the web tests have no browser DOM.
+- v3's Agree / Want to go / Useful still need Nilay's call.
+
+Two later reviews ran: the first found 2 majors, both fixed; the second found no blocker or major. Also open from them:
+- Phone and web: a reaction tapped while More Takes is loading is undone on screen until a reload.
+- Phone: a late More Takes answer can put back an old list, even the previous account's friends feed after an account change.
+- Web: a second reaction tap on a Take while the first is still sending is dropped with no sign.
+- Phone: after a failed delete the error sits under the whole list, often off screen.
+- Phone: after a failed Undo and then a working one, the old error line stays.
+- Web: a failed Undo after posting shows the server's own message or an HTTP status, not a plain line.
+- Phone: the feed's error line stays when you change tab.
+- Two phone tests check the error line too loosely.
+
+Merged with main `dc13a409` on 22 Dec, with no code changes needed. Lint and typecheck clean on web and mobile. Web 1,698 tests pass, plus 61 Takes and 11 Seen. Mobile 1,698 pass, 2 skipped.
 
 ## 16 Dec 2026: F23 premium feel task added (not started)
 

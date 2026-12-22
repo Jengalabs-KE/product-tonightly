@@ -12,7 +12,7 @@ import { ArtEmptyState, NavBar } from "@/src/ui";
 import { sayError as messageFor } from "@/src/features/me/data/say";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useSession } from "@/src/shell/Shell";
-import { Chip, IconButton, Notice, SegmentedControl, space } from "../me/kit";
+import { Button, Chip, IconButton, Notice, SegmentedControl, Sheet, space, Text } from "../me/kit";
 import { useB17 } from "../me/data/client";
 import { useLoad } from "../me/data/load";
 import { useTargetNames, targetOf } from "../me/data/names";
@@ -31,6 +31,29 @@ export function vibesIn(takes: readonly Pick<Take, "tags">[]): string[] {
   const out: string[] = [];
   for (const t of takes) for (const v of t.tags) if (!out.includes(v)) out.push(v);
   return out;
+}
+
+/** The Seen feed mixes Takes and visits, so a page can hold no Takes. One load or tap reads on, up to this many pages. */
+export const PAGES_PER_TAP = 3;
+type SeenPageLike = { items: Array<{ id: string; kind: string }>; nextPage: number | null };
+
+/**
+ * Reads Seen pages from `start`, adding items not already shown. A page that brings no new Takes (visits do not count)
+ * while a next page is set reads on at once, up to `cap` pages. `nextPage` ends at the last page actually read.
+ * Throws if a read fails; nothing is merged then.
+ */
+export async function readSeenPages<P extends SeenPageLike>(fetchPage: (page: number) => Promise<P>, start: number, have: P | null, cap = PAGES_PER_TAP): Promise<P> {
+  let acc: P | null = have;
+  let page = start;
+  for (let n = 0; n < cap; n++) {
+    const got = await fetchPage(page);
+    const ids = new Set((acc?.items ?? []).map((i) => i.id));
+    const fresh = got.items.filter((i) => !ids.has(i.id));
+    acc = { ...got, items: [...(acc?.items ?? []), ...fresh] };
+    if (fresh.some((i) => i.kind === "take") || got.nextPage === null) break;
+    page = got.nextPage;
+  }
+  return acc as P;
 }
 
 const label = (slug: string) => {
@@ -54,8 +77,14 @@ export function TakesFeed() {
   const [seg, setSeg] = useState<Seg>("friends");
   const [vibe, setVibe] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [moreBusy, setMoreBusy] = useState(false);
+  // Your own Take's "…" menu, then the ask before deleting.
+  const [menuFor, setMenuFor] = useState<Take | null>(null);
+  const [deleteAsk, setDeleteAsk] = useState<Take | null>(null);
+  const [deleting, setDeleting] = useState(false);
 
-  const friends = useLoad(() => b17.call("getSeenFeed", { query: { page: 0 } }), "seen", signedIn && seg === "friends", { onFocus: true });
+  const seenPage = (page: number) => b17.call("getSeenFeed", { query: { page } });
+  const friends = useLoad(() => readSeenPages(seenPage, 0, null), "seen", signedIn && seg === "friends", { onFocus: true });
   const mine = useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", signedIn && seg === "yours", { onFocus: true });
 
   const friendItems = (friends.data?.items ?? []).flatMap((i) => (i.kind === "take" ? [{ take: i.take, where: i.name as string | undefined, category: i.category }] : []));
@@ -78,6 +107,45 @@ export function TakesFeed() {
   };
   const leave = () => router.push("/explore");
 
+  // Older friends' Takes: the next Seen page, added below without repeats.
+  const loadMore = async () => {
+    const next = friends.data?.nextPage;
+    if (next === null || next === undefined || moreBusy) return;
+    setMoreBusy(true);
+    setError(null);
+    try {
+      const have = friends.data ?? null;
+      const merged = await readSeenPages(seenPage, next, have);
+      friends.setData(() => merged);
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setMoreBusy(false);
+    }
+  };
+
+  const moreButton = seg === "friends" && friends.data?.nextPage != null
+    ? <Button variant="secondary" size="sm" loading={moreBusy} disabled={moreBusy} onPress={() => void loadMore()} style={{ alignSelf: "flex-start" }}>More Takes</Button>
+    : null;
+
+  const remove = async (take: Take) => {
+    setDeleting(true);
+    setError(null);
+    try {
+      await b17.call("deleteTake", { params: { takeId: take.id } });
+      mine.setData((d) => (d ? { ...d, takes: d.takes.filter((t) => t.id !== take.id) } : d));
+    } catch (e) {
+      setError(messageFor(e));
+    } finally {
+      setDeleting(false);
+      setDeleteAsk(null);
+    }
+  };
+  const nameFor = (take: Take) => {
+    const where = rows.find((r) => r.take.id === take.id)?.where;
+    return `your Take${where ? ` at ${where}` : ""}`;
+  };
+
   return (
     <Screen testID="takes" padded={false}>
       <NavBar title="Takes" onBack={() => (router.canGoBack() ? router.back() : router.replace("/me"))}
@@ -92,21 +160,42 @@ export function TakesFeed() {
         {seg === "near" ? <OpensSoon plural what="Takes near you" still="Friends' Takes and your own are here now." /> :
           list.loading ? <Loading /> : list.notServed ? <OpensSoon plural what="Takes" /> : list.error ? <LoadError message={list.error} onRetry={() => void list.reload()} /> :
           rows.length === 0 ? (
-            <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
-              body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={leave} />
+            <View style={{ gap: space[4] }}>
+              <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
+                body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={leave} />
+              {moreButton}
+            </View>
           ) : (
             <View style={{ gap: space[4] }}>
               {shown.map((r) => (
-                <TakeBlock key={r.take.id} take={r.take} where={r.where} art={artFor(r.category)} testID={`takes-card-${r.take.id}`}
-                  mutual={follows.isMutual(r.take.author?.id)}
-                  onOpen={() => router.push(nav.take(r.take.id) as never)}
-                  onAuthor={r.take.author && !r.take.mine ? () => router.push(nav.user(r.take.author!.id) as never) : undefined}
-                  onReact={seg === "friends" ? (k, on) => void react(r.take, k, on) : undefined} />
+                <View key={r.take.id} testID={`takes-card-${r.take.id}`}>
+                  <TakeBlock take={r.take} where={r.where} art={artFor(r.category)}
+                    mutual={follows.isMutual(r.take.author?.id)}
+                    onOpen={() => router.push(nav.take(r.take.id) as never)}
+                    onAuthor={r.take.author && !r.take.mine ? () => router.push(nav.user(r.take.author!.id) as never) : undefined}
+                    onReact={seg === "friends" ? (k, on) => void react(r.take, k, on) : undefined}
+                    menu={r.take.mine ? <IconButton icon="dots-three" label={`More for ${nameFor(r.take)}`} onPress={() => setMenuFor(r.take)} /> : undefined} />
+                </View>
               ))}
+              {moreButton}
             </View>
           )}
         {error ? <Notice tone="error">{error}</Notice> : null}
       </View>
+
+      <Sheet open={!!menuFor} title="Your Take" onClose={() => setMenuFor(null)}>
+        <View style={{ gap: space[2] }}>
+          <Button variant="secondary" full onPress={() => { const t = menuFor!; setMenuFor(null); router.push(nav.edit(t) as never); }}>Edit</Button>
+          <Button variant="danger" full onPress={() => { const t = menuFor!; setMenuFor(null); setDeleteAsk(t); }} testID="your-take-delete">Delete</Button>
+        </View>
+      </Sheet>
+      <Sheet open={!!deleteAsk} title="Delete this Take?" onClose={() => setDeleteAsk(null)}>
+        <View style={{ gap: space[3] }}>
+          <Text variant="body" color="text-2">It goes from the place page, your profile and your friends' feeds. You can't undo this.</Text>
+          <Button variant="danger" full loading={deleting} onPress={() => deleteAsk && void remove(deleteAsk)} testID="your-take-delete-confirm">Delete Take</Button>
+          <Button variant="ghost" full disabled={deleting} onPress={() => setDeleteAsk(null)}>Keep it</Button>
+        </View>
+      </Sheet>
     </Screen>
   );
 }

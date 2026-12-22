@@ -31,7 +31,7 @@ export function criteriaLine(t: Take, labels?: Map<string, string>): string | nu
   return parts.length ? parts.slice(0, 4).join(" · ") : null;
 }
 
-export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReactions = true, mutual = false, testID }: {
+export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReactions = true, mutual = false, menu, testID }: {
   take: Take;
   /** The place or event name, when the card is not already on its page. */
   where?: string | null;
@@ -43,6 +43,8 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
   showReactions?: boolean;
   /** The viewer and the author follow each other: the three friends-only reactions show. */
   mutual?: boolean;
+  /** A control at the end of the author row, such as your own Take's "…" menu. */
+  menu?: ReactNode;
   testID?: string;
 }) {
   const c = useTheme().colors;
@@ -76,6 +78,7 @@ export function TakeBlock({ take, where, onOpen, onAuthor, onReact, showReaction
           <Text variant="label" heading>{take.mine ? "You" : who} <Text variant="label" color="muted" weight={400} heading={false}>wrote a Take</Text></Text>
           <Text variant="caption" color="muted" truncate>{context}</Text>
         </View>
+        {menu}
       </View>
       <Body onOpen={onOpen} testID={`take-open-${take.id}`}>
         {photos.length ? (

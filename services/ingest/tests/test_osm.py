@@ -70,6 +70,23 @@ def test_opening_hours_parser():
         assert osm.parse_hours(spec) is None
 
 
+def test_times_with_no_days_mean_every_day():
+    week = [str(d) for d in range(7)]
+    assert osm.parse_hours("08:00-22:00") == {d: ["08:00-22:00"] for d in week}
+    for spec in ("08:00-12:00,14:00-18:00", "08:00-12:00, 14:00-18:00"):
+        assert osm.parse_hours(spec) == {d: ["08:00-12:00", "14:00-18:00"] for d in week}
+    assert osm.parse_hours("18:00-02:00") == {d: ["18:00-02:00"] for d in week}
+    assert osm.parse_hours("08:00-22:00; Su off") == {d: ["08:00-22:00"] for d in week[:6]}
+    assert osm.parse_hours("08:00-22:00; Sa 10:00-16:00;")["5"] == ["10:00-16:00"]
+    # Still not clear enough to read.
+    for spec in (
+        "8-22", "8:00-22:00", "08:00 - 22:00", "08:00-22:00+", "08:00+", "08:00", "off", "closed",
+        "08:00-22:00,", "08:00-22:00 PH off", "08:00-22:00; PH off", "08:00-12:00; 14:00-18:00",
+        "Mo-Fr 09:00-17:00; 10:00-14:00", '08:00-22:00 "kitchen"', "08:00-22:00 || \"call\"",
+    ):
+        assert osm.parse_hours(spec) is None, spec
+
+
 def test_overpass_query_covers_box_and_tags():
     q = osm.overpass_query(NAIROBI)
     assert "(-1.45,36.65,-1.16,37.1)" in q

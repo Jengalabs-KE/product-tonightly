@@ -57,6 +57,12 @@ def test_choose_fills_what_parses_and_counts_the_rest():
     assert fills[0].text == "Mo-Th 16:00-23:00; Fr,Sa 16:00-02:00; Su off"
 
 
+def test_choose_fills_a_tag_with_times_and_no_days():
+    fills, report = hours.choose([SourceRow("place-a", "node/1", facts("08:00-22:00"))])
+    assert report.counts() == {"places": 1, "filled": 1, "no_text": 0, "unparsed": 0}
+    assert fills[0].hours == {str(d): ["08:00-22:00"] for d in range(7)}
+
+
 def test_unparsed_text_is_never_guessed():
     for text in ("Mo-Fr 09:00-17:00; PH off", "sunrise-sunset", "Jan-Mar 10:00-16:00", "by appointment", "9-5"):
         fills, report = hours.choose([SourceRow("place-a", "node/1", facts(text))])

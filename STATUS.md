@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: Reddit, Meetup and allevents.in access (pf42, rows PF42 and PF43)
+
+All three stay off. Reddit needs a written commercial agreement and may be closed to new requests. Meetup needs paid Meetup Pro. allevents.in has a self-serve API (100 trial credits, prices after sign-up, storing rights not published): Nilay sends the draft message first. See `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.
+
 ## 22 Dec 2026: motion tokens and `design/MOTION.md` (pft, M2-01 to M2-04)
 
 New `snappy` and `smooth` springs, `slow` 300 ms and `celebrate` 350 ms, one Reduce Motion rule in both kits, and `design/MOTION.md`. Review `.review/pft-r1.md`: one major (the document promised a Reduce Motion fade the web does not give), fixed in the document.

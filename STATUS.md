@@ -1,5 +1,15 @@
 # Status
 
+## 22 Dec 2026: partner feed importer and event matching (pex18, pl3)
+
+Partner event and source files can be imported, and two events that only share a booking link now go to a person. The partner source stays off in every city. Review `.review/pl3-c3.md`: no blockers or majors.
+
+Before any partner source is switched on (minors 1 and 2, they would be majors with the source on):
+1. After a person approves both events, the writer can join them again on the ticket link (`writer.py:663-684`).
+2. For feeds with no ids, some answers to a moved time keep the old time (`README.md:551-554`, `dedupe.py:194`).
+
+Other open minors: one address worded two ways goes to a person even at the same map point; some different addresses merge (non-Latin, one side only); the queue card does not say why a person is asked.
+
 ## 22 Dec 2026: premium feel scores for every screen (pl7, row PF32, the part with no real phone)
 
 `docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).

@@ -1,7 +1,7 @@
 # pt2 review, round 1
 
 Round: 1
-Branch: `origin/claude/product-tonightly-docs-pt2-aczmb3` at `2be18888c`, on a local merge with `origin/main` at `c50e0578c`. No conflicts. The merge was not pushed.
+Branch: the pt2 docs branch (ends `docs-pt2-aczmb3`) at `2be18888c`, on a local merge with `origin/main` at `c50e0578c`. No conflicts. The merge was not pushed.
 File reviewed: `docs/legal/19-tester-privacy-check.md` ("the document"). Line numbers without a file name are in it.
 Findings: 19
 Blockers: 0

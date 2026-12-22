@@ -1,12 +1,14 @@
 # Plansy: business model
 
-Version 3, 10 Dec 2026 (version 1, 8 Dec; versions 2 and 3 fix review rounds 1 and 2). Plan/19 rows B1 and B2. This is one current business model. It is built from files 01, 02, 03 and 06 and the 8 Dec decisions: free data first (DECISIONS #46), free AI hosts (plan/19 FA1 to FA5), and no paid data vendor. Where it replaces a figure in 01 to 06, section 8 says so.
+Version 4, 22 Dec 2026 (version 1, 8 Dec; versions 2 and 3, 9 and 10 Dec, fix review rounds 1 and 2; version 4 takes out Plus's Tilly limits). Plan/19 rows B1 and B2. This is one current business model. It is built from files 01, 02, 03 and 06 and the 8 Dec decisions: free data first (DECISIONS #46), free AI hosts (plan/19 FA1 to FA5), and no paid data vendor. Where it replaces a figure in 01 to 06, section 8 says so.
 
 **How figures are marked.** Every figure carries one mark:
 
 - **[confirmed]**: a founder decision (DECISIONS number given) or a price or limit we read first-hand on the provider's own page, with the link and date.
 - **[secondary]**: from a published source we did not re-check today, named (often via file 02 or 06, which read them on 29 or 30 Nov 2026).
 - **[assumed]**: our own estimate, to be tested.
+
+- **[open]**: the figure rests on Plus's Tilly limits, which are **Open: Nilay decides** (section 7). It still shows the old working assumption (a paying Plus user costs about KES 40 a month to serve, and a Plus Group crew about KES 120) and will move when the limits are set.
 
 A worked-out figure takes the weakest mark of its inputs. Almost every worked figure here is therefore [assumed]. Exchange rate: KES 129 = $1 [assumed]. MAU = monthly active users. "KES k" = thousands of shillings, "KES M" = millions.
 
@@ -24,11 +26,11 @@ A worked-out figure takes the weakest mark of its inputs. Almost every worked fi
 
 **What it costs.** About KES 13 a user a month once Tilly runs past the free AI limits, and about KES 10 while it stays inside them [assumed, section 4]. The free AI hosts cover only about 2,400 monthly users [assumed, section 4.3]. So they carry the beta, not the business. Dropping the paid data vendor saves about KES 1,900 a month per city plus KES 9,700 once [secondary, file 02].
 
-**Break-even.** A lean team (founder plus one verifier) breaks even at about 6,000 monthly users in 2028 [assumed]. A small paid team needs about 138,000 in 2028 and about 242,000 in 2029 [assumed].
+**Break-even.** A lean team (founder plus one verifier) breaks even at about 6,000 monthly users in 2028 [assumed]. A small paid team needs about 138,000 in 2028 and about 242,000 in 2029 [assumed]. All three figures use paid-tier income after cost to serve [open].
 
-**Three years (base case: file 03's small paid team; the team size is still open, file 03 section 6).** Revenue rises from KES 1.8M in 2027 to KES 122.9M in 2029. The result is a loss of KES 8.3M in 2027 and KES 4.4M in 2029. Total losses come to KES 27.3M by the end of 2029 [all assumed]. **In the low case** (founder plus one verifier, Nairobi only, which file 03 recommends until the Oct 2027 gate) the three years end about KES +4.0M, needing about KES 1.5M at the deepest point in May 2028 [assumed, file 03 low case, before the 8 Dec savings]. **With venue income un-parked from 2028**, 2029 turns into a KES 20.7M profit and the three years about break even [assumed]. This is the strongest lever in the model. It is also the one Nilay ruled out on 30 Nov, because collecting from venues is hard in Kenya.
+**Three years (base case: file 03's small paid team; the team size is still open, file 03 section 6).** Revenue rises from KES 1.8M in 2027 to KES 122.9M in 2029. The result is a loss of KES 8.3M in 2027 and KES 4.4M in 2029. Total losses come to KES 27.3M by the end of 2029 [all assumed]. The 2029 result and the total loss are [open]; 2027 and the revenue figures do not depend on the limits. **In the low case** (founder plus one verifier, Nairobi only, which file 03 recommends until the Oct 2027 gate) the three years end about KES +4.0M, needing about KES 1.5M at the deepest point in May 2028 [assumed, file 03 low case, before the 8 Dec savings] [open]. **With venue income un-parked from 2028**, 2029 turns into a KES 20.7M profit and the three years about break even [assumed] [open]. This is the strongest lever in the model. It is also the one Nilay ruled out on 30 Nov, because collecting from venues is hard in Kenya.
 
-**What Nilay decides (section 7).** Option B is recommended: free for everyone, with Plus, Plus Group and the Plan pass from Jan 2028. Venues stay free except for prepaid promoted spots, and a venue-pay test runs at the Oct 2027 gate. **Safe default:** nothing changes from what stands, and no money is taken until row B3 says yes.
+**What Nilay decides (section 7).** Option B is recommended: free for everyone, with Plus, Plus Group and the Plan pass from Jan 2028. Venues stay free except for prepaid promoted spots, and a venue-pay test runs at the Oct 2027 gate. How much Tilly Plus gives is **Open: Nilay decides**. **Safe default:** nothing changes from what stands, and no money is taken until row B3 says yes.
 
 ---
 
@@ -37,7 +39,7 @@ A worked-out figure takes the weakest mark of its inputs. Almost every worked fi
 | Who | Pays for | Starts | Status today |
 | --- | --- | --- | --- |
 | **Friends (users)** | Nothing for the core app | Launch, Apr 2027 [confirmed, DECISIONS #3] | Stands [confirmed, DECISIONS #33] |
-| **Users who want more** | Plansy Plus (more Tilly, priority booking, Tilly nudges more people in a plan, no promoted cards); Plus Group (the organiser's crew gets Plus perks, plus 4 WhatsApp Plan groups a month); Plan pass (one Plan group) | Jan 2028 [assumed, file 06] | Plus Group not brought forward [confirmed, DECISIONS #36, audit B-13]; the Plus and Plan pass start is [assumed, files 03 and 06]. Payment by M-Pesa is design only (row B3) |
+| **Users who want more** | Plansy Plus (more Tilly than Free, priority booking, Tilly nudges more people in a plan, no promoted cards; how much more is Open: Nilay decides); Plus Group (the organiser's crew gets Plus perks, plus 4 WhatsApp Plan groups a month); Plan pass (one Plan group) | Jan 2028 [assumed, file 06] | Plus Group not brought forward [confirmed, DECISIONS #36, audit B-13]; the Plus and Plan pass start is [assumed, files 03 and 06]. Payment by M-Pesa is design only (row B3) |
 | **Hotels, experience sellers, ticket sellers, partner booking systems, ride apps** | An affiliate share when a user clicks out and buys | Hotels, experiences and rides Jun 2027; tickets and table booking Jul 2027 [assumed, file 03] | In the plan. No deal signed yet [secondary, file 03]. Kenyan ticket sites have no public affiliate programmes [secondary, file 02 hub research] |
 | **Venues, hotels and organisers who choose to** | Promoted placements, always marked | Dec 2027 [confirmed, DECISIONS #20] | Stands. This is the one venue payment that already stands, and it is optional and prepaid |
 | **Event organisers** | Featured events and expo packages | Dec 2027 [confirmed, DECISIONS #20] | Stands |
@@ -138,7 +140,7 @@ In 2028 and 2029 the variable part falls to 9/11 and 8/11 of this as caching gro
 
 **Cost per plan** (a group of 4, one night) [assumed]: about 10 Tilly turns (KES 0 on free hosts, about KES 0.5 paid) plus about 6 WhatsApp messages (KES 3.1) comes to **about KES 3–4 a plan**. A Plan group in WhatsApp group mode costs about KES 40 a plan [secondary, audit 5.2 via file 06].
 
-**Cost per paying user** [assumed, file 02]: Plus brings in KES 229 a month after 10% payment fees (KES 30) and its typical extra cost to serve (KES 40). The worst case at Plus's caps (200 Tilly turns and 60 live searches a month, file 06) is about KES 170: 60 live asks × 3 searches × $0.005 = KES 116 (KES 155 at file 06's $0.02 a request), plus 200 turns × about KES 0.06 = KES 12 [assumed]. That stays under the KES 269 left after fees, so even the heaviest Plus user covers their own cost [assumed]. Plus Group brings in KES 599 a month (fees KES 80, cost KES 120), and a Plan pass KES 49 (fees KES 10, cost KES 40).
+**Cost per paying user** [assumed, file 02]. Plus leaves KES 269 a month after 10% payment fees (KES 30). What it costs to serve depends on its Tilly limits, which are **Open: Nilay decides**. So the old typical cost (KES 40, leaving KES 229) is [open], and there is no worst case to state yet. Once the limits are set, the heaviest Plus user costs: live searches allowed × KES 1.94 (3 searches × $0.005; KES 2.58 at file 06's $0.02 a request), plus Tilly turns allowed × about KES 0.06. That must stay under KES 269. Plus Group brings in KES 599 a month (fees KES 80, cost KES 120 [open]: its members get Plus perks). A Plan pass brings in KES 49 (fees KES 10, cost KES 40).
 
 **Cost of the heaviest free user** (Tilly's model calls and live searches only; WhatsApp plan mode is the separate line in the table) [assumed]:
 
@@ -195,8 +197,8 @@ People still dominate the hub's cost. Two verifiers cost KES 120,000 a month [as
 | Year | Link-outs + promoted | Paid tiers, net | User cost | **Contribution** |
 | --- | --- | --- | --- | --- |
 | 2027 (Dec, with promoted) | KES 16.81 + 1 = 17.81 | 0 | 13.25 | **KES 4.6** [assumed] |
-| 2028 | KES 19.78 + 3 = 22.78 | 4.33 | 10.75 × 9/11 + 2.5 = 11.30 | **KES 15.8** [assumed] |
-| 2029 | KES 22.74 + 6 = 28.74 | 6.82 | 10.75 × 8/11 + 2.5 = 10.32 | **KES 25.2** [assumed] |
+| 2028 | KES 19.78 + 3 = 22.78 | 4.33 [open] | 10.75 × 9/11 + 2.5 = 11.30 | **KES 15.8** [assumed] [open] |
+| 2029 | KES 22.74 + 6 = 28.74 | 6.82 [open] | 10.75 × 8/11 + 2.5 = 10.32 | **KES 25.2** [assumed] [open] |
 
 The paid tiers' net is the income (1% / 1.5% on Plus, 0.3% / 0.5% on Plus Group, 0.5% / 0.8% buying a pass) less 10% fees and the extra cost to serve [assumed, file 03].
 
@@ -205,17 +207,17 @@ The paid tiers' net is the income (1% / 1.5% on Plus, 0.3% / 0.5% on Plus Group,
 | Case | Fixed cost a month | Featured listings a month | Net to cover | Contribution | **Users to break even** |
 | --- | --- | --- | --- | --- | --- |
 | Lean, Dec 2027 (verifier KES 45k, marketing 20k, tech 40k, hub 4k, legal 5k) | KES 114,000 | 2.5 × 7,000 = KES 17,500 | KES 96,500 | KES 4.6 | **about 21,000** [assumed] |
-| Lean, 2028 (verifier 45k, marketing 40k, tech 50k, hub 10.6k, legal 5k) | KES 150,600 | 8 × 7,000 = KES 56,000 | KES 94,600 | KES 15.8 | **about 6,000** [assumed] |
-| Lean, 2029 (verifier 60k, marketing 60k, tech 70k, hub 10.6k, legal 5k) | KES 205,600 | 15 × 7,000 = KES 105,000 | KES 100,600 | KES 25.2 | **about 4,000** [assumed] |
-| Base team, 2028 (about 11 people, 2 cities) | KES 2,606,000 | 60 × 7,000 = KES 420,000 | KES 2,186,000 | KES 15.8 | **about 138,000** [assumed] |
-| Base team, 2029 (about 25 people, 4 cities) | KES 7,492,000 | 200 × 7,000 = KES 1,400,000 | KES 6,092,000 | KES 25.2 | **about 242,000** [assumed] |
+| Lean, 2028 (verifier 45k, marketing 40k, tech 50k, hub 10.6k, legal 5k) | KES 150,600 | 8 × 7,000 = KES 56,000 | KES 94,600 | KES 15.8 | **about 6,000** [assumed] [open] |
+| Lean, 2029 (verifier 60k, marketing 60k, tech 70k, hub 10.6k, legal 5k) | KES 205,600 | 15 × 7,000 = KES 105,000 | KES 100,600 | KES 25.2 | **about 4,000** [assumed] [open] |
+| Base team, 2028 (about 11 people, 2 cities) | KES 2,606,000 | 60 × 7,000 = KES 420,000 | KES 2,186,000 | KES 15.8 | **about 138,000** [assumed] [open] |
+| Base team, 2029 (about 25 people, 4 cities) | KES 7,492,000 | 200 × 7,000 = KES 1,400,000 | KES 6,092,000 | KES 25.2 | **about 242,000** [assumed] [open] |
 
 **In payers and events** [assumed]:
 
-- **Lean 2028:** about 413 Plus payers (KES 94,600 ÷ KES 229), if every other user just covers their own cost [assumed]. Featured listings alone would need about 22 a month (KES 150,600 ÷ KES 7,000) [assumed].
-- **Base team 2028:** about 9,500 Plus payers (KES 2,186,000 ÷ KES 229) [assumed].
+- **Lean 2028:** about 413 Plus payers (KES 94,600 ÷ KES 229), if every other user just covers their own cost [assumed] [open]. Featured listings alone would need about 22 a month (KES 150,600 ÷ KES 7,000) [assumed].
+- **Base team 2028:** about 9,500 Plus payers (KES 2,186,000 ÷ KES 229) [assumed] [open].
 
-**Reading.** The lean case breaks even in 2028 at a user count the plan expects (15,000 by Dec 2028, file 03) [assumed]. A paid team needs both scale and the 2028 paid tiers. In 2027 each user leaves only about KES 4.6 [assumed], so 2027 cannot pay for a team.
+**Reading.** The lean case breaks even in 2028 at a user count the plan expects (15,000 by Dec 2028, file 03) [assumed] [open]. A paid team needs both scale and the 2028 paid tiers. In 2027 each user leaves only about KES 4.6 [assumed], so 2027 cannot pay for a team.
 
 ---
 
@@ -258,9 +260,9 @@ This is a yearly model on monthly users. It is simpler than file 03's monthly ca
 | **Result** | **−8,263** | **−14,637** | **−4,361** |
 | Cumulative | −8,263 | −22,900 | −27,261 |
 
-All [assumed]. Rounded to the nearest thousand from the model, so a total can differ from the sum of its rows by 1. About KES 129 = $1 [assumed]: 2029 income is about $953,000.
+All [assumed]. In the 2028 and 2029 columns, the Users, Costs, Result and Cumulative figures are [open]. Rounded to the nearest thousand from the model, so a total can differ from the sum of its rows by 1. About KES 129 = $1 [assumed]: 2029 income is about $953,000.
 
-The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. This file ends 2029 about KES 2.5M better than file 03 (KES −29.8M). That gap is not all 8 Dec savings: it also holds method changes (featured listings rising in a straight line, about +KES 0.38M in 2028; June 2027 link-outs, now included) and it is complete only in Dec 2029, five months after the deepest point. So the deepest point is **about KES 37–38M** [assumed].
+The cumulative figure is at year end. The deepest cash point falls mid-2029, before the late-2029 profits. File 03's monthly model put it at KES 39.6M. This file ends 2029 about KES 2.5M better than file 03 (KES −29.8M). That gap is not all 8 Dec savings: it also holds method changes (featured listings rising in a straight line, about +KES 0.38M in 2028; June 2027 link-outs, now included) and it is complete only in Dec 2029, five months after the deepest point. So the deepest point is **about KES 37–38M** [assumed] [open].
 
 ### 6.3 Scenario: venue income un-parked from Jan 2028 (KES thousands)
 
@@ -283,7 +285,7 @@ This scenario is labelled and kept apart. It needs a new founder decision; DECIS
 | **Result** | **−8,263** | **−11,569** | **+20,716** |
 | Cumulative | −8,263 | −19,832 | +884 |
 
-All [assumed]. Rounded to the nearest thousand, so a total can differ from its rows by 1.
+All [assumed]. The 2028 and 2029 Costs, Result and Cumulative figures are [open]. Rounded to the nearest thousand, so a total can differ from its rows by 1.
 
 ### 6.4 The assumptions that move the result most
 
@@ -291,12 +293,12 @@ Total result for 2027–29 (cumulative at the end of 2029), one change at a time
 
 | Change | Cumulative, end 2029 |
 | --- | --- |
-| Base case (6.2) | KES −27.3M [assumed] |
-| **Link-out, promoted and featured income at half** | **KES −87.2M** [assumed] |
+| Base case (6.2) | KES −27.3M [assumed] [open] |
+| **Link-out, promoted and featured income at half** | **KES −87.2M** [assumed] [open] |
 | **Nobody pays for Plus, Plus Group or Plan passes** | **KES −50.8M** [assumed] |
-| **Venue income un-parked from 2028 (6.3)** | **KES +0.9M** [assumed] |
-| No free AI hosts at all (every Tilly call paid) | KES −27.5M [assumed] |
-| Low case instead of base (founder plus one verifier, Nairobi only; file 03, before the 8 Dec savings) | about KES +4.0M [assumed, file 03] |
+| **Venue income un-parked from 2028 (6.3)** | **KES +0.9M** [assumed] [open] |
+| No free AI hosts at all (every Tilly call paid) | KES −27.5M [assumed] [open] |
+| Low case instead of base (founder plus one verifier, Nairobi only; file 03, before the 8 Dec savings) | about KES +4.0M [assumed, file 03] [open] |
 
 1. **Link-out income per user** is still the biggest single driver. No affiliate deal is signed yet.
 2. **Whether people pay for Plus from 2028.** These are about a fifth of 2029 income.
@@ -308,25 +310,27 @@ Free AI hosts barely move the three-year result, but they carry the beta at no c
 
 ## 7. Decision row for Nilay (B2): free and paid tiers, and venue income
 
-**Question.** What is free, what is paid, and do we un-park venue income? If so, when?
+**Question.** What is free, what is paid, how much Tilly Plus gives, and do we un-park venue income? If so, when?
 
 | | **A. No paid user tiers through 2029** | **B. Free + Plansy Plus family; venues free (recommended)** | **C. B plus venue plans from Jan 2028** | **D. B with Plus brought forward to launch** |
 | --- | --- | --- | --- | --- |
 | Free users get | Everything in B's Free column (the 10-a-month search cap from Jan 2028), with no paid tier | Plans and the full group flow (vote, swipe, Simply decide, bill split) **for any group size**; Explore; Today; bookings by WhatsApp; **Tilly: 40 turns a month** (soft cap) [assumed, file 06]; **live searches 5 a day at beta** [confirmed, DECISIONS #18], and **no more than 10 a month once paid tiers are on sale** [assumed]; group-flow steps never count against these (invites, votes, swipes, "Let Tilly pick", reminders); reminders go to everyone in the plan; **Tilly's personal nudges reach up to 15 people in a plan** [assumed], and anyone past 15 still joins, votes and decides; 4 plans a month run by Tilly in 1:1 WhatsApp [confirmed, DECISIONS #36]; marked promoted cards | As B | As B |
-| Plansy Plus | None | **KES 299 a month or KES 2,500 a year** [assumed]: Tilly 200 turns and 60 live searches a month (about 6 and 2 a day) [assumed, file 06]; **priority booking** on busy nights; **Tilly's personal nudges reach up to 40 people in a plan**; **no promoted cards**; full group memory; early access to tickets where partners offer it | As B | As B, on sale from Apr 2027 |
+| Plansy Plus | None | **KES 299 a month or KES 2,500 a year** [assumed]: **Tilly turns: Open: Nilay decides**; **live searches: Open: Nilay decides**; **priority booking** on busy nights; **people Tilly nudges in a plan: Open: Nilay decides**; **no promoted cards**; full group memory; early access to tickets where partners offer it | As B | As B, on sale from Apr 2027 |
 | Plus Group | None | **KES 799 a month** [assumed]: Plus for the organiser and up to 10 crew members inside their plans; 4 WhatsApp Plan groups a month; venue group perks in kind | As B | As B |
 | Plan pass | None | **KES 99** for one Plan group [assumed] | As B | As B |
 | Venues | Free claim | **Free claim; prepaid promoted spots from Dec 2027** (DECISIONS #20) | Free claim; **Venue Pro KES 2,500 a month; KES 100 per seated booking**; Premium KES 7,500 later [all assumed]; only after a test with the 50 busiest WhatsApp-booking venues | As B |
 | Plus starts | — | Jan 2028 | Jan 2028 | Apr 2027 |
-| Three-year result (cumulative, end 2029) | about KES −50.8M (no paid tiers) [assumed] | **KES −27.3M** [assumed] | **KES +0.9M** [assumed] | about KES −27.0M before the cost of an early M-Pesa checkout and 15–30% store fees [assumed]: Plus at 1% of users from Apr 2027 adds about KES 0.25M net in 2027 |
+| Three-year result (cumulative, end 2029) | about KES −50.8M (no paid tiers) [assumed] | **KES −27.3M** [assumed] [open] | **KES +0.9M** [assumed] [open] | about KES −27.0M [open] before the cost of an early M-Pesa checkout and 15–30% store fees [assumed]: Plus at 1% of users from Apr 2027 adds about KES 0.25M net in 2027 |
 | Main risk | Income rests on link-outs alone | Link-outs and Plus uptake are both untested | Collecting from venues, which Nilay ruled out on 30 Nov as hard to manage and not working in Kenya | Charging before the product has earned it; needs M-Pesa checkout live by launch (B3); Apple and Google take 15–30% in-app [secondary, file 06] |
 | Needs | Nothing new | Nothing new: matches DECISIONS #20, #33, #36, #37 | A new founder decision replacing #37 | B3 yes, and bringing Plus Group forward (audit B-13 said "not yet") |
+
+**Plus's Tilly limits: Open: Nilay decides.** Three numbers are needed: Tilly turns, live searches, and how many people in a plan Tilly nudges. One rule holds whatever he picks: Plus gives more Tilly than Free on each of the three, compared in the same unit and over the same period. That has to hold against the Free cell above and against the daily cap the app really runs. The limits this file showed before (from file 06) failed it: a Free user at 5 live searches a day could search more than a paying Plus user. The app's screens show "Example" figures until he decides.
 
 **Under every option, no limit ever stops anyone joining a plan or the group deciding.** Limits apply to Tilly's extras (asks, live searches, personal nudges), never to who can join, vote or decide. The B2 screens (task pdub) draw a voting limit of 12 as an example; under this row the limit is on the people Tilly nudges, and the screens follow whichever Nilay picks.
 
 **Recommendation: B, and decide on venue income at the Oct 2027 gate.**
 
-B matches every decision that stands. It keeps the whole group flow free, which is what makes friends invite friends. It puts the costly extras (more Tilly, priority booking) in Plus, with monthly caps that keep the heaviest Plus user's cost (about KES 170) under the KES 269 left after fees (section 4.2), so heavy users fund their own cost.
+B matches every decision that stands. It keeps the whole group flow free, which is what makes friends invite friends. It puts the costly extras (more Tilly, priority booking) in Plus. Heavy users fund their own cost only if Plus's limits, when set, keep the heaviest user under the KES 269 left after fees (section 4.2).
 
 For venue income: do not un-park it now. Ask the 50 busiest WhatsApp-booking venues in Sep–Oct 2027 whether they would pay KES 2,500 a month or KES 100 a seated booking [assumed prices]. If at least 15 say yes [assumed threshold] and Plansy is already sending them bookings, take option C to Nilay as a new decision for Jan 2028. Section 6.4 shows why the question matters: venue income is worth about KES 28M over three years in the model [assumed].
 
@@ -353,10 +357,10 @@ Files 01 to 07 were not edited. Where this file differs, this file is the curren
 | 02, section 2, AI price rows and the data vendor row | Paid open-model hosts from the first user; vendor $75 + $15 a month | Free hosts first (FA1–FA5) up to about 2,400 users [assumed]; vendor KES 0 [confirmed, DECISIONS #46] (section 4) |
 | 02, section 3, planning figure | KES 11 a user (+2.5 Plan mode) | KES 9.6 inside the free limits; KES 13.3 past them (section 4.2) [assumed] |
 | 02, section 4, hub cost | KES 24,000 a city a month AI extraction; vendor KES 1,900 a month | About KES 10,600 a city a month [assumed]; vendor KES 0 [confirmed, DECISIONS #46] (section 4.4) |
-| 02, section 8, break-even | 7,000 (lean 2028) to 246,000 (base 2029) users | About 6,000 to 242,000 (section 5) |
-| 03, sections 1.4 and 3 | Data vendor and hub at KES 24,000; base 2029 net KES −5.7M; deepest cash KES −39.6M | No vendor [confirmed, DECISIONS #46]; hub KES 10,600; base 2029 result KES −4.4M; deepest cash about KES −37M to −38M (section 6.2) [assumed] |
+| 02, section 8, break-even | 7,000 (lean 2028) to 246,000 (base 2029) users | About 6,000 to 242,000 (section 5) [open] |
+| 03, sections 1.4 and 3 | Data vendor and hub at KES 24,000; base 2029 net KES −5.7M; deepest cash KES −39.6M | No vendor [confirmed, DECISIONS #46]; hub KES 10,600; base 2029 result KES −4.4M; deepest cash about KES −37M to −38M (section 6.2) [assumed] [open] |
 | 03, section 6 | No venue-income scenario | Labelled venue-income scenario added (section 6.3) |
-| 06, section 1, Free tier limits | Tilly 40 turns a month (soft cap); 5 live searches a day | Proposed: still 40 Tilly turns a month and 5 live searches a day at beta; once paid tiers are on sale, at most 10 live searches a month; group-flow steps never counted; Tilly's personal nudges reach up to 15 people a plan (Plus 40), reminders reach everyone and anyone can join and vote; Plus 200 turns and 60 live searches a month as in 06; Plus drops promoted cards. Takes effect only if Nilay picks B, C or D; until then 06 and DECISIONS #18 stand |
+| 06, section 1, Free tier limits | Tilly 40 turns a month (soft cap); 5 live searches a day | Proposed: still 40 Tilly turns a month and 5 live searches a day at beta; once paid tiers are on sale, at most 10 live searches a month; group-flow steps never counted; Tilly's personal nudges reach up to 15 people a plan, reminders reach everyone and anyone can join and vote; Plus's Tilly turns, live searches and nudge reach are Open: Nilay decides (06's Plus figures no longer stand); Plus drops promoted cards. Takes effect only if Nilay picks B, C or D; until then 06 and DECISIONS #18 stand |
 | 06, section 7 | Venue income parked; no test date | Still parked; proposed venue-pay test at the Oct 2027 gate (section 7) |
 | New in this file | — | Brands as a later, unmodelled stream; organiser ticket commission named and set aside; Cerebras free tier found not to exist |
 
@@ -367,3 +371,4 @@ Files 01 to 07 were not edited. Where this file differs, this file is the curren
 - The Groq page calls its table a summary. The real limits are on the account's own page.
 - Groq's terms were not readable (404 on 8 Dec 2026). Google's free tier allows business use but may serve no users in the EEA, Switzerland or the UK: free Gemini cannot carry Plansy outside Kenya and other non-EEA markets.
 - Every usage driver, share and price is [assumed] until the beta.
+- Plus's Tilly limits are Open: Nilay decides. Every [open] figure was worked with the old cost to serve and was not re-modelled.

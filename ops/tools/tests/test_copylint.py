@@ -474,6 +474,64 @@ class FixRoundOne(unittest.TestCase):
             self.assertEqual(len([h for h in hits if h.word.level == "ban"]), 1, (s, hits))
 
 
+# pbp12 check 2 left some Swahili countdown wording passing. All strings are made up.
+SW_COUNTDOWN = [
+    # unit first, then the number, then "left"
+    "Dakika kumi zimebaki", "Dakika kumi na tano zimebaki", "Saa mbili zimebaki", "Siku 2 zimebaki",
+    "Masaa 2 yamebaki", "Masaa mawili yamesalia", "Lisaa limoja limebaki", "Dakika 5 ndizo zimebaki",
+    "Nusu saa imebaki", "Sekunde thelathini tu zimesalia", "Saa 1 imebakia", "Wiki moja imesalia",
+    # "left", then the unit
+    "Zilizobaki saa 1", "Zilizosalia dakika 10", "Yamebaki masaa mawili", "Limebaki lisaa limoja",
+    "Kumebaki dakika tano", "Imebaki nusu saa", "Zimebakia dakika kumi", "Imebakiya saa moja",
+    "Zimebaki tu dakika 10", "Imesalia siku moja", "Muda uliobaki: dakika 5", "Umebaki na dakika 5",
+    "Imebaki dakika", "Dakika zilizobaki: 5", "Muda uliosalia",
+    # spelling and spacing
+    "Zime baki dakika 10", "Ime-salia saa 1", "Dakika10 zimebaki", "Zimebaki dakika10",
+    "Zimebaki sekondi 30", "Dkk 10 zimebaki", "Zimebaki  Dakika  KUMI",
+    # Sheng mixes
+    "Zimebaki 5 mins", "Zimebaki 5min", "Dakika kumi tu zimesalia", "10 mins zimebaki", "Zimebaki minutes 10", "2 hrs imebaki", "Dakika 10 left",
+    "Masaa mawili remaining",
+]
+SW_SCARCITY = [
+    "Zimebaki tiketi mbili tu", "Tiketi mbili tu zimebaki", "Zimebaki tiketi mbili", "Nafasi tano zimesalia",
+    "Viti 3 tu vimebaki", "Vimebaki viti vitatu", "Viti vichache vimebaki", "Zimebaki tu tiketi 3",
+    "Zimebaki slots mbili", "Seats tatu zimebaki", "Zilizosalia tiketi tano tu",
+]
+SW_ORDINARY_TIME = [
+    "Tuonane saa mbili usiku", "Tunaanza saa 3 asubuhi", "Saa moja na nusu jioni", "Fungua hadi saa tano usiku",
+    "Imebaki saa mbili usiku", "Mkutano umebaki saa 3 asubuhi", "Imebaki saa ile ile",
+    "Tumebaki hapa hadi saa mbili", "Duka limebaki wazi hadi saa nne", "Kura zimebaki wazi hadi saa tatu",
+    "Dakika kumi kutoka hapa", "Ni safari ya saa mbili", "Tulikaa masaa mawili", "Siku mbili kabla ya tukio",
+    "Wiki ijayo saa mbili", "Muda wa kuanza ni saa mbili", "Imebaki mwaka mmoja", "Maji yamebaki kidogo",
+    "Chakula kimebaki kidogo", "Nimebaki na pesa kidogo", "Imebaki hatua moja",
+]
+
+
+class SwahiliCountdownNearForms(unittest.TestCase):
+    def banned(self, s, kind):
+        return [h for h in cl.lint_text(s, WORDS) if h.word.level == "ban" and h.word.kind == kind]
+
+    def test_countdown_wordings_are_banned_once(self):
+        for s in SW_COUNTDOWN:
+            with self.subTest(s=s):
+                self.assertEqual(len(self.banned(s, "countdown")), 1, cl.lint_text(s, WORDS))
+
+    def test_scarcity_near_forms_are_banned(self):
+        for s in SW_SCARCITY:
+            with self.subTest(s=s):
+                self.assertTrue(self.banned(s, "scarcity"), s)
+
+    def test_ordinary_time_wording_is_not_refused(self):
+        for s in SW_ORDINARY_TIME:
+            with self.subTest(s=s):
+                self.assertEqual(cl.lint_text(s, WORDS), [], s)
+
+    def test_still_to_go_is_held_not_banned(self):
+        for s in ["Bado dakika 10", "Bado masaa mawili", "Bado siku tatu"]:
+            with self.subTest(s=s):
+                self.assertEqual({h.word.level for h in cl.lint_text(s, WORDS)}, {"held"}, s)
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

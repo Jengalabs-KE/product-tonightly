@@ -60,7 +60,7 @@ Fail-then-pass proof (new tests, run before the fix, then after):
 - Major 3: yes (two real connections, in the contract test).
 - Major 4: yes (admin database test and contract test).
 - Major 5, all four cases: yes (admin database tests).
-- The branch contains origin/main and merges cleanly: yes at `0651855c`.
+- The branch contains origin/main and merges cleanly: yes at `71d9a0ed` (documents only since the last test run).
 
 ## Known limits
 

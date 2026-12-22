@@ -62,13 +62,32 @@ export function subscribeKeptPlans(cb: () => void): () => void {
   };
 }
 
-/** After sign-in: the kept plans (or just `only`) become plans in the account and leave this browser. */
-export async function moveBrowserPlans(api: Pick<Client, "call">, s: KeptStore | null, only?: string, now = new Date()) {
-  const plans = readKeptPlans(s).filter((p) => only === undefined || p.id === only);
-  return moveKeptPlans({
-    plans,
-    create: (body) => api.call("createPlan", { body }),
-    onMoved: (id) => removeKeptPlan(s, id),
-    now,
-  });
+function mark(s: KeptStore, id: string, sentAt: string | undefined): void {
+  write(s, readKeptPlans(s).map((p) => (p.id === id ? { ...p, sentAt } : p)));
+}
+
+/** One move at a time across tabs (no lock in old browsers). */
+async function oneAtATime<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = typeof navigator !== "undefined" ? (navigator as Navigator & { locks?: LockManager }).locks : undefined;
+  return locks ? (locks.request("tn-kept-move", fn) as Promise<T>) : fn();
+}
+
+/**
+ * After sign-in: the kept plans (or just `only`) become plans in the account and leave this browser.
+ * `again` is the person's yes to adding one the account seems to have already.
+ */
+export async function moveBrowserPlans(api: Pick<Client, "call">, s: KeptStore | null, only?: string, now = new Date(), again = false) {
+  return oneAtATime(() =>
+    moveKeptPlans({
+      plans: readKeptPlans(s).filter((p) => only === undefined || p.id === only),
+      read: (id) => readKeptPlans(s).find((p) => p.id === id),
+      create: (body) => api.call("createPlan", { body }),
+      listPlans: () => api.call("listPlans"),
+      onSending: (id, at) => { if (s) mark(s, id, at); },
+      onRefused: (id) => { if (s) mark(s, id, undefined); },
+      onMoved: (id) => removeKeptPlan(s, id),
+      again,
+      now,
+    }),
+  );
 }

@@ -15,10 +15,10 @@ export function NewPlanSignedOut() {
   const here = typeof window === "undefined" ? path : window.location.pathname + window.location.search;
   return (
     <AccountAsk
-      title="Sign in to start a plan"
+      title="Start a plan"
       body="Your crew joins by a link, no app needed. You just need a phone number to start one."
       here={here}
-      extra={<ActionButton kind="tinted" onClick={() => setKeep(true)}>Keep the plan in this browser</ActionButton>}
+      extra={<ActionButton kind="tinted" onClick={() => setKeep(true)}>Start without an account</ActionButton>}
     />
   );
 }

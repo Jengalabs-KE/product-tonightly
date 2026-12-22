@@ -67,6 +67,15 @@ export function rememberLinkPlan(plan: Omit<LinkPlan, "openedAt" | "gone">, s: L
   write(s, [{ code: plan.code, title: plan.title.slice(0, 80), date: plan.date, openedAt: now.toISOString() }, ...rest]);
 }
 
+/** The organiser may move a plan: keep its title and day current, without moving it in the list. */
+export function updateLinkPlan(code: string, now: Pick<LinkPlan, "title" | "date">, s: LinkStore | null = store()): void {
+  if (!s) return;
+  const list = readLinkPlans(s);
+  const title = now.title.slice(0, 80);
+  if (!list.some((p) => p.code === code && (p.title !== title || p.date !== now.date))) return;
+  write(s, list.map((p) => (p.code === code ? { ...p, title, date: now.date } : p)));
+}
+
 export function markLinkPlanGone(code: string, s: LinkStore | null = store()): void {
   if (s) write(s, readLinkPlans(s).map((p) => (p.code === code ? { ...p, gone: true } : p)));
 }

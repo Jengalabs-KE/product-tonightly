@@ -10,6 +10,7 @@ import { EmptyState, ListGroup, Text } from "@tonightly/ui-web/v2";
 import { removeLinkPlan, type LinkPlan } from "../../../app/(guest)/_lib/linkPlans";
 import { guestClient } from "../../../app/(guest)/_lib/guest/client";
 import { moveBrowserPlans, removeKeptPlan } from "../kept/browserPlans";
+import { useLinkLines } from "../activity/useLinkLines";
 import { useKeptPlans, useLinkPlans } from "../kept/useKept";
 import { browserStore } from "../session/browserKept";
 import { accountLinks } from "../session/RequireSignIn";
@@ -107,6 +108,7 @@ export function NoAccountPlans() {
   const router = useRouter();
   const kept = useKeptPlans();
   const links = useLinkPlans();
+  const lines = useLinkLines(links);
   return (
     <div className="plw-page plw-narrow" data-testid="no-account-plans">
       <div className="plw-titlebar">
@@ -124,7 +126,7 @@ export function NoAccountPlans() {
         </div>
       </article>
       <KeptRows plans={kept} header="Kept here" />
-      <LinkPlanRows plans={links} />
+      <LinkPlanRows plans={links} lines={lines} />
       {kept.length + links.length === 0 ? (
         <EmptyState title="No plans in this browser" body="Start one now. You can keep it here without an account." action="Start a plan" onAction={() => router.push("/plans/new")} icon="calendar-check" />
       ) : null}
@@ -138,23 +140,35 @@ export function StillInBrowser() {
   const router = useRouter();
   const kept = useKeptPlans();
   const links = useLinkPlans();
+  const lines = useLinkLines(links);
   const [adding, setAdding] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const add = async (p: KeptPlan) => {
+  const [ask, setAsk] = useState<KeptPlan | null>(null);
+  const add = async (p: KeptPlan, again = false) => {
     setAdding(p.id);
     setError(null);
-    const { moved } = await moveBrowserPlans(api, browserStore(), p.id);
+    const { moved, already, unsure, left } = await moveBrowserPlans(api, browserStore(), p.id, new Date(), again);
     setAdding(null);
     const done = moved[0];
-    if (!done) return setError("That plan couldn't be added. It's still in this browser. Try again in a moment.");
-    router.push(`/plans/${done.planId}`);
+    if (done) return router.push(`/plans/${done.planId}`);
+    if (already.length) return setAsk(p);
+    if (unsure.length) return setError("We couldn't tell if that plan was added. Check your plans first.");
+    // Nothing left: another tab has added or removed it.
+    if (left.length) setError("That plan couldn't be added. It's still in this browser. Try again in a moment.");
   };
   if (kept.length + links.length === 0) return null;
   return (
     <>
+      <Sheet open={!!ask} title="It may already be in your plans" onClose={() => setAsk(null)}>
+        <div className="plw-stack">
+          <Text variant="body" color="2" as="p">Your plans already have one like it on that day. Add it again?</Text>
+          <ActionButton full kind="tinted" onClick={() => { const p = ask!; setAsk(null); void add(p, true); }}>Add it again</ActionButton>
+          <ActionButton full kind="plain" onClick={() => setAsk(null)}>Don&apos;t add</ActionButton>
+        </div>
+      </Sheet>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <KeptRows plans={kept} header="Still in this browser" onAdd={(p) => void add(p)} adding={adding} />
-      <LinkPlanRows plans={links} />
+      <LinkPlanRows plans={links} lines={lines} />
     </>
   );
 }

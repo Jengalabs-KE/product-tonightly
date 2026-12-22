@@ -1,4 +1,4 @@
-import { KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan, type MovedPlan } from "@tonightly/contracts";
+import { KEPT_PLANS_MAX, moveKeptPlans, parseKeptPlan, type Client, type KeptPlan } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
 
 /**
@@ -48,13 +48,26 @@ export async function clearPhonePlans(kv: Kv): Promise<void> {
   await Promise.all(SLOTS.map((key) => kv.remove(key).catch(() => undefined)));
 }
 
-/** After sign-in: the kept plans (or just `only`) become plans in the account and leave the phone. */
-export async function movePhonePlans(api: Pick<Client, "call">, kv: Kv, only?: string, now = new Date()): Promise<{ moved: MovedPlan[]; left: KeptPlan[] }> {
+async function mark(kv: Kv, id: string, sentAt: string | undefined): Promise<void> {
+  const found = (await entries(kv)).find((e) => e.plan?.id === id);
+  if (found?.plan) await kv.set(found.key, JSON.stringify({ ...found.plan, sentAt }));
+}
+
+/**
+ * After sign-in: the kept plans (or just `only`) become plans in the account and leave the phone.
+ * `again` is the person's yes to adding one the account seems to have already.
+ */
+export async function movePhonePlans(api: Pick<Client, "call">, kv: Kv, only?: string, now = new Date(), again = false) {
   const plans = (await readPhonePlans(kv)).filter((p) => only === undefined || p.id === only);
   return moveKeptPlans({
     plans,
+    read: async (id) => (await readPhonePlans(kv)).find((p) => p.id === id),
     create: (body) => api.call("createPlan", { body }),
+    listPlans: () => api.call("listPlans"),
+    onSending: (id, at) => mark(kv, id, at),
+    onRefused: (id) => mark(kv, id, undefined).catch(() => undefined),
     onMoved: (id) => removePhonePlan(kv, id),
+    again,
     now,
   });
 }

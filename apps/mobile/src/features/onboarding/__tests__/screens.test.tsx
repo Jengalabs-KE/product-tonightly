@@ -189,7 +189,7 @@ describe("Sign in (v3 `signin`)", () => {
   });
 
   it("with saves on this phone, they move in and 'Welcome back' lists them", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await togglePhoneSave(h.kv, { placeId: PLACE }, "Leaf Garden");
     await h.deps.session.startPhone(h.api.phone);
     const Seed = seedCode(h, { flow: "signin" });

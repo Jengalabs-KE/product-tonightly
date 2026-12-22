@@ -5,6 +5,8 @@ import { Linking, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
+import { moveIn } from "../moveIn";
+import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
 import { recordTerms } from "../terms";
 import { AuthPage } from "../v3";
@@ -21,6 +23,7 @@ export function NameScreen() {
   const s = useSession();
   const me = s.status === "signedIn" ? s.user : null;
   const needsTerms = useLocalSearchParams<{ terms?: string }>().terms === "1";
+  const { setMoved, setMovedPlans } = useOnboarding();
   const [name, setName] = useState(me?.firstName ?? "");
   const [agreedAt, setAgreedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,6 +41,12 @@ export function NameScreen() {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
       const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
       await session.setUser(updated);
+      // The terms are accepted now: what waited on this phone moves into the account.
+      if (needsTerms) {
+        const { plans, saves } = await moveIn(api, kv, me.id);
+        setMovedPlans(plans);
+        setMoved(saves);
+      }
       router.push("/taste");
     } catch (e) {
       setError(messageFor(e));

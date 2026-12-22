@@ -43,7 +43,7 @@ test("a guest comes back later and finds the plan in Plans and Activity; another
 
 test("someone with no account keeps a plan in the browser, finds it after a reload, and removes it", async ({ page }) => {
   await page.goto("/plans/new");
-  await page.getByRole("button", { name: "Keep the plan in this browser" }).click();
+  await page.getByRole("button", { name: "Start without an account" }).click();
   await expect(page.getByText("No account yet: this plan stays in this browser.")).toBeVisible();
   await page.getByRole("button", { name: "Tomorrow" }).click();
   await page.getByLabel("Name it (optional)").fill("Made-up Friday");

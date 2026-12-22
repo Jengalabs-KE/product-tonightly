@@ -5,7 +5,7 @@
 // /sign-in is Sign in. Google and Apple sign-in appear once the founder's credentials exist
 // (plan/00 accounts #15). Consents at first use (DECISIONS #31): C-PER on the taste pick, C-SEN
 // before any food need is saved, both with the exact docs/legal/07 words.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Text, TextField, Wordmark } from "@tonightly/ui-web";
 import { keptPlanPassed, keptPlanTitle } from "@tonightly/contracts";
@@ -86,6 +86,8 @@ export function SignIn() {
   const [foodTick, setFoodTick] = useState(false);
   const [moved, setMoved] = useState<string[]>([]);
   const [isNew, setIsNew] = useState(false);
+  /** A new account from Sign in has not accepted the terms yet, so nothing has moved into it. */
+  const held = useRef(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [codeWrong, setCodeWrong] = useState(false);
@@ -130,7 +132,8 @@ export function SignIn() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
-      const names = s.user.deleteAt ? [] : await moveEverything(api);
+      held.current = !s.user.firstName && !terms;
+      const names = s.user.deleteAt || held.current ? [] : await moveEverything(api);
       setMoved(names);
       const to = afterCode(s.user, names.length);
       // Back while the account waits to be deleted: only the privacy page works, so go there to keep it.
@@ -150,6 +153,10 @@ export function SignIn() {
     const me = await api.call("updateMe", { body: { firstName: name.trim() } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+    if (held.current && terms) {
+      held.current = false;
+      setMoved(await moveEverything(api));
+    }
     setStep("taste");
   });
 

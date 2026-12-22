@@ -1,9 +1,10 @@
 // One line saying where a plan opened from a link stands, for someone with no account.
 import { closesLine } from "../../../app/(guest)/_lib/guest/present";
+import { LINK_PLANS_MAX } from "../../../app/(guest)/_lib/linkPlans";
 import type { GuestCard } from "../../../app/(guest)/_lib/guest/contract";
 
-/** How many links the page asks about. Older ones are listed without a line. */
-export const LINK_CHECKS_MAX = 10;
+/** How many links a page asks about: all that are kept, so no listed day or time is an old one. */
+export const LINK_CHECKS_MAX = LINK_PLANS_MAX;
 
 export const LINK_GONE_LINE = "This link is not working any more";
 

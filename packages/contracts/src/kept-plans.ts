@@ -27,6 +27,8 @@ export const KeptPlan = z.strictObject({
   /** The place, event or thing to do it starts from (or an Ask's list): IDs only. */
   cards: z.array(RequestCardInput).max(3),
   savedAt: IsoTime,
+  /** Set just before it is sent; cleared on a clear refusal. Still set means the account may already have it. */
+  sentAt: IsoTime.optional(),
 });
 export type KeptPlan = z.infer<typeof KeptPlan>;
 
@@ -70,31 +72,77 @@ const statusOf = (e: unknown): number => {
   return typeof s === "number" ? s : 0;
 };
 
+/** The account may already have this one: same day and occasion, and the same title when one was typed. */
+function sameAs(p: KeptPlan) {
+  return (s: AccountPlan) => s.planDate === p.planDate && s.occasion === p.occasion && (!p.title || s.title === p.title);
+}
+
+/** What `listPlans` says of a plan, as far as this file looks. */
+export interface AccountPlan {
+  title: string | null;
+  occasion: string;
+  planDate: string | null;
+}
+
 /**
- * Makes each kept plan in the signed-in account, one at a time. `onMoved` is awaited after each, so the device
- * forgets it before the next is sent and an interrupted move never makes a plan twice.
+ * Makes each kept plan in the signed-in account, one at a time. No plan is made twice by accident: `onSending`
+ * marks it on the device before the call, `onRefused` takes the mark off after a clear refusal (4xx), and
+ * `onMoved` removes it, each awaited. A plan that still has its mark (a lost reply, the app closed) is looked for
+ * in the account first. If one like it is there it is not sent, but returned in `already`, to ask the person;
+ * `again` is their yes. `read` gives the plan as the device has it now, or nothing when it has gone.
  *
  * Kept (in `left`) for another try: a start time that has passed, and any failure. Offline, a server error or a
- * rate limit stops the run, so the rest are not sent into the same wall. A refused first pick (a place that has
- * closed, an event that is over) must not strand the plan: it is made without it.
+ * rate limit stops the run, so the rest are not sent into the same wall. `unsure` are those that may or may not
+ * have been made. A refused first pick (a place that has closed, an event that is over) must not strand the
+ * plan: it is made without it.
  */
 export async function moveKeptPlans(opts: {
   plans: KeptPlan[];
   create: (body: z.input<typeof CreatePlanBody>) => Promise<{ plan: { id: string } }>;
   onMoved: (id: string) => void | Promise<void>;
+  onSending?: (id: string, at: string) => void | Promise<void>;
+  onRefused?: (id: string) => void | Promise<void>;
+  listPlans?: () => Promise<{ plans: AccountPlan[] }>;
+  read?: (id: string) => KeptPlan | undefined | Promise<KeptPlan | undefined>;
+  again?: boolean;
   now: Date;
-}): Promise<{ moved: MovedPlan[]; left: KeptPlan[] }> {
+}): Promise<{ moved: MovedPlan[]; left: KeptPlan[]; already: KeptPlan[]; unsure: KeptPlan[] }> {
   const moved: MovedPlan[] = [];
   const left: KeptPlan[] = [];
+  const already: KeptPlan[] = [];
+  const unsure: KeptPlan[] = [];
   let stopped = false;
-  for (const plan of opts.plans) {
-    if (stopped || keptPlanPassed(plan, opts.now)) {
-      left.push(plan);
+  const stopOn = (status: number) => {
+    if (status === 0 || status === 429 || status >= 500) stopped = true;
+  };
+  for (const listed of opts.plans) {
+    if (stopped || keptPlanPassed(listed, opts.now)) {
+      left.push(listed);
       continue;
+    }
+    const plan = opts.read ? await opts.read(listed.id) : listed;
+    if (!plan) continue;
+    if (plan.sentAt && !opts.again) {
+      let there: boolean;
+      try {
+        if (!opts.listPlans) throw new Error("cannot look");
+        there = (await opts.listPlans()).plans.some(sameAs(plan));
+      } catch (e) {
+        stopOn(statusOf(e));
+        unsure.push(plan);
+        left.push(plan);
+        continue;
+      }
+      if (there) {
+        already.push(plan);
+        left.push(plan);
+        continue;
+      }
     }
     let pitchMissing = false;
     let made: { plan: { id: string } };
     try {
+      await opts.onSending?.(plan.id, opts.now.toISOString());
       try {
         made = await opts.create(keptPlanBody(plan));
       } catch (e) {
@@ -104,12 +152,14 @@ export async function moveKeptPlans(opts: {
       }
     } catch (e) {
       const status = statusOf(e);
-      if (status === 0 || status === 429 || status >= 500) stopped = true;
+      if (status >= 400 && status < 500 && status !== 408) await opts.onRefused?.(plan.id);
+      else unsure.push(plan);
+      stopOn(status);
       left.push(plan);
       continue;
     }
     await opts.onMoved(plan.id);
     moved.push({ plan, planId: made.plan.id, pitchMissing });
   }
-  return { moved, left };
+  return { moved, left, already, unsure };
 }

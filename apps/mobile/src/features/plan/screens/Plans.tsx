@@ -62,6 +62,7 @@ export function PlansScreen() {
   const { kv } = useShell();
   const kept = usePhonePlans();
   const [adding, setAdding] = useState<string | null>(null);
+  const [ask, setAsk] = useState<string | null>(null);
 
   const load = useCallback(() => {
     if (!signedIn) return;
@@ -116,14 +117,16 @@ export function PlansScreen() {
     );
   }
 
-  const addKept = async (id: string) => {
+  const addKept = async (id: string, again = false) => {
     setAdding(id);
     setError(null);
-    const { moved } = await movePhonePlans(api, kv, id);
+    const { moved, already, unsure, left } = await movePhonePlans(api, kv, id, new Date(), again);
     setAdding(null);
     await kept.reload();
-    if (!moved[0]) return setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");
-    router.push(`/plan/${moved[0].planId}` as never);
+    if (moved[0]) return router.push(`/plan/${moved[0].planId}` as never);
+    if (already.length) return setAsk(id);
+    if (unsure.length) return setError("We couldn't tell if that plan was added. Check your plans first.");
+    if (left.length) setError("That plan couldn't be added. It's still on this phone. Try again in a moment.");
   };
 
   const happening = (plans ?? []).filter((p) => !ENDED.includes(p.status));
@@ -183,6 +186,13 @@ export function PlansScreen() {
           ))}
         </>
       )}
+      <Sheet open={!!ask} title="It may already be in your plans" onClose={() => setAsk(null)}>
+        <View style={{ gap: 12 }}>
+          <Text variant="body" color="text-2">Your plans already have one like it on that day. Add it again?</Text>
+          <Button full variant="secondary" onPress={() => { const id = ask!; setAsk(null); void addKept(id, true); }} testID="kept-again">Add it again</Button>
+          <Button full variant="ghost" onPress={() => setAsk(null)}>{"Don't add"}</Button>
+        </View>
+      </Sheet>
       <Sheet open={joinOpen} title="Join with a code" onClose={() => setJoinOpen(false)}>
         <View style={{ gap: 12 }}>
           <Text variant="body" color="text-2">Ask the organiser for the 6 letters on their plan.</Text>

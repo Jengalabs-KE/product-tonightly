@@ -60,6 +60,7 @@ Nilay walked through these on 30 Nov 2026. Where he answered, his answer is reco
 | 54 | What "finished" means, and the share (plan/24) | **All scrapers done, UI and premium feel done, a month of marketing content with videos ready, and real testers using it.** 15% of the usage in each wave. First testers: 3 or 4 groups of friends, made-up venues for bookings. Plus limits: decide later | Nilay, 22 Dec 2026 |
 | 55 | Company that owns the Plansy accounts (changes #2 and #22) | **Nucleus Cloud Limited** for the store, Meta and other accounts | Nilay, 22 Dec 2026 |
 | 56 | Repository visibility | **Stays public.** No keys, client data or real people's data may go in | Nilay, 22 Dec 2026 |
+| 57 | May guests type a suggestion in "I decide"? (plan/25) | **Yes: "yes guest can suggest but i decide the user."** A guest from the link may type a short suggestion. Only the organiser makes the final choice; a suggestion is never a vote and never changes the plan by itself. Plain text, limited, deletable, never sent to a model or a venue. Joins from one link: **20 an hour**, his final answer ("we can do 20"), kept as one setting so it can be raised later | Nilay, 22 Dec 2026 |
 
 ## Founder to-do (accounts and money; nothing is bought for him)
 

@@ -9,7 +9,8 @@
     "start": "next start --port 5180 --hostname 127.0.0.1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && node scripts/first-screen-check.mjs",
+    "first-screen": "node scripts/first-screen-check.mjs",
     "e2e": "playwright test -c src/consumer/e2e/playwright.config.ts",
     "e2e:db": "tsx src/consumer/e2e/setup/build-db.ts"
   },

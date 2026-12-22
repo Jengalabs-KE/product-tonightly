@@ -10,7 +10,7 @@ import { jobHandlers } from "../../src/worker/handlers";
 import { notifyJobHandlers } from "../../src/modules/system/notify";
 import { MemoryUploadSigner, setUploadSigner } from "../../src/modules/system/uploads";
 import { MockPush } from "../../src/modules/whatsapp/notify-lib";
-import { caller, expectApiError, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 type Signed = Awaited<ReturnType<typeof signIn>>;
@@ -268,6 +268,49 @@ describe("Square up", () => {
     const open = await planWith(a, [b], "voting");
     await expectApiError(a.client.call("createSquareUp", { params: { planId: open }, body }), 409);
   });
+
+  // pf37a: the person who paid is gone.
+  const stored = async (id: string) => (await env.admin.sql<{ status: string; n: string | null; draft: string | null }[]>`
+    select status, pay_to_number as n, draft::text as draft from public.square_ups where id = ${id}`)[0]!;
+  const startsAgain = async () => {
+    expect((await b.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+    const again = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, c.userId]) });
+    expect(again.squareUp).toMatchObject({ collectorId: b.userId, status: "open" });
+  };
+
+  it("the payer deletes their account: the open one is cancelled with no number or ID, and another member starts a new one", async () => {
+    const { squareUp } = await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId, c.userId]) });
+    await b.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "mark_paid" } });
+    await env.admin.sql`select private.delete_account(${a.userId})`;
+    const row = await stored(squareUp!.id);
+    expect(row).toMatchObject({ status: "cancelled", n: null });
+    expect(row.draft).not.toContain(a.userId);
+    await startsAgain();
+  });
+
+  it("the payer deletes their account after everyone paid: the others still read it, with no payer", async () => {
+    await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId, b.userId]) });
+    await a.client.call("squareUpShare", { params: { planId, userId: b.userId }, body: { action: "confirm" } });
+    await env.admin.sql`select private.delete_account(${a.userId})`;
+    const seen = (await b.client.call("getSquareUp", { params: { planId } })).squareUp!;
+    expect(seen).toMatchObject({ collectorId: null, status: "settled", payTo: null });
+    expect(seen.lines.map((l) => l.userId)).toEqual([b.userId]);
+    const again = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, c.userId]) });
+    expect(again.squareUp!.status).toBe("open");
+  });
+
+  it("the payer leaves the Plan: the open one is cancelled, and another member starts a new one", async () => {
+    // b pays, and is not the organiser.
+    const { squareUp } = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId, c.userId]) });
+    await c.client.call("removeMember", { params: { planId, userId: c.userId } });
+    expect(await stored(squareUp!.id)).toMatchObject({ status: "open", n: NUMBER }); // someone else leaving changes nothing
+    await b.client.call("removeMember", { params: { planId, userId: b.userId } });
+    const row = await stored(squareUp!.id);
+    expect(row).toMatchObject({ status: "cancelled", n: null });
+    expect(row.draft).not.toContain(b.userId);
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+    expect((await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId]) })).squareUp!.collectorId).toBe(a.userId);
+  });
 });
 
 // Upload links and the private buckets ---------------------------------------------------------------
@@ -293,6 +336,45 @@ describe("upload links", () => {
     expect(rows.map((r) => r.bucket)).toEqual(["avatars", "takes"]);
     // The path is the one the Takes module requires for photos (takes.ts checkPhotoPaths).
     expect(new RegExp(`^${a.userId}/[A-Za-z0-9][A-Za-z0-9._-]{0,200}\\.(jpe?g|png|webp)$`, "i").test(photo.path)).toBe(true);
+  });
+
+  const upload = async (who: Signed) =>
+    (await who.client.call("createUploadLink", { body: { purpose: "take_photo", contentType: "image/jpeg", bytes: 1000 } })).path;
+  const post = async (who: Signed, path: string) => {
+    const [place] = await seedPlaces(env, 1);
+    const [take] = await env.admin.sql<{ id: string }[]>`insert into public.takes (place_id, author_id, overall) values (${place!}, ${who.userId}, 4) returning id`;
+    await env.admin.sql`insert into public.take_media (take_id, storage_path) values (${take!.id}, ${path})`;
+  };
+  const run = (kind: string) => jobHandlers[kind]!(env.deps, { id: 0, kind, payload: {}, attempts: 1, maxAttempts: 3 });
+  const removedTakes = () => env.storage.removed.filter((r) => r.bucket === "takes").map((r) => r.path);
+
+  it.each([true, false])("deleting the account removes photos never posted (keep my reviews: %s)", async (keep) => {
+    const a = await signIn(env);
+    const [posted, loose] = [await upload(a), await upload(a)];
+    await post(a, posted);
+    await env.admin.sql`update public.upload_links set created_at = now() - interval '3 hours' where user_id = ${a.userId}`;
+    const fresh = await upload(a); // its link still works for two hours
+    await env.admin.sql`select private.delete_account(${a.userId}, ${keep})`;
+    await run("system.storage_deletions");
+    expect(removedTakes()).toContain(loose);
+    expect(removedTakes().includes(posted)).toBe(!keep);
+    expect(removedTakes()).not.toContain(fresh);
+    await env.admin.sql`update public.storage_deletions set not_before = now() where path = ${fresh}`;
+    await run("system.storage_deletions");
+    expect(removedTakes()).toContain(fresh);
+  });
+
+  it("the nightly sweep clears photos never posted after two days, and no others", async () => {
+    const a = await signIn(env);
+    const [posted, loose] = [await upload(a), await upload(a)];
+    await post(a, posted);
+    await env.admin.sql`update public.upload_links set created_at = now() - interval '49 hours' where user_id = ${a.userId}`;
+    const recent = await upload(a);
+    expect((await run("system.retention_sweep")).unpostedUploads).toBeGreaterThanOrEqual(1);
+    await run("system.storage_deletions");
+    expect(removedTakes()).toContain(loose);
+    expect(removedTakes()).not.toContain(posted);
+    expect(removedTakes()).not.toContain(recent);
   });
 
   it("4xx: signed out, a web guest, a bad type or kind; 503 with no Storage set up", async () => {

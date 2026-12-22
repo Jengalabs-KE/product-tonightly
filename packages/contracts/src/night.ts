@@ -139,7 +139,8 @@ export const SquareUpLine = z.object({
 export const SquareUpView = z.object({
   id: Uuid,
   planId: Uuid,
-  collectorId: Uuid,
+  /** Who paid the bill. Null once they have deleted their account (a settled Square up stays). */
+  collectorId: Uuid.nullable(),
   mode: z.enum(["even", "custom", "by_item"]),
   status: z.enum(["open", "settled"]),
   currency: z.literal("KES"),

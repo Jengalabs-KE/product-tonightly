@@ -54,7 +54,7 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     id: v.id,
     planId: v.planId,
     collectorId: v.collectorId,
-    collectorName: all[v.collectorId] ?? "The organiser",
+    collectorName: v.collectorId === null ? "A former member" : all[v.collectorId] ?? "The organiser",
     names: all,
     paidIn: Object.fromEntries(v.lines.map((l) => [l.userId, l.paidIn ?? null])),
     guestIds: v.lines.filter((l) => l.guest).map((l) => l.userId),

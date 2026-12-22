@@ -32,12 +32,16 @@ export function SquareHead({ card, planId }: { card: NightCard; planId: string }
   );
 }
 
+/** Who paid the bill, by name. Someone who has deleted their account has no ID and no name. */
+const collectorName = (su: View, names: Record<string, string>): string =>
+  su.collectorId === null ? "A former member" : names[su.collectorId] ?? "The organiser";
+
 /** What the message in the plan chat says, from the route's answer. */
 export function messageFromView(su: View, memberNames: Record<string, string>): string {
   const names = withGuestNames(memberNames, su.lines);
   return splitMessage({
     venue: su.venueName,
-    collector: names[su.collectorId] ?? "The organiser",
+    collector: collectorName(su, names),
     payTo: su.payTo ? formatPhone(su.payTo.number) : "their M-Pesa",
     total: su.totalShillings,
     lines: su.lines.map((l) => ({ name: names[l.userId] ?? "Friend", amount: l.state === "owed" || l.state === "marked_paid" ? l.due : 0, collector: l.userId === su.collectorId })),
@@ -347,7 +351,7 @@ export function CollectorView(p: CollectorProps) {
                   canRemind(selected) ? (
                     // A plain link to the person's own WhatsApp (Plansy has no one's number). The tap also notes the reminder.
                     <a className="tn-btn tn-btn-secondary tn-btn-full" target="_blank" rel="noopener noreferrer"
-                      href={whatsappShareUrl(reminderMessage({ name: names[selected.userId] ?? "", amount: selected.due, collector: names[su.collectorId] ?? "me", payTo, venue: su.venueName }))}
+                      href={whatsappShareUrl(reminderMessage({ name: names[selected.userId] ?? "", amount: selected.due, collector: (su.collectorId && names[su.collectorId]) || "me", payTo, venue: su.venueName }))}
                       onClick={() => p.onAct(selected.userId, "remind")}>
                       <span>Send a reminder ({MAX_REMINDERS - selected.remindersSent} left)</span><span className="tn-sr"> (opens in a new tab)</span>
                     </a>
@@ -410,7 +414,7 @@ export function PayerView(p: PayerProps) {
   const [copied, setCopied] = useState<"number" | "amount" | "failed" | null>(null);
   const mine = su.lines.find((l) => l.userId === card.myId);
   const names = withGuestNames(p.names, su.lines);
-  const collector = names[su.collectorId] ?? "The organiser";
+  const collector = collectorName(su, names);
   const name = (id: string) => (id === card.myId ? "You" : names[id] ?? "Friend");
   const amount = mine ? formatKsh(mine.due) : "";
   const number = su.payTo?.number ?? "";

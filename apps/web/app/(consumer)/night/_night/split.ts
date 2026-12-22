@@ -190,12 +190,12 @@ export interface LineLike {
 }
 
 /** What the person who paid is still owed: shares not yet confirmed or let off, not their own. */
-export function outstanding(v: { collectorId: string; lines: readonly LineLike[] }): number {
+export function outstanding(v: { collectorId: string | null; lines: readonly LineLike[] }): number {
   return v.lines.filter((l) => l.userId !== v.collectorId && (l.state === "owed" || l.state === "marked_paid")).reduce((s, l) => s + l.due, 0);
 }
 
 /** Has anyone but the person who paid said they paid? (After that the split can't start over.) */
-export function anyonePaid(v: { collectorId: string; lines: readonly LineLike[] }): boolean {
+export function anyonePaid(v: { collectorId: string | null; lines: readonly LineLike[] }): boolean {
   return v.lines.some((l) => l.userId !== v.collectorId && l.due > 0 && (l.state === "marked_paid" || l.state === "confirmed"));
 }
 

@@ -11,7 +11,9 @@
  *   someone off or sends a reminder (two at most per person);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
- *   once it is settled or dropped.
+ *   once it is settled or dropped;
+ * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
+ *   number cleared (migration pf37a_01), so someone else can start one.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -40,7 +42,8 @@ const DECIDED = ["locked", "booking", "booked", "happened"];
 interface Row {
   id: string;
   planId: string;
-  createdBy: string;
+  /** Null once the person who paid has deleted their account (a settled Square up stays). */
+  createdBy: string | null;
   mode: "even" | "custom" | "by_item";
   status: "open" | "settled" | "cancelled";
   payToNumber: string | null;
@@ -180,7 +183,8 @@ export const squareUpHandlers: Handlers = {
       if (new Set(members).size !== members.length) throw bad("Someone is in the split twice.");
       if (members[0] !== user.userId) throw bad("The person who paid the bill comes first in the split.");
       const inPlan = await tx<{ userId: string }[]>`
-        select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])`;
+        select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])
+           for key share`; // nobody in the split can leave the Plan halfway through this
       // ps34 T40: guests who came by the plan link are in the split too, by their guest id.
       const guests = await tx<{ id: string; firstName: string }[]>`
         select id, first_name from public.plan_guests where plan_id = ${params.planId} and join_approved and id = any (${members}::uuid[])`;

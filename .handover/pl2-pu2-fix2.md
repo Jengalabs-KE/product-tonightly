@@ -4,7 +4,8 @@ Status: finished
 
 Model: the one the brief named. Effort: medium.
 
-Started from the fix round 1 branch, with main merged twice (last at `edefa82f`).
+Started from the fix round 1 branch, with main merged three times (last at `8b1ecd66e`). The last merge adds a report page and read-only scripts, no app code
+or migration, so the tests were not repeated after it.
 
 ## What changed
 

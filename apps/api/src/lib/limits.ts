@@ -1,8 +1,8 @@
 import type { LimitClass } from "@tonightly/contracts";
 import { isIPv6 } from "node:net";
-import type { Db } from "./db";
+import type { Db, Tx } from "./db";
 import { hmac } from "./crypto";
-import { rateLimited } from "./errors";
+import { type ApiError, rateLimited } from "./errors";
 
 export interface Limit {
   name: string;
@@ -56,14 +56,20 @@ export const OTP = {
     { name: "otp.phone.day", windowSeconds: 86400, max: 10 },
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
-  /** Counted only while the number has a live code (the reserved range below always counts). */
-  verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
+  /**
+   * Counts tries at a live code only. Kept above what the other limits allow in an hour (5 codes sent,
+   * plus one still open from the hour before, 5 tries each), so those always stop guessing first.
+   */
+  verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 30 }],
   /**
    * The fixed store-review code never expires, so in production every number in the reserved range
    * (the reviewer's and the rest alike, so it can't be picked out) gets tighter caps on tries.
    */
   reservedPerIp: [{ name: "otp_verify.reserved.ip.hour", windowSeconds: 3600, max: 10 }],
-  reservedPerPhone: [{ name: "otp_verify.reserved.phone.day", windowSeconds: 86400, max: 40 }],
+  reservedPerPhone: [
+    { name: "otp_verify.reserved.phone.hour", windowSeconds: 3600, max: 15 },
+    { name: "otp_verify.reserved.phone.day", windowSeconds: 86400, max: 40 },
+  ],
   /** Always by IP, signed in or not (the route class counts a signed-in caller by account). */
   startPerIp: [{ name: "otp.ip.hour", windowSeconds: 3600, max: 30 }],
   /** An IPv6 site (/48) holds 65,536 /64s: it gets a bigger allowance of its own. */
@@ -96,6 +102,20 @@ export function ipKey(ip: string, prefix: 48 | 64 = 64): string {
   return full.slice(0, prefix / 16).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":") + `::/${prefix}`;
 }
 
+export interface Refused {
+  name: string;
+  retryAfterSeconds: number;
+}
+
+/** The 429 for the limits that are over: wait for the longest of them. */
+export function refusal(refused: readonly Refused[]): ApiError {
+  return rateLimited(Math.max(...refused.map((r) => r.retryAfterSeconds)));
+}
+
+class Over extends Error {
+  readonly refused: Refused[] = [];
+}
+
 export class RateLimiter {
   constructor(
     private readonly db: Db,
@@ -105,18 +125,41 @@ export class RateLimiter {
   /** Counts one hit against each limit; throws 429 if any is over. All limits are counted. */
   async hit(limits: readonly Limit[], subject: string): Promise<void> {
     if (limits.length === 0) return;
-    const results = await this.db.service(null, async (tx) => {
-      const out: { allowed: boolean; retryAfterSeconds: number }[] = [];
-      for (const l of limits) {
-        const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
-        const [row] = await tx<{ allowed: boolean; retryAfterSeconds: number }[]>`
-          select allowed, retry_after_seconds from private.rate_limit_hit(${bucket}, ${l.windowSeconds}, ${l.max})`;
-        out.push(row!);
-      }
-      return out;
-    });
-    const blocked = results.filter((r) => !r.allowed);
-    if (blocked.length) throw rateLimited(Math.max(...blocked.map((b) => b.retryAfterSeconds)));
+    const refused = await this.db.service(null, (tx) => this.countIn(tx, limits, subject));
+    if (refused.length) throw refusal(refused);
+  }
+
+  /**
+   * Counts one hit against each limit inside the caller's own transaction, and returns the limits that
+   * are over (none: go on). The caller must let the transaction commit, or the hit is not saved.
+   */
+  async countIn(tx: Tx, limits: readonly Limit[], subject: string): Promise<Refused[]> {
+    const refused: Refused[] = [];
+    for (const l of limits) {
+      const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
+      const [row] = await tx<{ allowed: boolean; retryAfterSeconds: number }[]>`
+        select allowed, retry_after_seconds from private.rate_limit_hit(${bucket}, ${l.windowSeconds}, ${l.max})`;
+      if (!row!.allowed) refused.push({ name: l.name, retryAfterSeconds: row!.retryAfterSeconds });
+    }
+    return refused;
+  }
+
+  /**
+   * All or nothing: counts one hit against every limit of every subject, or, if any of them is over,
+   * counts nothing and returns the ones that are over. For limits on things done (codes sent), where a
+   * refused request must not use up what is left.
+   */
+  async take(entries: readonly { limits: readonly Limit[]; subject: string }[]): Promise<Refused[]> {
+    const over = new Over();
+    try {
+      await this.db.service(null, async (tx) => {
+        for (const e of entries) over.refused.push(...(await this.countIn(tx, e.limits, e.subject)));
+        if (over.refused.length) throw over; // rolls the counts back
+      });
+    } catch (e) {
+      if (e !== over) throw e;
+    }
+    return over.refused;
   }
 
   /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */

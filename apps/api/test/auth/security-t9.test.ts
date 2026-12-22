@@ -111,32 +111,128 @@ describe("sign-in rate limits", () => {
     expect(e.retryAfterSeconds).toBeGreaterThan(0);
   });
 
+  const bucketOf = async (limit: string, phone: string) => {
+    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    return hmac(env.config.hashKey, `${limit}:phone:${h!.h}`).slice(0, 40);
+  };
+  const hits = async (limit: string, phone: string) => {
+    const [r] = await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${await bucketOf(limit, phone)}`;
+    return r!.n;
+  };
+  const clear = async (limit: string, phone: string) => {
+    await env.admin.sql`delete from public.rate_limits where bucket = ${await bucketOf(limit, phone)}`;
+  };
+  /** A new code for the number, without the 30-second wait. */
+  const newCode = async (phone: string) => {
+    await clear("otp.phone.30s", phone);
+    await caller(env).client.call("otpStart", { body: { phone } });
+    return env.sms.lastCode(phone)!;
+  };
+  const other = (code: string) => (code === "000000" ? "111111" : "000000");
+  /** One try from an address of its own. */
+  const tryCode = (phone: string, code: string) => caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code } });
+  const verifyLimit = OTP.verifyPerPhone[0];
+
   it("tries at live codes for one number answer 429 past the limit, from any address", async () => {
     const phone = fakePhone();
-    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
-    const resendWait = hmac(env.config.hashKey, `otp.phone.30s:phone:${h!.h}`).slice(0, 40);
-    const newCode = async () => {
-      await env.admin.sql`delete from public.rate_limits where bucket = ${resendWait}`;
-      await caller(env).client.call("otpStart", { body: { phone } });
-      return env.sms.lastCode(phone)!;
-    };
-    const max = OTP.verifyPerPhone[0].max;
     let code = "";
-    for (let i = 0; i < max; i++) {
-      // A code dies after its own 5 tries, so a fresh one is needed to keep going.
-      if (i % OTP.maxAttempts === 0) code = await newCode();
-      const wrong = code === "000000" ? "111111" : "000000";
-      // A new address every try: the per-number limit still holds.
-      await expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: wrong } }), 400);
+    for (let i = 0; i < verifyLimit.max; i++) {
+      // A code dies after its own 5 tries, so a fresh one is needed to keep going. The caps on codes
+      // sent would stop this first, so they are cleared here to reach the limit behind them.
+      if (i % OTP.maxAttempts === 0) {
+        for (const l of OTP.perPhone) await clear(l.name, phone);
+        code = await newCode(phone);
+      }
+      await expectApiError(tryCode(phone, other(code)), 400, "code_wrong");
     }
-    code = await newCode();
-    await expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code } }), 429, "rate_limited");
+    for (const l of OTP.perPhone) await clear(l.name, phone);
+    code = await newCode(phone);
+    await expectApiError(tryCode(phone, code), 429, "rate_limited");
+    // The refused try was counted too, and did not use the code.
+    expect(await hits(verifyLimit.name, phone)).toBe(verifyLimit.max + 1);
+  });
+
+  it("the caps on codes and on tries per code always stop guessing before the per-number limit", async () => {
+    const perHour = OTP.perPhone.find((l) => l.windowSeconds === verifyLimit.windowSeconds)!.max;
+    // One more code can still be open from the hour before.
+    expect(verifyLimit.max).toBeGreaterThanOrEqual((perHour + 1) * OTP.maxAttempts);
+
+    // Every code but the hour's last is used up by wrong tries; the owner still signs in with the last.
+    const phone = fakePhone();
+    for (let n = 1; n < perHour; n++) {
+      const code = await newCode(phone);
+      for (let i = 0; i < OTP.maxAttempts; i++) await expectApiError(tryCode(phone, other(code)), 400, "code_wrong");
+    }
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("tries sent together are counted only while the code is live, and the owner then signs in", async () => {
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    const answers = await Promise.all(
+      Array.from({ length: 40 }, () => tryCode(phone, other(code)).then(() => "signed in", (e: { status: number; code: string }) => `${e.status} ${e.code}`)),
+    );
+    expect(new Set(answers)).toEqual(new Set(["400 code_wrong"]));
+    expect(await hits(verifyLimit.name, phone)).toBe(OTP.maxAttempts);
+    // The code itself is dead, even with the right digits; a new one works.
+    await expectApiError(tryCode(phone, code), 400, "code_wrong");
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("the right code sent many times together signs in once", async () => {
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    const answers = await Promise.all(Array.from({ length: 10 }, () => tryCode(phone, code).then(() => true, () => false)));
+    expect(answers.filter(Boolean)).toHaveLength(1);
+    expect(await hits(verifyLimit.name, phone)).toBe(1);
+  });
+
+  it("gives one answer for a wrong code, a used-up code, an expired code and no code", async () => {
+    const answer = async (phone: string, code: string) => {
+      const res = await caller(env, { ip: fakeIp() }).raw("POST", "/auth/otp/verify", { phone, code });
+      const { error } = (await res.json()) as { error: { code: string; message: string } };
+      return { status: res.status, code: error.code, message: error.message };
+    };
+    const none = await answer(fakePhone(), "000000");
+    expect(none).toMatchObject({ status: 400, code: "code_wrong" });
+    const phone = fakePhone();
+    const code = await newCode(phone);
+    for (let i = 0; i < OTP.maxAttempts + 1; i++) expect(await answer(phone, other(code))).toEqual(none);
+    const second = await newCode(phone);
+    await env.admin.sql`update public.auth_codes set created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute'
+                         where phone_hash = private.phone_hash(${phone})`;
+    expect(await answer(phone, second)).toEqual(none);
+  });
+
+  it("a refused request for a code uses up none of the number's, the device's or the company's allowance", async () => {
+    const phone = fakePhone();
+    const deviceId = `device-refused-${Date.now()}`;
+    const total = async () => (await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${hmac(env.config.hashKey, "otp.global.day:global").slice(0, 40)}`)[0]!.n;
+    const before = await total();
+    const ask = () => caller(env, { ip: fakeIp() }).client.call("otpStart", { body: { phone, deviceId } }).then(() => null, (e: { status: number }) => e.status);
+    const answers = await Promise.all(Array.from({ length: 12 }, ask));
+    expect(answers).toContain(429);
+    const sent = env.sms.count(phone);
+    expect(sent).toBeLessThan(3);
+    expect(await hits("otp.phone.hour", phone)).toBe(sent);
+    expect(await hits("otp.phone.day", phone)).toBe(sent);
+    expect((await total()) - before).toBe(sent);
+    const [d] = await env.admin.sql<{ n: number }[]>`
+      select coalesce(sum(hits), 0)::int as n from public.rate_limits where bucket = ${hmac(env.config.hashKey, `otp.device.hour:device:${deviceId}`).slice(0, 40)}`;
+    expect(d!.n).toBe(sent);
+    // The owner asks for a code afterwards and signs in.
+    const s = await tryCode(phone, await newCode(phone));
+    expect(s.user.hasPhone).toBe(true);
   });
 
   it("tries with no live code leave the number's limit alone, and its owner signs in", async () => {
     const phone = fakePhone();
-    const tryOnce = () => expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: "000000" } }), 400, "code_expired");
-    const many = OTP.verifyPerPhone[0].max + 5;
+    const tryOnce = () => expectApiError(tryCode(phone, "000000"), 400, "code_wrong");
+    const many = verifyLimit.max + 5;
     // No code was ever sent.
     for (let i = 0; i < many; i++) await tryOnce();
     // A code was sent but has run out.
@@ -146,10 +242,7 @@ describe("sign-in rate limits", () => {
                          where phone_hash = ${h!.h}`;
     for (let i = 0; i < many; i++) await tryOnce();
 
-    const resendWait = hmac(env.config.hashKey, `otp.phone.30s:phone:${h!.h}`).slice(0, 40);
-    await env.admin.sql`delete from public.rate_limits where bucket = ${resendWait}`;
-    await caller(env).client.call("otpStart", { body: { phone } });
-    const s = await caller(env).client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } });
+    const s = await tryCode(phone, await newCode(phone));
     expect(s.user.hasPhone).toBe(true);
   });
 
@@ -157,7 +250,7 @@ describe("sign-in rate limits", () => {
     const ip = fakeIp();
     const max = OTP.verifyPerIp[0].max;
     for (let i = 0; i < max; i++) {
-      await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_expired");
+      await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_wrong");
     }
     await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 429, "rate_limited");
   });

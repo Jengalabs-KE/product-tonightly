@@ -37,8 +37,7 @@ On a local database built from all 128 migrations. The full suite was not run, a
 
 ## Known limits
 
-- The per-number code request limit can still be used up.
-- The per-number attempt limit still applies while a code is live, as the brief asks.
+- Follow-up fixes are in `.handover/pf37b-fix1.md`.
 
 ## What is left
 

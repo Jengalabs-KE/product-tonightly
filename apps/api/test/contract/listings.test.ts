@@ -31,7 +31,7 @@ const claims = (userId: string) =>
     select id, place_id as "placeId", status, method, role, venue_link as "venueLink", terms_version as "termsVersion", whatsapp_bookings as "whatsappBookings"
       from public.venue_claims where user_id = ${userId} order by created_at`;
 
-const claimBody = { role: "owner" as const, link: "https://saffron.example.com/about", termsVersion: VENUE_TERMS_VERSION };
+const claimBody = { role: "owner", link: "https://saffron.example.com/about", termsVersion: VENUE_TERMS_VERSION } as const;
 
 describe("signed out and web guests", () => {
   it("can neither report nor claim, and nothing is filed", async () => {

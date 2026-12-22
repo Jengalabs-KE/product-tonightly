@@ -15,6 +15,7 @@ import { Pressable } from "./press";
 export * from "@tonightly/ui-native/v2";
 export { Pressable, type PressableProps } from "./press";
 export { Appear } from "./motion";
+export { SharedPhoto, type SharedKind } from "./sharedPhoto";
 
 /** Gutter and the spacing scale, from the tokens. */
 export const space = tokens.space;

@@ -16,9 +16,10 @@ import * as Network from "expo-network";
 import { Stack, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useState } from "react";
-import { View } from "react-native";
+import { Platform, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaInsetsContext, SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { sharedPhotoOn } from "@/src/ui/sharedPhoto";
 import { AppTheme } from "./AppTheme";
 import { screenFor } from "./analytics";
 import { MISSING_RELEASE_SETTINGS, PLATFORM } from "./config";
@@ -124,6 +125,8 @@ function AppStack() {
           <Stack.Screen name="index" options={{ animation: "none" }} />
           <Stack.Screen name="(onboarding)" options={{ animation: "fade" }} />
           <Stack.Screen name="(tabs)" options={{ animation: "fade" }} />
+          {/* A card's photo grows into these three (SharedPhoto in src/ui). */}
+          {PHOTO_PAGES.map((name) => <Stack.Screen key={name} name={name} options={photoPageMove(reduced)} />)}
         </Stack>
         {/* The one after-save toast and tray, above every screen, pushed place and event pages too. */}
         <AfterSaveHost
@@ -138,6 +141,14 @@ function AppStack() {
 /** How a page arrives: the phone's own push, or a 150 ms fade under Reduce Motion (the phone's setting or the app's switch). */
 export function pageMove(reduced: boolean) {
   return reduced ? ({ animation: "fade", animationDuration: MOTION.reduced } as const) : ({ animation: "default" } as const);
+}
+
+/** The pages a card's photo grows into, by route name. */
+export const PHOTO_PAGES = ["place/[placeId]", "event/[eventId]", "thing/[activityId]"] as const;
+
+/** On an Android where the photo move is switched off, these pages fade in; everywhere else they arrive like any page. */
+export function photoPageMove(reduced: boolean) {
+  return Platform.OS === "android" && !sharedPhotoOn() ? ({ animation: "fade", animationDuration: MOTION.reduced } as const) : pageMove(reduced);
 }
 
 /** Names the current screen for track() (a fixed list, never the path with its IDs). */

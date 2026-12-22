@@ -1,7 +1,9 @@
 // The root stack's page moves (M3-02): the phone's own push, and a fade as soon as Reduce Motion is on, whether from the
 // app's own switch or from the phone. The touch root and the haptics engine wrap it (M3-01).
 import { cleanup, render, waitFor } from "@testing-library/react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Platform } from "react-native";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 type Options = { animation?: string; animationDuration?: number };
@@ -28,7 +30,8 @@ const engine = vi.hoisted(() => vi.fn());
 vi.mock("../haptics", () => ({ playHaptic: engine }));
 vi.mock("@/src/features/settings/appearance", async (real) => ({ ...(await real<object>()), useReduceMotionSwitch: () => seen.switchOn }));
 
-const { RootLayout } = await import("../RootLayout");
+const { RootLayout, PHOTO_PAGES, photoPageMove } = await import("../RootLayout");
+const { SHARED_PHOTO } = await import("@/src/ui/sharedPhoto");
 const options = () => seen.options as Options | undefined;
 
 beforeEach(() => {
@@ -65,5 +68,29 @@ describe("how pages arrive", () => {
     await waitFor(() => expect(seen.haptics).toBeTruthy());
     (seen.haptics as (k: string) => void)("light");
     expect(engine).toHaveBeenCalledWith("light");
+  });
+});
+
+describe("the pages a card's photo grows into (M6-02)", () => {
+  it("are real route files, and arrive like any page", async () => {
+    for (const name of PHOTO_PAGES) expect(existsSync(join(__dirname, "../../../app", `${name}.tsx`))).toBe(true);
+    render(<RootLayout />);
+    await waitFor(() => expect(seen.screens["place/[placeId]"]).toEqual({ animation: "default" }));
+    expect(Object.keys(seen.screens)).toEqual(expect.arrayContaining([...PHOTO_PAGES]));
+  });
+
+  it("fade under Reduce Motion, and on Android if the photo move is switched off there", () => {
+    expect(photoPageMove(true).animation).toBe("fade");
+    const was = Platform.OS;
+    const flags = SHARED_PHOTO as Record<string, boolean>;
+    Object.defineProperty(Platform, "OS", { value: "android", configurable: true, writable: true });
+    try {
+      expect(photoPageMove(false).animation).toBe("default");
+      flags.android = false;
+      expect(photoPageMove(false).animation).toBe("fade");
+    } finally {
+      flags.android = true;
+      Object.defineProperty(Platform, "OS", { value: was, configurable: true, writable: true });
+    }
   });
 });

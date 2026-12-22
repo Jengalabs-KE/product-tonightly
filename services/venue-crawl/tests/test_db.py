@@ -3,6 +3,7 @@ supabase/migrations, with this part's migration applied. Every test rolls back."
 
 from __future__ import annotations
 
+import json
 import os
 from datetime import UTC, datetime
 from pathlib import Path
@@ -66,7 +67,7 @@ def test_db_write_then_takedown(conn):
     assert w.outcome == "written" and w.menu_items == 1
     with conn.cursor() as cur:
         cur.execute("SELECT hours FROM places WHERE id = %s", (pid,))
-        assert cur.fetchone()[0] == {"0": ["11:00-22:00"]}
+        assert cur.fetchone()[0] == load.stored_week(FULL.hours)
         cur.execute("SELECT v.licence_class FROM place_field_values v JOIN sources s ON s.id = v.source_id "
                     "WHERE v.place_id = %s AND s.key = 'venue_site'", (pid,))
         assert {r[0] for r in cur.fetchall()} == {"public_page"}
@@ -153,7 +154,7 @@ def test_db_fewer_days_never_replace_the_stored_week(conn):
     assert load.write(conn, SITE, hours_page, two, "h3", NOW).outcome == "hours_held"
     with conn.cursor() as cur:
         cur.execute("SELECT hours FROM places WHERE website = 'https://jiko.example/'")
-        assert len(cur.fetchone()[0]) == 7
+        assert cur.fetchone()[0] == load.stored_week(week.hours)
         cur.execute("SELECT count(*) FROM candidates WHERE fields ->> 'type' = 'venue_site_hours'")
         assert cur.fetchone()[0] == 1
 
@@ -191,10 +192,10 @@ def test_db_publishing_a_hours_review_writes_the_hours_and_the_next_run_queues_n
         assert _publish(cur, cand) == {"table": "places", "id": pid}
         cur.execute("UPDATE verification_queue SET state = 'decided', decision = 'publish' WHERE id = %s::uuid", (queue,))
         cur.execute("SELECT hours FROM places WHERE id = %s::uuid", (pid,))
-        assert set(cur.fetchone()[0]) == {"0", "1"}
+        assert cur.fetchone()[0] == load.stored_week(two.hours)
         cur.execute("SELECT s.key, v.is_current FROM place_field_values v JOIN sources s ON s.id = v.source_id "
                     "WHERE v.place_id = %s::uuid AND v.field = 'hours' AND v.value = %s::jsonb",
-                    (pid, '{"0": ["11:00-22:00"], "1": ["11:00-22:00"]}'))
+                    (pid, json.dumps(load.stored_week(two.hours))))
         assert cur.fetchone() == ("venue_site", True)  # the page's own value, not a staff value
     assert load.write(conn, SITE, hours_page, two, "h3", NOW).hours  # same days as stored: written, not queued
     with conn.cursor() as cur:

@@ -5,7 +5,8 @@ the page says it plainly. Never kept: descriptions, photos, staff or people's na
 numbers, emails. A price that cannot be read with certainty (no currency, a range, "from", "market
 price") is left out. Prices are in minor units (KES 350 -> 35000).
 
-Hours use the places.hours shape: {"0": ["10:00-22:00"], ...} with 0 = Monday.
+Hours use the places.hours shape: {"0": ["10:00-22:00"], ...} with 0 = Monday. In Facts, a day the site
+says is closed is [], and a day that was not read has no key (load.py stores it as null, "not known").
 """
 
 from __future__ import annotations
@@ -201,9 +202,22 @@ def _add(hours: dict[str, list[str]], days: list[int], rng: str) -> None:
             slot.append(rng)
 
 
+def _combine(into: dict[str, list[str]], found: dict[str, list[str]]) -> None:
+    """Add one read's days. A closed day ([]) is kept; times read elsewhere for that day win."""
+    for day, ranges in found.items():
+        into.setdefault(day, [])
+        for r in ranges:
+            _add(into, [int(day)], r)
+
+
+def _any_open(hours: dict[str, list[str]]) -> dict[str, list[str]]:
+    """A week with no opening time at all ("Sunday closed" and nothing else) is not stored."""
+    return hours if any(hours.values()) else {}
+
+
 def hours_from_line(line: str, *, schema: bool = False) -> dict[str, list[str]]:
     """'Mon-Fri 10am - 11pm' -> {"0": ["10:00-23:00"], ...}. Each day group takes the time ranges that follow
-    it; a group followed by "closed" gets none. Two-letter days (Mo, Tu) are read only with schema=True
+    it; a group followed by "closed" gets [] (closed). Two-letter days (Mo, Tu) are read only with schema=True
     (schema.org openingHours strings). A line that does not read cleanly gives nothing, never a guess."""
     pattern = DAY_SPAN_SCHEMA if schema else DAY_SPAN_TEXT
     tokens: list[tuple[int, str, Any]] = []
@@ -252,6 +266,8 @@ def hours_from_line(line: str, *, schema: bool = False) -> dict[str, list[str]]:
         if not g["ranges"] and not g["closed"]:
             return {}  # days with no time after them: not a clean line
     for g in groups:
+        if g["closed"]:
+            _combine(out, {str(d): [] for d in g["days"]})
         for rng in g["ranges"]:
             _add(out, g["days"], rng)
     return out
@@ -268,13 +284,18 @@ def _hours_spec(spec: Any) -> dict[str, list[str]]:
         if not isinstance(s, dict):
             continue
         a, b = _clock(s.get("opens")), _clock(s.get("closes"))
-        if not a or not b or a == b:
+        if not a or not b:
+            continue
+        # schema.org's way to say "closed all day" is opens and closes both 00:00. With dates it is
+        # a holiday or a season, not the weekly answer.
+        closed = a == b == "00:00" and not (s.get("validFrom") or s.get("validThrough"))
+        if a == b and not closed:
             continue
         days = s.get("dayOfWeek") or []
         for d in days if isinstance(days, list) else [days]:
             key = str(d).rstrip("/").split("/")[-1].lower()
             if key in DAYS:
-                _add(out, [DAYS[key]], f"{a}-{b}")
+                _combine(out, {str(DAYS[key]): [] if closed else [f"{a}-{b}"]})
     return out
 
 
@@ -351,12 +372,8 @@ def from_jsonld(html: str, url: str) -> Facts:
         found = _hours_spec(node.get("openingHoursSpecification"))
         oh = node.get("openingHours")
         for line in oh if isinstance(oh, list) else ([oh] if isinstance(oh, str) else []):
-            for k, v in hours_from_line(str(line), schema=True).items():
-                for r in v:
-                    _add(found, [int(k)], r)
-        for k, v in found.items():
-            for r in v:
-                _add(facts.hours, [int(k)], r)
+            _combine(found, hours_from_line(str(line), schema=True))
+        _combine(facts.hours, found)
         menu = node.get("hasMenu") or node.get("menu")
         if isinstance(menu, str) and menu.strip():
             facts.menu_url = facts.menu_url or privacy.safe_link(urljoin(url, menu.strip()))
@@ -367,6 +384,7 @@ def from_jsonld(html: str, url: str) -> Facts:
         pr = node.get("priceRange")
         if isinstance(pr, str) and re.fullmatch(r"\s*(\$|KSh|KES)?\s*([$]{1,4})\s*", pr):
             facts.price_band = len(re.findall(r"\$", pr))
+    facts.hours = _any_open(facts.hours)
     return facts
 
 
@@ -386,9 +404,7 @@ def from_text(markdown: str, kind: str) -> Facts:
         if not s:
             continue
         if kind == "hours" or re.search(r"\bopen|hours\b", s, re.IGNORECASE):
-            for k, v in hours_from_line(s).items():
-                for r in v:
-                    _add(facts.hours, [int(k)], r)
+            _combine(facts.hours, hours_from_line(s))
         if kind not in ("menu", "prices"):
             continue
         if s.startswith("#"):
@@ -404,6 +420,7 @@ def from_text(markdown: str, kind: str) -> Facts:
                 facts.items.append(MenuItem(name, section, price[0], price[1]))
             elif name and re.search(r"\d", cells[-1]):
                 facts.left_out += 1  # a price was there but not certain
+    facts.hours = _any_open(facts.hours)
     return facts
 
 

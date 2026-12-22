@@ -54,7 +54,7 @@ WEEK = [str(d) for d in range(7)]
 
 @pytest.mark.parametrize("line, want", [
     ("Mon-Thu 10am-10pm, Fri-Sat 10am-2am, Sun closed",
-     {**{d: ["10:00-22:00"] for d in "0123"}, "4": ["10:00-02:00"], "5": ["10:00-02:00"]}),
+     {**{d: ["10:00-22:00"] for d in "0123"}, "4": ["10:00-02:00"], "5": ["10:00-02:00"], "6": []}),
     ("Mo-Fr 09:00-17:00, Sa 10:00-14:00", {}),  # two-letter days are read only in schema.org strings
     ("Mon-Fri 09:00-17:00, Sat 10:00-14:00",
      {**{d: ["09:00-17:00"] for d in "01234"}, "5": ["10:00-14:00"]}),
@@ -63,7 +63,7 @@ WEEK = [str(d) for d in range(7)]
     ("Open Mon-Sun. Call 0722-123456", {}),
     ("Mon-Fri 9am-12pm, 2pm-5pm", {d: ["09:00-12:00", "14:00-17:00"] for d in "01234"}),
     ("Mon, Wed 10am-4pm", {"0": ["10:00-16:00"], "2": ["10:00-16:00"]}),
-    ("Mon closed, Tue-Sun 10am-6pm", {d: ["10:00-18:00"] for d in "123456"}),
+    ("Mon closed, Tue-Sun 10am-6pm", {"0": [], **{d: ["10:00-18:00"] for d in "123456"}}),
     ("Closed Mon, Tue-Sun 10am-6pm", {}),
     ("Mon-Fri 9-5", {}),  # no am/pm: 9 to 5 is not a sane stretch, so it is left out
     ("Mon-Fri 9-5 Sat", {}),
@@ -111,6 +111,30 @@ def test_schema_org_opening_hours_in_a_page():
             '["Mo-Fr 09:00-17:00","Sa 10:00-14:00"]}</script>')
     f = facts.from_jsonld(html, "https://jiko.example/menu")
     assert f.hours == {**{d: ["09:00-17:00"] for d in "01234"}, "5": ["10:00-14:00"]}
+
+
+def test_a_closed_day_said_by_the_site_is_kept_and_an_unread_day_is_left_out():
+    # Sunday's line says closed; Saturday's line cannot be read ("10-4").
+    f = facts.from_text("Mon-Fri 9am-5pm\nSat 10-4\nSunday closed", "hours")
+    assert f.hours == {**{d: ["09:00-17:00"] for d in "01234"}, "6": []}
+
+
+def test_times_win_over_closed_read_elsewhere_for_the_same_day():
+    for text in ("Sunday closed\nSun 10am-2pm", "Sun 10am-2pm\nSunday closed"):
+        assert facts.from_text(text, "hours").hours == {"6": ["10:00-14:00"]}
+
+
+def test_a_week_with_no_opening_time_is_not_stored():
+    assert facts.from_text("Sunday closed", "hours").hours == {}
+
+
+def test_schema_org_closed_all_day_is_closed_unless_it_has_dates():
+    html = ('<script type="application/ld+json">{"@type":"Restaurant","openingHoursSpecification":['
+            '{"dayOfWeek":"Monday","opens":"09:00","closes":"17:00"},'
+            '{"dayOfWeek":"Sunday","opens":"00:00","closes":"00:00"},'
+            '{"dayOfWeek":"Saturday","opens":"00:00","closes":"00:00","validFrom":"2026-12-24"},'
+            '{"dayOfWeek":"Friday","opens":"10:00","closes":"10:00"}]}</script>')
+    assert facts.from_jsonld(html, "https://jiko.example/hours").hours == {"0": ["09:00-17:00"], "6": []}
 
 
 def test_nothing_personal_or_descriptive_is_kept():

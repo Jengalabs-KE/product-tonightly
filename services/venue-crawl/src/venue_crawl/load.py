@@ -180,6 +180,16 @@ def _send_to_review(conn: Any, src: Source, page: Page, found: list[Match]) -> N
         _queue(cur, src, page, {"type": "venue_site_match", "places": [m.place_id for m in found]}, "several_matches", text)
 
 
+def stored_week(read: dict) -> dict:
+    """All seven days as places.hours holds them: times, [] when the site says closed, and null when the
+    day was not read. Screens show null as "Not known"; a missing key would read as "Closed"."""
+    return {str(d): read.get(str(d)) for d in range(7)}
+
+
+def _days_known(week: dict) -> int:
+    return sum(v is not None for v in week.values())
+
+
 def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict) -> bool:
     """True when these hours may be written. Hours are taken from `hours` pages only while a venue_site value
     exists; and a value that covers fewer days than the current one is never written without a person."""
@@ -190,10 +200,10 @@ def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict)
     current = row[0] if isinstance(row[0], dict) else json.loads(row[0])
     if page.kind != "hours":
         return False  # a menu or prices page never replaces hours that the hours page gave
-    if len(new) >= len(current):
+    if _days_known(new) >= _days_known(current):
         return True
-    text = (f"{page.venue}: the hours page now gives {len(new)} days, the stored hours give {len(current)}. "
-            "Not changed; a person decides.")
+    text = (f"{page.venue}: the hours page now gives {_days_known(new)} days, the stored hours give "
+            f"{_days_known(current)}. Not changed; a person decides.")
     _queue(cur, src, page, {"type": "venue_site_hours", "place_id": place_id, "new_hours": new, "current_hours": current},
            "fewer_days", text)
     return False
@@ -223,7 +233,8 @@ def write(conn: Any, site: Site, page: Page, facts: Facts, page_hash: str, now: 
         cur.execute(UPSERT_SOURCE_ROW, {"place": m.place_id, "url": page.url, "licence": LICENCE_TEXT,
                                         "credit": credit(site, page), "at": at, "version": EXTRACT_VERSION,
                                         "facts": json.dumps(raw)})
-        values = {"hours": facts.hours} if facts.hours and _hours_decision(cur, src, page, m.place_id, facts.hours) else {}
+        week = stored_week(facts.hours) if facts.hours else {}
+        values = {"hours": week} if week and _hours_decision(cur, src, page, m.place_id, week) else {}
         if facts.price_band:
             values["price_band"] = facts.price_band
         for field_name, value in values.items():

@@ -33,3 +33,38 @@ textarea {
 a {
   color: var(--primary-text);
 }
+
+/* ---------- page to page ----------
+   A 150 ms cross-fade (design/MOTION.md), for links inside the app (src/consumer/lib/PageFade.tsx) and for plain links
+   that load a new document. Under Reduce Motion the page just changes. */
+.page-fade {
+  /* In the flow on purpose (a fixed box would not count), and no height, so it takes no room. */
+  display: block;
+  height: 0;
+}
+/* Taps go through the fading picture to the page below. */
+::view-transition {
+  pointer-events: none;
+}
+::view-transition-group(*),
+::view-transition-old(*),
+::view-transition-new(*) {
+  animation-duration: var(--motion-duration-reduced);
+  animation-timing-function: var(--motion-easing-standard);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+  /* Only a jump inside the page glides. Going back must land where you were at once, not glide there from the top. */
+  html:has(:target) {
+    scroll-behavior: smooth;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}

@@ -4,7 +4,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { TASTE_TILES, tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
-import { BROWSER_SAVES_KEY, isKept, moveBrowserSaves, readBrowserSaves, toggleBrowserSave, type KeptStore } from "../session/browserKept";
+import { BROWSER_SAVES_KEY, isKept, moveBrowserSaves, pruneBrowserSaves, readBrowserSaves, toggleBrowserSave, type KeptStore } from "../session/browserKept";
 import { C_CON, C_LOC, C_PER, C_SEN, FOOD_NEEDS, TASTES, afterCode, codeHelp, sensitiveFromNeeds, toggle } from "../session/onboarding";
 
 const flat = (s: string) => s.replace(/\s+/g, " ");
@@ -89,6 +89,25 @@ describe("saves in this browser", () => {
     expect(readBrowserSaves(s)).toEqual([]);
     expect(readBrowserSaves(null)).toEqual([]);
     expect(toggleBrowserSave(null, place, "x")).toBe(false);
+  });
+
+  it("a saved place or event that was taken down leaves the browser; offline keeps the rest", async () => {
+    const s = memory();
+    const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
+    ids.forEach((id, i) => toggleBrowserSave(s, i === 1 ? { kind: "event", eventId: id } : { kind: "place", placeId: id }, `Saved ${i + 1}`));
+    const api = (down: string[]) => ({
+      call: async (name: string, opts: { params: { placeId?: string; eventId?: string } }) => {
+        const id = (opts.params.placeId ?? opts.params.eventId)!;
+        if (down.includes(id)) throw Object.assign(new Error("offline"), { status: 503 });
+        if (id !== ids[0]) throw Object.assign(new Error(`${name}: gone`), { status: 404 });
+        return {};
+      },
+    }) as unknown as Parameters<typeof pruneBrowserSaves>[0];
+    // Newest first: 3 is asked first. Offline there: nothing is dropped.
+    await pruneBrowserSaves(api([ids[2]!]), s);
+    expect(readBrowserSaves(s).map((x) => x.name)).toEqual(["Saved 3", "Saved 2", "Saved 1"]);
+    await pruneBrowserSaves(api([]), s);
+    expect(readBrowserSaves(s).map((x) => x.name)).toEqual(["Saved 1"]);
   });
 
   it("move to the account at sign-in: already saved counts, gone is dropped, other errors stay", async () => {

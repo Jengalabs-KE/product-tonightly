@@ -62,7 +62,7 @@ describe("one takedown request, seen from the API (pf18)", () => {
     expect((await anon.call("getPlace", { params: { placeId: gone! } })).place.name).toBe(goneName);
     expect(await takes(web, `/places/${gone!}/takes`)).toHaveLength(1);
     expect((await anon.call("getEvent", { params: { eventId: event } })).event.id).toBe(event);
-    expect((await anon.call("getPlace", { params: { placeId: stays! } })).place.photos.map((p) => p.id)).toContain(staysTake.mediaId);
+    expect((await anon.call("getPlace", { params: { placeId: stays! } })).place.photos?.map((p) => p.id)).toContain(staysTake.mediaId);
     expect(await found(goneName)).toContain(gone!);
     expect(await found(eventRow!.title)).toContain(event);
 

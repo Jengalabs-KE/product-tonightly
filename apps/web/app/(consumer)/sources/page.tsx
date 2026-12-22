@@ -1,6 +1,7 @@
 // pu1 (U1 `sources`). Shown only with TONIGHTLY_U1=fixtures until the live source registry route exists.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ExampleData } from "@/src/consumer/components/ExampleData";
 import { u1Source } from "@/src/consumer/lib/config";
 import { loadU1, scenarioOf } from "../_lib/u1/load";
 import { SourcesView } from "./SourcesView";
@@ -17,5 +18,5 @@ export const metadata: Metadata = {
 export default async function SourcesPage({ searchParams }: { searchParams: Promise<SP> }) {
   if (u1Source() !== "fixtures") notFound();
   const sp = await searchParams;
-  return <SourcesView data={await loadU1(scenarioOf(sp.state))} />;
+  return <><ExampleData /><SourcesView data={await loadU1(scenarioOf(sp.state))} /></>;
 }

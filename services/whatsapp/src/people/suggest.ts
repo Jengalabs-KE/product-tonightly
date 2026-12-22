@@ -1,4 +1,5 @@
-import type { PlanOption } from './types.js';
+import type { GraphTransport } from '../send/transport.js';
+import type { PlanOption, Session } from './types.js';
 
 /**
  * Tilly's picks for a plan. Rules and recorded answers only: no model is called here (the founder's
@@ -71,4 +72,43 @@ export class FixtureSuggestions implements SuggestionProvider {
     const list = PICKS[occasion] ?? PICKS['night out']!;
     return list.map((p, i) => ({ ...p, source: 'tilly' as const, order: i }));
   }
+}
+
+/** No ideas from Tilly: the crew add their own. What a real chat gets until a list of real places is joined. */
+export class NoSuggestions implements SuggestionProvider {
+  suggest(): PlanOption[] {
+    return [];
+  }
+}
+
+const MADE_UP_IDS: ReadonlySet<string> = new Set(Object.values(PICKS).flatMap((list) => list.map((p) => p.id)));
+
+/** One of the invented places above (a friend's or the organiser's own idea is never one). */
+export const isMadeUp = (o: PlanOption): boolean => o.source === 'tilly' && MADE_UP_IDS.has(o.id);
+
+/** Can this transport reach a real phone? Yes, unless it says plainly that it is the in-memory fake. */
+export const reachesPeople = (t: GraphTransport): boolean => t.simulated !== true;
+
+/**
+ * The last word on made-up places, below every setting: over a transport that can reach a real phone,
+ * whatever list the caller gave, an invented place is dropped.
+ */
+export function realSuggestionsOnly(p: SuggestionProvider): SuggestionProvider {
+  return { suggest: (occasion, startsAt) => p.suggest(occasion, startsAt).filter((o) => !isMadeUp(o)) };
+}
+
+/**
+ * Takes invented places out of a plan saved by a test run, before a real chat can see it. A plan that
+ * already chose one is called off without a word: there is no place to send people to. True when it changed.
+ */
+export function withoutMadeUp(s: Session): boolean {
+  const gone = new Set(s.options.filter(isMadeUp).map((o) => o.id));
+  if (!gone.size) return false;
+  s.options = s.options.filter((o) => !gone.has(o.id)).map((o, order) => ({ ...o, order }));
+  for (const p of Object.values(s.participants)) if (p.vote && gone.has(p.vote)) delete p.vote;
+  if (s.winnerId && gone.has(s.winnerId)) {
+    delete s.winnerId;
+    s.status = 'cancelled';
+  }
+  return true;
 }

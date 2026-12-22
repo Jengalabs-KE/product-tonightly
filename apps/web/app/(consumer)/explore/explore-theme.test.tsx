@@ -7,6 +7,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { kitV3, tokens } from "@tonightly/ui-web/v2";
 
+// The made-up screens show only where the server says it is local, a test or staging (madeUpAllowed).
+process.env.TONIGHTLY_ENV = "test";
+
 vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({ ExploreMapLoader: () => null }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined }) }));
 

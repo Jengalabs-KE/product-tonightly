@@ -169,7 +169,8 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const usage = new DbUsage(deps, clock);
   const budget = new DbBudget(deps, clock, o.onAlert);
   const mock = createMockTools(clock, ids);
-  const fixtureWeb = env.TILLY_FIXTURE_WEB === "1";
+  // Made-up pages: local and test runs only. On a real site the switch does nothing.
+  const fixtureWeb = env.TILLY_FIXTURE_WEB === "1" && ["local", "test"].includes(deps.config.env);
   const web = o.web ?? live.web ?? (fixtureWeb ? mock.web : undefined);
   const pages = o.pages ?? live.pages ?? (fixtureWeb ? mock.pages : undefined);
   // Level 2 runs only with a real (or, in tests, fixture) search and page reader together.

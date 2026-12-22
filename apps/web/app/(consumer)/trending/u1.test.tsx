@@ -7,6 +7,9 @@ import { U1_REGISTRY, U1_TRENDS } from "../_lib/u1/fixture";
 import { SourcesView } from "../sources/SourcesView";
 import { TrendingView } from "./TrendingView";
 
+// The made-up screens show only where the server says it is local, a test or staging (madeUpAllowed).
+process.env.TONIGHTLY_ENV = "test";
+
 /** Fri 11 Dec 2026, 6pm in Nairobi. */
 const NOW = new Date("2026-12-11T15:00:00Z");
 const saved = (id: string) => `./__snapshots__/${id}.html`;

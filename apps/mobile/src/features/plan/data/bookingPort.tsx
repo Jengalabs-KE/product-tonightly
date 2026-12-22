@@ -5,13 +5,17 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { API_URL } from "@/src/shell/config";
 import { useShell } from "@/src/shell/Shell";
+import { isStoreBuild } from "@/src/shell/storeBuild";
 import { localBookings, type Booking, type BookingPort } from "./booking";
 import { tillyBookings, tillyCaller } from "./tillyBookings";
 
 // Dev and test builds play Tilly's WhatsApp route on the phone ("Test mode"). A release build without
 // the live port offers only the do-it-yourself routes: no venue counts as opted in.
 // EXPO_PUBLIC_BOOKING_TEST_MODE=1 turns test mode on in a preview build (the browser walk uses it).
-const dev = (typeof __DEV__ !== "undefined" && __DEV__) || process.env.EXPO_PUBLIC_BOOKING_TEST_MODE === "1";
+// The store build refuses it: a pretend "the venue said yes" never reaches a real person.
+export const bookingTestMode = (dev: boolean = typeof __DEV__ !== "undefined" && __DEV__, store: boolean = isStoreBuild()): boolean =>
+  !store && (dev || process.env.EXPO_PUBLIC_BOOKING_TEST_MODE === "1");
+const dev = bookingTestMode();
 const shared = dev ? localBookings() : localBookings({ optedIn: () => false, testMode: false });
 /** The live port is on only when the build says so (read at build time; never a secret). */
 export const TILLY_BOOKING_LIVE = process.env.EXPO_PUBLIC_TILLY_BOOKING === "1";

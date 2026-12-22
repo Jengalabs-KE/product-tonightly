@@ -104,6 +104,17 @@ describe("report a problem", () => {
     expect(s.api.listingSent).toEqual([]);
   });
 
+  it("says a decided report was checked, and warns against personal details", async () => {
+    const s = await setup({ mount: { reportChecked: true } });
+    await openPlace(s);
+    await tap(screen.getByTestId("report-problem"));
+    expect(screen.getByText("Don't include phone numbers or anyone's personal details.")).toBeTruthy();
+    await tap(screen.getByText("It has closed"));
+    await tap(screen.getByTestId("report-send"));
+    await screen.findByText(/We checked your last report on this page/);
+    expect(screen.queryByText(/We already have your report/)).toBeNull();
+  });
+
   it("says plainly when the server can't take it yet", async () => {
     const s = await setup({ mount: { reports: false } });
     await openPlace(s);

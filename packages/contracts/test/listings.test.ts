@@ -79,3 +79,22 @@ describe("what a report and a claim request may say", () => {
     expect(routes.requestPageClaim.access).toBe("member");
   });
 });
+
+describe("pf22-fix1: what gets past the contract fits the database", () => {
+  it("drops control characters and the marks that re-order text from a note", () => {
+    const note = (s: string) => ListingReportBody.parse({ kind: "place", id: ID, reason: "other", note: s }).note;
+    expect(note("a\u0000b\u0007c\u202Ed\u2066e")).toBe("abcde");
+    expect(note("first line\nsecond\tline")).toBe("first line\nsecond\tline");
+  });
+
+  it("measures a claim link after it is cleaned", () => {
+    const claim = (link: string) => PageClaimBody.safeParse({ role: "owner", link, termsVersion: VENUE_TERMS_VERSION }).success;
+    expect(claim(`https://example.com/${"é".repeat(90)}`)).toBe(false);
+    expect(claim(`https://example.com/${"é".repeat(60)}`)).toBe(true);
+  });
+
+  it("refuses names that only work inside a private network", () => {
+    for (const bad of ["http://printer.local/x", "http://db.internal/", "http://app.localhost./x"]) expect(webLink(bad), bad).toBeNull();
+    expect(webLink("https://local.example.com/")).toBe("https://local.example.com/");
+  });
+});

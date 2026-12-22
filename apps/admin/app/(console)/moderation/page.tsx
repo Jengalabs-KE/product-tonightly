@@ -79,14 +79,15 @@ function Target({ t, row }: { t: string; row: Record<string, unknown> | undefine
 
 export default async function Moderation() {
   const staff = await requireStaff("moderation");
-  const { open, appeals, targets } = await reportList(staff);
+  const { open, openTotal, appeals, targets } = await reportList(staff);
   return (
     <>
       <h1>Moderation</h1>
       <p className="muted">
         Reports on Takes, comments, accounts, parties and listings. A true negative Take is not removed because a venue dislikes it. Every decision needs a reason and is logged.
       </p>
-      <h2>Reports ({open.length})</h2>
+      <h2>Reports ({openTotal})</h2>
+      <p className="muted small">Harm, legal and safety reports are first, then the rest by when they are due.</p>
       {open.length === 0 ? (
         <p className="muted">No reports waiting.</p>
       ) : (
@@ -95,7 +96,8 @@ export default async function Moderation() {
             <tr>
               <th>Reported</th>
               <th>Reason</th>
-              <th>When</th>
+              <th>Reported at</th>
+              <th>Due</th>
               <th>Decide</th>
             </tr>
           </thead>
@@ -113,6 +115,11 @@ export default async function Moderation() {
                     {r.note ? <div className="small" style={{ maxWidth: 320, overflowWrap: "anywhere" }}>“{show(r.note)}”</div> : null}
                   </td>
                   <td className="small">{formatTime(r.created_at as string)}</td>
+                  <td className="small">
+                    {r.due_by ? formatTime(r.due_by as string) : "—"}
+                    {r.first_look_by ? <div className="muted">first look {formatTime(r.first_look_by as string)}</div> : null}
+                    {r.category === "safety" || r.category === "harm" || r.category === "legal" ? <strong>{show(r.category)}</strong> : null}
+                  </td>
                   <td>
                     <ActionForm action="report.decide" fixed={{ reportId: r.id }} submit="Decide" inline>
                       <div className="field">
@@ -135,6 +142,11 @@ export default async function Moderation() {
           </tbody>
         </table>
       )}
+      {openTotal > open.length ? (
+        <p className="small muted" data-testid="reports-limit">
+          showing the first {open.length} of {openTotal}
+        </p>
+      ) : null}
       <h2>Appeals ({appeals.length})</h2>
       <p className="muted small">The person who made the decision does not judge its appeal.</p>
       {appeals.length === 0 ? (

@@ -7,7 +7,7 @@
 import { buildWorld } from "@tonightly/fixtures";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 
-export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?: boolean };
+export type Mount = { feeds?: boolean; takes?: boolean; menu?: boolean; reports?: boolean; reportChecked?: boolean };
 /** GET /trending: not mounted (default), down (503), or published items per kind (0 = a cold start). */
 export type TrendingFake = "missing" | "down" | { events: number; places: number };
 
@@ -229,7 +229,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
       const body = JSON.parse(String(init?.body));
       const repeat = listingSent.some((x) => x.path === path && x.body.id === body.id);
       listingSent.push({ path, body });
-      return json(201, path === "/listing-reports" ? { received: true, repeat } : { received: true, status: "waiting", repeat });
+      return json(201, path === "/listing-reports" ? (mount.reportChecked ? { received: true, repeat: true, checked: true } : { received: true, repeat }) : { received: true, status: "waiting", repeat });
     }
     return base.fetch(url, init);
   }) as typeof fetch;

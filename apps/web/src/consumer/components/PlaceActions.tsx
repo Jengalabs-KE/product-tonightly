@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Chip, ChipRow, Notice, Sheet, Text, TextField, Toggle } from "@tonightly/ui-web";
 import {
-  LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS_VERSION, webLink,
+  ApiCallError, LISTING_NOTE_MAX, LISTING_REPORT_REASONS, VENUE_TERMS_VERSION, webLink,
   type ListingKind, type ListingReportReason, type PageClaimRole,
 } from "@tonightly/contracts";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -177,6 +177,15 @@ function SignInFirst({ why, onClose }: { why: string; onClose: () => void }) {
   );
 }
 
+/** An API older than this web build has no such route: say that nothing was sent, in plain words. */
+export const sendError = (e: unknown) =>
+  e instanceof ApiCallError && e.status === 404 && /endpoint/i.test(e.message) ? "We couldn't send this yet. Nothing was sent." : errorText(e);
+
+export const reportDoneText = (done: { repeat: boolean; checked?: boolean }) =>
+  done.checked ? "We checked your last report on this page. You can send another a day after that one."
+    : done.repeat ? "We already have your report on this page. A person on our team will check it."
+      : "Thanks. A person on our team checks every report.";
+
 type ReportTarget = { kind: ListingKind; id: string };
 
 /** "Report a problem" (C11): bottom of the place and event pages. A person checks every report.
@@ -201,21 +210,21 @@ export function ReportProblem({ name, target }: { name: string; target?: ReportT
 }
 
 /** Mounted only while the sheet is open, so it starts clean each time. */
-function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
+export function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => void }) {
   const { state, api } = useSession();
   const [reason, setReason] = useState<ListingReportReason | null>(null);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<{ repeat: boolean } | null>(null);
+  const [done, setDone] = useState<{ repeat: boolean; checked?: boolean } | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   if (state.status === "loading") return <Text variant="body" color="muted">One moment…</Text>;
   if (state.status !== "signed-in" || state.me.kind !== "member")
-    return <div className="c-stack"><SignInFirst why="Sign in to report a problem, so our team can ask you about it if needed." onClose={onClose} /></div>;
+    return <div className="c-stack"><SignInFirst why="Sign in to report a problem." onClose={onClose} /></div>;
   if (done)
     return (
       <div className="c-stack">
-        <Notice tone="success">{done.repeat ? "We already have your report on this page. A person on our team will check it." : "Thanks. A person on our team checks every report."}</Notice>
+        <Notice tone="success">{reportDoneText(done)}</Notice>
         <Button variant="secondary" onClick={onClose}>Close</Button>
       </div>
     );
@@ -226,9 +235,9 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
     setError(null);
     try {
       const r = await api.call("reportListing", { body: { kind: target.kind, id: target.id, reason, ...(note.trim() ? { note: note.trim() } : {}) } });
-      setDone({ repeat: r.repeat });
+      setDone({ repeat: r.repeat, checked: r.checked });
     } catch (e) {
-      setError(errorText(e));
+      setError(sendError(e));
     } finally {
       setBusy(false);
     }
@@ -239,6 +248,7 @@ function ReportForm({ target, onClose }: { target: ReportTarget; onClose: () => 
         {LISTING_REPORT_REASONS[target.kind].map((r) => <Chip key={r.key} selected={reason === r.key} onClick={() => setReason(r.key)}>{r.label}</Chip>)}
       </ChipRow>
       <TextField label="Tell us more (optional)" value={note} onChange={(e) => setNote(e.target.value)} maxLength={LISTING_NOTE_MAX} outline />
+      <Text variant="caption" color="muted" as="p">{"Don't include phone numbers or anyone's personal details."}</Text>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <Button onClick={send} loading={busy} disabled={!reason}>Send report</Button>
     </div>
@@ -288,7 +298,7 @@ function ClaimForm({ placeId, onClose }: { placeId: string; onClose: () => void 
       const r = await api.call("requestPageClaim", { params: { placeId }, body: { role, link: full, termsVersion: VENUE_TERMS_VERSION } });
       setDone({ repeat: r.repeat });
     } catch (e) {
-      setError(errorText(e));
+      setError(sendError(e));
     } finally {
       setBusy(false);
     }

@@ -96,7 +96,7 @@ describe("report a problem", () => {
     const send = () => me.client.call("reportListing", { body: { kind: "place", id: places[2]!, reason: "closed" } });
     await send();
     await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
-    expect(await send()).toEqual({ received: true, repeat: true });
+    expect(await send()).toEqual({ received: true, repeat: true, checked: true });
     await env.admin.sql`update public.reports set created_at = now() - interval '25 hours' where reporter_id = ${me.userId}`;
     expect(await send()).toEqual({ received: true, repeat: false });
     expect(await reports(me.userId, places[2]!)).toHaveLength(2);
@@ -135,6 +135,94 @@ describe("report a problem", () => {
     expect(await send({ kind: "place", id: places[0], reason: "closed", note: "x".repeat(501) })).toBe(400);
     expect(await send({ kind: "place", id: places[0], reason: "closed", status: "actioned" })).toBe(400);
     expect(await send({ kind: "user", id: me.userId, reason: "safety" })).toBe(400);
+  });
+});
+
+describe("pf22-fix1: nothing a person sends is lost", () => {
+  const report = (me: Awaited<ReturnType<typeof signIn>>, id: string, reason: "closed" | "wrong_hours" | "safety", note?: string) =>
+    me.client.call("reportListing", { body: { kind: "place", id, reason, ...(note ? { note } : {}) } });
+
+  it("lets two people who reported the same thing both delete their accounts in the nightly job", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const a = await signIn(env);
+    const b = await signIn(env);
+    await report(a, place!, "closed");
+    await report(b, place!, "closed");
+    await env.admin.sql`update public.users set deleted_at = now() where id in ${env.admin.sql([a.userId, b.userId])}`;
+    await env.admin.sql`select private.delete_due_accounts()`;
+
+    const left = await env.admin.sql`select id from public.users where id in ${env.admin.sql([a.userId, b.userId])}`;
+    expect(left).toHaveLength(0);
+    const open = await env.admin.sql<{ reporterId: string | null }[]>`
+      select reporter_id as "reporterId" from public.reports where target_id = ${place!} and status = 'open'`;
+    expect(open.map((r) => r.reporterId)).toEqual([null, null]);
+  });
+
+  it("files a safety concern although an earlier report was decided today", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await report(me, place!, "wrong_hours");
+    await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
+    expect(await report(me, place!, "safety", "Drinks are being spiked")).toEqual({ received: true, repeat: false });
+    const rows = await reports(me.userId, place!);
+    expect(rows.map((r) => [r.reason, r.status])).toEqual([["wrong_hours", "dismissed"], ["safety", "open"]]);
+    expect(rows[1]).toMatchObject({ category: "safety", note: "Drinks are being spiked" });
+
+    // The same concern again, once that one is decided too, is a repeat that says it was checked.
+    await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
+    expect(await report(me, place!, "safety")).toEqual({ received: true, repeat: true, checked: true });
+  });
+
+  it("never loses a safety concern sent at the same moment as another report", async () => {
+    const spots = await seedPlaces(env, 8);
+    const me = await signIn(env);
+    for (const id of spots.slice(0, 4)) {
+      await Promise.all([report(me, id, "closed"), report(me, id, "safety")]);
+      const rows = await reports(me.userId, id);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ reason: "safety", category: "safety" });
+    }
+  });
+
+  it("keeps later details on the open report and writes the signal", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await report(me, place!, "wrong_hours", "Shut on Mondays");
+    await report(me, place!, "closed", "Boarded up since Friday");
+    let [row] = await reports(me.userId, place!);
+    expect(row).toMatchObject({ reason: "wrong_hours", note: "Shut on Mondays\nAlso: It has closed. Boarded up since Friday" });
+
+    await report(me, place!, "safety", "The stairs are broken");
+    await report(me, place!, "safety", "Someone fell today");
+    [row] = await reports(me.userId, place!);
+    expect(row!.reason).toBe("safety");
+    for (const words of ["Shut on Mondays", "Boarded up since Friday", "The stairs are broken", "Someone fell today"]) expect(row!.note).toContain(words);
+    expect((await signals(me.userId, place!)).map((x) => x.claim)).toEqual(["wrong_hours", "closed", "safety"]);
+  });
+
+  it("keeps a new safety note whole when the old note is full", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    await report(me, place!, "closed", "x".repeat(500));
+    await report(me, place!, "safety", "Fire exit is locked");
+    const [row] = await reports(me.userId, place!);
+    expect(row!.note).toHaveLength(500);
+    expect(row!.note!.endsWith("\nFire exit is locked")).toBe(true);
+  });
+
+  it("takes a note with a zero character, without it", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    expect(await report(me, place!, "closed", "a\u0000b\u202Ec")).toEqual({ received: true, repeat: false });
+    expect((await reports(me.userId, place!))[0]!.note).toBe("abc");
+  });
+
+  it("refuses a link that grows too long when cleaned, without using up the day's requests", async () => {
+    const [place] = await seedPlaces(env, 1);
+    const me = await signIn(env);
+    const send = (link: string) => me.raw("POST", `/places/${place}/claim-requests`, { ...claimBody, link });
+    for (let i = 0; i < PAGE_CLAIMS_PER_DAY; i++) expect((await send(`https://saffron.example.com/${"é".repeat(90)}`)).status).toBe(400);
+    expect((await send(claimBody.link)).status).toBe(201);
   });
 });
 

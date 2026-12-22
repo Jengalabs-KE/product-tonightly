@@ -117,7 +117,7 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
         </li>
         <li className="c-row-between" style={{ padding: "0.6rem 1rem" }}><Text variant="label" as="span">Source</Text><Text variant="caption" color="muted" as="span">{v.source}</Text></li>
       </ul>
-      {v.ticketUrl ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Tickets are sold by the organiser, not Plansy.</Text> : null}
+      {v.ticketUrl ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Tickets are sold on the seller&apos;s page, not by Plansy.</Text> : null}
       <div style={{ marginTop: "0.5rem" }}><ReportProblem name={v.name} target={{ kind: "event", id: eventId }} /></div>
     </div>
   );

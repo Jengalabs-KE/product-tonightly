@@ -170,14 +170,14 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
   const session = useSession();
   const [reason, setReason] = useState<ListingReportReason | null>(null);
   const [note, setNote] = useState("");
-  const [state, setState] = useState<"idle" | "sending" | "sent" | "already" | "not_yet" | "error">("idle");
+  const [state, setState] = useState<"idle" | "sending" | "sent" | "already" | "checked" | "not_yet" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
   const send = async () => {
     if (!reason) return;
     setState("sending");
     try {
       const r = await api.call("reportListing", { body: { kind: target.kind, id: target.id, reason, ...(note.trim() ? { note: note.trim() } : {}) } });
-      setState(r.repeat ? "already" : "sent");
+      setState(r.checked ? "checked" : r.repeat ? "already" : "sent");
     } catch (e) {
       // An older server without this route: say so plainly.
       if (isMissingRoute(e)) setState("not_yet");
@@ -197,9 +197,9 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
     <Sheet open={open} title="Report a problem" onClose={close}>
       <View style={{ gap: space[3], padding: space.gutter }}>
         {session.status !== "signedIn" ? (
-          <SignInFirst why="Sign in to report a problem, so our team can ask you about it if needed." close={close} />
-        ) : state === "sent" || state === "already" ? (
-          <Notice tone="success" icon="check-circle">{state === "already" ? "We already have your report on this page. A person on our team will check it." : "Thanks. A person on our team checks every report."}</Notice>
+          <SignInFirst why="Sign in to report a problem." close={close} />
+        ) : state === "sent" || state === "already" || state === "checked" ? (
+          <Notice tone="success" icon="check-circle">{state === "checked" ? "We checked your last report on this page. You can send another a day after that one." : state === "already" ? "We already have your report on this page. A person on our team will check it." : "Thanks. A person on our team checks every report."}</Notice>
         ) : state === "not_yet" ? (
           <Notice tone="plain" icon="info">We couldn't send this yet. Nothing was sent.</Notice>
         ) : (
@@ -209,6 +209,7 @@ export function ReportSheet({ open, onClose, target, name }: { open: boolean; on
               {LISTING_REPORT_REASONS[target.kind].map((r) => <Chip key={r.key} selected={reason === r.key} onPress={() => setReason(r.key)}>{r.label}</Chip>)}
             </ChipRow>
             <Field label="Tell us more (optional)" value={note} onChangeText={setNote} maxLength={LISTING_NOTE_MAX} multiline testID="report-note" />
+            <Text variant="footnote" color="text-muted">{"Don't include phone numbers or anyone's personal details."}</Text>
             {state === "error" && error ? <Notice tone="error" icon="warning-circle">{error}</Notice> : null}
             <Button full disabled={!reason} loading={state === "sending"} onPress={() => void send()} testID="report-send">Send report</Button>
           </>

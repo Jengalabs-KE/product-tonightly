@@ -43,6 +43,8 @@ The curve is `MOTION.curve` (CSS `--motion-easing-standard`). `MOTION.popCurve` 
 
 ## Which motion for which job
 
+This is what to build. The kits get there in M3 to M8.
+
 | Job | Motion | Do | Don't |
 | --- | --- | --- | --- |
 | Press anything tappable | Scale to 0.97, dim to 0.85. Phone: `snappy`. Web: in over `press`, back over `state`. | Answer within 100 ms. In a grouped list, highlight the row instead of scaling it. | Press feedback on a disabled control. |
@@ -80,6 +82,8 @@ The curve is `MOTION.curve` (CSS `--motion-easing-standard`). `MOTION.popCurve` 
 
 Under the phone's Reduce Motion, Android "Remove animations", the app's own switch, or `prefers-reduced-motion`: every move, scale and spring becomes a 150 ms fade. The press keeps its dim and drops its scale. Haptics stay. Nothing is lost: counts, states and rewards are the same.
 
+Today the web app is different: its older kit switches all CSS motion off under Reduce Motion (`packages/ui-web/src/styles/kit.css`, the `.tn-root` rule, on `<body>`), so things change at once, with no fade.
+
 **Phone**
 
 ```ts
@@ -93,10 +97,10 @@ else Animated.spring(v, { toValue: 1, ...MOTION.spring.smooth, useNativeDriver: 
 
 **Web**
 
-Write movement only for people who allow it. The variables shorten by themselves under Reduce Motion, but they cannot stop a `transform`.
+Write movement only for people who allow it. Under Reduce Motion the spring, `slow` and `celebrate` variables become 150 ms by themselves; `press`, `state`, `move` and `base` keep their times. No variable can stop a `transform`.
 
 ```css
-.card { transition: opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.card { transition: opacity var(--motion-duration-reduced) var(--motion-easing-standard); }
 @media (prefers-reduced-motion: no-preference) {
   .card { transition: opacity var(--motion-duration-state) var(--motion-easing-standard),
                       transform var(--motion-spring-snappy-duration) var(--motion-spring-snappy); }
@@ -145,7 +149,7 @@ The work list (M3-06) says `light` for switches and segments. This file keeps `s
 | Pitch added | `light` |
 | "It's on.", "Everyone's in.", the result is revealed, "You're booked.", "I'm here" | `success`, once |
 | A change had to be undone because it failed | `error` |
-| Stamp earned | `success`, then `soft` as it lands |
+| Stamp earned | `success`, once |
 | Streak grows | `rigid` |
 | Drop opens | `medium` |
 | XP ring fills | `soft` |

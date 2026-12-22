@@ -25,7 +25,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
   let firstName: string | null = null;
-  const saves = new Map<string, { id: string; placeId?: string; eventId?: string }>();
+  const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
   let refreshGate: Promise<void> | null = null;
@@ -110,13 +110,17 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       return json(200, { saved: true, categoryWeights: tiles.length ? { food: 0.8 } : {}, topTags: tiles, personalised: per });
     }
     if (path === "/me/saves" && method === "PUT") {
-      const key = body.placeId ?? body.eventId;
+      const key = body.placeId ?? body.eventId ?? body.activityId;
       if (gone.has(key)) return err(404, "not_found", "No such place.");
       const s = saves.get(key) ?? { id: `9a0b1c2d-0000-4000-8000-${String(saves.size + 1).padStart(12, "0")}`, ...body };
       saves.set(key, s);
-      return json(200, { save: { id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() } });
+      return json(200, { save: { id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, activityId: s.activityId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() } });
     }
-    if (path === "/me/saves" && method === "GET") return json(200, { saves: [...saves.values()].map((s) => ({ id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() })) });
+    if (path.startsWith("/me/saves/") && method === "DELETE") {
+      for (const [k, s] of saves) if (path.endsWith(s.id)) saves.delete(k);
+      return json(200, { ok: true });
+    }
+    if (path === "/me/saves" && method === "GET") return json(200, { saves: [...saves.values()].map((s) => ({ id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, activityId: s.activityId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() })) });
     if (path === "/me" && method === "PATCH") {
       if (typeof body.firstName === "string") firstName = body.firstName;
       return json(200, { ...session(false).user, firstName });

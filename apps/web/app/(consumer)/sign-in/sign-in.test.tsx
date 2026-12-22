@@ -69,13 +69,15 @@ describe("Me without an account", () => {
       <NoAccountMe initial={[
         { target: { kind: "place", placeId: "p1" }, name: "Rooftop A", savedAt: "2026-12-13T18:00:00Z" },
         { target: { kind: "event", eventId: "e1" }, name: "Gig B", savedAt: "2026-12-13T18:00:00Z" },
+        { target: { kind: "activity", activityId: "a1" }, name: "Pottery C", savedAt: "2026-12-13T18:00:00Z" },
       ]} />,
     );
     const t = text(html);
     expect(t).toContain("In this browser only.");
-    expect(t).toContain("Want to go · 2");
+    expect(t).toContain("Want to go · 3");
     expect(html).toContain('href="/places/p1"');
     expect(html).toContain('href="/events/e1"');
+    expect(html).toContain('href="/activities/a1"');
     expect(html).toContain('href="/sign-in?mode=create&amp;next=%2Fme"');
   });
 

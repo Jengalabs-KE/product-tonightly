@@ -118,7 +118,7 @@ guest browser tests    48 passed (26.6s)
 ## Known limits
 
 - No real phone. Frames and feel are not verified.
-- A marked vote is a promise that is still being kept. On a dead line it can stay marked for up to 15 seconds before it is put back.
+- A marked vote is a promise that is still being kept, and the page says "Saving your answer…" meanwhile. Waiting taps go one at a time, so on a stalled line they are put back one after another: up to about 30 seconds each, and 45 for a first tap (join, save, read back). Only the change already sent survives leaving the page. (Corrected by pfw5-fix1.)
 - Under Reduce Motion the press dim is instant, because the older web kit switches all transitions off (`design/MOTION.md` says so).
 - The older kit's button still scales under Reduce Motion outside the guest pages. Guest pages override it. Group W1 should fix it in `packages/ui-web`.
 - The switch thumb still animates `left`. It belongs to the web kit (W1).

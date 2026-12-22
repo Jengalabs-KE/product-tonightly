@@ -1,7 +1,7 @@
 // M3-06: the app's shared press and the parts on it. Each answers a touch, plays the right haptic once, and under
 // Reduce Motion keeps the dim and drops the scale (design/MOTION.md).
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { HapticsProvider, MOTION, ReduceMotionProvider, ThemeProvider } from "@tonightly/ui-native/v2";
+import { HapticsProvider, MOTION, Pressable as KitPressable, ReduceMotionProvider, ThemeProvider } from "@tonightly/ui-native/v2";
 import { useState, type ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { Button, Chip, IconButton, Pressable, SearchField, SectionHeader, Segmented, SourceLine, Switch, Text } from "@/src/ui";
@@ -18,6 +18,8 @@ const scale = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.tran
 const press = (el: HTMLElement) => fireEvent.mouseDown(el, { button: 0 });
 const release = (el: HTMLElement) => fireEvent.mouseUp(el, { button: 0 });
 const noop = () => undefined;
+
+it("the app's Pressable is the kit's: there is one", () => expect(Pressable).toBe(KitPressable));
 
 describe("every part answers a touch", () => {
   const PARTS: Array<[string, ReactNode, boolean]> = [

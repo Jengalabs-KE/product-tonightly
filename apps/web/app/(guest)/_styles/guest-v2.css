@@ -145,10 +145,8 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
   min-height: 44px; padding: 0 20px; border-radius: 999px;
   font: 600 17px/22px var(--pg-font); letter-spacing: -0.43px;
   background: var(--pg-primary); color: var(--pg-on-primary);
-  transition: transform 100ms cubic-bezier(0.25, 0.1, 0.25, 1), opacity 100ms;
   text-decoration: none;
 }
-.pg-btn:active:not(:disabled) { transform: scale(0.97); }
 .pg-btn:focus-visible, .pg-link:focus-visible, .pg-input:focus-visible { outline: 2.5px solid var(--pg-primary); outline-offset: 2px; }
 .pg-btn:disabled { opacity: 0.55; cursor: default; }
 .pg-btn--tinted { background: var(--pg-surface-2); color: var(--pg-text); }
@@ -156,7 +154,28 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-btn--full { width: 100%; min-height: 50px; }
 .pg-btn--sm { min-height: 44px; padding: 0 18px; font: 600 15px/20px var(--pg-font); letter-spacing: -0.23px; }
 .pg-btn--done { background: var(--pg-success); color: var(--pg-on-success); }
+/* The answer being saved, marked at once: "in" is the done green, "out" the dark of a Pass.
+   A plain button gets the same pill at its own height, so nothing above or below it moves. */
+.pg-btn--out { background: var(--pg-text-2); color: var(--pg-surface); }
+.pg-btn--plain.pg-btn--done, .pg-btn--plain.pg-btn--out { padding: 0 20px; }
+.pg-btn--plain.pg-btn--done { background: var(--pg-success); color: var(--pg-on-success); }
+.pg-btn--plain.pg-btn--out { background: var(--pg-text-2); color: var(--pg-surface); }
 .pg-center { display: flex; justify-content: center; margin-top: 10px; }
+
+/* ---------- press ---------- */
+/* design/MOTION.md: every tap answers with a 0.97 scale and a 0.85 dim, in over "press" and back over "state".
+   Reduce Motion keeps the dim and drops the scale. A disabled control answers nothing. */
+.pg :is(.pg-btn, .pg-vote, .pg-x, .pg-link) {
+  transition:
+    transform var(--motion-duration-state) var(--motion-easing-standard),
+    opacity var(--motion-duration-state) var(--motion-easing-standard),
+    background-color var(--motion-duration-press) var(--motion-easing-standard),
+    color var(--motion-duration-press) var(--motion-easing-standard);
+}
+.pg :is(.pg-btn, .pg-vote, .pg-x, .pg-link):active:not(:disabled) { opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: no-preference) {
+  .pg :is(.pg-btn, .pg-vote, .pg-x, .pg-link):active:not(:disabled) { transform: scale(0.97); }
+}
 
 /* ---------- options ---------- */
 .pg-opt {
@@ -200,6 +219,9 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-faces .pg-avatar:first-child { margin-left: 0; }
 
 .pg-error { margin-top: 10px; font: 400 13px/18px var(--pg-font); color: var(--pg-error); }
+/* "Saving your answer…": always in the page so it is spoken, seen only while something waits. */
+.pg-saving { position: fixed; top: 8px; left: 0; right: 0; z-index: 10; margin: 0; text-align: center; pointer-events: none; }
+.pg-saving span { display: inline-block; padding: 6px 14px; border-radius: 999px; background: var(--pg-text); color: var(--pg-bg); font: 600 13px/18px var(--pg-font); }
 .pg-note { margin-top: 12px; padding: 12px 14px; border-radius: 12px; background: var(--pg-primary-soft); color: var(--pg-text); font: 400 15px/20px var(--pg-font); letter-spacing: -0.23px; }
 
 /* ---------- name field ---------- */
@@ -229,9 +251,17 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-tick {
   width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
   background: var(--pg-success); color: var(--pg-on-success);
-  animation: pg-pop 700ms cubic-bezier(0.34, 1.36, 0.64, 1) both;
 }
-@keyframes pg-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+/* The tick pops once on the kit's "pop" spring (about 320 ms, one small overshoot); under Reduce Motion it only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .pg-tick { animation: pg-pop var(--motion-spring-pop-duration) var(--motion-spring-pop) both; }
+}
+/* The body is .tn-root, where the kit switches every animation off when motion is reduced: the fade says it matters. */
+@media (prefers-reduced-motion: reduce) {
+  .pg .pg-tick { animation: pg-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
+}
+@keyframes pg-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes pg-fade { from { opacity: 0; } to { opacity: 1; } }
 .pg-display { margin-top: 12px; font: 800 34px/40px var(--pg-font-display); letter-spacing: -0.8px; }
 .pg-lead { margin-top: 4px; color: var(--pg-text-2); font: 400 17px/22px var(--pg-font); letter-spacing: -0.43px; }
 .pg-dock { margin-top: 28px; padding: 0 16px; }
@@ -243,15 +273,15 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-x { appearance: none; border: 0; background: none; cursor: pointer; width: 44px; height: 44px; margin: -6px -8px -6px 0; display: grid; place-items: center; color: var(--pg-muted); border-radius: 50%; }
 .pg-x:focus-visible { outline: 2.5px solid var(--pg-primary); outline-offset: 2px; }
 
+/* ---------- loading ---------- */
+/* The shape of what is coming (p/[code]/loading.tsx). Still: no shimmer. */
+.pg-skel { display: block; flex: none; max-width: 100%; border-radius: 999px; background: var(--pg-surface-2); }
+.pg-hero .pg-skel { background: var(--pg-on-photo); opacity: 0.16; }
+
 /* ---------- messages ---------- */
 .pg-msg { margin: 56px 16px 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .pg-msg-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--pg-surface-2); color: var(--pg-text-2); }
 .pg-msg .pg-btn { margin-top: 10px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .pg-tick { animation: none; }
-  .pg-btn { transition: none; }
-}
 
 /* ---------- "I decide" (plan/25): the question on its drawing ---------- */
 .pg-hero--ask { min-height: 340px; background-position: right center; }

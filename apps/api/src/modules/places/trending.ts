@@ -118,6 +118,26 @@ export async function trendingFeed(deps: Deps, viewer: string | null, cityId: st
   });
 }
 
+/**
+ * PF21: what Today may say about its trend rows. `countedAt` is the hour the published list was counted
+ * (null with nothing listed: then no time is claimed). `paused` is the hourly run switched off: its old
+ * lists are then not shown as trends.
+ */
+export async function trendState(deps: Deps, cityId: string): Promise<{ countedAt: string | null; paused: boolean }> {
+  const [job] = await deps.db.service(null, (tx) => tx<{ enabled: boolean }[]>`
+    select enabled from public.job_schedules where name = 'trending_hourly'`);
+  if (job?.enabled === false) return { countedAt: null, paused: true };
+  const { rows } = await rankingDb(deps).query<{ counted: Date | string | null }>(
+    `select max(f.hour) as counted
+       from (select hour from ranking.trending_feed($1::uuid, 'place', 50)
+             union all
+             select hour from ranking.trending_feed($1::uuid, 'event', 50)) f`,
+    [cityId],
+  );
+  const counted = rows[0]?.counted ?? null;
+  return { countedAt: counted === null ? null : new Date(counted).toISOString(), paused: false };
+}
+
 /** Where Plansy starts (the launch city): the city when a request names none. */
 const LAUNCH_CITY = "nairobi";
 

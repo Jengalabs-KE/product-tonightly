@@ -1,11 +1,13 @@
 // Kit v3 parts (prototype v3, approved by Nilay on 13 Dec 2026, plan/19 P4 step 1): the parts v3 adds to the v2 kit.
 // Same names and props as packages/ui-web/src/v2/kit3.tsx (onPress here where the web takes onClick).
 import { Children, type ReactNode } from "react";
-import { Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { View, type StyleProp, type ViewStyle } from "react-native";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { SvgXml } from "react-native-svg";
 import { ART_SVG, type ArtName } from "./art";
 import { Button, GlassButton, Icon, Tag, Text, type IconName } from "./base";
+import { Pressable } from "./press";
+import { SwitchTrack } from "./slide";
 import { kitV3 } from "./kitV3";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
@@ -202,14 +204,10 @@ export type ListRowProps = {
   testID?: string;
 };
 
-/** The 51 by 31 switch track and knob, drawn for a ListRow toggle (off has a 3:1 edge, as the kit Switch). */
+/** The kit's one switch, drawn for a ListRow toggle (off has a 3:1 edge, as the kit Switch). */
 function SwitchMark({ on, disabled }: { on: boolean; disabled?: boolean }) {
   const c = useTheme().colors;
-  return (
-    <View aria-hidden style={{ width: 51, height: 31, borderRadius: 16, padding: 2, backgroundColor: on ? c["switch-on"] : c["fill-2"], borderWidth: on ? 0 : 1, borderColor: c["control-edge"], alignItems: on ? "flex-end" : "flex-start", justifyContent: "center", opacity: disabled ? 0.4 : 1 }}>
-      <View style={{ width: 27, height: 27, borderRadius: 14, backgroundColor: c.knob, boxShadow: kitV3.shadow.knob.replace(/\.5px/g, "0.5px") }} />
-    </View>
-  );
+  return <SwitchTrack on={on} disabled={disabled} onColor={c["switch-on"]} offColor={c["fill-2"]} edge={c["control-edge"]} knob={{ backgroundColor: c.knob, boxShadow: kitV3.shadow.knob.replace(/\.5px/g, "0.5px") }} />;
 }
 
 /** One row of a ListGroup, at least 48 pt tall. */
@@ -217,7 +215,7 @@ export function ListRow({ title, subtitle, value, lead, accessory, toggle, dange
   const c = useTheme().colors;
   if (toggle) {
     return (
-      <Pressable testID={testID} role="switch" aria-checked={toggle.checked} aria-label={subtitle ? `${title}, ${subtitle}` : title} disabled={toggle.disabled}
+      <Pressable testID={testID} role="switch" aria-checked={toggle.checked} aria-label={subtitle ? `${title}, ${subtitle}` : title} disabled={toggle.disabled} feedback="row" haptic="selection"
         onPress={() => toggle.onChange?.(!toggle.checked)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, minHeight: 48, paddingVertical: 8, paddingHorizontal: 16 }}>
         {lead}
@@ -247,7 +245,7 @@ export function ListRow({ title, subtitle, value, lead, accessory, toggle, dange
   const state = selected === undefined ? (accessory === "tick" ? "chosen" : null) : selected ? "selected" : "not selected";
   const spoken = [title, subtitle, value, state].filter(Boolean).join(", ");
   return onPress ? (
-    <Pressable testID={testID} role="button" aria-label={spoken} aria-selected={selected} onPress={onPress} style={({ pressed }) => [style, pressed ? { backgroundColor: c.fill } : null]}>{body}</Pressable>
+    <Pressable testID={testID} role="button" aria-label={spoken} aria-selected={selected} onPress={onPress} feedback="row" style={style}>{body}</Pressable>
   ) : (
     <View testID={testID} style={style}>{body}</View>
   );

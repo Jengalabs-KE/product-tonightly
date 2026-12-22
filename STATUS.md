@@ -1,5 +1,16 @@
 # Status
 
+## 22 Dec 2026: motion tokens and `design/MOTION.md` (pft, M2-01 to M2-04)
+
+New `snappy` and `smooth` springs, `slow` 300 ms and `celebrate` 350 ms, one Reduce Motion rule in both kits, and `design/MOTION.md`. Review `.review/pft-r1.md`: one major (the document promised a Reduce Motion fade the web does not give), fixed in the document.
+
+Open:
+1. Web: `kit.css` still switches all CSS motion off under Reduce Motion, so no fade (group W1; check older animations before narrowing it).
+2. Browsers without `linear()` lose the whole `transition` line that uses a spring variable; add an `@supports` fallback.
+3. Springs are cut within 1%, which can snap on long web moves; phone springs settle visually within 350 ms but run longer.
+4. The web motion gallery still shows `gentle` and `pop` as 240 ms (group W1).
+5. To confirm: switch and segment haptic is `selection` (4 Dec spec); the plan says `light`.
+
 ## 22 Dec 2026: partner feed importer and event matching (pex18, pl3)
 
 Partner event and source files can be imported, and two events that only share a booking link now go to a person. The partner source stays off in every city. Review `.review/pl3-c3.md`: no blockers or majors.

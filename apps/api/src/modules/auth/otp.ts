@@ -104,6 +104,15 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
 
 type CheckOutcome = { ok: true } | { ok: false; error: ApiError };
 
+/** The number's open code, if it has one that can still be used. */
+async function liveCodeId(deps: Deps, phoneHash: string): Promise<string | null> {
+  const [c] = await deps.db.service(null, (tx) => tx<{ id: string }[]>`
+    select id from public.auth_codes
+     where phone_hash = ${phoneHash} and consumed_at is null and dead_at is null and expires_at > now()
+     order by created_at desc limit 1`);
+  return c?.id ?? null;
+}
+
 export async function verifyOtp(
   deps: Deps,
   a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null; ip: string },
@@ -114,7 +123,6 @@ export async function verifyOtp(
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
   });
-  await deps.limiter.hit(OTP.verifyPerPhone, `phone:${phoneHash}`);
 
   // Staging seeded sign-in: any 6 digits are accepted and no code is looked up.
   const seeded = seedSignInActive(deps.config);
@@ -123,6 +131,8 @@ export async function verifyOtp(
   const reviewer = !seeded && isStoreReviewPhone(deps.config, e164);
   const reserved = !seeded && (reviewer || reservedInProduction(deps, e164));
   if (reserved) {
+    // The reserved range answers to a fixed code, so its tries always count against the number.
+    await deps.limiter.hit(OTP.verifyPerPhone, `phone:${phoneHash}`);
     await deps.limiter.hit(OTP.reservedPerIp, `ip:${ipKey(a.ip)}`);
     await deps.limiter.hit(OTP.reservedPerPhone, `phone:${phoneHash}`);
   }
@@ -132,13 +142,17 @@ export async function verifyOtp(
     throw new ApiError(400, "code_wrong", "That code isn't right.");
   }
 
+  // The per-number limit counts tries at a live code only. Step 1 then checks that same code and no
+  // other, so every try at a code has been counted.
+  const codeId = seeded || reviewerOk ? null : await liveCodeId(deps, phoneHash);
+  if (codeId) await deps.limiter.hit(OTP.verifyPerPhone, `phone:${phoneHash}`);
+
   // Step 1: check the code. A wrong try is counted and committed even though the call fails.
   const check: CheckOutcome = seeded || reviewerOk ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
     const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number; expired: boolean }[]>`
       select id, code_hash, attempts, max_attempts, expires_at <= now() as expired
         from public.auth_codes
-       where phone_hash = ${phoneHash} and consumed_at is null and dead_at is null
-       order by created_at desc limit 1
+       where id = ${codeId} and consumed_at is null and dead_at is null
        for update`;
     if (!c || c.expired) return { ok: false, error: new ApiError(400, "code_expired", "That code has expired. Ask for a new one.") };
     if (!safeEqual(c.codeHash, codeHash(deps, c.id, a.code))) {

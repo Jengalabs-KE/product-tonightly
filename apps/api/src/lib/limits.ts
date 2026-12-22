@@ -56,6 +56,7 @@ export const OTP = {
     { name: "otp.phone.day", windowSeconds: 86400, max: 10 },
   ],
   perDevice: [{ name: "otp.device.hour", windowSeconds: 3600, max: 10 }],
+  /** Counted only while the number has a live code (the reserved range below always counts). */
   verifyPerPhone: [{ name: "otp_verify.phone.hour", windowSeconds: 3600, max: 15 }],
   /**
    * The fixed store-review code never expires, so in production every number in the reserved range

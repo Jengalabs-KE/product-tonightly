@@ -6,7 +6,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { configWarnings, loadConfig } from "../../src/config";
 import { jobHandlers } from "../../src/worker/handlers";
-import { GUEST_LINK_MISSES } from "../../src/lib/limits";
+import { hmac } from "../../src/lib/crypto";
+import { GUEST_LINK_MISSES, OTP } from "../../src/lib/limits";
 import { requireConsent } from "../../src/modules/consents/routes";
 import { caller, expectApiError, fakeIp, fakePhone, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -110,19 +111,55 @@ describe("sign-in rate limits", () => {
     expect(e.retryAfterSeconds).toBeGreaterThan(0);
   });
 
-  it("guessing codes for one number answers 429 past the limit, from any address", async () => {
+  it("tries at live codes for one number answer 429 past the limit, from any address", async () => {
     const phone = fakePhone();
-    await caller(env).client.call("otpStart", { body: { phone } });
-    let limited = false;
-    for (let i = 0; i < 20 && !limited; i++) {
+    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    const resendWait = hmac(env.config.hashKey, `otp.phone.30s:phone:${h!.h}`).slice(0, 40);
+    const newCode = async () => {
+      await env.admin.sql`delete from public.rate_limits where bucket = ${resendWait}`;
+      await caller(env).client.call("otpStart", { body: { phone } });
+      return env.sms.lastCode(phone)!;
+    };
+    const max = OTP.verifyPerPhone[0].max;
+    let code = "";
+    for (let i = 0; i < max; i++) {
+      // A code dies after its own 5 tries, so a fresh one is needed to keep going.
+      if (i % OTP.maxAttempts === 0) code = await newCode();
+      const wrong = code === "000000" ? "111111" : "000000";
       // A new address every try: the per-number limit still holds.
-      try {
-        await caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: "000000" } });
-      } catch (e) {
-        if ((e as { status: number }).status === 429) limited = true;
-      }
+      await expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: wrong } }), 400);
     }
-    expect(limited).toBe(true);
+    code = await newCode();
+    await expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code } }), 429, "rate_limited");
+  });
+
+  it("tries with no live code leave the number's limit alone, and its owner signs in", async () => {
+    const phone = fakePhone();
+    const tryOnce = () => expectApiError(caller(env, { ip: fakeIp() }).client.call("otpVerify", { body: { phone, code: "000000" } }), 400, "code_expired");
+    const many = OTP.verifyPerPhone[0].max + 5;
+    // No code was ever sent.
+    for (let i = 0; i < many; i++) await tryOnce();
+    // A code was sent but has run out.
+    await caller(env).client.call("otpStart", { body: { phone } });
+    const [h] = await env.admin.sql<{ h: string }[]>`select private.phone_hash(${phone}) as h`;
+    await env.admin.sql`update public.auth_codes set created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute'
+                         where phone_hash = ${h!.h}`;
+    for (let i = 0; i < many; i++) await tryOnce();
+
+    const resendWait = hmac(env.config.hashKey, `otp.phone.30s:phone:${h!.h}`).slice(0, 40);
+    await env.admin.sql`delete from public.rate_limits where bucket = ${resendWait}`;
+    await caller(env).client.call("otpStart", { body: { phone } });
+    const s = await caller(env).client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } });
+    expect(s.user.hasPhone).toBe(true);
+  });
+
+  it("tries with no live code still count against the address", async () => {
+    const ip = fakeIp();
+    const max = OTP.verifyPerIp[0].max;
+    for (let i = 0; i < max; i++) {
+      await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_expired");
+    }
+    await expectApiError(caller(env, { ip }).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 429, "rate_limited");
   });
 });
 

@@ -7,7 +7,9 @@ import { ButtonLink } from "../components/links";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel, windowText } from "../plan/words";
 import { accountLinks } from "../session/RequireSignIn";
-import { useBrowserSaves, type BrowserSave } from "../session/browserKept";
+import { keptId, useBrowserSaves, type BrowserSave, type KeptTarget } from "../session/browserKept";
+
+const pageOf = (t: KeptTarget) => `/${t.kind === "place" ? "places" : t.kind === "event" ? "events" : "activities"}/${keptId(t)}`;
 
 export function NoAccountMe({ initial, initialPlans }: { initial?: BrowserSave[]; initialPlans?: KeptPlan[] }) {
   const here = useBrowserSaves();
@@ -43,8 +45,8 @@ export function NoAccountMe({ initial, initialPlans }: { initial?: BrowserSave[]
         ) : (
           <ul className="c-list">
             {saves.slice(0, 5).map((s) => (
-              <li key={s.target.kind === "place" ? s.target.placeId : s.target.eventId}>
-                <a href={s.target.kind === "place" ? `/places/${s.target.placeId}` : `/events/${s.target.eventId}`}>{s.name}</a>
+              <li key={keptId(s.target)}>
+                <a href={pageOf(s.target)}>{s.name}</a>
               </li>
             ))}
           </ul>

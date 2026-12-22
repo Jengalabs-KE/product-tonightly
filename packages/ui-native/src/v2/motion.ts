@@ -1,6 +1,7 @@
 // Motion for the v2 kit (design fix spec 4 Dec, pdes01, system rules 2, 3 and 11).
-// One scale: 120 ms press, 180 ms state, 240 ms move, one iOS sheet curve, two springs.
+// One scale: 120 ms press, 180 ms state, 240 ms move, 300 ms slow, 350 ms celebrate, one iOS sheet curve, four springs.
 // Transform and opacity only. Nothing loops. Under Reduce Motion every move becomes a 150 ms fade.
+// The web kit's motion.ts has the same names from the same tokens. Which one to use: design/MOTION.md.
 import { useEffect, useRef } from "react";
 import { Animated, Easing, type ViewStyle } from "react-native";
 
@@ -8,6 +9,9 @@ import { Animated, Easing, type ViewStyle } from "react-native";
 export type AnimatedStyle = Animated.AnimatedProps<{ style: ViewStyle }>["style"];
 import { useReducedMotion } from "./playParts";
 import { tokens } from "./tokens";
+
+/** The one way to ask about Reduce Motion (the phone's setting or the app's own switch). */
+export { useReducedMotion, ReduceMotionProvider } from "./playParts";
 
 const ms = (v: string) => Number.parseInt(v, 10);
 const bezier = (b: readonly number[]) => Easing.bezier(b[0]!, b[1]!, b[2]!, b[3]!);
@@ -17,11 +21,21 @@ export const MOTION = {
   state: ms(tokens.motion.duration.state),
   move: ms(tokens.motion.duration.move),
   reduced: ms(tokens.motion.duration.reduced),
+  /** A big move the eye must follow (a card growing into its page). */
+  slow: ms(tokens.motion.duration.slow),
+  /** The one-shot big moment. The longest time in the app. */
+  celebrate: ms(tokens.motion.duration.celebrate),
   /** The iOS sheet curve, for every timed animation in and out. */
   curve: bezier(tokens.motion.easing.standard),
   /** One-shot joy only (a vote, a reaction, a Stamp, It's on). Never on money or booking screens. */
   popCurve: bezier(tokens.motion.easing.pop),
-  spring: { gentle: { ...tokens.motion.spring.gentle }, pop: { ...tokens.motion.spring.pop } },
+  /** snappy: under the finger. smooth: content landing. gentle: sheets and navigation. pop: one-shot joy. */
+  spring: {
+    snappy: { ...tokens.motion.spring.snappy },
+    smooth: { ...tokens.motion.spring.smooth },
+    gentle: { ...tokens.motion.spring.gentle },
+    pop: { ...tokens.motion.spring.pop },
+  },
   /** Press feedback values. */
   pressScale: 0.97,
   pressOpacity: 0.85,
@@ -29,6 +43,12 @@ export const MOTION = {
   rise: 8,
   /** A button waits this long before it shows a spinner. */
   spinnerDelay: 300,
+  /**
+   * The Reduce Motion rule, the same in both kits: nothing moves, it becomes a 150 ms fade.
+   * `const m = MOTION.rule(useReducedMotion(), MOTION.move)`: move only when `m.moves`, and take `m.duration`.
+   */
+  rule: (reduced: boolean, duration: number): { moves: boolean; duration: number } =>
+    reduced ? { moves: false, duration: ms(tokens.motion.duration.reduced) } : { moves: true, duration },
 } as const;
 
 /** Run a timing on the native driver with the kit curve. */

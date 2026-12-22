@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
-import { readPhoneSaves, type PhoneSave } from "./phoneKept";
+import { phoneKindName, readPhoneSaves, type PhoneSave } from "./phoneKept";
 import { readPhonePlans } from "./phonePlans";
 
 /**
@@ -54,7 +54,7 @@ export function NoAccountMe() {
       {saves && n > 0 ? (
         <View style={{ marginTop: space[2], gap: space[1] }}>
           {saves.slice(-5).reverse().map((s, i) => (
-            <Text key={i} variant="footnote" color="text-2">{`· ${s.name ?? ("placeId" in s.target ? "A place" : "An event")}`}</Text>
+            <Text key={i} variant="footnote" color="text-2">{`· ${s.name ?? phoneKindName(s.target)}`}</Text>
           ))}
         </View>
       ) : (

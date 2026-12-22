@@ -1,4 +1,5 @@
 import { Button, Icon, radius, space, Text, useTheme } from "../../me/kit";
+import { phoneKindName } from "../phoneKept";
 import { useLocalSearchParams } from "expo-router";
 import { useRef, useState } from "react";
 import { View } from "react-native";
@@ -20,7 +21,7 @@ export function MovedScreen() {
   // Plans first, as they moved first.
   const rows = [
     ...movedPlans.map((m) => ({ icon: "calendar-check" as const, title: keptTitle(m.plan), sub: m.pitchMissing ? `Plan · ${keptWhen(m.plan, new Date(0))} · its first pick is no longer listed` : `Plan · ${keptWhen(m.plan, new Date(0))}` })),
-    ...moved.map((m) => ({ icon: "heart" as const, title: m.name ?? ("placeId" in m.target ? "A place" : "An event"), sub: "Saved · Want to go" })),
+    ...moved.map((m) => ({ icon: "heart" as const, title: m.name ?? phoneKindName(m.target), sub: "Saved · Want to go" })),
   ];
   const count = [
     movedPlans.length ? (movedPlans.length === 1 ? "1 plan" : `${movedPlans.length} plans`) : null,

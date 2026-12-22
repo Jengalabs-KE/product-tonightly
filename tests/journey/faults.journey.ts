@@ -132,3 +132,11 @@ test("KNOWN FAULT F8: the web's New plan has no \"Simply decide\" (apps/web/src/
   test.fail(true, "F8: decision 36 makes Simple mode the default; the web always sends mode \"open\"");
   await expect(organiser.page.getByText(/Simply decide|More options/).first()).toBeVisible(SOON);
 });
+
+test("KNOWN FAULT F9: the decided card says why it won twice (apps/api/src/modules/plans/loop.ts:381)", async ({ crowd }) => {
+  const { organiser } = await decidedPlan(crowd);
+  const line = organiser.page.locator(".plw-itson").getByText("Journey Acacia won. 3 of 3 picked it.");
+  await expect(line.first()).toBeVisible();
+  test.fail(true, "F9: the same line is stored as the summary and as the only reason, and the card shows both");
+  await expect(line).toHaveCount(1, SOON);
+});

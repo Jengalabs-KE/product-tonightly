@@ -17,6 +17,7 @@ from urllib.parse import urlsplit
 from .models import RawItem
 
 KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles", "terms")  # terms: search-trend takedowns
+ORGANISER_OPTED_OUT = "organiser_opted_out"  # set by an adapter that checks the name and then forgets it (Luma)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
 
 
@@ -145,7 +146,7 @@ class OptOutList:
         for key in ("venue_name", "name"):
             if self.venue_blocked(f.get(key)):
                 return "opted-out venue"
-        if self.organiser_blocked(f.get("organiser")):
+        if ORGANISER_OPTED_OUT in raw.flags or self.organiser_blocked(f.get("organiser")):
             return "opted-out organiser"
         if f.get("google_place_id") and f["google_place_id"] in self.place_ids:
             return "opted-out place"

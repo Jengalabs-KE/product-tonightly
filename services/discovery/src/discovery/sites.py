@@ -103,7 +103,9 @@ SITES: dict[str, Site] = {s.name: s for s in (
 # Sources that read a ticket or listing site, or the Luma city feed. Each stays off until Nilay's yes is
 # written in its source block (plan/18 section 2c: D5 for ticket sites, Mookh's written consent, D6 for Luma).
 PERMISSION_ADAPTERS = frozenset({"ticketing", "luma"})
-PERMISSION_KEYS = ("by", "date", "kept_at")
+PERMISSION_KEYS = ("by", "date", "kept_at", "kind")
+# Whose yes it is: the founder accepting a risk, or the site itself consenting. A ticket site needs its own.
+PERMISSION_KINDS = ("founder_decision", "site_consent")
 
 # Luma (plan/18 2c, D6): only the `luma` adapter's own iCal feed may ever be read, and only with a full
 # permission. Luma event pages are never read (we link out), and no other source may point at Luma.
@@ -123,7 +125,9 @@ def permission_problem(adapter: str, enabled: bool, options: dict) -> str | None
     """Why an enabled ticket or Luma source may not run, or None.
 
     Switching one on needs `enabled = true` and a recorded permission in the same block:
-        permission = { by = "who agreed", date = "2026-12-20", kept_at = "where the yes is kept" }
+        permission = { by = "who agreed", date = "2026-12-20", kept_at = "where the yes is kept",
+                       kind = "founder_decision" or "site_consent" }
+A ticket site needs "site_consent": the founder's own decision does not open it.
     """
     if adapter not in PERMISSION_ADAPTERS or not enabled:
         return None
@@ -133,6 +137,10 @@ def permission_problem(adapter: str, enabled: bool, options: dict) -> str | None
     missing = [k for k in PERMISSION_KEYS if not str(p.get(k) or "").strip()]
     if missing:
         return f"its permission is missing {', '.join(missing)}"
+    if p["kind"] not in PERMISSION_KINDS:
+        return f"its permission kind must be one of {', '.join(PERMISSION_KINDS)}"
+    if adapter == "ticketing" and p["kind"] != "site_consent":
+        return "a ticket site needs the site's own consent (kind = \"site_consent\")"
     return None
 
 
@@ -141,7 +149,7 @@ def check_permission(source_id: str, adapter: str, enabled: bool, options: dict)
     if why:
         raise SiteNotAllowed(
             f"{source_id}: refused, {why}. A ticket site or the Luma feed is read only after Nilay's yes "
-            f"(plan/18 section 2c): add permission = {{ by = ..., date = ..., kept_at = ... }} to its block")
+            f"(plan/18 section 2c): add permission = {{ by = ..., date = ..., kept_at = ..., kind = ... }} to its block")
 
 
 def check_permissions(city) -> None:

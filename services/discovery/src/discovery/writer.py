@@ -315,7 +315,8 @@ class LiveWriter:
                 # Filed before as something else. The writer may not change a source's type or licence
                 # (only staff may), so this feed is not read until staff file it as the partner's.
                 self.misfiled.add(s.id)
-            elif stype == "partner" and row["name"] != name:
+            elif (stype == "partner" or s.options.get("name")) and row["name"] != name:
+                # The credit people see: the config's name wins on a database that already has the row.
                 self.db.execute("update sources set name = ? where id = ?", (name, row["id"]))
         self.db.execute("update discovery_sources set source_ref = ? where id = ? and source_ref is distinct from ?",
                         (row["id"], s.id, row["id"]))

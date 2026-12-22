@@ -312,6 +312,32 @@ check "tick.sh accepts a private discovery env file" '[ $rc != 2 ] && ! grep -q 
 PLANSY_TRENDS_ENV_FILE="$T/ig.env" FAKE_TICK_RC=0 bash "$T/ig/deploy/trends-tick.sh" nairobi >/dev/null 2>&1; rc=$?
 check "trends-tick.sh accepts a private trends env file" '[ $rc = 0 ]'
 
+echo "searchtrends: a dead job is a failed run, not a healthy one"
+mkdir -p "$T/st/deploy" "$T/st/.venv/bin"; cp "$ROOT/services/discovery/deploy/search-trends.sh" "$T/st/deploy/"
+printf '#!/usr/bin/env bash\necho x >>"%s"\nexit "${FAKE_ST_RC:-0}"\n' "$T/st.n" >"$T/st/.venv/bin/discovery"; chmod +x "$T/st/.venv/bin/discovery"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
+st() { DISCOVERY_ENV_FILE="$T/st.env" bash "$T/st/deploy/search-trends.sh" run nairobi >"$T/sto" 2>&1; }
+for code in 0 1 3 7; do
+  FAKE_ST_RC=$code st; rc=$?
+  check "search-trends.sh exits $code when the job exits $code" '[ $rc = '"$code"' ]' "$(cat "$T/sto")"
+done
+: >"$T/st.n"
+chmod 644 "$T/st.env"; st; rc=$?
+check "search-trends.sh refuses a settings file readable by others, nothing run" '[ $rc = 2 ] && grep -q "mode 600" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+chmod 600 "$T/st.env"
+for line in "# DISCOVERY_DATABASE_URL=x" "DISCOVERY_DATABASE_URL=" 'DISCOVERY_DATABASE_URL="  "'; do
+  echo "$line" >"$T/st.env"; (unset DISCOVERY_DATABASE_URL; st); rc=$?
+  check "search-trends.sh refuses settings with no database address ($line), nothing run" '[ $rc = 1 ] && grep -q "DISCOVERY_DATABASE_URL is empty" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+done
+rm -f "$T/st.env"; st; rc=$?
+check "search-trends.sh refuses a missing settings file, nothing run" '[ $rc = 1 ] && grep -q "missing" "$T/sto" && [ ! -s "$T/st.n" ]' "$(cat "$T/sto")"
+echo 'DISCOVERY_DATABASE_URL=postgresql://made-up.invalid/x' >"$T/st.env"; chmod 600 "$T/st.env"
+FC=$(grep "^searchtrends|" "$HERE/sources.conf" | awk -F"|" '{print $5}')
+check "searchtrends entry: blocked (exit 3) is final (never retried)" '[ "$FC" = 3 ]'
+rm "$T/st/.venv/bin/discovery"
+DISCOVERY_ENV_FILE="$T/st.env" JOB_ATTEMPTS=1 run searchdead -- bash "$T/st/deploy/search-trends.sh" run nairobi >"$T/sto" 2>&1; rc=$?
+check "with no program installed the run is failed, alerts, and writes no last_ok" '[ $rc = 1 ] && [ "$(alerts FAIL "$T/sto")" = 1 ] && [ ! -e "$T/state/searchdead.last_ok" ]' "$(cat "$T/sto")"
+
 echo "runbook: every switch command runs as --print or a dry run"
 RB="$ROOT/docs/runbooks/scheduled-jobs.md"
 while IFS= read -r cmd; do

@@ -864,6 +864,7 @@ def cmd_offers(path: Path, today: dt.date) -> int:
 
 CONFIG_TO_LIST: dict[str, str] = {
     "luma:nairobi": "luma-nairobi",
+    "gtrends:nairobi": "search-trends",
     "ticketing:ticketsasa": "ticketsasa",
     "ticketing:mookh": "mookh",
     "ticketing:quicket": "quicket",
@@ -937,7 +938,7 @@ KNOWN_GAPS: dict[str, str] = {
     **{f"config-no-list-row:{sid}": (
         f"main added config source {sid!r} (switched off) with no row in sources.csv. "
         "Fix: add its row and its CONFIG_TO_LIST line, then remove this line")
-       for sid in ("eventbrite:nairobi", "reddit:nairobi", "gtrends:nairobi")},
+       for sid in ("eventbrite:nairobi", "reddit:nairobi")},
     **{f"db-no-list-row:{key}": (
         f"a migration on main seeds {key!r} (paused) with no row in sources.csv. "
         "Fix: add its row and its DB_TO_LIST line, then remove this line")
@@ -959,9 +960,6 @@ KNOWN_GAPS: dict[str, str] = {
     "db-differs:google:paused": (
         "migrations seed 'google' unpaused, but the list row is not switched on. Fix: pause it in a new migration, "
         "or set the sources.csv row to on, then remove this line"),
-    "switch:luma-nairobi": (
-        "the config still has the Luma feed off (plan/18 2c); DECISIONS #53 says Luma is on, and so does the list. "
-        "Fix: switch the config source on (#53), then remove this line"),
     "switch:ical-venues": (
         "both calendar feed sources are off until feeds are cleared one by one (plan/18 2c); the list still says on. "
         "Fix: set the sources.csv row to waiting, then remove this line"),
@@ -1001,8 +999,6 @@ KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
     "db-differs:google:paused": ("paused false", "waiting"),
     "config-no-list-row:eventbrite:nairobi": ("site/public_page/2 off", "no list row"),
     "config-no-list-row:reddit:nairobi": ("feed/public_page/2 off", "no list row"),
-    "config-no-list-row:gtrends:nairobi": ("feed/public_page/1 off", "no list row"),
-    "switch:luma-nairobi": ("off: luma:nairobi", "on"),
     "switch:ical-venues": ("off: ical:venues, rss:organisers", "on"),
     "spelling:vendor.apify:vendor:apify": ("vendor/vendor/4/true", "vendor/vendor/3"),
 }

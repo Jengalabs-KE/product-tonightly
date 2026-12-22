@@ -73,3 +73,5 @@ Not run: discovery's Python tests (no discovery code changed in this round), bro
   rules. Nothing was pushed anywhere else. Rename it when landing.
 - `scripts/db-start.sh` fails on a machine with no local network yet, with this Docker version. Creating the network
   first by hand got past it. Not changed: outside this task.
+- Some merge commit subjects on this branch (two from this round, more from earlier rounds) carry branch names that
+  break the naming rule. They are pushed and history is not rewritten here. Use your own commit subject when landing.

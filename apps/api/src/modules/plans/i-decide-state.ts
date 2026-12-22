@@ -27,7 +27,7 @@ export interface IDecideMark {
   suggestions: StoredSuggestion[];
 }
 
-/** A cancelled or finished one can still be read this long after its end, so the link says so. */
+/** How long after its end the link can still be read, so it says it is off or over. A plan that happened keeps its page. */
 export const READABLE_AFTER_END_MS = 48 * 3600_000;
 
 type WithSettings = { settings: unknown };
@@ -46,6 +46,11 @@ export function noVoteHere(row: WithSettings): void {
 }
 
 export const iDecideOver = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
+
+/** An "I decide" plan takes no answer once its time has passed; nothing else closes it then. */
+export function requireTime(row: WithSettings, end: Date | number | null): void {
+  if (isIDecide(row) && end !== null && Number(end) <= Date.now()) throw iDecideOver();
+}
 
 export interface IDecideRow {
   mark: IDecideMark;

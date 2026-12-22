@@ -287,8 +287,13 @@ describe("a new time", () => {
     // Baraka's page still shows the old time: their tap must not count for the new one.
     await expectApiError(g.client.call("answerGuestPlan", { params: s.link, body: { state: "in", rev: on.version } }), 409, "conflict");
     await expectApiError(guest(s, { state: "in", rev: on.version }), 409, "conflict");
-    await m.client.call("setMyState", { params: s.params, body: { state: "in" } });
+    // The same for a signed-in member whose page is old.
+    await expectApiError(m.client.call("setMyState", { params: s.params, body: { state: "in", rev: on.version } }), 409, "conflict");
+    expect((await s.block())).toMatchObject({ inCount: 1, inBeforeChange: 2 });
+    await m.client.call("setMyState", { params: s.params, body: { state: "in", rev: b.rev } });
     expect((await s.block())).toMatchObject({ inCount: 2, inBeforeChange: 1 });
+    // An app that sends no rev answers as before.
+    await m.client.call("setMyState", { params: s.params, body: { state: "in" } });
     const due = await env.admin.sql<{ at: Date }[]>`select due_at as at from public.job_timers where target_id = ${s.plan.id} and kind = 'plan_expire' and fired_at is null`;
     expect(due.map((d) => d.at.getTime())).toEqual([Date.parse(b.start) + 48 * 3600_000]);
   });
@@ -344,6 +349,25 @@ describe("off, back on, over", () => {
     // One nobody confirmed does not stay open for ever.
     expect(await env.admin.service(null, (tx) => expirePlan(tx, s.plan.id))).toMatchObject({ action: "expired" });
     expect((await s.now()).status).toBe("expired");
+  });
+
+  it("after its time a signed-in person can neither join nor answer", async () => {
+    const s = await ask();
+    const m = await member(s);
+    await env.admin.sql`update public.plans set agreed_window = null,
+      proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 minute', '[)') where id = ${s.plan.id}`;
+    const late = await signIn(env);
+    await expectApiError(late.client.call("joinPlan", { body: { linkCode: s.link.linkCode } }), 409, "plan_closed");
+    await expectApiError(m.client.call("setMyState", { params: s.params, body: { state: "out" } }), 409, "plan_closed");
+    // Someone already on it can still open it from the link.
+    expect((await m.client.call("joinPlan", { body: { linkCode: s.link.linkCode } })).planId).toBe(s.plan.id);
+  });
+
+  it("a plan that happened keeps its page after the two days", async () => {
+    const s = await ask();
+    await env.admin.sql`update public.plans set status = 'happened', agreed_window = null,
+      proposed_window = tstzrange(now() - interval '53 hours', now() - interval '50 hours', '[)') where id = ${s.plan.id}`;
+    expect((await caller(env).client.call("getGuestPlan", { params: s.link })).status).toBe("happened");
   });
 
   it("a called-off plan of any other kind stays gone", async () => {

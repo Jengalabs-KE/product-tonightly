@@ -75,7 +75,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
     setVenue([]);
     setBooking(r.restored.bookingStaysCancelled);
   }, "back");
-  const say = (state: "in" | "out") => void act(`say-${state}`, () => api.call("setMyState", { params, body: { state } }));
+  const say = (state: "in" | "out") => void act(`say-${state}`, () => api.call("setMyState", { params, body: { state, rev: view.rev } }));
 
   const leave = async () => {
     setBusy("leave");

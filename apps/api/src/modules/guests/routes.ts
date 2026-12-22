@@ -22,7 +22,7 @@ import { lockPlanRow } from "../plans/engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { suggest, requireSeen } from "../plans/i-decide";
-import { guestIDecide, iDecideOf, iDecideOver, isIDecide, READABLE_AFTER_END_MS, readIDecide } from "../plans/i-decide-state";
+import { guestIDecide, iDecideOf, isIDecide, READABLE_AFTER_END_MS, readIDecide, requireTime } from "../plans/i-decide-state";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
@@ -85,7 +85,8 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * locks the plan row, so a change cannot slip in beside a lock.
  *
  * An "I decide" plan (plan/25): `reading` also opens a called-off one, so everyone who opened the link
- * sees that it is off, and the link ends two days after the plan's end whatever its status.
+ * sees that it is off. The link ends two days after the plan's end, except for a plan that happened:
+ * its page stays, like any other plan's.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -107,11 +108,6 @@ const endOf = (p: Pick<PlanRow, "window">): number => {
   const w = windowOf(p.window);
   return w ? Date.parse(w.end) : Infinity;
 };
-
-/** plan/25: an "I decide" plan takes no answer once its time has passed; nothing else closes it then. */
-function requireTime(p: PlanRow): void {
-  if (isIDecide(p) && endOf(p) <= Date.now()) throw iDecideOver();
-}
 
 const NO_VOTE = "There is no vote on this one: say yes or no, or suggest something.";
 
@@ -319,7 +315,7 @@ async function asGuest(tx: Tx, code: string, header: string | undefined, what: "
   const p = await loadPlan(tx, code, true);
   const g = await loadGuest(tx, p, header);
   if (!g) throw badToken();
-  requireTime(p);
+  requireTime(p, endOf(p));
   if (what === "vote") {
     if (isIDecide(p)) throw conflict("conflict", NO_VOTE);
     if (p.shape === "rsvp" || p.shape === "pick_time") throw conflict("conflict", "This plan has one place: just say you're in.");
@@ -447,7 +443,7 @@ const linkHandlers = {
       const p = await loadPlan(tx, params.linkCode, true);
       // The member rule (joinPlan): a group-loop plan also takes a late joiner once decided.
       if (!takesIn(p)) throw over();
-      requireTime(p);
+      requireTime(p, endOf(p));
       const asked = isIDecide(p);
       if (body?.state !== undefined && !asked) throw bad("Say your answer after you join this plan.");
       if (asked) requireSeen(p, body?.rev);
@@ -604,7 +600,7 @@ const linkHandlers = {
       const p = await loadPlan(tx, params.linkCode, true);
       if (await loadGuest(tx, p, c.req.header("x-guest-token"))) throw conflict("conflict", "You're already on this plan.");
       if (!takesIn(p)) throw over();
-      requireTime(p);
+      requireTime(p, endOf(p));
       // A claim is not checked against anyone, so it must not get past the organiser's approval.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
       const [chip] = await tx<{ claimed: boolean }[]>`

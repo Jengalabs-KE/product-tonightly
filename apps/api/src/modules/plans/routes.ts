@@ -19,8 +19,8 @@ import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from ".
 import { guestAdminHandlers } from "./guests-admin";
 import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
-import { changeWindow, sayItsOn } from "./i-decide";
-import { iDecideOf, isIDecide, noVoteHere } from "./i-decide-state";
+import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
+import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
 import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -387,6 +387,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+      requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
       const joinable = isOpen(row.status) || (isLoop(row) && ["locked", "booking", "booked"].includes(row.status));
@@ -491,6 +492,9 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      requireTime(row, row.aEnd ?? row.wEnd);
+      // plan/25: a tap on a page that still shows the old time or place is not an answer to the new one.
+      if (isIDecide(row)) requireSeen(row, body.rev);
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       // T36: "I'm in" on a plan with its most people going puts you in line instead; you keep your answer.

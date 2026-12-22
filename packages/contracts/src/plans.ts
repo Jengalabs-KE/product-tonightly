@@ -629,7 +629,11 @@ export const JoinPlanResponse = z.object({
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
-export const SetMyStateBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
+export const SetMyStateBody = z.strictObject({
+  state: z.enum(["in", "maybe", "out"]),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
+});
 export const MembershipResponse = z.object({
   member: PlanMember,
   /** T36: you said you're in, but the plan has its most people going: you wait in line (1 is first). */

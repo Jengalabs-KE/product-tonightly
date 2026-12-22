@@ -506,8 +506,8 @@ Always sent to a person whatever the score: the first 20 items from a new source
 
 ## Adding a partner feed
 
-A partner is a business that sends us its own events or listing as an iCal or RSS feed. None is signed
-yet (plan/18). A partner's feed is read only after a **written agreement**: Nilay agrees it and sends the
+A partner is a business that sends us its own events or listing: as an iCal or RSS feed, or as a JSON,
+CSV or iCal file read through a settings file (the importer, below). None is signed yet (plan/18). A partner's feed is read only after a **written agreement**: Nilay agrees it and sends the
 emails; agents never contact a partner.
 
 1. **Get the written yes.** Keep the signed agreement outside git. Give it a short reference, like
@@ -522,7 +522,8 @@ emails; agents never contact a partner.
    - `name`: the partner business, as it should be credited (2 to 80 characters, no email or phone);
    - `agreement = { ref = "PF-2027-001", signed = 2027-01-15 }`: the reference and date only. Never a
      person's name, address or phone; the reference may hold letters, digits and `. _ / -` only;
-   - `url` or `urls`: the feed.
+   - `url` or `urls`: the feed. For the importer use `adapter = "partner"` and
+     `settings = "<path to the settings file>"` instead (see below).
 4. **Load the config** (`discovery run --dry-run --source partner:<short-name>`). Loading refuses an
    enabled partner feed without `name` and `agreement`, and a reference or name that looks like a
    person's details. A partner feed may stay `enabled = false` without them until the agreement is in.
@@ -534,6 +535,25 @@ emails; agents never contact a partner.
    from the next run), an opt-out of its domain stops every fetch, `discovery purge-source` removes its
    values, and a takedown is honoured within 24 hours. When an agreement ends, set `enabled = false`
    the same day and purge the source if the agreement says so.
+
+### The importer: a partner's JSON, CSV or iCal file
+
+The settings file format is at the top of `src/discovery/adapters/partner.py`; made-up examples are in
+`tests/fixtures/partner/`. The same written agreement is needed as for a feed. The settings file's
+`partner` must be the same as the city config's `name`, or nothing is read.
+
+**Give every event an id.** With no id (no id column, or no UID in an iCal file) we make one from the
+partner, title, start time, venue and address. So one title at one time at two venues stays two events.
+
+**A changed start time.** With the partner's own id, the listing keeps its identity when the time moves. (A repeating iCal event is the
+exception: each date is listed by its own start time, so moving the series adds new listings.)
+With a made id, a new start time (or title, venue or address) is read as a new event: a second listing
+appears and the old one stays until a person removes it. Only when both carry the same ticket link for
+one event's page, and the times are close, may the two be matched instead. So ask the partner for ids,
+and after a change in a feed with no ids, remove the old listing by hand.
+
+A title, venue or other one-line field that holds a line break is skipped and reported: it is almost
+always a stray quote that has swallowed the next rows.
 
 ## What is stubbed
 

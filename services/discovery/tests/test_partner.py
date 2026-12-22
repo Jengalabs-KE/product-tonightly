@@ -217,6 +217,62 @@ def test_ids_are_stable_between_runs_even_with_no_id_column(ctx, tmp_path):
     assert a.external_id == b.external_id and a.external_id.startswith("partner_")
 
 
+def no_id_feed(ctx, tmp_path, rows):
+    ctx.data_dir = tmp_path
+    (tmp_path / "f.json").write_text(json.dumps(rows))
+    (tmp_path / "s.json").write_text(json.dumps({"partner": "Tiny", "format": "json", "feed": "f.json"}))
+    return run(source("s.json", "partner:tiny"), ctx)
+
+
+@pytest.mark.parametrize("first, second", [
+    ({"venue": "Branch One Example"}, {"venue": "Branch Two Example"}),
+    ({"venue": "Brew Example", "address": "Sample Road"}, {"venue": "Brew Example", "address": "Other Street"}),
+    ({"address": "Sample Road"}, {"address": "Other Street"}),
+])
+def test_same_title_and_time_at_two_venues_stay_two_events_with_no_id_column(ctx, tmp_path, first, second):
+    base = {"title": "Quiz Night", "start": "2026-12-10T20:00:00"}
+    res = no_id_feed(ctx, tmp_path, [{**base, **first}, {**base, **second}])
+    assert len(res.items) == 2 and res.items[0].external_id != res.items[1].external_id
+    assert res.errors == []
+
+
+def test_the_made_id_ignores_case_and_spacing_of_the_venue(ctx, tmp_path):
+    base = {"title": "Quiz Night", "start": "2026-12-10T20:00:00"}
+    a = no_id_feed(ctx, tmp_path, [{**base, "venue": "Brew Example", "address": "Sample Road"}]).items[0]
+    b = no_id_feed(ctx, tmp_path, [{**base, "venue": " brew  EXAMPLE", "address": "sample road "}]).items[0]
+    assert a.external_id == b.external_id
+
+
+def test_same_title_and_time_at_two_venues_stay_two_events_in_an_ical_feed_with_no_uid(ctx, tmp_path):
+    ctx.data_dir = tmp_path
+
+    def ev(location):
+        return f"BEGIN:VEVENT\r\nSUMMARY:Quiz Night\r\nDTSTART:20261210T170000Z\r\nLOCATION:{location}\r\nEND:VEVENT\r\n"
+
+    text = "BEGIN:VCALENDAR\r\n" + ev("Branch One Example") + ev("Branch Two Example") + ev("Branch Two Example")
+    (tmp_path / "f.ics").write_text(text + "END:VCALENDAR\r\n")
+    (tmp_path / "s.json").write_text(json.dumps({"partner": "Tiny", "format": "ical", "feed": "f.ics"}))
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert [i.fields["venue_name"] for i in res.items] == ["Branch One Example", "Branch Two Example"]
+    assert res.items[0].external_id != res.items[1].external_id
+    assert any("row 3:" in e and "already used by an earlier row" in e for e in res.errors)
+
+
+def test_a_line_break_in_a_one_line_field_is_refused_and_reported(ctx, tmp_path):
+    ctx.data_dir = tmp_path
+    (tmp_path / "f.csv").write_text(
+        'title,start,venue,description\n'
+        '"Opened here,2026-12-10T20:00:00,A,x\n'
+        'Lost,2026-12-11T20:00:00,B,y\n'
+        'closed here",2026-12-12T20:00:00,C,z\n'
+        'Fine,2026-12-13T20:00:00,D,"two\nlines are fine here"\n'
+    )
+    (tmp_path / "s.json").write_text(json.dumps({"partner": "Tiny", "format": "csv", "feed": "f.csv"}))
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert [i.fields["title"] for i in res.items] == ["Fine"]
+    assert any("row 1: the title holds a line break" in e for e in res.errors)
+
+
 def test_a_feed_with_a_missing_column_reads_nothing_and_says_which(ctx, tmp_path):
     ctx.data_dir = tmp_path
     (tmp_path / "f.csv").write_text("name,when\nJazz,2026-12-10T20:00:00\n")

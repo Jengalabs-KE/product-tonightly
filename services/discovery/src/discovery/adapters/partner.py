@@ -268,6 +268,11 @@ class PartnerAdapter(BaseAdapter):
         except PartnerSettingsError as e:
             self.errors.append(f"{sid}: {e}; nothing read")
             return []
+        # one credit name: the writer credits the city config's `name` (checked against the agreement)
+        name = self.opt.get("name")
+        if name is not None and " ".join(str(name).split()) != s.partner:
+            self._err(f"the settings file's partner {s.partner!r} is not the city config's name {name!r}; nothing read")
+            return []
         if s.feed_is_url:
             blocked = no_parser_site(s.feed)
             if blocked is not None:
@@ -317,6 +322,12 @@ class PartnerAdapter(BaseAdapter):
     # -- one row (json record or csv row) -> one item
     def _item(self, s: PartnerSettings, url: str, n: int, get, seen: set[str], fmt_label: str) -> RawItem | None:
         """`get(our_name)` returns the feed's value for a field, or None. Reports and returns None when broken."""
+        for one_line in ("title", "venue", "address", "organiser", "category", "price_text", "age_limit", "ticket_url", "id"):
+            value = _clean(get(one_line))
+            if value and ("\n" in value or "\r" in value):
+                # almost always a stray quote that swallowed the rows after it
+                self._err(f"row {n}: the {one_line} holds a line break; skipped (check the quotes)")
+                return None
         title = _clean(get("title"))
         if not title:
             self._err(f"row {n}: no title; skipped")
@@ -350,12 +361,14 @@ class PartnerAdapter(BaseAdapter):
             return None
         if isinstance(raw_id, float) and raw_id.is_integer():
             raw_id = int(raw_id)  # 7.0 and 7 are the same id
-        ext = _clean(raw_id) or stable_id("partner", s.slug, title, start.isoformat())
+        venue, address = _clean(get("venue")), _clean(get("address"))
+        # no id in the feed: the venue is part of the made one, so one title at one time at two venues is two events
+        place = [" ".join((v or "").split()).casefold() for v in (venue, address)]
+        ext = _clean(raw_id) or stable_id("partner", s.slug, title, start.isoformat(), *place)
         if ext in seen:
             self._err(f"row {n} ({title[:40]}): id {ext[:40]!r} was already used by an earlier row; skipped")
             return None
         seen.add(ext)
-        venue, address = _clean(get("venue")), _clean(get("address"))
         ticket = _clean(get("ticket_url"))
         if ticket and not ticket.lower().startswith(("http://", "https://")):
             self._err(f"row {n} ({title[:40]}): ticket link is not a web address; link left out")
@@ -536,6 +549,17 @@ class PartnerAdapter(BaseAdapter):
             if key in seen:
                 return f"id {key[0][:40]!r} was already used by an earlier row"
             seen.add(key)
+        else:
+            # no UID: make one with the venue in it (the shared reader's own made id leaves the venue out)
+            place = first(ev, "LOCATION")
+            made = stable_id(
+                "partner", s.slug, unescape(summary.value).strip(), dtstart.params.get("TZID"), dtstart.value.strip(),
+                " ".join(unescape(place.value).split()).casefold() if place is not None else "",
+            )
+            if (made, "") in seen:
+                return f"id {made!r} was already used by an earlier row (same title, start time and venue)"
+            seen.add((made, ""))
+            block.insert(1, f"UID:{made}")
         return None
 
 

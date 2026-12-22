@@ -168,6 +168,55 @@ def test_an_opted_out_partner_domain_is_not_read(tmp_path):
     assert report.rows == []
 
 
+# ---------------------------------------------------------------- the settings-file importer (adapter "partner")
+
+SETTINGS_DIR = FIXTURES / "partner"
+IMPORTER = {
+    "adapter": '"partner"',
+    "url": None,
+    "name": '"Brewhouse Example"',
+    "settings": '"partner/brewhouse.settings.json"',
+}
+
+
+def test_a_city_config_with_an_importer_partner_source_loads_and_is_read(tmp_path):
+    city = load(tmp_path, partner_toml(**IMPORTER))
+    src = city.source(PID)
+    assert src is not None and src.adapter == "partner" and src.source_type == SourceType.PARTNER_FEED
+    assert source_kind(src) == ("partner", "partner", "Brewhouse Example")
+    report = run(city, "all", store=Store(), fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+                 data_dir=FIXTURES, dry_run=False, link_check=False)
+    assert report.sources == [PID] and report.raw_count == 3 and len(report.rows) == 3
+    assert SETTINGS_DIR.joinpath("brewhouse.settings.json").exists()
+
+
+@pytest.mark.parametrize("missing", ["name", "agreement"])
+def test_an_enabled_importer_source_without_name_or_agreement_is_refused(tmp_path, missing):
+    with pytest.raises(PartnerSourceRefused, match="stays off"):
+        load(tmp_path, partner_toml(**{**IMPORTER, missing: None}))
+
+
+def test_the_importer_is_held_to_the_same_agreement_and_name_rules(tmp_path):
+    with pytest.raises(PartnerSourceRefused, match="short reference"):
+        load(tmp_path, partner_toml(**IMPORTER, agreement='{ ref = "Jane Wanjiku", signed = 2026-11-30 }'))
+    with pytest.raises(PartnerSourceRefused, match="name"):
+        load(tmp_path, partner_toml(**{**IMPORTER, "name": '"bookings@mtaa.example"'}))
+
+
+def test_a_switched_off_importer_source_without_a_name_can_still_be_filed(tmp_path):
+    city = load(tmp_path, partner_toml(**{**IMPORTER, "name": None}, agreement=None, enabled="false"))
+    assert not city.select("all")
+    assert source_kind(city.source(PID)) == ("partner", "partner", f"Discovery: {PID}")
+
+
+def test_the_importer_reads_nothing_when_the_two_partner_names_differ(tmp_path):
+    city = load(tmp_path, partner_toml(**{**IMPORTER, "name": '"Another Business"'}))
+    report = run(city, "all", store=Store(), fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+                 data_dir=FIXTURES, dry_run=True)
+    assert report.raw_count == 0
+    assert any("is not the city config's name" in e for e in report.errors)
+
+
 # ---------------------------------------------------------------- the writer files it (Postgres; owed to the server gate)
 
 

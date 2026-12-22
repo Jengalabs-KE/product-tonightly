@@ -18,7 +18,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 
 | Screen | Route | File |
 | --- | --- | --- |
-| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "leave now" and "2 hours to go" links) | `screens/Night.tsx` |
+| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "nearly time" link) | `screens/Night.tsx` |
 | 34 Square up | `/plan/<id>/square-up` (B24's `squareup_request` and `squareup_reminder`) | `screens/SquareUp.tsx` |
 | 35 Home safe | `/plan/<id>/home-safe` (B24's `home_safe`) | `screens/HomeSafe.tsx` |
 

@@ -53,7 +53,7 @@ describe("dry run: what a person would get this week", () => {
     await plan(amani, { start: at("20:00", "2027-02-08"), status: "booked", members: [{ person: otieno }], placeName: "Saffron Yard" });
     const report = await dryRunWeek(service(), otieno.id, { from: at("12:00", "2027-02-08"), days: 1, config: cfg, ideas });
     const reminders = report.items.filter((i) => i.type === "plan_reminder").map((i) => `${i.at.slice(0, 16)} ${i.result} ${i.title}`);
-    expect(reminders).toEqual([`${at("19:15", "2027-02-08").toISOString().slice(0, 16)} sent Time to go`]);
+    expect(reminders).toEqual([`${at("19:15", "2027-02-08").toISOString().slice(0, 16)} sent Nearly time`]);
   });
 
   it("shows what is held back, and why", async () => {

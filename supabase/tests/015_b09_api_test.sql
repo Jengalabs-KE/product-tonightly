@@ -43,7 +43,8 @@ select lives_ok($$insert into public.jobs (kind, dedupe_key) values ('plan.check
                 'a running job does not block a fresh one');
 select throws_ok($$insert into public.jobs (kind) values ('Not A Kind')$$, '23514', null, 'job kinds have a fixed shape');
 -- Seven since ps212 added ranking_refresh_dirty (every minute: search documents queued by a takedown or a bulk write).
-select is((select count(*)::int from public.job_schedules where name not like 'notify\_%'), 7, 'seven recurring jobs are scheduled');
+-- Eight since pf20 added takes_nightly (visit checks deleted after 7 days, as the privacy notice says).
+select is((select count(*)::int from public.job_schedules where name not like 'notify\_%'), 8, 'eight recurring jobs are scheduled');
 select is(to_char(private.next_daily('03:00', 'Africa/Nairobi', '2026-12-01 10:00+03') at time zone 'Africa/Nairobi', 'YYYY-MM-DD HH24:MI'),
           '2026-12-02 03:00', 'the nightly sweep runs at 3am Nairobi time');
 reset role;

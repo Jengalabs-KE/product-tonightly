@@ -1,5 +1,19 @@
 # Status
 
+## 22 Dec 2026: saving a thing to do (pf23)
+
+A thing to do can be saved on web and phone, signed in or without an account (moved into the account at sign-in), and deleting the account deletes it. Migration `20261222120000`: apply it before the new API, and on a rollback take the API back first. The phone search puts things first when only they match the words. Not built: things inside `GET /search`; saved things in trending, recommendations, notifications or Today's "Want to go". Review `.review/pf23-r1.md`: no blockers or majors.
+
+Open minors (from the review):
+1. Phone screen reader hears "Save" or "Saved" with no name (`ThingScreen.tsx:67`, the prop should be `label`).
+2. The heart stays an outline after saving and no pressed state is set.
+3. A signed-in keyboard user loses focus after pressing Save on the web (also places and events).
+4. A phone app built before this shows a saved thing as "An event" that opens `/event/null`.
+5. API before the migration: every saves call fails; keep the deploy order.
+6. Removing a save in Me does not clear its heart elsewhere (also places and events; needs its own row).
+7. One test name says a thing can be moved to a list but does not move it.
+8. The phone shows no "words didn't match" note when nothing matched.
+
 ## 22 Dec 2026: premium feel scores for every screen (pl7, row PF32, the part with no real phone)
 
 `docs/design/PREMIUM-FEEL-SCORES-2026-12-22.md` scores 78 web and 98 phone screens and states against the ten-point bar, and lists 90 fixes for M2 to M9 in 15 groups that share no files. No code changed. No web page meets the whole bar yet. Next: the phone half of PF32 on a real Android and iPhone, then PF33. One bug to fix now, outside the ten points: the area and day choices on web Today are white on near-white in light mode (`apps/web/src/consumer/consumer.css:87`).

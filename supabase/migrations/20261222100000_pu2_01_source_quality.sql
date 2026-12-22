@@ -353,7 +353,7 @@ language sql stable security definer set search_path = '' as $$
                or exists (select 1 from public.bookings b
                            where b.plan_id = pn.id and b.place_id = p
                              and b.state not in ('declined', 'no_reply', 'expired', 'send_failed', 'withdrawn', 'cancelled_by_user',
-                                                 'cancelled_by_venue', 'venue_opted_out', 'completed', 'no_show'))))
+                                                 'cancelled_by_venue', 'venue_opted_out', 'completed', 'no_show', 'released'))))
 $$;
 revoke execute on function private.plan_kept_place(uuid) from public;
 grant execute on function private.plan_kept_place(uuid) to anon, authenticated;

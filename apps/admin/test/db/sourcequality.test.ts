@@ -328,7 +328,7 @@ describe("a paused source's data stops showing", () => {
       expect(await seen("member", won)).toBe(1);
     });
 
-    for (const state of ["declined", "no_reply", "expired", "send_failed", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed", "no_show"]) {
+    for (const state of ["declined", "no_reply", "expired", "send_failed", "withdrawn", "cancelled_by_user", "cancelled_by_venue", "venue_opted_out", "completed", "no_show", "released"]) {
       it(`a booking in the state ${state} does not keep the place`, async () => {
         const place = await placeWithPhone();
         const plan = await planFor("member");

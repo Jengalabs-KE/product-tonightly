@@ -13,6 +13,9 @@ Standard library only (Python 3.11+). Nothing here writes to the database or cal
     python3 ops/tools/opscheck.py source-health
 
 Each command prints plain text (or JSON for `series`) and exits 1 when something needs fixing.
+
+Known limit of `source-health`: it does not see a changed writer that puts a fixed value into its insert or binds
+`source_kind` again later. All its limits are listed above CONFIG_TO_LIST.
 """
 
 from __future__ import annotations
@@ -20,6 +23,7 @@ from __future__ import annotations
 import argparse
 import csv
 import datetime as dt
+import hashlib
 import io
 import json
 import re
@@ -850,6 +854,13 @@ def cmd_offers(path: Path, today: dt.date) -> int:
 # The keys differ (`luma-nairobi`, `luma:nairobi`), so the two tables below say which list row each config
 # source and each database seed stands for. A source the tables do not name fails the check: whoever adds a
 # source to the config or a migration adds its list row and its line here.
+#
+# Known limits (each needs a change that code review should see; none is caught by this command):
+#   the writer      only source_kind, SOURCE_KIND, RISK and the line that takes them are read. A fixed value put
+#                   straight into the insert, or `source_kind` bound to something else later, is not seen.
+#   the migrations  a call of a function that changes sources (`select private.x()`), or a write through a view,
+#                   does not name the table. The discovery database test (test_source_health.py, on a database built
+#                   from the migrations) compares the rows really left there, which covers both.
 
 CONFIG_TO_LIST: dict[str, str] = {
     "luma:nairobi": "luma-nairobi",
@@ -867,6 +878,8 @@ CONFIG_TO_LIST: dict[str, str] = {
     "poster:whatsapp": "submissions",
     "poster:inbox": "submissions",
     "submissions:form": "submissions",
+    "ig:hashtag": "ig-hashtags",
+    "venue_events:nairobi": "venue-sites",
 }
 
 DB_TO_LIST: dict[str, str] = {
@@ -878,6 +891,9 @@ DB_TO_LIST: dict[str, str] = {
     "staff": "staff",
     "submissions": "submissions",
     "vendor.apify": "fr-a-vendor-google",
+    "fsq": "fsq-os",
+    "venue_site": "venue-sites",
+    "google_maps_web": "fr-b-google-pages",
 }
 
 # Mismatches this tool's own files cannot fix (the list, the config and the migrations are owned elsewhere).
@@ -921,11 +937,29 @@ KNOWN_GAPS: dict[str, str] = {
     **{f"config-no-list-row:{sid}": (
         f"main added config source {sid!r} (switched off) with no row in sources.csv. "
         "Fix: add its row and its CONFIG_TO_LIST line, then remove this line")
-       for sid in ("ig:hashtag", "eventbrite:nairobi", "venue_events:nairobi", "reddit:nairobi", "gtrends:nairobi")},
+       for sid in ("eventbrite:nairobi", "reddit:nairobi", "gtrends:nairobi")},
     **{f"db-no-list-row:{key}": (
         f"a migration on main seeds {key!r} (paused) with no row in sources.csv. "
         "Fix: add its row and its DB_TO_LIST line, then remove this line")
-       for key in ("wikidata", "eventbrite:nairobi", "venue_site", "fsq", "google_maps_web")},
+       for key in ("wikidata", "eventbrite:nairobi")},
+    # Sources that have a list row, mapped to it, where the two do not say the same.
+    "writer-differs:ig:hashtag:db_type": (
+        "no SOURCE_KIND entry for the 'ig_hashtag' adapter, so the writer files it as 'site'; the list row "
+        "'ig-hashtags' says social_account. Fix: add it to SOURCE_KIND as ('social_account', 'public_page'), then "
+        "remove this line"),
+    "writer-differs:venue_events:nairobi:risk_tier": (
+        "the config says 'low-medium', which the writer maps to tier 2; the list row 'venue-sites' says 3. Fix: in "
+        "the config, raise risk_tier to 'medium-high' (or lower the list row to 2), then remove this line"),
+    "db-differs:venue_site:risk_tier": (
+        "the migration pdven_venue_site_source seeds 'venue_site' with tier 2; the list row 'venue-sites' says 3. "
+        "Fix: a new migration that sets tier 3 (or lower the list row), then remove this line"),
+    "switch:venue-sites": (
+        "the list says venue sites are on, but their one config source is off. Fix: set the sources.csv row to "
+        "waiting (or switch the source on with Nilay's yes), then remove this line"),
+    **{f"db-differs:{key}:paused": (
+        f"migrations seed {key!r} unpaused, but the list row is not switched on. Fix: pause it in a new migration, "
+        "or set the sources.csv row to on, then remove this line")
+       for key in ("google", "osm")},
     "switch:luma-nairobi": (
         "the config switched the Luma feed off until Nilay's yes (plan/18 2c); the list still says on. "
         "Fix: set the sources.csv row to waiting, then remove this line"),
@@ -961,17 +995,18 @@ KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
     "db-no-list-row:tilly_finder": ("site/public_page/3/-", "no list row"),
     "db-no-list-row:wikidata": ("dataset/open/1/true", "no list row"),
     "db-no-list-row:eventbrite:nairobi": ("site/partner/2/true", "no list row"),
-    "db-no-list-row:venue_site": ("site/public_page/2/true", "no list row"),
-    "db-no-list-row:fsq": ("dataset/open/1/true", "no list row"),
-    "db-no-list-row:google_maps_web": ("site/public_page/4/true", "no list row"),
-    "config-no-list-row:ig:hashtag": ("site/public_page/2 off", "no list row"),
+    "writer-differs:ig:hashtag:db_type": ("site", "social_account"),
+    "writer-differs:venue_events:nairobi:risk_tier": ("2", "3"),
+    "db-differs:venue_site:risk_tier": ("2", "3"),
+    "switch:venue-sites": ("off: venue_events:nairobi", "on"),
+    "db-differs:google:paused": ("paused false", "waiting"),
+    "db-differs:osm:paused": ("paused false", "waiting"),
     "config-no-list-row:eventbrite:nairobi": ("site/public_page/2 off", "no list row"),
-    "config-no-list-row:venue_events:nairobi": ("site/public_page/2 off", "no list row"),
     "config-no-list-row:reddit:nairobi": ("feed/public_page/2 off", "no list row"),
     "config-no-list-row:gtrends:nairobi": ("feed/public_page/1 off", "no list row"),
     "switch:luma-nairobi": ("off: luma:nairobi", "on"),
     "switch:ical-venues": ("off: ical:venues, rss:organisers", "on"),
-    "spelling:vendor.apify:vendor:apify": ("vendor/vendor/4/-", "vendor/vendor/3"),
+    "spelling:vendor.apify:vendor:apify": ("vendor/vendor/4/true", "vendor/vendor/3"),
 }
 
 # List rows that are switched on but that no config source and no migration seed stands for, each with the reason.
@@ -979,7 +1014,6 @@ KNOWN_GAP_VALUES: dict[str, tuple[str, str]] = {
 # on and that nothing maps to fails the check: it would say "on" while nothing reads it.
 LIST_ONLY: dict[str, str] = {
     "ig-watch-list": "hand work: the curator types new events and openings into the console with the post link",
-    "venue-sites": "not built: no config source reads venue sites yet (only the JSON-LD seed pages); an agent task",
     "partner-hotels": "hand work: the curator enters brunch, day-pass and staycation offers by hand",
     "business-events": "hand work: the curator enters expos, conferences and networking events by hand",
     "aggregators": "hand work: the curator reads aggregator leads and confirms them with the organiser",
@@ -990,99 +1024,267 @@ FEED_ADAPTERS = {"ical", "rss"}
 WRITER_PATH = "services/discovery/src/discovery/writer.py"
 
 
-def _sql_without_comments(sql: str) -> str:
-    """The SQL with `--` and `/* */` comments removed (quotes respected, so a dash inside a name stays)."""
-    out: list[str] = []
-    i, n, quoted = 0, len(sql), False
-    while i < n:
-        c = sql[i]
-        if quoted:
-            out.append(c)
-            if c == "'":
-                if i + 1 < n and sql[i + 1] == "'":
-                    out.append("'")
-                    i += 1
-                else:
-                    quoted = False
-        elif c == "'":
-            quoted = True
-            out.append(c)
-        elif sql.startswith("--", i):
-            while i < n and sql[i] != "\n":
-                i += 1
-            continue
-        elif sql.startswith("/*", i):
-            j = sql.find("*/", i + 2)
-            i = n if j < 0 else j + 2
-            out.append(" ")
-            continue
+# The migrations are read token by token, never by wording: comments, strings, quoted names and dollar-quoted
+# bodies are each one token, so a ';' or a keyword inside them changes nothing. A statement that names the
+# `sources` table is then either one the check can read (a plain insert of literal values, an update of
+# harmless columns, a few statements that cannot change a row's values) or it fails the check.
+_SQL_TOKEN = re.compile(
+    r"""(?P<space>\s+|--[^\n]*)
+      | (?P<comment>/\*)
+      | (?P<estr>[eE]'(?:\\.|''|[^'\\])*')
+      | (?P<str>'(?:''|[^'])*')
+      | (?P<qident>"(?:""|[^"])*")
+      | (?P<body>(?P<tag>\$(?:[A-Za-z_]\w*)?\$).*?(?P=tag))
+      | (?P<num>\d+(?:\.\d+)?)
+      | (?P<word>[^\W\d][\w$]*)
+      | (?P<punct>::|.)""", re.S | re.X)
+
+# What a source is, and whether it may run: a change to any of these after the seed is never applied by this check.
+WATCHED_COLUMNS = {"id", "key", "type", "licence_class", "risk_tier", "paused", "opted_out"}
+
+
+# Statements a person has read and found to leave every source row as it was, though the check cannot: by the
+# hash of their tokens, so any change to one (or a new one like it) fails until it is read again.
+READ_BY_HAND: dict[str, str] = {
+    "01b221581ec45917": "b26_01: a `do` block that only creates the writer's row-level policies, `sources` among the tables",
+}
+
+
+# Seeds that a trigger pauses while the migrations run, which no statement on `sources` shows. The discovery
+# database test compares these with the rows really left in the database.
+PAUSED_AFTER_SEED: dict[str, str] = {
+    "vendor.apify": "b27_01: the vendor flag starts false, and its trigger pauses every vendor source",
+}
+
+
+def _statement_hash(tokens: list) -> str:
+    return hashlib.sha256(repr(tokens).encode()).hexdigest()[:16]
+
+
+def _sql_tokens(sql: str) -> list[tuple[str, str]]:
+    """(kind, text) tokens. Words and quoted names are lower case; strings and bodies are their contents."""
+    out: list[tuple[str, str]] = []
+    i = 0
+    while i < len(sql):
+        m = _SQL_TOKEN.match(sql, i)
+        kind, text, i = m.lastgroup, m.group(), m.end()
+        if kind == "comment":  # /* ... */ nests in PostgreSQL
+            depth = 1
+            while depth and i < len(sql):
+                step = 2 if sql[i:i + 2] in ("/*", "*/") else 1
+                depth += {"/*": 1, "*/": -1}.get(sql[i:i + 2], 0)
+                i += step
+        elif kind == "str":
+            out.append(("str", text[1:-1].replace("''", "'")))
+        elif kind == "estr":
+            out.append(("str", text[2:-1]))
+        elif kind == "qident":
+            out.append(("word", text[1:-1].replace('""', '"').lower()))
+        elif kind == "body":
+            n = len(m.group("tag"))
+            out.append(("body", text[n:-n]))
+        elif kind == "word":
+            out.append(("word", text.lower()))
+        elif kind != "space":
+            out.append((kind, text))
+    return out
+
+
+def _split(tokens: list, sep: str) -> list[list]:
+    """The tokens cut at every `sep` that is not inside brackets."""
+    parts: list[list] = [[]]
+    depth = 0
+    for t in tokens:
+        if t[0] == "punct" and t[1] in "()[]":
+            depth += 1 if t[1] in "([" else -1
+        if depth == 0 and t == ("punct", sep):
+            parts.append([])
         else:
-            out.append(c)
+            parts[-1].append(t)
+    return [p for p in parts if p]
+
+
+def _names_sources(tokens: list) -> bool:
+    """Whether the statement names the table: `sources` or `public.sources`, not another schema's or a column."""
+    return any(t == ("word", "sources") and (i == 0 or tokens[i - 1] != ("punct", ".")
+                                             or (i > 1 and tokens[i - 2] == ("word", "public")))
+               for i, t in enumerate(tokens))
+
+
+def _table_at(tokens: list, i: int) -> tuple[bool, int]:
+    """The table name at tokens[i] (after `if exists`, `only`): is it `sources`, and where the rest begins."""
+    while i < len(tokens) and tokens[i][1] in ("if", "exists", "only", "table"):
         i += 1
-    return "".join(out)
+    schema = "public"
+    if tokens[i + 1:i + 2] == [("punct", ".")]:
+        schema, i = tokens[i][1], i + 2
+    return tokens[i:i + 1] == [("word", "sources")] and schema == "public", i + 1
 
 
-def _sql_item(s: str, i: int) -> tuple[str, int]:
-    """One value of a `values (...)` tuple, from s[i] to the next top-level comma or closing bracket."""
-    start, depth, quoted = i, 0, False
-    while i < len(s):
-        c = s[i]
-        if quoted:
-            if c == "'":
-                if s[i + 1:i + 2] == "'":
-                    i += 1
-                else:
-                    quoted = False
-        elif c == "'":
-            quoted = True
-        elif c == "(":
-            depth += 1
-        elif c == ")":
-            if depth == 0:
-                break
-            depth -= 1
-        elif c == "," and depth == 0:
+def _set_columns(tokens: list) -> list[str] | None:
+    """The columns of `set a = .., b = ..` (tokens start after `set`), or None for any other form."""
+    end, depth = len(tokens), 0
+    for i, (_, text) in enumerate(tokens):
+        depth += {"(": 1, ")": -1}.get(text, 0)
+        if depth == 0 and text in ("where", "from", "returning"):
+            end = i
+            break
+    cols = []
+    for item in _split(tokens[:end], ","):
+        if len(item) < 3 or item[0][0] != "word" or item[1] != ("punct", "="):
+            return None
+        cols.append(item[0][1])
+    return cols or None
+
+
+def _literal(item: list) -> str | None:
+    """A plain literal, with or without a cast: a string, a number, true, false or null. None for anything else."""
+    if ("punct", "::") in item:
+        at = item.index(("punct", "::"))
+        if not all(kind == "word" or text in ".[]" for kind, text in item[at + 1:]):
+            return None
+        item = item[:at]
+    if len(item) == 2 and item[0] == ("punct", "-") and item[1][0] == "num":
+        return "-" + item[1][1]
+    if len(item) == 1 and (item[0][0] in ("str", "num") or item[0][1] in ("true", "false", "null")):
+        return item[0][1]
+    return None
+
+
+def _group(tokens: list, i: int) -> tuple[list | None, int]:
+    """The contents of the bracketed group that starts at tokens[i], and where it ends."""
+    if tokens[i:i + 1] != [("punct", "(")]:
+        return None, i
+    depth = 0
+    for j in range(i, len(tokens)):
+        depth += {"(": 1, ")": -1}.get(tokens[j][1], 0) if tokens[j][0] == "punct" else 0
+        if depth == 0:
+            return tokens[i + 1:j], j + 1
+    return None, i
+
+
+def _read_insert(tokens: list, i: int) -> tuple[list[dict[str, str]], list[str]] | None:
+    """`(columns) values (..), (..) [on conflict ..]` from tokens[i]: the rows, and the columns an
+    `on conflict do update` sets. None when it is any other form."""
+    cols, i = _group(tokens, i)
+    if not cols or tokens[i:i + 1] != [("word", "values")]:
+        return None
+    cols = [c[0][1] for c in _split(cols, ",")]
+    rows, i = [], i + 1
+    while True:
+        items, i = _group(tokens, i)
+        if items is None:
+            return None
+        values = [_literal(v) for v in _split(items, ",")]
+        if len(values) != len(cols) or None in values or "key" not in cols:
+            return None
+        rows.append(dict(zip(cols, values)))
+        if tokens[i:i + 1] != [("punct", ",")]:
             break
         i += 1
-    raw = s[start:i].strip()
-    m = re.fullmatch(r"'((?:[^']|'')*)'", raw, re.S)
-    return (m.group(1).replace("''", "'") if m else raw), i
+    rest = tokens[i:]
+    words = [t[1] for t in rest]
+    if not rest or words[0] == "returning":
+        return rows, []
+    if words[:2] != ["on", "conflict"] or "do" not in words:
+        return None
+    action = words.index("do") + 1
+    if words[action:action + 1] == ["nothing"]:
+        return rows, []
+    if words[action:action + 2] != ["update", "set"]:
+        return None
+    cols = _set_columns(rest[action + 2:])
+    return None if cols is None else (rows, cols)
 
 
-def parse_db_sources(migrations: Path, clashes: set[str] | None = None) -> dict[str, dict[str, str]]:
-    """The rows every `insert into [public.]sources (...) values (...), (...)` in the migrations seeds, by key.
-    The first insert of a key wins (a later one does nothing in the database); a later one with other values is
-    added to `clashes`. Updates are not applied here: sql_source_updates reports the ones that matter."""
+def _alter_is_harmless(action: list) -> bool:
+    """One `alter table public.sources` action that cannot change what an existing row says."""
+    words = [t[1] for t in action]
+    if words[:2] in (["enable", "row"], ["force", "row"], ["drop", "constraint"], ["validate", "constraint"],
+                     ["owner", "to"], ["add", "constraint"]):
+        return True
+    if words[:1] != ["add"]:
+        return False
+    name = [w for w in words[1:] if w not in ("column", "if", "not", "exists")][:1]
+    return bool(name) and name[0] not in WATCHED_COLUMNS
+
+
+def _read_statement(tokens: list) -> tuple[list[dict[str, str]], list[str]] | None:
+    """One statement: (rows it seeds, columns of `sources` it updates), or None if the check cannot read it."""
+    words = [t[1] if t[0] == "word" else "" for t in tokens] + ["", "", "", ""]
+    nothing: tuple[list, list] = ([], [])
+    if words[0] == "create" and ("function" in words[1:4] or "procedure" in words[1:4]):
+        return nothing  # its body runs when called (a staff edit), not when the migration is applied
+    if words[0] == "do":  # a block can build any statement: it must not name the table at all
+        bodies = [t[1] for t in tokens if t[0] in ("body", "str")]
+        for body in bodies:
+            inner = _sql_tokens(body)
+            if _names_sources(inner) or any(k in ("str", "body") and re.search(r"\bsources\b", v, re.I)
+                                            for k, v in inner):
+                return None
+        return nothing
+    if not _names_sources(tokens):
+        return nothing
+    if words[0] in ("select", "grant", "revoke", "comment"):
+        return nothing
+    if words[0] == "create":
+        return None if "rule" in words[1:4] else nothing
+    if words[0] == "delete" and words[1] == "from":
+        return None if _table_at(tokens, 2)[0] else nothing
+    if words[0] == "drop":
+        return nothing if words[1] in ("trigger", "policy", "index") else None
+    if words[0] == "insert" and words[1] == "into":
+        ours, i = _table_at(tokens, 2)
+        return _read_insert(tokens, i) if ours else nothing
+    if words[0] == "update":
+        ours, i = _table_at(tokens, 1)
+        if not ours:
+            return nothing
+        if ("word", "set") not in tokens[i:]:
+            return None
+        cols = _set_columns(tokens[tokens.index(("word", "set"), i) + 1:])
+        return None if cols is None else ([], cols)
+    if words[0] == "alter":
+        if words[1] in ("publication", "policy", "function", "default"):
+            return nothing
+        if words[1] != "table":
+            return None
+        ours, i = _table_at(tokens, 2)
+        return nothing if not ours or all(map(_alter_is_harmless, _split(tokens[i:], ","))) else None
+    return None
+
+
+def parse_db_sources(migrations: Path, clashes: set[str] | None = None,
+                     problems: list[tuple[str, str]] | None = None) -> dict[str, dict[str, str]]:
+    """The rows the migrations seed into `sources`, by key. The first insert of a key wins (a later one does
+    nothing in the database); a later one with other values is added to `clashes`. Every statement on the table
+    that changes what a source is, or that the check cannot read, is added to `problems` as (id, message)."""
     seeds: dict[str, dict[str, str]] = {}
-    head = re.compile(r"insert\s+into\s+(?:public\.)?sources\s*\(([^)]*)\)\s*values\s*", re.I)
     for path in sorted(migrations.glob("*.sql")):
-        sql = _sql_without_comments(path.read_text(encoding="utf-8"))
-        for m in head.finditer(sql):
-            cols = [c.strip().lower() for c in m.group(1).split(",")]
-            i = m.end()
-            while i < len(sql) and sql[i] == "(":
-                vals, i = [], i + 1
-                while True:
-                    v, i = _sql_item(sql, i)
-                    vals.append(v)
-                    if sql[i:i + 1] == ",":
-                        i += 1
-                        continue
-                    i += 1                      # the closing bracket
-                    break
-                row = dict(zip(cols, vals))
-                if row.get("key"):
-                    first = seeds.setdefault(row["key"], row)
-                    if clashes is not None and any(first.get(c) != row.get(c)
-                                                   for c in ("type", "licence_class", "risk_tier")):
-                        clashes.add(row["key"])
-                while i < len(sql) and sql[i] in " \t\r\n":
-                    i += 1
-                if sql[i:i + 1] != ",":
-                    break
-                i += 1
-                while i < len(sql) and sql[i] in " \t\r\n":
-                    i += 1
+        for n, tokens in enumerate(_split(_sql_tokens(path.read_text(encoding="utf-8")), ";"), 1):
+            read = ([], []) if _statement_hash(tokens) in READ_BY_HAND else _read_statement(tokens)
+            if read is None:
+                if problems is not None:
+                    start = " ".join(t[1] for t in tokens[:8] if t[0] in ("word", "punct"))
+                    problems.append((f"db-unreadable:{path.name}:{n}",
+                                     f"{path.name} statement {n} ({start} ...) is on `sources` in a form this check "
+                                     "cannot read: write a plain `insert ... values` of literals, or teach "
+                                     "_read_statement in ops/tools/opscheck.py the form"))
+                continue
+            rows, updated = read
+            for row in rows:
+                first = seeds.setdefault(row["key"], row)
+                if clashes is not None and any(first.get(c) != row.get(c)
+                                               for c in ("type", "licence_class", "risk_tier", "paused")):
+                    clashes.add(row["key"])
+            for col in updated:
+                if col in WATCHED_COLUMNS and problems is not None:
+                    problems.append((f"db-update:{path.name}:{col}",
+                                     f"{path.name} changes `{col}` on sources after the seed, which this check does "
+                                     "not apply: teach parse_db_sources the change"))
+    for key in PAUSED_AFTER_SEED:
+        if key in seeds:
+            seeds[key]["paused"] = "true"
     return seeds
 
 
@@ -1156,25 +1358,6 @@ def _duplicate_config_sources(cities: Path) -> list[str]:
     return sorted(sid for sid, v in seen.items() if len(v) > 1)
 
 
-def sql_source_updates(migrations: Path) -> list[tuple[str, str]]:
-    """(file, column) for every statement that changes what a source is (key, type, licence class, risk tier)
-    after it was seeded, by `update sources` or `on conflict ... do update`. parse_db_sources reads only the
-    inserted values, so such a change would sit unseen behind a known gap."""
-    update = re.compile(r"\bupdate\s+(?:only\s+)?(?:public\.)?sources\b(?:\s+(?:as\s+)?(?!set\b)\w+)?\s+set\b([^;]*)",
-                        re.I)
-    upsert = re.compile(r"insert\s+into\s+(?:public\.)?sources\b[^;]*?\bdo\s+update\s+set\b([^;]*)", re.I)
-    # A function's body runs when someone calls it (a staff edit), not when the migration is applied. A `do` block stays.
-    function = re.compile(r"\bcreate\s+(?:or\s+replace\s+)?function\b[^;]*?\bas\s+(\$\w*\$).*?\1", re.I | re.S)
-    out = []
-    for path in sorted(migrations.glob("*.sql")):
-        sql = function.sub(" ", _sql_without_comments(path.read_text(encoding="utf-8")))
-        for m in [*update.finditer(sql), *upsert.finditer(sql)]:
-            sets = re.sub(r"'(?:[^']|'')*'", "''", re.split(r"\bwhere\b", m.group(1), flags=re.I)[0])
-            for col in re.findall(r"(?:^|,)\s*(key|type|licence_class|risk_tier)\s*=", sets, re.I):
-                out.append((path.name, col.lower()))
-    return out
-
-
 def _load_config_sources(cities: Path) -> dict[str, dict]:
     """Every [[sources]] block of every city file, by id."""
     out: dict[str, dict] = {}
@@ -1228,7 +1411,8 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
     listed = {r["key"]: r for r in list_rows}
     config = _load_config_sources(disc / "config/cities")
     clashes: set[str] = set()
-    seeds = parse_db_sources(repo / "supabase/migrations", clashes)
+    unread: list[tuple[str, str]] = []
+    seeds = parse_db_sources(repo / "supabase/migrations", clashes, unread)
     kind, risk_scale, default_kind, partner_kind = writer_tables(repo)
 
     def risk_word(s: dict) -> str:
@@ -1253,9 +1437,7 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
     for key in sorted(clashes):
         out.append((f"db-duplicate:{key}", f"database source {key!r} is inserted twice with different values: the "
                                            "database keeps the first, so make the later one match", None))
-    for name, col in sql_source_updates(repo / "supabase/migrations"):
-        out.append((f"db-update:{name}:{col}", f"{name} changes `{col}` on sources after the seed, which this check "
-                                               "does not apply: teach parse_db_sources the change", None))
+    out += [(gid, msg, None) for gid, msg in unread]
 
     # 1. Each side is named in the crosswalk, and the crosswalk names only what exists.
     for sid in config:
@@ -1356,6 +1538,12 @@ def _source_health_findings(repo: Path, ops: Path, config_map: dict[str, str] | 
                 out.append((f"db-differs:{key}:{col}",
                             f"database source {key!r} has {col} {theirs!r}, the list row {target!r} has {ours!r}",
                             (str(theirs), str(ours))))
+        # A source the list has not switched on starts paused: an insert that says nothing means running.
+        switch, paused = listed[target]["switch"], row.get("paused", "false")
+        if switch != "on" and paused != "true":
+            out.append((f"db-differs:{key}:paused",
+                        f"database source {key!r} is seeded unpaused, but the list row {target!r} is {switch}",
+                        (f"paused {paused}", switch)))
 
     # 5. One source, one spelling: the writer makes a database row for each config id, so a seed that spells the
     #    same source differently (vendor.acme and vendor:acme) leaves two rows.

@@ -5,6 +5,7 @@ the one query that needs the Postgres tables is marked and skipped without DISCO
 from __future__ import annotations
 
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
 
@@ -316,3 +317,23 @@ def test_source_run_history_asks_for_the_columns_the_report_needs():
     for word in ("source_key", "fetched", "published", "stopped_reason", "started_at", "finished_at", "dry_run",
                  "trigger = 'nightly'", "city = ?"):
         assert word in sql, word
+
+
+@pg
+def test_the_migrations_leave_the_rows_the_ops_check_reads():
+    """ops/tools/opscheck.py reads the seeds from the migration files. Here the database those files built is read
+    instead, so a change the reader cannot see (a function call, a write through a view) still fails."""
+    import sys
+
+    import psycopg
+
+    repo = Path(__file__).resolve().parents[3]
+    sys.path.insert(0, str(repo / "ops/tools"))
+    import opscheck
+
+    read = {key: (r["type"], r["licence_class"], int(r["risk_tier"]), r.get("paused", "false") == "true")
+            for key, r in opscheck.parse_db_sources(repo / "supabase/migrations").items()}
+    with psycopg.connect(PG_URL) as conn:
+        left = {r[0]: tuple(r[1:]) for r in conn.execute(
+            "select key, type, licence_class, risk_tier, paused from public.sources").fetchall()}
+    assert left == read

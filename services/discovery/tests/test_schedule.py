@@ -257,6 +257,8 @@ def test_the_night_report_has_source_health_with_yield_and_last_success(sched):
 @pg
 def test_source_mismatch_rises_and_clears_on_a_tick(sched):
     s, clock, _ = sched
+    # The migrations seed real cities' rows (eventbrite:nairobi); this made-up city does not name them.
+    s.db.execute("update sources set url_or_handle = 'seed:' || key where url_or_handle like 'discovery:%'")
     s.tick()
     open_keys = lambda: {r[0] for r in s.db.execute(
         "select key from discovery_alerts where resolved_at is null").fetchall()}      # noqa: E731
@@ -269,7 +271,8 @@ def test_source_mismatch_rises_and_clears_on_a_tick(sched):
     assert "source_mismatch:nairobi" in open_keys()
     msg = s.db.execute("select message from discovery_alerts where key = 'source_mismatch:nairobi'").fetchone()[0]
     assert "ghost:nairobi" in msg
-    s.db.execute("delete from sources where key = 'ghost:nairobi'")
+    # The writer's role may not delete a source; retiring its row is what the grant allows.
+    s.db.execute("update sources set url_or_handle = 'retired:ghost' where key = 'ghost:nairobi'")
     clock.t += timedelta(minutes=15)
     s.tick()
     assert "source_mismatch:nairobi" not in open_keys()

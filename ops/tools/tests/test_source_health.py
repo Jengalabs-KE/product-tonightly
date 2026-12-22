@@ -68,9 +68,9 @@ insert into public.sources (key, type, name, url_or_handle, licence_class, risk_
   ('feeds', 'feed', 'Made-up feeds', 'feeds', 'public_page', 1, 0.8),
   ('walls', 'site', 'Walls, with a ''quote'' and a -- dash', 'walls', 'public_page', 2, 0.5);
 
-insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability)
+insert into public.sources (key, type, name, url_or_handle, licence_class, risk_tier, reliability, paused)
 -- a comment between the header and the values
-values ('vendor:acme', 'vendor', 'Acme export', 'https://acme.example.org', 'vendor', 4, 0.75)
+values ('vendor:acme', 'vendor', 'Acme export', 'https://acme.example.org', 'vendor', 4, 0.75, true)
 on conflict (key) do nothing;
 """
 
@@ -345,8 +345,8 @@ class ListOnly(unittest.TestCase):
     def test_every_list_only_row_on_main_has_a_reason(self):
         for key, why in oc.LIST_ONLY.items():
             self.assertGreater(len(why), 25, key)
-        self.assertEqual(set(oc.LIST_ONLY), {"ig-watch-list", "venue-sites", "partner-hotels", "business-events",
-                                             "aggregators", "press"})
+        self.assertEqual(set(oc.LIST_ONLY), {"ig-watch-list", "partner-hotels", "business-events", "aggregators",
+                                             "press"})
 
 
 class Feeds(unittest.TestCase):
@@ -452,6 +452,93 @@ def copy_of_main(test: unittest.TestCase) -> Tree:
         t.put(f"supabase/migrations/{p.name}", p.read_text(encoding="utf-8"))
     (t.repo / "supabase/migrations/20261201000000_seed.sql").unlink()
     return t
+
+
+class MappedToRowsThatExist(unittest.TestCase):
+    """Five sources have a list row already: map them and show how they differ, never ask for a second row."""
+
+    FIVE_CONFIG = {"ig:hashtag": "ig-hashtags", "venue_events:nairobi": "venue-sites"}
+    FIVE_DB = {"fsq": "fsq-os", "venue_site": "venue-sites", "google_maps_web": "fr-b-google-pages"}
+
+    def test_the_five_are_mapped(self):
+        for sid, key in self.FIVE_CONFIG.items():
+            self.assertEqual(oc.CONFIG_TO_LIST.get(sid), key)
+        for src, key in self.FIVE_DB.items():
+            self.assertEqual(oc.DB_TO_LIST.get(src), key)
+
+    def test_no_row_is_asked_for_them(self):
+        found = {g for g, _ in oc.source_health_problems(oc.OPS.parent, oc.OPS)}
+        for gid in [f"config-no-list-row:{s}" for s in self.FIVE_CONFIG] + [f"db-no-list-row:{s}" for s in self.FIVE_DB]:
+            self.assertNotIn(gid, found)
+            self.assertNotIn(gid, oc.KNOWN_GAPS)
+
+    def test_their_real_differences_show(self):
+        found = {g for g, _ in oc.source_health_problems(oc.OPS.parent, oc.OPS)}
+        for gid in ("db-differs:venue_site:risk_tier", "writer-differs:venue_events:nairobi:risk_tier",
+                    "writer-differs:ig:hashtag:db_type", "switch:venue-sites"):
+            self.assertIn(gid, found)
+        self.assertNotIn("venue-sites", oc.LIST_ONLY)
+
+
+class MigrationsReadOrRefused(unittest.TestCase):
+    """A statement on the sources table that the check cannot read fails the check (majors 3 and 4)."""
+
+    LATER = "supabase/migrations/20991231000000_later.sql"
+
+    def errors_after(self, sql):
+        t = copy_of_main(self)
+        self.assertEqual(oc.source_health(t.repo, t.ops)[0], [])           # the copy of main is clean
+        t.put(self.LATER, sql)
+        return oc.source_health(t.repo, t.ops)[0]
+
+    def assert_fails(self, sql):
+        errs = self.errors_after(sql)
+        self.assertTrue(any("20991231000000_later.sql" in e or "made_up_new" in e for e in errs), (sql, errs))
+
+    def test_updates_in_any_wording_fail(self):
+        for sql in (
+                "update public.sources set (licence_class, risk_tier) = ('open', 1) where key = 'osm';",
+                'update "public"."sources" set licence_class = \'open\' where key = \'osm\';',
+                "update public.sources set name = 'a; b', licence_class = 'open' where key = 'osm';",
+                "update /* a /* nested */ comment */ public . sources set risk_tier = 1;",
+                "with x as (update public.sources set risk_tier = 1 returning id) select * from x;",
+                "do $$ begin update public.sources set risk_tier = 1; end $$;",
+                "do $$ begin execute format('update public.%I set risk_tier = 1', 'sources'); end $$;",
+                "alter table public.sources alter column paused set default false;",
+                "delete from public.sources where key = 'osm';",
+                "truncate public.sources cascade;",
+                "insert into public.sources (key, type) values ('osm', 'site') on conflict (key) do update set type = 'x';"):
+            with self.subTest(sql=sql):
+                self.assert_fails(sql)
+
+    def test_unpausing_a_seed_fails(self):
+        for sql in ("update public.sources set paused = false where key = 'google_maps_web';",
+                    'update "sources" as s set "paused" = false where s.key = \'google_maps_web\';',
+                    "update public.sources set opted_out = false;"):
+            with self.subTest(sql=sql):
+                self.assert_fails(sql)
+
+    def test_a_new_source_in_any_wording_fails(self):
+        for sql in (
+                'insert into "public"."sources" ("key", type, name, url_or_handle, licence_class, risk_tier) '
+                "values ('made_up_new', 'site', 'x', 'x', 'open', 1);",
+                "insert into public.sources (key, type, name, url_or_handle, licence_class) "
+                "select 'made_up_new', 'site', 'x', 'x', 'open';",
+                "insert into public.sources (key, type, name, url_or_handle, licence_class) "
+                "values (lower('MADE_UP_NEW'), 'site', 'x', 'x', 'open');"):
+            with self.subTest(sql=sql):
+                self.assert_fails(sql)
+
+    def test_statements_that_leave_the_rows_alone_pass(self):
+        self.assertEqual(self.errors_after(
+            "update public.sources set name = 'A; new name' where key = 'osm';\n"
+            "create index made_up_idx on public.sources (key);\n"
+            "grant select on public.sources to service_role;\n"
+            "alter table public.sources add column made_up boolean not null default false;\n"
+            "create table made_up_t (source_id uuid references public.sources (id) on delete cascade);\n"
+            "create function private.made_up() returns void language sql as $f$ "
+            "update public.sources set paused = false $f$;\n"
+            "-- update public.sources set paused = false;\n"), [])
 
 
 class PinnedGaps(unittest.TestCase):
@@ -610,7 +697,7 @@ class NothingHidesBehindAGap(unittest.TestCase):
         self.assertEqual(self.errs(t), [])
         self.sql(t, f"create function public.made_up() returns void language sql as $f$ select 1 $f$;\n"
                     f"do $$ begin {update} end $$;")
-        self.failing(t, "db-update:29990101000000_planted.sql:risk_tier")
+        self.failing(t, "db-unreadable:29990101000000_planted.sql:2")
 
     def test_a_second_seed_does_not_replace_the_first(self):
         t = copy_of_main(self)

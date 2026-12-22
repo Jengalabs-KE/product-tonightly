@@ -8,13 +8,19 @@ Model: opus. Effort: high.
 
 Report only, no code. `.review/pf18-r1.md` is new: round 1 of the takedown drill review.
 
-Result: 0 blockers, 5 majors, 5 minors. **Not ready to land.**
+Result: 0 blockers, 4 majors, 6 minors. **Not ready to land.**
 
 1. The discovery run wipes a different event or venue for good when it only partly looks like a removed one. This is new on the branch.
 2. A removed venue seen again with no map point still becomes a candidate.
-3. A removed venue's name still shows on its events, and the next run publishes new ones with it.
+3. Settled by the founder, now a minor: events at a removed venue keep its name. Only the runbooks need a line.
 4. Other people's Takes about a removed place are still public at `GET /takes/:id` and `GET /users/:id/takes`.
 5. Listings removed before the migration keep their leftover copies, and the page cache refills after a removal.
+
+## Founder said
+
+Asked: "Does removing a venue also take its name off other people's events there?"
+
+> Keep it on events
 
 ## Tests
 
@@ -48,6 +54,6 @@ First runs of discovery, web, phone and API had failures from my set-up (a packa
 
 ## What is left
 
-1. Fix the 5 majors, then a second review.
-2. Nilay: does removing a venue also take its name off other people's events there? (finding 3)
+1. Fix the 4 majors (findings 1, 2, 4 and 5), then a second review.
+2. Write the founder's rule for finding 3 in the two runbooks and in `DECISIONS.md`. Not done here: this session reports only.
 3. pl2-pu2 row: its table `private.source_switched_off_places` is missing from the drill's registry. Whoever lands second must add it.

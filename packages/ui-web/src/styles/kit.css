@@ -266,6 +266,8 @@
 .tn-round-maybe { width: 3.5rem; height: 3.5rem; color: var(--glow-text); }
 .tn-round-in { width: 4.875rem; height: 4.875rem; background: var(--accent); color: var(--on-accent); box-shadow: 0 10px 26px -6px #FF4F8B88; }
 .tn-round-labels { display: flex; gap: 2.125rem; justify-content: center; }
+/* A card on its way out must not make the page wider (a phone would then pan or zoom out). */
+html:has(.tn-swipe), html:has(.tn-swipe) body { overflow-x: clip; }
 .tn-swipe { position: relative; width: 100%; max-width: 22rem; aspect-ratio: 353 / 500; touch-action: pan-y; }
 .tn-swipe-ghost { position: absolute; inset: 1rem 1rem auto; height: 92%; }
 .tn-swipe-top { position: absolute; inset: 0; box-shadow: var(--shadow-lg); cursor: grab; user-select: none; }

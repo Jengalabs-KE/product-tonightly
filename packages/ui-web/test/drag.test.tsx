@@ -2,6 +2,8 @@
 // Element.animate is stood in for here; test pages in a real browser were looked at by hand.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { useState } from "react";
 import * as v1 from "../src/index";
 import * as v2 from "../src/v2";
@@ -135,4 +137,88 @@ describe.each([["first kit", v1.Sheet, ".tn-sheet-head"], ["newer kit", v2.Sheet
     fireEvent.keyDown(document, { key: "Escape" });
     expect(played.map((p) => [p.frames, p.options.duration])).toEqual([[{ opacity: [0, 1] }, 150], [{ opacity: [1, 0] }, 150]]);
   });
+});
+
+describe("swipe card", () => {
+  const onVote = vi.fn();
+  const xs = () => (last().frames as Array<{ transform: string }>).map((f) => Number(/\((-?[\d.]+)px/.exec(f.transform)![1]));
+  const props = { meta: "Rooftop", art: "rooftop", reasons: [] as v1.Reason[], onVote } as const;
+  const show = () => {
+    const r = render(<v1.SwipeCard name="Lantern House" {...props} />);
+    return { ...r, card: screen.getByRole("group", { name: /Lantern House/ }) };
+  };
+  const swipe = (card: Element, to: number, type = "pointerup") => {
+    point(card, "pointerdown", { x: 0, t: 0 });
+    point(card, "pointermove", { x: to / 2, t: 20 });
+    point(card, "pointermove", { x: to, t: 40 });
+    point(card, type, { x: to, t: 40 });
+  };
+  beforeEach(() => onVote.mockClear());
+
+  it("follows the finger, and shows the stamp exactly when letting go would vote", () => {
+    const { card } = show();
+    point(card, "pointerdown", { x: 0, t: 0 });
+    point(card, "pointermove", { x: 90, t: 20 });
+    expect(card.style.transform).toContain("translateX(90px)");
+    expect(card.textContent).not.toContain("IN");
+    point(card, "pointermove", { x: 91, t: 40 });
+    expect(card.textContent).toContain("IN");
+  });
+  it("leaves at the finger's speed and votes once it has left", () => {
+    const { card } = show();
+    swipe(card, -120);
+    expect(xs()[0]).toBe(-120);
+    expect(xs()[1]! + 120).toBeLessThan(-40);
+    expect(onVote).not.toHaveBeenCalled();
+    act(() => last().onfinish!());
+    expect(onVote.mock.calls).toEqual([["pass"]]);
+    expect(card.style.transform).toContain("translateX(0px)");
+    expect(card.textContent).not.toContain("PASS");
+  });
+  it("a short drag springs back from where it was, with no vote", () => {
+    const { card } = show();
+    swipe(card, 60);
+    expect(xs()[0]).toBe(60);
+    expect(xs().at(-1)).toBe(0);
+    expect(onVote).not.toHaveBeenCalled();
+  });
+  it("a new touch catches it on its way out and takes the vote back", () => {
+    const { card } = show();
+    swipe(card, 120);
+    card.style.transform = "translateX(200px)";
+    point(card, "pointerdown", { x: 300, t: 100 });
+    expect(last().cancel).toHaveBeenCalled();
+    expect(card.style.transform).toContain("translateX(200px)");
+    point(card, "pointermove", { x: 120, t: 200 });
+    point(card, "pointerup", { x: 120, t: 400 });
+    expect(xs()[0]).toBe(20);
+    expect(onVote).not.toHaveBeenCalled();
+  });
+  it("the vote is never lost: a press elsewhere, or leaving the page, casts it at once and once only", () => {
+    const { card, unmount } = show();
+    swipe(card, 120);
+    act(() => point(document.body, "pointerdown", { t: 60 }));
+    expect(onVote.mock.calls).toEqual([["in"]]);
+    swipe(card, -120);
+    unmount();
+    expect(onVote.mock.calls).toEqual([["in"], ["pass"]]);
+  });
+  it("a touch the browser took for scrolling is not a vote", () => {
+    const { card } = show();
+    swipe(card, 200, "pointercancel");
+    expect(xs().at(-1)).toBe(0);
+    expect(onVote).not.toHaveBeenCalled();
+  });
+  it("Reduce Motion: votes at once, nothing flies", () => {
+    still(true);
+    const { card } = show();
+    swipe(card, 120);
+    expect(onVote.mock.calls).toEqual([["in"]]);
+    swipe(card, 40);
+    expect(played).toEqual([]);
+  });
+});
+
+it("a thrown card cannot make the page wider", () => {
+  expect(readFileSync(resolve(__dirname, "../src/styles/kit.css"), "utf8")).toContain("html:has(.tn-swipe), html:has(.tn-swipe) body { overflow-x: clip; }");
 });

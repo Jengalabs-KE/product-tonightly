@@ -2,7 +2,8 @@
 // the why sheet and the source line. Same names and props as @tonightly/ui-web, with onPress instead of onClick.
 // Words and rules: docs/product/20-explore-and-things-to-do.md. Built from v2 kit parts and v2 theme roles only:
 // no colour, size or font of its own.
-import { Linking, Pressable, ScrollView, View } from "react-native";
+import { Linking, ScrollView, View } from "react-native";
+import { Pressable } from "../v2/press";
 import { Button, Text } from "../v2/base";
 import { Chip, ChipRow, Switch } from "../v2/controls";
 import { useHaptics } from "../v2/haptics";

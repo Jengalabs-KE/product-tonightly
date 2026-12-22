@@ -17,6 +17,7 @@ import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
+import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
 import { agreeSlot, worksBySlot } from "./slots";
 import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
@@ -186,6 +187,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     repickAsksOn: lockInfo?.asksOn !== false,
     suggestAnotherOn: row.settings.suggest_another === true,
   };
+  if (isIDecide(row)) plan.noCutoff = true;
   if (row.coOrganiserId) plan.coOrganiserId = row.coOrganiserId;
   if (row.settings.custom_deadline === true && row.deadline) plan.cutoffOverride = row.deadline.getTime();
   if (row.headCount != null) plan.headCountOverride = row.headCount;
@@ -270,6 +272,11 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
   // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
   await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
+  // plan/25: an "I decide" plan has no cutoff to end it, so one that nobody confirmed ends as a decided one does.
+  if (isIDecide(row) && isOpen(row.status)) {
+    await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+             values ('plan_expire', ${row.id}, ${new Date(Math.max(tableTime(row) + v2.K.K22.afterTableMs, state.now))}, ${row.stateVersion})`;
+  }
 }
 
 /**
@@ -464,6 +471,7 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
     throw new ApiError(409, "plan_closed", loop.row.status === "booking" || loop.row.status === "booked"
       ? "A booking is under way. Changing the place goes through the booking sheet."
       : "Only a decided Plan can change its place.");
+  noVoteHere(loop.row);
   if (loop.row.shape === "rsvp") throw new ApiError(409, "conflict", "An RSVP plan has one place. Cancel it or start a new one.");
   const current = loop.row.decidedPitchId;
   // Ranked as the vote stands now (the locked place included), so "the runner-up" is the best other place.
@@ -499,6 +507,7 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (by !== loop.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can open the vote.");
   requireLoopOpen(loop.row);
+  noVoteHere(loop.row);
   if (loop.row.mode === "open") return;
   await tx`update public.votes set kind = 'vote', updated_at = now() where plan_id = ${planId} and kind = 'pick'`;
   await tx`update public.plans set mode = 'open', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
@@ -519,6 +528,8 @@ export async function evaluateLoop(
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
   if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
+  // plan/25: only the organiser's own "It's on" decides an "I decide" plan.
+  if (isIDecide(loop.row)) return { locked: false, action: "open" };
   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
   if (opts.trigger === "vote") return { locked: false, action: "open" };
   const { place } = decideLoop(loop);
@@ -577,6 +588,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
   // T39: while votes are hidden, nobody but the organiser sees the slot counts or the standing result.
   const hidden = loop.row.settings.hide_votes === true && isOpen(loop.row.status) && callerId !== loop.row.organiserId;
   const result = resultOf(loop);
+  const iDecide = isIDecide(loop.row) ? await iDecideView(tx, planId, callerId) : null;
   return {
     thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
@@ -597,5 +609,6 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
     // T35: "Still coming?" for the caller, on a decided plan only.
     ...(["locked", "booking", "booked"].includes(loop.row.status) ? { stillComing: await memberStillComing(tx, planId, callerId) } : {}),
+    ...(iDecide ? { iDecide } : {}),
   };
 }

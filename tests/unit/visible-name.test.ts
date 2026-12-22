@@ -41,8 +41,16 @@ const CODE_NAMES: RegExp[] = [
 const CODE_NAMES_IN: Record<string, RegExp[]> = {
   "apps/mobile/app.json": [/"(?:slug|scheme)": "tonightly"/g],
   "apps/mobile/src/shell/links.ts": [/\bSCHEME = "tonightly"/g],
+  // A made-up API reply: the rating field, spelled as the API sends it and the web reads it.
+  "apps/web/scripts/first-screen-replies.json": [/"tonightly": \{/g],
   // The calendar event id. Calendars use it to match an event they already hold, so it never changes.
   "apps/web/app/(guest)/_lib/ics.ts": [/\$\{esc\(e\.uid\)\}@tonightly\b/g],
+  // Storage keys on the phone and in the browser. Renaming one would lose what a person has saved.
+  "apps/mobile/src/features/onboarding/phoneKept.ts": [/"tonightly\.phone\.saves"/g],
+  "apps/mobile/src/features/settings/appearance.ts": [/"tonightly\.(?:theme|reduce-motion)"/g],
+  "apps/mobile/src/features/suggest/afterSave/controller.ts": [/`tonightly\.aftersave\.(?:settings|last-tray)\.\$\{who\}`/g],
+  "apps/web/src/consumer/session/SignIn.tsx": [/`tonightly\.terms\.\$\{userId\}`/g, /"tonightly\.web\.answers"/g],
+  "apps/web/src/consumer/session/browserKept.ts": [/"tonightly\.browser\.saves"/g],
 };
 
 /** Not read by anyone outside the team: tests, developer tools and developer notes. */
@@ -101,5 +109,10 @@ describe("the old name is not shown to anyone", () => {
       "tonightly://plan/1", 'export const ISSUER = "tonightly-api";', "What's on tonight?",
     ]) expect(leftover("apps/web/x.tsx", code), code).toBe(false);
     expect(leftover("apps/mobile/app.json", '    "slug": "tonightly",')).toBe(false);
+    // A storage key is allowed only as written, in its own file.
+    const theme = "apps/mobile/src/features/settings/appearance.ts";
+    expect(leftover(theme, 'export const THEME_KEY = "tonightly.theme";')).toBe(false);
+    expect(leftover(theme, 'export const OTHER_KEY = "tonightly.other";')).toBe(true);
+    expect(leftover("apps/web/x.tsx", 'const KEY = "tonightly.theme";')).toBe(true);
   });
 });

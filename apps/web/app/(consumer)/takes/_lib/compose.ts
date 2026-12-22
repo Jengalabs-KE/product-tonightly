@@ -154,7 +154,7 @@ export type UploadLink = { bucket: string; path: string; uploadUrl: string; meth
 /** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
 export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
   const root = base.replace(/\/$/, "");
-  async function call<R>(method: "GET" | "POST" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
+  async function call<R>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
     const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
     if (signedIn) {
       const token = await getToken();
@@ -198,6 +198,9 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
     createTake: (body: ReturnType<typeof createBody>) => call<{ take: { id: string } }>("POST", "/takes", body),
     /** Undo straight after posting (pb7): the Take goes, the form stays. */
     deleteTake: (id: string) => call<{ ok: true }>("DELETE", `/takes/${encodeURIComponent(id)}`),
+    /** React to a friend's Take, or take the reaction back. Answers with the Take's new reaction summary. */
+    react: (id: string, kind: string, on: boolean) =>
+      call<Take["reactions"]>(on ? "PUT" : "DELETE", `/takes/${encodeURIComponent(id)}/reactions/${encodeURIComponent(kind)}`),
     /** Your own Takes, newest first (the Takes feed's Yours tab). */
     myTakes: () => call<{ takes: Take[]; nextBefore: string | null }>("GET", "/me/takes?limit=30"),
   };

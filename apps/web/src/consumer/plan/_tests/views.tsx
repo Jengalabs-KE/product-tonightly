@@ -5,6 +5,8 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApiCallError } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
+import type { IDecideView } from "@tonightly/contracts";
+import { AskGroup } from "../AskGroup";
 import { NewPlan } from "../NewPlan";
 import { PlanHome, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
@@ -21,13 +23,42 @@ const noted = (pinnedNote: typeof NOTE | null) => ({
   loop: { mode: "simple" as const, shape: "pick_place" as const, headCount: null, cutoff: null, lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [], pinnedNote },
 });
 
+// plan/25: "I decide". Made-up answers and suggestions.
+export const makeAsk = (over: Partial<IDecideView> = {}): IDecideView => ({
+  phase: "asking", rev: 4, place: { name: "Mlima Rooftop", area: "Westlands", kind: "place" }, start: "2026-12-05T16:00:00.000Z", end: "2026-12-05T19:00:00.000Z",
+  timeZone: "Africa/Nairobi", timeFixed: false, wallpaper: "night-dinner", inCount: 3, inBeforeChange: 0, changed: null, showName: true,
+  people: [{ name: "Amani", state: "in", you: true, beforeChange: false }, { name: "Wanjiru", state: "in", you: false, beforeChange: false }, { name: "Baraka", state: "in", you: false, beforeChange: false },
+    { name: "Neema", state: "out", you: false, beforeChange: false }, { name: "Guest", state: "invited", you: false, beforeChange: false }],
+  suggestions: [{ id: "99999999-9999-4999-8999-999999999991", by: "Neema", start: "2026-12-05T17:00:00.000Z", placeName: null }, { id: "99999999-9999-4999-8999-999999999992", by: "Baraka", start: null, placeName: "Pepper Court" }], ...over,
+});
+const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({
+  data: makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } }), ask: initial,
+});
+const hidden = { people: null, suggestions: null };
+
 export const VIEWS: Record<string, View> = {
+  "ask-from-place": { search: `placeId=${makePlace().id}`, el: () => <AskGroup initial={{ target: { kind: "place", id: makePlace().id, name: "Mlima Rooftop", startsAt: null, days: false } }} /> },
+  "ask-event": { search: "eventId=e", el: () => <AskGroup initial={{ target: { kind: "event", id: "e", name: "Taarab Live", startsAt: "2026-12-05T18:00:00.000Z", days: false } }} /> },
+  "ask-search": { el: () => <AskGroup initial={{ hits: makeHits() }} /> },
+  "ask-asking": { el: () => asked() },
+  "ask-sheet": { search: "send=ask", el: () => asked({ inCount: 1, suggestions: [] }) },
+  "ask-changed": { el: () => asked({ changed: "time", inCount: 1, inBeforeChange: 2, people: makeAsk().people!.map((p) => ({ ...p, beforeChange: !p.you })) }, {}, { editTime: true }) },
+  "ask-on-sheet": { el: () => asked({ phase: "on" }, locked, { send: "on", place: makePlace() }) },
+  "ask-on": { el: () => asked({ phase: "on" }, locked, { place: makePlace() }) },
+  "ask-off": { el: () => asked({ phase: "off" }, { status: "cancelled" }) },
+  "ask-off-sheet": { el: () => asked({ phase: "off" }, { status: "cancelled" }, { send: "off", venue: ["Hi, we have to cancel our table. Thank you."] }) },
+  "ask-over": { el: () => asked({ phase: "over" }, { status: "expired" }) },
+  "ask-over-on": { el: () => asked({ phase: "over" }, locked) },
+  "ask-gone": { el: () => asked({ place: { name: null, area: null, kind: "place" } }) },
+  "ask-member": { as: WANJIRU, el: () => asked(hidden, {}, {}, WANJIRU) },
+  "ask-confirm-cancel": { el: () => asked({}, {}, { confirm: "cancel" }) },
   "plans-list": { el: () => <PlansList initial={{ plans: makeSummaries() }} /> },
   "plans-empty": { el: () => <PlansList initial={{ plans: [] }} /> },
   "plans-loading": { el: () => <PlansList /> },
   "plans-failed": { el: () => <PlansList initial={{ failed: true }} /> },
   "plans-asked": { el: () => <PlansList initial={{ plans: [], asked: true }} /> },
   "new-plan": { el: () => <NewPlan initial={{ crews: [{ id: "88888888-8888-4888-8888-888888888888", name: "Friday crew", memberCount: 6 }] }} /> },
+  "new-plan-ask-on": { el: () => <NewPlan askOn initial={{ crews: [] }} /> },
   "new-plan-from-place": { search: `placeId=${makePlace().id}`, el: () => <NewPlan initial={{ target: { name: "Saffron Yard", category: "food" } }} /> },
   // The organiser, voting open, three pitches in.
   "plan-voting": { search: "invite=1", el: () => home({ data: makeData() }) },
@@ -43,6 +74,10 @@ export const VIEWS: Record<string, View> = {
   "plan-itson": { el: () => home({ data: makeData({ planOver: locked, result: makeResult() }), decided: { place: makePlace() } }) },
   "plan-itson-member": { as: OTIENO, el: () => home({ data: makeData({ as: OTIENO, planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace() } }) },
   "plan-itson-confirm": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ tieMessage: "It was a tie, so we flipped a coin.", canPickOther: true, needsOrganiserConfirm: true, organiserConfirmed: false }) }), decided: { place: makePlace({ whatsapp: null }) } }) },
+  // A friend who has not voted yet: the totals wait for her own vote.
+  "plan-voting-unvoted": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, votes: new Map() }) }) },
+  "plan-itson-booking": { el: () => home({ data: makeData({ planOver: { ...locked, status: "booking" }, result: makeResult() }), decided: { place: makePlace() } }) },
+  "plan-itson-booked": { el: () => home({ data: makeData({ planOver: { ...locked, status: "booked" }, result: makeResult() }), decided: { place: makePlace() } }) },
   "plan-no-winner": { el: () => home({ data: makeData({ planOver: locked, result: makeResult({ status: "nothing_passes", winningPitchId: null, runnerUpIds: [], reasons: [], summary: null, help: "Nothing on the list fits everyone's budget. Pitch a cheaper spot and vote again." }) }) }) },
   "plan-note-member": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, planOver: noted(NOTE) }) }) },
   "plan-note-organiser": { el: () => home({ data: makeData({ planOver: noted(NOTE) }), note: { msg: { tone: "success", text: "Note pinned. 2 people who are Going or Maybe were told." } } }) },

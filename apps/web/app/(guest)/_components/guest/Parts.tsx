@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { markPromptSeen, promptSeen, browserStore } from "../../_lib/prompt";
 import { closesLine, guestPlus, heroMeta, heroTitle, namesLine, optionLetter } from "../../_lib/guest/present";
 import { type GuestCard, type GuestOption, type VoteValue } from "../../_lib/guest/contract";
@@ -55,20 +55,16 @@ function CountLine({ o, simple }: { o: GuestOption; simple: boolean }) {
 }
 
 type OptionsProps = {
+  /** As the guest has marked them (`markedOptions`): a tap shows before it is saved. */
   options: readonly GuestOption[];
-  busy: string | null;
   onVote: (pitchId: string, value: VoteValue) => void;
-  /** The guest said they can't make it: no place counts as picked, so any tap brings them back in. */
-  out?: boolean;
 };
 
 /** Simple mode: one tap on a place is both "I'm in" and the pick. */
-export function SimpleOptions({ options, busy, onVote, out = false }: OptionsProps) {
+export function SimpleOptions({ options, onVote }: OptionsProps) {
   return (
     <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
-      {options.map((raw, i) => {
-        const o = { ...raw, picked: raw.picked && !out };
-        return (
+      {options.map((o, i) => (
         <li key={o.pitchId} className={o.picked ? "pg-opt pg-opt--picked" : "pg-opt"}>
           <Thumb url={o.photoUrl} />
           <div className="pg-opt-body">
@@ -82,15 +78,13 @@ export function SimpleOptions({ options, busy, onVote, out = false }: OptionsPro
               className={o.picked ? "pg-btn pg-btn--sm pg-btn--done" : "pg-btn pg-btn--sm pg-btn--tinted"}
               aria-pressed={o.picked}
               aria-label={o.picked ? `Your pick: ${o.name}` : `I'm in, ${o.name}`}
-              disabled={busy !== null}
               onClick={() => (o.picked ? undefined : onVote(o.pitchId, "in"))}
             >
               {o.picked ? <><CheckIcon size={18} /> Picked</> : "I'm in"}
             </button>
           )}
         </li>
-        );
-      })}
+      ))}
     </ul>
   );
 }
@@ -98,7 +92,7 @@ export function SimpleOptions({ options, busy, onVote, out = false }: OptionsPro
 const VOTE_LABEL: Record<VoteValue, string> = { in: "In", maybe: "Maybe", pass: "Pass" };
 
 /** The open vote: In, Maybe or Pass on each place. Saved on every tap. */
-export function VoteOptions({ options, busy, onVote }: OptionsProps) {
+export function VoteOptions({ options, onVote }: OptionsProps) {
   return (
     <ul className="pg-stack" style={{ listStyle: "none", padding: 0 }} aria-label="Places">
       {options.map((o, i) => (
@@ -119,7 +113,6 @@ export function VoteOptions({ options, busy, onVote }: OptionsProps) {
                   data-v={v}
                   aria-pressed={o.mine === v}
                   aria-label={`${VOTE_LABEL[v]} on ${o.name}`}
-                  disabled={busy !== null}
                   onClick={() => (o.mine === v ? undefined : onVote(o.pitchId, v))}
                 >
                   {VOTE_LABEL[v]}
@@ -133,22 +126,35 @@ export function VoteOptions({ options, busy, onVote }: OptionsProps) {
   );
 }
 
-/** Are you coming? In, or can't. Used for the open vote, RSVP plans and locked plans. */
-export function ComingPanel({ card, busy, onAnswer, heading = "Are you coming?" }: { card: GuestCard; busy: string | null; onAnswer: (s: "in" | "out") => void; heading?: string }) {
+/**
+ * Are you coming? In, or can't. Used for the open vote, RSVP plans and locked plans.
+ * While an answer is being saved its button is marked; the words above change once the server has it.
+ */
+export function ComingPanel({ card, saving, onAnswer, heading = "Are you coming?" }: { card: GuestCard; saving: "in" | "out" | null; onAnswer: (s: "in" | "out") => void; heading?: string }) {
   const state = card.you?.state ?? "invited";
+  const button = (to: "in" | "out", rest: string, label: ReactNode) => (
+    <button
+      type="button"
+      className={saving === to ? `pg-btn ${rest} pg-btn--${to === "in" ? "done" : "out"}` : `pg-btn ${rest}`}
+      aria-pressed={saving === to || undefined}
+      onClick={() => onAnswer(to)}
+    >
+      {label}
+    </button>
+  );
   return (
     <div className="pg-panel" data-testid="coming">
       <p className="pg-label" role="status" aria-live="polite">
         {state === "in" ? "You're coming" : state === "out" ? "You can't make it" : heading}
       </p>
       {state === "in" ? (
-        <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => onAnswer("out")}>I can&apos;t make it</button></div>
+        <div className="pg-center">{button("out", "pg-btn--plain", "I can't make it")}</div>
       ) : state === "out" ? (
-        <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy !== null} onClick={() => onAnswer("in")}>Actually, I&apos;m coming</button></div>
+        <div className="pg-center">{button("in", "pg-btn--plain", "Actually, I'm coming")}</div>
       ) : (
         <div className="pg-ask">
-          <button type="button" className="pg-btn pg-btn--sm" disabled={busy !== null} onClick={() => onAnswer("in")}>I&apos;m coming</button>
-          <button type="button" className="pg-btn pg-btn--sm pg-btn--tinted" disabled={busy !== null} onClick={() => onAnswer("out")}>I can&apos;t make it</button>
+          {button("in", saving === "out" ? "pg-btn--sm pg-btn--tinted" : "pg-btn--sm", saving === "in" ? <><CheckIcon size={18} /> I&apos;m coming</> : "I'm coming")}
+          {button("out", "pg-btn--sm pg-btn--tinted", "I can't make it")}
         </div>
       )}
     </div>
@@ -199,7 +205,7 @@ export function Nudge({ planId }: { planId: string }) {
 }
 
 /** Optional name: "So the crew knows it's you". Controlled, so the Done button can save it too. */
-export function NameField({ value, onChange, onSave, saving, inPanel = false }: { value: string; onChange: (v: string) => void; onSave?: () => void; saving?: boolean; inPanel?: boolean }) {
+export function NameField({ value, onChange, onSave, saving, inPanel = false, hint = "So the crew knows it's you" }: { value: string; onChange: (v: string) => void; onSave?: () => void; saving?: boolean; inPanel?: boolean; hint?: string }) {
   const typed = value.trim().length > 0;
   return (
     <form
@@ -217,7 +223,7 @@ export function NameField({ value, onChange, onSave, saving, inPanel = false }: 
         maxLength={40}
         autoComplete="given-name"
         enterKeyHint="done"
-        placeholder="So the crew knows it's you"
+        placeholder={hint}
         onChange={(e) => onChange(e.target.value)}
       />
       {onSave && typed ? (

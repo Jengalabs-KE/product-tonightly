@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { ActivityIndicator, Pressable, View, type StyleProp, type ViewStyle } from "react-native";
+import { ActivityIndicator, View, type StyleProp, type ViewStyle } from "react-native";
+import { Pressable } from "../v2/press";
 import { tokens } from "../tokens/generated";
 import { useTheme, typeStyle, fontFor } from "../theme";
 import { Icon, type IconName } from "./Icon";
@@ -68,14 +69,15 @@ export function Button({ children, onPress, variant = "primary", size = "lg", ic
       disabled={off}
       onPress={onPress}
       hitSlop={slop ? { top: slop, bottom: slop, left: 2, right: 2 } : undefined}
-      style={({ pressed }) => [
+      haptic={variant === "primary" || variant === "glow" ? "light" : "none"}
+      reduceMotion={theme.reduceMotion || undefined}
+      style={[
         {
           minHeight: h, borderRadius: 999, paddingHorizontal: size === "lg" ? 22 : size === "sm" ? 16 : 12,
           flexDirection: "row", alignItems: "center", justifyContent: "center", gap: size === "xs" ? 6 : 8,
           backgroundColor: l.bg, alignSelf: full ? "stretch" : "flex-start", overflow: "hidden",
         },
         l.border ? { borderWidth: 1.5, borderColor: l.border } : null,
-        pressed && !off ? { transform: [{ scale: 0.97 }], opacity: 0.85 } : null,
         style,
       ]}
     >
@@ -112,8 +114,8 @@ export function IconButton({ icon, label, onPress, variant = "soft", dot, size =
   }[variant];
   const slop = Math.max(0, Math.ceil((44 - size) / 2));
   return (
-    <Pressable role="button" aria-label={dot ? `${label}, new` : label} aria-selected={selected} onPress={onPress} hitSlop={slop || undefined}
-      style={({ pressed }) => [{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: look.bg }, pressed && { opacity: 0.8 }]}>
+    <Pressable role="button" aria-label={dot ? `${label}, new` : label} aria-selected={selected} onPress={onPress} hitSlop={slop || undefined} reduceMotion={theme.reduceMotion || undefined}
+      style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: look.bg }}>
       <Icon name={icon} size={Math.round(size / 2)} weight={iconWeight} color={look.fg} />
       {dot ? <View aria-hidden style={{ position: "absolute", top: size * 0.2, right: size * 0.22, width: 9, height: 9, borderRadius: 5, backgroundColor: c.accent, borderWidth: 2, borderColor: look.bg === "transparent" ? c.bg : look.bg }} /> : null}
     </Pressable>

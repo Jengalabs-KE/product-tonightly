@@ -64,12 +64,21 @@ export function b17World() {
   let seenEmpty = false;
   /** pb7 tests: DELETE /takes/:id waits for this before answering (a slow Undo). */
   let deleteGate: Promise<void> | null = null;
+  /** pb7 tests: the friends' feed answers in this many pages; page 1 holds one older friend's Take. */
+  let seenPages = 1;
+  /** pb7 tests: pages of the friends' feed, each a list of ["take" | "visit", id]; page p answers script[p], next page is p + 1. */
+  let seenScript: Array<Array<["take" | "visit", string]>> | null = null;
+  /** pb7 tests: routes that answer 500, as "DELETE /takes/:id" or "GET /me/seen?page=1". */
+  const failing = new Set<string>();
   const profilePrivacy: { takes: "everyone" | "friends" | "only_me" } = { takes: "everyone" };
   const calls: Array<{ method: string; path: string; body: unknown }> = [];
   let plusAskedAt: string | null = null;
   const plan = { asksUsedToday: 8 as number | null };
   const myPlan = () => ({ tier: "free", asksUsedToday: plan.asksUsedToday, asksPerDay: 20, remindPerPlan: 15, resetsAt: "2027-02-05T21:00:00.000Z", notifyWhenOpenAt: plusAskedAt });
-  const saves = [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
+  const saves: Array<{ id: string; placeId: string | null; eventId: string | null; activityId?: string; collectionId: null; folder: string | null; createdAt: string }> =
+    [{ id: uuid(), placeId: PLACE, eventId: null, collectionId: null, folder: "Date night", createdAt: iso(100) }];
+  /** pf23: the listed things to do that have a save, by ID. */
+  const things = new Map<string, string>();
 
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
   const err = (status: number, code: string, message: string) => json(status, { error: { code, message } });
@@ -78,6 +87,7 @@ export function b17World() {
   async function handle(method: string, path: string, query: URLSearchParams, body: Record<string, unknown> | undefined): Promise<Response | null> {
     const key = `${method} ${path.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, ":id")}`;
     if (notServed.has(key)) return err(404, "not_found", "No such endpoint.");
+    if (failing.has(key) || (query.has("page") && failing.has(`${key}?page=${query.get("page")}`))) return err(500, "internal", "Something went wrong.");
     let m: RegExpExecArray | null;
     if (method === "GET" && path === "/criteria") return json(200, { set: "restaurant", criteria: [{ key: "food", label: "Food" }, { key: "service", label: "Service" }, { key: "vibe", label: "Vibe" }, { key: "value", label: "Value" }], optional: [{ key: "authenticity", label: "Authenticity" }] });
     if (method === "GET" && path === "/tags") return json(200, { groups: [{ group: "taste", tags: [{ slug: "delicious", label: "Delicious" }] }, { group: "vibe", tags: [{ slug: "chill", label: "Chill" }] }, { group: "music", tags: [{ slug: "live-music", label: "Live music" }] }] });
@@ -157,6 +167,10 @@ export function b17World() {
       return json(200, settings);
     }
     if (method === "GET" && path === "/me/saves") return json(200, { saves });
+    if (method === "GET" && things.has(path.replace("/activities/", ""))) {
+      const id = path.replace("/activities/", "");
+      return json(200, { activity: { id, title: things.get(id), kind: "outdoors", kindName: "Outdoors", areaName: "Test Area", placeName: null } });
+    }
     if (method === "GET" && (path === "/me/following" || path === "/me/followers")) return json(200, { users: [{ id: FRIEND, handle: "wanjiru.ke", firstName: "Wanjiru", photoPath: null, cityId: null, kind: "member", bio: null, favouriteCuisine: null, persona: null }] });
     if (method === "GET" && path === "/plans") return json(200, { plans: [] });
     if (method === "GET" && (m = /^\/plans\/([^/]+)\/result$/.exec(path))) {
@@ -210,14 +224,28 @@ export function b17World() {
     if (method === "GET" && path === "/me/seen") {
       if (seenEmpty) return json(200, { items: [], coldStart: false, nextPage: null });
       // Friends' Takes (not mine), newest first, each with its place name.
-      const items = [...takes.values()].filter((t) => !t.mine).map((t) => ({ kind: "take", id: t.id, at: t.createdAt, take: t, name: "Saffron Yard", category: "food", why: null }));
-      return json(200, { items, coldStart: false, nextPage: null });
+      const row = (t: Take) => ({ kind: "take", id: t.id, at: t.createdAt, take: t, name: "Saffron Yard", category: "food", why: null });
+      if (seenScript) {
+        const p = Number(query.get("page") ?? 0);
+        const items = (seenScript[p] ?? []).map(([kind, id]) => (kind === "take" ? row(take({ id })) : { kind: "visit", id, at: iso(10), name: "Kiko's Kitchen", category: "food", why: null }));
+        return json(200, { items, coldStart: false, nextPage: p + 1 < seenScript.length ? p + 1 : null });
+      }
+      if (query.get("page") === "1") {
+        const older = take({ id: "eeeeeeee-0000-4000-8000-000000000002", text: "An older one.", createdAt: iso(5000) });
+        return json(200, { items: [row(older)], coldStart: false, nextPage: null });
+      }
+      const items = [...takes.values()].filter((t) => !t.mine).map(row);
+      return json(200, { items, coldStart: false, nextPage: seenPages > 1 ? 1 : null });
     }
     return null;
   }
 
   return {
     takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, plan,
+    saveThing(id: string, title: string) {
+      things.set(id, title);
+      saves.push({ id: uuid(), placeId: null, eventId: null, activityId: id, collectionId: null, folder: null, createdAt: iso(1) });
+    },
     get plusAskedAt() { return plusAskedAt; },
     get settings() { return settings; },
     get deleted() { return deleted; },
@@ -226,6 +254,11 @@ export function b17World() {
     get seenEmpty() { return seenEmpty; },
     set seenEmpty(v: boolean) { seenEmpty = v; },
     get deleteGate() { return deleteGate; },
+    get seenPages() { return seenPages; },
+    set seenPages(v: number) { seenPages = v; },
+    get seenScript() { return seenScript; },
+    set seenScript(v: Array<Array<["take" | "visit", string]>> | null) { seenScript = v; },
+    failing,
     set deleteGate(v: Promise<void> | null) { deleteGate = v; },
     /** Wraps the shell's fake: B17's routes first, then everything else. */
     wrap(next: (url: string, init?: RequestInit) => Promise<Response>) {

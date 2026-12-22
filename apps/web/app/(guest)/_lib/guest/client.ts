@@ -4,7 +4,7 @@
  */
 import {
   isAskAnswer, isGuestCard, isSpotList,
-  type AskAnswer, type GuestCard, type GuestErrorCode, type PitchTarget, type Spot, type VoteValue,
+  type AskAnswer, type GuestCard, type GuestErrorCode, type IDecideSuggest, type JoinAnswer, type PitchTarget, type Spot, type VoteValue,
 } from "./contract";
 
 export class GuestCallError extends Error {
@@ -27,6 +27,7 @@ async function request(code: string, method: "GET" | "POST" | "PUT" | "DELETE", 
       headers: { accept: "application/json", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      keepalive: method !== "GET", // a change already sent still arrives if the guest leaves
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
@@ -52,8 +53,11 @@ async function call(code: string, method: "GET" | "POST" | "PUT", path: string, 
 export const guestClient = {
   card: (code: string) => call(code, "GET", ""),
   join: (code: string, firstName?: string) => call(code, "POST", "/join", firstName ? { firstName } : {}),
+  /** "I decide": the first tap joins with the answer. */
+  joinWith: (code: string, first: JoinAnswer, firstName?: string) => call(code, "POST", "/join", { ...first, ...(firstName ? { firstName } : {}) }),
+  suggest: (code: string, body: IDecideSuggest) => call(code, "POST", "/suggest", body),
   vote: (code: string, pitchId: string, value: VoteValue) => call(code, "PUT", "/vote", { pitchId, value }),
-  answer: (code: string, state: "in" | "out") => call(code, "PUT", "/answer", { state }),
+  answer: (code: string, state: "in" | "out", rev?: number) => call(code, "PUT", "/answer", rev === undefined ? { state } : { state, rev }),
   rename: (code: string, firstName: string) => call(code, "PUT", "/name", { firstName }),
   pitch: (code: string, target: PitchTarget) => call(code, "POST", "/pitch", target),
   takeSeat: (code: string) => call(code, "POST", "/seat", {}),

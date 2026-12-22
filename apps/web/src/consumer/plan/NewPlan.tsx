@@ -9,7 +9,7 @@ import { cityParts, dayLabel } from "../lib/format";
 import { planWhen, thingWindow } from "../lib/things";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, TimeRangeSlider, Toggle } from "./kit";
+import { ActionButton, Chip, ChipRow, Heading, Notice, TextField, LinkButton, TimeRangeSlider, Toggle } from "./kit";
 import { deadlineChoices } from "./PlanSections";
 import { OCCASIONS, type Occasion } from "./words";
 
@@ -18,7 +18,7 @@ type Crew = { id: string; name: string; memberCount: number };
 type Target = { name: string; category: string };
 
 /** `initial` starts the form without the API (tests and the screenshot script); pages never pass it. */
-export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew[] } } = {}) {
+export function NewPlan({ initial, askOn = false }: { initial?: { target?: Target; crews?: Crew[] }; /** plan/25: "Ask the group" is switched on. */ askOn?: boolean } = {}) {
   const { api } = useSession();
   const router = useRouter();
   const sp = useSearchParams();
@@ -134,6 +134,15 @@ export function NewPlan({ initial }: { initial?: { target?: Target; crews?: Crew
           {target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
         </Text>
       </div>
+      {askOn && !activityId ? (
+        <div className="plw-card plw-between">
+          <div className="plw-grow">
+            <Text variant="label" as="p">Already know where?</Text>
+            <Text variant="footnote" color="muted" as="p">Ask who&apos;s in. No list and no vote: you decide.</Text>
+          </div>
+          <LinkButton href={`/plans/ask${placeId ? `?placeId=${encodeURIComponent(placeId)}` : eventId ? `?eventId=${encodeURIComponent(eventId)}` : ""}`} kind="tinted" size="sm">Ask the group</LinkButton>
+        </div>
+      ) : null}
       <div className="plw-card plw-stack">
         <fieldset className="plw-fieldset">
           <legend className="plw-label t-overline">What for?</legend>

@@ -11,8 +11,12 @@ import { CITY_TZ, cityParts } from "../lib/format";
 import { cityDate, wallToIso } from "../lib/time";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, ErrorState, Heading, Notice, TextField, Toggle } from "./kit";
-import { callSelf, phaseOf, type SelfBooking } from "./selfBookingCalls";
+import type { callSelf as CallSelf } from "./selfBookingCalls";
+import { phaseOf, type SelfBooking } from "./selfBookingPhase";
 import { planTitle, type Plan } from "./words";
+
+// Loaded on the first call, not with the page: it keeps the first screen under its limit.
+const callSelf: typeof CallSelf = async (...args) => (await import("./selfBookingCalls")).callSelf(...args);
 
 export type SelfBookingInitial = { plan: Plan; placeId: string | null; placeName: string | null; booking: SelfBooking | null; error?: string };
 

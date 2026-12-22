@@ -174,6 +174,18 @@ describe("the live Square up port", () => {
     expect(su.payTo.number).toBe("");
   });
 
+  it("opens one whose payer is gone as read only, with no number (pf37a)", async () => {
+    const { squareUp } = routes.getSquareUp.response.parse({ squareUp: {
+      id: "55555555-0000-4000-8000-000000000998", planId: PLAN, collectorId: null, mode: "even", status: "open", currency: "KES", payTo: null, venueName: null, payerGone: true,
+      billShillings: 900, tipShillings: 0, totalShillings: 900, postedAt: null, createdAt: "2026-12-01T18:00:00.000Z",
+      lines: [{ userId: B, share: 450, due: 450, state: "owed", remindersSent: 0, guest: false, name: null, paidIn: null }],
+    } });
+    const port = liveSquareUps({ call: async () => ({ squareUp }) } as never);
+    const su = (await port.get(PLAN, B, input.names))!;
+    expect(su).toMatchObject({ payerGone: true, settled: false, collectorName: "A former member" });
+    expect(su.payTo.number).toBe("");
+  });
+
   it("refuses a till or anything but the organiser's own number", async () => {
     const { port } = makeApi();
     await expect(port.create(PLAN, A, [A, B], { ...input, payTo: { kind: "till", registeredName: "X", till: "1" } as never, draft: draftFor([A, B]) })).rejects.toBeInstanceOf(SquareUpRefused);

@@ -39,7 +39,7 @@ export type PayTo = { kind: "mpesa"; number: string };
 export interface SquareUp {
   id: string;
   planId: string;
-  /** Null once the person who paid has deleted their account (a settled Square up stays). */
+  /** Null once the person who paid has deleted their account (or, with `payerGone`, left). */
   collectorId: string | null;
   collectorName: string;
   /** Names as the plan shows them, for the share lines. */
@@ -56,6 +56,8 @@ export interface SquareUp {
   guestIds?: string[];
   /** Every share is paid or let off: the collector's number is no longer shown. */
   settled?: boolean;
+  /** The person who paid left the plan or deleted their account before everyone paid: read only, no number (pf37a). */
+  payerGone?: boolean;
   /** When the split reached the plan chat; null when it hasn't yet (offline, or the post failed). */
   postedAt: number | null;
   createdAt: number;

@@ -28,11 +28,13 @@ delete from public.plan_members where plan_id = pg_temp.id('plan') and user_id =
 select is((select status || ':' || coalesce(pay_to_number, '-') from public.square_ups where id = pg_temp.g('901')), 'cancelled:-',
           'the payer leaves: the open Square up is cancelled and the number cleared');
 select ok((select draft::text not like '%' || pg_temp.uid('bob') || '%' from public.square_ups where id = pg_temp.g('901')), '...and their ID is out of the split');
-select is((select status from public.square_ups where id = pg_temp.g('902')), 'settled', 'a settled one stays settled');
+select ok((select payer_gone from public.square_ups where id = pg_temp.g('901')), '...and marked, so the others still read it');
+select is((select status || ':' || payer_gone from public.square_ups where id = pg_temp.g('902')), 'settled:false', 'a settled one stays settled');
 
 -- A payer deletes their account ------------------------------------------------------------------------------
 select pg_temp.su('903', 'alice', pg_temp.id('plan'), 'open');
 select pg_temp.su('904', 'alice', pg_temp.id('party'), 'settled');
+select pg_temp.su('909', 'alice', pg_temp.id('plan'), 'cancelled');
 insert into public.upload_links (bucket, path, user_id, created_at)
 select 'takes', pg_temp.up('alice', n), pg_temp.uid('alice'), now() - interval '1 day' from unnest(array['801', '802']) n;
 insert into public.upload_links (bucket, path, user_id) values ('takes', pg_temp.up('alice', '803'), pg_temp.uid('alice'));
@@ -42,6 +44,8 @@ create temp table gone as select private.delete_account(pg_temp.uid('alice'), tr
 
 select is((select count(*)::int from public.square_ups where pay_to_number is not null), 0, 'no pay-to number is left');
 select is((select status || ':' || (created_by is null)::text from public.square_ups where id = pg_temp.g('903')), 'cancelled:true', 'the open one is cancelled');
+select ok((select payer_gone from public.square_ups where id = pg_temp.g('903')), '...and marked, so the others still read it');
+select ok((select not payer_gone from public.square_ups where id = pg_temp.g('909')), 'one dropped by hand before is not');
 select is((select status || ':' || (created_by is null)::text from public.square_ups where id = pg_temp.g('904')), 'settled:true', 'a settled one stays, without them');
 select is((select count(*)::int from public.square_ups where draft::text like '%' || pg_temp.uid('alice') || '%'), 0, 'their ID is in no split');
 select is((select draft -> 'members' ->> 1 from public.square_ups where id = pg_temp.g('904')), pg_temp.uid('dave')::text, 'the others stay in the split');
@@ -59,6 +63,33 @@ select pg_temp.su('905', 'carol', pg_temp.id('plan'), 'open');
 select private.delete_account(pg_temp.uid('dave'));
 select is((select status || ':' || pay_to_number from public.square_ups where id = pg_temp.g('905')), 'open:+254700000001', 'someone else''s Square up stays open');
 select is((select count(*)::int from public.square_ups where draft::text like '%' || pg_temp.uid('dave') || '%'), 0, '...without the ID of the member who deleted their account');
+
+-- The last person who owes deletes their account ---------------------------------------------------------------
+create function pg_temp.person(n text) returns void language sql as $$
+  insert into auth.users (id) values (pg_temp.g(n)) on conflict do nothing;
+  insert into public.users (id, first_name) values (pg_temp.g(n), 'Test ' || n) on conflict do nothing $$;
+select pg_temp.person(n) from unnest(array['d01', 'd02', 'd03', 'd04']) n;
+insert into public.square_up_guest_shares (square_up_id, first_name, amount_minor, state) values (pg_temp.g('905'), 'Test guest', 500, 'marked_paid');
+update public.square_up_shares set state = 'confirmed' where square_up_id = pg_temp.g('905');
+insert into public.square_up_shares (square_up_id, user_id, amount_minor) values (pg_temp.g('905'), pg_temp.g('d01'), 500);
+select private.delete_account(pg_temp.g('d01'));
+select is((select status from public.square_ups where id = pg_temp.g('905')), 'open', 'a guest still owes: it stays open');
+update public.square_up_guest_shares set state = 'confirmed' where square_up_id = pg_temp.g('905');
+insert into public.square_up_shares (square_up_id, user_id, amount_minor) values (pg_temp.g('905'), pg_temp.g('d02'), 500);
+select private.delete_account(pg_temp.g('d02'));
+select is((select status || ':' || coalesce(pay_to_number, '-') from public.square_ups where id = pg_temp.g('905')), 'settled:-', 'nobody owes any more: settled, and the number is cleared');
+
+-- An account removed without delete_account, and a deleted Plan ------------------------------------------------
+insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to, status, pay_to_number, draft)
+values (pg_temp.g('906'), pg_temp.id('plan'), pg_temp.g('d03'), 1000, 'KES', 'even', 'organiser', 'open', '+254700000001', jsonb_build_object('members', jsonb_build_array(pg_temp.g('d03'))));
+delete from public.users where id = pg_temp.g('d03');
+select is((select status || ':' || coalesce(pay_to_number, '-') || ':' || payer_gone from public.square_ups where id = pg_temp.g('906')), 'cancelled:-:true', 'the payer''s row goes any other way: closed, number cleared, still readable');
+select ok((select draft::text not like '%' || pg_temp.g('d03') || '%' from public.square_ups where id = pg_temp.g('906')), '...and their ID is out of the split');
+insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to, status, pay_to_number)
+values (pg_temp.g('907'), pg_temp.id('party'), pg_temp.g('d04'), 1000, 'KES', 'even', 'organiser', 'open', '+254700000001');
+delete from public.plans where id = pg_temp.id('party');
+select is((select status || ':' || coalesce(pay_to_number, '-') || ':' || payer_gone from public.square_ups where id = pg_temp.g('907')), 'cancelled:-:false', 'its Plan is deleted: closed and the number cleared');
+select isnt(pg_temp.try('carol', $$select private.settle_square_ups('{}')$$), 'ok', 'the apps cannot settle one directly');
 
 -- The nightly clean-up, for everyone ---------------------------------------------------------------------------
 insert into public.takes (id, place_id, author_id, overall) values (pg_temp.g('f21'), pg_temp.id('P1'), pg_temp.uid('carol'), 4);

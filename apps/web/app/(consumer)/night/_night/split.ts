@@ -163,6 +163,15 @@ export function shareLine(state: ShareState, who: { collector: boolean; me: bool
   }
 }
 
+/** One share of a Square up whose payer is gone (pf37a): what was said and confirmed, with nobody left to confirm the rest. */
+export function closedLine(l: { state: ShareState; due: number; paidIn?: "mpesa" | "cash" | null }): string {
+  const cash = l.paidIn === "cash" ? " in cash" : "";
+  if (l.state === "confirmed") return `Paid${cash}`;
+  if (l.state === "marked_paid") return `Says paid${cash}, not confirmed`;
+  if (l.state === "waived") return "Let off";
+  return l.due > 0 ? "Not paid yet" : "Nothing to pay";
+}
+
 // Phone numbers ---------------------------------------------------------------------------------------
 
 // The one reader shared with sign-in, contact matching and the phone app (`@tonightly/contracts`).

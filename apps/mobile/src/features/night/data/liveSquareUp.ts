@@ -65,6 +65,7 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     result,
     shares,
     settled: v.status === "settled",
+    payerGone: v.payerGone === true,
     postedAt: v.postedAt ? Date.parse(v.postedAt) : null,
     createdAt: created,
     updatedAt: created,

@@ -273,7 +273,6 @@ describe("Square up", () => {
   const stored = async (id: string) => (await env.admin.sql<{ status: string; n: string | null; draft: string | null }[]>`
     select status, pay_to_number as n, draft::text as draft from public.square_ups where id = ${id}`)[0]!;
   const startsAgain = async () => {
-    expect((await b.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
     const again = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, c.userId]) });
     expect(again.squareUp).toMatchObject({ collectorId: b.userId, status: "open" });
   };
@@ -285,7 +284,15 @@ describe("Square up", () => {
     const row = await stored(squareUp!.id);
     expect(row).toMatchObject({ status: "cancelled", n: null });
     expect(row.draft).not.toContain(a.userId);
+    // The others still read the bill and what each had paid, but nobody can change it.
+    const seen = (await b.client.call("getSquareUp", { params: { planId } })).squareUp!;
+    expect(seen).toMatchObject({ id: squareUp!.id, status: "open", payerGone: true, collectorId: null, payTo: null, totalShillings: 3000 });
+    expect(seen.lines.map((l) => [l.userId, l.state])).toEqual([[b.userId, "marked_paid"], [c.userId, "owed"]]);
+    expect(JSON.stringify(seen)).not.toContain(a.userId);
+    await expectApiError(c.client.call("squareUpShare", { params: { planId, userId: c.userId }, body: { action: "mark_paid" } }), 404);
+    await expectApiError(c.client.call("discardSquareUp", { params: { planId } }), 404);
     await startsAgain();
+    expect((await c.client.call("getSquareUp", { params: { planId } })).squareUp).not.toHaveProperty("payerGone");
   });
 
   it("the payer deletes their account after everyone paid: the others still read it, with no payer", async () => {
@@ -308,8 +315,28 @@ describe("Square up", () => {
     const row = await stored(squareUp!.id);
     expect(row).toMatchObject({ status: "cancelled", n: null });
     expect(row.draft).not.toContain(b.userId);
-    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toBeNull();
+    const seen = (await a.client.call("getSquareUp", { params: { planId } })).squareUp!;
+    expect(seen).toMatchObject({ id: squareUp!.id, payerGone: true, collectorId: null, payTo: null });
+    expect(seen.lines).toHaveLength(3);
     expect((await a.client.call("createSquareUp", { params: { planId }, body: even([a.userId]) })).squareUp!.collectorId).toBe(a.userId);
+  });
+
+  it("one dropped by hand stays hidden, also after its payer goes; an earlier settled one does not hide a later unfinished bill", async () => {
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId]) });
+    await b.client.call("discardSquareUp", { params: { planId } });
+    await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, a.userId]) });
+    const { squareUp: settled } = await b.client.call("squareUpShare", { params: { planId, userId: a.userId }, body: { action: "confirm" } });
+    expect(settled!.status).toBe("settled");
+    const { squareUp: later } = await b.client.call("createSquareUp", { params: { planId }, body: even([b.userId, c.userId]) });
+    await b.client.call("removeMember", { params: { planId, userId: b.userId } });
+    expect((await a.client.call("getSquareUp", { params: { planId } })).squareUp).toMatchObject({ id: later!.id, payerGone: true });
+
+    const other = await planWith(a, [c]);
+    await c.client.call("createSquareUp", { params: { planId: other }, body: even([c.userId, a.userId]) });
+    await c.client.call("discardSquareUp", { params: { planId: other } });
+    expect((await a.client.call("getSquareUp", { params: { planId: other } })).squareUp).toBeNull();
+    await env.admin.sql`select private.delete_account(${c.userId})`;
+    expect((await a.client.call("getSquareUp", { params: { planId: other } })).squareUp).toBeNull();
   });
 });
 

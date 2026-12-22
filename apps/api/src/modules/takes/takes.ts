@@ -164,6 +164,26 @@ function checkPhotoPaths(userId: string, photos: { path: string; dishTag?: strin
 }
 
 /**
+ * pf37a: a photo uploaded but not posted is cleared after two days, so a form left open longer can name a
+ * file that is gone. Refused, so the person can add it again. `takeId`: photos already on it are not checked.
+ */
+async function checkPhotosStillThere(tx: Tx, photos: { path: string }[] = [], takeId: string | null = null): Promise<void> {
+  if (!photos.length) return;
+  const gone = await tx<{ path: string }[]>`
+    select distinct d.path from public.storage_deletions d
+     where d.path = any (${photos.map((p) => p.path)}::text[]) and d.outcome = 'deleted'
+       and not exists (select 1 from public.take_media m where m.storage_path = d.path and m.take_id = ${takeId}::uuid)`;
+  if (!gone.length) return;
+  const paths = new Set(gone.map((g) => g.path));
+  const at = photos.flatMap((p, i) => (paths.has(p.path) ? [i] : []));
+  throw bad(
+    at.length === 1 ? `Photo ${at[0]! + 1} waited too long and was cleared. Remove it and add this photo again.`
+      : `Photos ${at.map((i) => i + 1).join(", ")} waited too long and were cleared. Remove them and add these photos again.`,
+    at.map((i) => ({ path: `body.photos.${i}.path`, message: "Add this photo again." })),
+  );
+}
+
+/**
  * T31: the dishes as stored. Spaces are tidied and the same dish twice (any case) is kept once; a
  * name with a phone number, an email or listed words is refused with a 400 that does not repeat it.
  */
@@ -285,6 +305,7 @@ export const takeCoreHandlers: TakeHandlers = {
       const criteria = criteriaFor(target, body.criteria);
       const { tags, custom } = await resolveTags(tx, user.userId, body.tags, body.customTags);
       checkPhotoPaths(user.userId, body.photos);
+      await checkPhotosStillThere(tx, body.photos);
       const dishes = cleanDishes(body.dishes);
       const { level, evidence } = await bestEvidence(tx, user.userId, target, body.planId ?? null);
       const weight = await weightFor(tx, user.userId, level);
@@ -352,6 +373,7 @@ export const takeCoreHandlers: TakeHandlers = {
       if (body.dishes !== undefined) set.dishes = cleanDishes(body.dishes);
       if (body.photos !== undefined) {
         checkPhotoPaths(user.userId, body.photos);
+        await checkPhotosStillThere(tx, body.photos, params.takeId);
         // ps204: a photo added by an edit starts with consent off, unless this same request sends
         // photoConsent: true. The earlier tick cannot cover a picture that did not exist then.
         // Photos the Take already had keep their own consent (unless photoConsent is sent below).

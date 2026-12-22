@@ -13,7 +13,8 @@
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
  *   once it is settled or dropped;
  * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
- *   number cleared (migration pf37a_01), so someone else can start one.
+ *   number cleared (migration pf37a_01), so someone else can start one. Until then everyone else still reads
+ *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -42,8 +43,10 @@ const DECIDED = ["locked", "booking", "booked", "happened"];
 interface Row {
   id: string;
   planId: string;
-  /** Null once the person who paid has deleted their account (a settled Square up stays). */
+  /** Null once the person who paid has deleted their account. */
   createdBy: string | null;
+  /** Cancelled because the person who paid is gone: still shown, read only. */
+  payerGone: boolean;
   mode: "even" | "custom" | "by_item";
   status: "open" | "settled" | "cancelled";
   payToNumber: string | null;
@@ -96,10 +99,11 @@ async function settleIfDone(tx: Tx, squareUpId: string): Promise<void> {
   if (left === 0) await tx`update public.square_ups set status = 'settled', pay_to_number = null, updated_at = now() where id = ${squareUpId}`;
 }
 
+/** The open one, else the newest that is settled or whose payer is gone. */
 async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
   const [r] = await tx<Row[]>`
-    select id, plan_id, created_by, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
-      from public.square_ups where plan_id = ${planId} and status <> 'cancelled'
+    select id, plan_id, created_by, payer_gone, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
+      from public.square_ups where plan_id = ${planId} and (status <> 'cancelled' or payer_gone)
      order by (status = 'open') desc, created_at desc limit 1 ${forUpdate ? tx`for update` : tx``}`;
   return r ?? null;
 }
@@ -111,11 +115,13 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
   const total = r.totalMinor / 100;
   const tip = r.tipMinor / 100;
+  const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
   return {
     squareUp: {
       id: r.id,
       planId: r.planId,
-      collectorId: r.createdBy,
+      // Gone from the Plan: the others cannot look them up, and they have no part in it if they come back.
+      collectorId: closed ? null : r.createdBy,
       mode: r.mode,
       status: r.status === "settled" ? "settled" : "open",
       currency: "KES",
@@ -130,6 +136,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       })),
       postedAt: r.postedAt ? r.postedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
+      ...(closed ? { payerGone: true } : {}),
     },
   };
 }

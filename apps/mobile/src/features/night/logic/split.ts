@@ -188,6 +188,15 @@ export function shareLine(s: Pick<Share, "state">, who: { collector: boolean; me
   }
 }
 
+/** One share of a Square up whose payer is gone (pf37a): what was said and confirmed, with nobody left to confirm the rest. */
+export function closedLine(s: Pick<Share, "state" | "amount">, paidIn?: "mpesa" | "cash" | null): string {
+  const cash = paidIn === "cash" ? " in cash" : "";
+  if (s.state === "confirmed") return `Paid${cash}`;
+  if (s.state === "marked_paid") return `Says paid${cash}, not confirmed`;
+  if (s.state === "waived") return "Let off";
+  return s.amount > 0 ? "Not paid yet" : "Nothing to pay";
+}
+
 /** Masks a number for screens that are not the payer's own: "+254 7•• ••• 678". */
 export function maskPhone(e164: string): string {
   const d = e164.replace(/[^0-9]/g, "");

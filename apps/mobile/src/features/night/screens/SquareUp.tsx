@@ -25,6 +25,7 @@ import {
   MAX_REMINDERS,
   TIP_CHOICES,
   canRemind,
+  closedLine,
   computeSplit,
   formatKsh,
   modeLine,
@@ -57,6 +58,8 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
   const { su, error, reload } = useSquareUp(card.planId, card.myId, names);
   const { now } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
+  // pf37a: the Square up without a payer that this person is replacing with a new one.
+  const [replacing, setReplacing] = useState<string | null>(null);
   const sub = [card.venue?.name, card.title].filter(Boolean).join(" · ");
   return (
     <>
@@ -71,8 +74,10 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
             <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
           )}
         </Screen>
-      ) : su === null ? (
+      ) : su === null || (su.payerGone && su.id === replacing) ? (
         <SetupWithGuests card={card} n={n} sub={sub} onBack={goBack} now={now()} />
+      ) : su.payerGone ? (
+        <PayerGone card={card} n={n} su={su} sub={sub} onBack={goBack} onStartNew={() => setReplacing(su.id)} />
       ) : su.collectorId === card.myId ? (
         <Collector card={card} n={n} su={su} sub={sub} onBack={goBack} />
       ) : (
@@ -533,6 +538,42 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
           <Button full variant="ghost" onPress={() => setRestart(false)}>Keep it</Button>
         </View>
       </Sheet>
+    </Screen>
+  );
+}
+
+// The person who paid is gone --------------------------------------------------------------------
+
+/** pf37a: they left the plan or deleted their account before everyone had paid. Read only; anyone here can start a new one. */
+function PayerGone({ card, n, su, sub, onBack, onStartNew }: { card: NightCard; n: ReturnType<typeof useNight>; su: SquareUp; sub: string; onBack: () => void; onStartNew: () => void }) {
+  const c = useTheme().colors;
+  const { now } = useNightPorts();
+  const mine = su.shares.find((s) => s.memberId === card.myId);
+  return (
+    <Screen testID="square-up">
+      <PlanHeader title="Square up" sub={sub} onBack={onBack} />
+      <SavedCopyNotice n={n} now={now()} />
+      <View testID="payer-gone">
+        <Notice tone="warning">The person who paid this bill is no longer in the plan. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+      </View>
+      <SectionLabel>Who pays what</SectionLabel>
+      <View testID="shares">
+        {su.shares.map((s) => (
+          <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
+            <View style={{ flex: 1 }}>
+              <Text variant="label">{`${s.memberId === card.myId ? "You" : su.names[s.memberId] ?? "A former member"}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
+              <Text variant="caption" color="muted">{closedLine(s, su.paidIn?.[s.memberId])}</Text>
+            </View>
+            <Text variant="label">{formatKsh(s.amount)}</Text>
+          </View>
+        ))}
+      </View>
+      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{`Bill ${formatKsh(su.result.totalShillings)}${su.result.tipShillings ? `, with a ${formatKsh(su.result.tipShillings)} tip` : ""}`}</Text>
+      <View style={{ gap: 8, marginTop: 18 }}>
+        {mine ? <Text variant="label" testID="my-part">{`Your part: ${formatKsh(mine.amount)}. ${closedLine(mine, su.paidIn?.[card.myId])}.`}</Text> : null}
+        <Text variant="body" color="text-2">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+        <Button full onPress={onStartNew} testID="start-new">Start a new one</Button>
+      </View>
     </Screen>
   );
 }

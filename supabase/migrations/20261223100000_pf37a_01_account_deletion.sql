@@ -1,10 +1,15 @@
 -- pf37a: account deletion now also removes the person's pay-to number, their ID in Square up drafts, and
 -- photos they uploaded for a Take but never posted. Leaving a Plan cancels the open Square up the person
--- was paid through. Unposted Take photos older than two days are cleared for everyone, nightly.
+-- was paid through; the others still read it. Unposted Take photos older than two days are cleared for everyone, nightly.
 -- private.delete_account and private.storage_deletions_due are replaced as built in b08_19 and pt41_01, with
 -- the steps marked here added.
 
 -- 1. Square up ---------------------------------------------------------------------------------------------
+-- A bill closed because its payer is gone stays readable for the others. One dropped by hand does not.
+alter table public.square_ups add column payer_gone boolean not null default false;
+comment on column public.square_ups.payer_gone is
+  'Cancelled because the person who paid left the Plan or has no account any more. The others still read it.';
+
 -- The split with one person's ID blanked. A placeholder, not a removal: an empty "shared by" list means
 -- everyone, so taking an ID out could change what the split says.
 create function private.draft_without_person(p_draft jsonb, p_user uuid) returns jsonb
@@ -20,6 +25,7 @@ declare n bigint;
 begin
   update public.square_ups
      set status = case when status = 'open' then 'cancelled' else status end,
+         payer_gone = payer_gone or status = 'open',
          pay_to_number = null,
          draft = private.draft_without_person(draft, p_user),
          updated_at = now()
@@ -40,6 +46,36 @@ begin
 end $$;
 create trigger plan_members_payer_left after delete on public.plan_members
   for each row execute function private.payer_left_plan();
+
+-- A Square up that loses its payer (an account removed any other way) or its Plan is closed at once, so no
+-- number stays on a row nobody can close.
+create function private.close_orphan_square_up() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  if new.created_by is null and old.created_by is not null then
+    new.payer_gone := new.payer_gone or new.status = 'open';
+    new.draft := private.draft_without_person(new.draft, old.created_by);
+  end if;
+  if new.status = 'open' then new.status := 'cancelled'; end if;
+  new.pay_to_number := null;
+  return new;
+end $$;
+create trigger square_ups_close_orphan before update of plan_id, created_by on public.square_ups
+  for each row when ((new.plan_id is null and old.plan_id is not null) or (new.created_by is null and old.created_by is not null))
+  execute function private.close_orphan_square_up();
+
+-- Settles these open Square ups if nobody owes any more, members and guests alike (as the API does).
+create function private.settle_square_ups(p_ids uuid[]) returns bigint
+language plpgsql security definer set search_path = '' as $$
+declare n bigint;
+begin
+  update public.square_ups s set status = 'settled', pay_to_number = null, updated_at = now()
+   where s.id = any (p_ids) and s.status = 'open'
+     and not exists (select 1 from public.square_up_shares h where h.square_up_id = s.id and h.state in ('owed', 'marked_paid'))
+     and not exists (select 1 from public.square_up_guest_shares g where g.square_up_id = s.id and g.state in ('owed', 'marked_paid'));
+  get diagnostics n = row_count;
+  return n;
+end $$;
 
 -- 2. Uploaded, never posted --------------------------------------------------------------------------------
 -- A signed upload link works for two hours, so a file is deleted only once its link has run out.
@@ -93,6 +129,7 @@ declare
   take_ids uuid[];
   plan_ids uuid[];
   crew_ids uuid[];
+  owed_ids uuid[];
   warehouse_id uuid;
   batch_id uuid := gen_random_uuid();
   paths jsonb;
@@ -124,6 +161,11 @@ begin
   rep := rep || jsonb_build_object('unposted_uploads', private.queue_unposted_uploads(p_user, interval '0'));
   -- Square ups they were paid through: open ones are cancelled, the number and their ID go.
   rep := rep || jsonb_build_object('square_ups', private.clear_payer_square_ups(p_user));
+  -- Other people's open ones they had a share in, locked so a payment confirmed right now is counted below.
+  select coalesce(array_agg(x.id), '{}') into owed_ids
+    from (select s.id from public.square_ups s
+           where s.status = 'open' and exists (select 1 from public.square_up_shares sh where sh.square_up_id = s.id and sh.user_id = p_user)
+           order by s.id for update) x;
   update public.square_ups s set draft = private.draft_without_person(s.draft, p_user), updated_at = now()
    where s.draft is not null and s.id in (select sh.square_up_id from public.square_up_shares sh where sh.user_id = p_user);
 
@@ -158,6 +200,8 @@ begin
   -- pseudonym key, sensitive profile, devices, drafts, memberships, votes and private needs.
   delete from public.users where id = p_user;
   delete from auth.users where id = p_user;           -- sessions and identities go with it
+  -- Their share went with them. If it was the last one owed, the Square up is settled.
+  rep := rep || jsonb_build_object('square_ups_settled', private.settle_square_ups(owed_ids));
 
   -- Plans and Crews with nobody left in them hold only this person's words (a title, a name).
   -- A party that other people have answered stays for them.
@@ -191,10 +235,14 @@ end $$;
 -- 4. Rows from before today ----------------------------------------------------------------------------------
 -- Square ups whose payer has no account any more, or is no longer in the Plan.
 update public.square_ups s
-   set status = case when s.status = 'open' then 'cancelled' else s.status end, pay_to_number = null, updated_at = now()
+   set status = case when s.status = 'open' then 'cancelled' else s.status end, payer_gone = s.status = 'open',
+       pay_to_number = null, updated_at = now()
  where (s.created_by is null and (s.status = 'open' or s.pay_to_number is not null))
     or (s.status = 'open' and s.plan_id is not null and s.created_by is not null
         and not exists (select 1 from public.plan_members m where m.plan_id = s.plan_id and m.user_id = s.created_by));
+-- Square ups whose Plan was deleted.
+update public.square_ups set status = case when status = 'open' then 'cancelled' else status end, pay_to_number = null, updated_at = now()
+ where plan_id is null and (status = 'open' or pay_to_number is not null);
 -- IDs in drafts that are nobody's now: neither an account nor a guest of a Plan.
 do $$
 declare r record;
@@ -212,6 +260,6 @@ end $$;
 
 -- 5. Rights --------------------------------------------------------------------------------------------------
 revoke execute on function private.draft_without_person(jsonb, uuid), private.clear_payer_square_ups(uuid, uuid),
-  private.payer_left_plan(), private.queue_unposted_uploads(uuid, interval), private.storage_deletions_due(integer)
+  private.payer_left_plan(), private.close_orphan_square_up(), private.settle_square_ups(uuid[]), private.queue_unposted_uploads(uuid, interval), private.storage_deletions_due(integer)
   from public, anon, authenticated;
 grant execute on function private.queue_unposted_uploads(uuid, interval) to service_role;   -- the nightly worker

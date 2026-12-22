@@ -14,7 +14,7 @@ import type { NightCard } from "./card";
 import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
-  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
+  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, closedLine, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
   shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
 } from "./split";
 import type { LinkGuest, ShareAction } from "./load";
@@ -32,7 +32,7 @@ export function SquareHead({ card, planId }: { card: NightCard; planId: string }
   );
 }
 
-/** Who paid the bill, by name. Someone who has deleted their account has no ID and no name. */
+/** Who paid the bill, by name. Someone who has deleted their account, or left before everyone paid, has no ID here. */
 const collectorName = (su: View, names: Record<string, string>): string =>
   su.collectorId === null ? "A former member" : names[su.collectorId] ?? "The organiser";
 
@@ -386,6 +386,41 @@ export function CollectorView(p: CollectorProps) {
                 <Button full variant="ghost" onClick={() => setRestart(true)}>Start over</Button>
               )
             ) : null}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// The person who paid is gone --------------------------------------------------------------------------
+
+/** pf37a: they left the plan or deleted their account before everyone had paid. Read only; anyone here can start a new one. */
+export function PayerGoneView({ card, su, names: memberNames, onStartNew }: { card: NightCard; su: View; names: Record<string, string>; onStartNew: () => void }) {
+  const names = withGuestNames(memberNames, su.lines);
+  const mine = su.lines.find((l) => l.userId === card.myId);
+  return (
+    <div className="c-wrap nt-page c-stack" data-testid="square-up-payer-gone">
+      <SquareHead card={card} planId={card.planId} />
+      <Notice tone="warning">The person who paid this bill is no longer in the plan. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+      <div className="nt-split">
+        <div className="nt-col">
+          <Section id="sq-shares" title="Who pays what" note={`Bill ${formatKsh(su.totalShillings)}${su.tipShillings ? `, with a ${formatKsh(su.tipShillings)} tip` : ""}`}>
+            <ul className="nt-list" data-testid="shares">
+              {su.lines.map((l) => (
+                <li key={l.userId} className="nt-row" data-testid={`share-${l.userId}`}>
+                  <span><Text variant="label" as="p">{l.userId === card.myId ? "You" : names[l.userId] ?? "A former member"}{l.guest ? " (guest)" : ""}</Text><Text variant="caption" color="muted" as="p">{closedLine(l)}</Text></span>
+                  <Text variant="label" as="span" className="nt-num">{formatKsh(l.due)}</Text>
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </div>
+        <div className="nt-col nt-sticky">
+          <section className="c-panel-flat c-stack">
+            {mine ? <Text variant="label" as="p">Your part: {formatKsh(mine.due)}. {closedLine(mine)}.</Text> : null}
+            <Text variant="body" color="text-2" as="p">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+            <Button full onClick={onStartNew}>Start a new one</Button>
           </section>
         </div>
       </div>

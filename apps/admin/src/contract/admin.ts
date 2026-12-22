@@ -188,6 +188,16 @@ export const adminActions = {
       .refine((v) => v.outcome !== "confirm" || v.slot !== undefined, { message: "Give the confirmed time.", path: ["slot"] }),
     sql: { fn: "admin_booking_resolve", args: ["bookingId", "outcome", "expectedVersion", "slot:timestamptz", "note"] },
   },
+  "booking.takeOver": {
+    roles: ["ops", "founder"],
+    input: z.object({ bookingId: uuid, expectedVersion: z.number().int().nonnegative() }),
+    sql: { fn: "admin_booking_take_over", args: ["bookingId", "expectedVersion"] },
+  },
+  "booking.release": {
+    roles: ["ops", "founder"],
+    input: z.object({ bookingId: uuid, expectedVersion: z.number().int().nonnegative() }),
+    sql: { fn: "admin_booking_release", args: ["bookingId", "expectedVersion"] },
+  },
   "budget.cap": {
     roles: ["founder"],
     input: z.object({

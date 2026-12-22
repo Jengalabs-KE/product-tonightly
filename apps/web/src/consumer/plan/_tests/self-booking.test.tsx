@@ -90,3 +90,35 @@ describe("self booking: the page", () => {
     expect(existsSync(resolve(import.meta.dirname, "../../../../app/(consumer)/plans/[planId]/booking/page.tsx"))).toBe(true);
   });
 });
+
+describe("self booking: hand-offs (pf25)", () => {
+  const desk = { withDesk: true, line: "Our desk is handling this booking. Nothing is booked until the venue says yes.", nameChange: null };
+  const renamed = { withDesk: false, line: "You run this plan now. The venue still has the old name for the table. Tell them, then tap the button.", nameChange: { name: "Newlead", messageToSend: "Hi, please put it under Newlead now." } };
+
+  it("says a person on the desk has it, and offers no OK of the organiser's own", () => {
+    const html = draw({ plan: makePlan({ status: "booking" }), booking: booking({ route: "agent", state: "counter_offered", handoff: desk }) });
+    expect(html).toContain("Nothing is booked until the venue says yes.");
+    expect(html).not.toContain("waits for your OK");
+    expect(html).not.toContain("Confirmed by you");
+  });
+  it("shows a new organiser the words for the venue, with the button to say they told them", () => {
+    const html = draw({ plan: makePlan({ status: "booked" }), booking: booking({ state: "confirmed", label: "Confirmed by you", handoff: renamed }) });
+    expect(html).toContain("You run this plan now.");
+    expect(html).toContain("please put it under Newlead now.");
+    expect(html).toContain("Plansy sends nothing.");
+    expect(html).toContain("I&#x27;ve told them");
+  });
+  it("says nothing about hand-offs without one", () => {
+    const html = draw({ plan: makePlan({ status: "booked" }), booking: booking({ state: "confirmed", label: "Confirmed by you" }) });
+    expect(html).not.toContain("run this plan now");
+  });
+  it("sends the tap with no body", async () => {
+    const seen: Array<{ url: string; body: unknown }> = [];
+    const fetch = (async (url: string, init: RequestInit) => {
+      seen.push({ url, body: init.body });
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as never;
+    await callSelf({ getToken: async () => "t", baseUrl: "http://api.test", fetch }, "tellNameChange", { params: { planId: PLAN, bookingId: BOOKING_ID } });
+    expect(seen).toEqual([{ url: `http://api.test/plans/${PLAN}/bookings/${BOOKING_ID}/name-told`, body: undefined }]);
+  });
+});

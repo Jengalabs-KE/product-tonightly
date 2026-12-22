@@ -18,6 +18,8 @@ import type { Tx } from "../../../lib/db";
 import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
 import { alertChange } from "../../plans/night";
+import type { BookingHandoff } from "@tonightly/contracts";
+import { askDeskFor, handoffView } from "../handoff";
 import { tillyBooking as TB, providerFromEnv, withRedaction, type ModelProvider } from "../../ask/agents";
 
 type Machine = TB.Booking;
@@ -175,11 +177,12 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
   const ports: TB.ExecutorPorts = {
     sendFacts: (b) => demoFacts(tx, b.details.placeId),
     send: async (b, a) => {
-      // A covered send goes out under the request's spent tap: that tap must exist, be this booking's, and be spent.
+      // A covered send goes out under the request's spent tap: that tap must exist, be this booking's, and be
+      // spent. It may be a previous organiser's (pf25); a new, unspent tap must be the organiser's own.
       const fresh = a.approvalId === opts.freshApprovalId;
       const [ap] = await tx<{ ok: boolean }[]>`select exists (select 1 from public.user_approvals where id = ${a.approvalId}
-        and target_table = 'bookings' and target_id = ${b.id} and user_id = ${b.organiserId}
-        and (used_at is not null or ${fresh})) as ok`;
+        and target_table = 'bookings' and target_id = ${b.id}
+        and (used_at is not null or (${fresh} and user_id = ${b.organiserId}))) as ok`;
       if (!ap?.ok) {
         await tx`insert into public.agent_actions (actor, on_behalf_of, action, target_table, target_id, approval_id, result, refusal_reason)
                  values ('booking_agent', ${b.organiserId}, ${"send:" + a.step}, 'bookings', ${b.id}, ${a.approvalId}, 'refused', 'no spent approval')`;
@@ -216,6 +219,8 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
       const detail: Record<string, unknown> = { action: a.type, demo: true };
       if (a.type === "notify_organiser") Object.assign(detail, { notice: a.notice, options: a.options });
       if (a.type === "hand_to_desk" || a.type === "replan" || a.type === "offer_self_route" || a.type === "flag_venue_ops") detail.reason = a.reason.slice(0, 160);
+      // pf25: into the desk queue, where a person can take it over.
+      if (a.type === "hand_to_desk") await askDeskFor(tx, b.id);
       await tx`select private.log(${"booking_agent." + a.type}, 'bookings', ${b.id}, ${tx.json(detail as never)})`;
     },
   };
@@ -275,10 +280,27 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
   };
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean) {
+/** The booking as one person sees it, with any hand-off (desk or new organiser). */
+export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser));
+}
+
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
-  const status = TB.bookingStatus(m);
+  let status = TB.bookingStatus(m);
+  // With a person on the desk, the agent's buttons are off: the organiser can only call it off.
+  const withDesk = handoff?.withDesk ?? false;
+  if (withDesk) {
+    status = {
+      ...status,
+      tone: m.state === "needs_info" && isOrganiser ? "action" : "waiting",
+      headline: "Our desk has this booking",
+      detail: handoff!.line,
+      counter: null,
+      actions: TB.WITHDRAWABLE.includes(m.state) ? ["withdraw"] : [],
+    };
+  }
   return {
     id: row.id,
     planId: row.planId,
@@ -290,7 +312,8 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean) {
     slot: m.confirmed?.slot ?? m.details.slot,
     partySize: m.confirmed?.partySize ?? m.details.partySize,
     status: { ...status, actions: isOrganiser ? status.actions : [] },
-    approvalDetails: isOrganiser ? approvalDetailsFor(m) : null,
+    approvalDetails: isOrganiser && !withDesk ? approvalDetailsFor(m) : null,
+    handoff,
     updatedAt: isoReq(row.updatedAt),
   };
 }

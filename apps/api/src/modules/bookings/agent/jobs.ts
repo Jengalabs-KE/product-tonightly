@@ -9,11 +9,15 @@
  *   model, and handed to the machine as its reading only.
  *
  * Each runs in one transaction with the booking row locked; a repeat does nothing new.
+ *
+ * pf25: while a person on the desk has the booking, the agent does nothing with it: only the hard stop
+ * still runs, and a venue's reply is kept for the desk to read (a STOP is obeyed at once).
  */
 import type { Deps } from "../../../deps";
 import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
+import { holdOf, tellOrganiser } from "../handoff";
 import { contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
@@ -52,8 +56,12 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   const timerId = str(payload.timerId);
   const held = row.agentMemory.timers.find((t) => t.id === timerId);
   if (!held) return { action: "not_held" };
+  const { holder } = await holdOf(tx, row.id);
+  if (holder && held.kind !== "hard_stop") return { action: "with_desk" };
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
   const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row) }, { cause: "timer", by: null, now });
+  // The desk ran out of time: the organiser hears it, so they can call or walk in.
+  if (holder && r.row.state === "expired") await tellOrganiser(tx, row.planId, row, "desk_expired");
   return { action: r.first.outcome, state: r.row.state };
 }
 
@@ -64,9 +72,11 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
   const d = payload.delivery as TB.DemoDelivery | undefined;
   if (!d || typeof d !== "object") return { action: "bad_payload" };
   const at = new Date(Math.max(Date.now(), new Date(d.at).getTime()));
+  const withDesk = (await holdOf(tx, row.id)).holder !== null;
   if (d.kind === "status") {
     await tx`update public.booking_messages set status = ${d.status}, updated_at = now()
               where booking_id = ${row.id} and dedupe_key = ${d.key} and status is distinct from 'read'`;
+    if (withDesk) return { action: "with_desk" };
     const r = await runAgentEvent(tx, row, { type: "message_status", key: d.key, status: d.status }, { cause: "venue", by: null, now: at });
     return { action: r.first.outcome, state: r.row.state };
   }
@@ -77,6 +87,8 @@ export async function deliverDemo(tx: Tx, bookingId: string, timerRowId: string)
   const { event, by } = await TB.readVenueReply(replyModel(), row.agentMemory, d.messageId, d.text, at);
   await tx`update public.booking_messages set parsed_answer = ${event.answer.toLowerCase()}, parse_confidence = ${event.confidence},
             updated_at = now() where wa_message_id = ${d.messageId}`;
+  // The desk decides what the venue said. An opt-out is not theirs to decide: it applies at once.
+  if (withDesk && event.answer !== "STOP") return { action: "with_desk" };
   const r = await runAgentEvent(tx, row, event, { cause: "venue", by: null, now: at });
   return { action: r.first.outcome, state: r.row.state, readBy: by };
 }

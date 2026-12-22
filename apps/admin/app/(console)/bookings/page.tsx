@@ -1,5 +1,5 @@
 import { ActionForm } from "@/src/components/ActionForm.tsx";
-import { bookingEvents, stuckBookings } from "@/src/server/data.ts";
+import { bookingEvents, handoffOf, stuckBookings } from "@/src/server/data.ts";
 import { requireStaff } from "@/src/server/session.ts";
 import { formatTime, money, relative, show } from "@/src/lib/format.ts";
 
@@ -30,7 +30,8 @@ export default async function Bookings() {
       <h1>Bookings desk</h1>
       <p className="muted">
         Bookings a person must look at, most urgent first. Desk hours 10:00–23:00. A booking is confirmed only by the venue&apos;s clear yes or by you after hearing one. A different time goes back to
-        the organiser: it is always their tap. Nothing is sent from here; the Plan is told when the state changes.
+        the organiser: it is always their tap. Nothing is sent from here; the Plan is told when the state changes. Take over a booking to stop the booking agent acting on it: the organiser is told, and
+        only you can resolve it until you put it back.
       </p>
       {list.length === 0 ? (
         <p className="muted">No bookings waiting for the desk.</p>
@@ -38,6 +39,9 @@ export default async function Bookings() {
         list.map((b) => {
           const place = (Array.isArray(b.places) ? b.places[0] : b.places) as { name: string; phone: string | null } | null;
           const hist = byBooking.get(String(b.id)) ?? [];
+          const handoff = handoffOf(b);
+          const mine = handoff?.holder === staff.userId;
+          const othersHaveIt = Boolean(handoff?.holder) && !mine;
           return (
             <div key={String(b.id)} className="panel" data-testid="booking-row">
               <div className="spread">
@@ -46,6 +50,15 @@ export default async function Bookings() {
                 </div>
                 <span className={`badge ${b.state === "human_review" ? "bad" : "warn"}`}>{show(b.state)}</span>
               </div>
+              {handoff?.holder ? (
+                <p className="small" data-testid="desk-holder">
+                  {mine ? "You have this booking" : "Someone else on the desk has this booking"}
+                  {handoff.taken_at ? ` since ${formatTime(handoff.taken_at)}` : ""}.
+                </p>
+              ) : handoff?.asked_at ? (
+                <p className="small" data-testid="desk-asked">The booking agent handed this to the desk {relative(handoff.asked_at)}.</p>
+              ) : null}
+              {handoff?.question ? <p className="small">Asked the organiser: {handoff.question}</p> : null}
               <p className="small muted">
                 {WHY[String(b.state)] ?? "Waiting on the venue"} · window {windowText(b.acceptable_window)} · hard stop {relative(b.hard_stop_at as string | null)} · attempt {show(b.attempt)} ·
                 messages {show(b.message_count)} of 6{Number(b.deposit_asked_minor) > 0 ? ` · deposit asked ${money(b.deposit_asked_minor as number, String(b.currency ?? "KES"))}` : ""}
@@ -60,6 +73,15 @@ export default async function Bookings() {
                     .join(" · ")}
                 </p>
               ) : null}
+              <div className="row">
+                {b.demo && !handoff?.holder ? (
+                  <ActionForm action="booking.takeOver" fixed={{ bookingId: b.id, expectedVersion: b.state_version }} submit="Take over" inline />
+                ) : null}
+                {handoff?.holder && (mine || staff.roles.includes("founder")) ? (
+                  <ActionForm action="booking.release" fixed={{ bookingId: b.id, expectedVersion: b.state_version }} submit="Put back" variant="plain" inline />
+                ) : null}
+              </div>
+              {othersHaveIt ? null : (
               <div className="row">
                 <ActionForm action="booking.resolve" fixed={{ bookingId: b.id, outcome: "confirm", expectedVersion: b.state_version }} submit="Confirm" inline>
                   <div className="field">
@@ -82,6 +104,7 @@ export default async function Bookings() {
                   </ActionForm>
                 ) : null}
               </div>
+              )}
             </div>
           );
         })

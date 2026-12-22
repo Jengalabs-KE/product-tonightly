@@ -8,7 +8,7 @@ import { EventTile, PlaceCheckedLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { takesPlansyBookings } from "@tonightly/contracts";
+import { iDecideOn, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
@@ -87,6 +87,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const website = safeHttpUrl(place.website);
   // Open (or not yet checked) and opening soon take plans; closed places don't.
   const takesPlans = place.status === "open" || place.status === "unverified" || place.status === "opening_soon";
+  const askOn = iDecideOn(process.env); // plan/25
   const bookable = place.status === "open" || place.status === "unverified";
 
   const overview = (
@@ -184,6 +185,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
 
           <div className="c-mini-actions">
             {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
+            {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" size="sm" className="c-phone-only">Ask the group</ButtonLink> : null}
             {takesPlans ? <SuggestToPlan target={target} name={place.name} /> : null}
             <DirectionsLink lat={place.location.lat} lng={place.location.lng} name={place.name} />
             <ButtonLink href={`/takes/new?placeId=${place.id}`} variant="ghost" size="sm" icon="pencil-simple-line">Write a take</ButtonLink>
@@ -235,6 +237,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet"}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
+              {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
               {bookable && place.bookingMethod === "whatsapp" && waDigits ? (
                 <ButtonLink href={`https://wa.me/${waDigits}?text=${encodeURIComponent(`Hi ${place.name}, I found you on Plansy. Do you have a table for `)}`} variant="whatsapp" icon="whatsapp-logo" full external>Message them on WhatsApp</ButtonLink>
               ) : null}

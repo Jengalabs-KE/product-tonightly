@@ -10,6 +10,12 @@ Open minors: see the review. Fix findings 1 and 2 soon; finding 2 (party reports
 
 The four majors in `.review/pf22-r1.md` are fixed, with minors 5 to 12, 15 and 17. Two people who reported the same thing can both delete their accounts (new migration), a safety report is no longer dropped, staff see safety first, and the booking page is 267.7 KB of 300. Next: a fresh review, then landing. Open: minors 13, 14 and 16, in `.handover/pf22-fix1.md`.
 
+## 23 Dec 2026: "I decide" plans (idecide), checked and ready to land
+
+Third check (`.review/idecide-c2.md`): no blockers, no majors. In production it is off unless `I_DECIDE` is set; elsewhere it is on.
+
+Open minors: a member can still answer "Still coming?" after the end; a time answer from an old page counts for the new time (the phone app should send `rev` in its next build); a Hebrew name is drawn back to front in the preview picture.
+
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 
 A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
@@ -21,6 +27,18 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 ## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
+## 22 Dec 2026: "I decide" second fix round (idecide-fix2; done, waiting for a check)
+
+The guest now sees their bill on the first screen after the plan is over. Votes, time answers and offered seats close at the end time, and a vote from an old page can be refused. An Arabic or Amharic name no longer spoils the link's picture. origin/main (pfw5, pfp1) is merged in. Left for the phone app: it does not yet send the version of the question with a vote. Hand-over: `.handover/idecide-fix2.md`.
+
+## 22 Dec 2026: "I decide" fix round (idecide-fix1; done, waiting for a check)
+
+All eight review findings are fixed and origin/main is merged in. The bill stays on the link after the plan's time, and the booking page's first screen is down from 301.8 KB to 232.6 KB. One test already failing on main: the old-name check trips on `apps/web/scripts/first-screen-replies.json` line 71. Hand-over: `.handover/idecide-fix1.md`.
+
+## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
+
+Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

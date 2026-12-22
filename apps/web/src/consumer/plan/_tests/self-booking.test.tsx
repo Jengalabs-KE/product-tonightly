@@ -1,6 +1,6 @@
 // The organiser's self-booking screen and its calls. Made-up plan, place and booking; the API is a
 // stand-in fetch. The screen is drawn on the server and checked as HTML, like the other plan views.
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -88,5 +88,13 @@ describe("self booking: the calls", () => {
 describe("self booking: the page", () => {
   it("lives at /plans/<id>/booking, where the worker's question links", () => {
     expect(existsSync(resolve(import.meta.dirname, "../../../../app/(consumer)/plans/[planId]/booking/page.tsx"))).toBe(true);
+  });
+  it("loads the calls when first used, so the first screen stays light", () => {
+    // Anything imported for good here brings the contract's checks onto the first screen (first-screen-check.mjs).
+    for (const f of ["SelfBooking.tsx", "selfBookingPhase.ts"]) {
+      const src = readFileSync(resolve(import.meta.dirname, "..", f), "utf8");
+      expect(src, f).not.toMatch(/^import (?!type )[^;]*from "(\.\/selfBookingCalls|@tonightly\/contracts)"/m);
+    }
+    expect(readFileSync(resolve(import.meta.dirname, "../SelfBooking.tsx"), "utf8")).toContain('await import("./selfBookingCalls")');
   });
 });

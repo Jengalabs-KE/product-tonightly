@@ -13,6 +13,7 @@ export * from "./advisory";
 export * from "./approvals";
 export * from "./system";
 export * from "./guests";
+export * from "./i-decide"; // plan/25
 export * from "./parties";
 export * from "./submissions";
 export * from "./notify";

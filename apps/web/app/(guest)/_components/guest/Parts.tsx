@@ -205,7 +205,7 @@ export function Nudge({ planId }: { planId: string }) {
 }
 
 /** Optional name: "So the crew knows it's you". Controlled, so the Done button can save it too. */
-export function NameField({ value, onChange, onSave, saving, inPanel = false }: { value: string; onChange: (v: string) => void; onSave?: () => void; saving?: boolean; inPanel?: boolean }) {
+export function NameField({ value, onChange, onSave, saving, inPanel = false, hint = "So the crew knows it's you" }: { value: string; onChange: (v: string) => void; onSave?: () => void; saving?: boolean; inPanel?: boolean; hint?: string }) {
   const typed = value.trim().length > 0;
   return (
     <form
@@ -223,7 +223,7 @@ export function NameField({ value, onChange, onSave, saving, inPanel = false }: 
         maxLength={40}
         autoComplete="given-name"
         enterKeyHint="done"
-        placeholder="So the crew knows it's you"
+        placeholder={hint}
         onChange={(e) => onChange(e.target.value)}
       />
       {onSave && typed ? (

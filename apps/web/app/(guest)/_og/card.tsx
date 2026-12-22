@@ -27,7 +27,7 @@ const PHOTO_WIDTH = 480;
 
 const FONT_DIR = join(process.cwd(), "app", "(guest)", "_og", "fonts");
 let fonts: Promise<{ extraBold: Buffer; semiBold: Buffer }> | null = null;
-function loadFonts() {
+export function loadFonts() {
   fonts ??= Promise.all([
     readFile(join(FONT_DIR, "Figtree_800ExtraBold.ttf")),
     readFile(join(FONT_DIR, "Figtree_600SemiBold.ttf")),

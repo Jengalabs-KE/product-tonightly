@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: the whole journey tested end to end, groups of 1, 3 and 12 (pf35, pf35-fix1)
+
+`pnpm --filter @tonightly/tests journey`: 16 tests green, under 2 minutes of tests, "It's on" in all six groups. No product code changed. Eight known faults are kept as expected-to-fail cases (`tests/journey/faults.journey.ts`, list in `.handover/pf35.md`). First to fix: browser guests are not counted, so the venue is asked for too small a table (F3). Fix round: `.handover/pf35-fix1.md`.
+
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 
 A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.

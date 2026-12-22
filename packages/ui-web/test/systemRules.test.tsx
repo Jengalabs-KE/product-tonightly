@@ -90,7 +90,7 @@ describe("disabled and loading", () => {
   afterEach(() => vi.useRealTimers());
   it("disabled is a surface-2 fill with a muted label, no fade and no press feedback", () => {
     expect(v2Css).toContain(".p2 .btn[disabled] { background: var(--surface-2); color: var(--text-muted);");
-    expect(v2Css).toContain(".p2 .btn:active:not([disabled])");
+    expect(v2Css).toContain('.p2 :is(button, a):not(.scrim-btn, .li, .li3, .sw-row):active:not([disabled], [aria-disabled="true"])');
     expect(kitCss).toMatch(/\.tn-btn\[disabled\]:not\(\.tn-btn-busy\), \.tn-btn\[aria-disabled="true"\] \{ background: var\(--surface-2\); color: var\(--text-muted\);/);
     expect(kitCss).toContain('.tn-ask button):active:not([disabled], [aria-disabled="true"], .tn-btn-busy)');
     expect(kitCss).not.toMatch(/\.tn-btn\[disabled\][^{]*\{[^}]*opacity/);
@@ -132,7 +132,14 @@ describe("everything you can tap answers a press (design/MOTION.md)", () => {
     // It comes after the chosen vote's own scale, so a chosen vote answers too.
     expect(kitCss.lastIndexOf("scale(0.97)")).toBeGreaterThan(kitCss.lastIndexOf("scale(1.03)"));
   });
-  it("Reduce Motion keeps the dim and drops the scale, for the same parts", () => {
+  it("newer kit: every button and link has the press, a row its highlight, a switch row its switch", () => {
+    const press = having(v2Css, "transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press)");
+    expect(press).toContain(".p2 :is(button, a):not(.scrim-btn, .li, .li3, .sw-row):active");
+    expect(press).toContain(".p2 .sw-row:active:not([disabled]) .sw");
+    expect(having(v2Css, "background: var(--fill); transition-duration: var(--motion-duration-press)")).toContain(":is(button, a):is(.li, .li3):active");
+    expect(having(v2Css, "transform: none !important")).toContain(".p2 :is(button, a):active");
+  });
+  it("first kit: Reduce Motion keeps the dim and drops the scale, for the same parts", () => {
     const last = kitCss.slice(kitCss.lastIndexOf("@media (prefers-reduced-motion: reduce)"));
     expect(last).toMatch(/transform: none;/);
     expect(last).not.toContain("opacity");

@@ -232,15 +232,19 @@
   overflow: hidden;
 }
 .g-moon { margin-bottom: var(--space-2); }
-.g-moon-rise { animation: g-rise var(--duration-celebrate) var(--ease-bounce) both; }
-@keyframes g-rise {
-  from { transform: translateY(2.5rem); opacity: 0; }
-  to { transform: translateY(0); opacity: 1; }
+/* The moon lands once on the kit's "smooth" spring, 24 px, no bounce; under Reduce Motion it only fades.
+   The kit switches every animation off under .tn-root when motion is reduced, so the fade says it matters. */
+@media (prefers-reduced-motion: no-preference) {
+  .g-moon-rise { animation: g-rise var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .g-moon-rise { animation: g-fade var(--duration-base) var(--ease-standard) both; }
-  @keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
+  .g-root .g-moon-rise { animation: g-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
 }
+@keyframes g-rise {
+  from { transform: translateY(1.5rem); opacity: 0; }
+  to { transform: translateY(0); opacity: 1; }
+}
+@keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
 .g-night { padding: 0; overflow: hidden; }
 .g-night-art { height: 9rem; }
 .g-night-body { padding: var(--space-4) var(--space-5) var(--space-5); }

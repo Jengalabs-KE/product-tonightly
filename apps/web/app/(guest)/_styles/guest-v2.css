@@ -242,9 +242,16 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-tick {
   width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center;
   background: var(--pg-success); color: var(--pg-on-success);
-  animation: pg-pop 700ms cubic-bezier(0.34, 1.36, 0.64, 1) both;
 }
-@keyframes pg-pop { 0% { transform: scale(0.6); opacity: 0; } 70% { transform: scale(1.06); opacity: 1; } 100% { transform: scale(1); } }
+/* The tick pops once on the kit's "pop" spring (about 320 ms, one small overshoot); under Reduce Motion it only fades. */
+@media (prefers-reduced-motion: no-preference) {
+  .pg-tick { animation: pg-pop var(--motion-spring-pop-duration) var(--motion-spring-pop) both; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pg-tick { animation: pg-fade var(--motion-duration-reduced) var(--motion-easing-standard) both; }
+}
+@keyframes pg-pop { from { transform: scale(0.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes pg-fade { from { opacity: 0; } to { opacity: 1; } }
 .pg-display { margin-top: 12px; font: 800 34px/40px var(--pg-font-display); letter-spacing: -0.8px; }
 .pg-lead { margin-top: 4px; color: var(--pg-text-2); font: 400 17px/22px var(--pg-font); letter-spacing: -0.43px; }
 .pg-dock { margin-top: 28px; padding: 0 16px; }
@@ -260,7 +267,3 @@ body:has(.pg) { background: var(--pg-bg, #F5F6F8); margin: 0; }
 .pg-msg { margin: 56px 16px 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 10px; }
 .pg-msg-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: var(--pg-surface-2); color: var(--pg-text-2); }
 .pg-msg .pg-btn { margin-top: 10px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .pg-tick { animation: none; }
-}

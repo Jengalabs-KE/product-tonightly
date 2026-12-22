@@ -42,3 +42,14 @@ describe("press", () => {
     expect(motionBlocks(v1, "reduce").inside).toContain(".tn-btn:active:not([disabled]):not(.tn-btn-busy) { transform: none; }");
   });
 });
+
+describe("the tick and the moon", () => {
+  it("each moves once on a kit spring, only when motion is allowed, and fades under Reduce Motion", () => {
+    expect(motionBlocks(v2, "no-preference").inside).toContain("animation: pg-pop var(--motion-spring-pop-duration) var(--motion-spring-pop) both;");
+    expect(motionBlocks(v2, "reduce").inside).toContain("animation: pg-fade var(--motion-duration-reduced)");
+    expect(motionBlocks(v1, "no-preference").inside).toContain("animation: g-rise var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both;");
+    expect(motionBlocks(v1, "reduce").inside).toContain("animation: g-fade var(--motion-duration-reduced)");
+    // No hand-written time, no bounce curve, and nothing loops.
+    for (const css of [v1, v2]) for (const a of css.match(/animation:[^;}]*[;}]/g) ?? []) expect(a).not.toMatch(/\d+m?s\b|cubic-bezier|bounce|infinite/);
+  });
+});

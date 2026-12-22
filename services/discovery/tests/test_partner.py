@@ -549,3 +549,20 @@ def test_no_test_here_reaches_the_network():
     import socket
     with pytest.raises(Exception):
         socket.create_connection(("feeds.partner.example", 443), timeout=1)
+
+
+def test_the_same_moment_written_two_ways_makes_the_same_id(ctx, tmp_path):
+    rows = [{"title": "Quiz", "start": s} for s in ("2026-12-09T16:00:00Z", "2026-12-09T19:00:00+03:00")]
+    res = no_id_feed(ctx, tmp_path, rows)
+    assert len(res.items) == 1 and "already used" in res.errors[0]
+
+
+def test_an_ical_field_with_a_line_break_is_skipped_and_reported(ctx, tmp_path):
+    events = "".join(f"BEGIN:VEVENT\r\nUID:{u}\r\nSUMMARY:{t}\r\nLOCATION:{v}\r\nDTSTART:20261209T190000\r\nEND:VEVENT\r\n"
+                     for u, t, v in (("a", "Quiz", "The\\nBranch"), ("b", "Jazz\\nNight", "Hall"), ("c", "Fine", "Hall")))
+    ctx.data_dir = tmp_path
+    (tmp_path / "f.ics").write_text(f"BEGIN:VCALENDAR\r\n{events}END:VCALENDAR\r\n", newline="")
+    (tmp_path / "s.json").write_text(json.dumps({"partner": "Tiny", "format": "ical", "feed": "f.ics"}))
+    res = run(source("s.json", "partner:tiny"), ctx)
+    assert [i.fields["title"] for i in res.items] == ["Fine"]
+    assert len(res.errors) == 2 and all("line break" in e for e in res.errors)

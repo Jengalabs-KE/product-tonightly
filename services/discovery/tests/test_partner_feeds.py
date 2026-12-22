@@ -6,6 +6,7 @@ The partner here is made up; the real city file configures none.
 
 from __future__ import annotations
 
+import json
 from datetime import date, datetime
 from pathlib import Path
 
@@ -257,3 +258,42 @@ def test_the_writer_files_a_partner_feed_as_partner_and_never_relabels_another_s
     finally:
         conn.raw.rollback()
         conn.close()
+
+
+# ---------------------------------------------------------------- a shared booking link is not proof (pl3 fix4)
+
+
+def _run_feed(tmp_path: Path, store: Store, rows: list[dict]):
+    """One run of the importer on a made-up JSON feed with no id column and one shared booking link."""
+    city = load(tmp_path, partner_toml(**IMPORTER))
+    (tmp_path / "partner").mkdir(exist_ok=True)
+    (tmp_path / "partner" / "brewhouse.settings.json").write_text(
+        '{"partner": "Brewhouse Example", "format": "json", "feed": "f.json"}')
+    base = {"title": "Quiz Night", "venue": "Brewhouse Example", "ticket_url": "https://tickets.example/e/quiz-night"}
+    (tmp_path / "partner" / "f.json").write_text(json.dumps([{**base, **r} for r in rows]))
+    return run(city, "all", store=store, fetcher=fetcher(OptOutList()), optout=OptOutList(), now=NOW,
+               data_dir=tmp_path, dry_run=False, link_check=False)
+
+
+def _stored(store: Store) -> list[tuple[str, str]]:
+    return sorted((r["start_at"], r["visibility"]) for r in
+                  store.db.execute("select start_at, visibility from discovery_items").fetchall())
+
+
+def test_two_addresses_on_one_booking_link_are_two_items_and_a_person_is_asked(tmp_path):
+    store = Store()
+    start = "2026-12-09T19:00:00+03:00"
+    report = _run_feed(tmp_path, store, [{"start": start, "address": "Westlands Road"},
+                                         {"start": start, "address": "Ngong Road"}])
+    assert report.errors == [] and len(_stored(store)) == 2
+    assert all(any("possible duplicate" in why for why in r.reasons) for r in report.rows)
+
+
+@pytest.mark.parametrize("moved", ["18:00", "19:30", "20:30"])
+def test_a_moved_time_in_a_feed_with_no_ids_is_put_to_a_person(tmp_path, moved):
+    store = Store()
+    _run_feed(tmp_path, store, [{"start": "2026-12-09T19:00:00+03:00"}])
+    report = _run_feed(tmp_path, store, [{"start": f"2026-12-09T{moved}:00+03:00"}])
+    assert len(_stored(store)) == 2  # the new time is kept, not swallowed by the old one
+    assert [r.decision for r in report.rows] == ["queue"]
+    assert any("possible duplicate" in why for why in report.rows[0].reasons)

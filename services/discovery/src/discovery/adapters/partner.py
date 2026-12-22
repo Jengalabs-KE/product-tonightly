@@ -364,7 +364,7 @@ class PartnerAdapter(BaseAdapter):
         venue, address = _clean(get("venue")), _clean(get("address"))
         # no id in the feed: the venue is part of the made one, so one title at one time at two venues is two events
         place = [" ".join((v or "").split()).casefold() for v in (venue, address)]
-        ext = _clean(raw_id) or stable_id("partner", s.slug, title, start.isoformat(), *place)
+        ext = _clean(raw_id) or stable_id("partner", s.slug, title, start.astimezone(s.tz).isoformat(), *place)
         if ext in seen:
             self._err(f"row {n} ({title[:40]}): id {ext[:40]!r} was already used by an earlier row; skipped")
             return None
@@ -537,6 +537,10 @@ class PartnerAdapter(BaseAdapter):
         summary = first(ev, "SUMMARY")
         if not summary or not unescape(summary.value).strip():
             return "no title"
+        for name in ("SUMMARY", "LOCATION"):
+            prop = first(ev, name)
+            if prop is not None and "\n" in unescape(prop.value).strip():
+                return f"the {name} holds a line break"
         dtstart = first(ev, "DTSTART")
         if dtstart is None or not dtstart.value.strip():
             return "no start time"

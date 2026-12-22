@@ -547,10 +547,16 @@ partner, title, start time, venue and address. So one title at one time at two v
 
 **A changed start time.** With the partner's own id, the listing keeps its identity when the time moves. (A repeating iCal event is the
 exception: each date is listed by its own start time, so moving the series adds new listings.)
-With a made id, a new start time (or title, venue or address) is read as a new event: a second listing
-appears and the old one stays until a person removes it. Only when both carry the same ticket link for
-one event's page, and the times are close, may the two be matched instead. So ask the partner for ids,
-and after a change in a feed with no ids, remove the old listing by hand.
+With a made id, a new start time (or title, venue or address) is read as a new event. It is never
+merged into the old one without a person. If both carry the same ticket link, the new one is held for
+a person ("possible duplicate"); otherwise it is scored like any new event. In both cases the old
+listing keeps its old time and stays until a person removes it. So ask the partner for ids, and after
+a change in a feed with no ids, check the queue and remove the old listing by hand.
+
+A shared ticket link alone does not prove one event. Two records on one link go to a person when one
+source gives them two ids or their addresses differ.
+As with any possible duplicate, a listing whose record is read again in that run is hidden until the
+person decides.
 
 A title, venue or other one-line field that holds a line break is skipped and reported: it is almost
 always a stray quote that has swallowed the next rows.

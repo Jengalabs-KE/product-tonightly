@@ -173,7 +173,7 @@ const CLIPS = {
     await film.calm(300);
     film.mark("open");
     await film.hold(3.2);
-    await film.point("message-venue", 0.7);
+    await film.point("message-venue", 0.7, { stay: true });
     await film.hold(2);
   },
 
@@ -350,7 +350,7 @@ async function newPlan({ phone }, name, occasion) {
   film.mark("day");
   await film.hold(0.5);
   film.mark("next");
-  await film.point("new-plan-next", 0.6);
+  await film.point("new-plan-next", 0.6, { stay: true });
   await film.hold(0.5);
 }
 
@@ -367,7 +367,7 @@ async function invite({ phone }, name, occasion) {
   await film.hold(1.2);
   await film.scroll(150, 0.9);
   await film.hold(0.4);
-  await film.point("share-whatsapp", 0.7);
+  await film.point("share-whatsapp", 0.7, { stay: true });
   film.mark("share");
   await film.hold(2);
 }

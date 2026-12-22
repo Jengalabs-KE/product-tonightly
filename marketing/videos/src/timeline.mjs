@@ -46,7 +46,11 @@ function filmed(s, i, n, warn) {
   // The finger fades in as it arrives and out as it leaves.
   let seen = 0;
   for (let k = -5; k <= 5; k++) seen += c.frames[Math.max(0, Math.min(c.frames.length - 1, at + k))].p ? 1 : 0;
-  return { img: `${c.url}/${f.f}`, dot: f.p ? [...f.p, Math.max(0.1, Math.min(1, (seen - 5) / 6))] : null };
+  // Lifted once it has been still for a third of a second, so it never sits on the words.
+  let still = 0;
+  if (f.p && !f.p[3]) while (still < 16 && at - still > 0) { const q = c.frames[at - still - 1].p; if (!q || q[2] || q[0] !== f.p[0] || q[1] !== f.p[1]) break; still++; }
+  const show = Math.min(1, (seen - 5) / 6, (16 - still) / 6);
+  return { img: `${c.url}/${f.f}`, dot: f.p && show > 0 ? [f.p[0], f.p[1], f.p[2], show] : null };
 }
 
 /** @returns {{ frames: object[], cues: { from: number, to: number, text: string }[], warnings: string[], cuts: number[] }} */

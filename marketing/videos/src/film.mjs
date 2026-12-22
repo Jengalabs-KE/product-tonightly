@@ -23,10 +23,19 @@ function coverText(source) {
   for (const old of document.querySelectorAll("[data-film-cover]")) old.remove();
   const re = new RegExp(source, "g");
   const range = document.createRange();
-  const add = (r, bg) => {
+  // A bar never reaches past the list its text scrolls in.
+  const add = (box, bg, el) => {
+    const r = { left: box.left, top: box.top, width: box.width, height: box.height };
+    for (let p = el; p && p !== document.body; p = p.parentElement) if (/auto|scroll/.test(getComputedStyle(p).overflowY)) {
+      const c = p.getBoundingClientRect();
+      const top = Math.max(r.top, c.top);
+      r.height = Math.min(r.top + r.height, c.bottom + 6) - top;
+      r.top = top;
+    }
+    if (r.height <= 3) return;
     const d = document.createElement("div");
     d.dataset.filmCover = "1";
-    d.style.cssText = `position:fixed;z-index:2147483647;pointer-events:none;border-radius:6px;background:${bg};left:${r.left - 1}px;top:${r.top + 1}px;width:${r.width + 2}px;height:${r.height - 2}px`;
+    d.style.cssText = `position:fixed;z-index:2147483647;pointer-events:none;border-radius:6px;background:${bg};left:${r.left - 1}px;top:${r.top - 1}px;width:${r.width + 2}px;height:${r.height + 3}px`;
     document.documentElement.append(d);
   };
   const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -34,12 +43,12 @@ function coverText(source) {
     for (const m of (n.nodeValue ?? "").matchAll(re)) {
       range.setStart(n, m.index);
       range.setEnd(n, m.index + m[0].length);
-      for (const r of range.getClientRects()) if (r.width > 1) add(r, "#C9CDD6");
+      for (const r of range.getClientRects()) if (r.width > 1) add(r, "#C9CDD6", n.parentElement);
     }
   }
   for (const i of document.querySelectorAll("input")) if (new RegExp(source).test(i.value || i.placeholder)) {
     const r = i.getBoundingClientRect();
-    add({ left: r.left - 2, top: r.top + r.height / 2 - 13, width: 170, height: 26 }, "#C9CDD6");
+    add({ left: r.left - 2, top: r.top + r.height / 2 - 13, width: 170, height: 26 }, "#C9CDD6", i);
   }
 }
 
@@ -66,7 +75,7 @@ export class Film {
   }
 
   push() {
-    this.frames.push({ f: this.last, p: this.finger ? [Math.round(this.at[0] * 10) / 10, Math.round((this.at[1] - this.cropTop) * 10) / 10, this.down ? 1 : 0] : null });
+    this.frames.push({ f: this.last, p: this.finger ? [Math.round(this.at[0] * 10) / 10, Math.round((this.at[1] - this.cropTop) * 10) / 10, this.down ? 1 : 0, this.stay ? 1 : 0] : null });
   }
 
   /** Moves the page's own time on by one frame. */
@@ -135,8 +144,8 @@ export class Film {
     return Math.round((await loc.boundingBox()).y - this.cropTop + gap);
   }
 
-  /** Points at something without pressing it. */
-  async point(target, sec = 0.5) { await this.moveTo(...(await this.spot(target)), sec); }
+  /** Points at something without pressing it. `stay`: the finger rests there; otherwise it lifts after a moment. */
+  async point(target, sec = 0.5, { stay = false } = {}) { this.stay = stay; await this.moveTo(...(await this.spot(target)), sec); }
 
   /** Moves the finger there, presses, and films what the app does next. */
   async tap(target, { move = 0.5, after = 0.6, until } = {}) {

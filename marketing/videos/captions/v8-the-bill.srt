@@ -21,4 +21,5 @@ Everyone sees their part.
 6
 00:00:17,400 --> 00:00:21,000
 You pay each other.
-Plansy never holds the money.
+Plansy never
+holds the money.

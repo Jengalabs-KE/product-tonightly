@@ -110,7 +110,7 @@ export const VIDEOS = [
       shot(6, "Split it.", "bill", "open", "share"),
       shot(2.6, "Share it with the crew.", "bill", "share-6", "check-22", [[0, 440], [0.7, -110]]),
       shot(5.4, "Everyone sees their part.", "part", "mine", "paid-34", [[0, 440], [2.2, 440], [3.2, 220]]),
-      end(3.6, "You pay each other.\nPlansy never holds the money."),
+      end(3.6, "You pay each other.\nPlansy never\nholds the money."),
     ],
   },
 ];

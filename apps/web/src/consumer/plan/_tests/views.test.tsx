@@ -226,3 +226,21 @@ describe("each state says the right thing", () => {
     expect(draw("square-up-loading")).toContain('aria-label="Loading"');
   });
 });
+
+// pfgaps: the booking page (/plans/<id>/booking) must be reachable from the plan page.
+describe("the plan page links the booking page", () => {
+  const href = () => `href="/plans/${makePlan().id}/booking"`;
+  it("asks the organiser of a decided plan to record the booking", () => {
+    const html = draw("plan-itson");
+    expect(html).toContain(href());
+    expect(text(html)).toContain("Booked it? Save it here");
+  });
+  it("offers a member nothing before there is a booking", () => {
+    expect(draw("plan-itson-member")).not.toContain(href());
+  });
+  it.each(["plan-itson-booking", "plan-itson-booked"])("lets the organiser see the booking: %s", (view) => {
+    const html = draw(view);
+    expect(html).toContain(href());
+    expect(text(html)).toContain("See the booking");
+  });
+});

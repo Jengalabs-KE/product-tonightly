@@ -151,6 +151,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
   // the night, else "Square up".
   const waIsMain = canBook && !!wa;
+  // The booking page is the organiser's: save a table booked by hand, or open the one already saved.
+  const booked = plan.status === "booking" || plan.status === "booked";
+  const bookingLink = organiser && winner.placeId && (booked || plan.status === "locked") ? (booked ? "See the booking" : "Booked it? Save it here") : null;
 
   return (
     <div className="plw-sections">
@@ -207,6 +210,11 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
               {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
               {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
+          </div>
+        ) : null}
+        {bookingLink ? (
+          <div className="plw-row plw-gap-top">
+            <LinkButton href={`/plans/${plan.id}/booking`} kind="tinted" size="sm">{bookingLink}</LinkButton>
           </div>
         ) : null}
       </Card>

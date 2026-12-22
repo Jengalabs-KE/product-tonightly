@@ -32,7 +32,7 @@ from helpers import FIXTURES, collect, fixture_ctx
 NAIROBI = ZoneInfo("Africa/Nairobi")
 ROOT = Path(__file__).resolve().parents[1]
 REAL = ROOT / "config" / "cities" / "nairobi.toml"
-PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests", kind = "site_consent" }'
 
 
 def _real_with(tmp_path: Path, source_id: str, extra: str) -> Path:
@@ -105,7 +105,7 @@ def test_a_half_recorded_permission_is_refused_and_a_full_one_passes(tmp_path):
     (half / "cities" / "nairobi.toml").write_text(head + 'id = "ticketing:mookh"\n' + tail.replace("enabled = false", "enabled = true", 1))
     with pytest.raises(SiteNotAllowed, match="missing kept_at"):
         check_permissions(load_city("nairobi", half))
-    full = text.replace('date = "2026-12-20" }', 'date = "2026-12-20", kept_at = "legal/consents/mookh.pdf" }')
+    full = text.replace('date = "2026-12-20" }', 'date = "2026-12-20", kept_at = "legal/consents/mookh.pdf", kind = "site_consent" }')
     head, tail = full.split('id = "ticketing:mookh"\n', 1)
     (half / "cities" / "nairobi.toml").write_text(head + 'id = "ticketing:mookh"\n' + tail.replace("enabled = false", "enabled = true", 1))
     city = load_city("nairobi", half)

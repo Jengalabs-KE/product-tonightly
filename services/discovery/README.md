@@ -219,8 +219,9 @@ form (`apps/api/src/modules/submissions/queue.ts`) applies the same rule, becaus
 
 1. Keep the written yes somewhere safe (not in git if it names people).
 2. In `config/cities/nairobi.toml`, in that source's block, set `enabled = true` and add
-   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept" }`.
-   Without all three, the source is refused before any fetch.
+   `permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the yes is kept", kind = "founder_decision" or "site_consent" }`.
+   A ticket site needs `site_consent`, the site's own yes.
+   Without all four, the source is refused before any fetch.
 3. Run `uv run discovery run --source <source id> --city nairobi --dry-run` and check the events.
 4. Commit the config change; the next night reads it.
 

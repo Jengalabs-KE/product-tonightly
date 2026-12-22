@@ -730,6 +730,12 @@ class Store:
             rebuilt.id = iid
             self.update_item(rebuilt, now, title=rebuilt.display_name)
             self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": False})
+        # A source that has not run yet has no row. Make it, then update: Postgres forgets on the update.
+        self.db.execute(
+            """insert into discovery_sources (id, adapter, source_type, licence, created_at, updated_at)
+               values (?, '', '', '', ?, ?) on conflict(id) do nothing""",
+            (source_id, _iso(now), _iso(now)),
+        )
         self.db.execute("update discovery_sources set opted_out=true, updated_at=? where id=?", (_iso(now), source_id))
         self.drop_mention_counts(source_key=source_id)  # pdrdt: the kill switch removes its counts too
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)

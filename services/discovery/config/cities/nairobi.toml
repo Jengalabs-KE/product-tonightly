@@ -67,13 +67,16 @@ browser_allow = []
 # listings, so every ticket site is off. The Luma city feed is on (DECISIONS #53). Switching a ticket site
 # or Luma on needs BOTH `enabled = true` AND a recorded yes in the same block, or the source is refused
 # before any fetch:
-#   permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the written yes is kept" }
+#   permission = { by = "who agreed", date = "YYYY-MM-DD", kept_at = "where the written yes is kept",
+#                  kind = "founder_decision" or "site_consent" }
+# A ticket site needs "site_consent", the site's own written yes.
 # Venue and organiser feeds (ical, rss) are read one by one: only a URL listed under `cleared` with a note
 # is read, even when the source is on. Madfun, Myjiji, allevents.in, KenyaBuzz, Hustlesasa, EatOut,
 # Nairobi Restaurant Week and Eat App are never read for now (sites.py): no block may point at them.
 
 [[sources]]
 id = "luma:nairobi"
+name = "Luma"
 adapter = "luma"
 source_type = "ticketing"
 licence = "public-ical-facts"
@@ -82,11 +85,11 @@ onboarded = false
 cadence = "nightly"
 # Public "What's Happening in Nairobi" city feed, linked from luma.com/nairobi.
 # plan/18 2c: use after D6 (Nilay's yes), feed only, never page reads. DECISIONS #53 (22 Dec 2026) is that
-# yes. Checked 22 Dec 2026: api.lu.ma/robots.txt disallows only /insights/; luma.com/terms allows use only
+# yes: the risk is accepted by the founder, not granted by Luma. Checked 22 Dec 2026: api.lu.ma/robots.txt disallows only /insights/; luma.com/terms allows use only
 # through Luma's "publicly supported interfaces"; help.luma.com/p/ical-syncing documents the city feed.
 # Off again: enabled = false, or `discovery purge-source --source luma:nairobi --reason "..."`.
 enabled = true
-permission = { by = "Nilay", date = "2026-12-22", kept_at = "DECISIONS.md row 53" }
+permission = { by = "Nilay", date = "2026-12-22", kept_at = "DECISIONS.md row 53", kind = "founder_decision" }
 url = "https://api.lu.ma/ics/get?entity=discover&id=discplace-YSx1DPerjjIyq7M"
 horizon_days = 60
 
@@ -99,7 +102,7 @@ risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
 # plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
-# Off; switching it on also needs `permission = { by, date, kept_at }`.
+# Off; switching it on also needs `permission = { by, date, kept_at, kind = "site_consent" }`.
 enabled = false
 site = "ticketsasa"
 # robots.txt (30 Nov 2026): everything allowed. Event links from the public listing page.
@@ -116,7 +119,7 @@ risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
 # plan/18 2c: use after Mookh's written consent. Terms bar copying; robots bars /api/, /ticket/,
-# /checkout/, /embed/. Off; switching it on also needs `permission = { by, date, kept_at }`.
+# /checkout/, /embed/. Off; switching it on also needs `permission = { by, date, kept_at, kind = "site_consent" }`.
 enabled = false
 site = "mookh"
 # robots.txt (30 Nov 2026): public pages allowed; /api/, /ticket/, /checkout/, /embed/, /showcase/ and
@@ -134,7 +137,7 @@ risk_tier = "medium"
 onboarded = false
 cadence = "nightly"
 # plan/18 2c: use after D5 (written permission or a feed). Events terms not found or not readable.
-# Off; switching it on also needs `permission = { by, date, kept_at }`.
+# Off; switching it on also needs `permission = { by, date, kept_at, kind = "site_consent" }`.
 enabled = false
 site = "quicket"
 # robots.txt (30 Nov 2026): named bad bots blocked, no rule for other crawlers. The Kenya listing
@@ -440,6 +443,7 @@ alert_after_failures = 3
 # Google's terms (effective 30 Jul 2026, Kenya) bar automated access that goes against robots.txt.
 [[sources]]
 id = "gtrends:nairobi"
+name = "Google Trends"
 adapter = "search_trends"
 source_type = "web_search"
 licence = "public-trend-counts"
@@ -457,7 +461,8 @@ refused = ""
 max_terms = 50
 fail_alert_after = 3
 # A term is kept only when every word is a known venue, place, live event or area, one of these words, or a
-# filler word ("in", "tonight", a year). Anything else, a person's name included, is dropped unseen.
+# filler word ("in", "tonight", a year). Anything else is dropped unseen. A person's name made only of known place
+# names could still pass (pfsrc-r1 finding 7, open).
 keep_words = [
   "restaurant", "restaurants", "bar", "bars", "rooftop", "lounge", "nightlife", "concert", "concerts",
   "festival", "festivals", "party", "parties", "gig", "gigs", "comedy", "karaoke", "brunch", "happy hour",

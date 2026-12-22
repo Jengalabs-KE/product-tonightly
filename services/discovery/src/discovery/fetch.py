@@ -533,7 +533,9 @@ class PoliteFetcher:
                 np = urlsplit(nxt)
                 if (np.scheme not in ("http", "https") or self.optout.url_blocked(nxt) or host_of(nxt) in self._blocked_hosts
                         or is_private_host(np.hostname or "") or is_social_host(np.hostname or "")
-                        or self.is_held(np.hostname or "") or self._off_host(nxt)):
+                        or self.is_held(np.hostname or "") or self._off_host(nxt)
+                        # Luma pages are never read (plan/18 2c), not even as another site's robots.txt.
+                        or (is_luma_url(nxt) and not (np.path == "/robots.txt" and self._luma_path is not None))):
                     raise Blocked(f"{robots_url}: redirects somewhere we do not fetch")
                 if _login_path(np.path):
                     raise Blocked(f"{robots_url}: redirects to a login page; robots.txt cannot be read")

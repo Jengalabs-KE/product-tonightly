@@ -78,6 +78,10 @@ class RouteRefused(Exception):
 # ------------------------------------------------------------------ the one permitted address
 
 
+# The site pushed back or sent a page that is not the feed. The job runner must not ask again (sources.conf).
+EXIT_BLOCKED = 3
+
+
 def feed_url(geo: str) -> str:
     return f"https://{FEED_HOST}{FEED_PATH}?geo={geo}"
 
@@ -616,6 +620,8 @@ def _cmd_run(args) -> int:
                        dry_run=args.dry_run, force=args.force, notifier=Notifier(var / "alerts.log"))
     print(json.dumps(res.as_dict(), indent=2) if args.json else f"{res.status}: {res.message}"
           + (f" ({res.removed} rows removed after a takedown)" if res.removed else ""))
+    if res.status == "blocked":
+        return EXIT_BLOCKED
     return 0 if res.status in ("ok", "already", "skipped", "refused") else 1
 
 

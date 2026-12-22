@@ -56,8 +56,8 @@ export const DEFAULT_DOMAINS: Record<ExtractedPage['sourceType'], string[]> = {
   unknown: [],
 };
 
-/** Social sites are never fetched by the reader (plan/10 sections 4 and 6). */
-const NEVER_FETCH = ['facebook.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitter.com', 'threads.net', 'google.com', 'maps.google.com'];
+/** Social sites are never fetched by the reader (plan/10 sections 4 and 6), nor Luma pages (plan/18 2c). */
+const NEVER_FETCH = ['lu.ma', 'luma.com', 'facebook.com', 'instagram.com', 'tiktok.com', 'x.com', 'twitter.com', 'threads.net', 'google.com', 'maps.google.com'];
 
 const CHALLENGE = [
   '<title>just a moment', 'cf-challenge', 'challenge-platform', 'challenges.cloudflare.com', 'cf-turnstile', 'attention required',

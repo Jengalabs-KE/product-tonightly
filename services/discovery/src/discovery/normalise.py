@@ -221,6 +221,10 @@ def normalise_event(raw: RawItem, city: CityConfig) -> Event:
                 break
     # Organiser: a business name only (docs/product/16).
     organiser = privacy.scrub(f.get("organiser"))
+    if any(s.id == raw.source and s.adapter == "luma" for s in city.sources):
+        if organiser:
+            flags.add("organiser_withheld")
+        organiser = None  # a Luma host is often a person: never kept (the adapter drops it too)
     if organiser and not (
         raw.source_type in TRUSTED_ORGANISER_SOURCES or f.get("organiser_is_org") or privacy.looks_like_organisation(organiser)
     ):

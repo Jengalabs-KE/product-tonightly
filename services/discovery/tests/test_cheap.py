@@ -26,7 +26,7 @@ TICKETING = Path(__file__).parent / "fixtures" / "ticketing"
 NOW = datetime(2026, 12, 3, 1, 0, tzinfo=NAIROBI)
 
 # A made-up permission record (test data only): a ticket source with none is refused (plan/18 2c).
-PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests" }'
+PERMIT = 'permission = { by = "test fixture", date = "2026-12-01", kept_at = "tests", kind = "site_consent" }'
 SOURCES = """
 [[sources]]
 id = "ticketing:tsasa"

@@ -263,6 +263,7 @@ class FeedAdapter(BaseAdapter):
     # Venue and organiser feeds (ical, rss): each URL is read only once it is cleared one by one in the
     # source block, `cleared = [{ url = "...", note = "who cleared it, when, why" }]` (plan/18 section 2c).
     needs_clearance = True
+    keeps_organiser = True
 
     def feed_urls(self) -> list[str]:
         urls = self.opt.get("urls") or ([self.opt["url"]] if self.opt.get("url") else [])
@@ -381,7 +382,7 @@ class FeedAdapter(BaseAdapter):
             except ValueError:
                 lat = lng = None
         org = first(ev, "ORGANIZER")
-        organiser = org.params.get("CN") if org else None
+        organiser = org.params.get("CN") if org and self.keeps_organiser else None
         status_prop = first(ev, "STATUS")
         status = (status_prop.value.upper() if status_prop else "") or None
         cats = []
@@ -415,6 +416,8 @@ class FeedAdapter(BaseAdapter):
             "ticket_url": "ics:URL" if first(ev, "URL") else "ics:DESCRIPTION link",
             "organiser": "ics:ORGANIZER CN",
         }
+        if not self.keeps_organiser:
+            del evidence["organiser"]
         ext = f"{uid}#{start.isoformat()}" if series else uid
         return RawItem(
             source=self.source.id,
@@ -480,7 +483,7 @@ class FeedAdapter(BaseAdapter):
                         "online": online,
                         "location_hidden": hidden,
                         "ticket_url": link or None,
-                        "organiser": t(f"{ns_ev}organizer") or None,
+                        "organiser": (t(f"{ns_ev}organizer") or None) if self.keeps_organiser else None,
                         "published": published,
                         "source_categories": [c.text.strip() for c in it.findall("category") if c.text],
                         "_text": short_text(re.sub(r"<[^>]+>", " ", description)),
@@ -499,6 +502,9 @@ class LumaAdapter(FeedAdapter):
     name = "luma"
     default_licence = "public-ical-facts"
     needs_clearance = False  # one city feed; its gate is the recorded permission (D6)
+    # A Luma host is often a private person, and a name alone does not show which: none is kept (Data
+    # Protection Act 2019). Later, keep one only when it matches a known venue or an approved organiser.
+    keeps_organiser = False
     LINK_RE = re.compile(r"Get up-to-date information at:\s*(https://(?:luma\.com|lu\.ma)/\S+)")
 
     def ticket_url(self, ev: Component, description: str) -> str | None:

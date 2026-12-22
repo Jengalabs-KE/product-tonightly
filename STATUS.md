@@ -2,7 +2,7 @@
 
 ## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
 
-Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222160000`, `20261222160100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222200000`, `20261222200100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

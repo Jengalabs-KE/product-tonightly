@@ -146,7 +146,7 @@ pnpm --filter @tonightly/mobile typecheck
 
 ```bash
 cd apps/web && WEB_TEST_DB=tonightly_b16 npx tsx src/consumer/e2e/setup/build-db.ts
-pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
+pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
 cd apps/mobile && PREVIEW_PORT=5182 PREVIEW_DB=tonightly_b16 pnpm preview &
 NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/features/night/e2e/walk.mjs <outDir>
 ```

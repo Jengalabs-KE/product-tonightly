@@ -609,6 +609,21 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     expect(document.body.textContent).not.toMatch(/0 of \d voted|0 voted/);
   });
 
+  it("guests who are in count towards the table (pf20-fix2)", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "getPlan", async (real) => {
+      const r = (await real()) as { plan: object };
+      return { ...r, plan: { ...r.plan, going: 7 } };
+    });
+    env.params = { planId };
+    render(h.wrap(<PlanResultScreen />));
+    await find("winner");
+    expect(document.body.textContent).toMatch(/table for 7/);
+  });
+
   it("a decided event that is cancelled says so, and only In counts as going", async () => {
     const h = await planHarness();
     const planId = await seedPlan(h);
@@ -627,6 +642,7 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     expect((await find("event-changed")).textContent).toContain("Cancelled. The event page says so now.");
     expect(document.body.textContent).toMatch(/table for 2/);
     expect(document.body.textContent).not.toMatch(/table for 3/);
+    expect((await find("headline")).textContent).toBe("This event was cancelled");
   });
 });
 

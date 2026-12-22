@@ -1,4 +1,4 @@
-// pf20-fix1 M2 and M4: the store build never shows a made-up place, whatever the other settings say.
+// pf20-fix1 M2 and M4, pf20-fix2: a made-up place shows only in a dev build or a marked preview build.
 import { cleanup, render } from "@testing-library/react";
 import { ThemeProvider } from "@tonightly/ui-native/v2";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -23,6 +23,15 @@ describe("made-up places on the phone", () => {
     expect(isExploreV3()).toBe(true);
     vi.stubEnv("EXPO_PUBLIC_STORE_BUILD", "1");
     expect(isExploreV3()).toBe(false);
+  });
+  it("a release build with no preview marker, or a misspelt one, shows nothing made up", () => {
+    vi.stubEnv("EXPO_PUBLIC_EXPLORE_V3", "1");
+    vi.stubEnv("EXPO_PUBLIC_BOOKING_TEST_MODE", "1");
+    for (const marker of [undefined, "true", "l"]) {
+      vi.stubEnv("EXPO_PUBLIC_PREVIEW_BUILD", marker);
+      expect(isExploreV3()).toBe(false);
+      expect(bookingTestMode(false)).toBe(false);
+    }
   });
   it("where it does show, it says the data is an example", () => {
     vi.stubEnv("EXPO_PUBLIC_EXPLORE_V3", "1");

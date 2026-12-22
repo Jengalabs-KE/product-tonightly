@@ -54,6 +54,8 @@ export interface PlanFacts {
    * that does not count), and the message is not held back by it.
    */
   remind?: { rank: number | null; limit: number } | null;
+  /** The winning event was cancelled or postponed. */
+  eventOff?: boolean;
 }
 
 export interface Counts {
@@ -188,6 +190,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
     if (!f.plan) return suppress("stale", "the plan is gone");
     if (def.liveStates && !def.liveStates.includes(f.plan.status)) return suppress("stale", `the plan is now ${f.plan.status}`);
     if (f.plan.startMoved) return suppress("stale", "the plan time changed");
+    if (f.plan.eventOff && (def.type === "plan_reminder" || def.type === "party_reminder")) return suppress("stale", "the event is off");
     const m = f.plan.member;
     const asOrganiser = def.type === "plan_join_request" && f.plan.isOrganiser;
     if (!asOrganiser) {

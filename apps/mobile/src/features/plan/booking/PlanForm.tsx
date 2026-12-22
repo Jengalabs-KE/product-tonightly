@@ -28,7 +28,7 @@ export function BeforeIBook({ q, d, pitch, place, self, onSent, sub }: { q: UseP
   const venue = pitch.target?.name ?? place?.name ?? "the venue";
   const f = useBookingForm({
     place, venue, day, window, planId: plan.id, pitchId: pitch.id, decision: d.result?.lockedAt ?? null,
-    size0: Math.max(1, going.length), name0: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
+    size0: Math.max(1, plan.going ?? going.length), name0: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "", self, onSent,
   });
   const { details, route, why, size, time, name, notes, times, busy, err, opened, ready, phoneOnly } = f;
   const clock = formatClock;

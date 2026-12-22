@@ -56,6 +56,10 @@ export interface NightCard {
   timeFrom: "event" | "window" | null;
   venue: CardVenue | null;
   people: CardPerson[];
+  /** People going, members and guests (a count only). */
+  going?: number;
+  /** The winning event's status, when the winner is an event. */
+  eventStatus?: string | null;
   myId: string;
   myState: PersonState;
   myRole: Plan["myRole"];
@@ -127,6 +131,8 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     myRole: plan.myRole,
     organiserName: organiser ? nameOf(organiser) : null,
     organiserId: plan.organiserId ?? organiser?.userId ?? null,
+    going: plan.going,
+    eventStatus: winner?.eventId ? winner.target?.eventStatus ?? null : null,
   };
 }
 
@@ -204,9 +210,9 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
 }
 
 /** "4 going · 1 maybe": never more than names the group already sees. */
-export function whoLine(card: Pick<NightCard, "people">): string {
+export function whoLine(card: Pick<NightCard, "people" | "going">): string {
   const n = peopleCount(card);
-  const parts = [`${n.in} going`];
+  const parts = [`${card.going ?? n.in} going`];
   if (n.maybe) parts.push(`${n.maybe} maybe`);
   if (n.out) parts.push(`${n.out} can't make it`);
   return parts.join(" · ");
@@ -217,8 +223,12 @@ export function whenText(ms: number, tz = CITY_TZ): string {
   return `${dayLabel(ms, tz)} · ${clock(ms, tz)}`;
 }
 
+/** An event that is off: telling someone to leave for it would send them out for nothing. */
+export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
+
 /** The one line that changes with the clock. */
 export function phaseLine(card: NightCard, phase: NightPhase, now: number, travelMin: number | null): { text: string; leaveNow?: boolean } | null {
+  if (phase !== "called_off" && eventIsOff(card.eventStatus)) return null;
   switch (phase) {
     case "called_off":
       return { text: "This plan was called off." };

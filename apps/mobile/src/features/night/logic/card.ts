@@ -74,6 +74,8 @@ export interface NightCard {
   venue: CardVenue | null;
   booking: CardBooking | null;
   people: CardPerson[];
+  /** People going, members and guests (a count only). Missing on an older saved copy. */
+  going?: number;
   myId: string;
   myState: PersonState;
   organiserName: string | null;
@@ -244,6 +246,7 @@ export function buildCard(input: {
     venue,
     booking,
     people,
+    going: plan.going,
     myId,
     myState: plan.myState,
     organiserName: organiser ? nameOf(organiser) : null,
@@ -307,9 +310,9 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
 }
 
 /** "4 going · 1 maybe" for the card. Never more than names the group already sees. */
-export function whoLine(card: Pick<NightCard, "people">): string {
+export function whoLine(card: Pick<NightCard, "people" | "going">): string {
   const n = peopleCount(card);
-  const parts = [`${n.in} going`];
+  const parts = [`${card.going ?? n.in} going`];
   if (n.maybe) parts.push(`${n.maybe} maybe`);
   if (n.out) parts.push(`${n.out} can't make it`);
   return parts.join(" · ");

@@ -7,7 +7,7 @@ import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
 import { shownRequest } from "./from-request";
 import { loopView } from "./loop";
-import { seatsView } from "./seats";
+import { goingCount, seatsView } from "./seats";
 
 /**
  * T39: while "hide votes until the vote closes" is on and the vote is open, nobody but the organiser
@@ -144,6 +144,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         myRole: me.role,
         myState: me.state,
         members: seen.map((m) => ({ ...m, joinedAt: isoReq(m.joinedAt) })),
+        going: await goingCount(tx, planId),
         pitchAllowance: allowance,
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),

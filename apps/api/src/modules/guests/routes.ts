@@ -223,7 +223,7 @@ export async function buildCard(tx: Tx, p: PlanRow, g: GuestRow | null): Promise
     organiser: p.organiser,
     inCount: n!.n,
     options: cardOpts,
-    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null } : null,
+    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,
     you: g ? { firstName: g.firstName, state: g.state } : null,
     names,
     plusGuests: plus,

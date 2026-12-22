@@ -23,6 +23,24 @@ describe("who is coming (U17)", () => {
   });
 });
 
+describe("guests who are in (pf20-fix2)", () => {
+  it("the table and the count take in guests, who are a number only", () => {
+    const out = draw(makeData({ planOver: { status: "locked", members: [member(ME), member(WANJIRU)], going: 5 }, result: makeResult() }), true);
+    expect(out).toContain("5 coming");
+    expect(out).toContain("a table for 5,");
+    expect(out).toContain("and 3 more");
+  });
+});
+
+describe("\"It's on\" does not stand over an event that is off (pf20-fix2)", () => {
+  const locked = () => makeData({ planOver: { status: "locked" }, result: makeResult() });
+  it.each([["cancelled", "This event was cancelled"], ["postponed", "This event was postponed"]])("%s", (status, headline) => {
+    const out = draw(withStatus(locked(), status), true);
+    expect(out).toContain(headline);
+    expect(out).not.toContain("It's on");
+  });
+});
+
 describe("the winning event's status (U2)", () => {
   const locked = () => makeData({ planOver: { status: "locked" }, result: makeResult() });
   it.each([["cancelled", "Cancelled"], ["postponed", "Postponed"], ["sold_out", "Sold out"]])("%s is said on the decided page", (status, word) => {

@@ -11,8 +11,10 @@ import { tillyBookings, tillyCaller } from "./tillyBookings";
 
 // Dev and test builds play Tilly's WhatsApp route on the phone ("Test mode"). A release build without
 // the live port offers only the do-it-yourself routes: no venue counts as opted in.
-// EXPO_PUBLIC_BOOKING_TEST_MODE=1 turns test mode on in a preview build (the browser walk uses it).
-// The store build refuses it: a pretend "the venue said yes" never reaches a real person.
+// EXPO_PUBLIC_BOOKING_TEST_MODE=1 turns test mode on in a preview build (the browser walk uses it);
+// the build also needs EXPO_PUBLIC_PREVIEW_BUILD=1.
+// Only a dev build or a marked preview build may (shell/storeBuild.ts): a pretend "the venue said yes"
+// never reaches a real person.
 export const bookingTestMode = (dev: boolean = typeof __DEV__ !== "undefined" && __DEV__, store: boolean = isStoreBuild()): boolean =>
   !store && (dev || process.env.EXPO_PUBLIC_BOOKING_TEST_MODE === "1");
 const dev = bookingTestMode();

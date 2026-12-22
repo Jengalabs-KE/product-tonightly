@@ -322,6 +322,8 @@ export const Plan = z.object({
   myRole: MemberRole,
   myState: MemberState,
   members: z.array(PlanMember),
+  /** People going now, members and guests together: a count only. */
+  going: z.number().int().nonnegative().optional(),
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,

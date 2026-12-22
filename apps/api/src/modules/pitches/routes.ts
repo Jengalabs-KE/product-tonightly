@@ -247,7 +247,7 @@ export const pitchHandlers: Handlers = {
     if (loopRow[0] && isLoop(loopRow[0])) {
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
-      const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([added.id]))])));
+      const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, [toPitch(p!, new Set([added.id]))]))));
       return { pitch: pitch!, warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
@@ -292,7 +292,7 @@ export const pitchHandlers: Handlers = {
       return { id: row!.id, warning: r.warning ?? null, replacedPitchId: r.replaced?.id ?? null, allowance: pitchesLeft(after.pool, after.plan, user.userId) };
     });
     const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [out.id]));
-    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([out.id]))])));
+    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, [toPitch(p!, new Set([out.id]))]))));
     return { pitch: pitch!, warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
   }),
 

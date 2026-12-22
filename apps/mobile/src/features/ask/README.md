@@ -73,7 +73,7 @@ about KSh 1,900 a head.").
 
 ```bash
 pnpm --filter @tonightly/mobile test           # 55 Ask tests (model, ports, screen) among the app's tests
-EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_PRIVACY_URL=http://127.0.0.1:5184/privacy \
+EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_TILLY=fixture EXPO_PUBLIC_API_URL=/api EXPO_PUBLIC_PRIVACY_URL=http://127.0.0.1:5184/privacy \
   npx expo export --platform web --output-dir dist                       # from apps/mobile
 TEST_DB_NAME=tonightly_b15_test bash apps/api/scripts/test-db.sh         # own database, never the shared one
 PREVIEW_PORT=5183 PREVIEW_DB=tonightly_b15_test pnpm --filter @tonightly/mobile preview

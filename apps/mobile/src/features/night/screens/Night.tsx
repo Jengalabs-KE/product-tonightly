@@ -143,7 +143,9 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   const b = card.booking;
   const me = card.people.find((p) => p.me);
   const calledOff = phase === "called_off";
-  const reminders = calledOff ? [] : remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null });
+  const reminders = calledOff ? [] : remindersFor(card, now, { homeSafeAt: homeSafe?.on ? homeSafe.at : null })
+    // B24 sends no "get ready" for an event that is off, so none is listed.
+    .filter((r) => !off || !["day_before", "soon", "leave_now"].includes(r.key));
   const decided = phase !== "not_decided";
   const afterNight = phase === "after" || phase === "morning" || phase === "past";
   const hasTime = cardTimes(card) !== null;

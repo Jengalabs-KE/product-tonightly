@@ -1,5 +1,5 @@
 # F-6: Ask and Tilly chat, against the fixture Tilly (B15).
-# Build the app with EXPO_PUBLIC_TILLY=fixture (made-up Nairobi from packages/fixtures, no network for
+# Build the app with EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_TILLY=fixture (made-up Nairobi from packages/fixtures, no network for
 # Tilly). Run on the Mac: maestro test apps/mobile/src/features/ask/maestro/f06-ask-and-chat.yaml
 # Checks: Ask bar → results with a pick card; "Searching the web" row; live finds labelled;
 # follow-up chip → chat; off-topic refused; chat starters; a booking ask points at the tap;

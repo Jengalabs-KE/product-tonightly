@@ -118,7 +118,7 @@ export const GuestCard = z.strictObject({
   inCount: Count,
   options: z.array(GuestOption),
   winner: z
-    .strictObject({ pitchId: z.string(), name: z.string(), meta: z.string().nullable(), photoUrl: z.string().nullable(), why: z.string().nullable() })
+    .strictObject({ pitchId: z.string(), name: z.string(), meta: z.string().nullable(), photoUrl: z.string().nullable(), why: z.string().nullable(), eventStatus: z.string().nullable().optional() })
     .nullable(),
   you: z.strictObject({ firstName: z.string(), state: z.enum(["invited", "in", "out"]) }).nullable(),
   names: z.array(z.string()).nullable(),

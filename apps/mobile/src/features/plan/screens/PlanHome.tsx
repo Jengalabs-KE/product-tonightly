@@ -51,7 +51,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const sub = [day ? dayText(day) : null, window && day ? windowText(window, day) : null].filter(Boolean).join(" · ");
-  const inCount = plan.members.filter((m) => m.state === "in").length;
+  const inCount = plan.going ?? plan.members.filter((m) => m.state === "in").length;
   const invited = plan.members.filter((m) => m.state === "invited").length;
 
   // Undo for a few seconds right after calling it off; then "Bring it back" (F17). Both use the same route.

@@ -11,3 +11,8 @@ export function eventStatusWord(status: string | null | undefined): string | nul
     default: return null;
   }
 }
+
+/** The headline that takes the place of "It's on" when the winning event will not happen as planned. */
+export function eventOffHeadline(status: string | null | undefined): string | null {
+  return status === "cancelled" ? "This event was cancelled" : status === "postponed" ? "This event was postponed" : null;
+}

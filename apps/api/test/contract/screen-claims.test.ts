@@ -74,6 +74,32 @@ describe("a suggestion's warnings are worked out when it is read", () => {
   });
 });
 
+describe("who is going (pf20-fix2)", () => {
+  it("the plan always carries the count of members and guests who are in, as a number only", async () => {
+    const [placeId] = await seedPlaces(env, 1);
+    const p = await planWith({ placeId: placeId! });
+    const read = async () => (await p.org.client.call("getPlan", { params: { planId: p.plan.id } })).plan;
+    expect((await read()).going).toBe(1);
+    for (const name of ["Made-up One", "Made-up Two", "Made-up Three", "Made-up Four"]) {
+      await env.admin.sql`insert into public.plan_guests (plan_id, first_name, kind, state, join_approved) values (${p.plan.id}, ${name}, 'named', 'in', true)`;
+    }
+    const got = await read();
+    expect(got.going).toBe(5);
+    expect(got.seats ?? null).toBeNull(); // no seat limit: the count is sent all the same
+    expect(got.members).toHaveLength(1);
+    expect(JSON.stringify(got)).not.toContain("Made-up One");
+  });
+});
+
+it("the reply to 'suggest this' carries the event's warning at once (pf20 finding 8)", async () => {
+  const eventId = await seedEvent(env, (await seedPlaces(env, 1))[0]!);
+  await env.admin.sql`update public.events set status = 'sold_out' where id = ${eventId}`;
+  const org = await signIn(env);
+  const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+  const { pitch } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { eventId } });
+  expect(pitch.flags[0]).toBe("Sold out");
+});
+
 describe("the guest link", () => {
   it("shows the winner's own area, and a called-off event's status (U2, U10)", async () => {
     const [near, far] = await seedPlaces(env, 2);
@@ -89,6 +115,7 @@ describe("the guest link", () => {
     await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${win.id} where id = ${p.plan.id}`;
     const c = await card();
     expect(c.winner?.meta).toMatch(/^Cancelled/);
+    expect(c.winner?.eventStatus).toBe("cancelled");
     expect(c.area).toBeNull(); // the event's venue has no known area: never the other option's
     await env.admin.sql`update public.places set locality = 'Made-up Far' where id = ${far!}`;
     expect((await card()).area).toBe("Made-up Far");

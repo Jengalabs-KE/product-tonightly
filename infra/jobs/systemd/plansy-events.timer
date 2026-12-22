@@ -1,0 +1,14 @@
+[Unit]
+Description=Plansy events tick, every 15 minutes (Nairobi); sources are read once a night
+
+[Timer]
+# Events refresh daily: the tick reads each source once, between 00:00 and 06:00 Nairobi time. The other
+# wake-ups run due re-checks and the night report. The tick alerts if it has not run for 60 minutes, so
+# do not make this a once-a-day timer (see README.md).
+OnCalendar=*-*-* *:00/15:00 Africa/Nairobi
+# On time to the second: the night batch leaves the tick's lock free for only the first minute of each slot.
+AccuracySec=1s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

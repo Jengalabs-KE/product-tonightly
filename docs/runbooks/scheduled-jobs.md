@@ -14,7 +14,7 @@ Every job runs through `infra/jobs/run-job.sh`, which adds:
 
 - **Lock**: a second start while the job runs does nothing.
 - **Retries**: 3 tries, waiting 1, then 2 minutes. Each try has a time limit (places 4 h, events 6 h, trends 5 min).
-  The places import runs in a named Docker container (`plansy-job-places-<pid>-<try>`). After a failed or timed-out try
+  The places import runs in a named Docker container (`plansy-job-places-<pid>-<try>`, plus systemd's run id under the units). After a failed or timed-out try
   the runner removes that container and starts the next try only when it is gone. If it will not stop, the job ends
   and alerts; it never runs two imports at once.
 - **Run record**: one line per run in `~/.local/state/plansy-jobs/runs.tsv` (started, job, result, tries, seconds, exit code). Logs in `~/.local/state/plansy-jobs/logs/`, kept 14 days.
@@ -115,6 +115,9 @@ the API worker; only the watch stops.
 
    `failed 3 1` means three tries, last exit code 1. `timeout` means a try hit its time limit. `skipped_disk` means
    the disk guard held it back.
+
+   Under the systemd units, a run cut off by the unit's time limit leaves no line here. It is in
+   `~/.local/state/plansy-jobs/unit-failures.tsv`.
 2. The log of the day has every try's output:
 
     less ~/.local/state/plansy-jobs/logs/places-$(date +%F).log
@@ -132,7 +135,10 @@ the API worker; only the watch stops.
      `bash services/ingest/bin/run.sh refresh --area nairobi --source overture --reload`. The job never passes
      `--reload` itself.
    - **events**: see the discovery tick log in `services/discovery/var/log/tick-nairobi-<date>.log` and
-     `discovery status --city nairobi` (services/discovery/README.md). A missing settings file fails at once.
+     `discovery alerts --city nairobi` (services/discovery/README.md). A missing settings file fails at once.
+     Exit 3: a night or a step of the tick failed. The runner does not retry it (the tick tries the sources again
+     itself), alerts once, and counts every tick as failed while that alert is open in `discovery alerts`. It closes,
+     and RECOVERED is sent, when the step or a night runs cleanly. One source failing among many is not exit 3.
    - **trends**: the worker is down (health check line `worker`), the `trending_hourly` row was switched off, or the
      trending job failed (`select last_error from public.jobs where kind = 'ranking.trending_hourly' order by id desc limit 1`).
    - **disk**: follow [full-disk.md](full-disk.md), then run the job by hand.

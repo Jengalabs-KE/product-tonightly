@@ -57,7 +57,7 @@ The built-in `places`, `events` and `trends` jobs are not switches. #52 says the
 | Nairobi Now feed (`scrape:nairobinow`) | Off | Allows; asks regular crawlers of WordPress.com to use its push service | Every other condition is met (host terms read today: no clause on automated reading). Its own README asks for Nilay's yes **for this site**, and both clearance lists say "ask the founder". #52 does not name it |
 | KenyaBuzz (`scrape:kenyabuzz`) | Off | Allows | On the never-read list. Needs written permission; none |
 | Myjiji (`scrape:myjiji`) | Off | Allows | On the never-read list. Needs written permission; none |
-| Google Maps public pages (`google_maps_web`) | Off | Allows `/maps/place/` | #46 and #53 cover it, but the job's record says the terms forbid it (read again today: still so), and no live reader is built |
+| Google Maps public pages (`google_maps_web`) | Off | Allows `/maps/place/` | #46 and #53 cover it, but the job's record says the terms forbid it (read again today: still so), and no live reader is built. See `docs/quality/HOURS-AND-RATINGS-2026-12-22.md` |
 | Foursquare open places | Off | Not a page read | D4: Nilay signs the download form |
 | Google Places API | Off | Not a page read | Needs a key on a billing account; nothing paid |
 
@@ -85,6 +85,8 @@ Not yet tried on the server's Postgres database. That is the other half of PF41.
 3. **Venue and organiser feeds and pages:** terms are mostly missing or unclear. Say yes site by site, or say that robots "allows" plus no clause against it is enough. That second answer changes a rule, so it needs a row in `DECISIONS.md`.
 4. **Instagram:** log in on the server.
 5. **Ticket sites:** ask Mookh, Ticketsasa and Quicket for written permission or a feed.
-6. **Google Maps pages:** does #46 override the job's "terms forbid it" stop? A reader would still have to be built.
-7. **Reddit, Meetup, allevents.in:** the three choices in `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.
-8. **Small ones:** a contact address for Wikimedia (D11), the Foursquare form (D4), Meta verification.
+6. **Reddit, Meetup, allevents.in:** the three choices in `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.
+7. **Small ones:** a contact address for Wikimedia (D11), the Foursquare form (D4), Meta verification.
+
+Google Maps pages are not on this list. The note on the commit that added `HOURS-AND-RATINGS-2026-12-22.md` says Nilay
+has answered that question; the answer is not written in the repository yet. It stays off here.

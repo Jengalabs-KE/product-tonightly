@@ -298,6 +298,40 @@ def import_discovery(now: datetime, again: bool):
     return rep
 
 
+def read_the_feed_again(now: datetime) -> str:
+    """The nightly read of the page the event was found on. It still lists the event, with one that stays."""
+    from discovery.config import load_city
+    from discovery.db import connect_postgres
+    from discovery.fetch import PoliteFetcher, Response
+    from discovery.models import ItemKind, RawItem, SourceType
+    from discovery.normalise import normalise
+    from discovery.pages import PageStates
+    from discovery.store import Store
+
+    city = load_city("nairobi", DISCOVERY_CONFIG)
+    url = "https://feed.example.com/drill.ics"
+
+    def raw(uid: str, title: str) -> RawItem:
+        return RawItem("luma:nairobi", SourceType.TICKETING, url, "public-ical-facts", now, ItemKind.EVENT,
+                       {"title": title, "start": STATE["start"], "venue_name": OTHER}, {}, set(), uid)
+
+    items = [raw("gone", EVENT), raw("stays", "Drill feed event that stays")]
+    body = "BEGIN:VCALENDAR\n" + "".join(f"SUMMARY:{i.fields['title']}\n" for i in items) + "END:VCALENDAR\n"
+
+    def transport(url, headers, timeout):
+        return Response(url=url, status=404 if url.endswith("robots.txt") else 200, text="" if url.endswith("robots.txt") else body,
+                        final_url=url)
+
+    store = Store(conn=connect_postgres(URL))
+    try:
+        fetcher = PoliteFetcher(transport=transport, min_interval=0, sleep=lambda _: None, cache=False)
+        PageStates(store).read(fetcher, "luma:nairobi", url, lambda _: items, now, city=city)
+        store.db.commit()
+    finally:
+        store.close()
+    return normalise(items[0], city).id
+
+
 def import_all(tmp: Path, now: datetime, again: bool):
     import_overture(tmp, again)
     import_osm(tmp, again)
@@ -619,6 +653,57 @@ def test_import_everything_again(db, tmp_path_factory):
     assert "pf18-place-9" in refused, f"the venue under a new ID was not refused: {rep}"
     assert "pf18-evt-9" in refused, f"the event under a new ID was not refused: {rep}"
     db.execute("select ranking.refresh_dirty()")
+
+
+def test_the_next_read_of_the_feed_keeps_nothing_of_the_event(db):
+    now = datetime.now(UTC)
+    # The feed's own ID for the event is one we took down (the last run found it and emptied our copy).
+    item = read_the_feed_again(now)
+    db.execute("delete from discovery_page_state where url = 'https://feed.example.com/drill.ics'")
+    db.execute("""insert into discovery_items (id, kind, title, category, status, confidence, decision, visibility, payload, first_seen,
+                                              last_checked, updated_at)
+                  values (%s, 'event', '', 'nightlife', 'scheduled', 0.9, 'publish', 'taken_down', '{}', now(), now(), now())""", (item,))
+    assert read_the_feed_again(now) == item
+    items, body = one(db, "select items, body from discovery_page_state where url = 'https://feed.example.com/drill.ics'")
+    assert [i["fields"]["title"] for i in items] == ["Drill feed event that stays"] and body is None
+
+
+def test_listings_removed_before_the_migration_are_cleared_once(db):
+    """What an older removal left behind: put back with the triggers off, then the migration's one-time pass."""
+    place, event = STATE["place"], STATE["event"]
+    with db.transaction():
+        db.execute("set local session_replication_role = replica")
+        menu = one(db, """insert into menus (place_id, source, fetched_at, page_hash)
+                           values (%s, 'venue_site', now(), 'zebrawood-menu-old') returning id""", place)
+        db.execute("insert into menu_items (menu_id, name, section) values (%s, 'Zebrawood Fizz', 'Drinks')", (menu,))
+        db.execute("""insert into place_kinds (place_id, state, kind, method, source_words)
+                      values (%s, 'sorted', 'bar', 'person', array['zebrawood lounge'])""", (place,))
+        db.execute("update place_submissions set payload = '{\"name\": \"Zebrawood Terrace\"}' where place_id = %s", (place,))
+        series = one(db, """insert into event_series (city_id, title, organiser_name, made_by_discovery)
+                             values ((select id from cities where slug = 'nairobi'), 'Quillfeather Night', 'Quillfeather', true)
+                             returning id""")
+        db.execute("update events set series_id = %s where id = %s", (series, event))
+        db.execute("update event_submissions set details = 'A quillfeather evening.' where event_id = %s", (event,))
+        db.execute("""insert into discovery_page_state (url_hash, url, source_id, content_hash, etag, body, items, parser_version,
+                                                         checked_at, changed_at)
+                      values ('pf18-old', 'https://old.example.com/feed', 'luma:nairobi', 'x', 'x', 'Quillfeather Night',
+                              '[{"fields": {"title": "Quillfeather Night"}}]', 'refused', now(), now())""")
+        db.execute("""insert into discovery_extractions (key, source_id, url, input, result)
+                      values ('pf18-old', 'luma:nairobi', 'https://old.example.com/page', '{"text": "x"}',
+                              '{"events": [{"title": "Quillfeather Night"}]}')""")
+        seed_derived(db, place, event)
+    left = leaks(db)
+    for store in ("public.menus.page_hash", "public.menu_items.name", "public.place_kinds.source_words",
+                  "public.place_submissions.payload", "public.event_series.title", "public.event_submissions.details",
+                  "public.event_sessions.title", "public.discovery_page_state.items", "public.discovery_extractions.result"):
+        assert store in left, f"the old leftovers do not reach {store}: {sorted(left)}"
+    others = one(db, "select count(*) from menus where place_id <> %s", place)
+    assert one(db, "select private.pf18_clear_removed()") >= 2
+    assert not leaks(db)
+    assert not {t: n for t, n in derived_rows(db, place, event).items() if n and t != "public.editorial_picks"}
+    assert one(db, "select count(*) from menus where place_id <> %s", place) == others
+    # A site that refused us stays refused: its row is emptied, not deleted.
+    assert one(db, "select parser_version from discovery_page_state where url_hash = 'pf18-old'") == "refused"
 
 
 def test_nothing_is_found_after_the_import(db):

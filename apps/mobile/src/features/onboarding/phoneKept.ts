@@ -94,7 +94,8 @@ export async function prunePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]>
       else if ("eventId" in s.target) await api.call("getEvent", { params: { eventId: s.target.eventId } });
       else await api.call("getActivity", { params: { activityId: s.target.activityId } });
     } catch (e) {
-      if (e instanceof ApiCallError && e.status === 404) gone.add(phoneKey(s.target));
+      // Only our API's own "not found": a wrong address or a proxy also answers 404.
+      if (e instanceof ApiCallError && e.status === 404 && e.code === "not_found") gone.add(phoneKey(s.target));
       else break;
     }
   }

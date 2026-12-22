@@ -12,7 +12,8 @@
 --   P3  The discovery writer matched only live places, so the next run could publish a removed venue again as a
 --       new listing, and a removed event seen under a new ID was stored or queued again. It now reads the
 --       removed and held places (private.discovery_held_places) and empties its copy of a removed place or
---       event (private.discovery_forget_twin).
+--       event (private.discovery_forget_twin). It does so only for a clear match; an unsure one goes to a curator.
+--   P4  Listings removed before this migration get the same clean-up once (private.pf18_clear_removed).
 --
 -- Not here: venue_changes.evidence (append-only; opening it is Nilay's decision, see the takedown runbook).
 
@@ -31,9 +32,17 @@ comment on table private.photo_takedown_blocks is
 revoke all on private.photo_takedown_blocks from public, anon, authenticated;
 grant select on private.photo_takedown_blocks to service_role;
 
+-- Two links are the same picture when they differ only in the case of the scheme and host, in the part after '#',
+-- or, for a link that ends in an image type, in the query (a size, say). The path keeps its case: /aB.jpg and
+-- /Ab.jpg can be two pictures.
 create or replace function private.photo_url_hash(p_url text) returns text
 language sql immutable strict set search_path = '' as $$
-  select encode(extensions.digest(lower(p_url), 'sha256'), 'hex')
+  select encode(extensions.digest(
+           lower(coalesce(substring(u from '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*'), ''))
+           || case when split_part(u, '?', 1) ~* '\.(jpe?g|png|webp|gif|avif|heic)$'
+                   then regexp_replace(split_part(u, '?', 1), '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*', '')
+                   else regexp_replace(u, '^[a-zA-Z][a-zA-Z0-9+.-]*://[^/?#]*', '') end, 'sha256'), 'hex')
+    from (select split_part(p_url, '#', 1) as u) x
 $$;
 
 create or replace function private.pf18_keep_photo_out() returns trigger
@@ -233,42 +242,53 @@ begin
   delete from public.discovery_extractions where url = any (urls);
 end $$;
 
--- Named to run before ps2013_*_removed: that hook deletes the sightings this one reads the page links from.
-create or replace function private.pf18_on_listing_removed() returns trigger
+-- What a removal clears, for one place or event. The removal trigger runs it, and so does the one-time pass at the
+-- end of this file over the listings that were removed before it.
+create or replace function private.pf18_clear_listing(p_table text, p_id uuid) returns void
 language plpgsql security definer set search_path = '' as $$
 declare
   menu_ids uuid[];
   items text[];
+  nights uuid[];
 begin
+  if p_table not in ('places', 'events') then
+    raise exception 'places or events, not %', p_table using errcode = '22023';
+  end if;
   select coalesce(array_agg(i.id), '{}') into items
     from public.discovery_items i
-   where (i.listing_table = tg_table_name and i.listing_id = new.id)
-      or (tg_table_name = 'places' and i.listing_table = 'venue_changes'
-          and i.listing_id in (select v.id from public.venue_changes v where v.place_id = new.id));
+   where (i.listing_table = p_table and i.listing_id = p_id)
+      or (p_table = 'places' and i.listing_table = 'venue_changes'
+          and i.listing_id in (select v.id from public.venue_changes v where v.place_id = p_id));
   perform private.pf18_forget_pages(items);
   -- Review questions about these sightings quote them; the open ones are closed.
   update public.discovery_queue
      set reasons = '[]'::jsonb, resolved_at = coalesce(resolved_at, now()), resolution = coalesce(resolution, 'rejected'),
          updated_at = now()
-   where item_id = any (items);
+   where item_id = any (items) and (reasons <> '[]'::jsonb or resolved_at is null);
 
-  if tg_table_name = 'places' then
-    select coalesce(array_agg(id), '{}') into menu_ids from public.menus where place_id = new.id;
+  if p_table = 'places' then
+    select coalesce(array_agg(id), '{}') into menu_ids from public.menus where place_id = p_id;
     delete from public.menus where id = any (menu_ids);              -- menu items cascade
     delete from public.menus_history where row_id = any (menu_ids);
-    delete from public.place_tags where place_id = new.id;
-    delete from public.place_kinds where place_id = new.id;
+    delete from public.place_tags where place_id = p_id;
+    delete from public.place_kinds where place_id = p_id;
     -- The place page's own copies of Take photos (the Take keeps its photo); the file is queued.
     update public.take_media m set place_copy_path = null
       from public.takes k
-     where k.id = m.take_id and k.place_id = new.id and m.place_copy_path is not null;
-    update public.place_submissions set payload = '{}'::jsonb, extracted = null where place_id = new.id;
+     where k.id = m.take_id and k.place_id = p_id and m.place_copy_path is not null;
+    update public.place_submissions set payload = '{}'::jsonb, extracted = null
+     where place_id = p_id and (payload <> '{}'::jsonb or extracted is not null);
   else
-    delete from public.event_sessions where event_id = new.id;
+    delete from public.event_sessions where event_id = p_id;
     -- A series no other listed event belongs to holds only this event's title (events.series_id is set to null).
+    -- That writes an old version, with the title, of each removed event in it: those go too.
+    select coalesce(array_agg(o.id), '{}') into nights
+      from public.events e join public.events o on o.series_id = e.series_id and o.listing_status = 'removed'
+     where e.id = p_id;
     delete from public.event_series s
-     where s.id = new.series_id
+     where s.id = (select e.series_id from public.events e where e.id = p_id)
        and not exists (select 1 from public.events e where e.series_id = s.id and e.listing_status <> 'removed');
+    delete from public.events_history where row_id = any (nights);
     -- The submitted text. The sealed contact and the consent record stay (we may have to reply); the
     -- columns a site form requires are filled with a marker.
     update public.event_submissions
@@ -277,8 +297,15 @@ begin
            organiser = case when organiser is not null then '[removed]' end,
            venue_name = case when venue_name is not null then '[removed]' end,
            area = case when area is not null then '[removed]' end
-     where event_id = new.id;
+     where event_id = p_id;
   end if;
+end $$;
+
+-- Named to run before ps2013_*_removed: that hook deletes the sightings this one reads the page links from.
+create or replace function private.pf18_on_listing_removed() returns trigger
+language plpgsql security definer set search_path = '' as $$
+begin
+  perform private.pf18_clear_listing(tg_table_name, new.id);
   return null;
 end $$;
 create trigger pf18_places_removed after update of listing_status on public.places
@@ -393,10 +420,55 @@ begin
   update public.discovery_items set listing_table = null, listing_id = null, listing_role = null where id = p_item;
 end $$;
 
--- 4. Rights: the service key and the discovery writer only ------------------------------------------
+-- 4. Listings that were removed before this migration -------------------------------------------------
+-- The same clean-up, once for each, plus what only a later loader could have added since. Safe to run again
+-- (after a restore, say). Their sightings are gone (ps2013), so the pages discovery cached are found by title:
+-- such a page is emptied, not deleted, so a site that refused us is still left alone, and is read in full next time.
+create or replace function private.pf18_clear_removed() returns integer
+language plpgsql security definer set search_path = '' as $$
+declare
+  r record;
+  n integer := 0;
+begin
+  for r in select 'places' as t, id from public.places where listing_status = 'removed'
+           union all select 'events', id from public.events where listing_status = 'removed' loop
+    perform private.pf18_clear_listing(r.t, r.id);
+    n := n + 1;
+  end loop;
+  if n = 0 then
+    return 0;
+  end if;
+  delete from public.good_for_evidence x where private.ps2013_removed(x.kind, x.item_id);
+  delete from public.good_for_levels x where private.ps2013_removed(x.kind, x.item_id);
+  delete from ranking.youtube_counts x where private.ps2013_removed(x.kind, x.item_id);
+  delete from ranking.wikipedia_article_links x
+   where private.ps2013_removed(x.kind, case x.kind when 'place' then x.place_id else x.event_id end);
+  delete from public.reddit_mention_counts x using public.discovery_items i
+   where i.id = x.item_id and private.ps2013_item_removed(i.listing_table, i.listing_id);
+
+  create temporary table pf18_removed_names on commit drop as
+    select distinct lower(btrim(name)) as name from public.places where listing_status = 'removed' and btrim(name) <> ''
+    union select distinct lower(btrim(title)) from public.events where listing_status = 'removed' and btrim(title) <> '';
+  update public.discovery_page_state p
+     set items = '[]'::jsonb, body = null, content_hash = null, etag = null, last_modified = null, sitemap_lastmod = null
+   where jsonb_typeof(p.items) = 'array'
+     and exists (select 1 from jsonb_array_elements(p.items) i
+                  join pg_temp.pf18_removed_names g
+                    on g.name in (lower(btrim(i -> 'fields' ->> 'title')), lower(btrim(i -> 'fields' ->> 'name'))));
+  delete from public.discovery_extractions x
+   where jsonb_typeof(x.result -> 'events') = 'array'
+     and exists (select 1 from jsonb_array_elements(x.result -> 'events') i
+                  join pg_temp.pf18_removed_names g on g.name = lower(btrim(i ->> 'title')));
+  drop table pg_temp.pf18_removed_names;
+  return n;
+end $$;
+select private.pf18_clear_removed();
+
+-- 5. Rights: the service key and the discovery writer only ------------------------------------------
 revoke execute on function
   private.photo_url_hash(text), private.pf18_keep_photo_out(), private.photo_takedown(uuid, uuid),
   private.admin_takedown_item(uuid, uuid, text, uuid, text, boolean), private.pf18_forget_pages(text[]),
+  private.pf18_clear_listing(text, uuid), private.pf18_clear_removed(),
   private.pf18_on_listing_removed(), private.pf18_keep_place_copy_out(), private.pf18_keep_derived_out(),
   private.discovery_held_places(float8, float8, float8, float8), private.discovery_forget_twin(text, text, uuid)
   from public, anon, authenticated, service_role;

@@ -61,6 +61,16 @@ describe("one takedown request, seen from the API (pf18)", () => {
     const found = async (q: string) => JSON.stringify(await anon.call("search", { query: { q, lat: -1.29, lng: 36.78 } }));
     expect((await anon.call("getPlace", { params: { placeId: gone! } })).place.name).toBe(goneName);
     expect(await takes(web, `/places/${gone!}/takes`)).toHaveLength(1);
+    const [eventTake] = await env.admin.sql<{ id: string }[]>`
+      insert into public.takes (event_id, author_id, overall, body, visited_on, status)
+      values (${event}, ${author.userId}, 4, 'A made-up drill Take.', current_date, 'live') returning id`;
+    const goneTakes = [goneTake.takeId, eventTake!.id];
+    const reader = await signIn(env);
+    const byAuthor = `/users/${author.userId}/takes`;
+    for (const who of [web, reader]) {
+      expect((await takes(who, byAuthor)).map((t) => t.id).sort()).toEqual([...goneTakes, staysTake.takeId].sort());
+      for (const id of goneTakes) expect((await who.raw("GET", `/takes/${id}`)).status).toBe(200);
+    }
     expect((await anon.call("getEvent", { params: { eventId: event } })).event.id).toBe(event);
     expect((await anon.call("getPlace", { params: { placeId: stays! } })).place.photos?.map((p) => p.id)).toContain(staysTake.mediaId);
     expect(await found(goneName)).toContain(gone!);
@@ -102,8 +112,19 @@ describe("one takedown request, seen from the API (pf18)", () => {
       expect(text).not.toContain(event);
     }
     expect(await planText()).not.toContain(goneName);
-    // The author still has their own Take about the removed venue.
-    expect((await takes(author, "/me/takes")).map((t) => t.id)).toContain(goneTake.takeId);
+    // Nobody else reads a Take about a removed place or event, signed in or not: by its own link, on the author's
+    // list, or through its comments. The Take about the open venue is still there.
+    for (const who of [web, reader]) {
+      expect((await takes(who, byAuthor)).map((t) => t.id)).toEqual([staysTake.takeId]);
+      expect((await who.raw("GET", `/takes/${staysTake.takeId}`)).status).toBe(200);
+      for (const id of goneTakes) {
+        expect((await who.raw("GET", `/takes/${id}`)).status).toBe(404);
+        expect((await who.raw("GET", `/takes/${id}/comments`)).status).toBe(404);
+      }
+    }
+    // The author still has their own.
+    for (const path of ["/me/takes", byAuthor]) expect((await takes(author, path)).map((t) => t.id)).toEqual(expect.arrayContaining(goneTakes));
+    for (const id of goneTakes) expect((await author.raw("GET", `/takes/${id}`)).status).toBe(200);
 
     const files = [staysTake.path, staysTake.copy, goneTake.copy];
     const queued = async () => env.admin.sql<{ path: string; done: boolean }[]>`

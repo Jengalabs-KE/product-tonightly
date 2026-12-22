@@ -101,15 +101,17 @@ describe("no-account saves kept on the phone", () => {
     const kv = memoryKv();
     await togglePhoneSave(kv, { placeId: A }, "Leaf Garden");
     await togglePhoneSave(kv, { activityId: GONE }, "Closed Bar");
-    const api = (status: (id: string) => number | null) => ({
+    const api = (status: (id: string) => number | null, errorCode = "not_found") => ({
       call: async (_name: string, opts: { params: { placeId?: string; activityId?: string } }) => {
         const code = status((opts.params.placeId ?? opts.params.activityId)!);
-        if (code) throw new ApiCallError(code, "not_found", "No such place.");
+        if (code) throw new ApiCallError(code, errorCode as "not_found", "No such place.");
         return {};
       },
     }) as unknown as Client;
     await prunePhoneSaves(api(() => 503), kv);
     expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden", "Closed Bar"]);
+    // A 404 that is not our API's own answer (a wrong address, say) drops nothing.
+    expect(await prunePhoneSaves(api(() => 404, "unknown"), kv)).toHaveLength(2);
     expect((await prunePhoneSaves(api((id) => (id === GONE ? 404 : null)), kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
     expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
   });

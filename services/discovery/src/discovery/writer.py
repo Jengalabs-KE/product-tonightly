@@ -33,11 +33,16 @@ from zoneinfo import ZoneInfo
 from .config import CityConfig, SourceConfig
 from .dedupe import (
     ASK,
+    PLACE_STOPWORDS,
+    SAME,
+    SAME_START,
     KnownVenue,
     LiveEvent,
     LiveMatch,
     VenueRegistry,
+    generic_link,
     match_live_event,
+    similarity,
 )
 from .models import (
     BASE_RELIABILITY,
@@ -241,6 +246,10 @@ class SyncReport:
                 for k, v in self.__dict__.items()}
 
 
+# What a curator reads on a find that may be something we took down (evidence.notes in the console).
+TWIN_NOTE = "may be a removed listing: check before publishing"
+VENUE_NOTE = "the venue may be a removed listing: check before publishing"
+
 LIVE_WINDOW = timedelta(days=1)  # live listings read for a sighting: 1 day before to 1 day after its start
 
 
@@ -281,6 +290,7 @@ class LiveWriter:
         self.controls: dict[str, SourceControl] = {}
         self.misfiled: set[str] = set()  # partner feeds whose sources row is filed as another kind: not read
         self._registry: VenueRegistry | None = None
+        self._held_registry: VenueRegistry | None = None
 
     # -------------------------------------------------------------- sources
 
@@ -369,48 +379,80 @@ class LiveWriter:
 
     # -------------------------------------------------------------- taken-down listings
 
-    def _taken_down_twin(self, item: Item) -> tuple[str, str] | None:
-        """(table, id) when this find is a place or event that is removed or under a takedown, seen under a new
-        ID. A live match wins, so a removed twin never hides an open listing."""
-        if isinstance(item, Place):
-            if item.lat is None or item.lng is None or self.registry().match(item.name, item.lat, item.lng):
-                return None
+    def _held_places(self) -> VenueRegistry:
+        """The places that are removed or under a takedown, read once per sync."""
+        if self._held_registry is None:
             s, w, n, e = self.city.bbox
             rows = self.db.execute("select id, name, lat, lng from private.discovery_held_places(?, ?, ?, ?)",
                                    (s, w, n, e)).fetchall()
-            venue = VenueRegistry([KnownVenue(str(r["id"]), r["name"], r["lat"], r["lng"], False)
-                                   for r in rows]).match(item.name, item.lat, item.lng)
-            return ("places", venue.id) if venue else None
+            self._held_registry = VenueRegistry([KnownVenue(str(r["id"]), r["name"], r["lat"], r["lng"], False) for r in rows])
+        return self._held_registry
+
+    def _taken_down_twin(self, item: Item) -> tuple[str, str, bool] | None:
+        """(table, id, sure) when this find may be a place or event that is removed or under a takedown, seen
+        under a new ID. Sure: a clear match and no open listing it could be instead. Anything less is for a person."""
+        if isinstance(item, Place):
+            if self.registry().match(item.name, item.lat, item.lng):
+                return None  # an open place matches: it is that one
+            venue = self._held_places().match(item.name, item.lat, item.lng)
+            if venue is None:
+                return None
+            # No map point: a branch of a chain can share the name.
+            sure = item.lat is not None and item.lng is not None and similarity(item.name, venue.name, PLACE_STOPWORDS) >= 0.8
+            return "places", venue.id, sure
         if not isinstance(item, Event) or item.start is None:
             return None
-        m, status = self._match_live(item, self._usable_place(self._place_uuid(item)))
-        if m is not None:
-            ids = m.listing_ids if m.outcome == ASK else m.listing_ids[:1]
-        else:
-            link = self._existing_event_by_ticket(item.ticket_url, item.start)
-            ids = [str(link["id"])] if link is not None else []
-            status = {str(link["id"]): link["listing_status"]} if link is not None else {}
-        for i in ids:
-            if status.get(i) == "removed" or self._held("events", i):
-                return ("events", i)
-        return None
+        place_id = self._usable_place(self._place_uuid(item))
+        open_match, _, closed = self._match_events(item, place_id)
+        same = [i for i, outcome in closed if outcome == SAME]
+        if open_match is not None and open_match.outcome == SAME and not same:
+            return None  # one open listing matches clearly, a removed one only in part
+        if closed:
+            return "events", (same or [closed[0][0]])[0], bool(same) and open_match is None
+        link = self._existing_event_by_ticket(item.ticket_url, item.start)
+        if link is None or not (link["listing_status"] == "removed" or self._held("events", str(link["id"]))):
+            return None
+        # The same ticket link and time. An organiser's page or a later start on the same link may be another event.
+        gap = abs(_dt(link["starts_at"]) - item.start) if link["starts_at"] else None
+        sure = gap is not None and gap <= SAME_START and not generic_link(item.ticket_url)
+        return "events", str(link["id"]), sure and open_match is None
 
-    def _refuse_taken_down_twin(self, item: Item, rep: SyncReport) -> bool:
-        """True when the find must not be queued or published. Our copy of a removed one is emptied too."""
+    def _refuse_taken_down_twin(self, item: Item, rep: SyncReport) -> bool | None:
+        """True: the find is a listing we took down. It is not queued or published, and our copy of a removed one is
+        emptied for good. None: it may be one, so a person decides. False: it is not."""
         twin = self._taken_down_twin(item)
         if twin is None:
             return False
-        table, lid = twin
+        table, lid, sure = twin
+        if not sure:
+            return None
         if self.db.execute("select listing_status from " + table + " where id = ?", (lid,)).fetchone()[0] == "removed":
             self.db.execute("select private.discovery_forget_twin(?, ?, ?)", (item.id, table, lid))
-        rep.refused.append((item.id, "it may be a listing that is removed or under a takedown"))
+        rep.refused.append((item.id, "it is a listing that is removed or under a takedown"))
         return True
+
+    def _at_held_venue(self, item: Event) -> bool:
+        """The event's venue is (or by its name may be) a place that is removed or under a takedown."""
+        pid = self._place_uuid(item)
+        if pid:
+            row = self.db.execute("select listing_status from places where id = ?", (pid,)).fetchone()
+            return self._held("places", pid) or (row is not None and row["listing_status"] == "removed")
+        return self._held_places().match(item.venue_name, item.lat, item.lng) is not None
+
+    def _ask_curator(self, r: Any, item: Item, why: str, now: datetime, rep: SyncReport) -> None:
+        """Not published: a person decides in the console."""
+        self.db.execute(
+            "update discovery_items set visibility = 'pending', decision = ?, hidden_reason = ?, updated_at = ? where id = ?",
+            (str(Decision.QUEUE), why, _iso(now), item.id))
+        self.store.enqueue(item, Verdict(Decision.QUEUE, float(r["confidence"]), {}, {}, [why]), now)
+        rep.asked += 1
 
     # -------------------------------------------------------------- the whole reconcile
 
     def sync(self, now: datetime, optout: OptOutList | None = None) -> SyncReport:
         """One reconcile, in one transaction (the store's own commits wait until the end)."""
         rep = SyncReport()
+        self._held_registry = None
         if not self.controls:
             self.load_controls()
         optout = optout or OptOutList()
@@ -666,72 +708,76 @@ class LiveWriter:
                 where listing_status in ('live', 'hidden', 'removed') and starts_at between ? and ?""",
             (_iso(start - LIVE_WINDOW), _iso(start + LIVE_WINDOW))).fetchall()
 
-    def _match_live(self, item: Event, place_id: str | None) -> tuple[LiveMatch | None, dict[str, str]]:
+    def _match_events(self, item: Event, place_id: str | None) -> tuple[LiveMatch | None, dict[str, str], list[tuple[str, str]]]:
+        """(match, status by ID, closed): the match among the open listings (live or hidden, no takedown), and
+        every removed or held listing it could be, each with its own outcome (SAME or ASK)."""
         if item.start is None:
-            return None, {}
-        return find_live_match(item, place_id, self._events_near(item.start))
+            return None, {}, []
+        rows = self._events_near(item.start)
+        closed = [r for r in rows if r["listing_status"] == "removed"]
+        rows = [r for r in rows if r["listing_status"] != "removed"]
+        while True:
+            m, status = find_live_match(item, place_id, rows)
+            held = {i for i in m.listing_ids if self._held("events", i)} if m is not None else set()
+            if not held:
+                break
+            closed += [r for r in rows if str(r["id"]) in held]
+            rows = [r for r in rows if str(r["id"]) not in held]
+        twins = []
+        for r in closed:
+            c, _ = find_live_match(item, place_id, [r])
+            if c is not None:
+                twins.append((str(r["id"]), c.outcome))
+        return m, status, twins
 
     def _ask_which_listing(self, r: Any, item: Event, m: LiveMatch, now: datetime, rep: SyncReport) -> None:
         """The sighting may be a listing we already show, but the facts disagree: not published; a person
         decides in the console, where the listing is the suggested match (see `_candidate_fields`)."""
-        why = f"same event as a live listing? {m.why}"
         self.store.history(item.id, now, "same_event_question", {"listings": m.listing_ids, "why": m.why})
-        self.db.execute(
-            "update discovery_items set visibility = 'pending', decision = ?, hidden_reason = ?, updated_at = ? where id = ?",
-            (str(Decision.QUEUE), why, _iso(now), item.id))
-        self.store.enqueue(item, Verdict(Decision.QUEUE, float(r["confidence"]), {}, {}, [why]), now)
-        rep.asked += 1
+        self._ask_curator(r, item, f"same event as a live listing? {m.why}", now, rep)
 
     def _suggested_live_match(self, item: Event) -> str | None:
         """A live or hidden listing this sighting may be: the console merges into it, not a second listing."""
-        if item.start is None:
-            return None
-        m, status = self._match_live(item, self._usable_place(self._place_uuid(item)))
-        if m is None:
-            return None
-        ok = [i for i in m.listing_ids if status.get(i) != "removed" and not self._held("events", i)]
-        return ok[0] if ok else None
+        m, _, _ = self._match_events(item, self._usable_place(self._place_uuid(item)))
+        return m.listing_ids[0] if m is not None else None
 
     def _publish_event(self, r: Any, item: Event, now: datetime, rep: SyncReport) -> None:
         if item.start is None:
             return
-        if self._refuse_taken_down_twin(item, rep):
+        # A person who approved this find has answered the questions below; a clear match to a removed one stays out.
+        human = bool(r["human_resolved"])
+        twin = self._refuse_taken_down_twin(item, rep)
+        if twin:
             return
-        cols = self._event_cols(item, bool(r["human_resolved"]))
+        if twin is None and not human:
+            self._ask_curator(r, item, TWIN_NOTE, now, rep)
+            return
+        cols = self._event_cols(item, human)
         if not (cols["place_id"] or cols["venue_text"] or cols["venue_location"]):
             rep.refused.append((item.id, "no venue to show"))
             return
-        m, status = self._match_live(item, cols["place_id"])
+        m, status, _ = self._match_events(item, cols["place_id"])
         same: Any = None
         if m is not None and m.outcome == ASK:
-            if any(status.get(i) == "removed" or self._held("events", i) for i in m.listing_ids):
-                rep.refused.append((item.id, "it may be a listing that is removed or under a takedown"))
-                return
             self._ask_which_listing(r, item, m, now, rep)
             return
         if m is not None:
             lid = m.listing_ids[0]
             same = {"id": lid, "listing_status": status[lid]}
         else:
-            # Takedown backstop: a removed or held listing holding this ticket link (same time, within 3
-            # hours) is never published again under a new ID, whatever the matcher said about titles.
             link = self._existing_event_by_ticket(item.ticket_url, item.start)
-            if link is not None:
-                if link["listing_status"] == "removed" or self._held("events", str(link["id"])):
-                    rep.refused.append((item.id, "the listing holding this ticket link is removed or under a takedown"))
-                    return
-                if str(link["id"]) not in status:
-                    same = link  # a live listing the date window did not read
+            if link is not None and link["listing_status"] != "removed" and not self._held("events", str(link["id"])):
+                same = link  # an open listing the date window did not read
         if same is not None:
-            if same["listing_status"] == "removed" or self._held("events", str(same["id"])):
-                rep.refused.append((item.id, "the listing this matches is removed or under a takedown"))
-                return
             self._link(item.id, "events", str(same["id"]), "attached")
             self._event_sources(str(same["id"]), item, float(r["confidence"]), now)
             self.db.execute("""update events set last_seen = greatest(last_seen, ?), last_checked = greatest(last_checked, ?)
                                 where id = ? and listing_status = 'live'""",
                             (_iso(now), _iso(item.last_checked or now), same["id"]))
             rep.attached += 1
+            return
+        if not human and not cols["place_id"] and self._at_held_venue(item):
+            self._ask_curator(r, item, VENUE_NOTE, now, rep)  # a new listing would show the removed venue's name
             return
         cols["confidence"] = float(r["confidence"])
         if self._event_with_ticket(item.ticket_url) is not None:
@@ -916,8 +962,15 @@ class LiveWriter:
             self.db.execute("select private.recompute_place_fields(?, ?, false)", (place_id, []))
         self.db.execute("update places set last_seen = greatest(last_seen, ?) where id = ?", (_iso(now), place_id))
 
+    def _stop_taken_down_place(self, r: Any, item: Place, now: datetime, rep: SyncReport) -> bool:
+        twin = self._refuse_taken_down_twin(item, rep)
+        if twin is None and not r["human_resolved"]:
+            self._ask_curator(r, item, TWIN_NOTE, now, rep)
+            return True
+        return bool(twin)
+
     def _publish_place(self, r: Any, item: Place, now: datetime, rep: SyncReport) -> None:
-        if self._refuse_taken_down_twin(item, rep):
+        if self._stop_taken_down_place(r, item, now, rep):
             return
         match = self.registry().match(item.name, item.lat, item.lng)
         if match and _uuid(match.id):
@@ -957,6 +1010,8 @@ class LiveWriter:
     # ----- venue changes
 
     def _publish_change(self, r: Any, item: Place, now: datetime, rep: SyncReport) -> None:
+        if self._stop_taken_down_place(r, item, now, rep):
+            return
         match = self.registry().match(item.name, item.lat, item.lng)
         if not (match and _uuid(match.id)) or item.change_type is None:
             rep.refused.append((item.id, "a venue change needs a place we know"))
@@ -1031,9 +1086,15 @@ class LiveWriter:
         if not r["payload"] or r["payload"] in ("{}", {}):
             return  # emptied by a purge; the re-merge from the other sources queues it again
         item = item_from_json(json.loads(r["payload"]))
-        if not r["listing_id"] and self._refuse_taken_down_twin(item, rep):
-            return  # no candidate for something we took down
         reasons = json.loads(r["reasons"]) if isinstance(r["reasons"], str) else r["reasons"]
+        if not r["listing_id"]:
+            twin = self._refuse_taken_down_twin(item, rep)
+            if twin:
+                return  # no candidate for something we took down
+            notes = [TWIN_NOTE] if twin is None else []
+            if isinstance(item, Event) and self._at_held_venue(item):
+                notes.append(VENUE_NOTE)
+            reasons = reasons + [n for n in notes if n not in reasons]
         src = self._primary_source(item)
         if src is None:
             rep.errors.append(f"queue {item.id}: no known source")

@@ -113,17 +113,20 @@ describe("saves in this browser", () => {
     const s = memory();
     const ids = ["1", "2", "3"].map((n) => `00000000-0000-4000-8000-00000000000${n}`);
     ids.forEach((id, i) => toggleBrowserSave(s, i === 1 ? { kind: "event", eventId: id } : i === 2 ? { kind: "activity", activityId: id } : { kind: "place", placeId: id }, `Saved ${i + 1}`));
-    const api = (down: string[]) => ({
+    const api = (down: string[], code = "not_found") => ({
       call: async (name: string, opts: { params: { placeId?: string; eventId?: string; activityId?: string } }) => {
         const id = (opts.params.placeId ?? opts.params.eventId ?? opts.params.activityId)!;
         if (down.includes(id)) throw Object.assign(new Error("offline"), { status: 503 });
-        if (id !== ids[0]) throw Object.assign(new Error(`${name}: gone`), { status: 404 });
+        if (id !== ids[0]) throw Object.assign(new Error(`${name}: gone`), { status: 404, code });
         return {};
       },
     }) as unknown as Parameters<typeof pruneBrowserSaves>[0];
     // Newest first: 3 is asked first. Offline there: nothing is dropped.
     await pruneBrowserSaves(api([ids[2]!]), s);
     expect(readBrowserSaves(s).map((x) => x.name)).toEqual(["Saved 3", "Saved 2", "Saved 1"]);
+    // A 404 that is not our API's own answer (a wrong address, say) drops nothing.
+    await pruneBrowserSaves(api([], "unknown"), s);
+    expect(readBrowserSaves(s)).toHaveLength(3);
     await pruneBrowserSaves(api([]), s);
     expect(readBrowserSaves(s).map((x) => x.name)).toEqual(["Saved 1"]);
   });

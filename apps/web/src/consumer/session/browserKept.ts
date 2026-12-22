@@ -101,7 +101,9 @@ export async function pruneBrowserSaves(api: Pick<Client, "call">, s: KeptStore 
       else if (x.target.kind === "event") await api.call("getEvent", { params: { eventId: x.target.eventId } });
       else await api.call("getActivity", { params: { activityId: x.target.activityId } });
     } catch (e) {
-      if ((e as { status?: number }).status === 404) gone.add(keptId(x.target));
+      const { status, code } = e as { status?: number; code?: string };
+      // Only our API's own "not found": a wrong address or a proxy also answers 404.
+      if (status === 404 && code === "not_found") gone.add(keptId(x.target));
       else break;
     }
   }

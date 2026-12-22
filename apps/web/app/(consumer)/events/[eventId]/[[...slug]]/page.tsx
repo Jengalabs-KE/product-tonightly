@@ -2,6 +2,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import { iDecideOn } from "@tonightly/contracts";
 import { Badge, Illustration, Notice, Text, TrustLabel } from "@tonightly/ui-web";
 import { FreshLine } from "@/src/consumer/components/cards";
 import { ButtonLink } from "@/src/consumer/components/links";
@@ -66,6 +67,8 @@ export default async function EventPage({ params }: { params: Promise<Params> })
   const status = STATUS[e.status];
   // With no end time, an event counts as on for 4 hours after it starts.
   const past = (e.endsAt ? Date.parse(e.endsAt) : Date.parse(e.startsAt) + 4 * 3600_000) < now.getTime();
+  // plan/25: ask about an event that has not started; the API refuses one that has.
+  const asks = iDecideOn(process.env) && !past && e.status !== "cancelled" && (Date.parse(e.startsAt) > now.getTime() || (!!e.endsAt && Date.parse(e.endsAt) - Date.parse(e.startsAt) > 18 * 3600_000));
   const target = { kind: "event" as const, eventId: e.id };
   const tickets = safeHttpUrl(e.ticketUrl);
 
@@ -99,6 +102,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
           </div>
           <div className="c-mini-actions">
             {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink> : null}
+            {asks ? <ButtonLink href={`/plans/ask?eventId=${e.id}`} variant="secondary" size="sm" className="c-phone-only">Ask the group</ButtonLink> : null}
             {!past ? <SuggestToPlan target={target} name={e.title} /> : null}
             {venue ? <DirectionsLink lat={venue.location.lat} lng={venue.location.lng} name={venue.name} /> : null}
           </div>
@@ -123,6 +127,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
             <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{price}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {!past && e.status !== "cancelled" ? <ButtonLink href={`/plans/new?eventId=${e.id}`} variant="glow" icon="users-three" full>Plan this with friends</ButtonLink> : null}
+              {asks ? <ButtonLink href={`/plans/ask?eventId=${e.id}`} variant="secondary" full>Ask the group</ButtonLink> : null}
               {!past && tickets && e.status !== "cancelled" ? <ButtonLink href={tickets} variant="secondary" icon="ticket" full external>Get tickets</ButtonLink> : null}
             </div>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>Tickets are sold by the organiser, not Plansy.</Text>

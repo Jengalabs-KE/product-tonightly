@@ -1,0 +1,207 @@
+/** plan/25 "I decide": the guest's page, this site's guest routes, and the words on the picture. */
+import { inflateSync } from "node:zlib";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { IDECIDE_WALLPAPERS, type GuestIDecide } from "@tonightly/contracts";
+
+const h = vi.hoisted(() => ({ jar: new Map<string, string>() }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({
+    get: (n: string) => (h.jar.has(n) ? { name: n, value: h.jar.get(n)! } : undefined),
+    set: (n: string, v: string) => { h.jar.set(n, v); },
+    delete: (n: string) => { h.jar.delete(n); },
+  }),
+  headers: async () => new Headers(),
+}));
+
+import { IDecideView, type IDecideCardData, type SuggestForm } from "../_components/guest/IDecideGuest";
+import { POST, PUT } from "../guest-api/[code]/[action]/route";
+import { GET } from "../guest-api/[code]/route";
+import { apiBackend } from "../_lib/guest/backend";
+import { isGuestCard } from "../_lib/guest/contract";
+import { guestPlanMetadata } from "../_lib/guest/metadata";
+import { mockBackend, resetMock, setMockStatus } from "../_lib/guest/mock";
+import { askedBy, fitHeadline, lineWidth, shareText, TEXT_WIDTH, wrap } from "../_og/i-decide-text";
+import { smallPng } from "../_og/small-png";
+
+const CODE = "ASKGROUP1";
+const ctx = (action = "") => ({ params: Promise.resolve({ code: CODE, action }) });
+const req = (method: string, body?: unknown) => new Request("http://x.test/guest-api", { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
+const read = async (r: Response) => ({ status: r.status, ...((await r.json()) as { card?: IDecideCardData; error?: { code: string; message: string } }) });
+
+beforeEach(() => {
+  vi.stubEnv("GUEST_PLAN_MOCK", "1");
+  vi.stubEnv("TONIGHTLY_ENV", "test");
+  h.jar.clear();
+  resetMock();
+});
+
+const facts = (over: Partial<GuestIDecide> = {}): GuestIDecide => ({
+  phase: "asking", rev: 1, place: { name: "Mlima Rooftop", area: "Westlands", kind: "place" }, start: "2026-12-25T16:00:00Z", end: "2026-12-25T19:00:00Z", timeZone: "Africa/Nairobi",
+  timeFixed: false, wallpaper: "night-dinner", inCount: 3, inBeforeChange: 0, changed: null, askAgain: false, full: false, mySuggestion: null, ...over,
+});
+const card = (over: Partial<GuestIDecide> = {}, c: Partial<IDecideCardData> = {}): IDecideCardData => ({
+  planId: "p", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", date: "2026-12-25", window: null, cutoff: null, organiser: "Amani", inCount: 3,
+  options: [], winner: null, you: null, names: null, plusGuests: 0, iDecide: facts(over), ...c,
+});
+const nothing = () => undefined;
+const page = (c: IDecideCardData, form: Partial<SuggestForm> = {}) =>
+  renderToStaticMarkup(<IDecideView card={c} busy={false} error={null} notice={null} name="" form={{ open: "no", day: "2026-12-25", time: "19:00", query: "", spots: null, ...form }}
+    onAnswer={nothing} onForm={nothing} onFind={nothing} onSuggest={nothing} onName={nothing} onSaveName={nothing} />);
+const words = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ").trim();
+const button = (html: string, label: string) => (html.match(/<button[^>]*>.*?<\/button>/g) ?? []).find((b) => words(b) === label);
+
+describe("the guest's page", () => {
+  it("asks the question, with Yes, No and Suggest, and never a vote", () => {
+    const t = words(page(card()));
+    for (const s of ["Who wants to go to Mlima Rooftop at 7pm?", "Fri 25 Dec · Westlands", "Amani is asking", "3 are in.", "Yes", "No", "Suggest something else", "Amani decides"]) expect(t).toContain(s);
+    expect(t).not.toMatch(/\bvote|pick|pitch/i);
+  });
+  it("does not name an organiser who did not agree", () => {
+    const t = words(page(card({}, { organiser: null })));
+    expect(t).not.toContain("is asking");
+    expect(t).toContain("The organiser decides.");
+  });
+  it("after a change, asks again and keeps the old yes apart", () => {
+    const html = page(card({ changed: "time", askAgain: true, inCount: 1, inBeforeChange: 2 }, { you: { firstName: "Baraka", state: "in" }, names: ["Amani", "Baraka"] }));
+    expect(words(html)).toContain("The time changed after you answered. Can you make it?");
+    expect(words(html)).toContain("1 is in. 2 said yes before the time changed.");
+    expect(button(html, "Yes")).toContain('aria-pressed="false"');
+    expect(words(html)).not.toContain("Who's in");
+  });
+  it("full: Yes is off and says why, No works; someone already in can still say yes", () => {
+    const html = page(card({ full: true }));
+    expect(words(html)).toContain("This plan is full");
+    expect(button(html, "Yes")).toContain("disabled");
+    expect(button(html, "No")).not.toContain("disabled");
+    expect(button(page(card({ full: true, askAgain: true }, { you: { firstName: "B", state: "in" } })), "Yes")).not.toContain("disabled");
+  });
+  it("on: yes and no stay open, suggestions close", () => {
+    const t = words(page(card({ phase: "on" }, { status: "locked" })));
+    expect(t).toContain("It's on: Mlima Rooftop at 7pm");
+    expect(t).toContain("Can you make it?");
+    expect(t).not.toContain("Suggest");
+  });
+  it("off and over: says so, with no button to answer", () => {
+    for (const [phase, line] of [["off", "Amani called it off."], ["over", "This one is over"]] as const) {
+      const html = page(card({ phase }, { status: phase === "off" ? "cancelled" : "voting", you: { firstName: "B", state: "in" } }));
+      expect(words(html)).toContain(line);
+      expect(html).not.toContain("<button");
+    }
+  });
+  it("an event takes only another place; a time is a day and a clock, never words", () => {
+    const ev = page(card({ timeFixed: true, place: { name: "Taarab Live", area: null, kind: "event" } }), { open: "place" });
+    expect(words(ev)).toContain("The event sets the time");
+    expect(ev).not.toContain('type="time"');
+    const time = page(card(), { open: "time" });
+    expect(time).toContain('type="date"');
+    expect(time).not.toContain("<textarea");
+  });
+  it("says who a name is for", () => {
+    const you = { firstName: "Guest", state: "out" as const };
+    expect(page(card({}, { you }))).toContain("So Amani knows it&#x27;s you");
+    expect(page(card({}, { you, organiser: null }))).toContain("So the organiser knows it&#x27;s you");
+  });
+  it("who's in counts those it may not name", () => {
+    expect(words(page(card({}, { organiser: null, you: { firstName: "B", state: "in" }, names: ["Baraka", "Neema"] })))).toContain("Baraka, Neema and 1 more");
+  });
+});
+
+describe("this site's guest routes", () => {
+  it("the first tap joins with the answer; No is never counted as in", async () => {
+    const r = await read(await POST(req("POST", { state: "out", rev: 1, firstName: "Neema" }), ctx("join")));
+    expect(r.card).toMatchObject({ you: { firstName: "Neema", state: "out" }, iDecide: { inCount: 1 } });
+    expect(isGuestCard(r.card)).toBe(true);
+    // The same browser again: an answer, not a second guest.
+    expect((await read(await POST(req("POST", { state: "in", rev: 1 }), ctx("join")))).card).toMatchObject({ you: { firstName: "Neema", state: "in" }, iDecide: { inCount: 2 } });
+  });
+  it("an answer to an older question is refused with the reason", async () => {
+    expect(await read(await POST(req("POST", { state: "in", rev: 0 }), ctx("join")))).toMatchObject({ status: 409, error: { message: expect.stringContaining("has just changed") } });
+    await POST(req("POST", { state: "invited", rev: 1 }), ctx("join"));
+    expect((await read(await PUT(req("PUT", { state: "in", rev: 0 }), ctx("answer")))).status).toBe(409);
+  });
+  it("a suggestion is a day and time or a place; anything else is refused here", async () => {
+    expect((await read(await POST(req("POST", { placeId: "p-pepper" }), ctx("suggest")))).status).toBe(401);
+    await POST(req("POST", { state: "invited", rev: 1 }), ctx("join"));
+    for (const body of [{}, { text: "somewhere nicer" }, { when: { day: "Friday", time: "8" } }, { when: { day: "2026-12-25", time: "20:00" }, placeId: "p-pepper" }]) expect((await read(await POST(req("POST", body), ctx("suggest")))).status).toBe(400);
+    expect((await read(await POST(req("POST", { placeId: "p-pepper" }), ctx("suggest")))).card?.iDecide.mySuggestion?.placeName).toBe("Pepper Court");
+    expect((await read(await POST(req("POST", { when: { day: "2026-12-25", time: "20:00" } }), ctx("suggest")))).card?.iDecide.mySuggestion).toMatchObject({ start: "2026-12-25T17:00:00.000Z", placeName: null });
+  });
+  it("a cancelled plan is still read", async () => {
+    setMockStatus(CODE, "cancelled");
+    expect((await read(await GET(req("GET"), ctx()))).card?.iDecide.phase).toBe("off");
+  });
+  it("sends the API what it asks for, and passes its reason on", async () => {
+    const sent: unknown[] = [];
+    const f = (async (url: string, init: RequestInit) => { sent.push([url.split("/guest/plans/")[1], init.method, JSON.parse(String(init.body))]); return Response.json({ error: { code: "conflict", message: "The time has just changed." } }, { status: 409 }); }) as unknown as typeof fetch;
+    const be = apiBackend(f);
+    expect(await be.join(CODE, null, { state: "in", rev: 3 })).toMatchObject({ ok: false, message: "The time has just changed." });
+    await be.answer(CODE, "t", "out", 3);
+    await be.suggest(CODE, "t", { placeId: "x" });
+    await be.answer(CODE, "t", "out");
+    expect(sent).toEqual([[`${CODE}/join`, "POST", { state: "in", rev: 3 }], [`${CODE}/answer`, "PUT", { state: "out", rev: 3 }], [`${CODE}/suggest`, "POST", { placeId: "x" }], [`${CODE}/answer`, "PUT", { state: "out" }]]);
+  });
+});
+
+describe("the link's title and picture", () => {
+  it("each update has its own address, and neither names the organiser in the text", async () => {
+    const plain = await guestPlanMetadata(CODE, `/p/${CODE}`);
+    const update = await guestPlanMetadata(CODE, `/p/${CODE}/u/7`);
+    expect(plain.openGraph?.title).toBe("Who wants to go to Mlima Rooftop at 7pm?");
+    expect([plain.openGraph?.url, update.openGraph?.url]).toEqual([`/p/${CODE}`, `/p/${CODE}/u/7`]);
+    expect(JSON.stringify([plain, update])).not.toContain("Amani");
+  });
+  it("says only what is still possible", () => {
+    expect(shareText(facts()).description).toBe("Fri 25 Dec. Say yes, no, or suggest something. No app needed.");
+    expect(shareText(facts({ phase: "on" })).description).not.toContain("suggest");
+    expect(shareText(facts({ phase: "off" })).description).toBe("Fri 25 Dec.");
+  });
+  it("names the organiser only while asking and only when the card carries a name", () => {
+    expect(askedBy(facts(), "Amani")).toBe("Amani is asking");
+    expect(askedBy(facts(), null)).toBeNull();
+    expect(askedBy(facts({ phase: "on" }), "Amani")).toBeNull();
+  });
+  it("any name fits: every line inside the picture, at a size that reads in a chat, with the time kept", async () => {
+    const names = ["Kiko", "Mlima Rooftop", "The Original Grandmother's Kitchen, Garden Terrace and Wood-Fired Grill House at Riverside Lane, Upper Floor", "W".repeat(120), "Café Ñandú São Tomé", "レストラン".repeat(12), "a ".repeat(70).trim(), "Llanfairpwllgwyngyllgogerychwyrndrobwllllantysiliogogogoch Tea Room"];
+    for (const name of names) for (const phase of ["asking", "on", "off", "over"] as const) {
+      const { size, lines } = fitHeadline(facts({ phase, place: { name, area: null, kind: "place" } }));
+      expect(size).toBeGreaterThanOrEqual(72);
+      expect(lines.length * size * 1.06).toBeLessThanOrEqual(385);
+      for (const l of lines) expect(lineWidth(l, size)).toBeLessThanOrEqual(TEXT_WIDTH);
+      expect(lines.join(" ")).toContain("at\u00a07pm");
+    }
+  });
+  it("wraps at spaces and breaks only a word that is longer than a line", () => {
+    expect(wrap("one two three", 100, lineWidth("one two", 100) + 1)).toEqual(["one two", "three"]);
+    expect(wrap("WWWWWW", 100, lineWidth("WWW", 100) + 1)).toEqual(["WWW", "WWW"]);
+  });
+  it("has a drawing for each wallpaper, small, ours alone, and with nothing loaded from elsewhere", () => {
+    for (const w of IDECIDE_WALLPAPERS) {
+      const svg = readFileSync(join(import.meta.dirname, "../../../public/i-decide", `${w}.svg`), "utf8");
+      expect(svg).toContain('viewBox="0 0 1200 630"');
+      expect(svg.length).toBeLessThan(12_000);
+      expect(svg).not.toMatch(/<image|<script|href=|url\(/);
+      expect(svg).not.toMatch(/bar\b|wine|beer|cocktail/i);
+    }
+  });
+  it("makes the file smaller without moving a pixel of a flat picture, and leaves what it cannot read", async () => {
+    const { ImageResponse } = await import("next/og");
+    const big = Buffer.from(await new ImageResponse(<div style={{ width: "100%", height: "100%", display: "flex", background: "#2457F5" }}><div style={{ width: 50, height: 40, background: "#FFB547" }} /></div>, { width: 100, height: 60 }).arrayBuffer());
+    const small = smallPng(big);
+    expect(small.length).toBeLessThan(big.length);
+    expect(small[25]).toBe(3);
+    const at = small.indexOf("PLTE") + 4, idat = small.indexOf("IDAT");
+    const px = inflateSync(small.subarray(idat + 4, idat + 4 + small.readUInt32BE(idat - 4)));
+    const colour = (x: number, y: number) => small.subarray(at + px[y * 101 + 1 + x]! * 3, at + px[y * 101 + 1 + x]! * 3 + 3).toString("hex");
+    expect([colour(5, 5), colour(49, 39), colour(50, 5), colour(99, 59)]).toEqual(["ffb547", "ffb547", "2457f5", "2457f5"]);
+    const other = Buffer.from("not a png at all, and long enough to look at");
+    expect(smallPng(other)).toBe(other);
+  });
+  it("the mock's card passes the page's own check", async () => {
+    const c = await mockBackend().card(CODE, null);
+    expect(c.ok && isGuestCard(c.value)).toBe(true);
+    expect(isGuestCard({ ...card(), iDecide: { ...facts(), wallpaper: "x);evil" } })).toBe(false);
+  });
+});

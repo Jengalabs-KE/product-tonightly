@@ -110,7 +110,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
         )}
         {open && names ? <div className="pg-panel" data-testid="who-in"><p className="pg-label">Who&apos;s in</p><p className="pg-sub">{names}</p></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
-          <NameField inPanel value={name} onChange={onName} onSave={onSaveName} saving={busy} />
+          <NameField inPanel hint={`So ${card.organiser ?? "the organiser"} knows it's you`} value={name} onChange={onName} onSave={onSaveName} saving={busy} />
         ) : null}
         {open ? <p className="pg-fn pg-ask-foot">{who} decides. Anyone who says yes can see the first names of the others who are in. Open this link again to change your answer.</p> : null}
         {open && you === "in" ? <Nudge planId={card.planId} /> : null}

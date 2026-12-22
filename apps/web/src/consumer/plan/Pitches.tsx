@@ -1,11 +1,11 @@
 "use client";
 // Suggest and vote (screens 26, 27, 28): the pitch counter, Tilly's marked picks, a search to pitch
 // a spot, and the Huddle vote by list or by a simple swipe. Three votes: In, Maybe, Pass (founder
-// decision #17); live totals with a plain note that small plans are not anonymous (#4).
+// decision #17); totals follow the one rule, with a plain note that small plans are not anonymous (#4).
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
-import { allGoneText, ApiCallError, TABLE_STATUS_TEXT } from "@tonightly/contracts";
+import { allGoneText, ApiCallError, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
 import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
@@ -13,7 +13,7 @@ import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
-import { isOpen, type Plan } from "./words";
+import { isDecided, isOpen, type Plan } from "./words";
 
 type VoteValue = StoredVote;
 type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
@@ -87,11 +87,14 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
     }
   };
 
+  const showTotals = voteTotalsVisible({ voted: votes.size > 0, decided: isDecided(plan.status), hidden: !!totals?.hidden });
+  // "Once you've voted" is true only while the plan is undecided and the votes are not hidden.
+  const totalsNote = totals?.hidden || isDecided(plan.status) ? undefined : VOTE_TOTALS_NOTE;
   const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? `Vote In, Maybe or Pass on each. ${VOTE_TOTALS_NOTE}` : VOTE_TOTALS_NOTE}>
+    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? ["Vote In, Maybe or Pass on each.", totalsNote].filter(Boolean).join(" ") : totalsNote}>
       <div className="plw-stack">
         {open ? (
           <div className="plw-between">
@@ -135,7 +138,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
           {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}
           <ul className="plw-pitches">
             {pitches.map((p) => (
-              <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={tally(totals, p.id)} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
+              <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={showTotals ? tally(totals, p.id) : null} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
             ))}
           </ul>
           </>

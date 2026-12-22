@@ -1,5 +1,6 @@
 "use client";
 
+import { VOTE_TOTALS_NOTE } from "@tonightly/contracts";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
@@ -195,7 +196,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
             <VoteOptions options={card.options} busy={busy} onVote={vote} />
             {nothingListed || card.votesHidden ? null : (
               <p className="pg-fn" style={{ marginTop: 12 }}>
-                Totals show after you vote. In a small plan, counts can show how each person voted.
+                {VOTE_TOTALS_NOTE}
                 {closes ? ` ${closes}.` : ""}
               </p>
             )}

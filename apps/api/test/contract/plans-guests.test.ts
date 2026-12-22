@@ -46,6 +46,20 @@ describe("named guests", () => {
   });
 });
 
+describe("vote totals on the guest page", () => {
+  it("wait for the guest's own vote while open, and show to every guest once decided", async () => {
+    const { plan, code, pitchIds } = await newPlan();
+    const voter = await join(code, "Amani");
+    const quiet = await join(code, "Bahati");
+    await voter.who.client.call("voteGuestPlan", { params: { linkCode: code }, body: { pitchId: pitchIds[0]!, value: "in" } });
+    expect((await card(quiet.who, code)).options.every((o) => o.counts === null)).toBe(true);
+    await env.admin.sql`update public.plans set status = 'locked', decided_pitch_id = ${pitchIds[0]!} where id = ${plan.id}`;
+    expect((await card(quiet.who, code)).options.every((o) => o.counts !== null)).toBe(true);
+    // The link alone is not being in the plan.
+    expect((await card(caller(env), code)).options.every((o) => o.counts === null)).toBe(true);
+  });
+});
+
 describe("only the organiser", () => {
   it("a member, the co-organiser and an outsider are refused on every route", async () => {
     const { org, plan, code } = await newPlan();

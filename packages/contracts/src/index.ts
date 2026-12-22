@@ -3,6 +3,7 @@ export * from "./auth";
 export * from "./people";
 export * from "./crews";
 export * from "./plans";
+export * from "./vote-totals";
 export * from "./places";
 export * from "./activities";
 export * from "./buzz";

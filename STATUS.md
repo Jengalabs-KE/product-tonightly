@@ -12,6 +12,10 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
 
+## 22 Dec 2026: "I decide" second fix round (idecide-fix2; done, waiting for a check)
+
+The guest now sees their bill on the first screen after the plan is over. Votes, time answers and offered seats close at the end time, and a vote from an old page can be refused. An Arabic or Amharic name no longer spoils the link's picture. origin/main (pfw5, pfp1) is merged in. Left for the phone app: it does not yet send the version of the question with a vote. Hand-over: `.handover/idecide-fix2.md`.
+
 ## 22 Dec 2026: "I decide" fix round (idecide-fix1; done, waiting for a check)
 
 All eight review findings are fixed and origin/main is merged in. The bill stays on the link after the plan's time, and the booking page's first screen is down from 301.8 KB to 232.6 KB. One test already failing on main: the old-name check trips on `apps/web/scripts/first-screen-replies.json` line 71. Hand-over: `.handover/idecide-fix1.md`.

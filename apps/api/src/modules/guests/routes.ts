@@ -85,8 +85,8 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
  * locks the plan row, so a change cannot slip in beside a lock.
  *
  * An "I decide" plan (plan/25): `reading` also opens a called-off one, so everyone who opened the link
- * sees that it is off. The link ends two days after the plan's end, except for a plan that happened:
- * its page stays, like any other plan's.
+ * sees that it is off. The link ends two days after the start time, when the plan expires. A called-off
+ * plan keeps its page until two days after its end. A plan that happened keeps its page.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`

@@ -7,7 +7,7 @@
  * or Pass; locked plans take no votes but still take a join, in or out and a name; and option totals
  * follow GD-10 in the open vote (after your own vote).
  *
- * Codes: ASKGROUP1 ("I decide", plan/25: one place, yes, no or suggest), FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
+ * Codes: ASKGROUP1 ("I decide", plan/25: one place, yes, no or suggest), ASKWASON1 (the same, was on and is over), FRIDINNER (Simple mode), OPENVOTE1 (open vote), LOCKEDPLAN (It's on), RSVPNIGHT (RSVP only).
  */
 import { createHash, randomBytes } from "node:crypto";
 import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type JoinAnswer, type Suggest, type VoteValue } from "./contract";
@@ -65,6 +65,8 @@ function seedWorld(): Map<string, Plan> {
   const plans = [
     mk({ code: "ASKGROUP1", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI_NEXT, cutoff: null,
       places: [{ id: "p-mlima", name: "Mlima Rooftop", meta: "Rooftop grill · Westlands" }], seeds: {}, members: ["Amani"], winnerId: null, ask: { rev: 1 } }),
+    mk({ code: "ASKWASON1", status: "locked", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: null,
+      places: [{ id: "p-mlima", name: "Mlima Rooftop", meta: "Rooftop grill · Westlands" }], seeds: {}, members: ["Amani"], winnerId: "p-mlima", ask: { rev: 1 } }),
     mk({ code: "FRIDINNER", status: "voting", mode: "simple", shape: "pick_place", title: "Dinner", area: "Westlands", organiser: "Amani", window: FRI, cutoff: "2026-12-04T15:00:00Z",
       places: [SAFFRON, LANTERN], seeds: { [SAFFRON.id]: { in: 3, maybe: 0, pass: 0 }, [LANTERN.id]: { in: 1, maybe: 0, pass: 0 } }, members: ["Wanjiru", "Kamau", "Amani", "Zara"], winnerId: null }),
     mk({ code: "OPENVOTE1", status: "voting", mode: "open", shape: "pick_place", title: "Birthday drinks", area: "Kilimani", organiser: "Wanjiru", window: FRI, cutoff: "2026-12-04T15:00:00Z",

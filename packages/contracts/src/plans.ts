@@ -816,6 +816,8 @@ export const VoteValue = z.enum(["love", "in", "maybe", "pass"]);
 export const CastVoteBody = z.strictObject({
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]).default("list"),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
 });
 export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({

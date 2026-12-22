@@ -286,6 +286,29 @@ test.describe("guest plan page v2", () => {
     expect(await page.content()).not.toContain("Saffron Yard");
   });
 
+  test("I decide: after the end, the bill is on the guest's first screen", async ({ page }) => {
+    // The made-up plans have no bill, so the site's own bill route is answered here.
+    await page.route("**/guest-api/ASKWASON1/square-up", (r) => r.fulfill({ json: { squareUp: {
+      status: "open", venueName: "Mlima Rooftop", totalShillings: 4000, tipShillings: 0, payTo: { number: "+254700000001" },
+      lines: [{ you: true, name: "Baraka", due: 2000, state: "owed", paidIn: null }, { you: false, name: "Amani", due: 2000, state: "confirmed", paidIn: null }],
+    } } }));
+    // The mock lets a guest join after the end; the real API does not.
+    await page.goto("/p/ASKWASON1");
+    expect((await page.request.post("/guest-api/ASKWASON1/join", { data: { state: "in", rev: 1 }, headers: { origin: new URL(page.url()).origin } })).status()).toBeLessThan(300);
+    await page.reload();
+    await expect(page.getByTestId("is-over")).toHaveText("This one is over. Answers are closed.");
+    await expect(page.getByTestId("my-part")).toHaveText("Your part is KSh 2,000.");
+    // Without scrolling: the amount and the number to pay are both on the screen.
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+    const screen = page.viewportSize()!.height;
+    for (const id of ["my-part", "pay-to"]) {
+      const box = (await page.getByTestId(id).boundingBox())!;
+      expect(box.y + box.height, id).toBeLessThanOrEqual(screen);
+    }
+    await expect(page.locator(".pg")).toHaveCount(1);
+    await noSideScroll(page);
+  });
+
   test("first load is light, and the server sends names to no one who is not in", async ({ page }) => {
     let bytes = 0;
     page.on("response", async (r) => { try { bytes += (await r.body()).length; } catch { /* a redirect or aborted request */ } });

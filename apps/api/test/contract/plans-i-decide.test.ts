@@ -298,6 +298,20 @@ describe("a new time", () => {
     expect(due.map((d) => d.at.getTime())).toEqual([Date.parse(b.start) + 48 * 3600_000]);
   });
 
+  it("a member's vote from an old page does not count for the new time", async () => {
+    const s = await ask();
+    const m = await member(s);
+    const [pitch] = (await s.a.client.call("listPitches", { params: s.params })).pitches;
+    const vote = (rev?: number) => m.client.call("castVote", { params: { ...s.params, pitchId: pitch!.id }, body: { value: "in", ...(rev === undefined ? {} : { rev }) } });
+    const after = (await s.a.client.call("changeIDecideTime", { params: s.params, body: { rev: s.plan.version, when: EIGHT } })).plan;
+    await expectApiError(vote(s.plan.version), 409, "conflict");
+    expect(await s.block()).toMatchObject({ inCount: 1, inBeforeChange: 1 });
+    await vote(after.loop!.iDecide!.rev);
+    expect(await s.block()).toMatchObject({ inCount: 2, inBeforeChange: 0 });
+    // Today's phone app sends no rev, and its vote still counts.
+    await vote();
+  });
+
   it("through the app's older time routes too, on its own", async () => {
     const s = await ask();
     const g = await guest(s, { state: "in" });
@@ -361,6 +375,35 @@ describe("off, back on, over", () => {
     await expectApiError(m.client.call("setMyState", { params: s.params, body: { state: "out" } }), 409, "plan_closed");
     // Someone already on it can still open it from the link.
     expect((await m.client.call("joinPlan", { body: { linkCode: s.link.linkCode } })).planId).toBe(s.plan.id);
+  });
+
+  it("after its time no other call answers for a member: a vote, a time answer or an offered seat", async () => {
+    const s = await ask();
+    const m = await member(s);
+    const [pitch] = (await s.a.client.call("listPitches", { params: s.params })).pitches;
+    const before = (await s.block()).inCount;
+    await env.admin.sql`update public.plans set agreed_window = null,
+      proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 minute', '[)') where id = ${s.plan.id}`;
+    await expectApiError(m.client.call("castVote", { params: { ...s.params, pitchId: pitch!.id }, body: { value: "in" } }), 409, "plan_closed");
+    await expectApiError(m.client.call("putAvailability", { params: s.params, body: { answer: "cant" } }), 409, "plan_closed");
+    await expectApiError(m.client.call("takePlanSeat", { params: s.params }), 409, "plan_closed");
+    expect((await s.block()).inCount).toBe(before);
+  });
+
+  it("the link ends two days after the start; a called-off plan keeps its page until two days after its end", async () => {
+    // A three-hour plan, 46 hours after its end: 49 hours after its start.
+    const past = async (s: Asked, ended: number) => env.admin.sql`update public.plans set agreed_window = null,
+      proposed_window = tstzrange(now() - make_interval(hours => ${ended + 3}), now() - make_interval(hours => ${ended}), '[)') where id = ${s.plan.id}`;
+    const open = await ask();
+    await past(open, 46);
+    expect(await env.admin.service(null, (tx) => expirePlan(tx, open.plan.id))).toMatchObject({ action: "expired" });
+    await expectApiError(caller(env).client.call("getGuestPlan", { params: open.link }), 404, "link_gone");
+    const off = await ask();
+    await off.a.client.call("cancelPlan", { params: off.params });
+    await past(off, 46);
+    expect((await caller(env).client.call("getGuestPlan", { params: off.link })).status).toBe("cancelled");
+    await past(off, 49);
+    await expectApiError(caller(env).client.call("getGuestPlan", { params: off.link }), 404, "link_gone");
   });
 
   it("a plan that happened keeps its page after the two days", async () => {

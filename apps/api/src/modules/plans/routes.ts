@@ -531,6 +531,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      requireTime(row, row.aEnd ?? row.wEnd);
       await takeOfferedSeat(tx, row.id, { userId: user.userId });
       await bumpVersion(tx, row.id);
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
@@ -557,6 +558,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
+      requireTime(row, row.aEnd ?? row.wEnd);
       // Shapes B and C: the slots that work. Any other shape has none to answer.
       const slotPlan = isLoop(row) && hasSlots(row.shape);
       if (body.slotIds !== undefined && !slotPlan) throw noSlots();

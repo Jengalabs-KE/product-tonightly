@@ -27,7 +27,10 @@ export interface IDecideMark {
   suggestions: StoredSuggestion[];
 }
 
-/** How long after its end the link can still be read, so it says it is off or over. A plan that happened keeps its page. */
+/**
+ * How long after its end a called-off plan's page can still be read. Any other plan expires two days after
+ * its start time, and the link ends with it. A plan that happened keeps its page.
+ */
 export const READABLE_AFTER_END_MS = 48 * 3600_000;
 
 type WithSettings = { settings: unknown };

@@ -25,7 +25,7 @@ import { apiBackend } from "../_lib/guest/backend";
 import { isGuestCard } from "../_lib/guest/contract";
 import { guestPlanMetadata } from "../_lib/guest/metadata";
 import { mockBackend, resetMock, setMockStatus } from "../_lib/guest/mock";
-import { iDecideCard } from "../_og/i-decide-card";
+import { drawable, iDecideCard } from "../_og/i-decide-card";
 import { askedBy, fitHeadline, lineWidth, shareText, TEXT_WIDTH, wrap } from "../_og/i-decide-text";
 import { smallPng } from "../_og/small-png";
 
@@ -113,6 +113,14 @@ describe("the guest's page", () => {
     expect(bill(card({ phase: "asking" }, { you }))).toBe(false);
     expect(bill(card({ phase: "over" }, { status: "voting", you }))).toBe(false);
     expect(bill(card({ phase: "off" }, { status: "cancelled", you }))).toBe(false);
+  });
+  it("draws the bill inside the page itself, and says answers are closed instead of nothing left to do", () => {
+    const you = { firstName: "Baraka", state: "in" as const };
+    const html = renderToStaticMarkup(<IDecideGuest code={CODE} initial={card({ phase: "over" }, { status: "locked", you })} />);
+    expect(html.match(/class="pg"/g)).toHaveLength(1);
+    expect(words(html)).toContain("This one is over. Answers are closed.");
+    expect(words(html)).not.toContain("nothing left to answer");
+    expect(words(page(card({ phase: "over" })))).toContain("This one is over, so there's nothing left to answer.");
   });
   it("leaves room for the logo above a very long name on a phone", () => {
     const css = readFileSync(join(import.meta.dirname, "../_styles/guest-v2.css"), "utf8");
@@ -228,6 +236,23 @@ describe("the link's title and picture", () => {
       expect(png.length).toBeGreaterThan(1000);
     }
   }, 30_000);
+  it("keeps the place's name when only the organiser's name cannot be drawn", async () => {
+    const bytes = async (f: GuestIDecide, who: string | null) => Buffer.from(await (await iDecideCard(f, who)).arrayBuffer());
+    const alone = await bytes(facts(), null);
+    // Arabic that the library cannot set: the organiser goes, not the place.
+    const placeless = await bytes(facts({ place: { name: null, area: null, kind: "place" } }), null);
+    expect((await bytes(facts(), "\u0645\u0637\u0639\u0645 \u0627\u0644\u0646\u064a\u0644")).equals(placeless)).toBe(false);
+    expect((await bytes(facts(), "\u12a0\u1260\u1260")).equals(alone)).toBe(true);
+    // And a place's name that would be empty boxes is left out.
+    const unnamed = await bytes(facts({ place: { name: null, area: null, kind: "place" } }), "Amani");
+    expect((await bytes(facts({ place: { name: "\u12a0\u12f2\u1235 \u12a0\u1260\u1263", area: null, kind: "place" } }), "Amani")).equals(unnamed)).toBe(true);
+    expect(unnamed.equals(alone)).toBe(false);
+  }, 30_000);
+  it("knows which names it has no letters for", () => {
+    for (const n of ["Mlima Rooftop", "Café Ñandú 24/7 & Co. 🎉", "\u05e9\u05dc\u05d5\u05dd", "\u5bff\u53f8", "\u041c\u043e\u0441\u043a\u0432\u0430"]) expect(drawable(n)).toBe(n);
+    for (const n of ["\u12a0\u12f2\u1235", "Cafe \u12a0\u12f2\u1235", "\u10d7\u10d1\u10d8\u10da\u10d8\u10e1\u10d8"]) expect(drawable(n)).toBeNull();
+    expect(drawable(null)).toBeNull();
+  });
   it("the mock's card passes the page's own check", async () => {
     const c = await mockBackend().card(CODE, null);
     expect(c.ok && isGuestCard(c.value)).toBe(true);

@@ -6,7 +6,7 @@
  * a cancelled plan and a full one. `IDecideView` is plain (props in, words out); `IDecideGuest` holds
  * the state and makes the calls.
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { clockIn, dayIn, hourIn, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
@@ -45,9 +45,11 @@ export type ViewProps = {
   card: IDecideCardData; busy: boolean; error: string | null; notice: string | null; name: string; form: SuggestForm;
   onAnswer: (s: "in" | "out") => void; onForm: (f: SuggestForm) => void; onFind: () => void; onSuggest: (s: IDecideSuggest) => void;
   onName: (v: string) => void; onSaveName: () => void;
+  /** This guest's part of the bill, on a plan that was on. */
+  children?: ReactNode;
 };
 
-export function IDecideView({ card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onName, onSaveName }: ViewProps) {
+export function IDecideView({ card, busy, error, notice, name, form, onAnswer, onForm, onFind, onSuggest, onName, onSaveName, children }: ViewProps) {
   const d = card.iDecide;
   const you = card.you?.state ?? "invited";
   const open = d.phase === "asking" || d.phase === "on";
@@ -71,7 +73,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
         {d.phase === "off" ? (
           <p className="pg-note" role="status" data-testid="is-off">{card.organiser ? `${card.organiser} called it off.` : "The organiser called it off."} There&apos;s nothing left to answer.</p>
         ) : d.phase === "over" ? (
-          <p className="pg-note" role="status" data-testid="is-over">This one is over, so there&apos;s nothing left to answer.</p>
+          <p className="pg-note" role="status" data-testid="is-over">{children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
         ) : (
           <>
             <div className="pg-panel" data-testid="answer">
@@ -108,6 +110,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
             ) : null}
           </>
         )}
+        {children}
         {open && names ? <div className="pg-panel" data-testid="who-in"><p className="pg-label">Who&apos;s in</p><p className="pg-sub">{names}</p></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <NameField inPanel hint={`So ${card.organiser ?? "the organiser"} knows it's you`} value={name} onChange={onName} onSave={onSaveName} saving={busy} />
@@ -242,13 +245,12 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   // After the night the page is every other plan's: the album and the way to plan your own.
   if (card.status === "happened") return <ItsOn code={code} card={card} busy={null} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={saveName} />;
   return (
-    <>
-      <IDecideView
-        card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
-        onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
-      />
+    <IDecideView
+      card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
+      onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
+    >
       {/* The bill outlasts the night: by the plan's status, not by the clock. */}
-      {isDecidedStatus(card.status) && card.you ? <div className="pg"><div className="pg-col pg-pad"><GuestSquareUpSection code={code} /></div></div> : null}
-    </>
+      {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}
+    </IDecideView>
   );
 }

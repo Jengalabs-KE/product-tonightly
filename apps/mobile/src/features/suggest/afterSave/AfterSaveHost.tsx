@@ -11,6 +11,7 @@ import { Toast } from "@tonightly/ui-native/v2";
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { AccessibilityInfo, Platform, Text, View } from "react-native";
 import { onSaved, onUnsaved, saveStore, type Target } from "@/src/features/explore/hub/saves";
+import { useLeaving } from "@/src/ui/motion";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { AfterSaveTray } from "./AfterSaveTray";
 import { AfterSaveController } from "./controller";
@@ -43,6 +44,7 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
   }, [ctl]);
   // The tray opened: say so once, with the real name and count.
   const tray = state.tray;
+  const { shown: drawn, leaving } = useLeaving(tray);
   const announced = tray ? WORDS.announce(tray.name, tray.items.length) : "";
   useEffect(() => {
     // On web announceForAccessibility does nothing: the live region below speaks instead.
@@ -69,8 +71,8 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
           <Text>{announced}</Text>
         </View>
       ) : null}
-      {state.tray ? (
-        <AfterSaveTray name={state.tray.name} items={state.tray.items} bottomOffset={bottomOffset} onHold={hold} onClose={() => ctl.closeTray("x")} onOpen={open} onDontShow={() => void ctl.dontShow()} />
+      {drawn ? (
+        <AfterSaveTray name={drawn.name} items={drawn.items} leaving={leaving} bottomOffset={bottomOffset} onHold={hold} onClose={() => ctl.closeTray("x")} onOpen={open} onDontShow={() => void ctl.dontShow()} />
       ) : null}
     </>
   );

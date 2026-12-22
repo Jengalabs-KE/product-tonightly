@@ -1,5 +1,6 @@
 import type { ComponentType, ReactNode } from "react";
-import { ActivityIndicator, Animated, Image, Pressable, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { ActivityIndicator, Image as RNImage, Text as RNText, View, type StyleProp, type TextStyle, type ViewStyle } from "react-native";
+import { Image } from "expo-image";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import {
   Bell, BookmarkSimple, CaretDown, CaretLeft, CaretRight, Compass, ForkKnife, House, Image as ImageIcon, Info, MagnifyingGlass,
@@ -13,8 +14,9 @@ import {
   CarSimple, CheckCircle, Clock, Eyes, Heart, Storefront, Timer, Users, Warning, WarningCircle, WifiSlash,
 } from "phosphor-react-native";
 import type { Person } from "./feed";
-import { useHaptics, type HapticKind } from "./haptics";
-import { useDelayed, usePress } from "./motion";
+import type { HapticKind } from "./haptics";
+import { MOTION, useDelayed, useReducedMotion } from "./motion";
+import { Pressable } from "./press";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme, type Colors, type TypeStyle } from "./theme";
 
@@ -97,8 +99,6 @@ export type ButtonProps = {
 export function Button({ children, onPress, kind = "filled", size = "md", icon, full, onPhoto, haptic, disabled, loading }: ButtonProps) {
   const theme = useTheme();
   const c = theme.colors;
-  const play = useHaptics();
-  const press = usePress();
   const spinner = useDelayed(!!loading);
   const off = disabled || loading;
   // Filled is Cobalt with white text in light AND dark (the fill roles), never the pastel dark `primary`.
@@ -115,21 +115,17 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
       aria-disabled={off || undefined}
       aria-busy={loading || undefined}
       disabled={off}
-      onPressIn={off ? undefined : press.onPressIn}
-      onPressOut={off ? undefined : press.onPressOut}
-      onPress={() => {
-        if (feel) play(feel);
-        onPress?.();
-      }}
+      haptic={feel}
+      onPress={() => onPress?.()}
       style={{ alignSelf: full ? "stretch" : "flex-start", minHeight: 44, justifyContent: "center" }}
     >
-      <Animated.View style={[{
+      <View style={{
         height, borderRadius: tokens.radius.pill, paddingHorizontal: kind === "plain" ? 8 : size === "sm" ? 16 : 20,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, backgroundColor: bg,
-      }, off ? null : press.style]}>
+      }}>
         {spinner ? <ActivityIndicator size="small" color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 16 : 20} color={fg} /> : null}
         <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
-      </Animated.View>
+      </View>
     </Pressable>
   );
 }
@@ -201,17 +197,25 @@ export type PhotoProps = {
   alt?: string;
   /** With no photo, show a plain surface instead of "No photo yet" (cards that put their own text on the photo). */
   quiet?: boolean;
+  /** A tiny blurred copy of the photo (a BlurHash), shown until it lands. Without one the box keeps its own colour. */
+  blurhash?: string | null;
+  /** The photo could not be loaded: the caller may draw its fallback. */
+  onError?: () => void;
   children?: ReactNode;
   style?: StyleProp<ViewStyle>;
 };
 
-export function Photo({ uri, width = "100%", height, radius = tokens.radius.lg, scrim, topScrim, alt, quiet, children, style }: PhotoProps) {
+/** The photo fades in over a blurred or coloured box of its own size, so nothing pops and nothing moves. */
+export function Photo({ uri, width = "100%", height, radius = tokens.radius.lg, scrim, topScrim, alt, quiet, blurhash, onError, children, style }: PhotoProps) {
   const theme = useTheme();
+  const reduced = useReducedMotion();
   const c = theme.colors;
   return (
     <View style={[{ width, height, borderRadius: radius, overflow: "hidden", backgroundColor: c["surface-2"] }, style]}>
       {uri ? (
-        <Image source={{ uri }} resizeMode="cover" style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} {...(alt ? { accessible: true, "aria-label": alt, role: "img" as const } : { "aria-hidden": true })} />
+        <Image source={{ uri }} contentFit="cover" placeholder={blurhash ? { blurhash } : undefined} placeholderContentFit="cover" recyclingKey={uri}
+          transition={{ duration: MOTION.rule(reduced, MOTION.state).duration, effect: "cross-dissolve" }} onError={onError ? () => onError() : undefined}
+          style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0 }} {...(alt ? { accessible: true, "aria-label": alt, role: "img" as const } : { "aria-hidden": true })} />
       ) : quiet ? null : (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 6 }}>
           <Icon name="image" size={28} color={c["text-muted"]} />
@@ -244,7 +248,7 @@ export function Avatar({ person, size = 32, ring }: { person: Person; size?: num
   return (
     <View aria-hidden style={[base, ringStyle]}>
       {person.photo ? (
-        <Image source={{ uri: person.photo }} style={{ width: size, height: size }} />
+        <RNImage source={{ uri: person.photo }} style={{ width: size, height: size }} />
       ) : (
         <RNText style={{ fontSize: Math.round(size * 0.4), fontWeight: "600", color: c["text-2"] }}>{initials(person.name, size < 32 ? 1 : 2)}</RNText>
       )}

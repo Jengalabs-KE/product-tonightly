@@ -1,5 +1,6 @@
 import { Fire } from "phosphor-react-native";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Pressable } from "../v2/press";
 import { badgeColors } from "../components/Badge";
 import { Button } from "../components/Button";
 import { Icon } from "../components/Icon";

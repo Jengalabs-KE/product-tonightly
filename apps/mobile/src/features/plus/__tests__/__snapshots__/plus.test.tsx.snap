@@ -18,7 +18,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
     ink=rgb(147,178,255) "Add your name"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=open-spots name="Want to go, 1"
+      role=button id=open-spots name="Want to go, 1" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-bookmark-simple-regular
         ink=rgb(243,244,246) "Want to go"
@@ -26,14 +26,14 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-lists name="Lists"
+      role=button id=open-lists name="Lists" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-flag-banner-regular
         ink=rgb(243,244,246) "Lists"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-takes name="Your Takes, 1"
+      role=button id=open-takes name="Your Takes, 1" bg=rgba(243,244,246,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(243,244,246) "Your Takes"
@@ -41,7 +41,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-crews name="Groups, 2"
+      role=button id=open-crews name="Groups, 2" bg=rgba(243,244,246,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Groups"
@@ -49,7 +49,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-takes-feed name="Takes, From friends, near you and your own"
+      role=button id=open-takes-feed name="Takes, From friends, near you and your own" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-chat-circle-text-regular
         ink=rgb(243,244,246) "Takes"
@@ -57,7 +57,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-seen name="Seen, Where friends went"
+      role=button id=open-seen name="Seen, Where friends went" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(243,244,246) "Seen"
@@ -66,7 +66,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
   ink=rgb(158,162,170) "Settings"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=me-appearance name="Appearance, System"
+      role=button id=me-appearance name="Appearance, System" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-moon-stars-regular
         ink=rgb(243,244,246) "Appearance"
@@ -74,7 +74,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false bg=rgba(243,244,246,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-wifi-slash-regular
         ink=rgb(243,244,246) "Low data"
@@ -83,21 +83,21 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-food name="Taste and food needs"
+      role=button id=me-food name="Taste and food needs" bg=rgba(243,244,246,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(243,244,246) "Taste and food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-privacy name="Privacy and consents"
+      role=button id=me-privacy name="Privacy and consents" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-lock-simple-regular
         ink=rgb(243,244,246) "Privacy and consents"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=me-notifications name="Notifications"
+      role=button id=me-notifications name="Notifications" bg=rgba(243,244,246,0)
         bg=rgb(212,42,54)
           id=phosphor-react-native-bell-regular
         ink=rgb(243,244,246) "Notifications"
@@ -105,7 +105,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
   ink=rgb(158,162,170) "Account"
   role=list bg=rgb(32,34,39)
     role=listitem
-      role=button id=open-plansy-plan name="Plansy plan, Free"
+      role=button id=open-plansy-plan name="Plansy plan, Free" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-crown-simple-regular
         ink=rgb(243,244,246) "Plansy plan"
@@ -113,28 +113,28 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=edit-profile name="Name and profile"
+      role=button id=edit-profile name="Name and profile" bg=rgba(243,244,246,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-user-circle-regular
         ink=rgb(243,244,246) "Name and profile"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-following name="Following"
+      role=button id=open-following name="Following" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-three-regular
         ink=rgb(243,244,246) "Following"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-followers name="Followers"
+      role=button id=open-followers name="Followers" bg=rgba(243,244,246,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-regular
         ink=rgb(243,244,246) "Followers"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(243,244,246,0.12)
-      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones" bg=rgba(243,244,246,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-seal-check-regular
         ink=rgb(243,244,246) "Your data, sign out and more"
@@ -160,7 +160,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
     ink=rgb(27,70,209) "Add your name"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=open-spots name="Want to go, 1"
+      role=button id=open-spots name="Want to go, 1" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-bookmark-simple-regular
         ink=rgb(23,24,28) "Want to go"
@@ -168,14 +168,14 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-lists name="Lists"
+      role=button id=open-lists name="Lists" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-flag-banner-regular
         ink=rgb(23,24,28) "Lists"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-takes name="Your Takes, 1"
+      role=button id=open-takes name="Your Takes, 1" bg=rgba(23,24,28,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-pencil-simple-line-regular
         ink=rgb(23,24,28) "Your Takes"
@@ -183,7 +183,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-crews name="Groups, 2"
+      role=button id=open-crews name="Groups, 2" bg=rgba(23,24,28,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Groups"
@@ -191,7 +191,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-takes-feed name="Takes, From friends, near you and your own"
+      role=button id=open-takes-feed name="Takes, From friends, near you and your own" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-chat-circle-text-regular
         ink=rgb(23,24,28) "Takes"
@@ -199,7 +199,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-seen name="Seen, Where friends went"
+      role=button id=open-seen name="Seen, Where friends went" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-eyes-regular
         ink=rgb(23,24,28) "Seen"
@@ -208,7 +208,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
   ink=rgb(103,106,114) "Settings"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=me-appearance name="Appearance, System"
+      role=button id=me-appearance name="Appearance, System" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-moon-stars-regular
         ink=rgb(23,24,28) "Appearance"
@@ -216,7 +216,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false
+      role=switch id=me-low-data name="Low data, No photos until you tap; art stays" checked=false bg=rgba(23,24,28,0)
         bg=rgb(31,157,85)
           id=phosphor-react-native-wifi-slash-regular
         ink=rgb(23,24,28) "Low data"
@@ -225,21 +225,21 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
           bg=rgb(255,255,255)
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-food name="Taste and food needs"
+      role=button id=me-food name="Taste and food needs" bg=rgba(23,24,28,0)
         bg=rgb(168,87,0)
           id=phosphor-react-native-fork-knife-regular
         ink=rgb(23,24,28) "Taste and food needs"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-privacy name="Privacy and consents"
+      role=button id=me-privacy name="Privacy and consents" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-lock-simple-regular
         ink=rgb(23,24,28) "Privacy and consents"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=me-notifications name="Notifications"
+      role=button id=me-notifications name="Notifications" bg=rgba(23,24,28,0)
         bg=rgb(212,42,54)
           id=phosphor-react-native-bell-regular
         ink=rgb(23,24,28) "Notifications"
@@ -247,7 +247,7 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
   ink=rgb(103,106,114) "Account"
   role=list bg=rgb(255,255,255)
     role=listitem
-      role=button id=open-plansy-plan name="Plansy plan, Free"
+      role=button id=open-plansy-plan name="Plansy plan, Free" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-crown-simple-regular
         ink=rgb(23,24,28) "Plansy plan"
@@ -255,28 +255,28 @@ exports[`each B2 screen renders in light and dark > me (plan row): a snapshot in
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=edit-profile name="Name and profile"
+      role=button id=edit-profile name="Name and profile" bg=rgba(23,24,28,0)
         bg=rgb(36,87,245)
           id=phosphor-react-native-user-circle-regular
         ink=rgb(23,24,28) "Name and profile"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-following name="Following"
+      role=button id=open-following name="Following" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-three-regular
         ink=rgb(23,24,28) "Following"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-followers name="Followers"
+      role=button id=open-followers name="Followers" bg=rgba(23,24,28,0)
         bg=rgb(155,60,217)
           id=phosphor-react-native-users-regular
         ink=rgb(23,24,28) "Followers"
         id=phosphor-react-native-caret-right-regular
     role=listitem
       bg=rgba(23,24,28,0.12)
-      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones"
+      role=button id=open-settings name="Your data, sign out and more, Download or delete your data, signed-in phones" bg=rgba(23,24,28,0)
         bg=rgb(103,106,114)
           id=phosphor-react-native-seal-check-regular
         ink=rgb(23,24,28) "Your data, sign out and more"
@@ -367,40 +367,44 @@ exports[`each B2 screen renders in light and dark > me-plus: a snapshot in each 
 exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > dark 1`] = `
 "role=presentation
 bg=rgba(0,0,0,0.55)
-  role=button name="Close"
-  role=dialog name="Faith is the 16th person" bg=rgb(32,34,39)
+role=button name="Close"
+role=dialog id=sheet name="Faith is the 16th person" bg=rgb(32,34,39)
+  id=sheet-bar
     bg=rgba(243,244,246,0.15)
     role=heading ink=rgb(243,244,246) "Faith is the 16th person"
     role=button name="Close" bg=rgba(243,244,246,0.09)
       id=phosphor-react-native-x-regular
-    id=plan-people-limit
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(255,181,71) "Example"
-      ink=rgb(243,244,246) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
-      role=button id=people-limit-add name="Add Faith" bg=rgb(147,178,255)
-        ink=rgb(23,24,28) "Add Faith"
-      role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
-        ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
+  id=plan-people-limit
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(255,181,71) "Example"
+    ink=rgb(243,244,246) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+    role=button id=people-limit-add name="Add Faith" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Add Faith"
+    role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Let Tilly remind up to 40 with Plus"
+  bg=rgb(32,34,39)
 role=presentation"
 `;
 
 exports[`each B2 screen renders in light and dark > plan-people-limit: a snapshot in each theme, and the two differ > light 1`] = `
 "role=presentation
 bg=rgba(23,24,28,0.4)
-  role=button name="Close"
-  role=dialog name="Faith is the 16th person" bg=rgb(245,246,248)
+role=button name="Close"
+role=dialog id=sheet name="Faith is the 16th person" bg=rgb(245,246,248)
+  id=sheet-bar
     bg=rgba(23,24,28,0.12)
     role=heading ink=rgb(23,24,28) "Faith is the 16th person"
     role=button name="Close" bg=rgba(23,24,28,0.07)
       id=phosphor-react-native-x-regular
-    id=plan-people-limit
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(168,87,0) "Example"
-      ink=rgb(23,24,28) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
-      role=button id=people-limit-add name="Add Faith" bg=rgb(36,87,245)
-        ink=rgb(255,255,255) "Add Faith"
-      role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
-        ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
+  id=plan-people-limit
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(168,87,0) "Example"
+    ink=rgb(23,24,28) "Faith joins, sees the plan and votes like everyone else. On a free plan Tilly reminds the first 15, so share the plan link with Faith yourself."
+    role=button id=people-limit-add name="Add Faith" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Add Faith"
+    role=button name="Let Tilly remind up to 40 with Plus" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Let Tilly remind up to 40 with Plus"
+  bg=rgb(245,246,248)
 role=presentation"
 `;
 
@@ -721,40 +725,44 @@ exports[`each B2 screen renders in light and dark > plus-upgrade (yearly): a sna
 exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > dark 1`] = `
 "role=presentation
 bg=rgba(0,0,0,0.55)
-  role=button name="Close"
-  role=dialog name="You've used today's 20 asks" bg=rgb(32,34,39)
+role=button name="Close"
+role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(32,34,39)
+  id=sheet-bar
     bg=rgba(243,244,246,0.15)
     role=heading ink=rgb(243,244,246) "You've used today's 20 asks"
     role=button name="Close" bg=rgba(243,244,246,0.09)
       id=phosphor-react-native-x-regular
-    id=tilly-limit
-      bg=rgba(243,244,246,0.09)
-        ink=rgb(255,181,71) "Example"
-      ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-      role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(147,178,255)
-        ink=rgb(23,24,28) "Get 60 asks a day with Plus"
-      role=button name="Back to my plan" bg=rgba(0,0,0,0)
-        ink=rgb(147,178,255) "Back to my plan"
+  id=tilly-limit
+    bg=rgba(243,244,246,0.09)
+      ink=rgb(255,181,71) "Example"
+    ink=rgb(243,244,246) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+    role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(147,178,255)
+      ink=rgb(23,24,28) "Get 60 asks a day with Plus"
+    role=button name="Back to my plan" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Back to my plan"
+  bg=rgb(32,34,39)
 role=presentation"
 `;
 
 exports[`each B2 screen renders in light and dark > tilly-limit: a snapshot in each theme, and the two differ > light 1`] = `
 "role=presentation
 bg=rgba(23,24,28,0.4)
-  role=button name="Close"
-  role=dialog name="You've used today's 20 asks" bg=rgb(245,246,248)
+role=button name="Close"
+role=dialog id=sheet name="You've used today's 20 asks" bg=rgb(245,246,248)
+  id=sheet-bar
     bg=rgba(23,24,28,0.12)
     role=heading ink=rgb(23,24,28) "You've used today's 20 asks"
     role=button name="Close" bg=rgba(23,24,28,0.07)
       id=phosphor-react-native-x-regular
-    id=tilly-limit
-      bg=rgba(23,24,28,0.07)
-        ink=rgb(168,87,0) "Example"
-      ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
-      role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(36,87,245)
-        ink=rgb(255,255,255) "Get 60 asks a day with Plus"
-      role=button name="Back to my plan" bg=rgba(0,0,0,0)
-        ink=rgb(27,70,209) "Back to my plan"
+  id=tilly-limit
+    bg=rgba(23,24,28,0.07)
+      ink=rgb(168,87,0) "Example"
+    ink=rgb(23,24,28) "Tilly answers again from midnight. Your plans keep working: voting, deciding, inviting and Book by tap don't use asks."
+    role=button id=limit-get-plus name="Get 60 asks a day with Plus" bg=rgb(36,87,245)
+      ink=rgb(255,255,255) "Get 60 asks a day with Plus"
+    role=button name="Back to my plan" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Back to my plan"
+  bg=rgb(245,246,248)
 role=presentation"
 `;
 

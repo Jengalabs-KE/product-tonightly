@@ -23,6 +23,9 @@ ENV_FILE="${PLANSY_TRENDS_ENV_FILE:-$HOME/.config/plansy/trends-$CITY.env}"
 if [[ -n "$(find "$ENV_FILE" -maxdepth 0 -perm /077 2>/dev/null)" || ! -O "$ENV_FILE" ]]; then
   echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
 fi
+# A badly quoted value makes the shell print part of it, so it is tried first with all output thrown away.
+bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
+  || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
 set -a; source "$ENV_FILE"; set +a
 mkdir -p "$HERE/var/log"
 LOG="$HERE/var/log/trends-$CITY-$(date +%F).log"

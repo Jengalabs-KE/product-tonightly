@@ -834,7 +834,12 @@ export const PitchTotals = z.object({
   pass: z.number().int(),
   total: z.number().int(),
 });
-/** The same shape is broadcast on Realtime as event "totals" on the Plan's topic. */
+/**
+ * Totals for the caller. While the plan is open and the caller has no vote, `pitches` is empty and
+ * `voters` is 0 (GD-10). The Realtime event "totals" on the Plan's topic reaches everyone, so while
+ * the plan is open it carries only `planId` (and `hidden`): ask `planTotals` again. Once the vote
+ * closes it carries this whole shape.
+ */
 export const PlanTotals = z.object({
   planId: Uuid,
   pitches: z.array(PitchTotals),

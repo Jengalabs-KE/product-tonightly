@@ -353,6 +353,8 @@ describe("an out guest", () => {
     expect(after.options.find((o) => o.pitchId === pitchIds[0])!.counts).toEqual({ in: 1, maybe: 0, pass: 0 });
     expect(after.inCount).toBe(3);
     expect(after.names).not.toContain("Kito");
+    // The organiser votes on another place: totals come only after your own vote.
+    await org.client.call("castVote", { params: { planId: plan.id, pitchId: pitchIds[1]! }, body: { value: "in" } });
     const totals = await org.client.call("planTotals", { params: { planId: plan.id } });
     expect(totals.totals.pitches.find((p) => p.pitchId === pitchIds[0])!.in).toBe(1);
     const back = await a.who.client.call("answerGuestPlan", { params: { linkCode: code }, body: { state: "in" } });

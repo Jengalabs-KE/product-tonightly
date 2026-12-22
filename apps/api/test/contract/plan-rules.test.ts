@@ -233,7 +233,7 @@ describe("review round 2", () => {
     await others[0]!.client.call("castVote", { params: { planId: plan.id, pitchId: x.pitch.id }, body: { value: "in" } });
     await env.worker.tick();
     expect((await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status).toBe("voting");
-    const totals = await a.client.call("planTotals", { params: { planId: plan.id } });
+    const totals = await others[0]!.client.call("planTotals", { params: { planId: plan.id } });
     expect(totals.totals.voters).toBe(1);
   });
 

@@ -31,6 +31,9 @@ if [ -f "$ENV_FILE" ]; then
   if [ -n "$(find "$ENV_FILE" -maxdepth 0 -perm /077 2>/dev/null)" ] || [ ! -O "$ENV_FILE" ]; then
     echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
   fi
+  # A badly quoted value makes the shell print part of it, so it is tried first with all output thrown away.
+  bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
+    || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
   set -a; . "$ENV_FILE"; set +a
 fi
 ALERT_SH=${JOBS_ALERT_SH:-$ROOT/infra/monitoring/alert.sh}
@@ -58,6 +61,8 @@ case "$NAME" in
 esac
 FINAL_CODES=${JOB_FINAL_CODES-}   # exit codes that are a deliberate stop, not a fault: no retry, straight to the alert
 [ "$NAME" = places ] && FINAL_CODES=${JOB_FINAL_CODES-1}   # a drift stop (exit 1) must not pull Overpass again
+# The tick exits 3 for a failed night or step: it tries the sources again itself, 15 minutes later.
+[ "$NAME" = events ] && FINAL_CODES=${JOB_FINAL_CODES-3}
 SOURCE_ENTRY=""
 if [[ "$NAME" == src-* ]]; then
   SRC=${NAME#src-}
@@ -182,7 +187,8 @@ stop_container() {
 attempt=0; rc=1; wait_s=$BACKOFF
 while [ "$attempt" -lt "$ATTEMPTS" ]; do
   attempt=$((attempt + 1))
-  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt"
+  # systemd's run id is at the end, so stop-leftovers.sh removes only the container of its own run.
+  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt${INVOCATION_ID:+-$INVOCATION_ID}"
   say "try $attempt of $ATTEMPTS: ${CMD[*]}"
   timeout --kill-after=60 "$TIMEOUT" "${CMD[@]}" >>"$LOG" 2>&1; rc=$?
   [ "$rc" = 0 ] && break

@@ -1,6 +1,7 @@
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
 import type { BuzzIconKind, BuzzSheetLike, BuzzTextLike } from "../buzz/types";
 import { Button, Icon, Tag, Text, type IconName } from "./base";
+import { Pressable } from "./press";
 import { GroupedList, Sheet } from "./structure";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";

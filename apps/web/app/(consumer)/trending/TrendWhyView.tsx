@@ -10,7 +10,7 @@ import { placeHref } from "../u1/PlaceDataView";
 import { trendingWhyHref } from "./TrendingView";
 
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
-const ROW = { padding: "0.6rem 1rem", gap: "1rem" } as const;
+const ROW = { padding: "0.6rem 1rem", gap: "1rem", flexWrap: "nowrap" } as const;
 const BAR_PX = 80;
 
 export function TrendWhyView({ data, placeId, now }: { data: U1Data; placeId: string; now: Date }) {

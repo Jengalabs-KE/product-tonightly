@@ -10,6 +10,7 @@
  * - a party: 3 hours before; to In only
  * - a Plan gets one reminder: the day before, or, when that one was not sent, 45 minutes before; to In only
  * - "How was it?" the morning after at 10:00; to In only
+ * - none of these for a winning event that was cancelled or postponed
  * - Home-safe check: on this phone only, when the person turns it on (see homeSafe.ts)
  */
 import { addDays, dayOf, isoAt, minutesOf } from "../../plan/logic/time";
@@ -67,8 +68,10 @@ export function remindersFor(card: NightCard, now: number, opts: { homeSafeAt?: 
   const decidedAt = card.decision ? Date.parse(card.decision) : NaN;
   // (The day-before one goes out for 3 hours, so a plan decided in that time still gets it.)
   const due = Number.isFinite(decidedAt) ? lines.filter((l) => l.key === "home_safe" || l.at + (l.key === "day_before" ? 3 * 3600_000 : 0) > decidedAt) : [...lines];
+  // B24 sends nothing about a winning event that is off: only this phone's own check stays.
+  const off = card.eventStatus === "cancelled" || card.eventStatus === "postponed";
   // One reminder per plan: the day-before one stands in for the 45-minute one.
-  const sent = due.some((l) => l.key === "day_before") ? due.filter((l) => l.key !== "leave_now") : due;
+  const sent = off ? due.filter((l) => l.key === "home_safe") : due.some((l) => l.key === "day_before") ? due.filter((l) => l.key !== "leave_now") : due;
   lines.length = 0;
   lines.push(...sent);
   lines.sort((a, b) => a.at - b.at);

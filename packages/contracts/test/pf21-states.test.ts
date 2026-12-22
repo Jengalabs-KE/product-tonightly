@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { buildTrendWhy, type DataSource } from "../src/data-rules";
 import type { TodayResponse, TodayRow } from "../src/discovery";
 import { TodayResponse as TodayResponseSchema } from "../src/discovery";
-import { buildTodayStates } from "../src/today-states";
+import { buildTodayStates, failedRowTitle } from "../src/today-states";
 import { U1_REGISTRY, U1_TRENDS, loadU1 } from "../src/u1-fixture";
 
 /** A Nairobi wall-clock time in December 2026. 11 Dec 2026 is a Friday. */
@@ -23,6 +23,11 @@ const today = (over: Partial<TodayResponse> = {}): TodayResponse => ({
 });
 
 describe("Today states", () => {
+  it("a row that failed reads as a sentence, whatever its title (pf20)", () => {
+    expect(failedRowTitle({ key: "right_now", title: "Open now, or hours not checked" })).toBe("Places open now didn't load.");
+    expect(failedRowTitle({ key: "picks", title: "Our picks" })).toBe("Our picks didn't load.");
+  });
+
   it("fresh: says the hour and the source, and nothing else", () => {
     const s = buildTodayStates({ data: today(), now: NOW });
     expect(s.trends).toEqual({ state: "fresh", rowKey: "trending_near", line: "Counted today at 5pm from activity on Plansy." });

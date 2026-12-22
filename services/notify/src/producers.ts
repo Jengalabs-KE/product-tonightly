@@ -142,6 +142,9 @@ export async function produceReviewNudges(tx: Tx, env: ProducerEnv): Promise<num
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) >= ${from}
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) < ${to}
        and (${env.onlyUserId ?? null}::uuid is null or m.user_id = ${env.onlyUserId ?? null}::uuid)
+       -- Nobody is asked about a winning event that was called off (checked again at delivery).
+       and not exists (select 1 from public.pitches pi join public.events ev on ev.id = pi.event_id
+                        where pi.id = p.decided_pitch_id and ev.status in ('cancelled', 'postponed'))
        and not exists (select 1 from public.plan_night n where n.plan_id = p.id and n.user_id = m.user_id and n.went is not null)
        and not exists (select 1 from public.notifications x where x.user_id = m.user_id and x.dedupe_key = 'did_you_go:' || p.id::text)
        and not exists (select 1 from public.takes t where t.plan_id = p.id and t.author_id = m.user_id)`;

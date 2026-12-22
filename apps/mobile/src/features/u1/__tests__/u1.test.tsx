@@ -60,6 +60,7 @@ describe("the switch (EXPO_PUBLIC_U1)", () => {
     searchParams.state = "trends-paused";
     route(<TrendingRoute />);
     expect(await screen.findByTestId("trending-paused")).toBeTruthy();
+    expect(screen.getByTestId("example-data").textContent).toContain("Example data."); // pf20: made-up data says so
   });
 
   it("a place that didn't load keeps its name and offers a retry", async () => {

@@ -1,9 +1,5 @@
 # Status
 
-## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
-
-Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222200000`, `20261222200100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
-
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 
 A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
@@ -15,6 +11,10 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 ## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
+## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
+
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261222200000`, `20261222200100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

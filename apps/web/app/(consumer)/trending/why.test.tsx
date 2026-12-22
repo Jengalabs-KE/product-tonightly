@@ -65,6 +65,6 @@ describe("why it's trending (U1)", () => {
     vi.stubEnv("TONIGHTLY_ENV", "");
     await expect(Page(props)).rejects.toThrow(/NEXT_HTTP_ERROR_FALLBACK;404|NEXT_NOT_FOUND/);
     vi.stubEnv("TONIGHTLY_ENV", "test");
-    await expect(Page(props)).resolves.toBeTruthy();
+    expect(renderToStaticMarkup(await Page(props))).toContain("Example data.");
   });
 });

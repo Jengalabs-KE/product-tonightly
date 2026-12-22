@@ -32,7 +32,9 @@ export type TodayStates = {
   rows: TodayRow[];
 };
 
-export const failedRowTitle = (row: Pick<TodayRow, "key" | "title">): string => `${row.key === "whats_on" ? "Events" : row.title} didn't load.`;
+/** Rows whose title does not read well before "didn't load". */
+const FAILED_WORD: Partial<Record<TodayRow["key"], string>> = { whats_on: "Events", right_now: "Places open now" };
+export const failedRowTitle = (row: Pick<TodayRow, "key" | "title">): string => `${FAILED_WORD[row.key] ?? row.title} didn't load.`;
 
 function ago(from: string, now: Date): string {
   const hours = Math.floor((now.getTime() - Date.parse(from)) / 3_600_000);

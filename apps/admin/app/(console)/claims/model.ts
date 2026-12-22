@@ -107,7 +107,7 @@ export function toClaimView(row: Raw): ClaimView {
     decidedAt: text(row.verified_at) ?? text(row.ended_at),
     venueName: text(row.venue_name),
     area: text(row.area),
-    claimant: channel === "site" ? `${text(row.claimant_name) ?? "Unnamed"}${role ? ` (${role})` : ""}` : "Signed-in app user",
+    claimant: channel === "site" ? `${text(row.claimant_name) ?? "Unnamed"}${role ? ` (${role})` : ""}` : role ? `Signed-in app user (${role})` : "Signed-in app user",
     contactType: text(row.contact_type),
     whatsappBookings: row.whatsapp_bookings === true,
     venueLink,

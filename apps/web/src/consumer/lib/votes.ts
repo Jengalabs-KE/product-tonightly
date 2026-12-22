@@ -1,8 +1,8 @@
 // Huddle votes on the web (founder decisions of 30 Nov 2026, DECISIONS.md).
 // #17: three votes in the app, In, Maybe and Pass. The database keeps room for Love, so a Love
 //      already stored counts and shows as In.
-// #4:  live totals stay on in small Plans, and the screen says plainly that they can show how the
-//      others voted.
+// Totals: when they show, and the words beside the vote, are one rule shared with the app and the
+//      guest page (voteTotalsVisible and VOTE_TOTALS_NOTE in the contracts).
 
 export type StoredVote = "love" | "in" | "maybe" | "pass";
 export type ShownVote = "in" | "maybe" | "pass";
@@ -17,6 +17,4 @@ export function tallyText(t: { love?: number; in: number; maybe: number; pass: n
   return [ins ? `${ins} in` : null, t.maybe ? `${t.maybe} maybe` : null, t.pass ? `${t.pass} pass` : null].filter(Boolean).join(" · ");
 }
 
-/** Said next to the vote, in every Plan: totals are live, so a small Plan is not anonymous. */
-export const VOTE_TOTALS_NOTE =
-  "Everyone in the plan sees live vote totals. In a small plan, the totals can show how each person voted.";
+export { VOTE_TOTALS_NOTE } from "@tonightly/contracts";

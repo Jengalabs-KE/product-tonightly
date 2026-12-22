@@ -1,13 +1,9 @@
 import { createContext, useContext, type ReactNode } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-/*
- * The frame's shared numbers: motion times and the room the floating tab bar takes.
- * The kit's motion tokens land with pdes01; until then these are named here, never written as bare numbers.
- */
+/* The frame's shared numbers: the room the floating tab bar takes. Motion times are the kit's (design/MOTION.md). */
 
-/** Motion (FIX-SPEC system rules): a press, a state change, a movement, and the Reduce Motion fade. */
-export const MOTION = { press: 120, state: 180, move: 240, reducedFade: 150 } as const;
+export { MOTION } from "@tonightly/ui-native/v2";
 
 /** The kit TabBar's own height (packages/ui-native/src/v2/structure.tsx). */
 export const TAB_BAR_HEIGHT = 64;

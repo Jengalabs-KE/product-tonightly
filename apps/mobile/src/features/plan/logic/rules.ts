@@ -83,21 +83,6 @@ export function canBringBack(p: Pick<Plan, "status" | "myRole" | "agreedWindow" 
   return p.status === "cancelled" && p.myRole === "organiser" && start > now + 60_000;
 }
 
-/**
- * Founder decision 4 (30 Nov 2026): in a small Plan the totals give away how others voted, so
- * live totals show only once 3 or more people have voted, or after the lock.
- */
-export const TOTALS_MIN_VOTERS = 3;
-export function totalsVisible(voters: number, status: PlanStatus): boolean {
-  return isDecided(status) || voters >= TOTALS_MIN_VOTERS;
-}
-
-/** The small-Plan notice shown in place of totals. */
-export function smallPlanNotice(voters: number): string {
-  const more = Math.max(1, TOTALS_MIN_VOTERS - voters);
-  return `Totals show once 3 people have voted, so nobody's vote is given away. ${more} more to go.`;
-}
-
 export interface Tally {
   love: number;
   in: number;

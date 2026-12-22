@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const feedFor = vi.fn();
 const trendingFeed = vi.fn();
+const trendState = vi.fn();
 const switches = vi.fn();
 const asUser = vi.fn();
 vi.mock("../src/modules/places/discovery", () => ({ feedFor: (...a: unknown[]) => feedFor(...a) }));
-vi.mock("../src/modules/places/trending", () => ({ trendingFeed: (...a: unknown[]) => trendingFeed(...a) }));
+vi.mock("../src/modules/places/trending", () => ({ trendingFeed: (...a: unknown[]) => trendingFeed(...a), trendState: (...a: unknown[]) => trendState(...a) }));
 vi.mock("../src/modules/consents/switch", async (orig) => ({
   ...(await orig<typeof import("../src/modules/consents/switch")>()),
   viewerSwitches: (...a: unknown[]) => switches(...a),
@@ -38,6 +39,7 @@ beforeEach(() => {
   switches.mockResolvedValue({ location: true });
   asUser.mockResolvedValue([{ personalisation: true }]);
   trendingFeed.mockResolvedValue([]);
+  trendState.mockResolvedValue({ countedAt: "2026-12-10T14:00:00.000Z", paused: false });
   feeds({});
 });
 
@@ -100,6 +102,18 @@ describe("GET /today", () => {
     expect(r.rows.find((x: Row) => x.key === "trending_near")!.failed).toBe(false);
   });
 
+  it("marks an empty Reliable row failed when the nearby read fails, and not when it still has cards", async () => {
+    const feed = (items: unknown[]) => feedFor.mockImplementation(async (_d: unknown, _v: unknown, name: string) => {
+      if (name === "nearby") throw new Error("down");
+      return { items: name === "for_you" ? items : [], advisories: [] };
+    });
+    const reliable = async () => (await run({ at: "2026-12-10T15:00:00Z" })).rows.find((x: Row) => x.key === "reliable")!;
+    feed([]);
+    expect(await reliable()).toMatchObject({ failed: true, empty: null });
+    feed([place("p1")]);
+    expect((await reliable()).failed).toBe(false);
+  });
+
   it("with no account, reads nothing personal and says to sign in", async () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" });
     expect(r.personal).toBe(false);
@@ -152,5 +166,29 @@ describe("GET /today", () => {
     const r = await run({ at: "2026-12-10T15:00:00Z", areaId: A });
     expect(r.rows.find((x: Row) => x.key === "trending_near")!.cards.map((c: Card) => c.id)).toEqual(["in"]);
     expect(feedFor.mock.calls.every((c) => c[3].areaId === A)).toBe(true);
+  });
+});
+
+describe("GET /today: the trend run (PF21)", () => {
+  it("passes on the hour the list was counted", async () => {
+    const r = await run({ at: "2026-12-10T15:00:00Z" });
+    expect(r.trends).toEqual({ countedAt: "2026-12-10T14:00:00.000Z", paused: false });
+  });
+
+  it("switched off: reads no trend list and says so on the trend rows", async () => {
+    trendState.mockResolvedValue({ countedAt: null, paused: true });
+    const r = await run({ at: "2026-12-10T15:00:00Z" });
+    expect(trendingFeed).not.toHaveBeenCalled();
+    expect(r.trends).toEqual({ countedAt: null, paused: true });
+    for (const row of r.rows.filter((x) => ["trending_near", "social", "new_rising"].includes(x.key))) {
+      expect(row).toMatchObject({ cards: [], empty: "Trend counts are switched off for now.", failed: false });
+    }
+  });
+
+  it("a run that cannot be read leaves the field out and keeps the rows", async () => {
+    trendState.mockRejectedValue(new Error("down"));
+    const r = await run({ at: "2026-12-10T15:00:00Z" });
+    expect("trends" in r).toBe(false);
+    expect(r.rows.length).toBeGreaterThan(0);
   });
 });

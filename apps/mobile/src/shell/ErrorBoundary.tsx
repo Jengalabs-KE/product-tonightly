@@ -2,6 +2,7 @@ import { ErrorState, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { router } from "expo-router";
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { View } from "react-native";
+import { Appear } from "@/src/ui/motion";
 
 type Props = { children: ReactNode; onError?: (error: Error, info: ErrorInfo) => void; fallback?: (reset: () => void) => ReactNode };
 
@@ -17,12 +18,14 @@ export function ErrorScreen({ onTryAgain, onToday }: { onTryAgain: () => void; o
   const c = useTheme().colors;
   return (
     <View style={{ flex: 1, justifyContent: "center", backgroundColor: c.bg, paddingHorizontal: tokens.space.gutter }} testID="error-boundary">
-      <ErrorState
-        title={ERROR_SCREEN.title}
-        body={ERROR_SCREEN.body}
-        actions={[...ERROR_SCREEN.actions]}
-        onAction={(i) => (i === 1 ? onToday() : onTryAgain())}
-      />
+      <Appear>
+        <ErrorState
+          title={ERROR_SCREEN.title}
+          body={ERROR_SCREEN.body}
+          actions={[...ERROR_SCREEN.actions]}
+          onAction={(i) => (i === 1 ? onToday() : onTryAgain())}
+        />
+      </Appear>
     </View>
   );
 }

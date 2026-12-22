@@ -1,5 +1,9 @@
 # Status
 
+## 22 Dec 2026: Reddit, Meetup and allevents.in access (pf42, rows PF42 and PF43)
+
+All three stay off. Reddit needs a written commercial agreement and may be closed to new requests. Meetup needs paid Meetup Pro. allevents.in has a self-serve API (100 trial credits, prices after sign-up, storing rights not published): Nilay sends the draft message first. See `docs/research/EVENT-SOURCES-ACCESS-2026-12-22.md`.
+
 ## 22 Dec 2026: partner feed importer and event matching (pex18, pl3)
 
 Partner event and source files can be imported, and two events that only share a booking link now go to a person. The partner source stays off in every city. Review `.review/pl3-c3.md`: no blockers or majors.

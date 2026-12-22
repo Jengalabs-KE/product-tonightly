@@ -168,8 +168,8 @@ describe("claim this page", () => {
 });
 
 describe("the ticket link", () => {
-  async function openEvent(url: string | null) {
-    const s = await setup();
+  async function openEvent(url: string | null, signedIn = true) {
+    const s = await setup({ signedIn });
     s.api.ticket.url = url;
     const e = s.api.events.find((x) => new Date(x.ends_at ?? x.starts_at).getTime() > Date.now())!;
     params.value = { eventId: e.id };
@@ -180,6 +180,13 @@ describe("the ticket link", () => {
   it("opens the organiser's own page", async () => {
     const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
     await openEvent("https://tickets.example.com/night");
+    await tap(screen.getByTestId("get-tickets"));
+    await waitFor(() => expect(opened).toHaveBeenCalledWith("https://tickets.example.com/night"));
+  });
+
+  it("is there for someone signed out too", async () => {
+    const opened = vi.spyOn(Linking, "openURL").mockResolvedValue(undefined);
+    await openEvent("https://tickets.example.com/night", false);
     await tap(screen.getByTestId("get-tickets"));
     await waitFor(() => expect(opened).toHaveBeenCalledWith("https://tickets.example.com/night"));
   });

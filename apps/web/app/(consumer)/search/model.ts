@@ -332,8 +332,8 @@ export function toThingCard(a: ActivityCard): Card {
 }
 
 /**
- * The map and the list show one set: each result is a pin, or (when it has no exact spot, as most
- * events carry their venue's name only) listed under the map as "not on the map".
+ * The map and the list show one set: each result is a pin, or (when it has no exact spot) listed
+ * under the map as "not on the map".
  */
 export function splitForMap<T extends { lat: number | null; lng: number | null }>(cards: readonly T[]): { pinned: Array<T & { lat: number; lng: number }>; offMap: T[] } {
   const pinned: Array<T & { lat: number; lng: number }> = [];

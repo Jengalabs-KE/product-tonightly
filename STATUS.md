@@ -20,6 +20,10 @@ Check of the fix (`.review/pf35b-c1.md`): no blockers, no majors, three minors.
 
 Review (`.review/pfp3-r1.md`): no blockers, no majors; brought onto main with no behaviour change beyond keeping both.
 
+## 23 Dec 2026: venue opt-out links matched however written (optout2), checked and ready to land
+
+Second check (`.review/optout-merge-chk2.md`): no blockers, no majors, four minors. No source switched on or off.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
@@ -35,6 +39,10 @@ One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, fo
 ## 23 Dec 2026: a closed place cannot win, and the plan says why (pxclosed), checked and ready to land
 
 Check of the merge onto main (`.review/pxclosed-main-chk.md`): no blockers, no majors, seven minors.
+
+## 23 Dec 2026: the opt-out link rule is merged with main (optout-merge), built, checked, its one major fixed (optout-merge-fix1)
+
+Both sides are kept: the one shared link rule, and main's Luma and organiser rules. `lu.ma` and `luma.com` are one site in Python, SQL and the Ask. The check (`.review/optout-merge-chk.md` on its own branch) found one major: an opt-out with a parameter the rule does not know covered less than on main. Now only `id` and five like it make an opt-out narrower. Next: one look at the fix, then land. See `.handover/optout-merge-fix1.md`.
 
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 
@@ -109,6 +117,10 @@ Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. S
 ## 23 Dec 2026: a plan where every place was turned down still decides (pxstale3), checked and ready to land
 
 Review (`.review/pxstale3-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: venue opt-out links are matched however they are written (optout), checked and ready to land
+
+Last check (`.review/optout-lastchk.md`): no blockers, no majors, nine minors.
 
 ## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
 

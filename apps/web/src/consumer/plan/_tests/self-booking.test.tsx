@@ -49,7 +49,7 @@ describe("self booking: the screen", () => {
     expect(html).toContain("Did Saffron Yard say yes?");
     for (const t of [">Yes<", ">No<", ">Another time<", "TNL-4F2K"]) expect(html).toContain(t);
     expect(html).not.toContain("I sent the message");
-    expect(html).toContain("You told us you asked them. Plansy has not messaged them.");
+    expect(html).toContain("The organiser asked them. Plansy has not messaged them.");
   });
   it("says \"Confirmed by you\" once they said yes", () => {
     const html = draw({ plan: makePlan({ status: "booked" }), booking: booking({ state: "confirmed", label: "Confirmed by you", confirmedSlot: "2026-12-05T16:00:00.000Z" }) });
@@ -76,6 +76,13 @@ describe("self booking: asking the venue (journey faults F4 and F5)", () => {
     expect(isMadeUp(placeName)).toBe(true);
     expect(html).not.toMatch(/wa\.me|tel:/);
     expect(html).toContain("This is a made-up venue");
+  });
+  it("has no message, WhatsApp or call for a place we know is shut, and can still save a table", () => {
+    const html = draw({ contact: { ...contact, status: "closed_permanently" } });
+    expect(html).toContain("We have Saffron Yard as closed, so there is no message to send.");
+    expect(html).not.toMatch(/wa\.me|tel:|could we book|Copy the message|Ask Saffron Yard yourself|we write the message/);
+    for (const t of ["Table time", "How many", "I called them"]) expect(html).toContain(t);
+    for (const status of ["open", "unverified"]) expect(draw({ contact: { ...contact, status } })).toContain("wa.me");
   });
   it("takes only a full international number", () => {
     expect(whatsappDigits("+254 (000) 000-222")).toBe("254000000222");

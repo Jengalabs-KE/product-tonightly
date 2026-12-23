@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Plan } from "../words";
 import { makePlan, makePitches, makeResult, PLACE_A, PLACE_B, PITCH_B, PLAN } from "./world";
 
-const server = vi.hoisted(() => ({ plan: null as unknown, booking: null as unknown, winner: "", place: {} as Record<string, unknown>, recorded: [] as Array<Record<string, unknown>> }));
+const server = vi.hoisted(() => ({ plan: null as unknown, booking: null as unknown, winner: "", place: {} as Record<string, unknown>, recorded: [] as Array<Record<string, unknown>>, refuse: null as string | null, trust: null as string | null }));
 vi.mock("../../session/SessionProvider", async (original) => {
   const api = {
     call: async (name: string, input: { params: { placeId?: string } }) => {
@@ -24,7 +24,9 @@ vi.mock("../../session/SessionProvider", async (original) => {
 });
 vi.mock("../selfBookingCalls", () => ({
   callSelf: async (_c: unknown, name: string, req: { body?: Record<string, unknown> }) => {
+    if (name === "bookingTrust") return { message: server.trust };
     if (name === "recordSelfBooking") {
+      if (server.refuse) throw new (await import("@tonightly/contracts")).ApiCallError(409, "conflict", server.refuse);
       server.recorded.push(req.body!);
       server.booking = { id: "b", planId: "p", placeId: req.body!.placeId, route: req.body!.route, state: "handed_off", label: "Not confirmed yet", code: "TNL-4F2K", slot: req.body!.slot, confirmedSlot: null, partySize: req.body!.partySize, approvalNeeded: null };
       server.plan = { ...(server.plan as object), status: "booking" };
@@ -47,11 +49,13 @@ const type = (label: string, value: string) => act(async () => {
 });
 const button = (label: string) => [...box.querySelectorAll("button")].find((b) => b.textContent === label);
 const tap = async (label: string) => { await act(async () => button(label)!.click()); await settle(); };
+/** The card with the buttons: a reason shown anywhere else is off a phone's screen. */
+const reason = () => box.querySelector('section[aria-labelledby="asked-h"] [role="alert"]')?.textContent ?? null;
 const wa = () => box.querySelector<HTMLAnchorElement>('a[href*="wa.me"]');
 const openWhatsApp = async () => { wa()!.addEventListener("click", (e) => e.preventDefault()); await act(async () => wa()!.click()); };
 
 beforeEach(async () => {
-  Object.assign(server, { plan: makePlan(coming(3)), booking: null, winner: makeResult().winningPitchId, place: {}, recorded: [] });
+  Object.assign(server, { plan: makePlan(coming(3)), booking: null, winner: makeResult().winningPitchId, place: {}, recorded: [], refuse: null, trust: null });
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
   await act(async () => root.render(<SelfBookingScreen planId={PLAN} />));
@@ -73,14 +77,41 @@ describe("asking the venue", () => {
     await tap("I sent the message");
     expect(server.recorded).toMatchObject([{ route: "message", placeId: PLACE_A, partySize: 3, saidYes: false, tableName: "Amani" }]);
     expect(box.textContent).toContain("Did Saffron Yard say yes?");
-    expect(box.textContent).toContain("You told us you asked them. Plansy has not messaged them.");
+    expect(box.textContent).toContain("The organiser asked them. Plansy has not messaged them.");
   });
   it("says what to add when a field is empty", async () => {
     await type("How many", "");
     expect(wa()).toBeNull();
     await tap("I called them");
-    expect(box.textContent).toContain("Add how many, from 1 to 40.");
+    expect(reason()).toBe("Add how many, from 1 to 40.");
     expect(server.recorded).toEqual([]);
+  });
+  it("shows why nothing was saved beside the buttons, once, when the API refuses", async () => {
+    server.refuse = "You already hold 2 tables on other plans. Free one first.";
+    await tap("I sent the message");
+    expect(reason()).toBe(server.refuse);
+    expect(box.querySelectorAll('[role="alert"]')).toHaveLength(1);
+    expect(box.textContent).not.toContain("say yes?");
+  });
+  it("says it above the message when this organiser can't book, before they ask anyone", async () => {
+    server.trust = "You already hold 2 tables on other plans. Free one first.";
+    await back();
+    const card = box.querySelector('section[aria-labelledby="start-h"]')!.textContent!;
+    expect(card).toContain(server.trust);
+    expect(card.indexOf(server.trust)).toBeLessThan(card.indexOf("could we book a table"));
+    server.trust = null;
+    await back();
+    expect(box.textContent).not.toContain("You already hold");
+  });
+  it("says \"Copied\" only while the copied words are the ones on the page", async () => {
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: async () => undefined } });
+    server.place = { whatsapp: null };
+    await back();
+    await tap("Copy the message");
+    expect(button("Copied")).toBeTruthy();
+    await type("How many", "5");
+    expect(button("Copied")).toBeUndefined();
+    expect(button("Copy the message")).toBeTruthy();
   });
 });
 
@@ -96,7 +127,7 @@ describe("the number", () => {
     server.plan = makePlan(coming(4));
     await tap("I sent the message");
     expect(server.recorded).toEqual([]);
-    expect(box.textContent).toContain("The plan just changed, so nothing is saved yet.");
+    expect(reason()).toBe("The plan just changed, so nothing is saved yet. It is now Saffron Yard, Sat 5 Dec, 7:00 pm, for 4 people. If that is right, tap again.");
     expect(field("How many").value).toBe("4");
     await tap("I sent the message");
     expect(server.recorded).toMatchObject([{ partySize: 4 }]);
@@ -111,7 +142,28 @@ describe("the number", () => {
   });
 });
 
+describe("the time", () => {
+  it("that moved after the message was opened is said", async () => {
+    await openWhatsApp();
+    expect(box.textContent).not.toContain("Your message said");
+    server.plan = makePlan({ ...coming(3), agreedWindow: { start: "2026-12-05T18:30:00.000Z", end: "2026-12-05T20:30:00.000Z" } });
+    await back();
+    expect(field("Table time").value).toBe("21:30");
+    expect(box.textContent).toContain("Your message said Sat 5 Dec, 7:00 pm, and the table is for Sat 5 Dec, 9:30 pm now. Tell them that too.");
+  });
+});
+
 describe("the place", () => {
+  it("that said yes is the only one: a new place has not", async () => {
+    const yes = () => box.querySelector<HTMLElement>('[role="switch"]')!;
+    await act(async () => yes().click());
+    expect(yes().getAttribute("aria-checked")).toBe("true");
+    server.winner = PITCH_B;
+    await back();
+    expect(yes().getAttribute("aria-checked")).toBe("false");
+    await tap("I called them");
+    expect(server.recorded).toMatchObject([{ placeId: PLACE_B, saidYes: false }]);
+  });
   it("is the plan's new one after the first venue said no", async () => {
     expect(makePitches().find((p) => p.id === PITCH_B)!.placeId).toBe(PLACE_B);
     server.booking = { id: "b", planId: PLAN, placeId: PLACE_A, route: "message", state: "declined", slot: "2026-12-05T16:00:00.000Z", partySize: 3 };

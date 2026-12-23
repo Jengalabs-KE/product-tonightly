@@ -10,7 +10,7 @@ import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Disc, Heading, Icon, LinkButton, Notice, TillyBubble } from "./kit";
 import type { PlanData } from "./usePlan";
-import { isOpen, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
+import { isOpen, isShut, nobodyAnswered, onTheNight, organiserAlone, voteTimeUp, windowText } from "./words";
 
 type Place = ResponseOf<"getPlace">["place"];
 
@@ -162,7 +162,7 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
   const booked = plan.status === "booking" || plan.status === "booked";
   const canBook = organiser && !!winner.placeId && (booked || plan.status === "locked");
   // A place we know is shut takes no table; one booked by hand can still be saved.
-  const shut = !!place && place.status !== "open" && place.status !== "unverified";
+  const shut = isShut(place);
   const bookingLink = !canBook ? null : booked ? "See the booking" : shut ? "Booked it? Save it here" : "Book the table";
   // One filled button here: "Book the table" when it shows, else the night screen on the night, else "Square up".
   const bookIsMain = bookingLink === "Book the table";

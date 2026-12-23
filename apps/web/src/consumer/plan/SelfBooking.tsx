@@ -17,16 +17,16 @@ import { ActionButton, Card, ErrorState, Heading, LinkButton, Notice, TextField,
 import { PageShape } from "./PageShape";
 import type { callSelf as CallSelf } from "./selfBookingCalls";
 import { phaseOf, type SelfBooking } from "./selfBookingPhase";
-import { planTitle, type Plan } from "./words";
+import { isShut, planTitle, type Plan } from "./words";
 
 // Loaded on the first call, not with the page: it keeps the first screen under its limit.
 const callSelf: typeof CallSelf = async (...args) => (await import("./selfBookingCalls")).callSelf(...args);
 
-/** What the venue's own page gives us to reach it with. */
-type Contact = Pick<ResponseOf<"getPlace">["place"], "phone" | "whatsapp">;
-/** The organiser opened their WhatsApp, or copied the words, for a table of `size` at this place. It does not mean they sent them. */
-type Opened = { how: "whatsapp" | "copy"; size: number; placeId: string | null };
-export type SelfBookingInitial = { plan: Plan; placeId: string | null; placeName: string | null; booking: SelfBooking | null; contact?: Contact; opened?: Opened; error?: string };
+/** What the venue's own page gives us: how to reach it, and whether it is shut. */
+type Contact = Pick<ResponseOf<"getPlace">["place"], "phone" | "whatsapp"> & { status?: string };
+/** The organiser opened their WhatsApp, or copied `words`, for a table of `size` at `slot` at this place. It does not mean they sent them. */
+type Opened = { how: "whatsapp" | "copy"; size: number; slot: string; words: string; placeId: string | null };
+export type SelfBookingInitial = { plan: Plan; placeId: string | null; placeName: string | null; booking: SelfBooking | null; contact?: Contact; opened?: Opened; error?: string; refusal?: string };
 
 const hhmm = (iso: string) => {
   const p = cityParts(new Date(iso), CITY_TZ);
@@ -93,7 +93,10 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   const [time, setTime] = useState(firstSlot ? hhmm(firstSlot) : "");
   const [size, setSize] = useState(initial ? String(seatsOf(initial.plan)) : "");
   const [name, setName] = useState("");
-  const [saidYes, setSaidYes] = useState(false);
+  // Why the API will not take a booking from this organiser, asked before they message anyone.
+  const [refusal, setRefusal] = useState<string | null>(initial?.refusal ?? null);
+  // The place that said yes: another place has not.
+  const [yesFrom, setYesFrom] = useState<{ placeId: string | null } | null>(null);
   const [later, setLater] = useState(false);
   const [laterTime, setLaterTime] = useState("");
   // What the organiser typed is theirs: a later read of the plan fills in only the rest.
@@ -107,21 +110,28 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   const read = useCallback(async () => {
     const mine = ++turn.current;
     const [p, b] = await Promise.all([api.call("getPlan", { params: { planId } }), callSelf(caller(), "planBooking", { params: { planId } })]);
-    const [pitches, result] = await Promise.all([api.call("listPitches", { params: { planId } }), api.call("getResult", { params: { planId } }).catch(() => null)]);
     // A booking that ended (they said no) must not bring its old place back into a new request.
     const starting = phaseOf(p.plan.status, b.booking) === "start";
+    const [pitches, result, trust] = await Promise.all([
+      api.call("listPitches", { params: { planId } }),
+      api.call("getResult", { params: { planId } }).catch(() => null),
+      // Only a warning: when it cannot be read, the API still refuses the booking itself.
+      starting ? callSelf(caller(), "bookingTrust", { params: { planId } }).catch(() => null) : null,
+    ]);
     const live = starting ? null : b.booking;
     const won = pitches.pitches.find((x) => x.id === result?.result.winningPitchId);
     const pitch = live ? pitches.pitches.find((x) => x.placeId === live.placeId) ?? null : won ?? null;
     const placeId = live?.placeId ?? (pitch ? pitch.placeId : b.booking?.placeId) ?? null;
     const at = placeId ? await api.call("getPlace", { params: { placeId } }).then((r) => r.place, () => null) : null;
     const slot = live?.slot ?? suggestedSlot(p.plan);
-    const next = { plan: p.plan, starting, placeId, day: dayOf(p.plan, slot), time: slot ? hhmm(slot) : "", size: String(seatsOf(p.plan)) };
+    const name = at?.name ?? pitch?.target?.name ?? null;
+    const next = { plan: p.plan, starting, placeId, name, day: dayOf(p.plan, slot), time: slot ? hhmm(slot) : "", size: String(seatsOf(p.plan)) };
     if (mine !== turn.current) return next; // a newer read is on its way
     setPlan(p.plan);
     setBooking(b.booking);
-    setPlace({ id: placeId, name: at?.name ?? pitch?.target?.name ?? null });
-    setContact(at ? { phone: at.phone, whatsapp: at.whatsapp } : null);
+    setPlace({ id: placeId, name });
+    setContact(at ? { phone: at.phone, whatsapp: at.whatsapp, status: at.status } : null);
+    setRefusal(trust?.message ?? null);
     if (!typed.current.time) setTime(next.time);
     if (!typed.current.size) setSize(next.size);
     if (!typed.current.name) setName(p.plan.members.find((m) => m.userId === (state.me?.id ?? ""))?.firstName || "");
@@ -188,7 +198,16 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
   const madeUp = isMadeUp(place.name);
   const wa = madeUp ? null : whatsappDigits(contact?.whatsapp);
   const phone = madeUp ? null : contact?.phone?.trim() || null;
-  const words = slotNow && seatsOk ? bookingWords(place.name, seats, slotNow, name) : null;
+  const shut = isShut(contact);
+  const words = slotNow && seatsOk && !shut ? bookingWords(place.name, seats, slotNow, name) : null;
+  const saidYes = yesFrom?.placeId === place.id;
+  // What moved since the message was written.
+  const moved = opened && slotNow && seatsOk
+    ? [
+        opened.size !== seats ? ` Your message said ${opened.size}, and the table is for ${seats} now.` : "",
+        opened.slot !== slotNow ? ` Your message said ${whenText(opened.slot)}, and the table is for ${whenText(slotNow)} now.` : "",
+      ].join("")
+    : "";
 
   const record = (route: SelfRoute) => run(async () => {
     if (!place.id) throw new Say("Lock a place first.");
@@ -198,19 +217,24 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
     // organiser sees the new numbers before anything is recorded.
     const now = await read();
     if (!now.starting) return;
-    const same = now.placeId === place.id && slotOn(now.day, typed.current.time ? time : now.time) === slotNow && (typed.current.size || now.size === size);
-    if (!same) throw new Say("The plan just changed, so nothing is saved yet. Check the place, the time and how many, then tap again.");
+    const nowSlot = slotOn(now.day, typed.current.time ? time : now.time);
+    const nowSize = typed.current.size ? size : now.size;
+    if (now.placeId !== place.id || nowSlot !== slotNow || nowSize !== size) {
+      // The fields are off a phone's screen here, so the new numbers are in the words.
+      const facts = [now.name, nowSlot && whenText(nowSlot), `for ${peopleText(Number(nowSize))}`].filter(Boolean).join(", ");
+      throw new Say(`The plan just changed, so nothing is saved yet. It is now ${facts}. If that is right, tap again.`);
+    }
     await callSelf(caller(), "recordSelfBooking", { params: { planId }, body: { route, placeId: place.id, slot: slotNow, partySize: seats, ...(name.trim() ? { tableName: name.trim() } : {}), saidYes: route === "walk_in" ? true : saidYes } });
     setOpened(null);
-    setSaidYes(false);
+    setYesFrom(null);
   });
 
   const copy = async () => {
-    if (!words) return;
+    if (!words || !slotNow) return;
     try {
       await navigator.clipboard.writeText(words);
       setCopyFailed(false);
-      setOpened({ how: "copy", size: seats, placeId: place.id });
+      setOpened({ how: "copy", size: seats, slot: slotNow, words, placeId: place.id });
     } catch {
       setCopyFailed(true);
     }
@@ -233,7 +257,8 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
         <Link href={`/plans/${plan.id}`} className="plw-back t-label">← {planTitle(plan)}</Link>
         <Heading level={1} variant="large-title">{phase === "ask" ? `Did ${venue} say yes?` : "Booking"}</Heading>
       </div>
-      {err ? <Notice tone="error">{err}</Notice> : null}
+      {/* Before the venue is asked, the buttons are far down the page: the reason shows beside them. */}
+      {err && phase !== "start" ? <Notice tone="error">{err}</Notice> : null}
 
       {handoff ? (
         <>
@@ -251,22 +276,24 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
 
       {phase === "start" ? (
         <>
-          <Card id="start" title={venue === "the venue" ? "Ask for the table yourself" : `Ask ${venue} yourself`} note="Plansy has not messaged them, and won't. You ask, from your own phone.">
+          <Card id="start" title={shut ? "Your table" : venue === "the venue" ? "Ask for the table yourself" : `Ask ${venue} yourself`} note={shut ? "Save it here if you have already booked it." : "Plansy has not messaged them, and won't. You ask, from your own phone."}>
             <div className="plw-stack">
+              {refusal ? <Notice tone="warning">{refusal}</Notice> : null}
+              {shut ? <Notice tone="warning">{`We have ${venue} as closed, so there is no message to send.`}</Notice> : null}
               <TextField label="Table time" type="time" value={time} onChange={(e) => { typed.current.time = true; setTime(e.target.value); }} />
               <TextField label="How many" inputMode="numeric" value={size} onChange={(e) => { typed.current.size = true; setSize(e.target.value.replace(/\D/g, "")); }} maxLength={2} />
               <TextField label="Name for the table" value={name} onChange={(e) => { typed.current.name = true; setName(e.target.value); }} maxLength={40} />
-              {madeUp ? <Notice>This is a made-up venue, so there is nobody to message or call.</Notice> : null}
-              {words ? <p className="plw-message t-body" data-testid="venue-words">{words}</p> : <Text variant="footnote" color="muted" as="p">Add the time and how many, and we write the message for you.</Text>}
-              {words && wa ? (
-                <div onClick={() => setOpened({ how: "whatsapp", size: seats, placeId: place.id })}>
+              {madeUp && !shut ? <Notice>This is a made-up venue, so there is nobody to message or call.</Notice> : null}
+              {words ? <p className="plw-message t-body" data-testid="venue-words">{words}</p> : shut ? null : <Text variant="footnote" color="muted" as="p">Add the time and how many, and we write the message for you.</Text>}
+              {words && slotNow && wa ? (
+                <div onClick={() => setOpened({ how: "whatsapp", size: seats, slot: slotNow, words, placeId: place.id })}>
                   <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(words)}`} icon="chat-circle-text" kind={opened ? "tinted" : "filled"} full external>Message them on your WhatsApp</LinkButton>
                 </div>
               ) : null}
-              {words && !wa ? <ActionButton full kind={opened ? "tinted" : "filled"} onClick={() => void copy()}>{opened?.how === "copy" ? "Copied" : "Copy the message"}</ActionButton> : null}
+              {words && !wa ? <ActionButton full kind={opened ? "tinted" : "filled"} onClick={() => void copy()}>{opened?.how === "copy" && opened.words === words ? "Copied" : "Copy the message"}</ActionButton> : null}
               {words && wa ? <Text variant="footnote" color="muted" as="p">WhatsApp opens with these words. You press send.</Text> : null}
               {copyFailed ? <Notice tone="warning">Your browser didn&apos;t let us copy. Press and hold the message to copy it.</Notice> : null}
-              {phone ? <LinkButton href={`tel:${phone.replace(/[^0-9+]/g, "")}`} icon="device-mobile" kind="tinted" full>{`Call ${phone}`}</LinkButton> : null}
+              {phone && !shut ? <LinkButton href={`tel:${phone.replace(/[^0-9+]/g, "")}`} icon="device-mobile" kind="tinted" full>{`Call ${phone}`}</LinkButton> : null}
             </div>
           </Card>
           <Card id="asked" title="Asked them? Tell us" note="Nothing is saved until you tap one of these.">
@@ -275,11 +302,12 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
                 {opened ? (
                   <Notice tone="dusk">
                     Did you send it? Plansy has not messaged them. Tap &quot;I sent the message&quot; once you have.
-                    {seatsOk && opened.size !== seats ? ` Your message said ${opened.size}, and the table is for ${seats} now. Tell them that too.` : ""}
+                    {moved ? `${moved} Tell them that too.` : ""}
                   </Notice>
                 ) : null}
               </div>
-              <Toggle checked={saidYes} onChange={setSaidYes} label="They already said yes" />
+              {err ? <Notice tone="error">{err}</Notice> : null}
+              <Toggle checked={saidYes} onChange={(on) => setYesFrom(on ? { placeId: place.id } : null)} label="They already said yes" />
               {ROUTES.map((r) => (
                 <ActionButton key={r.route} icon={r.icon} full kind={opened && r.route === "message" ? "filled" : "tinted"} loading={busy} onClick={() => void record(r.route)}>{r.label}</ActionButton>
               ))}
@@ -289,7 +317,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       ) : null}
 
       {phase === "ask" && booking ? (
-        <Card id="ask" title={`${venue}, ${whenText(booking.slot)}`} note={`${peopleText(booking.partySize)}. Ref ${booking.code}.${booking.route === "agent" ? "" : " You told us you asked them. Plansy has not messaged them."}`}>
+        <Card id="ask" title={`${venue}, ${whenText(booking.slot)}`} note={`${peopleText(booking.partySize)}. Ref ${booking.code}.${booking.route === "agent" ? "" : " The organiser asked them. Plansy has not messaged them."}`}>
           <div className="plw-stack">
             <ActionButton full loading={busy} onClick={() => void answer({ answer: "yes" })}>Yes</ActionButton>
             <ActionButton full kind="tinted" loading={busy} onClick={() => void answer({ answer: "no" })}>No</ActionButton>

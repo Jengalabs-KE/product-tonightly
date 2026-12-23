@@ -93,7 +93,7 @@ test("F4, fixed: messaging the venue opens the organiser's own WhatsApp, and rec
   expect(planStatus(plan.id)).toBe("locked");
   await page.getByRole("button", { name: "I sent the message" }).click();
   await expect(page.getByText(/say yes\?/)).toBeVisible();
-  await expect(page.getByText("You told us you asked them. Plansy has not messaged them.")).toBeVisible();
+  await expect(page.getByText("The organiser asked them. Plansy has not messaged them.")).toBeVisible();
   expect(bookingRow(plan.id)).toBe("handed_off,3");
 });
 

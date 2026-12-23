@@ -129,12 +129,15 @@ function priceLine(v: BookableVenue): string | null {
   return `${v.currency} ${Math.round(v.pricePerHeadMinor / 100).toLocaleString('en-US')} a head`;
 }
 
+function isNamed(v: BookableVenue, text: string): boolean {
+  return text.toLowerCase().includes(v.name.toLowerCase());
+}
+
 /** Scores one venue against the Ask. Ties keep the name order, so the answer is stable. */
 function score(v: BookableVenue, text: string, q: ReturnType<typeof ruleParse>): { score: number; why: string[] } {
   const why: string[] = [];
   let s = 0;
-  const lower = text.toLowerCase();
-  if (lower.includes(v.name.toLowerCase())) {
+  if (isNamed(v, text)) {
     s += 10;
     why.push('the place you named');
   }
@@ -167,7 +170,9 @@ export function suggestBooking(input: AssistInput): BookingSuggestion {
   const slot = fromText.slot ?? input.defaults?.slot ?? null;
   const guessed = fromText.slot ? fromText.guessed : false;
 
-  const ranked = input.venues
+  // What the Ask refuses ("sio rooftop") is not offered, unless the person names that venue.
+  const offered = input.venues.filter((v) => isNamed(v, input.text) || !q.avoidTags?.some((t) => v.tags.includes(t)));
+  const ranked = offered
     .map((v) => ({ v, ...score(v, input.text, q) }))
     .filter((x) => x.score >= 0)
     .sort((a, b) => b.score - a.score || a.v.name.localeCompare(b.v.name));

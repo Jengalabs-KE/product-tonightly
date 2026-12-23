@@ -122,6 +122,8 @@ const BUDGET_HAVE = new RegExp(String.raw`\b(?:niko na|tuko na|nina|tuna)\s+(ksh
 const BUDGET_CUED = new RegExp(String.raw`\b(?:up to|max(?:imum)?|within|at most|tops)\s*(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}(\s*(?:each|per person|a head|pp|kila mtu))?`, 'i');
 const BUDGET_TRAILING = new RegExp(String.raw`(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}\s*(?:max(?:imum)?|tops|at most)\b${NOT_MONEY}`, 'i');
 
+const globally = (re: RegExp) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+
 function money(n: string, suffix: string | undefined): number | undefined {
   let v = Number(n.replace(/[,\s]/g, ''));
   if (suffix && /^(k|thao|thou)$/i.test(suffix)) v *= 1000;
@@ -129,24 +131,25 @@ function money(n: string, suffix: string | undefined): number | undefined {
   return Math.round(v);
 }
 
-/** The budget phrase that was read as a budget, and its value; nothing when no phrase gave a budget. */
+/**
+ * Every phrase that reads as a budget is looked at, and the lowest value wins: "niko na 5k, max 1k
+ * each" is 1,000. `phrase` is the first cap phrase; `have` says money on hand was named without one.
+ */
 function budgetMatch(text: string): { kes: number; phrase: string; have?: true } | undefined {
-  const found = (m: RegExpExecArray, n: string, suffix: string | undefined) => {
-    const kes = money(n, suffix);
-    return kes === undefined ? undefined : { kes, phrase: m[0] };
-  };
-  const sure = BUDGET_SURE.exec(text);
-  if (sure) return found(sure, sure[1]!, sure[2]);
-  const have = BUDGET_HAVE.exec(text);
-  if (have && (have[1] || have[3])) {
-    const b = found(have, have[2]!, have[3]);
-    return b && { ...b, have: true };
-  }
-  const cued = BUDGET_CUED.exec(text);
-  if (cued && (cued[1] || cued[3] || cued[4])) return found(cued, cued[2]!, cued[3]);
-  const trailing = BUDGET_TRAILING.exec(text);
-  if (trailing && (trailing[1] || trailing[3] || /\b(?:each|per person|a head|budget|bob|ksh|kes)\b/i.test(text))) return found(trailing, trailing[2]!, trailing[3]);
-  return undefined;
+  const read = (re: RegExp, n: number, suffix: number, isMoney: (m: RegExpMatchArray) => unknown) =>
+    [...text.matchAll(globally(re))].flatMap((m) => {
+      const kes = isMoney(m) ? money(m[n]!, m[suffix]) : undefined;
+      return kes === undefined ? [] : [{ kes, phrase: m[0] }];
+    });
+  const sure = read(BUDGET_SURE, 1, 2, () => true);
+  const have = read(BUDGET_HAVE, 2, 3, (m) => m[1] || m[3]);
+  const cued = read(BUDGET_CUED, 2, 3, (m) => m[1] || m[3] || m[4]);
+  const trailing = read(BUDGET_TRAILING, 2, 3, (m) => m[1] || m[3] || /\b(?:each|per person|a head|budget|bob|ksh|kes)\b/i.test(text));
+  const all = [...sure, ...have, ...cued, ...trailing];
+  if (!all.length) return undefined;
+  const kes = Math.min(...all.map((b) => b.kes));
+  const phrase = (sure[0] ?? have[0] ?? all[0]!).phrase;
+  return !sure.length && have.length ? { kes, phrase, have: true } : { kes, phrase };
 }
 
 export function budgetFromText(text: string): number | undefined {
@@ -279,6 +282,25 @@ export function partOfDayFromText(text: string): When['partOfDay'] | undefined {
 
 const KESHO_KUTWA = /\b(?:kesho\s+kutwa|keshokutwa)\b/;
 
+/** A date the rules cannot read: "tarehe 31", a month or a holiday, "mwezi ujao", "siku ya ...". */
+const OTHER_DATE = /\b(?:tarehe|mwezi|wiki|mwaka|siku\s+ya|january|february|march|april|june|july|august|september|october|november|december|januari|februari|machi|aprili|mei|juni|julai|agosti|septemba|oktoba|novemba|desemba|christmas|krismasi|xmas|easter|pasaka|eid|new year|valentine'?s?)\b/;
+
+/**
+ * Whether "jioni", "mchana" or "alasiri" stands on its own, so that it means today's. It does not
+ * when the Ask has a date the rules cannot read or a number beside the word. A meal ("chakula cha
+ * mchana", lunch) or a greeting ("mchana mwema") is not a time.
+ */
+function bareDayPart(lower: string): boolean {
+  const t = lower
+    .replace(/\b(?:chakula|chai|habari)\s+(?:cha|ya|za)\s+(?:mchana|jioni|alasiri)\b/g, ' ')
+    .replace(/\b(?:mchana|jioni|alasiri)\s+(?:mwema|njema)\b/g, ' ');
+  if (!/\b(?:jioni|mchana|alasiri)\b/.test(t)) return false;
+  if (OTHER_DATE.test(t)) return false;
+  // A clock time ("saa 12 jioni") or a head count ("watu 4 jioni") is not a date.
+  const n = t.replace(/\b(?:saa|watu|tuko|tukiwa|sisi|for)\s+\d{1,3}\b|\b\d{1,3}\s+(?:watu|people|pax|guests)\b/g, ' x ');
+  return !/\b\d{1,2}(?:st|nd|rd|th)?\s+(?:ya\s+)?(?:jioni|mchana|alasiri)\b|\b(?:jioni|mchana|alasiri)\s+(?:ya\s+)?\d{1,2}(?:st|nd|rd|th)?\b(?![:.]\d|\s*(?:am|pm))/.test(n);
+}
+
 function whenFromText(text: string): When | undefined {
   const t = text.toLowerCase();
   const pod = partOfDayFromText(t);
@@ -294,8 +316,8 @@ function whenFromText(text: string): When | undefined {
   if (/\b(today|leo|this (?:morning|afternoon|evening))\b/.test(t)) return withPod({ kind: 'today' });
   for (const wd of WEEKDAYS) if (new RegExp(`\\b${wd}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
   for (const [word, wd] of [...SW_WEEKDAYS, ...SHORT_WEEKDAYS]) if (new RegExp(`\\b${word}\\b`).test(t)) return withPod({ kind: 'weekday', weekday: wd });
-  // "Jioni hii", "mchana" with no day word is today's. A meal ("chakula cha mchana", lunch) or a greeting is not a time.
-  if (/\b(jioni|mchana|alasiri)\b/.test(t.replace(/\b(?:chakula|chai|habari)\s+(?:cha|ya|za)\s+(?:mchana|jioni|alasiri)\b/g, ' '))) return withPod({ kind: 'today' });
+  // "Jioni hii", "mchana" with no day word is today's.
+  if (bareDayPart(t)) return withPod({ kind: 'today' });
   // "usiku" on its own is tonight ("quiz night" is not: that is the name of a thing).
   if (/\busiku\b/.test(t)) return pod === 'late' ? { kind: 'tonight', partOfDay: 'late' } : { kind: 'tonight' };
   // A late, sundowner or daytime Ask with no day is today's.
@@ -455,9 +477,9 @@ export function exploreWordsFromText(text: string): ExploreWords {
 /**
  * Words that take away the thing named right after them: "sio rooftop", "not a club", "no sushi",
  * "bila karaoke". "Why not" and "if not" ask for it. "Si" is left out: in Sheng "si tuende karaoke"
- * means "why don't we".
+ * means "why don't we". "Don't need" is not here: it does not say the thing is unwelcome.
  */
-const NOT_CUE = String.raw`(?<!\b(?:why|if)\s)\b(?:sio|siyo|sitaki|hatutaki|bila|not|no|without|except|hate|avoid|skip|anything but|instead of|(?:don'?t|do not) (?:want|like|need))`;
+const NOT_CUE = String.raw`(?<!\b(?:why|if)\s)\b(?:sio|siyo|sitaki|hatutaki|bila|not|no|without|except|hate|avoid|skip|anything but|instead of|(?:don'?t|do not) (?:want|like))`;
 const NOT_BETWEEN = String.raw`(?:\s+(?:a|an|the|any|another|more|some|to|go|going|kuenda|kwenda|ya|za|cha|wa|kwa|in|on|at))*?`;
 /** Venue words that are a category, not a tag: taken out of the read, nothing to leave out of the results. */
 const NOT_VENUES = ['bar', 'club', 'clubbing', 'pub', 'klabu', 'kilabu', 'disco'];
@@ -481,13 +503,41 @@ function notPhrase(vocab: RuleVocabulary): RegExp {
   return re;
 }
 
+/** A word earlier in the clause that turns "without", "skip" or "avoid" back into a wish. */
+const NEGATOR = /\b(?:no|not|never|nobody|nothing|none|cannot|can'?t|won'?t|don'?t|doesn'?t|didn'?t|isn'?t|aren'?t|wouldn'?t|couldn'?t|shouldn'?t|hakuna|hamna|sio|siyo|sitaki|hatutaki|siwezi|huwezi|hawezi|hatuwezi|haiwezi|haiwezekani)\b/;
+
+/** A cue that only refuses when no other negation comes before it: "no party without jazz" wants jazz. */
+const TURNED_BY_NEGATION = /^(?:without|bila|except|hate|avoid|skip|anything but|instead of)\b/;
+
+const CLAUSE_END = /[.,;:!?\n]|\bbut\b|\blakini\b/;
+
+/**
+ * Whether the words around a cue make it something other than a clear refusal ("can't say no to
+ * sushi", "don't skip the comedy", "is there no rooftop bar?"). Nothing is hidden then: a wrong hide
+ * takes away the very thing asked for. The negation words still send the Ask to the model.
+ */
+function unclearRefusal(phrase: string, before: string, after: string): boolean {
+  const head = before.split(CLAUSE_END).pop() ?? '';
+  const tail = after.split(CLAUSE_END)[0] ?? '';
+  if (TURNED_BY_NEGATION.test(phrase)) return NEGATOR.test(head);
+  // "Say no to", "is there no", "no X without Y", "with no" after another negation.
+  if (/^(?:no|not)\b/.test(phrase)) {
+    if (/\b(?:say|says|said|saying|sema|kusema)\s+$/.test(head)) return true;
+    if (/\b(?:is|are|was|were|isn'?t|aren'?t)\s+there\s+(?:really\s+)?$/.test(head)) return true;
+    if (/\bwith\s+$/.test(head) && NEGATOR.test(head)) return true;
+  }
+  return /\b(?:without|bila)\b(?!\s+(?:alcohol|booze|pombe|bia|drinks?)\b)/.test(tail);
+}
+
 /** The text without the things the person said they do not want, and the tags of those things. */
 function readNot(text: string, vocab: RuleVocabulary): { rest: string; avoid: string[] } {
   const all = [...vocab.tags, ...THING_WORDS];
   const tagsIn = (s: string) => all.filter((t) => t.words.some((w) => hasWord(s, w) || hasWord(s, `${w}s`))).map((t) => t.tag);
   const taken: string[] = [];
   const normal = text.replace(/[‘’]/g, "'");
-  const rest = normal.replace(notPhrase(vocab), (phrase) => {
+  const lower = normal.toLowerCase();
+  const rest = normal.replace(notPhrase(vocab), (phrase: string, at: number) => {
+    if (unclearRefusal(phrase.toLowerCase(), lower.slice(0, at), lower.slice(at + phrase.length))) return phrase;
     taken.push(phrase.toLowerCase());
     return ' ';
   });
@@ -698,7 +748,6 @@ function vocabularyWords(vocab: RuleVocabulary): RegExp {
   return re;
 }
 
-const globally = (re: RegExp) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
 // Budget phrases are not here: one counts as understood only when it was read as a budget (`budgetMatch`).
 const UNDERSTOOD_PHRASES: RegExp[] = [
   ...DIET_WORDS.map(([, re]) => re),

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { EVAL_NOW } from '../eval/cases.js';
 import { AuditLog } from '../src/audit/log.js';
+import { suggestBooking } from '../src/booking/assistant.js';
 import { Finder } from '../src/finder/router.js';
 import { budgetFromText, noAlcoholFromText, ruleParse, withExploreWords } from '../src/finder/rules.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
@@ -117,6 +118,90 @@ describe('"not this"', () => {
     expect(without.length).toBeGreaterThan(0);
     for (const t of without) expect(rooftops).not.toContain(t);
   });
+});
+
+describe('a wish that sounds like a refusal', () => {
+  const wishes = [
+    "can't say no to sushi",
+    'who says no to pizza',
+    "I'd never say no to karaoke",
+    'nobody is saying no to jazz',
+    "don't skip the comedy",
+    'do not avoid rooftops, we love them',
+    'no need to skip the karaoke',
+    'no party without jazz',
+    'no bar without karaoke',
+    'we cannot go out without karaoke',
+    "I can't do a Friday without amapiano",
+    'never without pizza',
+    'hatuwezi kwenda bila karaoke',
+    'hakuna sherehe bila amapiano',
+    'is there no rooftop bar in Westlands?',
+    "isn't there no karaoke around here?",
+    "We don't need a rooftop, any bar is fine",
+    "I don't want to skip the jazz",
+  ];
+
+  it.each(wishes)('%s hides nothing', (text) => {
+    expect(ruleParse(text).avoidTags).toBeUndefined();
+    const model = { ...ruleParse('bar in Westlands'), tags: ['rooftop', 'karaoke', 'sushi', 'pizza', 'jazz', 'comedy'] };
+    const q = withExploreWords(model, text);
+    expect(q.avoidTags).toBeUndefined();
+    expect(q.tags).toEqual(model.tags);
+  });
+
+  it.each([
+    ['sio rooftop', 'rooftop'],
+    ['no karaoke', 'karaoke'],
+    ['bar bila karaoke', 'karaoke'],
+    ['not a rooftop please', 'rooftop'],
+    ["I can't drive, so no karaoke", 'karaoke'],
+    ['skip the comedy tonight', 'comedy'],
+    ['avoid rooftops', 'rooftop'],
+    ['drinks in town without karaoke', 'karaoke'],
+    ['we do not like jazz', 'jazz'],
+    ["not sure where but no sushi", 'sushi'],
+  ])('%s is still a refusal', (text, tag) => expect(ruleParse(text).avoidTags).toEqual([tag]));
+});
+
+describe('the lowest budget said wins', () => {
+  it.each([
+    ['niko na 5k, max 1k each', 1000],
+    ['tuko na 10k, 1500 max each', 1500],
+    ['nina 6000 bob, up to ksh 1,000 per person', 1000],
+    ['niko na 20 bob, max 1k each', 1000],
+    ['niko na 800 bob, under 2000', 800],
+    ['under 3000, max 1500 each', 1500],
+    ['budget 5k but 700 max a head', 700],
+    ['tuna 9000 bob, chini ya 1200, max 2k each', 1200],
+  ])('%s', (text, kes) => expect(budgetFromText(text)).toBe(kes));
+});
+
+describe('a part of the day beside a date the rules cannot read', () => {
+  it.each([
+    'tarehe 31 jioni, sherehe',
+    'December 31 jioni',
+    '31 December mchana',
+    'mwezi ujao jioni',
+    'siku ya krismasi mchana',
+    'jioni ya tarehe 5',
+    '31st jioni',
+    'alasiri 24',
+    'Desemba mchana',
+    'mchana mwema',
+    'jioni njema, nataka pizza',
+  ])('%s sets no day', (text) => expect(ruleParse(text).when).toBeUndefined());
+
+  it('a table on a date asks for the time', () => {
+    const venues = [{ placeId: 'p', name: 'Demo Choma Garden', kind: 'Nyama choma', area: 'Kilimani', tags: ['nyama_choma'], pricePerHeadMinor: 90_000, currency: 'KES' }];
+    const s = suggestBooking({ text: 'meza ya watu 4 tarehe 31 jioni', venues, now: new Date(EVAL_NOW) });
+    expect(s.draft).toBeNull();
+    expect(s.missing).toEqual(['time']);
+  });
+
+  it.each(['leo jioni', 'jioni', 'jioni hii','meza ya watu 4 jioni', 'jioni saa 2', 'saa 12 jioni'])('%s is today', (text) =>
+    expect(ruleParse(text).when).toEqual({ kind: 'today', partOfDay: 'evening' }),
+  );
 });
 
 describe('"after the club"', () => {

@@ -641,11 +641,11 @@ export async function evaluateLoop(
       return { locked: true, how: c.lockReason };
     }
   }
-  const lockAt = v2.lockAtOf(loop.plan);
-  if (place.status === "nothing_passes" && opts.trigger !== "organiser" && lockAt !== undefined && loop.state.now >= lockAt) {
+  // A Plan that locks as its vote closes has no second timer 15 minutes later, so it gets one more look here.
+  if (place.status === "nothing_passes" && opts.trigger !== "organiser" && cutoff !== undefined && v2.lockAtOf(loop.plan) === cutoff) {
     await lookAgain(tx, loop, start);
     const [asked] = await tx`select 1 from public.notifications where type = 'plan_lock_prompt' and user_id = ${loop.row.organiserId}
-                                and payload ->> 'planId' = ${planId} and created_at >= ${new Date(lockAt)} limit 1`;
+                                and payload ->> 'planId' = ${planId} and created_at >= ${new Date(cutoff)} limit 1`;
     if (asked) return { locked: false, action: "open" };
   }
   if (step.action === "prompt" && loop.row.organiserId) {

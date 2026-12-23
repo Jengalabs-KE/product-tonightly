@@ -71,7 +71,7 @@ No failure is from this branch. The report says why for each.
 
 ## Known limits
 
-- The full run on the newer merge was not waited for. Another session, the sprint keeper, asked for the report at once. Nilay did not ask for this.
+- The full run on the newer merge was not waited for. Another session, the sprint keeper, asked for the report at once. Nilay did not ask for this. The run goes on, and its counts will be added.
 - The containers held a build made outside Docker, not one from the repository's own Dockerfiles. No real server was touched.
 
 ## What is left

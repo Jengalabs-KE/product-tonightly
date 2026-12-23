@@ -39,7 +39,7 @@ Reviewer: a session that did not write the code. Made-up data only, on throwaway
 | 5. The tester privacy page | Closed. The words match what the app does. Nilay still reads the new notice and answers question 11 |
 | 6. The web night page said to call the venue | Closed for places and events. Not for a thing to do: finding 3 |
 | 7. The phone's dead "Source" button | Closed, by its tests. Not tried on a phone |
-| 8. A made-up venue with a number outside the reserved range | Closed. Tilly does not offer it or draft there; taking either check out fails a test. The runbook's count ran as written: 0 with reserved contacts, 1 with a real-looking number, 1 with a real-looking site |
+| 8. A made-up venue with a number outside the reserved range | Closed. Tilly does not offer it or draft there; taking both checks out makes two tests fail. The runbook's count ran as written: 0 with reserved contacts, 1 with a real-looking number, 1 with a real-looking site |
 | 9. The runbook on `.env.staging` | Closed |
 
 ## Findings
@@ -91,7 +91,7 @@ Reviewer: a session that did not write the code. Made-up data only, on throwaway
 - Staging files: 167 ok, 0 FAIL
 - Type check: API, web, phone and contracts pass.
 
-**Not finished on this newer merge when the report was sent:** the full API, web and phone suites, the first-screen check, the takes, freshness and whatsapp modules, contracts, notify, the WhatsApp service, and lint. The run was cut short at the sprint keeper's request. The newer `main` changes how plans, guest pages and closed places work, so run the full API and web suites once on the final merge.
+**Not finished on this newer merge when the report was sent:** the full API, web and phone suites, the first-screen check, the takes, freshness and whatsapp modules, contracts, notify, the WhatsApp service, and lint. The report was sent early at the sprint keeper's request. The run goes on, and its counts will be added here. The newer `main` changes how plans, guest pages and closed places work, so run the full API and web suites once on the final merge.
 
 ### What failed, and why it is not this branch
 

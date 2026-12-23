@@ -22,7 +22,7 @@ import { type Line, ServiceWindows } from './send/windows.js';
 import { classify, classifyText } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
-import { cloneSnapshot, emptySnapshot, type Snapshot } from './store/snapshot.js';
+import { type Change, cloneSnapshot, diffSnapshots, emptySnapshot, type Snapshot } from './store/snapshot.js';
 import { DAY } from './util/clock.js';
 import { type MediaStore, MemoryMediaStore } from './store/media.js';
 import { BookingStore, PendingPosters, PlanThreads, VenueDirectory } from './store/state.js';
@@ -400,6 +400,22 @@ export class Gateway {
     c.meter.exportRows(s);
     for (const [k, n] of c.posterCounts) s.posterCount.set(k, { n });
     return cloneSnapshot(s);
+  }
+
+  /**
+   * The delivery and cost rows of a message that just went out. The host saves them at once: the
+   * message cannot be unsent, so its rows must stay when the rest of the unit of work is lost.
+   */
+  sentRows(messageId: string): Change[] {
+    const s = emptySnapshot();
+    const sent = this.ctx.statuses.get(messageId);
+    if (sent) {
+      const one = new StatusTracker();
+      one.track(sent);
+      one.exportRows(s);
+    }
+    this.ctx.meter.exportMessage(messageId, s);
+    return diffSnapshots(emptySnapshot(), s);
   }
 
   /** Loads rows saved by `exportState`. Call it once, on a new gateway, before any event. */

@@ -126,7 +126,7 @@ export class WhatsappRuntime {
       discovery: new DbDiscoveryQueue(deps),
       claims: new DbClaimClient(deps),
       media: new DbMediaStore(deps, this.blobs, this.cfg.posterBucket),
-      sendKeys: new PgSendKeys(deps.db, this.lease),
+      sendKeys: new PgSendKeys(deps.db, this.lease, (tx, id) => this.saveSent(tx, id)),
       ...(this.cfg.requireApprovedTemplates ? { templateApproved: (n: TemplateName) => this.approved.has(n) } : {}),
       onBudgetAlert: (level, report) => deps.log.warn("whatsapp budget", { level, spentUsd: report.spentUsd, budgetUsd: report.budgetUsd }),
       // The 1:1 plan flow. Tilly's words are fixed copy and rules; the suggestions are the fixture ones (no model, no key).
@@ -182,6 +182,25 @@ export class WhatsappRuntime {
     this.savedPeople = nextPeople;
     this.outbox.clear();
     if (skipped.length) this.deps.log.warn("whatsapp rows not saved", { count: skipped.length, first: skipped[0] });
+  }
+
+  /**
+   * A message went out: its delivery and cost rows are saved now, with its send key, not with the unit
+   * of work. If the unit's save fails, the retry finds the key and sends nothing, so nothing else
+   * would write them and the day's spend would be too low. The unit's own save writes the same rows again.
+   */
+  private async saveSent(tx: Tx, messageId: string): Promise<void> {
+    const gw = this.gw;
+    if (!gw) return;
+    // The month's count is one shared row: only the lease holder may write it.
+    const holder = await this.lease.holds(tx);
+    const rows = gw.sentRows(messageId).filter((c) => holder || c.kind !== "serviceMonth");
+    try {
+      await tx.savepoint((sp) => writeChanges(sp, rows, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped: [] }));
+    } catch (e) {
+      // The key must still be marked sent; the unit's save tries these rows again.
+      this.deps.log.warn("whatsapp sent rows not saved yet", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" });
+    }
   }
 
   /** Which templates Meta approved (message_templates), read at most once a minute. */

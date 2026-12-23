@@ -1,5 +1,6 @@
 /** Open minors of the WhatsApp gateway closed on 23 Dec 2026. Each test failed before its fix. */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { enqueueWhatsapp } from "../jobs";
 import { api, signIn, venueWithNumber, waEnv, waNumber, type WaEnv } from "./wa-helpers";
 
 let e: WaEnv;
@@ -66,5 +67,41 @@ describe("a unit of work whose save failed, then retried", () => {
     await e.drain();
     expect((await events()).map((x) => x.type)).toEqual(["opted_out"]);
     expect(e.graph.to(who).filter((m) => (m.body as { text?: { body: string } }).text?.body.startsWith("Done. You won't"))).toHaveLength(1);
+  });
+
+  it("keeps the delivery and cost rows of what it sent: the spend is counted, once, also after the retry and a restart", async () => {
+    const m = await signIn(e);
+    await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "contact_on", userId: m.userId, marketing: true, noticeVersion: "app-wa-v1" }));
+    await e.drain();
+    const month = () => e.rt.run(async (gw) => gw.costReport().serviceThisMonth);
+    const spent = () => e.rt.run(async (gw) => gw.costReport().spentUsd);
+    const before = await spent();
+    const link = `${e.wa.gateway.appLinkBase}/take/${m.userId}`;
+    const prompt = () => e.rt.run((gw) => gw.sendTakePrompt({ memberRef: m.userId, placeName: "Saffron Yard", takeLink: link }));
+    failNextSave();
+    await expect(prompt()).rejects.toThrow("went away");
+    const hash = await e.rt.run(async (gw) => gw.ctx.contacts.resolve(m.userId)!);
+    const rows = () => e.admin.sql<{ purpose: string; category: string; costMicroUsd: number; delivery: { status: string } | null }[]>`
+      select purpose, category, cost_micro_usd, delivery from public.whatsapp_messages where to_hash = ${hash} and direction = 'outbound'`;
+    expect(await rows()).toMatchObject([{ purpose: "take_prompt", category: "marketing", delivery: { status: "accepted" } }]);
+    const cost = (await rows())[0]!.costMicroUsd / 1e6;
+    expect(cost).toBeGreaterThan(0);
+    expect(await spent()).toBeCloseTo(before + cost, 4);
+    await prompt(); // the retry sends nothing and costs nothing more
+    await e.restart();
+    expect(await spent()).toBeCloseTo(before + cost, 4);
+    expect(await rows()).toHaveLength(1);
+    const [day] = await e.admin.sql<{ n: number }[]>`select spend_micro_usd as n from public.budget_days where service = 'whatsapp' order by day desc limit 1`;
+    expect(day!.n / 1e6).toBeCloseTo(before + cost, 4);
+    // Free-form replies count toward the month's free allowance in the same way.
+    const who = waNumber();
+    const n = await month();
+    failNextSave();
+    await e.say(who, "help");
+    expect(await month()).toBe(n + 1);
+    await retryNow();
+    await e.drain();
+    expect(await month()).toBe(n + 1);
+    expect(e.graph.to(who)).toHaveLength(1);
   });
 });

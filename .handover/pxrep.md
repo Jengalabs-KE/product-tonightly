@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: opus, medium
-Branch: `claude/pxrep-build-402w5i` (the session's assigned name; land it under a neutral name, decision 146). Not merged with main's two newest commits; a trial merge had no conflicts.
+Branch: the session branch (its assigned name names a vendor; land it under a neutral name, decision 146). Not merged with main's two newest commits; a trial merge had no conflicts.
 
 All four findings of `.review/pf22-c1.md` were still true on main. Nothing was skipped.
 

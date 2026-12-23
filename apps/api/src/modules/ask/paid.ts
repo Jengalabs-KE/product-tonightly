@@ -27,12 +27,23 @@ export async function paidStep<T>(
     return { ok: false, why: "breaker" };
   }
   let actual: SpendLine[] = estimate;
+  let failed: { error: unknown } | undefined;
+  let value: T | undefined;
   try {
-    const r = await run();
-    actual = r.actual;
-    return { ok: true, value: r.value };
-  } finally {
-    await rt.budget.settle(booked, actual);
-    if (hold) await rt.usage.settleSpend(hold, totalUsd(actual));
+    ({ value, actual } = await run());
+  } catch (error) {
+    failed = { error };
   }
+  // Both are settled even if one fails. A settle that fails leaves its estimate booked, never less.
+  const lost: unknown[] = [];
+  const note = (e: unknown) => {
+    lost.push(e);
+    rt.log.error("spend not settled", { error: e instanceof Error ? e.message.slice(0, 200) : "unknown" });
+  };
+  await rt.budget.settle(booked, actual).catch(note);
+  if (hold) await rt.usage.settleSpend(hold, totalUsd(actual)).catch(note);
+  // The step's own error comes first: it is why the call failed.
+  if (failed) throw failed.error;
+  if (lost.length) throw lost[0];
+  return { ok: true, value: value as T };
 }

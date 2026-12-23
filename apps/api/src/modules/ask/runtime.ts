@@ -63,6 +63,7 @@ export interface AskRuntime {
   sttPricePerMin: number;
   /** The fewest seconds the host bills for one note (TILLY_STT_MIN_SECONDS). */
   sttMinSeconds: number;
+  log: Deps["log"];
 }
 
 /** What tests (and a local run) may swap in. Production builds everything from the settings. */
@@ -240,7 +241,7 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
   const sttMin = Number(env.TILLY_STT_MIN_SECONDS ?? "0");
   const sttMinSeconds = Number.isFinite(sttMin) && sttMin > 0 ? sttMin : 0;
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin, sttMinSeconds };
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin, sttMinSeconds, log: deps.log };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

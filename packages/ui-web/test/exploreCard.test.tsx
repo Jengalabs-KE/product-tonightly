@@ -281,7 +281,7 @@ describe("social line", () => {
     };
     expect(text({ rating: 4.5, source: "Google", count: 860 })).toBe("4.5 Google (860)");
     expect(text({ rating: 4.5, source: "Google", count: 1290 })).toBe("4.5 Google (1.2k)");
-    expect(text({ rating: 5, source: "Google", count: 0 })).toBe("5.0 Google");
+    expect(text({ rating: 5, source: "Google", count: 0 })).toBeNull();
     expect(text({ rating: Number.NaN, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 7, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 4, source: " ", count: 3 })).toBeNull();

@@ -66,7 +66,7 @@ export function cardReasons(reasons: readonly ExploreReason[] | undefined, opts:
   return shownReasons(given, { shared: opts.shared, personalised: opts.personalised, locationOn: opts.locationOn }).slice(0, MAX_CARD_REASONS);
 }
 
-/** The social line that may be drawn: a rating always, a personal line under the same rule as personal reasons. */
+/** The social line that may be drawn: a rating of 1 to 5 from at least one person, a friends line under the same rule as personal reasons. */
 function shownSocial(social: ExploreCardSocial | undefined, opts: Audience): ExploreCardSocial | null {
   if (!social) return null;
   if ("people" in social) {
@@ -74,7 +74,8 @@ function shownSocial(social: ExploreCardSocial | undefined, opts: Audience): Exp
     return mayShowPersonal(opts) ? social : null;
   }
   if ("publicText" in social) return typeof social.publicText === "string" && social.publicText.trim() !== "" ? social : null;
-  const ok = Number.isFinite(social.rating) && social.rating >= 0 && social.rating <= 5 && typeof social.source === "string" && social.source.trim() !== "";
+  const rated = Number.isFinite(social.rating) && social.rating >= 1 && social.rating <= 5 && Number.isFinite(social.count) && social.count >= 1;
+  const ok = rated && typeof social.source === "string" && social.source.trim() !== "";
   return ok ? social : null;
 }
 

@@ -19,6 +19,7 @@ const KEYS: Record<string, "goes" | "stays"> = {
   "tn.session.v1": "goes",
   "tn.night.v1": "goes",
   "tn.night.travel.v1": "goes",
+  "tn.home.strip": "goes",
   "tn.guest.joined.v1": "goes",
   "tn.guest.moon.v1": "goes",
   "tn.guest.app-prompt.v1": "goes",

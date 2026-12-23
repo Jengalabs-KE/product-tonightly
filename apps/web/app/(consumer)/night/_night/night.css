@@ -19,3 +19,9 @@
 @media (max-width: 520px) { .nt-item { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .nt-item > :first-child { grid-column: 1 / -1; } }
 .nt-state { padding-top: 2.5rem; max-width: 30rem; margin: 0 auto; text-align: center; display: flex; flex-direction: column; gap: var(--space-3); align-items: center; }
 .nt-wide { grid-column: 1 / -1; }
+
+/* M4-08: the album's tick answers a finger. Under Reduce Motion only the dim is left. */
+.nt-tick { transition: opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.nt-tick:active:not(:has(:disabled)) { opacity: 0.85; transition-duration: var(--motion-duration-press); }
+.nt-tick:active input:not(:disabled) { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .nt-tick:active input { transform: none !important; } }

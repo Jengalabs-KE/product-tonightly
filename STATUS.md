@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
+
+Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.
+
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.

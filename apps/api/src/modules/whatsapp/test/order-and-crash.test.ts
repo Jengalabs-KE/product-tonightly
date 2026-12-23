@@ -142,3 +142,28 @@ describe("a job handed back because the lease moved", () => {
     expect(await e.admin.sql`select 1 from public.jobs where payload ->> 'probe' = 'handback-late'`).toHaveLength(1);
   });
 });
+
+describe("a booking number changed on the page while the gateway saves", () => {
+  it("the old number's last words do not write its hash back over the new number", async () => {
+    const v = await claim(await venueWithNumber(e));
+    const oldHash = e.rt.gateway!.ctx.hasher.hash(v.digits);
+    const newNumber = waNumber();
+    const newHash = e.rt.gateway!.ctx.hasher.hash(newNumber);
+    const ops = await signIn(e);
+    await e.admin.sql`insert into public.staff_roles (user_id, role) values (${ops.userId}, 'ops') on conflict do nothing`;
+    const row = async () => (await e.admin.sql<{ phoneHash: string; whatsappNumber: string; how: string; evidenceRef: string; optedOutAt: Date | null }[]>`
+      select phone_hash, whatsapp_number, how, evidence_ref, opted_out_at from public.venue_messaging_optins where place_id = ${v.placeId}`)[0]!;
+    // The row changes and its command waits. The old number's STOP is handled first (inbound goes before commands).
+    const r = await api(ops, "POST", `/staff/venues/${v.placeId}/whatsapp`, { whatsappNumber: `+${newNumber}`, how: "recorded_call", evidenceRef: "call-note-21" });
+    expect(r.status).toBe(200);
+    const page = await row();
+    expect(page.phoneHash).toBe(newHash);
+    await e.say(v.digits, "STOP", { venueLine: true });
+    expect(await row()).toEqual(page);
+    expect(e.rt.gateway!.ctx.venues.get(v.placeId)).toMatchObject({ phoneHash: newHash, optedIn: true });
+    // The old number's STOP is kept for the old number.
+    expect(await e.admin.sql`select 1 from public.whatsapp_optouts where phone_hash = ${oldHash}`).toHaveLength(1);
+    await e.restart();
+    expect(await e.rt.run(async (gw) => gw.ctx.venues.isOptedIn(v.placeId))).toBe(true);
+  });
+});

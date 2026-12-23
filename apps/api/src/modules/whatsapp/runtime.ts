@@ -18,7 +18,7 @@ import {
   type TemplateName,
   templateSubmission,
 } from "./lib";
-import { loadSnapshot, writeChanges } from "./persist";
+import { loadSnapshot, type WriteContext, writeChanges } from "./persist";
 import { DbBookingPort, diffPeople, loadPeople, writePeople } from "./people";
 import { FixtureSuggestions, PeopleGateway } from "../../../../../services/whatsapp/src/people/index";
 
@@ -158,6 +158,15 @@ export class WhatsappRuntime {
     this.approvedAt = 0;
   }
 
+  private writeContext(gw: PeopleGateway, skipped: string[]): WriteContext {
+    const saved = this.saved;
+    return {
+      phoneOf: (h) => gw.ctx.vault.get(h as never),
+      venueHashBefore: (id) => (saved?.venue.get(id) as { phoneHash?: string } | undefined)?.phoneHash,
+      skipped,
+    };
+  }
+
   private async save<T>(result: T, after?: (tx: Tx, result: T) => Promise<void>): Promise<void> {
     const gw = this.gw!;
     if (!this.saved) throw new Error("the gateway did not load completely");
@@ -172,7 +181,7 @@ export class WhatsappRuntime {
       await this.lease.fence(tx);
       // Rows this transaction deletes are the gateway's own: the deletion triggers need not queue a forget.
       await tx`select set_config('tonightly.wa_writer', 'on', true)`;
-      await writeChanges(tx, changes, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped });
+      await writeChanges(tx, changes, this.writeContext(gw, skipped));
       await writePeople(tx, peopleChanges);
       await this.outbox.write(tx);
       await writeBudget(tx, report);
@@ -196,7 +205,7 @@ export class WhatsappRuntime {
     const holder = await this.lease.holds(tx);
     const rows = gw.sentRows(messageId).filter((c) => holder || c.kind !== "serviceMonth");
     try {
-      await tx.savepoint((sp) => writeChanges(sp, rows, { phoneOf: (h) => gw.ctx.vault.get(h as never), skipped: [] }));
+      await tx.savepoint((sp) => writeChanges(sp, rows, this.writeContext(gw, [])));
     } catch (e) {
       // The key must still be marked sent; the unit's save tries these rows again.
       this.deps.log.warn("whatsapp sent rows not saved yet", { error: e instanceof Error ? e.message.slice(0, 120) : "unknown" });

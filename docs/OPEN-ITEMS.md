@@ -64,3 +64,9 @@ The major in pex06 check 2 was not caused by that work. Settle it before any par
 | pxthatsme check, #2 (main's, not that work) | apps/api/test/contract/plans-late-close.test.ts:279 | Nine tests fail when run from about 18:00 Nairobi time: the dinner made 8 hours ahead crosses midnight. Make the dinner at a set time. | minor |
 | walk list, 23 Dec | apps/web/app/(venue)/_components/VenueHome.tsx:26; apps/site/src/pages/venues/index.astro; apps/site/src/components/sections/ForBusiness.astro:16 | The venue home and the website promise menu, photos, allergy info and a bookings list, which have no server side yet. The words are being corrected in pxvenwords (then keep this row for the missing features only); whether to build menus and bookings is the founder's question. | major |
 | walk list, 23 Dec; docs/store/STORE-READINESS.md row 2 | apps/mobile/src/features/me/data/routes.ts:92-94 | The phone offers block, unblock and the blocked list, but main has no server route for them. Built on oracle/plsblock (376ee7565, 8 Dec) and never landed; pxblock finishes it. Must be on main before a store release, not needed for the friends' test. | major |
+| walk, staff pages | `.review/pwalk14-r1.md` | 37 minor findings, listed there as N1 to N37. | minor |
+| walk, web discovery | `.review/pwalk1-r1.md` | 20 minor findings. | minor |
+| walk, web first visit | `.review/pwalk2-r1.md` | 21 minor findings. | minor |
+| walk, web after the decision | `.review/pwalk4-r1.md` | 20 minor findings. | minor |
+| pxtworeds read | apps/api/test/contract/plans-late-close.test.ts:455 | `olderPlan` reads the clock twice, so 'the closing time is at the start' can fail by chance. | minor |
+| pxcons2 round 1 | apps/api/src/modules/whatsapp/jobs.ts | For a person who joined by WhatsApp, turning WhatsApp off in Settings does not reach the gateway. Task pxwaoff. WhatsApp must not go live before it is on main; do not run the consent clean-up with --delete before then. | major |

@@ -177,6 +177,12 @@ def read_link(url: str) -> Link:
     return Link(gid[1] if gid else None, lat, lng)
 
 
+def link_ids(url: str | None) -> list[str]:
+    """Every Google ID a place link carries, of either kind: an opt-out may name any of them."""
+    text = unquote(url or "")
+    return _CHIJ.findall(text) + _FEATURE.findall(text)
+
+
 # Search results ------------------------------------------------------------------------------------
 
 
@@ -217,7 +223,10 @@ def says_no_result(root: Node) -> bool:
 _STARS = re.compile(r"^([0-5](?:[.,]\d)?)\s*stars?$", re.I)
 _REVIEWS = re.compile(r"^(\d[\d,.\s]*)\s*reviews?$", re.I)
 _NUMBER = re.compile(r"^[0-5](?:[.,]\d)?$")
-_PRICE = re.compile(r"(?:\$\$?\$?\$?|€€?€?€?|(?:KES|KSh|Ksh)\s?\d[\d,]*(?:\s?[–-]\s?\d[\d,]*|\+)?)")
+# "$" to "$$$$" counts only when it stands alone. Beside a number it is an amount ("$20–30", "$100+",
+# "20–30 €"), and cutting that to "$" would store the cheapest band.
+_PRICE = re.compile(r"(?<![\w$€])(?<!\d\s)(?:\${1,4}|€{1,4})(?!\s*\d|[$€])"
+                    r"|(?:KES|KSh|Ksh)\s?\d[\d,]*(?:\s?[–-]\s?\d[\d,]*|\+)?")
 _CLOSED = {"permanently closed": "closed_permanently", "temporarily closed": "closed_temporarily"}
 _HOLIDAY = re.compile(r"holiday|hours might differ|christmas|boxing|new year|easter|\(", re.I)
 

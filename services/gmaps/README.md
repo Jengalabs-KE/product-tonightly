@@ -103,7 +103,7 @@ services/gmaps/bin/run.sh check                                  # the gate's ve
 services/gmaps/bin/run.sh run                                    # the command a scheduler would call
 services/gmaps/bin/run.sh run --dry-run                          # reads and matches, writes nothing
 services/gmaps/bin/run.sh takedown --place <uuid> [--request <takedown_requests id>]
-services/gmaps/bin/run.sh takedown --google-id <Google place or feature ID>
+services/gmaps/bin/run.sh takedown --google-id <Google place or feature ID>   # only if we hold that ID
 services/gmaps/bin/run.sh purge                                  # remove this source everywhere
 ```
 
@@ -128,13 +128,20 @@ python -m tonightly_gmaps run --targets tests/fixtures/targets.jsonl --dry-run -
 Clearance gate; kill switch; one-run lock; a wall met earlier today stops it; robots.txt read now.
 Then for each of our places:
 
-1. Skip it, before asking anything, if it is taken down or opted out.
+1. Skip it, before asking anything, if it is taken down or opted out. An opt-out is looked for in our
+   name, our ID, our outside IDs, our website and our Instagram; "@handle" and "handle" are the same.
 2. Search `/maps/search/<name> <area> <city>` centred on our pin, or open the page matched last time.
+   The result's name and Google ID, then the page's name, Google ID and website, get the same test. If
+   only they are opted out, nothing is stored and our place is not tried again for 90 days.
 3. Take the page only if the loader's own rules (`services/vendor-import/tonightly_vendor/match.py`)
    would merge it with our place on their own, and with no other of our places. A near name that is
    not certain, two alike results, or a page already linked to another place go to
    `~/.local/state/plansy-gmaps/unsure.jsonl` for a person. **Nothing unsure is stored.**
-4. Shape, check the takedown list again, scan for personal data, write.
+4. Shape, scan for personal data, write.
+
+The kill switch, the takedown list and the opt-outs are read from the database again before every page
+(after the 15 s wait) and before every write. A pause during a run ends it there; a page already being
+read is finished, and nothing from it is stored.
 
 **Which places, in what order.** Our live places in drinks, nightlife, food, events and culture, not
 permanently closed and with no takedown hold. First the matched places people viewed that are a week
@@ -204,6 +211,11 @@ recomputes what is shown; other sources' values stay. After that, the place is n
 read, updated, re-linked or re-created from this source: the job skips it before asking (by our place
 id, or the same name within 150 m) and after reading (by Google ID too), and a database trigger
 refuses this source's rows for a listed place in every table. The job never creates places at all.
+
+**`--place` is the sure way.** `--google-id` works only when we hold that very ID. Google has two kinds
+for one place, `ChIJ…` and `0x…:0x…`, and the page the job reads often gives only the second. When no
+place of ours has the ID, the command says "no place of ours found, use --place" and exits with code 1:
+the ID is listed, but nothing was deleted. Find our place and run it again with `--place`.
 
 Whole source: `run.sh purge` runs B08's `private.purge_source()` for this source: it pauses the source,
 deletes every row from it everywhere, recomputes winners, and logs the run. Either step takes seconds,

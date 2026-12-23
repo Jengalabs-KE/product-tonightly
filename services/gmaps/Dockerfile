@@ -1,6 +1,6 @@
 # The Google Maps reader's image: Python, psycopg and a headless Chromium (Playwright, Apache-2.0).
 # It holds dependencies only; the code is mounted read-only at /repo (bin/run.sh), because the job
-# reuses services/discovery and services/vendor-import.
+# reuses services/discovery, services/vendor-import and services/ingest.
 FROM python:3.12-slim
 
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/browsers PYTHONDONTWRITEBYTECODE=1

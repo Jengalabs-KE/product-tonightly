@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from datetime import date
 from pathlib import Path
 
 import pytest
 from conftest import ROOFTOP, TODAY, ExplodingReader, clearance_data, exploding_store
 
-from tonightly_gmaps import clearance, job
+from tonightly_gmaps import clearance, cli, job
 
 SERVICE = Path(__file__).resolve().parent.parent
 
@@ -93,6 +94,60 @@ def test_on_the_day_30_still_valid_day_31_not(write_clearance):
     p = write_clearance(checked_on="2026-11-23")
     assert clearance.check(p, date(2026, 12, 23)).allowed
     assert not clearance.check(p, date(2026, 12, 24)).allowed
+
+
+# The takedown command -------------------------------------------------------------------------------
+
+
+class _FakePsycopg:
+    """Stands in for the driver: every query gives one report."""
+
+    def __init__(self, report):
+        self.report, self.committed = report, False
+
+    def connect(self, url, **kw):
+        return self
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def execute(self, sql, params=None):
+        return self
+
+    def fetchone(self):
+        return (self.report,)
+
+    def commit(self):
+        self.committed = True
+
+
+def _takedown(monkeypatch, report, *args):
+    db = _FakePsycopg(report)
+    monkeypatch.setitem(sys.modules, "psycopg", db)
+    monkeypatch.setenv("DATABASE_URL", "postgresql://made-up.invalid/x")
+    return cli.main(["takedown", *args]), db
+
+
+def test_a_takedown_that_finds_no_place_fails_loudly(capsys, monkeypatch):
+    code, db = _takedown(monkeypatch, {"place": None, "google_place_id": "ChIJUnknown0001"},
+                         "--google-id", "ChIJUnknown0001")
+    err = capsys.readouterr().err
+    assert code == 1 and "no place of ours found, use --place" in err
+    assert db.committed  # the ID itself stays on the takedown list
+
+
+def test_a_takedown_that_finds_the_place_is_done(capsys, monkeypatch):
+    code, db = _takedown(monkeypatch, {"place": ROOFTOP.place_id, "place_sources": 1}, "--place", ROOFTOP.place_id)
+    out = capsys.readouterr()
+    assert code == 0 and db.committed and ROOFTOP.place_id in out.out and out.err == ""
+
+
+def test_readme_says_place_is_the_sure_way():
+    readme = " ".join((SERVICE / "README.md").read_text(encoding="utf-8").split())
+    assert "`--place` is the sure way" in readme
 
 
 # The shipped record ---------------------------------------------------------------------------------

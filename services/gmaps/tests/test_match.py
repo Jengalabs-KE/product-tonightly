@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-from conftest import target
+import pytest
+from conftest import WEB, FakeStore, target
 
 from tonightly_gmaps.match import choose, decide
 from tonightly_gmaps.parse import Found
+from tonightly_gmaps.reader import FixtureReader, Page
 
 OURS = target(1, "Test Rooftop Lounge")
 
@@ -55,6 +57,44 @@ def test_a_shared_phone_proves_an_alike_name():
     ours = target(1, "Test Rooftop Lounge", phone="+254712345678")
     d = decide(_facts("Test Rooftop", phone="0712345678"), "drinks", ours, [])
     assert d.action == "same"
+
+
+@pytest.mark.parametrize("ours, theirs", [
+    ("https://www.instagram.com/venue_a", "https://www.instagram.com/venue_b"),
+    ("https://facebook.com/venue_a", "https://m.facebook.com/venue_b"),
+    ("facebook.com/venue_a", "https://www.facebook.com/venue_b/"),
+    ("https://instagram.com./venue_a", "https://instagram.com./venue_b"),
+    ("https://linktr.ee/venue_a", "https://linktr.ee/venue_b"),
+])
+@pytest.mark.parametrize("name, other", [("Blue Door", "Blue Moor"), ("Mtaa", "Mtaa Social")])
+def test_two_pages_on_one_social_site_are_not_a_shared_website(ours, theirs, name, other):
+    place = target(1, name, website=ours)
+    d = decide(_facts(other, website=theirs), "drinks", place, [])
+    assert d.action == "queue" and d.parts["website"] == 0
+    # Nor is such a website a reason to spend a page on a name that is only alike.
+    assert choose(place, [_found(other)]).action == "unsure"
+
+
+def test_a_neighbour_with_its_own_instagram_page_is_never_written(run_job, tmp_path):
+    """Our "Blue Door" and the page of "Blue Moor", each with an Instagram link, on one spot."""
+
+    class Reader(FixtureReader):
+        def read(self, url):
+            return Page("https://www.google.com/maps/place/Blue+Moor/data=!1s0xaaa1:0xbbb1!8m2!3d-1.29!4d36.82",
+                        '<h1 class="DUwDvf">Blue Moor</h1><button class="DkEaL">Cocktail bar</button>'
+                        '<a data-item-id="authority" href="https://www.instagram.com/bluemoor"></a>')
+
+    store = FakeStore()
+    ours = target(1, "Blue Door", website="https://www.instagram.com/bluedoor")
+    res = run_job([ours], reader=Reader(WEB), store=store)
+    assert store.written == [] and res.counts["unsure"] == 1
+    assert "Blue Moor" in (tmp_path / "state" / "unsure.jsonl").read_text(encoding="utf-8")
+
+
+def test_a_website_of_its_own_still_proves_an_alike_name():
+    ours = target(1, "Test Rooftop Lounge", website="https://www.test-rooftop.example/menu")
+    assert decide(_facts("Test Rooftop", website="http://test-rooftop.example"), "drinks", ours, []).action == "same"
+    assert choose(ours, [_found("Test Rooftop Lounge and Grill Nine")]).action == "open"
 
 
 def test_far_from_our_pin_is_not_taken():

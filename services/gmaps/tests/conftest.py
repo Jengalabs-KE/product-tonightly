@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -76,8 +77,9 @@ class FakeStore:
     """In memory. `linked` maps Google IDs to our place ids already holding them."""
 
     def __init__(self, paused=False, opted_out=False, targets=(), linked=None, blocks=None, optouts=None,
-                 present=True, neighbours=()):
+                 present=True, neighbours=(), handles=None):
         self.src = Source("src-gmaps", paused, opted_out) if present else None
+        self.handles = handles or {}  # our place id -> {"instagram", "external_ids"} on file
         self._targets = list(targets)
         self.linked = linked or {}
         self._blocks = blocks or []
@@ -97,6 +99,9 @@ class FakeStore:
 
     def targets(self):
         return self._targets
+
+    def with_handles(self, targets):
+        return [replace(t, **self.handles.get(t.place_id, {})) for t in targets]
 
     def nearby(self, t):
         return self.neighbours

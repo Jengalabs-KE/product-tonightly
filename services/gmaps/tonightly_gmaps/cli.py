@@ -9,7 +9,7 @@ website). Without a database only a dry run of such a file runs, and a live one 
 
 Other commands: `check` (the clearance verdict), `takedown` (one place), `purge` (the whole source).
 Exit code 0 for a finished run, a gate stop or a kill-switch skip (all are normal); 3 when the site
-pushed back; 2 for a usage error.
+pushed back; 2 for a usage error; 1 when a takedown found no place of ours.
 """
 
 from __future__ import annotations
@@ -63,8 +63,8 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--unsure", default=None, help="file for matches a person should look at")
 
     t = sub.add_parser("takedown", help="take one place down: block it and delete this source's values for it")
-    t.add_argument("--place", default=None, help="our place id (uuid)")
-    t.add_argument("--google-id", default=None, help="the Google place ID")
+    t.add_argument("--place", default=None, help="our place id (uuid): the sure way")
+    t.add_argument("--google-id", default=None, help="a Google place or feature ID: works only if we hold that very ID")
     t.add_argument("--request", default=None, help="the takedown_requests id, if there is one")
 
     sub.add_parser("purge", help="remove every value from this source, everywhere (B08 purge_source)")
@@ -100,6 +100,10 @@ def main(argv: list[str] | None = None) -> int:
             rep = rep[0] if rep else "no google_maps_web source"
         conn.commit()
     print(rep)
+    if a.cmd == "takedown" and not (isinstance(rep, dict) and rep.get("place")):
+        print(f"NOT DONE: no place of ours found, use --place. {a.google_id} is on the takedown list, but nothing "
+              "was deleted, and the page may be stored under another ID.", file=sys.stderr)
+        return 1
     return 0
 
 

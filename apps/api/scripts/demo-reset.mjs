@@ -8,7 +8,7 @@
 //
 // The work and the check are in the database (private.demo_reset): it starts from the accounts marked
 // "demo", never from names or titles, and undoes any removal that would change a row belonging to
-// someone else, such as a tester who joined a demo plan. Those are listed as kept.
+// someone else, such as a tester who joined a demo plan, with an account or as a guest by its link. Those are listed as kept.
 import { pathToFileURL } from "node:url";
 import { checkDbName, DemoError, psqlRunner } from "./demo-plans.mjs";
 

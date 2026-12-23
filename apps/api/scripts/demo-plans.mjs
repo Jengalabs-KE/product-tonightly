@@ -14,7 +14,7 @@
 //   or "test" in it are refused.
 // - It never inserts places: it needs at least three live places already in the database.
 // - Running it again reuses each demo plan that is still at its stage: no duplicates. A plan that
-//   anyone else has joined is left to them and not shown again; a fresh one is made.
+//   anyone else has joined, guests with no account included, is left to them and not shown again; a fresh one is made.
 // - It marks its people as demo people. It stops, with nothing changed, if one of their numbers
 //   belongs to a tester or to staff. To clear it all: apps/api/scripts/demo-reset.mjs.
 // - It never prints tokens. No dependencies: Node 20 or later.
@@ -176,12 +176,14 @@ export function tomorrowEvening(now = Date.now()) {
   return { planDate: day, proposedWindow: { start: `${day}T16:30:00.000Z`, end: `${day}T19:00:00.000Z` } };
 }
 
-/** Step 3: the organiser's demo plans that are still at the stage their title names, with only demo people in them. */
+/** Step 3: the organiser's demo plans that are still at the stage their title names, with only demo people in them. Any guest row counts as someone else. */
 export async function existingDemoPlans(api, sql, org) {
   const { plans } = await api("GET", "/plans", undefined, org.token);
   const shared = new Set((await queryJson(sql, `select distinct m.plan_id from public.plan_members m join public.plans p on p.id = m.plan_id
      where p.organiser_id in (${ids([org.userId])})
-       and not exists (select 1 from public.account_marks a where a.user_id = m.user_id and a.mark = 'demo')`)).map((r) => r.plan_id));
+       and not exists (select 1 from public.account_marks a where a.user_id = m.user_id and a.mark = 'demo')
+    union
+    select g.plan_id from public.plan_guests g join public.plans p on p.id = g.plan_id where p.organiser_id in (${ids([org.userId])})`)).map((r) => r.plan_id));
   const found = {};
   for (const p of plans) {
     if (p.myRole !== "organiser" || shared.has(p.id) || !p.title?.startsWith(TITLE_PREFIX)) continue;

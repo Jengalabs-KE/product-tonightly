@@ -50,7 +50,7 @@ By hand on a local database: the reset through the real command (dry run, apply,
 ## Known limits
 
 - A demo person or plan that a tester is tied to stays after a reset, with its label. That is on purpose.
-- A guest who joined a demo plan by its link has no account and no mark. They go with the plan, and their first name shows on "View as".
+- Fixed in pt3-fix1: a guest who joined a demo plan by its link now counts as someone else, so the plan stays and is not shown on "View as".
 - Testers can still open and join a demo plan by its link. They are not blocked, only the label tells them.
 - Other accounts made through the open test sign-in are neither tester nor demo. They have no label, and the reset leaves them.
 - Local seed people (console, phone preview) carry no label. Those seeds can't run beside a tester.

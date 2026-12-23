@@ -5,8 +5,10 @@
 -- An account can't carry both and a mark never changes, so the demo reset, which works from the demo
 -- mark alone, can never pick a tester. A demo person's name always ends "(demo)", as a made-up venue's
 -- does, so every screen, message and list that shows the name shows the label too.
+--
+-- Safe to run again: a second run changes nothing.
 
-create table public.account_marks (
+create table if not exists public.account_marks (
   user_id    uuid primary key references public.users (id) on delete cascade,
   mark       text not null check (mark in ('tester', 'demo')),
   marked_at  timestamptz not null default now()
@@ -30,6 +32,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists account_marks_guard on public.account_marks;
 create trigger account_marks_guard before insert or update on public.account_marks
   for each row execute function private.account_marks_guard();
 
@@ -46,6 +49,7 @@ begin
   end if;
   return new;
 end $$;
+drop trigger if exists users_demo_label on public.users;
 create trigger users_demo_label before insert or update of first_name on public.users
   for each row execute function private.users_demo_label();
 
@@ -55,12 +59,14 @@ begin
   update public.users set first_name = first_name, updated_at = now() where id = new.user_id;
   return null;
 end $$;
+drop trigger if exists account_marks_label on public.account_marks;
 create trigger account_marks_label after insert on public.account_marks
   for each row when (new.mark = 'demo') execute function private.account_marks_label();
 
 -- 3. The demo reset ------------------------------------------------------------------------------
 -- A print of every row that belongs to anyone who is not a demo person: rows that name such an
--- account, and everything on a plan or in a crew that such an account made or is in. One entry per
+-- account, and everything on a plan or in a crew that such an account made or is in, or on a plan a
+-- guest with no account is on (demo_reset picks the plans and crews). One entry per
 -- table: how many rows, and a sum over their contents. Any change to any of them changes the print.
 create or replace function private.not_demo_print(p_demo uuid[], p_plans uuid[], p_crews uuid[]) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
@@ -121,7 +127,8 @@ begin
   select coalesce(array_agg(m.user_id), '{}') into demo from public.account_marks m where m.mark = 'demo';
   select coalesce(array_agg(p.id), '{}') into plans from public.plans p
    where p.organiser_id is null or p.organiser_id <> all (demo)
-      or exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id <> all (demo));
+      or exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id <> all (demo))
+      or exists (select 1 from public.plan_guests g where g.plan_id = p.id);   -- a guest has no account, so no mark: a person
   select coalesce(array_agg(c.id), '{}') into crews from public.crews c
    where c.created_by is null or c.created_by <> all (demo)
       or exists (select 1 from public.crew_members m where m.crew_id = c.id and m.user_id <> all (demo));

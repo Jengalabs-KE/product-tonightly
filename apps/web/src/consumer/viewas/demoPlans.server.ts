@@ -25,7 +25,8 @@ const isDemoPerson = (m: { firstName: string | null }): boolean => /\(demo\)$/.t
 
 /**
  * Each demo plan still at the stage its title names, in stage order (newest first on a tie). A plan
- * that anyone but the demo people has joined, such as a tester with the link, is not shown.
+ * that anyone but the demo people has joined, such as a tester with the link, is not shown. Guests
+ * with no account are not in `members`: any guest at all, let in or not, hides the plan.
  */
 export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl: typeof fetch = fetch): Promise<DemoPlan[]> {
   const bare = createClient({ baseUrl, fetch: fetchImpl });
@@ -40,6 +41,7 @@ export async function loadDemoPlans(baseUrl: string = API_URL_SERVER, fetchImpl:
     if (stage !== p.status || seen.has(stage)) continue;
     const { plan } = await api.call("getPlan", { params: { planId: p.id } });
     if (!plan.members.every(isDemoPerson)) continue;
+    if ((await api.call("listPlanGuests", { params: { planId: p.id } })).guests.length) continue;
     seen.add(stage);
     out.push({ id: p.id, title: p.title, stage, linkCode: plan.linkCode });
   }

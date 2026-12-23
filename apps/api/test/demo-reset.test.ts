@@ -3,6 +3,7 @@
  * on every demo person's name, and the demo reset (apps/api/scripts/demo-reset.mjs), which must leave
  * every row of a tester exactly as it was. Made-up people and places only.
  */
+import { readFile } from "node:fs/promises";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createTesterCode } from "../src/modules/auth/testers";
 import { jobHandlers as jobs } from "../src/worker/handlers";
@@ -132,6 +133,27 @@ describe("the marks", () => {
   });
 });
 
+describe("the database step", () => {
+  it("can run again: it stops at nothing, and no mark, name or trigger changes", async () => {
+    const step = await readFile(new URL("../../../supabase/migrations/20261224070000_pt3_01_account_marks.sql", import.meta.url), "utf8");
+    const t = await tester("Tamu");
+    await makePlans();
+    const state = async () => ({
+      marks: await env.admin.sql`select m.*, u.first_name from public.account_marks m join public.users u on u.id = m.user_id order by m.user_id`,
+      triggers: await env.admin.sql`select tgrelid::regclass::text as on_table, tgname, tgenabled, pg_get_triggerdef(oid) as def from pg_trigger
+        where tgname in ('account_marks_guard', 'users_demo_label', 'account_marks_label') order by tgname`,
+      rights: await env.admin.sql`select relacl::text as acl, relrowsecurity from pg_class where oid = 'public.account_marks'::regclass`,
+    });
+    const before = await state();
+    expect(before.triggers).toHaveLength(3);
+    expect(before.marks.length).toBeGreaterThan(3);
+    // One transaction, as infra/staging/deploy.sh runs a step.
+    for (let run = 2; run <= 3; run++) await sql(`begin;\n${step}\ncommit;`);
+    expect(await state()).toEqual(before);
+    await env.admin.sql`select private.delete_account(${t.userId}, false)`;
+  });
+});
+
 describe("the demo reset", () => {
   it("refuses other databases, and a transaction that others could blur", async () => {
     expect(() => resetScript.parseArgs(["--db", "postgres"])).toThrow(/--db/);
@@ -190,6 +212,47 @@ describe("the demo reset", () => {
     const { plan } = await t.client.call("getPlan", { params: { planId: voting.planId! } });
     for (const m of plan.members.filter((x) => x.userId !== t.userId)) expect(m.firstName).toMatch(/ \(demo\)$/);
     await env.admin.sql`select private.delete_account(${t.userId}, false)`;
+  });
+
+  it("keeps a demo plan that a guest with no account has joined, with every row of theirs", async () => {
+    await reset(true); // no plan left over from the tests above
+    const made = await makePlans();
+    const voting = made.find((r) => r.stage === "voting")!;
+    const locked = made.find((r) => r.stage === "locked")!;
+    const guest = caller(env);
+    const { token } = await guest.client.call("joinGuestPlan", {
+      params: { linkCode: voting.linkCode! }, body: { firstName: "Tamu", limits: { allergies: ["peanuts"], consent: true } } });
+    // One the organiser has not let in, with no answer yet, counts too.
+    await guest.client.call("joinGuestPlan", { params: { linkCode: locked.linkCode! }, body: { firstName: "Zawadi" } });
+    await env.admin.sql`update public.plan_guests set state = 'invited', join_approved = false where plan_id = ${locked.planId!}`;
+    expect(token).toBeTruthy();
+    const plans = [voting.planId!, locked.planId!];
+    const before = await rowsOf(plans[0]!, plans);
+    for (const table of ["plans", "plan_members", "plan_guests", "plan_guest_limits"]) expect(before[table], table).toBeTruthy();
+
+    // The demo plans script leaves both plans alone and makes fresh ones.
+    await env.admin.sql`delete from public.rate_limits`;
+    const again = await makePlans();
+    for (const old of [voting, locked]) {
+      const fresh = again.find((r) => r.stage === old.stage)!;
+      expect(fresh.reused, old.stage).toBe(false);
+      expect(fresh.planId).not.toBe(old.planId);
+    }
+    expect(again.find((r) => r.stage === "gathering")!.reused).toBe(true);
+
+    const result = await reset(true);
+    expect(await rowsOf(plans[0]!, plans)).toEqual(before);
+    const kept = result.filter((r) => r.outcome !== "removed");
+    expect(kept.filter((r) => r.what === "plan").map((r) => r.name).sort()).toEqual(["Demo: locked", "Demo: voting"]);
+    // The people in it stay too, so the plan keeps its organiser.
+    expect(kept.filter((r) => r.what === "person")).toHaveLength(3);
+    expect(kept.every((r) => /someone else's rows are tied to it/.test(r.outcome)), JSON.stringify(kept)).toBe(true);
+    // The fresh ones and the other stages went.
+    expect(result.filter((r) => r.what === "plan" && r.outcome === "removed").length).toBeGreaterThan(5);
+    // Once the guests are gone, nothing holds the plans back.
+    await env.admin.sql`delete from public.plan_guests where plan_id = any (${plans})`;
+    await reset(true);
+    expect(await env.admin.sql`select 1 from public.plans where id = any (${plans})`).toHaveLength(0);
   });
 
   it("the demo plans script stops before anything if a demo number is a tester's", async () => {

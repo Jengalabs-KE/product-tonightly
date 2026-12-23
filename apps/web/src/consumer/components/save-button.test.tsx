@@ -68,7 +68,7 @@ describe("the Save button, for a keyboard and a screen reader", () => {
       expect(state()).toEqual(["Saved Made-up thing. Unsave", "true"]);
       await press();
       expect(state()).toEqual(["Save Made-up thing", "false"]);
-      const { kind: _kind, ...body } = target;
+      const body = Object.fromEntries(Object.entries(target).filter(([k]) => k !== "kind"));
       expect(api.call).toHaveBeenCalledWith("createSave", { body });
       expect(api.call).toHaveBeenCalledWith("deleteSave", { params: { saveId: SAVE_ID } });
     });

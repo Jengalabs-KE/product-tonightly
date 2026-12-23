@@ -1,6 +1,7 @@
 /** The minor findings of the one-engine review (.review/ps39-r1.md), in the callers' pure steps. Made-up places only. */
 import { describe, expect, it } from "vitest";
 import { choosePicks } from "../src/modules/ask/agents";
+import { orderThings, thingPlaceItem } from "../src/modules/ask/engine";
 import { tillyCandidates, type GroupCheck, type RankedRowLike } from "../src/modules/places/picks";
 
 // Friday 11 Dec 2026, 19:00 in Nairobi.
@@ -23,5 +24,15 @@ describe("Tilly's third pick when the caller widened to the city (finding 9)", (
     // The asked area still leads: its two places first, one from elsewhere.
     const areaOf = new Map(cands.map((c) => [c.id, c.area]));
     expect(picks.map((p) => areaOf.get(p.id) === "Westlands")).toEqual([true, true, false]);
+  });
+});
+
+describe("a finder place that has not opened (first review of pfrankm, finding 1)", () => {
+  const thing = (id: string, status?: string) => thingPlaceItem({ id, name: id, category: "food", tags: [], area: "Westlands", hours: [], status }, true);
+
+  it("is never in the cards; an open place, or one with no status, stays", () => {
+    const r = orderThings({ surface: "explore", at: AT }, [thing("open", "open"), thing("soon", "opening_soon"), thing("unsaid")]);
+    expect(r.picks.map((p) => p.id).sort()).toEqual(["open", "unsaid"]);
+    expect(r.leftOut).toEqual({ not_open_yet: 1 });
   });
 });

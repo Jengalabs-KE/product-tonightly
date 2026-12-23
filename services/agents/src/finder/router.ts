@@ -19,7 +19,7 @@ import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
-import type { HardLimits, Place, SourceLink, TonightEvent, TrustLabel, UserContext } from '../types.js';
+import { isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
 import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
@@ -944,6 +944,8 @@ export class Finder {
   private placeCandidate(p: Place, q: StructuredQuery, limits: HardLimits, w: Window, areas: string[], level: 1 | 2 | 3, stats?: ReqStats): Candidate | undefined {
     // Not counted as "left out for your needs": it was never an option.
     if (isEveryday(p)) return undefined;
+    // Not open yet: no suggestion either. Only someone who names the place gets it, with its notice.
+    if (isNotOpenYet(p) && !q.venueName) return undefined;
     const check = checkPlace(p, limits);
     if (!check.ok) {
       if (stats) stats.leftOut++;

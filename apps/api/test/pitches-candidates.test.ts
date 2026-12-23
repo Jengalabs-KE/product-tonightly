@@ -11,7 +11,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { planExploreRequest, SuggestAgent } from "../../../services/agents/src/suggest/agent";
+import { exploreCandidates, planExploreRequest, SuggestAgent } from "../../../services/agents/src/suggest/agent";
 import { DbCatalog } from "../src/modules/ask/catalog";
 import { suggestPorts } from "../src/modules/ask/suggest";
 import { askEnv, call, seedEvent, seedTagged, type AskEnv } from "../src/modules/ask/test/helpers";
@@ -144,6 +144,47 @@ describe("Tilly's picks from the Plan's Explore request", () => {
       expect(here).toContain(p.id);
       expect(away).not.toContain(p.id);
     }
+  });
+
+  /** Two open places and one that has not opened, all in the Plan's area. */
+  async function withOneNotOpen(tag: string) {
+    const s = await setup();
+    const open = await seedTagged(env, { area: s.area.name, tag: `${tag}-open`, category: "food", n: 2, priceKes: 1500 });
+    const [soon] = await seedTagged(env, { area: s.area.name, tag: `${tag}-soon`, category: "food", n: 1, priceKes: 1500 });
+    const setStatus = (status: string) => env.admin.sql`update public.places set status = ${status} where id = ${soon!}`;
+    const catalog = new DbCatalog(env.deps);
+    return { ...s, open, soon: soon!, setStatus, port: explorePicksPort(env.deps, catalog, s.amani.userId), ports: suggestPorts(env.deps, catalog, s.amani.userId) };
+  }
+
+  it("never picks a place that has not opened, with too few open places to fill the three", async () => {
+    const { amani, planId, open, soon, setStatus, port, ports } = await withOneNotOpen("pfrankm-pick");
+    await setStatus("opening_soon");
+    const { reply, candidates } = await exploreCandidates(port, planId);
+    expect(reply.cards.map((c) => c.id)).not.toContain(soon);
+    expect(candidates.map((c) => c.id).sort()).toEqual([...open].sort());
+
+    const r = await new SuggestAgent({ ports, explore: port }).run({ planId, trigger: "picks", groupSize: 2, tillyPicksOn: true, byUserId: amani.userId });
+    if (r.kind !== "picked") throw new Error(`expected picks, got ${r.kind}`);
+    expect(r.picks.map((p) => p.id).sort()).toEqual([...open].sort());
+    expect((await tilly(planId)).map((x) => x.placeId)).not.toContain(soon);
+  });
+
+  it("the group check leaves out a card whose place turned out not to have opened", async () => {
+    const { planId, open, soon, setStatus, port } = await withOneNotOpen("pfrankm-rank");
+    // The reply is read while the place counts as open; its status changes before the check.
+    const { reply } = await exploreCandidates(port, planId);
+    expect(reply.cards.map((c) => c.id)).toContain(soon);
+    await setStatus("opening_soon");
+    expect((await port.rank(planId, reply.cards)).map((c) => c.id).sort()).toEqual([...open].sort());
+  });
+
+  it("a pick is not saved when its place turned out not to have opened", async () => {
+    const { planId, open, soon, setStatus, ports } = await withOneNotOpen("pfrankm-save");
+    await setStatus("opening_soon");
+    const pick = (id: string) => ({ id, kind: "place" as const, reason: "Worth a look", flags: [] });
+    const saved = await ports.savePicks(planId, "picks", [pick(soon), pick(open[0]!)]);
+    expect(saved.map((p) => p.id)).toEqual([open[0]]);
+    expect((await tilly(planId)).map((x) => x.placeId)).toEqual([open[0]]);
   });
 
   it("the group's limits reach the search as one set with no member in it", async () => {

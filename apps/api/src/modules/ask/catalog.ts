@@ -317,7 +317,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
                         where pt.place_id = p.id and t.tag_group = 'diet'), '{}') as diet_tags
         from public.places p left join public.areas a on a.id = p.area_id
        where p.id = any(${ids}::uuid[]) and p.listing_status = 'live'
-         -- Closed places are never offered (closed for now included); opening soon is said on the card.
+         -- Closed places are never offered (closed for now included). One opening soon is read, with its
+         -- status and a notice, for someone who names it; the finder and the engine never suggest it.
          and p.status not in ('closed_permanently', 'closed_temporarily')`);
     const flags = new Map(results.map((r) => [r.id, r.flags]));
     const order = new Map(ids.map((id, i) => [id, i]));
@@ -359,6 +360,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         : method === "partner" ? { kind: "partner", partner: "partner", venueRef: r.id }
         : method === "call" ? { kind: "phone", venueRef: r.id }
         : { kind: "walk_in" },
+      status: r.status,
       notices: r.status === "opening_soon" ? ["Opening soon: check the date before you go."] : undefined,
       trust: verified ? "verified" : "found",
       confidence: r.confidence ?? 0.6,

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: screen claims U25 to U67 fixed (pf20m), brought onto main, ready to land
+
+Screens now show a source or date, say "not known", or drop the claim. A few are partly fixed or wait on a choice. Each claim, its test, and five questions for Nilay: `.handover/pf20m.md`. What was settled while bringing it onto main: `.handover/pf20m-main.md`.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).

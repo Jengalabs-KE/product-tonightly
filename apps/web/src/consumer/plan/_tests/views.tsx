@@ -34,9 +34,9 @@ export const makeAsk = (over: Partial<IDecideView> = {}): IDecideView => ({
     { name: "Neema", state: "out", you: false, beforeChange: false }, { name: "Guest", state: "invited", you: false, beforeChange: false }],
   suggestions: [{ id: "99999999-9999-4999-8999-999999999991", by: "Neema", start: "2026-12-05T17:00:00.000Z", placeName: null }, { id: "99999999-9999-4999-8999-999999999992", by: "Baraka", start: null, placeName: "Pepper Court" }], ...over,
 });
-const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({
-  data: makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } }), ask: initial,
-});
+export const askedData = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, as?: string) =>
+  makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } });
+const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({ data: askedData(over, planOver, as), ask: initial });
 export const TYPED: IDecideWords[] = [
   "Could we eat first? 8:30 suits me", "<script>alert(1)</script><b>bold</b>", "https://evil.example/pay or +254 700 000 000 or a@evil.example", "[tap](javascript:alert(1))",
 ].map((text, i) => ({ id: `99999999-9999-4999-8999-99999999988${i}`, by: i === 1 ? "<i>Guest</i>" : i ? "Guest" : "Neema", text, hidden: false }))

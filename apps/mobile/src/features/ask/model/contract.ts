@@ -48,7 +48,7 @@ export interface AskOption {
   why: string;
   trust: TrustLabel;
   confidence: number;
-  freshness: { checkedAt: string; label: string };
+  freshness: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: SourceLink[];
   /** "Unconfirmed: check the link before you go", "18+". */
   cautions: string[];

@@ -28,6 +28,7 @@ interface PlaceRow {
   currency: string | null;
   status: string;
   isClaimed: boolean;
+  lastVerified: Date | null;
 }
 
 interface EventRow {
@@ -49,7 +50,7 @@ async function placeCards(tx: Tx, ids: string[]) {
   const rows = await tx<PlaceRow[]>`
     select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
            extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
-           p.currency, p.status, p.is_claimed
+           p.currency, p.status, p.is_claimed, p.last_verified
       from public.places p where p.id = any(${ids}::uuid[])`;
   return new Map(
     rows.map((r) => [
@@ -57,7 +58,7 @@ async function placeCards(tx: Tx, ids: string[]) {
       {
         id: r.id, name: r.name, category: r.category, subcategory: r.subcategory, location: { lat: r.lat, lng: r.lng },
         areaId: r.areaId, priceBand: r.priceBand, pricePerHeadMinor: r.pricePerHeadMinor, currency: r.currency,
-        status: r.status, isClaimed: r.isClaimed, distanceM: null,
+        status: r.status, isClaimed: r.isClaimed, distanceM: null, lastVerified: iso(r.lastVerified),
       },
     ]),
   );
@@ -138,6 +139,14 @@ export async function trendState(deps: Deps, cityId: string): Promise<{ countedA
   return { countedAt: counted === null ? null : new Date(counted).toISOString(), paused: false };
 }
 
+/** The hour the published list of this kind was counted, or null with nothing listed. */
+async function countedHour(deps: Deps, cityId: string, kind: "place" | "event"): Promise<string | null> {
+  const { rows } = await rankingDb(deps).query<{ counted: Date | string | null }>(
+    "select max(hour) as counted from ranking.trending_feed($1::uuid, $2::text, 50)", [cityId, kind]);
+  const counted = rows[0]?.counted ?? null;
+  return counted === null ? null : new Date(counted).toISOString();
+}
+
 /** Where Plansy starts (the launch city): the city when a request names none. */
 const LAUNCH_CITY = "nairobi";
 
@@ -148,7 +157,8 @@ export const trendingHandlers = {
        where ${query.cityId ? tx`id = ${query.cityId}` : tx`slug = ${query.city ?? LAUNCH_CITY}`}`);
     if (!c) throw notFound("We don't know that city.");
     const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit);
-    return { kind: query.kind, cityId: c.id, items };
+    const countedAt = items.length ? await countedHour(deps, c.id, query.kind) : null;
+    return { kind: query.kind, cityId: c.id, ...(countedAt ? { countedAt } : {}), items };
   }),
 
   staffTrendingQueue: handler("staffTrendingQueue", async ({ deps, query }) => {

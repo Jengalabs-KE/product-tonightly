@@ -33,7 +33,7 @@ const takeKey = (t: Take) => t.id;
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
 const LABEL_WORDS = {
-  verified: "Confirmed by the organiser or our team.",
+  verified: "Listed by two sources, or checked by our team.",
   found: "Found on a public page (the organiser's site, a ticket page or social post).",
   unconfirmed: "Not confirmed yet. Check the organiser's link before you go.",
 } as const;

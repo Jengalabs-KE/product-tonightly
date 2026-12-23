@@ -6,7 +6,7 @@ import { THING_KINDS, isPlaceStale, type ActivityCard, type RequestOf, type Resp
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { checkedLine, thingPrice } from "@/src/consumer/lib/things";
+import { listedLine, thingPrice } from "@/src/consumer/lib/things";
 import { ago, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
 
 export type View = "list" | "map";
@@ -276,9 +276,9 @@ export function flagWords(f: string): string {
  */
 export function travelText(minutes: number | null, from: unknown, area: string | null = null): string | null {
   if (minutes === null) return null;
-  if (area) return `${minutes} min from ${area}`;
-  if (from === "city" || from === undefined || from === null || from === "device") return `${minutes} min from the city centre`;
-  return `${minutes} min away`;
+  if (area) return `about ${minutes} min from ${area}`;
+  if (from === "city" || from === undefined || from === null || from === "device") return `about ${minutes} min from the city centre`;
+  return `about ${minutes} min away`;
 }
 
 /**
@@ -289,6 +289,18 @@ export function openWords(d: Record<string, unknown>, now: Date): string | null 
   if (typeof d.open_now !== "boolean" || (d.status !== undefined && d.status !== "open")) return null;
   if (isPlaceStale(str(d.verified_at), now)) return d.open_now ? "Usually open now" : "Hours may have changed";
   return d.open_now ? "Open now" : "Closed now";
+}
+
+/**
+ * U30: "Checked" only for a check by a person or the venue (`verified_at`). `checked_at` falls back to
+ * the last time an import saw the row, which is said as that.
+ */
+export function placeCheck(d: Record<string, unknown>, now: Date): string {
+  const verified = str(d.verified_at);
+  if (verified) return `Checked ${ago(verified, now) ?? "recently"}`;
+  const seen = str(d.checked_at);
+  if (!seen || Number.isNaN(Date.parse(seen))) return "Not checked yet";
+  return `Not checked yet, seen in a source ${new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Africa/Nairobi" }).format(new Date(seen))}`;
 }
 
 export function toCard(row: SearchResponse["results"][number], now: Date = new Date(), area: string | null = null): Card {
@@ -305,7 +317,7 @@ export function toCard(row: SearchResponse["results"][number], now: Date = new D
       id: row.id, kind: "place", title: name, href: placeHref({ id: row.id, name }),
       meta: joinMeta([str(d.subcategory) ? sentence(str(d.subcategory)!) : str(d.category) ? categoryName(str(d.category)!) : null, str(d.area), price, rating !== null ? `${rating} on Plansy` : null, travelText(travel, d.from, area)]),
       status: openWords(d, now),
-      proof: joinMeta([checked, brandWords(str(d.source) ?? "Source not recorded")]),
+      proof: joinMeta([placeCheck(d, now), brandWords(str(d.source) ?? "Source not recorded")]),
       flags, lat: num(d.lat), lng: num(d.lng),
     };
   }
@@ -325,7 +337,7 @@ export function toThingCard(a: ActivityCard): Card {
     id: a.id, kind: "activity", title: a.title, href: `/activities/${a.id}`,
     meta: joinMeta([a.kindName, a.placeName, a.areaName, thingPrice(a)]),
     status: null,
-    proof: checkedLine(a.checkedAt) ?? "Not checked yet",
+    proof: listedLine(a.checkedAt) ?? "Not checked yet",
     flags: a.advisory ? [a.advisory.message] : [],
     lat: a.location?.lat ?? null, lng: a.location?.lng ?? null,
   };

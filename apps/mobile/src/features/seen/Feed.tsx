@@ -95,7 +95,7 @@ export function SeenFeedScreen() {
     return (
       <Screen testID="seen">
         <PageHeader title="Seen" />
-        <EmptyState kind="quiet-feed" title="See where friends go." body="Sign in to follow friends and see their Takes and nights out." action="Sign in" onAction={() => router.push("/welcome")} />
+        <EmptyState kind="quiet-feed" title="See your friends' Takes." body="Sign in to follow friends and see their Takes." action="Sign in" onAction={() => router.push("/welcome")} />
       </Screen>
     );
   }
@@ -116,7 +116,7 @@ export function SeenFeedScreen() {
               <EmptyState kind="quiet-feed" title="Seen starts with your people." body="Follow friends from your crews, or send them your invite link. Plansy never reads your contacts." action="Find friends" onAction={() => router.push(seenLinks.findFriends() as never)} />
             </View>
           ) : items.length === 0 ? (
-            <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take or share a night out, it shows here." onAction={() => router.push("/plans")} action="Start a plan" />
+            <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take, it shows here." onAction={() => router.push("/plans")} action="Start a plan" />
           ) : items.map(card)}
           {feed.data?.nextPage !== null && items.length ? <Button variant="secondary" loading={more} onPress={() => void loadMore()}>Show more</Button> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}

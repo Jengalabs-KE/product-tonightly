@@ -35,6 +35,8 @@ export const TrendingItem = z.object({
 export const TrendingResponse = z.object({
   kind: TrendingKind,
   cityId: Uuid,
+  /** The hour the listed items were counted; left out with nothing listed. */
+  countedAt: IsoTime.nullable().optional(),
   items: z.array(TrendingItem),
 });
 

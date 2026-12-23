@@ -148,6 +148,8 @@ describe("Trending now (pltrend)", () => {
     restore = s.restore;
     render(s.wrap(<ExploreScreen />));
     const first = await screen.findByTestId("trending-now-0");
+    // When the list was counted, and how far back the counts go.
+    expect(screen.getByTestId("trending-now").textContent).toContain("from the last 7 days.");
     expect(first.textContent).toContain(s.api.events[0]!.title);
     expect(screen.getByText("#1 · New · 12 going · 5 saves")).toBeTruthy();
     expect(screen.getAllByTestId(/^trending-now-\d$/)).toHaveLength(2);

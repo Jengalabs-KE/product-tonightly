@@ -17,7 +17,7 @@
  *   new SuggestAgent({ ports: suggestPorts(...), audit, explore: explorePicksPort(deps, rt.catalog, user.userId) })
  * Without it the agent keeps its old search.
  */
-import { CONCIERGE, inMemberIds, scoreAll, type Member, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
+import { CONCIERGE, fitsBudgetsGiven, inMemberIds, scoreAll, type Member, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { slugOf } from "../../../../../services/agents/src/finder/explore";
 import type { ExplorePicksPort, PlanRequestFacts, RankedCandidate } from "../../../../../services/agents/src/suggest/agent";
@@ -145,7 +145,7 @@ export function explorePicksPort(deps: Deps, catalog: DbCatalog, byUserId: strin
             score: s.score,
             // Group level only: a limit is said as its effect ("doesn't fit everyone's needs"), never whose it is.
             publicFlags: flagsOf(s.failures, s.unknowns),
-            fitsEveryBudget: s.members.length > 0 && s.members.every((m) => m.B >= 0.9) && !s.guestOverBudget,
+            fitsEveryBudget: fitsBudgetsGiven(s),
             longestTravelMin: Number.isFinite(s.travel.longest) ? s.travel.longest : undefined,
           };
         });

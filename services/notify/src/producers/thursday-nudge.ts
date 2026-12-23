@@ -102,7 +102,7 @@ export async function produceThursdayNudge(tx: Tx, env: ProducerEnv): Promise<Th
     } catch {
       picks = [];
     }
-    // The message is "3 ideas for Saturday": without ideas there is nothing worth a lock screen.
+    // The message is "3 ideas for this weekend": without ideas there is nothing worth a lock screen.
     if (picks.length === 0) {
       skip("no ideas");
       continue;

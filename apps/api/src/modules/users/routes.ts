@@ -6,7 +6,7 @@ import { handler, type Handlers } from "../../lib/http";
 import { loadMe, loadMeTx } from "../auth/accounts";
 import { tasteFromOnboarding } from "../../../../../packages/ranking/src/taste";
 import { latestConsent } from "../consents/routes";
-import { lockPersonalisation, personalisationCopy, syncPersonalisationCopy } from "../consents/switch";
+import { lockPersonalisation, personalisationCopy, readConsent, refuseAfterNo, syncPersonalisationCopy } from "../consents/switch";
 
 type ProfileT = z.infer<typeof Profile>;
 type SensitiveT = z.infer<typeof Sensitive>;
@@ -139,14 +139,17 @@ export const userHandlers: Handlers = {
 
   // The sign-up taste pick (pb2). Stored through ranking.set_onboarding_taste, which never replaces a
   // learned profile. The profile's personalisation copy then follows the person's latest C-PER answer
-  // (no answer means not used), so a taste pick alone never turns personalisation on.
+  // (no answer means not used), so a taste pick alone never turns personalisation on. After a no the pick
+  // is not stored (`saved` is false); the answer is still 200, so sign-up goes on.
   putMyTaste: handler("putMyTaste", async ({ deps, user, body }) => {
     const p = tasteFromOnboarding({ tiles: body.tiles, ...(body.persona ? { persona: body.persona } : {}) });
     return deps.db.service(user.userId, async (tx) => {
       await lockPersonalisation(tx, user.userId);
+      const latest = await readConsent(tx, user.userId, "personalisation");
+      if (latest?.granted === false) return { saved: false, categoryWeights: p.categoryWeights, topTags: p.topTags, personalised: false };
       const [r] = await tx<{ ok: boolean }[]>`
         select ranking.set_onboarding_taste(${user.userId}, ${tx.json(p.categoryWeights)}, ${p.topTags}::text[], false) as ok`;
-      const personalised = personalisationCopy(await latestConsent(tx, user.userId, "personalisation"));
+      const personalised = personalisationCopy(latest);
       await syncPersonalisationCopy(tx, user.userId, personalised);
       return { saved: r?.ok === true, categoryWeights: p.categoryWeights, topTags: p.topTags, personalised };
     });
@@ -159,12 +162,15 @@ export const userHandlers: Handlers = {
   }),
 
   registerDevice: handler("registerDevice", async ({ deps, user, body }) => {
-    const [d] = await deps.db.service(user.userId, (tx) => tx<{ id: string; platform: "ios" | "android" | "web"; appVersion: string | null; lastSeen: Date }[]>`
+    const [d] = await deps.db.service(user.userId, async (tx) => {
+      await refuseAfterNo(tx, user.userId, "notifications", "Notifications are off. Turn them on in Settings first.");
+      return tx<{ id: string; platform: "ios" | "android" | "web"; appVersion: string | null; lastSeen: Date }[]>`
       insert into public.devices (user_id, push_token, platform, app_version, last_seen)
       values (${user.userId}, ${body.pushToken}, ${body.platform}, ${body.appVersion ?? null}, now())
       on conflict (push_token) do update set user_id = excluded.user_id, platform = excluded.platform,
         app_version = excluded.app_version, last_seen = now(), updated_at = now()
-      returning id, platform, app_version, last_seen`);
+      returning id, platform, app_version, last_seen`;
+    });
     return { device: { ...d!, lastSeen: isoReq(d!.lastSeen) } };
   }),
 

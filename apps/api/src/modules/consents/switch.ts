@@ -1,6 +1,7 @@
 import type { z } from "zod";
 import type { Consent, ConsentType } from "@tonightly/contracts";
 import { isoReq, type Db, type Tx } from "../../lib/db";
+import { ApiError } from "../../lib/errors";
 
 type ConsentT = z.infer<typeof Consent>;
 type ConsentTypeT = z.infer<typeof ConsentType>;
@@ -41,6 +42,15 @@ export async function readConsent(tx: Tx, userId: string, type: ConsentTypeT): P
   return r ? toConsent(r) : null;
 }
 
+/**
+ * Refuses (403 consent_needed) a save after the person said no, or withdrew. Call it in the save's own
+ * transaction. "Not answered yet" is let through, as before: the apps ask first, but an answer that did
+ * not reach us must not break the save. Use `requireConsent` where only a yes will do.
+ */
+export async function refuseAfterNo(tx: Tx, userId: string, type: ConsentTypeT, say: string): Promise<void> {
+  if ((await latestConsent(tx, userId, type))?.granted === false) throw new ApiError(403, "consent_needed", say);
+}
+
 /** Serialises one person's personalisation answers inside a transaction (released at commit). */
 export async function lockPersonalisation(tx: Tx, userId: string): Promise<void> {
   await lockConsent(tx, userId, "personalisation");
@@ -51,7 +61,8 @@ export async function lockPersonalisation(tx: Tx, userId: string): Promise<void>
  *
  * - Personalisation: `public.taste_profiles.personalisation` is only a copy of the latest
  *   `personalisation` answer. Saying no, or withdrawing, writes the copy in the same transaction as
- *   the consent row, so the very next search or feed request already sees it.
+ *   the consent row, so the very next search or feed request already sees it. A no also deletes the
+ *   profile, so afterwards there is no copy at all (C-PER).
  * - Location: a position goes to ranking only with the location consent. It is used for the one
  *   request and dropped; nothing here stores or logs it.
  *

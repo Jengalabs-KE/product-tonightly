@@ -34,6 +34,7 @@ function fakeTx(opts: { consentRows?: { granted: boolean }[] } = {}) {
     }
     return [];
   }) as unknown as import("../../../lib/db").Tx;
+  Object.assign(tx, { json: (v: unknown) => v });
   return { tx, calls };
 }
 
@@ -64,6 +65,11 @@ async function record(type: string, granted: boolean, userId = ME, consentRows?:
 }
 
 const onTasteProfiles = (calls: Call[]) => calls.filter((c) => c.text.includes("taste_profiles"));
+/** What one answer did to the profile: the copy it wrote, or "deleted". */
+const outcome = (calls: Call[]) => {
+  const last = onTasteProfiles(calls).at(-1);
+  return last?.text.startsWith("delete from public.taste_profiles") ? "deleted" : last?.values[0];
+};
 
 describe("personalisation copy", () => {
   it("no answer is off", () => {
@@ -84,33 +90,33 @@ describe("personalisation copy", () => {
     for (const { answers, copy } of table) {
       const latest = answers.length ? { granted: answers[answers.length - 1]! } : null;
       expect(personalisationCopy(latest), JSON.stringify(answers)).toBe(copy);
-      // The same list through the handler: the last copy written is the answer of the last request.
+      // The same list through the handler: the last request writes the copy, or deletes the profile on a no.
       let written: unknown = undefined;
       for (const granted of answers) {
         const { calls } = await record("personalisation", granted);
-        written = onTasteProfiles(calls).at(-1)?.values[0];
+        written = outcome(calls);
       }
-      if (answers.length) expect(written, JSON.stringify(answers)).toBe(copy);
+      if (answers.length) expect(written, JSON.stringify(answers)).toBe(copy || "deleted");
     }
   });
 
   it("the copy follows the latest stored answer, not the row just inserted", async () => {
-    // This request says yes, but a newer stored answer (another request) is no: the copy is false.
+    // This request says yes, but a newer stored answer (another request) is no: the profile goes.
     const a = await record("personalisation", true, ME, [{ granted: false }]);
-    expect(onTasteProfiles(a.calls).at(-1)!.values[0]).toBe(false);
+    expect(outcome(a.calls)).toBe("deleted");
     const b = await record("personalisation", false, ME, [{ granted: true }]);
-    expect(onTasteProfiles(b.calls).at(-1)!.values[0]).toBe(true);
+    expect(outcome(b.calls)).toBe(true);
   });
 
-  it("the person's answers are locked, then read, before the copy is written (one fake tx saw all)", async () => {
+  it("the person's answers are locked, then read, before the profile is deleted (one fake tx saw all)", async () => {
     const { calls, out } = await record("personalisation", false);
     const texts = calls.map((c) => c.text);
     const lockAt = texts.findIndex((t) => t.startsWith("select pg_advisory_xact_lock"));
     const insertAt = texts.findIndex((t) => t.startsWith("insert into public.consents"));
     const readAt = texts.findIndex((t) => t.startsWith("select type, granted"));
-    const updateAt = texts.findIndex((t) => t.startsWith("update public.taste_profiles"));
+    const updateAt = texts.findIndex((t) => t.startsWith("delete from public.taste_profiles"));
     expect([lockAt, insertAt, readAt, updateAt]).toEqual([0, 1, 2, 3]);
-    expect(calls[updateAt]!.values[0]).toBe(false);
+    expect(calls[updateAt]!.values).toEqual([ME]);
     expect(out).toMatchObject({ consent: { type: "personalisation", granted: false } });
   });
 
@@ -143,9 +149,27 @@ describe("personalisation copy", () => {
 
   it("own row only", async () => {
     const { calls } = await record("personalisation", false, OTHER);
-    const [update] = onTasteProfiles(calls);
-    expect(update!.values).toEqual([false, OTHER]);
-    expect(update!.text).toMatch(/where user_id = \?$/);
+    const [gone] = onTasteProfiles(calls);
+    expect(gone!.values).toEqual([OTHER]);
+    expect(gone!.text).toMatch(/where user_id = \?$/);
+  });
+
+  it("a deadlock is tried again; any other error is not", async () => {
+    const run = async (code: string, failures: number) => {
+      const { tx } = fakeTx();
+      let tries = 0;
+      const db = {
+        service: async (_: string, fn: (t: typeof tx) => Promise<unknown>) => {
+          if (++tries <= failures) throw Object.assign(new Error("made up"), { code });
+          return fn(tx);
+        },
+      };
+      const out = consentHandlers.recordConsent!({ deps: { db }, user: { userId: ME }, body: { type: "location", granted: false, wordingVersion: "v1", surface: "test" } } as never);
+      return { ok: await Promise.resolve(out).then(() => true, () => false), tries };
+    };
+    expect(await run("40P01", 2)).toEqual({ ok: true, tries: 3 });
+    expect(await run("40P01", 99)).toEqual({ ok: false, tries: 6 });
+    expect(await run("23505", 1)).toEqual({ ok: false, tries: 1 });
   });
 
   it("sync creates no profile and runs on the given tx", async () => {
@@ -167,7 +191,8 @@ describe("personalisation copy", () => {
     expect((await record("location", true)).calls.some((c) => c.text.includes("plan_private_needs"))).toBe(false);
     // Withdrawing personalisation does not delete sensitive data or Plan start points.
     const pers = await record("personalisation", false);
-    expect(pers.calls.some((c) => c.text.startsWith("delete from") || c.text.includes("plan_private_needs"))).toBe(false);
+    expect(pers.calls.filter((c) => c.text.startsWith("delete from")).map((c) => c.text)).toEqual(["delete from public.taste_profiles where user_id = ?"]);
+    expect(pers.calls.some((c) => c.text.includes("plan_private_needs"))).toBe(false);
   });
 });
 

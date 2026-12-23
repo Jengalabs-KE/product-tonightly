@@ -14,7 +14,7 @@ beforeAll(async () => {
 afterAll(async () => env.close());
 
 type Person = Awaited<ReturnType<typeof signIn>>;
-type Type = "location" | "sensitive_profile";
+type Type = "location" | "sensitive_profile" | "notifications" | "personalisation";
 
 const PEOPLE = 6;
 const ROUNDS = 20;
@@ -159,5 +159,129 @@ describe("the start point (location)", () => {
       };
     });
     expect(kept).toBe(0);
+  });
+});
+
+describe("push tokens (notifications)", () => {
+  const tokens = (userId: string) => count(env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.devices where user_id = ${userId}`);
+  const register = (p: Person, n = 0) => p.client.call("registerDevice", { body: { pushToken: `ExponentPushToken[${p.userId}-${n}]`, platform: "ios" } });
+
+  it("no token is left when the save and the withdrawal arrive together", async () => {
+    const kept = await race("notifications", async (p) => ({
+      before: () => register(p, 1),
+      saves: () => [register(p, 2)],
+      left: () => tokens(p.userId),
+    }));
+    expect(kept).toBe(0);
+  });
+
+  it("not answered yet still saves; after a no nothing is saved; after a new yes it is", async () => {
+    const p = await signIn(env);
+    await register(p);
+    expect(await tokens(p.userId)).toBe(1);
+    await answer(p, "notifications", false);
+    expect(await tokens(p.userId)).toBe(0);
+    expect(await saved(register(p))).toBe(false);
+    expect(await tokens(p.userId)).toBe(0);
+    await answer(p, "notifications", true);
+    await register(p);
+    expect(await tokens(p.userId)).toBe(1);
+  });
+});
+
+describe("the taste pick (personalisation)", () => {
+  const profiles = (userId: string) => count(env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.taste_profiles where user_id = ${userId}`);
+  const pick = (p: Person) => p.client.call("putMyTaste", { body: { tiles: ["rooftops"] } });
+
+  it("no profile is left when the save and the withdrawal arrive together", async () => {
+    const kept = await race("personalisation", async (p) => ({ saves: () => [pick(p)], left: () => profiles(p.userId) }));
+    expect(kept).toBe(0);
+  });
+
+  it("not answered yet still saves; a no deletes it, and sign-up still gets a 200 but nothing is stored", async () => {
+    const p = await signIn(env);
+    expect(await pick(p)).toMatchObject({ saved: true, personalised: false });
+    await answer(p, "personalisation", false);
+    expect(await profiles(p.userId)).toBe(0);
+    expect(await pick(p)).toMatchObject({ saved: false, personalised: false });
+    expect(await profiles(p.userId)).toBe(0);
+    await answer(p, "personalisation", true);
+    expect(await pick(p)).toMatchObject({ saved: true, personalised: true });
+    expect(await profiles(p.userId)).toBe(1);
+  });
+});
+
+describe("a withdrawal and someone else's account deletion", () => {
+  const startPoint = { lat: -1.28, lng: 36.81 };
+
+  /** An organiser and a friend with a start point and food needs in each of their shared Plans. */
+  async function sharedPlans(n: number) {
+    const [organiser, friend] = [await signIn(env), await signIn(env)];
+    await answer(friend, "location", true);
+    await answer(friend, "sensitive_profile", true);
+    for (let i = 0; i < n; i++) {
+      const planId = await plan(organiser);
+      await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, join_approved) values (${planId}, ${friend.userId}, 'member', 'in', true)`;
+      await friend.client.call("putNeeds", { params: { planId }, body: { startPoint, diet: ["vegan"] } });
+    }
+    return { organiser, friend };
+  }
+  const left = (userId: string) =>
+    count(env.admin.sql<{ n: number }[]>`
+      select count(*)::int as n from public.plan_private_needs where user_id = ${userId} and (start_point is not null or cardinality(diet) > 0)`);
+
+  it("the withdrawal does not wait for a deletion that is still running", async () => {
+    const { organiser, friend } = await sharedPlans(3);
+    let release!: () => void;
+    let ready!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const started = new Promise<void>((r) => (ready = r));
+    const deletion = env.admin.sql.begin(async (tx) => {
+      await tx`select private.delete_account(${organiser.userId}, false)`;
+      ready();
+      await gate;
+    });
+    await Promise.race([started, deletion]);
+    const answers = Promise.all([answer(friend, "location", false), answer(friend, "sensitive_profile", false)]).then(() => "answered");
+    const first = await Promise.race([answers, pause(2000).then(() => "waited")]);
+    release();
+    await Promise.all([deletion, answers]);
+    expect(first).toBe("answered");
+    expect(await left(friend.userId)).toBe(0);
+  });
+
+  it("both at the same moment: both succeed and nothing is left", async () => {
+    await Promise.all(
+      Array.from({ length: 4 }, async () => {
+        for (let i = 0; i < 4; i++) {
+          const { organiser, friend } = await sharedPlans(3);
+          await Promise.all([
+            env.deps.db.service(null, (tx) => tx`select private.delete_account(${organiser.userId}, false)`),
+            pause(randomInt(0, 15)).then(() => answer(friend, "location", false)),
+            pause(randomInt(0, 15)).then(() => answer(friend, "sensitive_profile", false)),
+          ]);
+          expect(await left(friend.userId)).toBe(0);
+        }
+      }),
+    );
+  });
+});
+
+describe("limits for a Plan are saved field by field", () => {
+  it("a field that was not sent stays; a field sent empty is cleared", async () => {
+    const p = await signIn(env);
+    const planId = await plan(p);
+    await answer(p, "location", true);
+    await answer(p, "sensitive_profile", true);
+    const put = (body: object) => p.client.call("putNeeds", { params: { planId }, body: body as never });
+    await put({ budgetCapMinor: 200000, currency: "KES", diet: ["vegan"], allergies: ["peanut"], notTonight: ["sushi"], startPoint: { lat: -1.28, lng: 36.81 } });
+    const row = async () => ({ ...(await env.admin.sql`
+      select budget_cap_minor, budget_cap_set, currency, diet, allergies, not_tonight, start_point is not null as point from public.plan_private_needs where plan_id = ${planId}`)[0] });
+    const all = { budgetCapMinor: 200000, budgetCapSet: true, currency: "KES", diet: ["vegan"], allergies: ["peanut"], notTonight: ["sushi"], point: true };
+    expect(await row()).toEqual(all);
+    await put({ notTonight: ["club"] });
+    expect(await row()).toEqual({ ...all, notTonight: ["club"] });
+    await put({ budgetCapMinor: null, diet: [], startPoint: null });
+    expect(await row()).toEqual({ ...all, notTonight: ["club"], budgetCapMinor: null, diet: [], point: false });
   });
 });

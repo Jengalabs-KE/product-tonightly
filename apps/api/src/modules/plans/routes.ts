@@ -644,34 +644,37 @@ export const planHandlers: Handlers = {
         if (!consent?.granted)
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
       }
-      const [cur] = await tx<{ budgetCapMinor: number | null; budgetCapSet: boolean; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
-                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]>`
-        select budget_cap_minor, budget_cap_set, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
-               extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
-          from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
-      const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
-      // Each limit is its own answer. A field that was never sent stays null ("use my profile", read when the Plan is
-      // checked), so one edit never wipes the others and a profile allergy added later still applies. Only a field sent
+      // Each limit is its own answer, and only the fields that were sent are written. A field that was never sent stays
+      // null ("use my profile", read when the Plan is checked), so one edit never wipes the others, a profile allergy
+      // added later still applies, and a value a withdrawal just cleared is never written back. Only a field sent
       // explicitly, even empty, overrides.
-      const next = {
-        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
-        budgetCapSet: Boolean(cur?.budgetCapSet) || body.budgetCapMinor !== undefined,
-        currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
-        notTonight: body.notTonight ?? cur?.notTonight ?? [],
-        startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
-        diet: body.diet ?? cur?.diet ?? null,
-        allergies: body.allergies ?? cur?.allergies ?? null,
-        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? null,
+      const sent = {
+        cap: body.budgetCapMinor !== undefined,
+        currency: body.currency !== undefined,
+        notTonight: body.notTonight != null,
+        startArea: body.startAreaId !== undefined,
+        startPoint: body.startPoint !== undefined,
+        diet: body.diet != null,
+        allergies: body.allergies != null,
+        cantTravel: body.cantTravelAreaIds != null,
       };
-      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
-                                                      diet, allergies, cant_travel_areas, budget_cap_set)
-               values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
+      const point = body.startPoint ?? null;
+      await tx`insert into public.plan_private_needs as n (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
+                                                           diet, allergies, cant_travel_areas, budget_cap_set)
+               values (${params.planId}, ${user.userId}, ${body.budgetCapMinor ?? null}, ${body.currency ?? null}, ${body.notTonight ?? []}, ${body.startAreaId ?? null},
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
-                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.budgetCapSet})
-               on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
-                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
-                 diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
-                 budget_cap_set = excluded.budget_cap_set, updated_at = now()`;
+                       ${body.diet ?? null}, ${body.allergies ?? null}, ${body.cantTravelAreaIds ?? null}, ${sent.cap})
+               on conflict (plan_id, user_id) do update set
+                 budget_cap_minor = case when ${sent.cap} then excluded.budget_cap_minor else n.budget_cap_minor end,
+                 budget_cap_set = n.budget_cap_set or excluded.budget_cap_set,
+                 currency = case when ${sent.currency} then excluded.currency else n.currency end,
+                 not_tonight = case when ${sent.notTonight} then excluded.not_tonight else n.not_tonight end,
+                 start_area_id = case when ${sent.startArea} then excluded.start_area_id else n.start_area_id end,
+                 start_point = case when ${sent.startPoint} then excluded.start_point else n.start_point end,
+                 diet = case when ${sent.diet} then excluded.diet else n.diet end,
+                 allergies = case when ${sent.allergies} then excluded.allergies else n.allergies end,
+                 cant_travel_areas = case when ${sent.cantTravel} then excluded.cant_travel_areas else n.cant_travel_areas end,
+                 updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;

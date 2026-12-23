@@ -20,6 +20,7 @@ import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
+import { readConsent } from "../consents/switch";
 import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
@@ -243,11 +244,14 @@ export async function transcribe(
   rt: AskRuntime,
   a: Asker,
   path: string,
-  _deps?: Deps,
+  deps: Deps,
 ): Promise<{ ok: true; text: string; costUsd: number; seconds: number; language?: string } | { ok: false; message: string }> {
   if (!rt.voice) return { ok: false, message: "Voice isn't available right now. Type your Ask instead." };
   const voice = rt.voice;
   try {
+    // A note that was waiting when the person withdrew is not listened to (and is deleted below).
+    const mic = await deps.db.service(a.user.userId, (tx) => readConsent(tx, a.user.userId, "microphone"));
+    if (mic?.granted === false) return { ok: false, message: "Voice notes are off. Turn on the microphone in Settings, or type instead." };
     const info = await voice.info(path);
     if (!info) return { ok: false, message: "I didn't get your voice note. Try again." };
     if (info.bytes > VOICE_MAX_BYTES) return { ok: false, message: "That voice note is too long. Keep it under a minute." };

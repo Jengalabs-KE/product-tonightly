@@ -4,6 +4,7 @@ import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
 import { readConsent } from "../consents/switch";
+import { enqueueWhatsapp } from "./enqueue";
 import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId } from "./lib";
 import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
@@ -20,6 +21,8 @@ export type WhatsappCommand =
   /** The person turned on WhatsApp plan updates in the app (and maybe marketing). */
   | { name: "contact_on"; userId: string; marketing: boolean; noticeVersion: string }
   | { name: "contact_off"; userId: string; noticeVersion: string }
+  /** The person turned news and offers off in the app: only the marketing consent goes, plan updates stay. */
+  | { name: "marketing_off"; userId: string; noticeVersion: string }
   /** An app member with WhatsApp updates on is in this Plan: send them its updates on WhatsApp. */
   | { name: "add_to_plan"; planId: string; userId: string }
   | { name: "plan_invite"; planId: string; userId: string }
@@ -47,9 +50,7 @@ export type WhatsappCommand =
    */
   | { name: "people_command"; planId: string; userId: string; action: "lock" | "cancel" | "walk_in" | "book" };
 
-export async function enqueueWhatsapp(tx: Tx, command: WhatsappCommand, opts: { dedupeKey?: string } = {}): Promise<void> {
-  await enqueue(tx, "whatsapp.command", command as unknown as Record<string, unknown>, { priority: 4, maxAttempts: 6, ...(opts.dedupeKey ? { dedupeKey: opts.dedupeKey } : {}) });
-}
+export { enqueueWhatsapp };
 
 /**
  * services/notify's way to WhatsApp (pass it as `whatsappOutbox` to its Notifier). One job per
@@ -153,6 +154,13 @@ export async function bookingDetails(tx: Tx, bookingId: string): Promise<(Bookin
 
 const HOW_TO_GATEWAY = { claim_flow: "venue_claim_flow", inbound_message: "whatsapp_reply", recorded_call: "phone_call", recorded_email: "email" } as const;
 
+/** Takes back the gateway's marketing yes for this account's number, if it holds one. */
+function marketingOff(gw: Gateway, userId: string, noticeVersion: string): boolean {
+  const who = gw.ctx.contacts.resolve(userId);
+  if (!who || !gw.ctx.consent.has(who, "wa_marketing")) return false;
+  return gw.recordConsent({ memberRef: userId, kind: "wa_marketing", granted: false, noticeVersion });
+}
+
 export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappCommand): Promise<Record<string, unknown>> {
   const db = deps.db;
   switch (cmd.name) {
@@ -196,13 +204,16 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       if (!r?.phone) return { skipped: "no number on the account" };
       return rt.run(async (gw) => {
         // The answer now, not the one this job was made for: it may run again after a withdrawal.
-        // DELETE /me/whatsapp from here on brings its own contact_off job, which runs after this unit.
+        // A withdrawal from here on (DELETE /me/whatsapp, or the switch in Settings: recordConsent)
+        // brings its own contact_off or marketing_off job, which runs after this unit.
         const now = await db.service(null, async (tx) => ({
           updates: (await readConsent(tx, cmd.userId, "whatsapp_reminders"))?.granted === true,
           marketing: (await readConsent(tx, cmd.userId, "marketing"))?.granted === true,
         }));
         if (!now.updates) return { skipped: "the person withdrew" };
         const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing && now.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
+        // Plan updates on, news and offers off: an earlier marketing yes goes too.
+        if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
         await db.service(null, (tx) => tx`
           insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
           values (${waRef.slice(3)}, ${cmd.userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))
@@ -212,6 +223,8 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
     }
     case "contact_off":
       return rt.run(async (gw) => ({ unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) }));
+    case "marketing_off":
+      return rt.run(async (gw) => ({ withdrawn: marketingOff(gw, cmd.userId, cmd.noticeVersion) }));
     case "add_to_plan": {
       const [p] = await db.service(null, (tx) => tx<{ end: Date | null }[]>`
         select upper(coalesce(agreed_window, proposed_window)) as end from public.plans where id = ${cmd.planId}`);

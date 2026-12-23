@@ -67,7 +67,7 @@ describe("the phone's kept plans", () => {
   });
 
   it("says when the phone would not store it, and skips anything broken", async () => {
-    const kv = memoryKv({ "tonightly.phone.plan.0": "not json" });
+    const kv = memoryKv({ "plansy.phone.plan.0": "not json" });
     expect(await readPhonePlans(kv)).toEqual([]);
     expect(await keepPhonePlan({ ...kv, set: async () => { throw new Error("no"); } }, kept())).toBe("failed");
   });

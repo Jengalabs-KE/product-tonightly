@@ -16,7 +16,7 @@ import { cancelText, changeBooking, COLUMNS, FINAL_STATES, isSelfRoute, type Boo
 import { isLoop, loadPlanState, lockPlanRow, OPEN_STATUSES, type PlanRow } from "./engine";
 import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
-import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop } from "./loop";
+import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop, storeFreshCutoff } from "./loop";
 import { requireOrganiser } from "./read";
 
 /** Decision D4 is open: on "Re-open the vote" the old votes stay. `false` clears them. */
@@ -331,8 +331,5 @@ async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Pr
   }
   if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= (v2.lastCutoff(now, table) ?? table)) return;
   if (isLoop(row) && (row.shape === "rsvp" || isIDecide(row))) return;
-  const cutoff = Math.min(now + 3600_000, Math.max(table - v2.k2LockAt(0), (now + table) / 2));
-  await tx`update public.plans set deadline = ${new Date(cutoff)}, extended = false,
-             settings = settings || '{"custom_deadline": true}'::jsonb, updated_at = now()
-           where id = ${row.id}`;
+  await storeFreshCutoff(tx, row.id, now, table);
 }

@@ -5,7 +5,7 @@
  */
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
-import { landingUrl } from "../_lib/config";
+import { privacyHref } from "@/src/legal-links";
 import { errorCode, errorText, GUEST_ACCOUNT } from "../_lib/errors";
 import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
 import { deviceId, useVenueSession } from "../_lib/session";
@@ -107,7 +107,7 @@ export function SignIn({ title, intro }: { title: string; intro: string }) {
         <Button type="submit" full loading={busy}>Send code</Button>
         <Text variant="caption" color="muted" as="p">
           This signs you in to your Plansy account, the same one as in the app; the privacy notice says how we use your number. Under the Kenya Data Protection Act you can see, fix or delete what we hold.{" "}
-          <a href={landingUrl("/privacy")} target="_blank" rel="noopener noreferrer">Privacy notice</a>
+          <a href={privacyHref()} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>
     </section>

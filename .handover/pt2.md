@@ -6,7 +6,7 @@ Ran as: opus, effort medium.
 
 ## Answer in one line
 
-Do not invite real testers yet: personal codes (PT1), an answer on registration, the new notice and a person for deletion requests come first. Nilay's eight yes or no questions are at the end of `docs/legal/19-tester-privacy-check.md`.
+Do not invite real testers yet: personal codes (PT1), an answer on registration, the new notice and a person for deletion requests come first. Nilay's eleven yes or no questions are at the end of `docs/legal/19-tester-privacy-check.md`.
 
 ## What changed
 
@@ -37,7 +37,7 @@ Checks run:
 
 - **Every data item names its table or file and its deletion path:** done. Section 1, 34 rows, plus a line for WhatsApp, payments and parties.
 - **Every legal statement has a source:** done. Links sit beside each one, with a list under "Sources". Each is marked for the advocate to confirm.
-- **The last page is a yes or no list of at most eight lines:** done, eight lines.
+- **The last page is a yes or no list of at most eight lines:** eight lines when written; the first fix round added three, so there are now eleven.
 
 ## Known limits
 
@@ -49,7 +49,7 @@ Checks run:
 
 ## What is left
 
-- Nilay: the eight answers.
+- Nilay: the eleven answers.
 - Code fixes, each with its file: section 6 of the document. Lines 1 to 10 are for before testers.
 - PT1 should store the tester's yes (`C-TEST-1`). The `consents` table needs a new type for it.
 - PF28 must add the notice line on outside AI, and the web ask, before it goes on.
@@ -58,7 +58,7 @@ Checks run:
 
 `STATUS.md`:
 
-> PT2 done (22 Dec 2026): tester privacy check in `docs/legal/19-tester-privacy-check.md`. Not cleared for real testers yet; eight yes or no questions wait for Nilay.
+> PT2 done (22 Dec 2026): tester privacy check in `docs/legal/19-tester-privacy-check.md`. Not cleared for real testers yet; eleven yes or no questions wait for Nilay.
 
 `docs/legal/README.md`, file table, after row 18:
 

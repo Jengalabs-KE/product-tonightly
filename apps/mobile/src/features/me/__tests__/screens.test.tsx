@@ -243,6 +243,29 @@ describe("Take composer", () => {
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_photo", contentType: "image/jpeg", bytes: 1234 });
   });
 
+  it("a photo that was cleared before posting is the one marked, also with a failed one before it (pxbill)", async () => {
+    const h = await b17Harness({ media: {
+      pickPhotos: vi.fn(async () => ["file:///photo-1.jpg", "file:///photo-2.jpg", "file:///photo-3.jpg"]),
+      upload: vi.fn(async (_link: unknown, uri: string) => { if (uri.includes("photo-1")) throw new Error("upload failed"); }),
+    } });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("add-photos"));
+    await waitFor(() => expect(h.media.upload).toHaveBeenCalledTimes(3));
+    press(tid("star-5"));
+    await waitFor(() => expect(disabled(tid("post-take"))).toBe(false));
+    h.world.cleared.push(1);
+    press(tid("post-take"));
+    expect(await screen.findByText("A photo waited too long and was cleared. Remove it and add it again.")).toBeTruthy();
+    const sent = (n: number) => (h.world.callsTo("POST", "/takes")[n]!.body as { photos: { path: string }[] }).photos.map((p) => p.path);
+    expect(sent(0)).toHaveLength(2);
+    // Both that can't be posted are marked: the one that never uploaded and the cleared one.
+    expect(screen.getAllByLabelText("Photo, failed to upload")).toHaveLength(2);
+    press(tid("post-take"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(2));
+    expect(sent(1)).toEqual([sent(0)[0]]); // the right one was marked: the good photo still goes
+  });
+
   it("leaves no photo copies on the phone once the composer closes", async () => {
     const h = await b17Harness();
     const view = render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));

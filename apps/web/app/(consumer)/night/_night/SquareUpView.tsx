@@ -402,7 +402,7 @@ export function PayerGoneView({ card, su, names: memberNames, onStartNew }: { ca
   return (
     <div className="c-wrap nt-page c-stack" data-testid="square-up-payer-gone">
       <SquareHead card={card} planId={card.planId} />
-      <Notice tone="warning">The person who paid this bill is no longer in the plan. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+      <Notice tone="warning">The person who paid this bill left the plan or deleted their account. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
       <div className="nt-split">
         <div className="nt-col">
           <Section id="sq-shares" title="Who pays what" note={`Bill ${formatKsh(su.totalShillings)}${su.tipShillings ? `, with a ${formatKsh(su.tipShillings)} tip` : ""}`}>
@@ -420,6 +420,7 @@ export function PayerGoneView({ card, su, names: memberNames, onStartNew }: { ca
           <section className="c-panel-flat c-stack">
             {mine ? <Text variant="label" as="p">Your part: {formatKsh(mine.due)}. {closedLine(mine)}.</Text> : null}
             <Text variant="body" color="text-2" as="p">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+            {card.myRole !== "organiser" && su.lines.some((l) => l.guest) ? <Text variant="body" color="text-2" as="p">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
             <Button full onClick={onStartNew}>Start a new one</Button>
           </section>
         </div>

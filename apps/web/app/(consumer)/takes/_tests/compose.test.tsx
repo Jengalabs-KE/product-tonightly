@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import * as contract from "../../../../../api/src/modules/takes/contract";
 import { ComposerView, type ComposerActions, type ComposerViewState } from "../_components/Composer";
 import {
-  blocker, cleanCustomTag, cleanDish, composeCalls, composeHref, createBody, EMPTY, halfStep, MAX_DISH_CHARS, overallLabel, quickTagSlugs, starTap, targetFromQuery, toggle, toggleDish, withAddedPhoto,
+  blocker, markCleared, cleanCustomTag, cleanDish, composeCalls, composeHref, createBody, EMPTY, halfStep, MAX_DISH_CHARS, overallLabel, quickTagSlugs, starTap, targetFromQuery, toggle, toggleDish, withAddedPhoto,
   type Draft, type Photo,
 } from "../_lib/compose";
 
@@ -102,6 +102,22 @@ describe("the calls", () => {
     await expect(refused.createTake({ placeId: PLACE, overall: 4 })).rejects.toMatchObject({ status: 400, message: "Tell us who is in this photo." });
     const out = composeCalls("http://api.test", async () => null, "d", f as unknown as typeof fetch);
     await expect(out.createTake({ placeId: PLACE, overall: 4 })).rejects.toMatchObject({ status: 401 });
+  });
+
+  it("a cleared photo is marked by its place in what was sent, not in the form (pxbill)", async () => {
+    const lost: Photo = { ...ready, id: "lost", path: null, state: "failed" };
+    const stale: Photo = { ...ready, id: "stale", path: `${PLAN}/stale.jpg` };
+    const d: Draft = { ...EMPTY, overall: 4, photos: [lost, ready, stale] };
+    const sent = createBody(d, target);
+    const calls = composeCalls("http://api.test", async () => "tok", "d", (async () =>
+      json(400, { error: { code: "bad_request", message: "A photo waited too long and was cleared. Remove it and add it again.", issues: [{ path: "body.photos.1.path", message: "Add this photo again." }] } })) as unknown as typeof fetch);
+    const e = await calls.createTake(sent).then(() => null, (x: unknown) => x);
+    const after = markCleared(d, sent.photos, (e as { issues?: { path: string }[] }).issues);
+    expect(after.photos.map((p) => [p.id, p.state])).toEqual([["lost", "failed"], ["a", "ready"], ["stale", "failed"]]);
+    expect(createBody(after, target).photos).toEqual([{ path: ready.path }]); // the next Post leaves it out
+    // Anything else wrong marks nothing.
+    expect(markCleared(d, sent.photos, [{ path: "body.photos.1.dishTag" }, { path: "body.text" }])).toBe(d);
+    expect(markCleared(d, sent.photos, undefined)).toBe(d);
   });
 
   it("asks for an upload link for a Take photo, then puts the file to it", async () => {

@@ -48,7 +48,7 @@ async function once(name: B17RouteName, req: { params?: Record<string, string>; 
   }
   if (!res.ok) {
     const parsed = ErrorBody.safeParse(json);
-    if (parsed.success) throw new ApiCallError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.retryAfterSeconds);
+    if (parsed.success) throw new ApiCallError(res.status, parsed.data.error.code, parsed.data.error.message, parsed.data.error.retryAfterSeconds, parsed.data.error.issues);
     throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);
   }
   return json;

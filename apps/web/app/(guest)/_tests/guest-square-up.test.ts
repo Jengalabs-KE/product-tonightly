@@ -74,8 +74,10 @@ describe("the person who paid is gone (pf37a)", () => {
   it("still shows the bill and who has paid, with nothing to tap and who can start a new one", () => {
     const html = panel(gone(), "mpesa");
     expect(html).toContain("Your part is KSh 1,500.");
-    expect(html).toContain("no longer in the plan");
-    expect(html).toContain("start a new one");
+    expect(html).toContain("left the plan or deleted their account");
+    expect(html).not.toContain("no longer in the plan");
+    // Only the organiser can put a guest by link in a new one (pxbill).
+    expect(html).toContain("ask the organiser to start a new one");
     expect(html).toContain("Zawadi");
     expect(html).not.toContain("<button");
     expect(html).not.toContain("+254");

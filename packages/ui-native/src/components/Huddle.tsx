@@ -136,7 +136,11 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     setStamp(s > 0 ? "in" : s < 0 ? "pass" : null);
     if (s) play("medium");
   };
+  /** The card has been taken down. */
+  const gone = useRef(false);
   const leaving = (s: number) => {
+    // Taken down between the release and this note of it: nothing is left to fly or to send it later.
+    if (gone.current) { live.current.onVote?.(s > 0 ? "in" : "pass"); return; }
     pending.current = s;
     flying.add(place.current);
   };
@@ -159,7 +163,10 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   // Taken down on the way (the list, another screen): the swipe still counts.
   const last = useRef(send);
   last.current = send;
-  useEffect(() => () => last.current(), []);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; last.current(); };
+  }, []);
   useAnimatedReaction(
     () => going.value !== 0 && Math.abs(x.value) >= edge,
     (gone) => { "worklet"; if (gone) { going.set(0); scheduleOnRN(flown); } },

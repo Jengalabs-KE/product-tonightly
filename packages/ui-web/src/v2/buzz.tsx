@@ -24,7 +24,7 @@ function webUrl(url: string | null | undefined): string | null {
 export type BuzzPillProps = {
   /** ranking.buzzText(label), or null: then nothing is drawn. Leave it null on a card that shows a warning. */
   text: BuzzTextLike | null | undefined;
-  /** On a photo: the kit's glass tag look. */
+  /** On a photo: the kit's glass tag look, over a second layer of the same glass so it reads on a white photo. */
   onPhoto?: boolean;
   testID?: string;
 };
@@ -34,7 +34,7 @@ export function BuzzPill({ text, onPhoto, testID }: BuzzPillProps) {
   if (!text || !text.pill) return null;
   return (
     <span className="bz-pill" data-buzz={text.icon} data-testid={testID}>
-      <span className="bz-vis" aria-hidden="true"><Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag></span>
+      <span className="bz-vis" aria-hidden="true" style={onPhoto ? { background: "var(--photo-glass)", borderRadius: "var(--radius-pill)" } : undefined}><Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag></span>
       <span className="bz-sr">{text.spoken}</span>
     </span>
   );

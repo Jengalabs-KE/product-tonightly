@@ -4,7 +4,7 @@ import { Linking } from "react-native";
 import { BuzzLine, BuzzPill, BuzzSheet, ThemeProvider, goodForBuzzStories, tokens, type BuzzSheetLike, type BuzzTextLike } from "../src/v2";
 import { StoryFrame, type Story } from "../src/v2/stories";
 import { BUZZ_STATES } from "../src/buzz/states";
-import { contrast } from "../src/a11y/contrast";
+import { composite, contrast } from "../src/a11y/contrast";
 import { THEMES, colors, forms, pkg, px, read, sameColour } from "./pui04Helpers";
 
 const typed: Story[] = goodForBuzzStories;
@@ -346,6 +346,21 @@ describe("contrast", () => {
         ["pill on a photo", contrast(c["on-photo"], c["photo-glass"], tokens.color.neutral["grey-800"])],
       ];
       for (const [name, ratio] of pairs) expect(ratio, name).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the pill's words read on the lightest photo, pure white (${theme})`, () => {
+      const c = colors[theme];
+      render(<ThemeProvider theme={theme}><BuzzPill text={state("hot").text} onPhoto testID="pill" /></ThemeProvider>);
+      const pill = screen.getByTestId("pill");
+      // Two layers of the kit's glass: the backing the pill draws, then the glass tag on it.
+      expect(sameColour(pill.style.backgroundColor, c["photo-glass"])).toBe(true);
+      expect(sameColour(tagOf(pill).style.backgroundColor, c["photo-glass"])).toBe(true);
+      expect(contrast(c["on-photo"], c["photo-glass"], composite(c["photo-glass"], "#FFFFFF"))).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`the pill off a photo draws no backing (${theme})`, () => {
+      render(<ThemeProvider theme={theme}><BuzzPill text={state("hot").text} testID="pill" /></ThemeProvider>);
+      expect(screen.getByTestId("pill").style.backgroundColor).toBe("");
     });
 
     it(`the sheet draws with those colours (${theme})`, () => {

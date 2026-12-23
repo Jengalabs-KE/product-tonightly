@@ -35,16 +35,18 @@ const openUrl = (url: string) => {
 export type BuzzPillProps = {
   /** ranking.buzzText(label), or null: then nothing is drawn. Leave it null on a card that shows a warning. */
   text: BuzzTextLike | null | undefined;
-  /** On a photo: the kit's glass tag look. */
+  /** On a photo: the kit's glass tag look, over a second layer of the same glass so it reads on a white photo. */
   onPhoto?: boolean;
   testID?: string;
 };
 
 /** The label on a card. Screen readers hear the full sentence. */
 export function BuzzPill({ text, onPhoto, testID }: BuzzPillProps) {
+  const theme = useTheme();
   if (!text || !text.pill) return null;
+  const backing = onPhoto ? { backgroundColor: theme.colors["photo-glass"], borderRadius: tokens.radius.pill } : null;
   return (
-    <View accessible aria-label={text.spoken} testID={testID} style={{ alignSelf: "flex-start" }}>
+    <View accessible aria-label={text.spoken} testID={testID} style={[{ alignSelf: "flex-start" }, backing]}>
       <Tag kind={onPhoto ? "glass" : "new"} icon={iconFor(text.icon)}>{text.pill}</Tag>
     </View>
   );

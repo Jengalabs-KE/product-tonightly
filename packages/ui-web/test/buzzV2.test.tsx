@@ -3,7 +3,7 @@ import { fireEvent, render, screen, within } from "@testing-library/react";
 import { BuzzLine, BuzzPill, BuzzSheet, ThemeProvider, goodForBuzzStories, type BuzzSheetLike, type BuzzTextLike } from "../src/v2";
 import { StoryFrame, type Story } from "../src/v2/stories";
 import { BUZZ_STATES } from "../src/buzz/states";
-import { contrast } from "../src/a11y/contrast";
+import { composite, contrast } from "../src/a11y/contrast";
 import { THEMES, allRules, blockRules, decl, pkg, px, read, role, roleOf } from "./pui04Helpers";
 
 const typed: Story[] = goodForBuzzStories;
@@ -351,5 +351,20 @@ describe("contrast", () => {
       ];
       for (const [name, ratio] of pairs) expect(ratio, name).toBeGreaterThanOrEqual(4.5);
     });
+
+    it(`the pill's words read on the lightest photo, pure white (${theme})`, () => {
+      render(<ThemeProvider theme={theme}><BuzzPill text={state("hot").text} onPhoto testID="pill" /></ThemeProvider>);
+      const pill = screen.getByTestId("pill");
+      // Two layers of the kit's glass: the backing the pill draws, then the glass tag on it.
+      expect(pill.querySelector(".bz-vis")!.getAttribute("style")).toContain("background: var(--photo-glass)");
+      expect(decl(".tag.glass", allRules).background).toBe("var(--photo-glass)");
+      const glass = role(theme, "photo-glass");
+      expect(contrast(role(theme, "on-photo"), glass, composite(glass, "#FFFFFF"))).toBeGreaterThanOrEqual(4.5);
+    });
   }
+
+  it("the pill off a photo draws no backing", () => {
+    render(<BuzzPill text={state("hot").text} testID="pill" />);
+    expect(screen.getByTestId("pill").querySelector(".bz-vis")!.getAttribute("style")).toBeNull();
+  });
 });

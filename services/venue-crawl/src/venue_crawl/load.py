@@ -6,8 +6,8 @@
 - Hours and the price band go in as `place_field_values` from the `venue_site` source with the
   `public_page` licence class, then the winners are recomputed: a venue's own claim and our checks rank
   above a public page, so this job never replaces them.
-- Hours: once a venue_site value exists, only an `hours` page can replace it, and never with fewer days
-  than the stored value (that case goes to a person's review and nothing changes).
+- Hours: once a venue_site value exists, only an `hours` page can replace it, and never with a read that
+  leaves a stored day not read (that case goes to a person's review and no hours change).
 - A menu is written only when the page gave at least one certain item, and never over a menu the
   venue uploaded or confirmed. An empty or broken read writes nothing, so the last good menu and hours
   stay.
@@ -33,6 +33,7 @@ SOURCE_KEY = "venue_site"
 LICENCE_CLASS = "public_page"
 LICENCE_TEXT = "Venue's own public page: facts and links only (repo rule 1)"
 CONFIDENCE = 0.7
+DAY_NAMES = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")  # keys "0".."6"
 
 
 class SourceOff(Exception):
@@ -190,9 +191,15 @@ def _days_known(week: dict) -> int:
     return sum(v is not None for v in week.values())
 
 
+def _days_lost(current: dict, new: dict) -> list[str]:
+    """The days the stored week knows (times or closed) that the new read does not."""
+    return [name for d, name in enumerate(DAY_NAMES) if current.get(str(d)) is not None and new.get(str(d)) is None]
+
+
 def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict) -> bool:
     """True when these hours may be written. Hours are taken from `hours` pages only while a venue_site value
-    exists; and a value that covers fewer days than the current one is never written without a person."""
+    exists; and a value that leaves any stored day not read is never written without a person, however many
+    days it covers."""
     cur.execute(LAST_SITE_HOURS, {"place": place_id, "src": src.id})
     row = cur.fetchone()
     if row is None:
@@ -200,10 +207,11 @@ def _hours_decision(cur: Any, src: Source, page: Page, place_id: str, new: dict)
     current = row[0] if isinstance(row[0], dict) else json.loads(row[0])
     if page.kind != "hours":
         return False  # a menu or prices page never replaces hours that the hours page gave
-    if _days_known(new) >= _days_known(current):
+    lost = _days_lost(current, new)
+    if not lost:
         return True
     text = (f"{page.venue}: the hours page now gives {_days_known(new)} days, the stored hours give "
-            f"{_days_known(current)}. Not changed; a person decides.")
+            f"{_days_known(current)}. It would lose: {', '.join(lost)}. Not changed; a person decides.")
     _queue(cur, src, page, {"type": "venue_site_hours", "place_id": place_id, "new_hours": new, "current_hours": current},
            "fewer_days", text)
     return False

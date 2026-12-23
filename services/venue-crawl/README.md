@@ -73,8 +73,9 @@ refused the source mid-run.
 - **Page memory:** a page's hash is kept only when its load said `written` or `unchanged`. After
   `no_match`, `review`, `empty`, `venue_menu_kept`, `taken_down`, `hours_held` or an error, the page is
   loaded again next run (a place whose website is added later, a chain a person resolves).
-- **Hours:** the hours stored from `venue_site` are replaced only by an `hours` page, and never by a page
-  that covers fewer days; that case goes to a person's review (`venue_site_hours`). The stored week has all
+- **Hours:** the hours stored from `venue_site` are replaced only by an `hours` page, and never by a read
+  that leaves any stored day (times or closed) not read, however many days it gives; that case goes to a
+  person's review (`venue_site_hours`), which names the days that would be lost. The stored week has all
   seven days: times, `[]` when the site says closed (a "closed" line, or `opens` and `closes` both `00:00`
   with no dates), and `null` when the day was not read. The app and the web page show `null` as "Not known".
   A week with no opening time at all is not stored. Hours lines are read

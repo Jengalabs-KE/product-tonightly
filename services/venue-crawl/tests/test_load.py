@@ -228,15 +228,65 @@ def test_a_day_not_read_is_stored_as_null_and_a_closed_day_as_empty():
     assert stored == {"0": ["09:00-17:00"], "1": None, "2": None, "3": None, "4": None, "5": None, "6": []}
 
 
-def test_a_closed_day_counts_as_read_and_an_unread_day_does_not():
+def _read(stored, new):
+    """Read `new` on the hours page of a place whose stored venue_site hours are `stored`."""
     page = next(p for p in SITE.pages if p.kind == "hours")
-    six = load.stored_week({str(d): ["10:00-22:00"] for d in range(6)})  # stored: Sunday not read
-    closed_sunday = {**{str(d): ["10:00-22:00"] for d in range(5)}, "6": []}  # Saturday not read
-    db = FakeDb(last_hours=six)
-    assert load.write(db, SITE, page, Facts(hours=closed_sunday), "h", NOW).hours
-    db = FakeDb(last_hours=six)
-    five = {str(d): ["10:00-22:00"] for d in range(5)}
-    assert load.write(db, SITE, page, Facts(hours=five), "h", NOW).outcome == "hours_held"
+    db = FakeDb(last_hours=stored)
+    return db, load.write(db, SITE, page, Facts(hours=new), "h", NOW)
+
+
+def _held_text(db, w):
+    assert _hours_values(db) == [] and w.outcome == "hours_held" and not w.hours
+    assert any("verification_queue" in s for s in db.writes())
+    cand = next(p for s, p in db.sql if s.startswith("INSERT INTO public.candidates"))
+    assert json.loads(cand["fields"])["type"] == "venue_site_hours"
+    return json.loads(cand["evidence"])["text"]
+
+
+def _days(*days, times="10:00-22:00"):
+    return {str(d): [times] for d in days}
+
+
+def test_a_closed_day_counts_as_read_and_an_unread_day_does_not():
+    six = load.stored_week(_days(*range(6)))  # stored: Monday to Saturday, Sunday not read
+    closed_sunday = {**_days(*range(5)), "6": []}  # Saturday not read
+    db, w = _read(six, closed_sunday)
+    text = _held_text(db, w)  # as many days as before, but Saturday would be lost
+    assert "now gives 6 days, the stored hours give 6" in text and "Saturday" in text
+    db, w = _read(six, _days(*range(5)))
+    assert "Saturday" in _held_text(db, w)
+
+
+def test_new_closed_days_never_make_up_for_stored_days_that_were_not_read():
+    nights = load.stored_week(_days(3, 4, 5, 6, times="18:00-02:00"))  # stored: Thursday to Sunday
+    new = {"0": [], "1": [], "2": [], **_days(3, times="18:00-02:00")}
+    db, w = _read(nights, new)
+    assert "Friday, Saturday, Sunday" in _held_text(db, w)
+
+
+def test_the_same_number_of_days_on_other_days_goes_to_a_person():
+    db, w = _read(load.stored_week(_days(*range(5))), _days(*range(1, 6)))  # Mon-Fri, then Tue-Sat
+    assert "Monday" in _held_text(db, w)
+
+
+@pytest.mark.parametrize("new", [
+    {**_days(*range(5)), "5": []},  # Saturday changed to closed
+    _days(*range(7)),  # Sunday added
+    {**_days(*range(6), times="09:00-21:00"), "6": []},  # new times, and Sunday now said closed
+])
+def test_a_read_that_keeps_every_stored_day_known_is_written(new):
+    db, w = _read(load.stored_week(_days(*range(6))), new)
+    assert w.hours and json.loads(_hours_values(db)[0]["value"]) == load.stored_week(new)
+    assert not any(s.startswith("INSERT INTO public.candidates") for s, _ in db.sql)
+
+
+def test_an_older_stored_value_with_missing_keys_counts_only_the_days_it_holds():
+    older = {"0": ["10:00-22:00"], "1": [], "2": None}  # Monday and Tuesday known; the rest missing or null
+    db, w = _read(older, {"0": ["10:00-22:00"], "1": []})
+    assert w.hours and _hours_values(db)
+    db, w = _read(older, _days(0, 2, 3, 4))  # more days than stored, but Tuesday would be lost
+    text = _held_text(db, w)
+    assert "Tuesday" in text and "Wednesday" not in text
 
 
 def test_hours_page_with_the_same_or_more_days_replaces_and_first_hours_always_go_in():

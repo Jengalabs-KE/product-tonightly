@@ -6,7 +6,7 @@
 // markers is the same text in both kits.
 import { useEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
 import { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
-import { AvatarStack, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
+import { AvatarStack, Icon, Skeleton, Tag, Text, type IconName } from "./base";
 import type { Person } from "./feed";
 import { GroupedList, Sheet } from "./structure";
 
@@ -411,17 +411,23 @@ export function ExploreCard(props: ExploreCardProps) {
     setMenuOpen(true);
   };
 
+  // The body sits inside a button, which may hold phrasing content only: spans, never the kit's Photo (a div).
+  // The classes are the kit's, so it looks the same.
   const body = (
     <>
-      <Photo uri={photoFailed ? null : photo} height={0} style={{ height: "auto" }} className="xc-pho">
+      <span className="pho xc-pho" style={{ display: "block", width: "100%", height: "auto" }}>
+        {photo && !photoFailed ? <img src={photo} alt="" loading="lazy" decoding="async" /> : (
+          <span className="np"><Icon name="image" size={28} /><span className="t-footnote">No photo yet</span></span>
+        )}
         {tag ? <span className="xc-tag" data-tag={tag.kind}><Tag kind="glass" icon={tag.kind === "buzz" ? "trend-up" : undefined}>{tag.text}</Tag></span> : null}
-      </Photo>
+      </span>
       <span className="xc-title">
         <Text variant="headline" lines={1}>{title}</Text>
         {verified ? <span className="xc-seal"><Icon name="seal-check" size={16} fill /></span> : null}
       </span>
-      <Text variant="body" color="2" as="div" lines={2} className="xc-line">{meta}</Text>
-      {shown.length ? <Text variant="body" as="div" lines={2} className="xc-line xc-reasons">{shown.map((r) => r.text).join(" · ")}</Text> : null}
+      {/* clamp-2 by class, not by `lines`: that would set display: block on a span and undo the clamp. */}
+      <Text variant="body" color="2" className="clamp-2 xc-line">{meta}</Text>
+      {shown.length ? <Text variant="body" className="clamp-2 xc-line xc-reasons">{shown.map((r) => r.text).join(" · ")}</Text> : null}
       {line ? (
         <span className="xc-social t-footnote">
           {"rating" in line ? (

@@ -13,9 +13,11 @@ Set-up took under 10 minutes on a clean cloud machine. In order:
 1. **`pnpm db:start` stops with "network supabase_network_tonightly not found".** As the brief warned. It always happens on a
    machine that never had the network. The script then says it is "recreating" a network that is not there. This works:
    `docker network create -o com.docker.network.bridge.host_binding_ipv4=127.0.0.1 supabase_network_tonightly`, then `pnpm db:start` again (about 1 minute).
-2. **Do not run `db:apply`.** The migrations already hold all of it. **But then one row is missing, and every staff member is
-   refused ("Not allowed") after a correct sign-in**, because `db:apply` is the only thing that writes it. The brief and the README do
-   not say so. Add it by hand on the local database, once:
+2. **Do not run `db:apply`.** The migrations already hold all of it. **But then one row is missing, and the console looks empty without
+   saying why.** Sign-in works and the menu opens, but Today shows 0 everywhere, the queue and the claims are empty, and a queue item opened
+   by address says "Not here". Do not report that as a fault: only `db:apply` writes the row, and the brief and the README do not say so.
+   (Correction: the first push of this file said staff are refused at sign-in. That was wrong; I had not tested it. This is what I saw when I
+   took the row away and put it back.) Add it by hand on the local database, once, before you walk:
    `insert into public.app_config (scope, key, value, is_public, note) values ('global', 'admin.require_aal2', 'false', false, 'LOCAL ONLY') on conflict do nothing;`
 3. **Docker was not running.** `dockerd` started by hand works.
 4. **Browser:** plain `chromium.launch()` from the machine's own Playwright works; `PW_CHROMIUM` was not needed for that.

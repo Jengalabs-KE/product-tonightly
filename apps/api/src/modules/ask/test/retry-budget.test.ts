@@ -5,7 +5,8 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { compatFromEnv } from "../../../../../../services/agents/src/model/config";
 import { totalUsd } from "../agents";
 import { paidStep } from "../paid";
-import { askEnv, member, type AskEnv } from "./helpers";
+import { setAskRuntime } from "../runtime";
+import { askEnv, call, member, seedTagged, type AskEnv } from "./helpers";
 
 let env: AskEnv;
 
@@ -49,5 +50,34 @@ describe("a retry never passes a budget", () => {
     expect(await step()).toEqual({ ok: false, why: "month" });
     expect(requests).toBe(3);
     expect(await env.rt.usage.monthSpentUsd(m.userId)).toBeLessThanOrEqual(one * 3.01);
+  });
+
+  it("a person who tries a failed Take draft again is charged each time, and the cap stops them", async () => {
+    const m = await member(env);
+    const [place] = await seedTagged(env, { area: "Kilimani", tag: "cocktail-bar", category: "drinks", n: 1 });
+    let requests = 0;
+    vi.stubGlobal("fetch", (async () => {
+      requests++;
+      throw new Error("connection dropped");
+    }) as typeof fetch);
+    // The real model adapter this time, so the whole path is tested.
+    const rt = await setAskRuntime(env.deps, { env: { TILLY_MODEL_PROVIDER: "http", TILLY_MODEL_BASE_URL: "http://model.invalid/v1", TILLY_MODEL_API_KEY: "made-up", TILLY_MODEL_SMALL: "made-up" } });
+    const one = totalUsd(rt.est.takeDraft);
+    rt.limits = { ...rt.limits, monthlySpendUsd: one * 2.5 };
+    const breaker = async () => Number((await env.admin.sql<{ usd: string | null }[]>`select sum(spend_micro_usd) as usd from public.budget_days where service = 'tier_s'`)[0]!.usd ?? 0) / 1e6;
+    const before = await breaker();
+    const checks: string[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await call(env, { token: m.token }, "POST", "/ask/take-drafts", { placeId: place, text: "um the the cocktails were great" });
+      expect(r.status).toBe(200);
+      expect(r.json.text).toBe("The cocktails were great");
+      checks.push((r.json.checks as string[])[0]!);
+    }
+    expect(requests).toBe(2);
+    expect(checks.map((c) => /unavailable/.test(c))).toEqual([true, true, false, false, false]);
+    expect(await rt.usage.monthSpentUsd(m.userId)).toBeCloseTo(2 * one, 5);
+    expect((await breaker()) - before).toBeCloseTo(2 * one, 5);
+    const runs = await env.admin.sql<{ cost: number }[]>`select cost_micro_usd::float8 as cost from public.agent_runs where user_id = ${m.userId} and agent = 'take_helper' order by cost desc`;
+    expect(runs.map((r) => r.cost)).toEqual([one, one, 0, 0, 0].map((usd) => Math.round(usd * 1e6)));
   });
 });

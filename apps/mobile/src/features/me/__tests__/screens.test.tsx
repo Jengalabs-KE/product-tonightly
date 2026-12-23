@@ -369,6 +369,13 @@ describe("Seen, Me and people", () => {
     press(await screen.findByTestId("open-spots"));
     press(await screen.findByText("Test Forest Walk"));
     expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
+    // Listed second, after the harness's one saved place.
+    const row = () => screen.getByText("Test Forest Walk").closest('[data-testid^="save-"]') as HTMLElement;
+    press(screen.getAllByLabelText("Move to a list")[1]!);
+    fireEvent.change(await screen.findByTestId("list-name"), { target: { value: "Weekend" } });
+    press(tid("list-save"));
+    await waitFor(() => expect(h.world.calls.filter((c) => c.method === "PUT" && c.path === "/me/saves").map((c) => c.body)).toEqual([{ activityId: thing, folder: "Weekend" }]));
+    await waitFor(() => expect(row().textContent).toContain("Weekend"));
   });
 
   it("a save removed in Me leaves no heart on elsewhere, for a place, an event and a thing", async () => {

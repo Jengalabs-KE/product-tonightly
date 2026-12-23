@@ -7,7 +7,9 @@ from __future__ import annotations
 import json
 from datetime import timedelta
 
-from discovery.models import EventStatus
+from discovery.dedupe import dedupe
+from discovery.models import Decision, EventStatus, Place, SourceLink, SourceType
+from discovery.scoring import Verdict
 
 from conftest import NOW
 from test_recheck_hourly import Web, add_event, tick, run_ticks
@@ -30,6 +32,38 @@ def markup(*nodes, text="<p>See you there.</p>"):
 
 def status(store, key):
     return store.item(f"evt_{key}").status
+
+
+ROOFTOP = "<p>The rooftop bar is temporarily closed. Live music in the garden tonight.</p>"
+
+
+def add_venue(store, url, due):
+    link = SourceLink("luma:nairobi", SourceType.TICKETING, url, "t", NOW - timedelta(days=1))
+    store.seed_source_checks({"luma:nairobi": 0}, NOW)
+    place = Place(id="plc_garden", name="Garden Bar", category="bars", website=url, sources=[link], first_seen=NOW,
+                  last_checked=NOW - timedelta(days=1))
+    cl = dedupe([place], NOW).clusters[0]
+    store.save(cl, Verdict(Decision.PUBLISH, 0.95, {}, {}, []), NOW, due)
+
+
+def test_an_event_on_its_home_page_does_not_keep_pulling_a_venue(make_store):
+    store = make_store()
+    web = Web({URL: ROOFTOP})
+    add_venue(store, URL, NOW + timedelta(days=6))
+    add_event(store, "a", URL, A)
+    run_ticks(store, web, NOW, timedelta(days=1))
+    assert web.asked
+    assert store.get("plc_garden")["visibility"] == "live"
+
+
+def test_a_venue_that_is_due_is_still_queued_from_a_shared_page(make_store):
+    store = make_store()
+    web = Web({URL: ROOFTOP})
+    add_venue(store, URL, NOW - timedelta(minutes=1))
+    add_event(store, "a", URL, A)
+    tick(store, web, NOW)
+    assert store.get("plc_garden")["visibility"] == "pending"
+    assert len(web.asked) == 1
 
 
 def test_one_cancelled_show_does_not_cancel_the_others_on_its_page(make_store):

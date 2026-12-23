@@ -344,7 +344,10 @@ def run_rechecks(store: Store, fetcher: Fetcher, optout: OptOutList, now: dateti
                     status_code, html = int(m.group(1)), ""
                 read[page] = (status_code, html, final_url)
                 for other in sharing.get(page, []):
-                    if other.id not in queued and (gate is None or not gate.why_not(other, recheck_url(other))):
+                    # Events only: a place's status never changes by itself, so the same words would queue it
+                    # again at every read and undo the staff decision. A place reads this when it is due.
+                    if isinstance(other, Event) and other.id not in queued and (
+                            gate is None or not gate.why_not(other, recheck_url(other))):
                         queued.add(other.id)
                         order.append(other)
             if isinstance(item, Event):

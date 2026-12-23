@@ -5,6 +5,7 @@
  * vote from the test ("as" helpers), so flows F-4 and F-5 run with three simulated members.
  */
 import { buildWorld, personId, PEOPLE } from "@tonightly/fixtures";
+import type { PlanComing } from "@tonightly/contracts";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 
 export const ME = "7d4e79da-7d92-406c-b496-ccbc7378f047";
@@ -69,6 +70,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     rejects?: Set<string>;
     /** T37: the organiser's pinned note. */
     note?: { text: string; at: string } | null;
+    /** The server's count of who is coming. Left out, as an older API does, until a test sets it. */
+    coming?: PlanComing;
   }
   const plans = new Map<string, PlanRow>();
   /** The status each plan had when it was called off (the API keeps it in plans.settings). */
@@ -115,7 +118,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       proposedWindow: p.proposedWindow, agreedWindow: p.agreedWindow, deadline: p.deadline, extended: false,
       settings: { anonymousPitches: true, openVoting: false, showPitchedBy: true, tillyPicks: true, pitchLimit: null, anyoneWithLink: true, approvalNeeded: false, ...p.settings },
       linkCode: p.linkCode, keycode: p.keycode, organiserId: p.members[0]!.userId, myRole: mine.role, myState: mine.state,
-      members: p.members.map((m) => memberOut(m, p)), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
+      members: p.members.map((m) => memberOut(m, p)), ...(p.coming ? { coming: p.coming } : {}), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
       loop: p.mode
         ? {
             thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
@@ -460,6 +463,15 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       p.line = [...(p.line ?? []), { userId, offerUntil }];
       const m = p.members.find((x) => x.userId === userId);
       if (m) m.state = "invited";
+    },
+    /** Browser guests in, by first name: the count the server makes from the members and these. */
+    setComing(planId: string, guests: string[], over: Partial<PlanComing> = {}) {
+      const p = plans.get(planId)!;
+      const going = p.members.filter((m) => m.state === "in");
+      p.coming = {
+        count: going.length + guests.length, maybe: p.members.filter((m) => m.state === "maybe").length, setByHand: false,
+        names: [...going.map((m) => ({ firstName: m.firstName ?? "Friend", guest: false })), ...guests.map((firstName) => ({ firstName, guest: true }))], ...over,
+      };
     },
     lock(planId: string) {
       decide(plans.get(planId)!, "deadline");

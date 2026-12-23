@@ -6,6 +6,7 @@
  * only what the person already sees on the Plan screens: no one's private needs, no phone numbers
  * of members, no location history.
  */
+import { comingGuests, comingOf } from "@tonightly/contracts";
 import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
 import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import type { Booking } from "../../plan/data/booking";
@@ -74,6 +75,11 @@ export interface NightCard {
   venue: CardVenue | null;
   booking: CardBooking | null;
   people: CardPerson[];
+  /**
+   * The server's count of who is coming, and the first names of guests who joined from the link. They
+   * are kept out of `people`: they have no account, so no home-safe ask, and Square up adds them itself.
+   */
+  coming?: { count: number; maybe: number; guests: string[] };
   myId: string;
   myState: PersonState;
   organiserName: string | null;
@@ -145,6 +151,12 @@ function cardBooking(b: Booking | null | undefined): CardBooking | null {
     by: b.route === "whatsapp" ? "tilly" : "self",
     name: b.details.name,
   };
+}
+
+/** The plan's one count, and its guests by first name. */
+function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
+  const c = comingOf(plan);
+  return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
 }
 
 export function buildCard(input: {
@@ -240,6 +252,7 @@ export function buildCard(input: {
     venue,
     booking,
     people,
+    coming: comingCard(plan),
     myId,
     myState: plan.myState,
     organiserName: organiser ? nameOf(organiser) : null,
@@ -301,13 +314,21 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
   return n;
 }
 
-/** "4 going · 1 maybe" for the card. Never more than names the group already sees. */
-export function whoLine(card: Pick<NightCard, "people">): string {
+/** "4 going, with Akinyi and Baraka · 1 maybe": never more than names the group already sees. The names are guests with no app, who are not in `people`. */
+export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
   const n = peopleCount(card);
-  const parts = [`${n.in} going`];
-  if (n.maybe) parts.push(`${n.maybe} maybe`);
+  const { count, maybe, guests } = card.coming ?? { count: n.in, maybe: n.maybe, guests: [] };
+  const parts = [`${count} going${withGuests(guests)}`];
+  if (maybe) parts.push(`${maybe} maybe`);
   if (n.out) parts.push(`${n.out} can't make it`);
   return parts.join(" · ");
+}
+
+function withGuests(names: readonly string[]): string {
+  if (names.length === 0) return "";
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more guests`] : [...names];
+  const last = shown.pop()!;
+  return `, with ${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
 }
 
 /** Is a saved copy for an account and plan still useful? (Kept for a week after the night.) */

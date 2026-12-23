@@ -4,10 +4,11 @@
  * `todayBlocks` gives the same page as separate blocks, one per row, so the screen can draw it as a list (M5-03).
  */
 import { buildTodayStates, failedRowTitle } from "@tonightly/contracts";
-import { Button, CardRow, EmptyState, ExploreCard, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
+import { Button, CardRow, EmptyState, ExploreCard, Photo, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
 import { useCallback, type ReactElement } from "react";
 import { View } from "react-native";
 import { Notice, Surface } from "@/src/ui";
+import { CardPhoto, useCardPhoto } from "../../explore/components/CardPhoto";
 import { careLine, matchLine, metaOf, type TodayCard, type TodayData } from "./model";
 
 export const TODAY_CARD_WIDTH = 272;
@@ -41,18 +42,33 @@ function SayCard({ testID, title, body, action, onAction }: { testID: string; ti
   );
 }
 
-/** One row's cards, side by side in the kit's recycling row. */
-function Cards({ cards, data, onOpen }: { cards: TodayCard[]; data: TodayData; onOpen?: (card: TodayCard) => void }) {
-  const { personal, usedPosition, at } = data;
-  const draw = useCallback((c: TodayCard) => (
-    <View style={{ width: TODAY_CARD_WIDTH, gap: tokens.space[1] }}>
-      <ExploreCard kind={c.kind} title={c.name} meta={metaOf(c)} photo={null} warning={undefined} personalised={personal} locationOn={usedPosition}
-        onPress={onOpen ? () => onOpen(c) : undefined} />
-      <Text variant="footnote" color="text-2">{careLine(c, new Date(at))}</Text>
+/**
+ * One card with its lines. The kit card draws its own photo and has no slot around it, so while the card is touched the
+ * same photo is laid over it to carry the tag that grows into the page's photo (M6-03).
+ */
+function CardCell({ c, data, onOpen }: { c: TodayCard; data: TodayData; onOpen?: (card: TodayCard) => void }) {
+  const photo = useCardPhoto(c.kind === "event" ? "event" : "place", c.id);
+  return (
+    <View style={{ width: TODAY_CARD_WIDTH, gap: tokens.space[1] }} onTouchStart={photo.claim}>
+      <View>
+        <ExploreCard kind={c.kind} title={c.name} meta={metaOf(c)} photo={null} warning={undefined} personalised={data.personal} locationOn={data.usedPosition}
+          onPress={onOpen ? () => onOpen(c) : undefined} />
+        {photo.claimed ? (
+          <View pointerEvents="none" aria-hidden style={{ position: "absolute", top: 0, left: 0, right: 0 }}>
+            <CardPhoto photo={photo}><Photo uri={null} height={(TODAY_CARD_WIDTH * 3) / 4} /></CardPhoto>
+          </View>
+        ) : null}
+      </View>
+      <Text variant="footnote" color="text-2">{careLine(c, new Date(data.at))}</Text>
       {matchLine(c) ? <Text variant="footnote" color="text-2">{matchLine(c)}</Text> : null}
       {c.facts.length ? <Text variant="footnote" color="text-muted">{c.facts.join(" · ")}</Text> : null}
     </View>
-  ), [personal, usedPosition, at, onOpen]);
+  );
+}
+
+/** One row's cards, side by side in the kit's recycling row. */
+function Cards({ cards, data, onOpen }: { cards: TodayCard[]; data: TodayData; onOpen?: (card: TodayCard) => void }) {
+  const draw = useCallback((c: TodayCard) => <CardCell c={c} data={data} onOpen={onOpen} />, [data, onOpen]);
   return <CardRow data={cards} keyOf={cardKey} renderItem={draw} />;
 }
 const cardKey = (c: TodayCard) => `${c.kind}-${c.id}`;

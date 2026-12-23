@@ -3,6 +3,7 @@ import { areaPointer, offlineRow, rowLines, type AreaCount, type ExplorePlace, t
 import { Art, ChipRow, Chip, GlassButton, Icon, IconTile, MatchScore, Pressable, Text, tokens, useTheme, type ArtName } from "@tonightly/ui-native/v2";
 import type { ReactNode } from "react";
 import { ScrollView, View } from "react-native";
+import { CardPhoto, useCardPhoto } from "../components/CardPhoto";
 import { PinSize } from "../components/PinSize";
 
 const { space } = tokens;
@@ -50,10 +51,11 @@ export function PlaceStatus({ place, now }: { place: ExplorePlace; now: Date }) 
 export function PlaceRow({ place, now, located, onPress, noPhoto }: { place: ExplorePlace; now: Date; located: boolean; onPress?: (id: string) => void; noPhoto?: boolean }) {
   const c = useTheme().colors;
   const l = rowLines(place, now, located);
+  const photo = useCardPhoto("place", place.id);
   return (
-    <Pressable role="button" feedback="dim" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)}
+    <Pressable role="button" feedback="dim" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onPress?.(place.id)} onPressIn={photo.claim}
       style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: 72, paddingVertical: space[2], paddingHorizontal: tokens.space.gutter }}>
-      {noPhoto ? <IconTile icon="map-pin" /> : <Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} />}
+      {noPhoto ? <IconTile icon="map-pin" /> : <CardPhoto photo={photo}><Art name={artFor(place.kind)} width={64} height={64} radius={tokens.radius.md} /></CardPhoto>}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="headline" lines={1}>{place.name}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{l.meta}</Text>

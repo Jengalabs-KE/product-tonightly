@@ -4,22 +4,25 @@
 // decision #17); totals follow the one rule, with a plain note that small plans are not anonymous (#4).
 // "Simply decide" (plan mode "simple") has no vote: each person picks the one place that works for
 // them, in the words the guest page uses. The server refuses anything else there.
-import { useMemo, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import type { ResponseOf } from "@tonightly/contracts";
 import { allGoneText, ApiCallError, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
-import { Button, GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
+import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/votes";
-import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
+import { eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Card, Chip, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
+import { ActionButton, Card, Chip, Empty, Heading, HuddleVote, Notice, PitchCounter, SegmentedControl, Thumb } from "./kit";
+import { later } from "./later";
+import type { PlaceHit, SearchMsg } from "./PitchSearch";
 import type { Pitch, PlanData } from "./usePlan";
-import { isDecided, isOpen, type Plan } from "./words";
+import { isDecided, isOpen } from "./words";
+
+const PitchSearch = later(() => import("./PitchSearch").then((m) => m.PitchSearch));
+const SwipeView = later(() => import("./SwipeView").then((m) => m.SwipeView));
+export const preloadPitchParts = () => Promise.all([PitchSearch.preload(), SwipeView.preload()]);
 
 type VoteValue = StoredVote;
-type PlaceHit = ResponseOf<"searchPlaces">["places"][number];
-type SearchMsg = { tone: "success" | "warning" | "error"; text: string };
 export type PitchesInitial = { mode?: "list" | "swipe"; searchOpen?: boolean; hits?: PlaceHit[]; msg?: SearchMsg };
 
 export function pitchMeta(p: Pitch): string {
@@ -68,7 +71,11 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
       try {
         if (on) await api.call("castVote", { params: { planId: plan.id, pitchId }, body: { value: "in", via: "list" } });
         else await api.call("clearVote", { params: { planId: plan.id, pitchId } });
-        if (tap === taps.current) onChange();
+        if (tap === taps.current) {
+          // An earlier tap may have failed since this one was made: its error is out of date now.
+          setError(null);
+          onChange();
+        }
       } catch (e) {
         if (tap === taps.current) patch((d) => ({ ...d, votes: was }));
         setError(errorText(e));
@@ -120,13 +127,15 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
+  // "You're in" is about the person's answer, not the pick: someone in line, or on Maybe, can pick too.
+  const amIn = plan.myState === "in";
   const how = !simple
     ? "Vote In, Maybe or Pass on each."
     : onePlace
       ? null
       : votes.size
-        ? "You're in. Tap another place to change your pick. Tap your pick again to take it back; you stay in."
-        : "One tap. You're in, and that's your pick.";
+        ? `${amIn ? "You're in. " : ""}Tap another place to change your pick. Tap your pick again to take it back${amIn ? "; you stay in" : ""}.`
+        : amIn ? "One tap. You're in, and that's your pick." : "One tap, and that's your pick.";
 
   return (
     <Card id="pitches" title={!open ? "The pitches" : picking ? "Which works for you?" : "Pitch and vote"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
@@ -146,28 +155,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         {!pitches.length ? (
           <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
         ) : mode === "swipe" && open && !allGone && !simple ? (
-          top ? (
-            <div className="plw-swipe">
-              <SwipeCard
-                key={top.id}
-                name={top.target?.name ?? "A pitch"}
-                meta={pitchMeta(top)}
-                art={artFor(top.target?.category ?? "food")}
-                artVariant={artVariant(top.placeId ?? top.eventId ?? top.id)}
-                badge={top.byTilly ? <Tag kind="tilly" icon="sparkle">Tilly&apos;s pick</Tag> : undefined}
-                reasons={[
-                  ...(top.reason ? [{ icon: "check-circle" as const, text: top.reason }] : []),
-                  ...top.flags.map((f) => ({ icon: "warning" as const, text: f, tone: "warning" as const })),
-                  ...(top.tableStatus ? [{ icon: "clock" as const, text: TABLE_STATUS_TEXT[top.tableStatus] }] : []),
-                ]}
-                onVote={(v: Vote) => void vote(top.id, v)}
-              />
-              <RoundVoteButtons placeName={top.target?.name ?? "this pitch"} onVote={(v) => void vote(top.id, v)} />
-              <Text variant="footnote" color="muted" as="p">{unvoted.length} left to vote on</Text>
-            </div>
-          ) : (
-            <Notice tone="success">You&apos;ve voted on every pitch. Switch to List to change a vote.</Notice>
-          )
+          <SwipeView top={top} left={unvoted.length} onVote={(id, v) => void vote(id, v)} />
         ) : (
           <>
           {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}
@@ -227,70 +215,5 @@ function PitchRow({ pitch, value, tally, open, simple, onVote, onPick, onWithdra
         </div>
       ) : null}
     </li>
-  );
-}
-
-function PitchSearch({ plan, pitched, open, onClose, onPitched, initial }: { plan: Plan; pitched: Set<string>; open: boolean; onClose: () => void; onPitched: () => void; initial?: PitchesInitial }) {
-  const { api } = useSession();
-  const [q, setQ] = useState("");
-  const [hits, setHits] = useState<PlaceHit[] | null>(initial?.hits ?? null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [msg, setMsg] = useState<SearchMsg | null>(initial?.msg ?? null);
-  const [note, setNote] = useState("");
-
-  const search = async () => {
-    if (q.trim().length < 2) return;
-    setBusy("search");
-    setMsg(null);
-    try {
-      const r = await api.call("searchPlaces", { query: { q: q.trim(), limit: 12 } });
-      setHits(r.places.filter((p) => p.status === "open" || p.status === "unverified"));
-    } catch (e) {
-      setMsg({ tone: "error", text: errorText(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-  const pitch = async (p: PlaceHit) => {
-    setBusy(p.id);
-    setMsg(null);
-    try {
-      const r = await api.call("createPitch", { params: { planId: plan.id }, body: { placeId: p.id, source: "search", note: note.trim() || undefined } });
-      const replaced = !r.replacedPitchId ? "" : plan.loop ? " It took another spot's place, because the list was full." : " It replaced your oldest pitch, because the list was full.";
-      setMsg(r.warning ? { tone: "warning", text: `Pitched.${replaced} Heads up (only you see this): ${r.warning}` } : { tone: "success", text: `Pitched ${p.name}. ${r.allowance.left} left.${replaced}` });
-      setNote("");
-      onPitched();
-    } catch (e) {
-      setMsg({ tone: "error", text: errorText(e) });
-    } finally {
-      setBusy(null);
-    }
-  };
-  const list = useMemo(() => hits ?? [], [hits]);
-  return (
-    <Sheet open={open} title="Pitch a spot" onClose={onClose} detent="large" grouped>
-      <form className="plw-formrow" role="search" onSubmit={(e) => { e.preventDefault(); void search(); }}>
-        <TextField label="Search places" hideLabel icon="magnifying-glass" placeholder="Search places by name" value={q} onChange={(e) => setQ(e.target.value)} maxLength={80} />
-        <ActionButton type="submit" loading={busy === "search"}>Search</ActionButton>
-      </form>
-      <TextField label="Add a note (optional)" placeholder="Great for groups, live band on Fridays" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
-      {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
-      {hits && !list.length ? <Text variant="body" color="muted" as="p">Nothing by that name. Try another spelling.</Text> : null}
-      {list.length ? (
-        <div className="plw-hits">
-          <GroupedList inset={16}>
-            {list.map((p) => (
-              <div key={p.id} className="li plw-wrap">
-                <span className="grow">
-                  <span className="t-label plw-block">{p.name}</span>
-                  <span className="t-footnote c-muted">{joinMeta([kindLabel(p.category, p.subcategory), money(p.pricePerHeadMinor, p.currency)])}</span>
-                </span>
-                {pitched.has(p.id) ? <Tag>Already pitched</Tag> : <ActionButton kind="tinted" size="sm" onClick={() => void pitch(p)} loading={busy === p.id} disabled={plan.pitchAllowance.left <= 0}>Pitch</ActionButton>}
-              </div>
-            ))}
-          </GroupedList>
-        </div>
-      ) : null}
-    </Sheet>
   );
 }

@@ -7,14 +7,14 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeData, PITCH_A, PITCH_B } from "./world";
 import type { PlanData } from "../usePlan";
 
-const api = vi.hoisted(() => ({ calls: [] as string[], fail: false }));
+const api = vi.hoisted(() => ({ calls: [] as string[], fail: false, failNext: 0 }));
 vi.mock("../../session/SessionProvider", async (original) => ({
   ...(await original<typeof import("../../session/SessionProvider")>()),
   useSession: () => ({
     api: {
       call: async (name: string, input: { params: { pitchId: string }; body?: { value: string } }) => {
         api.calls.push([name, input.params.pitchId, input.body?.value].filter(Boolean).join(" "));
-        if (api.fail) throw new Error("made-up failure");
+        if (api.fail || api.failNext-- > 0) throw new Error("made-up failure");
         return {};
       },
     },
@@ -54,6 +54,7 @@ afterEach(async () => {
   box.remove();
   api.calls = [];
   api.fail = false;
+  api.failNext = 0;
 });
 
 describe("Simply decide on the plan page", () => {
@@ -84,6 +85,28 @@ describe("Simply decide on the plan page", () => {
     await tap("I'm in, Saffron Yard");
     expect(pressed()).toEqual([]);
     expect(box.querySelector('[role="alert"]')).toBeTruthy();
+  });
+
+  it("does not tell someone who is not in that they are, before or after a pick", async () => {
+    await mount(makeData({ planOver: { loop: loop(), myState: "invited" }, votes: new Map() }));
+    expect(box.textContent).toContain("One tap, and that's your pick.");
+    expect(box.textContent).not.toMatch(/You're in|you stay in/);
+    await tap("I'm in, Saffron Yard");
+    expect(box.textContent).toContain("Tap another place to change your pick. Tap your pick again to take it back.");
+    expect(box.textContent).not.toMatch(/You're in|you stay in/);
+  });
+
+  it("takes an old error down once a later pick is saved", async () => {
+    await mount(start());
+    api.failNext = 1;
+    await act(async () => {
+      button("I'm in, Saffron Yard")!.click();
+      button("I'm in, Blue Door Bar")!.click();
+    });
+    await settle();
+    expect(api.calls).toEqual([`castVote ${PITCH_A} in`, `castVote ${PITCH_B} in`]);
+    expect(pressed()).toEqual(["Your pick: Blue Door Bar"]);
+    expect(box.querySelector('[role="alert"]')).toBeNull();
   });
 
   it("offers nothing to tap on a one-place plan, which the server would refuse", async () => {

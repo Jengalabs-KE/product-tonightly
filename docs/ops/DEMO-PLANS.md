@@ -42,9 +42,10 @@ SQL is used only to move time for "happened" and "expired", and only on the demo
 ## Before you run it
 
 1. Staging is up: `bash infra/staging/deploy.sh status`.
-2. Seeded sign-in is on: `STAGING_SEED_SIGNIN=on` in `infra/staging/.env.staging` (see `docs/ops/STAGING.md`).
-3. Staging has at least **three live places**. The script never adds places. With fewer, it stops and changes nothing.
-4. Node 20 or later on the server. The script needs nothing installed.
+2. Tester codes are off (`TESTER_CODES` empty). With them on, the script and the "View as" page cannot sign the demo people in.
+3. Seeded sign-in is on: `STAGING_SEED_SIGNIN=on` in `infra/staging/.env.staging` (see `docs/ops/STAGING.md`).
+4. Staging has at least **three live places**. The script never adds places. With fewer, it stops and changes nothing.
+5. Node 20 or later on the server. The script needs nothing installed.
 
 ## Run it
 

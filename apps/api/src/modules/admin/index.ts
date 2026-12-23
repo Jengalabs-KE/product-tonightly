@@ -1,5 +1,5 @@
 /**
- * `POST /admin/actions/{name}`: the admin console's staff actions (collections only so far).
+ * `POST /admin/actions/{name}`: the admin console's staff actions (collections and tester codes so far).
  *
  * In order, each refusal changing nothing:
  *   1. closed unless ADMIN_AUTH_URL and ADMIN_AUTH_ANON_KEY are set (auth.ts);
@@ -8,7 +8,8 @@
  *   4. an active account with a staff role, and a second factor outside local and test runs;
  *   5. an action from the fixed table, the role it needs, and input that fits its contract;
  *   6. `private.admin_<action>(staff ID, …)` in one transaction as service_role. The database
- *      checks the role again and writes the audit row.
+ *      checks the role again and writes the audit row. Tester codes are the API's own work
+ *      (auth/testers.ts), with its own audit row.
  * Every answer is an AdminResponse: `{ ok: true, result }` or `{ ok: false, error }`.
  */
 import { Hono, type Context } from "hono";
@@ -24,8 +25,11 @@ import {
   errorCodeFromSqlState,
   type AdminErrorCode,
   type AdminResponse,
+  testerActions,
   type CollectionActionName,
+  type TesterActionName,
 } from "./contract";
+import { cancelTesterCode, createTesterCode, listTesterCodes } from "../auth/testers";
 
 export { adminActionRoutes } from "./contract";
 
@@ -82,6 +86,18 @@ export function buildAdminCall(name: CollectionActionName, actorId: string, inpu
   return { text: `select private.${spec.fn}(${params.join(", ")}) as result`, values };
 }
 
+async function runTesterAction(deps: Deps, name: TesterActionName, actor: string, input: unknown): Promise<unknown> {
+  try {
+    if (name === "tester.list") return await listTesterCodes(deps);
+    if (name === "tester.make") return await createTesterCode(deps, { ...testerActions[name].input.parse(input), actor });
+    return await cancelTesterCode(deps, { ...testerActions[name].input.parse(input), actor });
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e;
+    const code = ({ 400: "invalid", 403: "forbidden", 404: "not_found", 409: "conflict" } as const)[e.status];
+    throw new Refusal(code ?? "unavailable", e.message);
+  }
+}
+
 async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<unknown> {
   if (!auth) throw new Refusal("unavailable", "Staff actions are not switched on here.");
   const secret = deps.config.staffGatewaySecret;
@@ -103,9 +119,10 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   if (!local && who.aal !== "aal2") throw new Refusal("unauthenticated", "Confirm your second factor first.");
 
   const name = c.req.param("name") ?? "";
-  if (!Object.hasOwn(collectionActions, name)) throw new Refusal("invalid", "Unknown action.");
-  const action = name as CollectionActionName;
-  const allowed: readonly string[] = collectionActions[action].roles;
+  const tester = Object.hasOwn(testerActions, name);
+  if (!tester && !Object.hasOwn(collectionActions, name)) throw new Refusal("invalid", "Unknown action.");
+  const spec = tester ? testerActions[name as TesterActionName] : collectionActions[name as CollectionActionName];
+  const allowed: readonly string[] = spec.roles;
   if (!roles.some((r) => allowed.includes(r))) throw new Refusal("forbidden", "Your role cannot do that.");
 
   let body: unknown;
@@ -114,10 +131,11 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   } catch {
     throw new Refusal("invalid", "Send a JSON body.");
   }
-  const parsed = collectionActions[action].input.safeParse(body);
+  const parsed = spec.input.safeParse(body);
   if (!parsed.success) throw new Refusal("invalid", parsed.error.issues[0]?.message ?? "Check the form.");
 
-  const call = buildAdminCall(action, who.userId, parsed.data as Record<string, unknown>);
+  if (tester) return runTesterAction(deps, name as TesterActionName, who.userId, parsed.data);
+  const call = buildAdminCall(name as CollectionActionName, who.userId, parsed.data as Record<string, unknown>);
   const [row] = await deps.db.service(who.userId, (tx) => tx.unsafe(call.text, call.values));
   return (row as { result?: unknown } | undefined)?.result ?? null;
 }

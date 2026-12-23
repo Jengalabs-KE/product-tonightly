@@ -189,15 +189,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
-    () =>
+    (): Client => {
       // eslint-disable-next-line react-hooks/refs
-      createLazyClient({
+      const c = createLazyClient({
         baseUrl: API_URL,
         getToken,
         headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
         validate: process.env.NODE_ENV !== "production",
-      }),
-    [getToken],
+      });
+      return {
+        call: (name, req) =>
+          c.call(name, req).catch((e: unknown) => {
+            // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
+            // too, so this browser signs out now and not when the token runs out.
+            const token = current.current?.accessToken;
+            if (e instanceof ApiCallError && e.code === "session_ended" && token) void refresh(token);
+            throw e;
+          }),
+      };
+    },
+    [getToken, refresh],
   );
 
   useEffect(() => {

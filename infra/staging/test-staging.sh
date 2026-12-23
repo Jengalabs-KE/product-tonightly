@@ -34,6 +34,8 @@ check 5 "restore failure does not stop the restart" "$HERE/deploy.sh" '|| echo "
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
 check 3 "runbook states how sign-in works" "$ROOT/docs/ops/STAGING.md" 'STAGING_SEED_SIGNIN=on'
 check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.yaml" 'STAGING_SEED_SIGNIN'
+check pt1 "compose passes the tester code switch, off by default" "$HERE/compose.yaml" '  TESTER_CODES: ${TESTER_CODES:-}'
+check pt1 "settings template names the tester code switch" "$HERE/staging.env.example" 'TESTER_CODES='
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 n=$(grep -cF 'GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}' "$HERE/compose.yaml")
 if [ "$n" = 2 ]; then echo "ok   [ps11] the guest secret reaches the API and the web app"; else echo "FAIL [ps11] guest secret passed $n time(s), want 2"; fail=1; fi

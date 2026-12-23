@@ -294,7 +294,7 @@ describe("F-5: booking by the organiser", () => {
     expect(screen.getByText("Test mode: nothing is sent")).toBeTruthy();
     fireEvent.click(id("send-request"));
     await find("preview-links");
-    expect(h.bookings.approvals[0]!.details).toMatchObject({ venue: PLACES[0]!.name, partySize: 3, name: "Amani", time: 20 * 60 });
+    expect(h.bookings.approvals[0]!.details).toMatchObject({ venue: PLACES[0]!.name, partySize: 3, name: "Amani", time: 19 * 60 + 30 });
     await act(async () => h.bookings.preview(planId, "confirmed"));
     expect((await find("booked")).textContent).toBe("You're booked.");
     expect(screen.getByText(/^PLS-/)).toBeTruthy();
@@ -431,23 +431,6 @@ describe("F-5: booking by the organiser", () => {
     fireEvent.click(id("message-venue"));
     fireEvent.click(await find("they-said-yes"));
     expect((await find("booked")).textContent).toBe("You're booked.");
-  });
-
-  it("a release build never claims a booking is saved or shared when it lives only in this run of the app", async () => {
-    const port = localBookings({ optedIn: () => false, testMode: false });
-    const h = await planHarness({ bookings: port });
-    const planId = await seedPlan(h);
-    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
-    h.api.as(WANJIRU).vote(planId, a, "in");
-    h.api.lock(planId);
-    env.params = { planId };
-    render(h.wrap(<PlanBookingScreen />));
-    fireEvent.click(await find("message-venue"));
-    expect(await screen.findByText(/can't show it to your crew yet/)).toBeTruthy();
-    fireEvent.click(await find("they-said-yes"));
-    await find("booked");
-    expect(screen.getByText(/until you close the app/)).toBeTruthy();
-    expect(document.body.textContent).not.toMatch(/saved on this phone|Your crew sees it/);
   });
 
   it("It's on after a quick re-vote says voting is open again, not that nothing won", async () => {

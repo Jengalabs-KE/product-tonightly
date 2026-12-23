@@ -1,12 +1,15 @@
 /**
- * Which booking port the screens use. By default the local stand-in. With EXPO_PUBLIC_TILLY_BOOKING=1
- * the live port (pb5, `tillyBookings.ts`) runs Tilly's route on the API, which books demo venues only.
+ * Which booking port the screens use. In the app the plan's booking is always the server's
+ * (`serverBookings.ts`), so everyone in the plan sees the same table. Only Tilly's own route differs by
+ * build: the local stand-in by default, and with EXPO_PUBLIC_TILLY_BOOKING=1 the live port (pb5,
+ * `tillyBookings.ts`) on the API, which books demo venues only.
  */
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { API_URL } from "@/src/shell/config";
 import { useShell } from "@/src/shell/Shell";
 import { isStoreBuild } from "@/src/shell/storeBuild";
 import { localBookings, type Booking, type BookingPort } from "./booking";
+import { serverBookings } from "./serverBookings";
 import { tillyBookings, tillyCaller } from "./tillyBookings";
 
 // Dev and test builds play Tilly's WhatsApp route on the phone ("Test mode"). A release build without
@@ -27,22 +30,16 @@ export function BookingPortProvider({ port, children }: { port: BookingPort; chi
   return <Ctx.Provider value={port}>{children}</Ctx.Provider>;
 }
 
-/** Inside the shell: swaps in the live port when EXPO_PUBLIC_TILLY_BOOKING=1, else changes nothing. */
+/** Inside the shell: the plan's booking on the server, around Tilly's live port when EXPO_PUBLIC_TILLY_BOOKING=1. */
 export function LiveBookingPort({ children, on = TILLY_BOOKING_LIVE }: { children: ReactNode; on?: boolean }) {
   const shell = useShell();
-  const port = useMemo(
-    () =>
-      on
-        ? tillyBookings({
-            call: tillyCaller({ baseUrl: API_URL, getToken: () => shell.session.getAccessToken(), deviceId: shell.deviceId }),
-            api: shell.api,
-            // Own WhatsApp and calls stay on the phone, as before; no venue is "opted in" there.
-            fallback: localBookings({ optedIn: () => false, testMode: false }),
-          })
-        : null,
-    [on, shell],
-  );
-  return port ? <BookingPortProvider port={port}>{children}</BookingPortProvider> : <>{children}</>;
+  const outer = useBookings();
+  const port = useMemo(() => {
+    const call = tillyCaller({ baseUrl: API_URL, getToken: () => shell.session.getAccessToken(), deviceId: shell.deviceId });
+    const base = on ? tillyBookings({ call, api: shell.api, fallback: localBookings({ optedIn: () => false, testMode: false }) }) : outer;
+    return serverBookings({ call, api: shell.api, base });
+  }, [on, shell, outer]);
+  return <BookingPortProvider port={port}>{children}</BookingPortProvider>;
 }
 
 export function useBookings(): BookingPort {

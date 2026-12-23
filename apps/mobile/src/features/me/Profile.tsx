@@ -17,6 +17,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
+import { saveStore } from "../explore/hub/saves";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { NoAccountMe } from "@/src/features/onboarding/NoAccountMe";
 import { nav } from "./nav";
@@ -199,9 +200,10 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const unsave = async (id: string) => {
+  const unsave = async (id: string, ref: TargetRef) => {
     try {
       await api.call("deleteSave", { params: { saveId: id } });
+      saveStore.forget(ref.kind === "place" ? { placeId: ref.id } : ref.kind === "event" ? { eventId: ref.id } : { activityId: ref.id });
       saves.setData((d) => (d ? { saves: d.saves.filter((s) => s.id !== id) } : d));
     } catch (e) {
       setError(messageFor(e));
@@ -249,7 +251,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
                 right={
                   <View style={{ flexDirection: "row", gap: space[2] }}>
                     <IconButton icon="list-bullets" size={36} label="Move to a list" onPress={() => { setMoving(s); setFolder(s.folder ?? ""); }} />
-                    <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id)} />
+                    <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id, ref)} />
                   </View>
                 } />
             );

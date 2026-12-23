@@ -85,6 +85,13 @@ class SaveStore {
     this.emit();
   }
 
+  /** A save that was removed by its ID (in Me): its heart goes off on every screen. */
+  forget(t: Target) {
+    if (!this.saved.delete(keyOf(t))) return;
+    this.emit();
+    emitUnsaved(t);
+  }
+
   /** Optimistic toggle; on failure the heart goes back and `error` says why. */
   async toggle(api: Client, t: Target, name?: string): Promise<boolean> {
     const k = keyOf(t);

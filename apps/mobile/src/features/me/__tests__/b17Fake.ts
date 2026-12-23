@@ -243,6 +243,9 @@ export function b17World() {
 
   return {
     takes, comments, notices, activity, blocks, calls, notServed, profilePrivacy, plan,
+    saveEvent(id: string) {
+      saves.push({ id: uuid(), placeId: null, eventId: id, collectionId: null, folder: null, createdAt: iso(1) });
+    },
     saveThing(id: string, title: string) {
       things.set(id, title);
       saves.push({ id: uuid(), placeId: null, eventId: null, activityId: id, collectionId: null, folder: null, createdAt: iso(1) });

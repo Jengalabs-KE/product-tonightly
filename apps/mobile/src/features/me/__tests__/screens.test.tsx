@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
+import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
 import { DataPage } from "../../settings/Data";
 import { removeExportFiles } from "../../settings/rights";
@@ -368,6 +369,30 @@ describe("Seen, Me and people", () => {
     press(await screen.findByTestId("open-spots"));
     press(await screen.findByText("Test Forest Walk"));
     expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
+  });
+
+  it("a save removed in Me leaves no heart on elsewhere, for a place, an event and a thing", async () => {
+    saveStore.reset();
+    const h = await b17Harness();
+    const event = "00000000-0000-4000-8000-0000000000e1";
+    const thing = "00000000-0000-4000-8000-0000000000a1";
+    h.world.saveEvent(event);
+    h.world.saveThing(thing, "Test Forest Walk");
+    const targets = [{ placeId: PLACE }, { eventId: event }, { activityId: thing }];
+    // Stands for the hearts on other screens: they all read this one list.
+    const Hearts = () => {
+      const saves = useSaves();
+      return <span data-testid="hearts">{targets.map((t) => (saves.isSaved(t) ? "on" : "off")).join(" ")}</span>;
+    };
+    render(h.wrap(<><MeProfile /><Hearts /></>));
+    await waitFor(() => expect(tid("hearts").textContent).toBe("on on on"));
+    press(await screen.findByTestId("open-spots"));
+    await waitFor(() => expect(screen.getAllByLabelText("Remove from saved")).toHaveLength(3));
+    for (let left = 2; left >= 0; left--) {
+      press(screen.getAllByLabelText("Remove from saved")[0]!);
+      await waitFor(() => expect(screen.queryAllByLabelText("Remove from saved")).toHaveLength(left));
+    }
+    expect(tid("hearts").textContent).toBe("off off off");
   });
 
   it("Me is a large title, a profile row and grouped rows, with no tabs, and every place is still reachable", async () => {

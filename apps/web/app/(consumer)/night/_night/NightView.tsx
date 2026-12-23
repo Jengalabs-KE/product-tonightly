@@ -44,7 +44,8 @@ function bookingWords(card: NightCard): string {
   if (card.status === "booked") return card.timeFrom === "booking" && card.startMs !== null ? `The table is booked for ${clock(card.startMs, card.tz)}.` : "The table is booked.";
   if (card.status === "booking") return "The venue has been asked. No table is confirmed yet.";
   if (card.status === "happened") return "Bookings are on the plan's page.";
-  return "No table is booked. To book one, message or call the venue yourself.";
+  // The note says why this one can't be booked, so it stands in place of asking you to call.
+  return card.venue?.bookingNote ? "No table is booked." : "No table is booked. To book one, message or call the venue yourself.";
 }
 
 export function NightView(p: NightViewProps) {
@@ -108,6 +109,7 @@ export function NightView(p: NightViewProps) {
                 <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="booking-block">
                   <Text variant="label" as="p">Booking</Text>
                   <Text variant="caption" color="muted" as="p">{bookingWords(card)}</Text>
+                  {v?.bookingNote ? <Text variant="caption" color="muted" as="p">{v.bookingNote}</Text> : null}
                   {card.status === "booked" || card.status === "booking" ? (
                     <div><ButtonLink href={`/plans/${card.planId}/booking`} variant="secondary" size="xs">See the booking</ButtonLink></div>
                   ) : null}

@@ -43,7 +43,7 @@ describe("the night page shows the plan from the real route", () => {
   });
 
   it("a real venue in the friends' test says it can't be booked, in place of asking you to call it", async () => {
-    const { card: c, world } = await card();
+    const { card: c, world } = await card({ status: "locked" });
     expect(text(html(<NightView {...props(c, START - 3 * 3600_000)} />))).toContain("message or call the venue yourself");
     // The API sends the note with the place or the event, and no number.
     const base = world.api(ME);
@@ -60,6 +60,12 @@ describe("the night page shows the plan from the real route", () => {
       const t = text(html(<NightView {...props(r.card, START - 3 * 3600_000)} />));
       expect(t, kind).toContain(TEST_NO_BOOKING);
       expect(t, kind).not.toMatch(/call the venue|message the venue/i);
+      // A clash settled by hand: the note stays beside the booking words, and goes when the plan is off.
+      const booked = text(html(<NightView {...props({ ...r.card, status: "booked" }, START - 3 * 3600_000)} />));
+      expect(booked, kind).toContain("The table is booked");
+      expect(booked, kind).toContain(TEST_NO_BOOKING);
+      const off = text(html(<NightView {...props(r.card, START - 3 * 3600_000, { phase: "called_off" })} />));
+      expect(off, kind).not.toContain(TEST_NO_BOOKING);
     }
   });
 

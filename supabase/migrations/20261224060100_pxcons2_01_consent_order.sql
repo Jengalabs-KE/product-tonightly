@@ -5,23 +5,32 @@
 -- 1. The order ---------------------------------------------------------------------------------------
 -- The API takes the person's lock for a consent before it writes an answer, so for one person and one
 -- consent `seq` is also the order in which the answers were saved. Gaps mean nothing.
-alter table public.consents add column seq bigint;
+-- Safe to run twice: all of this happens once, in one block, while `seq` is not yet the database's own.
+do $do$
+begin
+  if exists (select 1 from pg_catalog.pg_attribute
+              where attrelid = 'public.consents'::regclass and attname = 'seq' and attidentity = 'a') then
+    return;
+  end if;
 
--- Answers from before this change keep the order they were read in until now. The table is
--- append-only; its guard is off for this one statement. No answer and no time changes.
-alter table public.consents disable trigger consents_append_only;
-update public.consents c set seq = o.n
-  from (select id, row_number() over (order by at, created_at, ctid) as n from public.consents) o
- where o.id = c.id;
-alter table public.consents enable trigger consents_append_only;
+  alter table public.consents add column seq bigint;
 
-alter table public.consents alter column seq set not null;
-alter table public.consents alter column seq add generated always as identity;
-select setval(pg_get_serial_sequence('public.consents', 'seq'), (select coalesce(max(seq), 0) + 1 from public.consents), false);
+  -- Answers from before this change keep the order they were read in until now. The table is
+  -- append-only; its guard is off for this one statement. No answer and no time changes.
+  alter table public.consents disable trigger consents_append_only;
+  update public.consents c set seq = o.n
+    from (select id, row_number() over (order by at, created_at, ctid) as n from public.consents) o
+   where o.id = c.id;
+  alter table public.consents enable trigger consents_append_only;
+
+  alter table public.consents alter column seq set not null;
+  alter table public.consents alter column seq add generated always as identity;
+  perform setval(pg_get_serial_sequence('public.consents', 'seq'), (select coalesce(max(seq), 0) + 1 from public.consents), false);
+end $do$;
 comment on column public.consents.seq is 'The order answers were saved in. The highest one per person and type is the latest answer.';
 
-create unique index consents_latest_idx on public.consents (user_id, type, seq desc);
-drop index public.consents_user_type_idx;
+create unique index if not exists consents_latest_idx on public.consents (user_id, type, seq desc);
+drop index if exists public.consents_user_type_idx;
 
 -- 2. The database's own rule for personal picks ------------------------------------------------------
 create or replace function private.personalisation_on(person uuid) returns boolean
@@ -35,9 +44,13 @@ $$;
 -- `personalisation_on` was read from the taste profile, and a person without one counted as on. A "no"
 -- deletes the profile, so everyone who said no was exported as on. Now it is the latest answer; no
 -- answer is off. The other four also go by the order. The time below is when this ran: everyone counts
--- as changed once, so the next export replaces what the warehouse holds.
+-- as changed once, so the next export replaces what the warehouse holds. A second run leaves the view
+-- alone, so that time does not move.
 do $do$
 begin
+  if pg_get_viewdef('wh_export.users'::regclass) ~ '\mseq\M' then
+    return;
+  end if;
   execute format($view$
 create or replace view wh_export.users with (security_barrier = true) as
   select k.pseudo_id as user_pid, u.kind, u.status, u.city_id, u.language, u.declared_18_plus,

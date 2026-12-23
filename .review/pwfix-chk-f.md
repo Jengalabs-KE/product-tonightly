@@ -30,7 +30,7 @@ Blockers: 0, Majors: 1, Minors: 1
 ### Major
 
 **S1. The fix breaks the test that guards what the web app leaves in a browser.**
-- `apps/web/src/consumer/test/browserKeys.test.tsx:122`, "every key in the code is on the list", passes on `main` (7 of 7) and fails with this fix (6 of 7). The new key `tn.savelink` is not on its list.
+- `apps/web/src/consumer/test/browserKeys.test.tsx:120`, "every key in the code is on the list", passes on `main` (7 of 7) and fails with this fix (6 of 7). The new key `tn.savelink` is not on its list.
 - Nobody using the app is harmed: the key does go at sign-out. But the web tests are red once this lands, and this test is the guard for private data left in a browser.
 - Fix: add `"tn.savelink": "goes",` to `KEYS` in that file. Tried here and taken out again: 7 of 7 pass.
 - The builder ran only the tests in the page's own folder, so it was not seen.
@@ -67,7 +67,7 @@ Blockers: 0, Majors: 0, Minors: 2
 
 ### Minors
 
-1. `apps/web/app/(consumer)/me/privacy/_parts/PrivacyConsents.tsx:122`. **Old, not from this fix, but its new button leads there. Fix this one first.** The web form opens with nothing picked. Saving it with nothing picked says "Saved, with your yes." and changes nothing: Halal was still saved, and Ask goes on using it. So the web form can swap a need but not remove one. Turning health facts off does work. The phone form opens with what is saved and has "Delete all". Fix: show what is saved, and save an empty choice as empty.
+1. `apps/web/app/(consumer)/me/privacy/_parts/PrivacyConsents.tsx:121`. **Old, not from this fix, but its new button leads there. Fix this one first.** The web form opens with nothing picked. Saving it with nothing picked says "Saved, with your yes." and changes nothing: Halal was still saved, and Ask goes on using it. So the web form can swap a need but not remove one. Turning health facts off does work. The phone form opens with what is saved and has "Delete all". Fix: show what is saved, and save an empty choice as empty.
 2. `services/agents/src/finder/router.ts:1290`. With more than one need saved, all are named, also those that left nothing out. With Halal and a peanut allergy it says "Halal, No peanut" and suggests changing them. The peanut allergy alone leaves the picks in place, so only Halal was the reason. Someone could remove an allergy for nothing. Fix: name only the needs that empty the answer, or never suggest changing an allergy.
 
 **Seen beside this, not counted:** "No pork" can be saved at sign-up, but the list Ask reads needs from (`apps/api/src/modules/ask/runtime.ts:233`) does not have it. So Ask neither uses it nor says so. Old, read in the code, not tried. It deserves its own task.

@@ -18,7 +18,7 @@ import { tillyBooking as TB } from "../../ask/agents";
 import { enforceMayBook } from "../self/trust";
 import { agentHandler, type AgentHandlers } from "./binder";
 import {
-  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, presentBooking, runAgentEvent,
+  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, contextFor, deskHasOne, insertDraft, latestAgentBooking, loadAgentBooking, presentBooking, runAgentEvent,
   type AgentRow, type bookingOut,
 } from "./store";
 import { holdOf } from "../handoff";
@@ -60,9 +60,16 @@ async function approvalRecord(tx: Tx, id: string, userId: string, bookingId: str
   return { ...a, expiresAt: a.expiresAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null };
 }
 
+const DESK_HAS_ONE = "Our desk is still working on your last request for this plan. Withdraw it first, or wait for their answer.";
+
 /** Why the machine refused, in words the organiser can act on. */
 function refusalMessage(reason: string | undefined): string {
   const r = reason ?? "";
+  if (r === "desk_has_one") return DESK_HAS_ONE;
+  if (r === "plan_moved:over") return "This plan is called off or over, so there is no table to ask for.";
+  if (r === "plan_moved:booked") return "This plan already has a table. Cancel it first.";
+  if (r === "plan_moved:voting") return "The group is choosing again. Pick the place first, then ask for the table.";
+  if (r === "plan_moved:changed") return "Your plan's place or time changed since we asked this venue. Withdraw this request, then ask again.";
   if (/expired/.test(r)) return "That tap has expired. Check the details and tap again.";
   if (/used/.test(r)) return "That tap was already used. Tap again.";
   if (/details_mismatch|wrong_/.test(r) || /no_approval/.test(r)) return "The details changed since you tapped. Check them and tap again.";
@@ -166,6 +173,8 @@ export const tillyBookingHandlers: AgentHandlers = {
         throw bad("The window must hold the table time and be at most 4 hours long.");
 
       await enforceMayBook(tx, user.userId, plan.id, false);
+      // A failed request the desk has taken on is still being worked on: they may already have a yes by phone.
+      if (await deskHasOne(tx, plan.id)) throw new ApiError(409, "conflict", DESK_HAS_ONE);
       // One live attempt per plan: an open one must be withdrawn first (the machine's own rule, 8.1 row 5).
       const [live] = await tx<{ id: string; state: string; agent: boolean }[]>`select id, state, agent_memory is not null as agent from public.bookings
         where plan_id = ${plan.id} and state not in ${tx(AGENT_FREE_FOR_DRAFT as unknown as string[])} for update`;

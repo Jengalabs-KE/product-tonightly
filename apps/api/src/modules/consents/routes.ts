@@ -59,10 +59,10 @@ export const consentHandlers: Handlers = {
    * Consents are proof (append-only). Withdrawing takes effect at once (Kenya Data Protection Act
    * 2019, s.32): sensitive_profile clears the sensitive profile and the diet and allergies saved in
    * your Plans (your other limits stay); location clears the start points saved in your Plans (the
-   * area you picked stays) and your passed location checks; contacts deletes your friend matches; personalisation deletes your
-   * taste profile; notifications deletes your push tokens; microphone deletes your waiting voice notes;
-   * whatsapp_reminders unlinks your number and marketing takes back the WhatsApp marketing yes (both by
-   * a job for the gateway).
+   * area you picked stays) and your passed location checks; contacts deletes your friend matches;
+   * personalisation deletes your taste profile; notifications deletes your push tokens; microphone
+   * deletes your waiting voice notes; whatsapp_reminders unlinks your number and marketing takes back
+   * the WhatsApp marketing yes (both by a job for the gateway).
    */
   recordConsent: handler("recordConsent", async ({ deps, user, body }) => {
     const row = await retrying(() => deps.db.service(user.userId, async (tx) => {

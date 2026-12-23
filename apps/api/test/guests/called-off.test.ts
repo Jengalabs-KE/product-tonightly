@@ -140,6 +140,15 @@ describe("a friend with an account", () => {
     expect(await f.client.call("joinPlan", { body: { ...p.link, answer: "out" } })).toMatchObject({ notOnPlan: "request_withdrawn" });
   });
 
+  it("an \"I decide\" plan whose time has passed is told it was called off, not that it is over", async () => {
+    const p = await plan();
+    await sql()`update public.plans set settings = settings || ${sql().json({ i_decide: { show_name: true, suggestions: [] } })}::jsonb where id = ${p.id}`;
+    await p.callOff();
+    await sql()`update public.plans set agreed_window = null, plan_date = (now() - interval '1 day')::date,
+      proposed_window = tstzrange(now() - interval '3 hours', now() - interval '1 hour') where id = ${p.id}`;
+    expect(await refusal((await signIn(env)).client.call("joinPlan", { body: p.link }))).toEqual(SAID);
+  });
+
   it("removed, blocked, or the link switched off: told what they were told before, not who", async () => {
     const p = await plan();
     await p.org.client.call("removeMember", { params: { planId: p.id, userId: p.friend.userId } });

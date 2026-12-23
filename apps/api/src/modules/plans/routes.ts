@@ -452,7 +452,8 @@ export const planHandlers: Handlers = {
         return { planId: row.id, joinApproved: true, state: now.state, ...(line ? { waitingPosition: line.position } : {}),
           guestPlace: { sentAt: own.sentAt, foodNeedsMoved } };
       }
-      requireTime(row, row.aEnd ?? row.wEnd);
+      // Called off is said as that, also once its time has passed.
+      if (row.status !== "cancelled") requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
       const off = row.status === "cancelled" ? await calledOffFacts(tx, row.id) : null;

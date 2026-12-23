@@ -170,7 +170,9 @@ describe("pf22-fix1: nothing a person sends is lost", () => {
 
     // The same concern again, once that one is decided too, is a repeat that says it was checked.
     await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
-    expect(await report(me, place!, "safety")).toEqual({ received: true, repeat: true, checked: true });
+    expect(await report(me, place!, "safety", "Drinks are being spiked")).toEqual({ received: true, repeat: true, checked: true });
+    // Without words nobody can tell that it is the same one: it is filed.
+    expect(await report(me, place!, "safety")).toEqual({ received: true, repeat: false });
   });
 
   it("never loses a safety concern sent at the same moment as another report", async () => {
@@ -317,6 +319,23 @@ describe("pxrep: a decision only settles the words staff read", () => {
     expect(await send(me, place!, "safety", "The stairs are broken")).toEqual({ received: true, repeat: true, checked: true });
     expect(await send(me, place!, "safety", "Drinks are being spiked")).toEqual({ received: true, repeat: false });
     expect((await reports(me.userId, place!)).map((r) => [r.status, r.note])).toEqual([["dismissed", "The stairs are broken"], ["open", "Drinks are being spiked"]]);
+  });
+
+  it("files a new safety concern after a decided one unless its exact words were read already", async () => {
+    // Part of the old words, and no words at all: neither was said before, so staff must see it.
+    for (const words of ["fire", undefined]) {
+      const [place] = await seedPlaces(env, 1);
+      const me = await signIn(env);
+      await send(me, place!, "safety", "The fire exit is locked\nNo light on the stairs");
+      await env.admin.sql`update public.reports set status = 'dismissed' where reporter_id = ${me.userId}`;
+      expect(await send(me, place!, "safety", words), `${words}`).toEqual({ received: true, repeat: false });
+      expect((await reports(me.userId, place!)).map((r) => [r.reason, r.status, r.note])).toEqual([
+        ["safety", "dismissed", "The fire exit is locked\nNo light on the stairs"], ["safety", "open", words ?? null],
+      ]);
+      // Sent again while it is open, it stays one report.
+      expect(await send(me, place!, "safety", words)).toEqual({ received: true, repeat: true });
+      expect(await reports(me.userId, place!)).toHaveLength(2);
+    }
   });
 
   it("keeps the first fact when a report without a note moves up to safety", async () => {

@@ -87,7 +87,7 @@ tok() { printf %s "$1" | sha256sum | cut -d' ' -f1; }
   for g in "$ZURI:light:Zuri" "$BARAKA:named:Baraka" "$FREED:named:Freed" "$REMOVED:light:Removed" "$TWICE:named:Twice" "$STAYS:light:Stays" "$EARLIER:named:Earlier"; do
     IFS=: read -r gid kind name <<<"$g"
     echo "insert into public.plan_guests (id, plan_id, kind, first_name, token_hash, they_know, state) values ('$gid', '$PLAN', '$kind', '$name', '$(tok "$name")', $([ "$kind" = named ] && echo true || echo false), 'in');"
-    echo "insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$gid', 'love');"
+    echo "insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$gid', 'in');"
     echo "insert into public.plan_guest_limits (guest_id, plan_id, allergies) values ('$gid', '$PLAN', array['made-up nuts']);"
   done
   echo "insert into public.plan_album_photos (plan_id, guest_id, path, content_type, bytes, consent_at) values ('$PLAN', '$ZURI', '$PLAN/$(id 41).jpg', 'image/jpeg', 9, now()), ('$PLAN', '$STAYS', '$PLAN/$(id 42).jpg', 'image/jpeg', 9, now());"

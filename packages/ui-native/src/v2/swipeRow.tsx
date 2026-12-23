@@ -10,6 +10,7 @@ import { rubber, spring } from "./move";
 import { Pressable, RowActionsProvider, TouchTakenProvider, useTouchTaken } from "./press";
 import { rowOnRelease } from "./settle";
 import { useTheme } from "./theme";
+import { SCROLLS_PAGE } from "./webTouch";
 
 export type SwipeAction = {
   key: string;
@@ -79,6 +80,7 @@ export function SwipeRow({ actions, children, background, fullSwipe = true, redu
     if (go === 2) { ran.set(true); scheduleOnRN(first); }
   };
   const pan = usePanGesture({
+    ...SCROLLS_PAGE,
     enabled: actions.length > 0,
     activeOffsetX: [-10, 10],
     failOffsetY: [-10, 10],

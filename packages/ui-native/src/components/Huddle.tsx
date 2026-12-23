@@ -12,6 +12,7 @@ import { useReducedMotion } from "../v2/motion";
 import { fade, spring } from "../v2/move";
 import { Pressable } from "../v2/press";
 import { voteOnRelease, voteSide } from "../v2/settle";
+import { SCROLLS_PAGE } from "../v2/webTouch";
 import { Illustration } from "./Art";
 import { a11yText } from "../lib/a11yText";
 import { Card } from "./Cards";
@@ -189,6 +190,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     x.set(reduced ? 0 : spring(0, "smooth", velocity));
   };
   const pan = usePanGesture({
+    ...SCROLLS_PAGE,
     activeOffsetX: [-8, 8],
     failOffsetY: [-12, 12],
     onBegin: () => {

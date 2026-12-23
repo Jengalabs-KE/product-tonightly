@@ -3,6 +3,7 @@ import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { createAccount } from "../auth/accounts";
+import { toldWindow } from "../plans/booked-time";
 import { isOpen, pitchGone } from "../plans/engine";
 import { callAs, type Caller } from "./call";
 import type {
@@ -122,7 +123,7 @@ export class DbHuddleClient implements HuddleClient {
         inCount: number; winner: string | null;
       }[]>`
         select p.id, p.link_code, p.keycode, p.occasion, p.status, p.deadline,
-               lower(coalesce(p.agreed_window, p.proposed_window)) as ws, upper(coalesce(p.agreed_window, p.proposed_window)) as we,
+               lower(${toldWindow(tx, "p")}) as ws, upper(${toldWindow(tx, "p")}) as we,
                p.max_members, p.organiser_id, u.first_name as organiser_first_name,
                (select count(*)::int from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out') as in_count,
                (select r.winning_pitch_id from public.plan_results r where r.plan_id = p.id order by r.created_at desc limit 1) as winner

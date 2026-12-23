@@ -6,7 +6,7 @@
  * only what the person already sees on the Plan screens: no one's private needs, no phone numbers
  * of members, no location history.
  */
-import { comingGuests, comingOf } from "@tonightly/contracts";
+import { comingGuests, comingOf, placeShutWord } from "@tonightly/contracts";
 import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
 import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import type { Booking } from "../../plan/data/booking";
@@ -89,6 +89,8 @@ export interface NightCard {
   decision: string | null;
   /** The event's own status when the card was made. Missing on a place, or a copy saved before this was kept. */
   eventStatus?: string | null;
+  /** The place's own status, when the night is at a place. Missing on a copy saved before this was kept. */
+  placeStatus?: string | null;
 }
 
 export interface PlaceFacts {
@@ -195,7 +197,12 @@ export function buildCard(input: {
   let endMin: number | null = null;
   let timeFrom: NightCard["timeFrom"] = null;
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  if (day && booking?.confirmed && input.booking) {
+  if (day && plan.status === "booked" && plan.agreedWindow && !input.event) {
+    // The server's plan carries the table's own time (another time than asked, or changed on another
+    // phone), so it wins over the booking this phone has kept.
+    startMin = minutesOf(plan.agreedWindow.start, day, tz);
+    timeFrom = "booking";
+  } else if (day && booking?.confirmed && input.booking) {
     startMin = input.booking.details.time;
     timeFrom = "booking";
   } else if (keepSaved && saved!.timeFrom === "booking" && saved!.planDate === day) {
@@ -263,8 +270,13 @@ export function buildCard(input: {
     savedAt: input.now,
     decision: result?.lockedAt ?? null,
     eventStatus: win?.eventId ? input.event?.status ?? win.target?.eventStatus ?? null : null,
+    placeStatus: win?.placeId ? win.target?.placeStatus ?? null : null,
   };
 }
+
+/** Nobody should set off for it: the event is off, or the place is shut. */
+export const isOff = (card: Pick<NightCard, "eventStatus" | "placeStatus">): boolean =>
+  card.eventStatus === "cancelled" || card.eventStatus === "postponed" || placeShutWord(card.placeStatus) !== null;
 
 /** The start and end as epoch milliseconds, or null without a time. */
 export function cardTimes(card: Pick<NightCard, "planDate" | "startMin" | "endMin" | "tz">): { start: number; end: number } | null {

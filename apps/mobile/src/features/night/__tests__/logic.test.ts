@@ -53,6 +53,14 @@ function card(over: { plan?: Partial<Plan>; booking?: Booking | null; place?: ty
 }
 
 describe("the night card", () => {
+  it("the plan's booked time wins over an older one kept on this phone (walk 4, M2)", () => {
+    const agreedWindow = { start: "2026-12-05T21:00:00+03:00", end: "2026-12-05T23:00:00+03:00" };
+    const c = card({ plan: { agreedWindow } });
+    expect([c.startMin, c.endMin, c.timeFrom]).toEqual([21 * 60, 23 * 60, "booking"]);
+    // Until the server has the plan as booked, the phone's own booking is all there is.
+    expect(card({ plan: { agreedWindow, status: "locked" } }).startMin).toBe(20 * 60);
+  });
+
   it("uses the booked time, venue, code and people the group already sees", () => {
     const c = card();
     expect(c.venue?.name).toBe("Saffron Yard");

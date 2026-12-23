@@ -36,6 +36,8 @@ export interface WorldOptions {
   /** Plan without a winner: nothing decided yet. */
   noWinner?: boolean;
   placeFails?: boolean;
+  /** The place's own status now; open unless said. */
+  placeStatus?: string;
   /** Guests who came by the plan link: not members, listed to the organiser only. */
   linkGuests?: Array<{ id: string; name: string; state?: "invited" | "in" | "out"; approved?: boolean }>;
 }
@@ -82,7 +84,7 @@ export function makeWorld(o: WorldOptions = {}) {
   });
   const pitch = () => ({
     id: PITCH, placeId: PLACE, eventId: null, byTilly: false, note: null, source: "search", reason: null, flags: [], status: "active",
-    target: { name: "Saffron Yard", category: "food", areaId: null, priceBand: 2, pricePerHeadMinor: 180000, currency: "KES", startsAt: null, label: "verified" },
+    target: { name: "Saffron Yard", category: "food", areaId: null, priceBand: 2, pricePerHeadMinor: 180000, currency: "KES", startsAt: null, label: "verified", placeStatus: o.placeStatus ?? "open" },
     pitchedBy: null, mine: false, createdAt: "2026-12-01T09:00:00.000Z",
   });
   const result = () => ({
@@ -92,7 +94,7 @@ export function makeWorld(o: WorldOptions = {}) {
   });
   const place = () => ({
     id: PLACE, name: "Saffron Yard", category: "food", subcategory: "grill", location: { lat: -1.2641, lng: 36.8029 }, areaId: null, priceBand: 2,
-    pricePerHeadMinor: 180000, currency: "KES", status: "open", isClaimed: true, distanceM: null,
+    pricePerHeadMinor: 180000, currency: "KES", status: o.placeStatus ?? "open", isClaimed: true, distanceM: null,
     address: "12 Riverside Lane, Westlands", cityId: null, phone: "+254000000111", whatsapp: "+254000000222", website: null, instagram: null,
     hours: null, bookingMethod: null, groupCapacity: null, ageLimit: null, description: null, opensOn: null, lastVerified: null, lastSeen: null,
     credits: [{ source: "OpenStreetMap", licence: "ODbL", attribution: "© OpenStreetMap contributors" }],

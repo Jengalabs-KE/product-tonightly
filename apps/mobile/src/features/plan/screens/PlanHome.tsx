@@ -2,7 +2,7 @@
  * Plan home (screen 23): status steps, the opening message and time answers (24), private needs (25),
  * who's coming (status only, never a private answer), and the Plan chat.
  */
-import { allGoneText, comingGuests, comingOf } from "@tonightly/contracts";
+import { allGoneText, comingGuests, comingOf, placeShutNotice } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -48,6 +48,8 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const allGone = allGoneText(plan, d.pitches);
   const iOrganise = plan.myRole === "organiser";
   const organiser = plan.members.find((m) => m.role === "organiser");
+  const won = decided && plan.status !== "happened" ? d.pitches.find((p) => p.id === d.result?.winningPitchId) : undefined;
+  const closed = won?.placeId ? placeShutNotice(won.target?.name ?? "The place", won.target?.placeStatus, iOrganise ? undefined : organiser ? nameOf(organiser) : "the organiser") : null;
   const [err, setErr] = useState<string | null>(null);
   const [cancelOpen, setCancelOpen] = useState(false);
 
@@ -114,6 +116,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
     <Screen testID="plan-home" bottom={bottom} tilly={contextFor("plan", { name: planTitle(plan), id: plan.id })}>
       <PlanHeader title={planTitle(plan)} sub={sub} onBack={back} right={open && plan.deadline ? <Countdown to={new Date(plan.deadline)} /> : null} />
       <StatusSteps steps={steps} />
+      {closed ? <View style={{ marginTop: 14 }} testID="place-closed"><Notice tone="warning">{closed}</Notice></View> : null}
       {cancelled && undo && comeBack ? (
         <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", gap: 8 }} testID="undo-call-off">
           <View style={{ flex: 1 }}><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></View>

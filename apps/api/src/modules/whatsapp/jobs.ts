@@ -4,6 +4,7 @@ import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
 import { readConsent } from "../consents/switch";
+import { toldWindow } from "../plans/booked-time";
 import { enqueueWhatsapp } from "./enqueue";
 import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
 import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
@@ -395,7 +396,7 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
 /** The agreed time and the winning place of a locked Plan, with a directions link. */
 async function winnerSlot(deps: Deps, planId: string): Promise<{ at: Date; placeName: string; directions: string } | null> {
   const [r] = await deps.db.service(null, (tx) => tx<{ at: Date | null; placeName: string | null; lat: number | null; lng: number | null; startsAt: Date | null }[]>`
-    select lower(coalesce(p.agreed_window, p.proposed_window)) as at, coalesce(pl.name, e.title, ac.title) as place_name,
+    select lower(${toldWindow(tx, "p")}) as at, coalesce(pl.name, e.title, ac.title) as place_name,
            extensions.st_y(coalesce(pl.location, epl.location, ac.point)::extensions.geometry) as lat,
            extensions.st_x(coalesce(pl.location, epl.location, ac.point)::extensions.geometry) as lng, e.starts_at
       from public.plans p

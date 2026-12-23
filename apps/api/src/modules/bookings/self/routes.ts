@@ -160,6 +160,18 @@ async function alertBooking(tx: Tx, before: BookingRow | null, after: BookingRow
   await alertChange(tx, after.planId, "booking", by, { bookingState: after.state });
 }
 
+/**
+ * A table was just confirmed. When its time is not the one people have for the plan, tell the people
+ * Going and Maybe, not the organiser who did it. The pages show the table's time from now on
+ * (plans/booked-time.ts). A table at the plan's own time is still not announced.
+ */
+async function alertTableTime(tx: Tx, plan: PlanRow, after: BookingRow, by: string): Promise<void> {
+  const told = plan.aStart ?? plan.wStart;
+  if (after.state !== "confirmed" || !after.confirmedSlot || !told) return;
+  if (Math.abs(after.confirmedSlot.getTime() - told.getTime()) < 60_000) return;
+  await alertChange(tx, plan.id, "time", by);
+}
+
 /** Moves the plan and bumps its version (old timers go stale; the realtime trigger fires). */
 async function setPlanStatus(tx: Tx, plan: PlanRow, status: string): Promise<void> {
   await tx`update public.plans set status = ${status}, state_version = state_version + 1, updated_at = now() where id = ${plan.id}`;
@@ -281,6 +293,7 @@ export const selfBookingHandlers: SelfHandlers = {
       if (through) {
         await setPlanStatus(tx, plan, target === "confirmed" ? "booked" : "booking");
         await alertBooking(tx, null, b!, user.userId);
+        await alertTableTime(tx, plan, b!, user.userId);
         if (target === "handed_off") await scheduleSelfChecks(tx, b!);
       } else if (plan.status !== "locked") {
         await setPlanStatus(tx, plan, "locked");
@@ -301,7 +314,7 @@ export const selfBookingHandlers: SelfHandlers = {
       if (body.answer === "yes") {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: b.requestedSlot }, "said_yes");
         await setPlanStatus(tx, plan, "booked");
-        await alertBooking(tx, b, row, user.userId);
+        await alertTableTime(tx, plan, row, user.userId);
         return { booking: bookingOut(row) };
       }
       if (body.answer === "no") {
@@ -323,7 +336,7 @@ export const selfBookingHandlers: SelfHandlers = {
         const row = await changeBooking(tx, b, { state: "confirmed", confirmedBy: "user_reported", confirmedSlot: slot, requestedSlot: slot,
           standingApprovalId: gate.standingApprovalId }, "another_time", extra);
         await setPlanStatus(tx, plan, "booked");
-        await alertBooking(tx, b, row, user.userId);
+        await alertTableTime(tx, plan, row, user.userId);
         return { booking: bookingOut(row) };
       }
       const row = await changeBooking(tx, b, { state: "counter_offered", requestedSlot: slot, awaitingApproval: "confirmed", approvalReasons: gate.reasons },
@@ -349,6 +362,7 @@ export const selfBookingHandlers: SelfHandlers = {
       }, "organiser_ok", { reasons: b.approvalReasons });
       await tx`select private.log('booking.approved_outside_limits', 'bookings', ${b.id}, ${tx.json({ planId: plan.id, reasons: b.approvalReasons ?? [] })})`;
       await setPlanStatus(tx, plan, target === "confirmed" ? "booked" : "booking");
+      await alertTableTime(tx, plan, row, user.userId);
       if (target === "handed_off") await scheduleSelfChecks(tx, row);
       return { booking: bookingOut(row) };
     });

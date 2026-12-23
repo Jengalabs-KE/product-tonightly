@@ -19,6 +19,7 @@ import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
+import { toldWindow } from "../plans/booked-time";
 import { closedIn, isOpen, lockPlanRow } from "../plans/engine";
 import { CLOSED_WORDS } from "@tonightly/huddle-engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
@@ -118,7 +119,7 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
-           coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
+           (${toldWindow(tx, "p")})::text as "window", p.deadline,
            u.first_name as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
@@ -392,8 +393,8 @@ async function settingOf(tx: Tx, p: PlanRow): Promise<PlanSetting> {
              (select pl.locality from public.pitches pi join public.places pl on pl.id = pi.place_id
                where pi.plan_id = p.id and pi.status = 'active' and pl.locality is not null
                order by pi.created_at, pi.id limit 1)) as area,
-           lower(coalesce(p.agreed_window, p.proposed_window)) as start,
-           upper(coalesce(p.agreed_window, p.proposed_window)) as "end"
+           lower(${toldWindow(tx, "p")}) as start,
+           upper(${toldWindow(tx, "p")}) as "end"
       from public.plans p left join public.areas a on a.id = p.area_id
      where p.id = ${p.id}`;
   return { planId: p.id, area: s!.area, start: s!.start, end: s!.end, date: p.planDate };

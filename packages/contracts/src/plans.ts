@@ -592,16 +592,26 @@ export const PlanPreview = z.object({
   approvalNeeded: z.boolean(),
 });
 
+const JoinExtras = {
+  /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
+  leaveFirst: z.boolean().optional(),
+  /** The answer to `guestPlaceQuestion`. A guest place moves on "mine" and on nothing else. */
+  guestPlace: z.enum(["mine", "not_mine"]).optional(),
+  /**
+   * What the join says. Left out: in. "out": a No. It never asks to join, and takes back a request that waits.
+   * "keep": only move the guest place, with what the guest said; without one that is theirs, nobody is added.
+   */
+  answer: z.enum(["in", "out", "keep"]).optional(),
+};
 /** Join by the share link's code, or by the 6-letter keycode said out loud (docs/product/04 step 2). */
 export const JoinPlanBody = z.union([
   z.strictObject({
     linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/),
-    /** T14: the answer to "Leave Wanjiru's plan?". Only read when the Plan is a fork of a Plan you are in. */
-    leaveFirst: z.boolean().optional(),
+    ...JoinExtras,
   }),
   z.strictObject({
     keycode: z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z]{6}$/)),
-    leaveFirst: z.boolean().optional(),
+    ...JoinExtras,
   }),
 ]);
 /** T14: asked when you join a fork of a live Plan you are already in. Nothing has changed when you see it. */
@@ -627,6 +637,16 @@ export const JoinPlanResponse = z.object({
    * If the fork needs approval, `true` is refused with 409 and nothing changes.
    */
   leaveFirstQuestion: LeaveFirstQuestion.nullable().optional(),
+  /**
+   * Set instead of joining: this browser holds a guest place on the plan, and the person has not said whether
+   * it is theirs (browsers are shared). Call again with `guestPlace`. Nothing has changed. Read this first.
+   */
+  guestPlaceQuestion: z.object({ firstName: z.string() }).optional(),
+  /**
+   * Set when the person is not on the plan after this call: a No with nothing to say no to, a No that took back
+   * their request to join, or "keep" with no guest place that is theirs.
+   */
+  notOnPlan: z.enum(["nothing_to_cancel", "request_withdrawn", "no_guest_place"]).optional(),
   /** T36: the plan had its most people going, so you joined and wait in line (1 is first). */
   waitingPosition: z.number().int().min(1).nullable().optional(),
   /**

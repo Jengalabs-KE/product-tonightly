@@ -6,6 +6,9 @@
  * server sends the tokens this browser holds in `x-guest-tokens`, and a place moves only when one of them
  * is that place's token on this very plan. A name, a phone number or a guest's id proves nothing and is
  * never looked at. No token: the join adds a member and touches no guest.
+ *
+ * The token proves which browser, not which person: a browser can be shared, and a guest has no sign-out. So the
+ * caller moves a place only when the request says the person confirmed it is theirs (`guestPlace: "mine"`).
  */
 import type { Tx } from "../../lib/db";
 import { sha256 } from "../../lib/crypto";
@@ -17,7 +20,10 @@ const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
 
 export interface GuestPlace {
   id: string;
+  firstName: string;
   state: "invited" | "in" | "out";
+  /** When they said so: on an "I decide" plan an answer from before a change is an old one. */
+  answeredAt: Date;
   /** Where the token stood in the header (0 first), so the site can forget that cookie. */
   sentAt: number;
 }
@@ -29,12 +35,12 @@ export async function ownGuestPlace(tx: Tx, planId: string, header: string | und
   if (!hashes.some(Boolean)) return null;
   // One person has one place. A light guest from before the link was reset is refused, as on the guest page;
   // so is a guest the organiser has not let in: joining must not get past that.
-  const [g] = await tx<{ id: string; state: GuestPlace["state"]; tokenHash: string }[]>`
-    select g.id, g.state, g.token_hash from public.plan_guests g join public.plans p on p.id = g.plan_id
+  const [g] = await tx<{ id: string; firstName: string; state: GuestPlace["state"]; answeredAt: Date; tokenHash: string }[]>`
+    select g.id, g.first_name, g.state, coalesce(g.answered_at, g.created_at) as answered_at, g.token_hash from public.plan_guests g join public.plans p on p.id = g.plan_id
      where g.plan_id = ${planId} and g.token_hash = any(${hashes.filter(Boolean)}::text[]) and g.join_approved
        and (g.kind = 'named' or p.link_reset_at is null or g.created_at >= p.link_reset_at)
      order by g.created_at, g.id limit 1 for update of g`;
-  return g ? { id: g.id, state: g.state, sentAt: hashes.indexOf(g.tokenHash) } : null;
+  return g ? { id: g.id, firstName: g.firstName, state: g.state, answeredAt: g.answeredAt, sentAt: hashes.indexOf(g.tokenHash) } : null;
 }
 
 /**
@@ -43,12 +49,12 @@ export async function ownGuestPlace(tx: Tx, planId: string, header: string | und
  * seat, and one waiting in line keeps their place there. Returns false when their food needs could not
  * move (an account needs its own yes to keep them), so the page can ask for them again.
  *
- * `going`: the member is going already, so the guest's seat or place in line is let go, not moved.
+ * `letSeatGo`: the member is going already, or can't go, so the guest's seat or place in line is let go, not moved.
  *
  * Every table with a guest's own rows is here. Can'ts, rejects and re-pick asks are not: no route lets a
  * guest write one.
  */
-export async function moveGuestPlace(tx: Tx, planId: string, userId: string, guest: GuestPlace, going: boolean): Promise<{ foodNeedsMoved: boolean }> {
+export async function moveGuestPlace(tx: Tx, planId: string, userId: string, guest: GuestPlace, letSeatGo: boolean): Promise<{ foodNeedsMoved: boolean }> {
   const g = guest.id;
   // One set of votes: a member who has voted keeps theirs, and the guest's go with the guest.
   await tx`update public.votes set user_id = ${userId}, guest_id = null, updated_at = now()
@@ -70,13 +76,13 @@ export async function moveGuestPlace(tx: Tx, planId: string, userId: string, gue
   const foodNeedsMoved = await moveLimits(tx, planId, userId, g);
 
   // The line: their place in it moves, unless they already wait there as a member.
-  if (!going)
+  if (!letSeatGo)
     await tx`update public.plan_seat_line set user_id = ${userId}, guest_id = null, updated_at = now()
             where plan_id = ${planId} and guest_id = ${g}
               and not exists (select 1 from public.plan_seat_line l where l.plan_id = ${planId} and l.user_id = ${userId})`;
   // The seat of a guest who is going is held for the member while the guest goes, so nobody in line gets it
   // in between. The seat guard clears the hold when the member sits down (the caller, next).
-  if (guest.state === "in" && !going)
+  if (guest.state === "in" && !letSeatGo)
     await tx`insert into public.plan_seat_line (plan_id, user_id, offered_at, offer_expires_at)
              values (${planId}, ${userId}, now(), now() + interval '15 minutes')
              on conflict (plan_id, user_id) where user_id is not null

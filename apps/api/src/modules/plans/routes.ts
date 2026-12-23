@@ -394,10 +394,20 @@ export const planHandlers: Handlers = {
       if (existing) {
         // Someone the organiser added who also said "I'm in" from the link: their guest place becomes this one.
         const own = existing.joinApproved && takesJoins(row) ? await ownGuestPlace(tx, row.id, tokens) : null;
-        if (!own) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
-        const { foodNeedsMoved } = await moveGuestPlace(tx, row.id, user.userId, own, existing.state === "in");
-        if (own.state === "in" && existing.state !== "in")
-          await tx`update public.plan_members set state = 'in', answered_at = coalesce(answered_at, now()), updated_at = now()
+        if (own && !body.guestPlace)
+          return { planId: row.id, joinApproved: true, state: existing.state, guestPlaceQuestion: { firstName: own.firstName } };
+        // A No from someone who waits to be let in: the request goes, or letting them in would count them as coming.
+        if (!existing.joinApproved && body.answer === "out") {
+          await tx`delete from public.plan_members where plan_id = ${row.id} and user_id = ${user.userId} and not join_approved`;
+          return { planId: row.id, joinApproved: false, state: "out" as const, notOnPlan: "request_withdrawn" as const };
+        }
+        if (!own || body.guestPlace !== "mine") return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+        // Their own "can't" as a member stands when they only move the place; a No now is saved by the page next.
+        const cant = body.answer === "out" || (body.answer === "keep" && existing.state === "out");
+        const { foodNeedsMoved } = await moveGuestPlace(tx, row.id, user.userId, own, existing.state === "in" || cant);
+        if (own.state === "in" && existing.state !== "in" && !cant)
+          await tx`update public.plan_members set state = 'in', updated_at = now(),
+                          answered_at = coalesce(answered_at, ${body.answer === "keep" ? own.answeredAt : tx`now()`})
                     where plan_id = ${row.id} and user_id = ${user.userId}`;
         await settleSeats(tx, row.id);
         const now = (await membership(tx, row.id, user.userId))!;
@@ -417,26 +427,54 @@ export const planHandlers: Handlers = {
         if (b?.blocked) throw notFound("This link has expired.");
       }
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
-      if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
-      // Their own guest place on this plan, when they joined from the link before signing in (guest-place.ts).
-      const own = await ownGuestPlace(tx, row.id, tokens);
+      // plan/25: a No needs no room.
+      if (n!.n >= row.maxMembers && !(body.answer === "out" && isIDecide(row)))
+        throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
+      // The guest place this browser holds on this plan (guest-place.ts). Whose it is, only the person can say:
+      // asked before anything changes, and theirs only on a yes.
+      const held = await ownGuestPlace(tx, row.id, tokens);
+      if (held && !body.guestPlace)
+        return { planId: row.id, joinApproved: false, state: "invited" as const, guestPlaceQuestion: { firstName: held.firstName } };
+      const own = body.guestPlace === "mine" ? held : null;
+      const notOn = (why: "nothing_to_cancel" | "no_guest_place") => ({ planId: row.id, joinApproved: false, state: "out" as const, notOnPlan: why });
+      if (body.answer === "keep" && !own) return notOn("no_guest_place");
       // A guest who is on the plan already does not wait to be let in again.
       const approved = row.settings.approval_needed !== true || own !== null;
+      // A No is never a request to join: approving it would count them as coming.
+      if (body.answer === "out" && !approved) return notOn("nothing_to_cancel");
+      const state = body.answer === "out" ? "out" : body.answer === "keep" ? own!.state : "in";
       // T14: a fork of a Plan this person is in asks "Leave the first plan?" before anything changes.
       // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
-      const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
+      const gate = state === "out" ? {} : await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
       if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
       const via = "keycode" in body ? "keycode" : "link";
-      const add = (t: Tx, state: "in" | "invited") => t`
+      const add = (t: Tx, state: "in" | "invited" | "out") => t`
         insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
         values (${row.id}, ${user.userId}, 'member', ${state}, ${via}, ${approved})`;
       let moved: { guestPlace?: { sentAt: number; foodNeedsMoved: boolean } } = {};
       let seated: boolean;
       if (own) {
         // The member first, then what the guest said, then the seat: a guest who was going keeps theirs.
-        await add(tx, "invited");
-        moved = { guestPlace: { sentAt: own.sentAt, ...(await moveGuestPlace(tx, row.id, user.userId, own, false)) } };
-        seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = 'in', updated_at = now()
+        await add(tx, state === "out" ? "out" : "invited");
+        moved = { guestPlace: { sentAt: own.sentAt, ...(await moveGuestPlace(tx, row.id, user.userId, own, state === "out")) } };
+      }
+      if (state !== "in") {
+        // A No, or a guest place moved as it stood: nobody becomes going here.
+        if (!own) await add(tx, state);
+        if (state === "out")
+          await tx`insert into public.plan_availability (plan_id, user_id, answer) values (${row.id}, ${user.userId}, 'cant')
+                   on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
+        await tx`update public.plan_members set answered_at = ${body.answer === "keep" ? own!.answeredAt : tx`now()`}
+                  where plan_id = ${row.id} and user_id = ${user.userId}`;
+        await settleSeats(tx, row.id);
+        await privateVotingForBigGroups(tx, row.id);
+        if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
+        const line = await positionOf(tx, row.id, { userId: user.userId });
+        return { planId: row.id, joinApproved: true, state, ...(line ? { waitingPosition: line.position } : {}), ...moved };
+      }
+      if (own) {
+        seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = 'in', updated_at = now(),
+                                                          answered_at = ${body.answer === "keep" ? own.answeredAt : sp`now()`}
                                                   where plan_id = ${row.id} and user_id = ${user.userId}`);
       } else seated = await takeSeatOr(tx, (sp) => add(sp, "in"));
       // T36: with its most people going, the joiner is added and waits in line for a seat.

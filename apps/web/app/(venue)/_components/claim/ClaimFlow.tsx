@@ -9,6 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
 import { VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
+import { readDraft, writeDraft } from "../../_lib/draft";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
 import { onRadioKeys, radioTab } from "../../_lib/radios";
@@ -101,16 +102,25 @@ function NotYours() {
 function Steps({ place }: { place: ClaimPlace }) {
   const { venue, api, state, mockOn } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
-  const [phase, setPhase] = useState<Phase>("start");
+  // What was picked before a reload. Steps draws only in the browser, once signed in.
+  const userId = me?.id ?? "";
+  const [draft] = useState(() => readDraft(userId, place.id));
+  const allowed = (m: ClaimMethod) => (m === "code" ? !!place.whatsapp : m === "documents" ? mockOn : true);
+  const [method, setMethod] = useState<ClaimMethod>(() => (draft.method && allowed(draft.method) ? draft.method : place.whatsapp ? "code" : "site_link"));
+  const [role, setRole] = useState<ClaimRole>(draft.role ?? "owner");
+  const [firstName, setFirstName] = useState(draft.firstName ?? "");
+  const [siteLink, setSiteLink] = useState(draft.siteLink ?? "");
+  const [files, setFiles] = useState<File[]>([]);
+  const [terms, setTerms] = useState(draft.terms ?? false);
+  // Chosen files do not survive a reload, so a claim by documents goes back to choose them again.
+  const [phase, setPhase] = useState<Phase>(() => {
+    const p = draft.phase ?? "start";
+    if (p !== "start" && method === "documents") return "method";
+    return p === "optin" && method !== "code" ? "terms" : p;
+  });
   const [loaded, setLoaded] = useState(false);
   const [claim, setClaim] = useState<VenueClaim | null>(null);
   const [code, setCode] = useState<WhatsappCode | null>(null);
-  const [method, setMethod] = useState<ClaimMethod>(place.whatsapp ? "code" : "site_link");
-  const [role, setRole] = useState<ClaimRole>("owner");
-  const [firstName, setFirstName] = useState("");
-  const [siteLink, setSiteLink] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejected, setRejected] = useState<VenueClaim | null>(null);
@@ -161,6 +171,11 @@ function Steps({ place }: { place: ClaimPlace }) {
     return () => clearInterval(t);
     // A new code starts the 20 minutes of asking again.
   }, [phase, claim?.method, code?.code, refresh]);
+
+  useEffect(() => {
+    if (phase === "waiting" || phase === "done") writeDraft(userId, place.id, null);
+    else writeDraft(userId, place.id, { phase, method, role, firstName, siteLink, terms });
+  }, [userId, place.id, phase, method, role, firstName, siteLink, terms]);
 
   // The success card takes focus, so screen readers hear that the claim went through.
   const doneRef = useRef<HTMLHeadingElement | null>(null);

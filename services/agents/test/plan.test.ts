@@ -116,6 +116,19 @@ describe('plan manager', () => {
     expect([b.state, b.request.partySize]).toEqual(['confirmed', 6]);
   });
 
+  it('counts the guests who are not members in the size it asks the venue for', async () => {
+    const b = await confirmedBooking(6);
+    const plan = await pm.lock({
+      organiserId: ORG, title: 'Friday dinner', venue: { id: 'pl_009', name: 'Savanna Smoke', area: 'Karen' },
+      start: '2026-12-04T17:00:00Z', end: '2026-12-04T20:00:00Z', bookingId: b.id, members: members(4), othersComing: 2,
+    });
+    expect(plan.bookedPartySize).toBe(6);
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m1' });
+    expect(plan.pendingVenueUpdate).toBeUndefined();
+    await pm.handle(plan.id, { type: 'member_out', memberId: 'u_m2' });
+    expect(plan.pendingVenueUpdate?.text).toMatch(/now 4 people/);
+  });
+
   it('a venue update that did not send stays waiting and the organiser is told', async () => {
     const b = await confirmedBooking(6);
     const plan = await lockPlan(6, b.id);

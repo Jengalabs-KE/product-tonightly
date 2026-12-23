@@ -149,7 +149,7 @@ export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { pl
   const theme = useTheme();
   const c = theme.colors;
   return (
-    <View style={{ height: 44, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: onMic ? 0 : 12 }}>
+    <View style={{ minHeight: 44, borderRadius: tokens.radius.pill,backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: 12, paddingRight: onMic ? 0 : 12 }}>
       <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
         <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
         <Text variant="body-lg" color="text-muted" lines={1} style={{ flexShrink: 1 }}>{placeholder}</Text>

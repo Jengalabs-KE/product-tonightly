@@ -111,12 +111,12 @@ describe("v2 search field: tap sizes and one line (review pui01-r1 findings 1 an
   const px = (el: Element, prop: "height" | "minHeight" | "width" | "minWidth") => parseFloat(getComputedStyle(el)[prop]);
   const LINE = "Ask Tilly: rooftop for 6 on Friday…";
 
-  it("the field is 44 high and its text button at least 44 high", () => {
+  it("the field and its text button are at least 44 high", () => {
     const { container } = render(<SearchField placeholder={LINE} onPress={() => undefined} onMic={() => undefined} />);
     const text = screen.getByRole("button", { name: LINE });
     const field = text.parentElement!;
     expect(field.parentElement).toBe(container);
-    expect(px(field, "height")).toBe(44);
+    expect(px(field, "minHeight")).toBe(44);
     expect(px(text, "minHeight")).toBeGreaterThanOrEqual(44);
   });
 

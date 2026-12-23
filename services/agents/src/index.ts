@@ -160,6 +160,7 @@ export { extractFromText, type ExtractResult, type ExtractedItem } from './finde
 export { liveFromEnv, describeLive, type LiveSetup } from './live/config.js';
 export { BraveWebSearch, LiveToolError } from './live/web-search.js';
 export { PoliteReader, DEFAULT_DOMAINS } from './live/page-reader.js';
+export { optedOut, type OptOutRule } from './live/opt-out.js';
 export { CompatSpeechToText, FixtureSpeechToText, MAX_VOICE_SECONDS, audioKey, sttCost, type SpeechToText, type Transcript } from './live/stt.js';
 export { audioSeconds, MEASURABLE_AUDIO } from './live/audio-length.js';
 export { SpendMeter, cappedModel, cappedWeb, cappedPages, cappedStt } from './live/spend-cap.js';

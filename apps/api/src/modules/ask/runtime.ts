@@ -20,6 +20,7 @@ import {
   createMockTools,
   createTilly,
   liveFromEnv,
+  optedOut,
   parsePrices,
   stepEstimates,
   systemClock,
@@ -32,6 +33,7 @@ import {
   type LiveSetup,
   type Meter,
   type ModelProvider,
+  type OptOutRule,
   type PageExtract,
   type SpendHold,
   type StepEstimates,
@@ -113,37 +115,20 @@ class MixedUsage implements UsagePort {
 
 /**
  * Takedowns and opt-outs are never read (hard rule 1, plan/03 11.5): sources switched off, the
- * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. Hosts are
- * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains. Matching is
- * plain text, never LIKE: a "_", "%" or "\" in an opted-out address stands for itself.
+ * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. The rows
+ * hold what staff typed, so they are compared in code, both sides in one standard spelling
+ * (services/agents/src/live/opt-out.ts). A domain opt-out covers its subdomains.
  */
 export async function isOptedOut(deps: Deps, host: string, url?: string): Promise<boolean> {
-  const h = host.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
-  const u = (url ?? "").toLowerCase();
-  const [row] = await deps.db.service(null, (tx) => tx<{ n: number }[]>`
-    with d as (
-      select regexp_replace(regexp_replace(lower(s.url_or_handle), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g') as v
-        from public.sources s
-       where (s.opted_out or s.paused) and s.url_or_handle <> '' and s.type in ('site', 'feed', 'venue', 'partner')
-      union all
-      select regexp_replace(regexp_replace(lower(o.pattern), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g')
-        from public.source_optouts o where o.scope = 'domain'
-      union all
-      select regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.|[/:?#].*$', '', 'g')
-        from public.discovery_optouts o where o.kind = 'domains'
-    ), p as (
-      -- URLs compared as host and path only: no scheme, "www.", query, fragment or trailing slash.
-      select regexp_replace(regexp_replace(regexp_replace(lower(o.pattern), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
-        from public.source_optouts o where o.scope = 'url'
-      union all
-      select regexp_replace(regexp_replace(regexp_replace(lower(o.value), '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g')
-        from public.discovery_optouts o where o.kind = 'urls'
-    ), n as (
-      select regexp_replace(regexp_replace(regexp_replace(${u}, '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
-    )
-    select ((select count(*) from d where d.v <> '' and (${h} = d.v or right(${h}, length(d.v) + 1) = '.' || d.v))
-          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or starts_with(n.v, p.v || '/'))))::int as n`);
-  return (row?.n ?? 0) > 0;
+  const rules = await deps.db.service(null, (tx) => tx<OptOutRule[]>`
+    select 'domain' as scope, s.url_or_handle as value from public.sources s
+     where (s.opted_out or s.paused) and s.url_or_handle <> '' and s.type in ('site', 'feed', 'venue', 'partner')
+    union
+    select o.scope, o.pattern from public.source_optouts o where o.scope in ('domain', 'url')
+    union
+    select case o.kind when 'domains' then 'domain' else 'url' end, o.value
+      from public.discovery_optouts o where o.kind in ('domains', 'urls')`);
+  return optedOut(rules, host, url);
 }
 
 const runtimes = new WeakMap<Deps, Promise<AskRuntime>>();

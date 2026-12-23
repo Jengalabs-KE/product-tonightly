@@ -88,6 +88,18 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   `spot_checks`, so they cannot move the source breaker. The draw rule is mirrored in
   `src/lib/handcheck.ts` (`allocate`); keep the two in step.
 
+## Weekly summary of the test groups (pt5a)
+
+- `/weekly` (ops and founder) shows one week, Monday to Sunday on Nairobi's clock, and gives it as a
+  Markdown file. It is sent to nobody.
+- The API counts it (`GET /admin/weekly-summary`, `apps/api/src/modules/weekly`), so it needs
+  `ADMIN_API_URL`, and on the API's side `ADMIN_AUTH_URL` and `ADMIN_AUTH_ANON_KEY`. There is no local
+  stand-in.
+- Counts only, from the plan, vote, guest and booking tables: no id, name, number, message or place
+  leaves the database. 1 to 4 reads "fewer than 5"; "held back" hides a second number so that a small
+  one cannot be worked out from a total.
+- Feedback by screen has a marked place on the page and in the file, for pt5.
+
 ## Open (minor, not fixed)
 
 - Splitting an automatic merge (B02's or a loader's) restores the hidden record only; there is no
@@ -149,6 +161,7 @@ Queue keys: `a` approve, `e` edit (then Ctrl+Enter), `m` merge, `r` reject (`1`�
 | --- | --- | --- | --- | --- |
 | Queue, spot checks, places, merges, events, series, claims, takedowns, opt-outs, pause a source | ✓ | | ✓ | ✓ |
 | Reports and appeals (a second moderator judges an appeal) | | ✓ | | ✓ |
+| Weekly summary of the test groups | | | ✓ | ✓ |
 | Pause switches, bookings desk | | | ✓ | ✓ |
 | Lift the pause on everything, reject a legal notice, turn a source back on, market switches, kill switch, cost caps, staff roles, suspend a staff account | | | | ✓ |
 

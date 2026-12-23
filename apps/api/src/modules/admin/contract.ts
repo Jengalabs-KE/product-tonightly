@@ -12,10 +12,14 @@ import { z } from "zod";
 export type AdminErrorCode = "forbidden" | "not_found" | "conflict" | "invalid" | "unauthenticated" | "unavailable";
 export type AdminResponse = { ok: true; result: unknown } | { ok: false; error: { code: AdminErrorCode; message: string } };
 
-/** The one route. The app's route-table test reads this. */
+/** The console's routes: the actions, and the one read it has (pt5a). The app's route-table test reads this. */
 export const adminActionRoutes = {
   adminAction: { method: "POST", path: "/admin/actions/:name" },
+  adminWeeklySummary: { method: "GET", path: "/admin/weekly-summary" },
 } as const;
+
+/** Who may read the weekly summary of the test groups. */
+export const WEEKLY_SUMMARY_ROLES: readonly string[] = ["ops", "founder"];
 
 // The console accepts any 8-4-4-4-12 ID (zod 3), so this does too.
 const uuid = z.guid();

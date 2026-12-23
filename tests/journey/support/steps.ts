@@ -8,7 +8,8 @@ export type Choice = "In" | "Maybe" | "Pass";
 /** From the account ask (shown when something needs an account) through a new account. */
 export async function createAccount(person: Person): Promise<void> {
   const { page, phone, name } = person;
-  await page.getByTestId("account-ask").getByRole("link", { name: "Create account" }).click();
+  // /plans signed out has its own box (plan/24 PF27); every other page that needs an account has the ask.
+  await page.getByTestId("account-ask").or(page.getByTestId("no-account-plans")).getByRole("link", { name: "Create account" }).click();
   await page.getByLabel("Mobile number").fill(phone!);
   await page.getByTestId("terms").locator("input").check();
   await page.getByRole("button", { name: "Send code" }).click();

@@ -24,6 +24,10 @@ Review (`.review/pfp3-r1.md`): no blockers, no majors; brought onto main with no
 
 Second check (`.review/optout-merge-chk2.md`): no blockers, no majors, four minors. No source switched on or off.
 
+## 23 Dec 2026: a feedback button and screen tracking for testers (pt5), checked and ready to land
+
+Check of fix 2 (`.review/pt5-c2.md`): no blockers, no majors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

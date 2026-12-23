@@ -1,10 +1,11 @@
 /**
- * The weekly summary as a file, made from the same counts as the console's page. It holds no name,
- * number, message or place, and nothing sends it anywhere.
+ * The weekly summary as a file, made from the same counts as the console's page, then the testers'
+ * feedback by screen (pt5). It holds no name or number we know of, and nothing sends it anywhere.
  */
+import { feedbackLines, type ScreenFeedback } from "./feedback";
 import { FEWER, HELD, SPLIT_FROM, type Figure, type Typical, type WeeklySummary } from "./summary";
 
-/** Where pt5's feedback by screen goes. */
+/** Marks where the feedback by screen starts (pt5). */
 export const FEEDBACK_MARK = "<!-- feedback-by-screen -->";
 
 const ONE_DAY = 24 * 60;
@@ -108,6 +109,7 @@ export const NOTES = [
   '"fewer than 5" means 1 to 4. "held back" means a number left out so that nobody can work out a small one. It can be any number, 0 included.',
   `Reached and stopped are shown only from ${SPLIT_FROM} plans started, and confirmed only from ${SPLIT_FROM} bookings asked for, and only if neither side is 1 to 4. A list under a total below 5 is held back whole, and so is any list whose small rows could be worked out.`,
   "The list of times is shown only if none of its rows is small. A typical time is shown only next to a number of 5 or more plans, and plans with a guest only next to a number of 5 or more guests. Both guest numbers are held back when nearly everyone on the plans is a guest.",
+  "Feedback is in the testers' own words, under the screen they sent it from. No name is kept with it here, but words can say who wrote them. Email addresses, phone numbers and links are taken out when it is sent. Feedback of a deleted account is gone.",
   "Parties are not counted. Walk-ins and bookings never sent are not counted as asked for. Plans removed with a deleted account are gone from the counts.",
 ];
 
@@ -117,7 +119,7 @@ export function fileName(s: WeeklySummary): string {
   return `plansy-week-${s.week.monday}.md`;
 }
 
-export function fileText(s: WeeklySummary): string {
+export function fileText(s: WeeklySummary, feedback: readonly ScreenFeedback[] = []): string {
   const table = (t: Section) =>
     [`## ${t.title}`, "", `| ${t.head.join(" | ")} |`, `|${" --- |".repeat(t.head.length)}`, ...t.rows.map((r) => `| ${r.join(" | ")} |`), ""].join("\n");
   return [
@@ -129,8 +131,7 @@ export function fileText(s: WeeklySummary): string {
     "## Feedback by screen",
     "",
     FEEDBACK_MARK,
-    "Not collected yet.",
-    "",
+    ...feedbackLines(feedback),
     "## How to read this",
     "",
     ...NOTES.map((n) => `- ${n}`),

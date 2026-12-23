@@ -11,7 +11,7 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<{
   return (
     <>
       <h1>Weekly summary</h1>
-      <p className="muted">How the test groups got on. Counts only: no names, numbers, messages or places. It is sent to nobody.</p>
+      <p className="muted">How the test groups got on: counts, then what testers said, in their own words and with no names. It is sent to nobody.</p>
       <form className="inline-form" style={{ margin: "12px 0" }}>
         <div className="field">
           <label htmlFor="week">Any day in the week</label>
@@ -62,10 +62,27 @@ export default async function Weekly({ searchParams }: { searchParams: Promise<{
               </div>
             </section>
           ))}
-          {/* pt5: the feedback by screen goes here. */}
           <section data-testid="feedback-by-screen">
             <h2>Feedback by screen</h2>
-            <p className="muted">Not collected yet.</p>
+            {read.report.feedback.length === 0 ? <p className="muted">No feedback this week.</p> : null}
+            {read.report.feedback.map((s) => (
+              <div key={s.screen}>
+                <h3>
+                  {s.screen} ({s.items.length})
+                </h3>
+                <ul>
+                  {s.items.map((item, i) => (
+                    <li key={i}>
+                      <p>{item.words}</p>
+                      <p className="small muted">{[item.mood, item.app, item.day].filter(Boolean).join(" · ")}</p>
+                      {item.picture ? (
+                        <img src={`data:image/jpeg;base64,${item.picture}`} alt="Picture the tester added" style={{ maxWidth: 240, maxHeight: 480 }} />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
           <h2>How to read this</h2>
           <ul className="small muted">

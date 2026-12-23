@@ -25,6 +25,7 @@ import { guestHandlers } from "./modules/guests/routes";
 import { guestDataHandlers } from "./modules/guests/my-data";
 import { linkoutRoutes, mountLinkouts } from "./modules/linkouts";
 import { listingHandlers } from "./modules/listings/routes";
+import { feedbackHandlers } from "./modules/feedback/routes";
 import { partyHandlers } from "./modules/parties/routes";
 import { pitchHandlers } from "./modules/pitches/routes";
 import { activityHandlers } from "./modules/activities/routes";
@@ -91,6 +92,7 @@ export const allHandlers: Handlers = {
   ...albumHandlers, // pt41 the shared album on a happened Plan, members and guests
   ...freedAlertHandlers, // pt28 "tell me if a table or ticket frees up"
   ...listingHandlers, // pf22 "Report a problem" and "Claim this page"
+  ...feedbackHandlers, // pt5 the testers' feedback button
   ...guestDataHandlers, // pfgdel a guest with only a link: see and delete what we keep
 };
 
@@ -141,7 +143,11 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
       maxAge: 600,
     }),
   );
-  app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
+  const limitTo = (maxSize: number) =>
+    bodyLimit({ maxSize, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) });
+  const usual = limitTo(64 * 1024);
+  const withPicture = limitTo(256 * 1024); // pt5: a tester's feedback can carry one small picture
+  app.use("*", (c, next) => (c.req.path === "/feedback" ? withPicture : usual)(c, next));
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

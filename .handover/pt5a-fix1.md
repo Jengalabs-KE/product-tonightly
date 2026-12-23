@@ -1,6 +1,5 @@
 Status: finished
 
-Model and effort I ran as: claude-opus-5-6, medium
 
 What I did: Closed finding 1, and finding 2 with it. What is shown is now decided from the totals a reader
 sees. A test counts every small week of ten families with the real `count()` and fails if any whole answer

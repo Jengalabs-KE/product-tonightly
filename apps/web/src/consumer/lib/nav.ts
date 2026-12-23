@@ -20,8 +20,8 @@ function navIcon(name: TabIconName): NavIconName {
 
 export type NavItem = { key: TabKey; label: string; path: string; icon: NavIconName };
 
-/** Where each tab lives on the web. Activity has no page here yet, so it has no path and is left out. */
-const TAB_PATHS: Partial<Record<TabKey, string>> = { today: "/", explore: "/explore", plans: "/plans", me: "/me" };
+/** Where each tab lives on the web. A tab without a path here has no page, and is left out. */
+const TAB_PATHS: Partial<Record<TabKey, string>> = { today: "/", explore: "/explore", plans: "/plans", activity: "/activity", me: "/me" };
 
 /** The kit's tabs that have a web page, in the phone's order. */
 export const NAV_ITEMS: readonly NavItem[] = TABS.flatMap((tab) => {
@@ -52,6 +52,7 @@ const SECTION_OF: Record<string, TabKey> = {
   "": "today",
   explore: "explore", places: "explore", events: "explore", ask: "explore",
   plans: "plans",
+  activity: "activity",
   me: "me", "sign-in": "me",
 };
 

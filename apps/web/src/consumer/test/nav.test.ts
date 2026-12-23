@@ -23,9 +23,9 @@ function kitSourceTabs(): Array<{ key: string; label: string; icon: string }> {
 }
 
 describe("the web nav's labels are the phone's", () => {
-  it("reads Today, Explore, Plans, Me, in the phone's order", () => {
-    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans", "Me"]);
-    expect(NAV_ITEMS.map((i) => i.key)).toEqual(["today", "explore", "plans", "me"]);
+  it("reads Today, Explore, Plans, Activity, Me, in the phone's order", () => {
+    expect(NAV_ITEMS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
+    expect(NAV_ITEMS.map((i) => i.key)).toEqual(["today", "explore", "plans", "activity", "me"]);
   });
   it("takes each label and icon from the kit's tab of the same key", () => {
     for (const item of NAV_ITEMS) {
@@ -54,11 +54,11 @@ describe("one list feeds the top bar and the phone tabs", () => {
   it("builds both from NAV_ITEMS, the very same items", () => {
     for (const item of [...TOP_LINKS, ...BOTTOM_TABS]) expect(NAV_ITEMS.some((n) => n === item)).toBe(true);
   });
-  it("shows all four tabs at 390", () => {
-    expect(BOTTOM_TABS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans", "Me"]);
+  it("shows all five tabs at 390", () => {
+    expect(BOTTOM_TABS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans", "Activity", "Me"]);
   });
-  it("shows Today, Explore, Plans in the top bar; Me there is the avatar or the sign-in button", () => {
-    expect(TOP_LINKS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans"]);
+  it("shows Today, Explore, Plans, Activity in the top bar; Me there is the avatar or the sign-in button", () => {
+    expect(TOP_LINKS.map((i) => i.label)).toEqual(["Today", "Explore", "Plans", "Activity"]);
     expect(NAV_ITEMS.filter((i) => !TOP_LINKS.includes(i)).map((i) => i.key)).toEqual(["me"]);
   });
   it("leaves Nav.tsx with no tab label or path of its own", () => {
@@ -80,13 +80,12 @@ describe("one list feeds the top bar and the phone tabs", () => {
 
 describe("every nav item points at a page that exists", () => {
   it("finds a page for each path", () => {
-    expect(NAV_ITEMS.map((i) => i.path)).toEqual(["/", "/explore", "/plans", "/me"]);
+    expect(NAV_ITEMS.map((i) => i.path)).toEqual(["/", "/explore", "/plans", "/activity", "/me"]);
     for (const item of [...NAV_ITEMS, ASK_TILLY]) expect(hasPage(item.path), item.path).toBe(true);
   });
-  it("leaves Activity out, because the web has no Activity page", () => {
-    expect(TABS.some((t) => t.key === "activity")).toBe(true);
-    expect(hasPage("/activity")).toBe(false);
-    expect(NAV_ITEMS.some((i) => i.key === "activity" || i.label === "Activity")).toBe(false);
+  it("has every one of the kit's tabs, Activity among them", () => {
+    expect(NAV_ITEMS.map((i) => i.key)).toEqual(TABS.map((t) => t.key));
+    expect(hasPage("/activity")).toBe(true);
   });
 });
 
@@ -104,16 +103,17 @@ describe("section(path) marks the right tab", () => {
     ["/plans", "plans"],
     ["/plans/x", "plans"],
     ["/plans/new", "plans"],
+    ["/activity", "activity"],
     ["/me", "me"],
     ["/me/privacy", "me"],
     ["/sign-in", "me"],
     ["/sign-in?next=%2Fplans", "me"],
   ])("%s is %s", (path, key) => expect(section(path)).toBe(key));
-  it.each(["/nowhere", "/privacy", "/get-the-app", "/menu", "/mexican", "/plansy", "/explorer", "/activity", "/toString", "/constructor", ""])(
+  it.each(["/nowhere", "/privacy", "/get-the-app", "/menu", "/mexican", "/plansy", "/explorer", "/activities", "/toString", "/constructor", ""])(
     "%s marks none", (path) => expect(section(path)).toBeNull(),
   );
   it("only ever names a tab that is in the nav", () => {
-    for (const path of ["/", "/explore", "/places/x", "/events", "/ask", "/plans/x", "/me", "/sign-in"]) {
+    for (const path of ["/", "/explore", "/places/x", "/events", "/ask", "/plans/x", "/activity", "/me", "/sign-in"]) {
       expect(NAV_ITEMS.map((i) => i.key)).toContain(section(path));
     }
   });
@@ -208,7 +208,7 @@ describe("the shell does not ship the newer kit's icon map", () => {
   });
   it("has every nav and Ask Tilly icon in that kit", () => {
     const icons = [...NAV_ITEMS, ASK_TILLY].map((i) => i.icon);
-    expect(icons).toEqual(["house", "compass", "users-three", "user-circle", "sparkle"]);
+    expect(icons).toEqual(["house", "compass", "users-three", "bell", "user-circle", "sparkle"]);
     for (const icon of icons) {
       expect(ICON_NAMES, icon).toContain(icon);
       expect(Object.hasOwn(PHOSPHOR, icon), icon).toBe(true);

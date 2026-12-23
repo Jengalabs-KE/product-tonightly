@@ -609,7 +609,7 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
       ink=rgb(243,244,246) "Sign in"
     role=button id=not-now name="Not now" bg=rgba(0,0,0,0)
       ink=rgb(147,178,255) "Not now"
-    id=kept-line ink=rgb(158,162,170) "Without an account, saves stay on this phone and move over when you sign up.""
+    id=kept-line ink=rgb(158,162,170) "Without an account, saves and plans stay on this phone and move over when you sign up.""
 `;
 
 exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > light 1`] = `
@@ -625,5 +625,5 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
       ink=rgb(23,24,28) "Sign in"
     role=button id=not-now name="Not now" bg=rgba(0,0,0,0)
       ink=rgb(27,70,209) "Not now"
-    id=kept-line ink=rgb(103,106,114) "Without an account, saves stay on this phone and move over when you sign up.""
+    id=kept-line ink=rgb(103,106,114) "Without an account, saves and plans stay on this phone and move over when you sign up.""
 `;

@@ -7,10 +7,12 @@
  * Nothing is sent to the team before the tap on "Send to Plansy".
  */
 import type { EventFields, Submission } from "@tonightly/contracts";
-import { Button, Chip, ChipRow, Field, Notice, Switch, Text, useTheme } from "@tonightly/ui-native/v2";
+import { Button, Chip, ChipRow, Field, Notice, Switch, Text } from "@tonightly/ui-native/v2";
 import { useEffect, useMemo, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { Appear } from "@/src/ui";
+import { PosterFormSkeleton } from "../../components/skeletons";
 import type { PickedImage } from "../../poster/pick.types";
 import { C_POS } from "../../poster/PosterSheet";
 import { splitStart, type PosterPort } from "../../poster/posterPort";
@@ -76,7 +78,7 @@ function PosterRead({ image, port, onPickAgain, now }: { image: PickedImage; por
   if (!reading) return <Reading />;
   if (reading.status === "unavailable") {
     // A port that answered gave an empty draft: the person types the details and sends them. No port, nothing to send to.
-    if (reading.submission && port) return <Check submission={reading.submission} port={port} now={now} unread />;
+    if (reading.submission && port) return <Appear rise={0}><Check submission={reading.submission} port={port} now={now} unread /></Appear>;
     return (
       <View testID="poster-cant-read" role="status" aria-live="polite">
         <Notice tone="tilly">{POSTER_WORDS.noPort}</Notice>
@@ -91,19 +93,18 @@ function PosterRead({ image, port, onPickAgain, now }: { image: PickedImage; por
       </View>
     );
   }
-  return <Check submission={reading.submission} port={port!} now={now} />;
+  return <Appear rise={0}><Check submission={reading.submission} port={port!} now={now} /></Appear>;
 }
 
 function Reading() {
-  const c = useTheme().colors;
   return (
-    <View testID="poster-reading" role="status" aria-live="polite">
-      <Notice tone="tilly">
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <ActivityIndicator size="small" color={c["text-muted"]} />
+    <View style={{ gap: 12 }}>
+      <View testID="poster-reading" role="status" aria-live="polite">
+        <Notice tone="tilly">
           <Text variant="footnote" color="text-2">{POSTER_WORDS.reading}</Text>
-        </View>
-      </Notice>
+        </Notice>
+      </View>
+      <PosterFormSkeleton />
     </View>
   );
 }

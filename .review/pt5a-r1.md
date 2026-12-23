@@ -1,7 +1,7 @@
 # Review of pt5a, round 1
 
 Round: 1
-Findings: 7
+Findings: 8
 Blockers: 0
 Majors: 1
 
@@ -12,9 +12,22 @@ Majors: 1
 5. [minor] apps/api/test/weekly/made-up-week.ts:55 "Every number matches" does not cover all the numbers: no plan in the list has `place: false`, so "a friend answered, but the plan had no place" is only ever checked as 0; "over 3 days" is also only checked as 0, and no guest votes. Suggested fix: add a plan for each, with the answers counted by hand first.
 6. [minor] apps/api/src/modules/admin/index.ts:112 A week that has not ended can be opened again and again, so a number that goes from "fewer than 5" to 5 shows it was 4 a moment before, and each new plan can be followed. Two different weeks give nothing away. Suggested fix: serve ended weeks only, or have Nilay accept it.
 7. [low] apps/api/src/modules/weekly/summary.ts:126 With exactly 5 plans the typical time is one organiser's own time to the minute, the thing the comment above it says the rule prevents. Suggested fix: round it (for example to 15 minutes), or word the comment to match.
+8. [minor] apps/api/src/modules/weekly/read.ts:32 "People who joined as guests" counts only `plan_guests`. A person with a guest account (`users.kind = 'guest'`) joins as a row in `plan_members`, so they count as 0 guests. Two ways lead there: joining by WhatsApp, which is not live yet, and the older phone-and-code page, which the web link uses only when the API does not know the guest route. Suggested fix: count approved members whose account is a guest account too, or say on the page that they are left out.
 
-Tests: not run yet
+Tests: pass
 Verdict: fix needed
+
+## Tests run
+
+On the branch as it is, through the heavy gate, with this review's own database (since dropped):
+
+- API, `test/weekly/made-up-week.test.ts` and `test/admin`: 3 files, 29 of 29 pass.
+- API, `test/weekly/rules.test.ts`, `test/weekly/access.test.ts`, `test/route-table.test.ts`: 3 files, 29 of 29 pass.
+- Console, `weekly`, `lib`, `trending` and `categories` unit tests: 4 files, 42 of 42 pass.
+- Type check and lint, API and console: 7 of 7 tasks pass. This covers the last wording change.
+- Not run: `next build`, the console's database tests, a signed-in visit in a browser, anything on the merged code.
+
+Findings 3, 4 and 8 were also tried through the real API on a private database: an RSVP plan with nobody else on it read 0 minutes and reached; a member waiting for approval read as "a friend answered"; a guest account that joined by the link read as 0 guests.
 
 ## Round 1 was earned
 

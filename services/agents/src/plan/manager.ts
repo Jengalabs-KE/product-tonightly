@@ -61,6 +61,8 @@ export interface Plan {
   bookingId?: string;
   bookedPartySize: number;
   members: PlanMember[];
+  /** People coming who are not in `members` (link guests, plus-ones): the plan's `coming.count` less the account holders who are in. */
+  othersComing?: number;
   state: PlanState;
   timers: { kind: TimerKind; at: string; memberId?: string }[];
   pendingVenueUpdate?: { text: string; reason: string; partySize?: number };
@@ -152,7 +154,7 @@ export class PlanManager {
       id: input.id ?? this.d.ids.next('plan'),
       state: 'locked',
       timers: [],
-      bookedPartySize: input.members.filter((m) => m.status === 'in').length,
+      bookedPartySize: input.members.filter((m) => m.status === 'in').length + (input.othersComing ?? 0),
     };
     this.plans.set(plan.id, plan);
     const start = new Date(plan.start);
@@ -311,7 +313,7 @@ export class PlanManager {
     if (m.status === 'out') return;
     m.status = 'out';
     plan.timers = plan.timers.filter((t) => t.memberId !== memberId);
-    const size = this.going(plan).length;
+    const size = this.going(plan).length + (plan.othersComing ?? 0);
     await this.toGroup(plan, `${m.alias} can't make it. Now ${size} going.`, memberId);
     this.log(plan, 'user', 'plan.member_out', { memberId, size });
     await this.partySizeChanged(plan, size);

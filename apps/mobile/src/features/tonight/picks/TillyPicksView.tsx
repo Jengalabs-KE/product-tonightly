@@ -60,9 +60,13 @@ export function TillyPicksView({ now, state, where = DEFAULT_WHERE, cards = [], 
     <View testID="tilly-picks" role="region" aria-label={title} aria-busy={state === "loading" || undefined}>
       <SectionHeader title={title} seeAllLabel={SEE_MORE} onSeeAll={ready ? onSeeMore : undefined} />
       {state === "loading" ? (
+        <>
+        {/* The line Tilly says comes with the picks: hold its place, so the cards do not drop when it lands. */}
+        <View testID="picks-line-hold" aria-hidden style={{ height: 28, marginBottom: tokens.space[3] }} />
         <View testID="picks-loading" style={{ flexDirection: "row", gap: tokens.space[3], paddingHorizontal: tokens.space.gutter, overflow: "hidden" }}>
           {[0, 1, 2].map((i) => <View key={i} style={{ width: PICK_CARD_WIDTH }}><ExploreCard kind="place" title="" meta="" loading /></View>)}
         </View>
+        </>
       ) : !ready ? (
         <View testID="picks-empty">
           <EmptyState compact title={EMPTY_TITLE} body={EMPTY_BODY} action={onPickArea ? PICK_AREA : undefined} onAction={onPickArea} />

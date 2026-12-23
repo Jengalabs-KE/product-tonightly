@@ -8,7 +8,7 @@
 export const LINK_PLANS_KEY = "plansy.browser.linkPlans";
 export const LINK_PLANS_MAX = 20;
 
-/** `gone`: the link stopped working (called off, over, or switched off). It is not asked about again. */
+/** `gone`: the link stopped working (over, or switched off). It is not asked about again. */
 export interface LinkPlan { code: string; title: string; date: string | null; openedAt: string; gone?: boolean }
 
 /** The part of localStorage this needs, so tests can pass a plain object. */

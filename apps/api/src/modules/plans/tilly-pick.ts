@@ -215,14 +215,24 @@ export async function proposeTillyPick(deps: Deps, userId: string, req: PickRequ
 
 // The tap ---------------------------------------------------------------------------------------
 
+/** The place closed, or went back to "opening soon", after Tilly offered it. The tap gets a fresh pick. */
+class PickNotOpen extends ApiError {
+  constructor() {
+    super(409, "conflict", "That place isn't open any more. Tap \"Let Tilly pick\" again.");
+  }
+}
+
 /**
  * Tilly's place as the plan's one pitch, by Tilly. The place is checked again: it must still be
- * listed and open, and the pitch carries the group-level flags a real pitch carries. Called by
+ * listed and open (not closed, and not still to open), and the pitch carries the group-level flags a real pitch carries. Called by
  * `createLoopPlan` while it makes a plan from a confirmed pick.
  */
 export async function addConciergePitch(tx: Tx, planId: string, placeId: string, reason: string): Promise<void> {
   const [live] = await tx<{ ok: boolean }[]>`select private.place_is_live(${placeId}::uuid) as ok`;
   if (!live?.ok) throw new ApiError(404, "not_listed", "That place isn't listed any more.");
+  const [shut] = await tx<{ id: string }[]>`
+    select id from public.places where id = ${placeId} and status in ('closed_permanently', 'closed_temporarily', 'opening_soon')`;
+  if (shut) throw new PickNotOpen();
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [placeId] });
   const place = state.places?.find((p) => p.id === placeId);
   const ins = new Set(inMemberIds(state.plan));
@@ -268,6 +278,8 @@ export function tillyPickHandlers(createPlan: CreateLoopPlan): Handlers {
       } catch (e) {
         // Two taps at once: the second finds the row the first made.
         if (takenPlanId(e)) return fresh();
+        // Closed (or not open yet) since the proposal: nothing was kept, and Tilly offers another place.
+        if (e instanceof PickNotOpen) return fresh();
         throw e;
       }
     }),

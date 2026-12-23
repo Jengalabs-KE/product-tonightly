@@ -33,7 +33,7 @@ Runbooks for what to do when an alert arrives are in `docs/runbooks/`.
 | `database` | `select 1` on `tonightly_staging`, plus the API's own `database` field | either says down |
 | `worker` | newest row in `public.worker_heartbeats` | no heartbeat for 120 s |
 | `queue` | `public.jobs`: oldest ready job, jobs stuck running | oldest waits 15 min (warn at 5), or a job is stuck over 10 min |
-| `failed_jobs` | `public.jobs` failed in the last hour, by kind | 10 or more (warn at 1) |
+| `failed_jobs` | `public.jobs` failed in the last hour, by kind; and a plan's deadline job past its 5 tries, which stays in the queue and is shown until it works | 10 or more (warn at 1) |
 | `errors` | `"level":"error"` lines in the API and worker logs (`docker logs` on `plansy-staging-api-1` and `-worker-1`, so no staging variables are needed), last 10 min | 50 or more (warn at 5) |
 | `takedowns` | `public.takedown_requests` still open | any is past its 24-hour `due_at` (warn: due within 6 h) |
 | `budget` | `public.budget_days` for today, Nairobi | breaker `tripped` (warn at `warn_70`) |

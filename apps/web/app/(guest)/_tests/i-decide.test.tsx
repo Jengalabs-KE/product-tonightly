@@ -62,6 +62,14 @@ describe("the guest's page", () => {
     for (const s of ["Who wants to go to Mlima Rooftop at 7pm?", "Fri 25 Dec · Westlands", "Amani is asking", "3 are in.", "Yes", "No", "Suggest something else", "Amani decides"]) expect(t).toContain(s);
     expect(t).not.toMatch(/\bvote|pick|pitch/i);
   });
+  it("says when the place is closed then, and only while there is still something to answer", () => {
+    expect(words(page(card({ closed: "all" })))).toContain("Mlima Rooftop is closed at that time, by the hours we have. Amani decides.");
+    expect(words(page(card({ closed: "part", phase: "on" })))).toContain("Mlima Rooftop is closed for part of that time, by the hours we have.");
+    expect(words(page(card()))).not.toContain("is closed");
+    for (const phase of ["off", "over"] as const) expect(words(page(card({ closed: "all", phase })))).not.toContain("is closed at");
+    expect(isGuestCard(card({ closed: "all" }))).toBe(true);
+    expect(isGuestCard({ ...card(), iDecide: { ...facts(), closed: "maybe" } })).toBe(false);
+  });
   it("does not name an organiser who did not agree", () => {
     const t = words(page(card({}, { organiser: null })));
     expect(t).not.toContain("is asking");

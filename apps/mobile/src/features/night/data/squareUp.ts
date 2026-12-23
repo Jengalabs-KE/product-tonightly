@@ -54,6 +54,8 @@ export interface SquareUp {
   paidIn?: Record<string, "mpesa" | "cash" | null>;
   /** Guests by link in the split: they have no app, so nothing can be sent to them from here. */
   guestIds?: string[];
+  /** Members who have deleted their account since (pxleftshare): their part stays, nobody can be reminded. */
+  leftIds?: string[];
   /** Every share is paid or let off: the collector's number is no longer shown. */
   settled?: boolean;
   /** The person who paid left the plan or deleted their account before everyone paid: read only, no number (pf37a). */

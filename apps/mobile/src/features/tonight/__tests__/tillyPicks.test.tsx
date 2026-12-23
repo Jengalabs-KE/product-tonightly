@@ -527,7 +527,7 @@ describe("how it is built", () => {
     const src = readFileSync(join(process.cwd(), "src/features/tonight/TonightScreen.tsx"), "utf8");
     expect(src.match(/<TillyPicks/g)).toHaveLength(1);
     expect(src.indexOf("<LivePlan />")).toBeLessThan(src.indexOf("<TillyPicks />"));
-    expect(src.indexOf("<TillyPicks />")).toBeLessThan(src.indexOf("<TodayRows />"));
+    expect(src.indexOf("<TillyPicks />")).toBeLessThan(src.indexOf("<TodayRows "));
   });
 
   it("the shelf starts on the kit's gutter, like the rest of Today: no side padding or pull-out of its own", () => {

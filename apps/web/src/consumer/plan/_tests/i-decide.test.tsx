@@ -7,7 +7,7 @@ import { draw, makeAsk, text, TYPED } from "./views";
 import { makePlan } from "./world";
 
 const said = (name: string) => text(draw(name)).replace(/\s+/g, " ");
-const asks = Object.fromEntries(["ask-from-place", "ask-event", "ask-search", "ask-asking", "ask-sheet", "ask-changed", "ask-on-sheet", "ask-on", "ask-off", "ask-off-sheet", "ask-over", "ask-over-on", "ask-gone", "ask-member", "ask-confirm-cancel", "ask-words", "ask-words-on", "ask-words-over", "ask-words-event", "ask-words-report", "ask-words-remove", "ask-change-place"].map((n) => [n, said(n)]));
+const asks = Object.fromEntries(["ask-from-place", "ask-event", "ask-search", "ask-asking", "ask-sheet", "ask-changed", "ask-on-sheet", "ask-on", "ask-off", "ask-off-sheet", "ask-over", "ask-over-on", "ask-gone", "ask-member", "ask-closed", "ask-closed-on", "ask-closed-member", "ask-confirm-cancel", "ask-words", "ask-words-on", "ask-words-over", "ask-words-event", "ask-words-report", "ask-words-remove", "ask-change-place"].map((n) => [n, said(n)]));
 
 describe("the organiser's page", () => {
   it("is drawn from what the API sends", () => {
@@ -28,6 +28,15 @@ describe("the organiser's page", () => {
     for (const s of ["Baraka", "Neema", "Use this", "Change the time", "Send the link"]) expect(t).not.toContain(s);
     expect(t).toContain("3 are in");
     expect(t).toContain("Amani decides");
+  });
+  it("warns beside It's on when the place is closed then, and leaves the button working", () => {
+    const warning = "Mlima Rooftop is closed at that time, by the hours we have. Check with the place before you say it's on, or change the time.";
+    expect(asks["ask-closed"]).toContain(`${warning} It's on`);
+    expect(draw("ask-closed")).not.toMatch(/<button[^>]*disabled[^>]*>(?:(?!<\/button>).)*It(&#x27;|')s on/);
+    expect(asks["ask-closed-on"]).toContain("Mlima Rooftop is closed for part of that time, by the hours we have. Check with the place before you go, or change the time.");
+    expect(asks["ask-closed-member"]).toContain("Mlima Rooftop is closed at that time, by the hours we have. The organiser decides.");
+    expect(asks["ask-closed-member"]).not.toContain("Check with the place");
+    for (const n of ["ask-asking", "ask-on", "ask-member"]) expect(asks[n]).not.toContain("is closed");
   });
   it("an event keeps its own time", () => {
     expect(asks["ask-event"]).toContain("The event sets the time.");

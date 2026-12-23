@@ -7,7 +7,7 @@ One of these:
 - A migration or a bug damaged data in `tonightly_staging` (wrong or missing rows, a failed migration).
 - The `tonightly_staging` database is gone or will not start and [outage.md](outage.md) sent you here.
 - Photos were lost from the photo store.
-- The health check says `backup` or `drill` is red, and you want to know your backups still work.
+- The health check says `backup`, `deletions` or `drill` is red, and you want to know your backups still work.
 
 Testers are real people from now on. A restore must never bring back someone who was deleted.
 
@@ -160,11 +160,11 @@ bash infra/monitoring/backup-drill.sh --apply              # fresh dump -> scrat
 bash infra/monitoring/backup-drill.sh --apply --from-latest # really restore the newest backup, then drop it
 ```
 
-A damaged or cut-short backup is caught three times: when it is written (read back in full before it is kept), every 5 minutes by the health check (the newest file against its checksum), and weekly by `verify-backup.sh --all` and the drill.
+A damaged or cut-short backup is caught three times: when it is written (read back in full before it is kept), every 5 minutes by the health check (the newest nightly backup against its checksum, whatever `.dump` files are there), and weekly by `verify-backup.sh --all` and the drill.
 
 The drill writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, `FAIL` or `NOTRUN` (it could not start), seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
 
-If the drill says FAIL, or the health check shows `backup` or `drill` red:
+If the drill says FAIL, or the health check shows `backup` or `drill` red (for `deletions`, run `bash infra/monitoring/deletion-list.sh sync --apply` and read what it says):
 
 1. Read the reason on the `STOP:` or `FAIL` line.
 2. `tonightly_staging_drill` left behind? Look at it, then drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.

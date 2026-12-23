@@ -258,9 +258,32 @@ has "$out" "OK    backup" && pass "and OK for the whole one" || fail "health che
 out=$(BACKUP_KEY_FILE="$T/other.key" bash "$HERE/verify-backup.sh" 2>&1); rc=$?
 check "a wrong key does not open it" test "$rc" = 1
 
+echo "A newer deploy.sh dump hides nothing"
+hc() { PG_PREFIX=true bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +(backup|deletions|deploy_dump) " || true; }
+echo made-up >"$BK/$SRC-20300101T000000Z.dump"     # the newest file in the folder; the made-up pg_restore calls it readable
+out=$(hc); has "$out" "OK    backup" && has "$out" "OK    deletions" && has "$out" "OK    deploy_dump" && pass "all three lines are OK to start with" || fail "health check, all good" "$out"
+head -c $((size * 85 / 100)) "$T/good" >"$B1"; touch -d '1 hour ago' "$B1"; touch "$BK/$SRC-20300101T000000Z.dump"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "OK    deploy_dump" && pass "a cut nightly backup is FAIL beside a newer dump" || fail "health check: cut backup, newer dump" "$out"
+cp "$T/good" "$B1"; touch -d '3 days ago' "$B1"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "72h old" && pass "a nightly backup 3 days old is FAIL beside a newer dump" || fail "health check: old backup, newer dump" "$out"
+touch "$B1"; mkdir "$T/away"; mv "$N"/* "$T/away/"
+old3="$N/plansy-$SRC-$(date -u -d '3 days ago' +%Y%m%dT%H%M%SZ).backup.gpg"; cp "$T/good" "$old3"; (cd "$N" && sha256sum "${old3##*/}" >"${old3##*/}.sha256")
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "72h old" && pass "...also when a copy made just now only carries the old date in its name" || fail "health check: old name, new file" "$out"
+rm -f "$old3" "$old3.sha256"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "no nightly backup" && pass "no nightly backup at all is FAIL beside a newer dump" || fail "health check: no backup, newer dump" "$out"
+mv "$T/away"/* "$N/"
+touch -d '5 hours ago' "$BK/deletion-list.gpg"
+out=$(hc); has "$out" "FAIL  deletions" && has "$out" "300 min ago" && has "$out" "OK    backup" && pass "a deletion list 5 hours old is FAIL beside a newer dump" || fail "health check: stale list, newer dump" "$out"
+mv "$BK/deletion-list.gpg" "$T/list.moved"
+out=$(hc); has "$out" "FAIL  deletions" && has "$out" "no deletion list" && pass "no deletion list is FAIL beside a newer dump" || fail "health check: no list, newer dump" "$out"
+mv "$T/list.moved" "$BK/deletion-list.gpg"; touch "$BK/deletion-list.gpg"
+touch "$BK/$SRC-20300101T000000Z.dump"             # still the newest file when the drill runs
+
 echo "The weekly drill restores the newest backup for real"
 out=$(DRILL_DB="${PREFIX}_drill" bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
 [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && [ "$(dbs | grep -c _drill)" = 0 ] && pass "drill --from-latest passes and drops its database" || fail "drill --from-latest (exit $rc)" "$out"
+has "$out" "using " && has "$out" "${B1##*/}" && ! has "$out" ".dump" && pass "it took the nightly encrypted backup, not the newer dump" || fail "drill --from-latest took another file" "$out"
+rm -f "$BK/$SRC-20300101T000000Z.dump"
 
 echo "The deletion list itself"
 cp "$BK/deletion-list.gpg" "$T/list.good"

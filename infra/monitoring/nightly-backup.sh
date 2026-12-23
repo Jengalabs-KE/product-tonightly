@@ -4,11 +4,12 @@
 #   bash infra/monitoring/nightly-backup.sh [--apply]
 #
 # One file per run in infra/staging/backups/nightly/: plansy-<database>-<UTC time>.backup.gpg (and its .sha256).
-# Inside: the database dump (our schemas, schemas.sh), the row count of every table (same snapshot as the dump),
+# Inside: the database dump (our schemas, schemas.sh), the row count of every table (same snapshot as the dump), the
+# rights a dump can lose (default privileges, schema rights, row policies),
 # the database's own secrets (the contact key), and every file in the photo store. Encrypted with the key in
 # BACKUP_KEY_FILE. The file is read back and checked in full before it takes its place.
 # Old files: after a good new backup, the newest KEEP_BACKUPS (7) stay, none older than BACKUP_KEEP_DAYS (30)
-# except the newest. It touches no other file, and never deploy.sh's own dumps.
+# except the newest. deploy.sh's plain dumps are made owner-only, and go after DUMP_KEEP_DAYS (7). No other file is touched.
 # Staging is only read. Restore with restore.sh (docs/runbooks/restore.md).
 set -euo pipefail
 
@@ -20,7 +21,7 @@ APPLY=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
-    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,14p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -31,12 +32,12 @@ photos=$([ -n "$STORAGE_API" ] && echo on || echo off)
 echo "Plansy staging nightly backup   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Database: $DB   Photos: $photos   Keep: $KEEP, $KEEP_DAYS days"
 run() { printf '    $ %s\n' "$*"; }
 echo "[1] Copy the deletion list out of the database"; run "deletion-list.sh sync --apply"
-echo "[2] Dump the database and count every table, both from one snapshot"; run "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} --snapshot=<id> -d $DB"
+echo "[2] Dump the database, count every table and note the rights, all from one snapshot"; run "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} --snapshot=<id> -d $DB"
 echo "[3] Copy the photo store"; run "$([ "$photos" = on ] && echo "photos.py export" || echo "(not switched on: stops if the database names any file)")"
 echo "[4] Pack and encrypt into a temporary file"; run "tar | gpg --symmetric --cipher-algo AES256 > ${final#"$ROOT"/}.partial"
 echo "[5] Read it all back: it decrypts, every part matches, the dump reads to the end"
 echo "[6] Move it into place"; run mv ".partial" "${final#"$ROOT"/}"
-echo "[7] Old files: keep the newest $KEEP, drop any older than $KEEP_DAYS days (never the newest)"
+echo "[7] Old files: keep the newest $KEEP, drop any older than $KEEP_DAYS days (never the newest); drop deploy.sh's plain dumps older than $DUMP_KEEP_DAYS days"
 if [ "$APPLY" = 0 ]; then echo "Dry run finished: 7 steps listed, nothing touched. Add --apply to run them."; exit 0; fi
 
 need_key
@@ -57,6 +58,8 @@ snap_query "$COUNT_SQL" >"$B/counts.tsv" || die "could not count the rows."
 echo >>"$B/counts.tsv"
 snap_query "$FK_SQL" >"$B/fk.tsv" || die "could not read the foreign keys."
 echo >>"$B/fk.tsv"
+snap_query "set local search_path = ''" >/dev/null && snap_query "$RIGHTS_SQL" >"$B/rights.tsv" && snap_query "set local search_path to default" >/dev/null || die "could not read the rights."
+echo >>"$B/rights.tsv"
 # The database's own secrets (the key that seals phone numbers). Without it a restored database cannot read them.
 if [ -n "$(snap_query "select to_regclass('vault.decrypted_secrets')")" ]; then
   snap_query "select translate(encode(convert_to(name, 'utf8'), 'base64'), e'\\n', '') || '|' || translate(encode(convert_to(decrypted_secret, 'utf8'), 'base64'), e'\\n', '') || '|' || translate(encode(convert_to(coalesce(description, ''), 'utf8'), 'base64'), e'\\n', '') from vault.decrypted_secrets where name is not null" >"$B/secrets.tsv" \
@@ -68,8 +71,8 @@ REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','pl
 refsql=$(snap_query "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)") || die "could not read the file columns."
 if [ -n "$refsql" ]; then snap_query "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; echo >>"$WORKDIR/referenced"; else : >"$WORKDIR/referenced"; fi
 snap_close
-sed -i '/^$/d' "$B/counts.tsv" "$B/fk.tsv" "$B/secrets.tsv" "$WORKDIR/referenced"
-[ -s "$B/db.dump" ] && [ -s "$B/counts.tsv" ] || die "the dump or the counts are empty."
+sed -i '/^$/d' "$B/counts.tsv" "$B/fk.tsv" "$B/rights.tsv" "$B/secrets.tsv" "$WORKDIR/referenced"
+[ -s "$B/db.dump" ] && [ -s "$B/counts.tsv" ] && [ -s "$B/rights.tsv" ] || die "the dump, the counts or the rights are empty."
 
 refs=$(wc -l <"$WORKDIR/referenced"); nphotos=0; missing=0
 if [ "$photos" = on ]; then
@@ -102,6 +105,8 @@ while IFS= read -r f; do
   t=$(backup_time "$f") || continue
   if [ "$i" -gt "$KEEP" ] || [ $((now - t)) -gt $((KEEP_DAYS * 86400)) ]; then rm -f -- "$f" "$f.sha256"; fi
 done <<<"$(backup_files)"
+find "$BACKUP_ROOT" -maxdepth 1 -type f \( -name '*.dump' -o -name '*.dump.partial' \) -mtime +"$((DUMP_KEEP_DAYS - 1))" -delete
+find "$BACKUP_ROOT" -maxdepth 1 -type f -name '*.dump' -exec chmod 600 {} +
 echo "Done: ${final#"$ROOT"/} ($(stat -c %s "$final") bytes; $(wc -l <"$WORKDIR/check/counts.tsv") tables counted, $nphotos photo file(s)); $(backup_files | wc -l | tr -d ' ') kept."
 old=$(find "$NIGHTLY" -maxdepth 1 -name '*.dump' | wc -l | tr -d ' ')
 [ "$old" = 0 ] || echo "Note: $old older unencrypted .dump file(s) are still in ${NIGHTLY#"$ROOT"/}. Delete them by hand once this backup has passed a restore drill."

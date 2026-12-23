@@ -82,3 +82,60 @@ insert into private.deletion_list (person_id, state, changed_at, due_at, keep_ta
 select u.id, 'requested', now(), u.deleted_at, private.deletion_keep_takes(u.id)
   from public.users u where u.deleted_at is not null
 on conflict (person_id) do nothing;
+
+-- Guests with only a plan link ------------------------------------------------------------------
+-- They have no account; private.delete_guest (pfgdel) removes what we keep about them at once.
+--
+-- join_id says WHICH person had joined as that guest. A name the organiser added can be used by one
+-- person, freed by the organiser, and used by another, all with the same guest ID. Without it a replay
+-- could wipe somebody who never asked. It is made from the random token of that one browser
+-- (md5 of its stored hash), names nobody, and matches nothing once the guest is gone.
+create table private.guest_deletion_list (
+  guest_id    uuid not null,
+  plan_id     uuid not null,
+  join_id     uuid not null,
+  changed_at  timestamptz not null default now(),
+  primary key (guest_id, join_id)
+);
+comment on table private.guest_deletion_list is
+  'pt3a: guests with only a plan link who deleted their own data, for replay after a restore. IDs and a date only. Written by private.delete_guest alone. Copied out and pruned by infra/monitoring/deletion-list.sh.';
+revoke all on private.guest_deletion_list from public, anon, authenticated, service_role;
+grant select on private.guest_deletion_list to service_role;
+
+-- Noted only where the guest's own deletion runs. "The token is gone" or "the row is gone" proves
+-- nothing: the organiser freeing a name, removing a guest or resetting the link does the same.
+-- So the function keeps its name and rights, and its work moves to private.delete_guest_data.
+-- A later migration that changes the deletion must replace delete_guest_data, not delete_guest
+-- (supabase/tests/pt3a_deletion_list_test.sql fails if the note is lost).
+do $pt3a$
+begin
+  if to_regprocedure('private.delete_guest(uuid, uuid)') is null then
+    return;                                       -- a tree without guest deletion: nothing to note
+  end if;
+  alter function private.delete_guest(uuid, uuid) rename to delete_guest_data;
+  execute $create$
+    create function private.delete_guest(p_plan uuid, p_guest uuid) returns text
+    language plpgsql security definer set search_path = '' as $$
+    declare
+      joined uuid;
+      done text;
+    begin
+      -- The Plan first, as delete_guest_data and every other writer does; then the guest.
+      perform 1 from public.plans where id = p_plan for update;
+      select md5(g.token_hash)::uuid into joined from public.plan_guests g
+       where g.id = p_guest and g.plan_id = p_plan for update;
+      done := private.delete_guest_data(p_plan, p_guest);
+      if done in ('deleted', 'name_stays') then
+        insert into private.guest_deletion_list (guest_id, plan_id, join_id, changed_at)
+        values (p_guest, p_plan, joined, clock_timestamp())
+        on conflict (guest_id, join_id) do nothing;   -- a replay keeps the first date
+      end if;
+      return done;
+    end $$
+  $create$;
+  comment on function private.delete_guest(uuid, uuid) is
+    'pt3a: deletes a guest''s data (private.delete_guest_data) and notes it for replay after a restore.';
+  revoke execute on function private.delete_guest(uuid, uuid) from public, anon, authenticated;
+  revoke execute on function private.delete_guest_data(uuid, uuid) from public, anon, authenticated, service_role;
+  grant execute on function private.delete_guest(uuid, uuid) to service_role;
+end $pt3a$;

@@ -7,8 +7,9 @@
 #
 #   (no flag)      dry run: list the steps
 #   --apply        run the drill
-#   --from-latest  restore the newest real backup instead of a fresh dump: the nightly encrypted backup
-#                  (infra/staging/backups/nightly, made by nightly-backup.sh) or a .dump made by deploy.sh.
+#   --from-latest  restore the newest real backup instead of a fresh dump: the newest nightly encrypted backup
+#                  (infra/staging/backups/nightly, made by nightly-backup.sh). Only when there is none at all, the
+#                  newest .dump (made by deploy.sh), however new that is.
 #                  A nightly backup is restored by restore.sh itself: every check in it, every table's count against the
 #                  backup's own, and the deletion list (the photo store is left alone). For a .dump, row counts may differ
 #                  from live staging, so they are shown, not failed. A table that has rows in staging but is empty or
@@ -43,7 +44,7 @@ for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
     --from-latest) FROM_LATEST=1 ;;
-    -h|--help) sed -n 2,27p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,28p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -113,11 +114,13 @@ trap cleanup EXIT
 
 if [ "$FROM_LATEST" = 1 ]; then
   step "Pick the newest real backup, from infra/staging/backups or its nightly folder (read-only)"
-  show "ls -1t ${BACKUPS#"$ROOT"/}/*.dump ${NIGHTLY#"$ROOT"/}/*.backup.gpg | head -1"
+  show "the newest ${NIGHTLY#"$ROOT"/}/*.backup.gpg; only if there is none, the newest .dump in ${BACKUPS#"$ROOT"/}/"
   if [ "$APPLY" = 1 ]; then
-    DUMP=$(ls -1t "$BACKUPS"/*.dump "$NIGHTLY"/*.dump "$NIGHTLY"/*.backup.gpg 2>/dev/null | head -1 || true)
+    DUMP=$(newest_backup)
+    [ -n "$DUMP" ] || DUMP=$(ls -1t "$BACKUPS"/*.dump "$NIGHTLY"/*.dump 2>/dev/null | head -1 || true)
     [ -n "$DUMP" ] || die_norun "no backup in ${BACKUPS#"$ROOT"/} or its nightly folder"
     echo "    using ${DUMP#"$ROOT"/}"
+    [[ "$DUMP" == *.backup.gpg ]] || echo "    WARNING: there is no nightly encrypted backup; this drill proves only a deploy.sh dump."
     if [[ "$DUMP" == *.backup.gpg ]]; then
       DUMP_BYTES=$(stat -c %s "$DUMP")
       step "Restore it into $SCRATCH with restore.sh (every check, every table's count, the deletion list; photos left alone)"

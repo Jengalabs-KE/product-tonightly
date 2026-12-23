@@ -12,7 +12,7 @@
 #              give the number the script prints, after you have checked it is right.
 #
 # What it does: checks the backup in full -> refreshes the deletion list from the running database if it can ->
-# restores -> compares every table's row count with the backup's own -> puts the contact key back -> deletes again
+# restores -> compares every table's row count, and the rights, with the backup's own -> puts the contact key back -> deletes again
 # everyone on the deletion list -> puts the photos back, without theirs. If a step fails, a database this script
 # created is dropped. It never touches any other database, and never renames one: the last step is yours.
 set -euo pipefail
@@ -47,8 +47,8 @@ if [ "$APPLY" = 0 ]; then
 [1] Check the backup in full (checksum, decrypts, every part, the dump reads to the end)
 [2] Refuse a backup $LIST_DAYS days old or more; refresh the deletion list from $DB; refuse without a good list
 [3] Refuse if $INTO holds anything at all$([ "$PHOTOS" = restore ] && echo "; refuse if the photo store holds any file")
-[4] Create and prepare $INTO if needed, restore tables and rows, account ids, then indexes and constraints
-[5] Compare every table's row count with the backup's own counts
+[4] Create and prepare $INTO if needed, restore tables and rows, account ids, then indexes and constraints, then the rights a dump of our schemas leaves out
+[5] Compare every table's row count, and the rights, with the backup's own
 [6] Put the database's secrets back (the contact key)
 [7] Delete again everyone on the deletion list
 [8] $([ "$PHOTOS" = restore ] && echo "Put the photos back, without those of deleted people" || echo "Leave the photo store alone")
@@ -131,14 +131,32 @@ while IFS='|' read -r fk_name fk_to fk_from fk_sql; do
   echo "    filled $fk_to from $fk_from: $filled row(s), key column(s) only"
 done <"$B/fk.tsv"
 part --section=post-data; check_part
+# Three rights our migrations set outside our own schemas: pg_dump leaves them out, and deploy.sh never runs those
+# migrations again. Each is put back if the source had it. When a later migration adds another, step 5 stops here with
+# its line: add it below.
+put_back() { # put_back <how the backup's line for it starts> <statement>
+  awk -v want="$1" 'index($0, want) == 1 {found = 1} END {exit !found}' "$B/rights.tsv" || return 0
+  pg_owner -d "$INTO" -c "$2" >/dev/null || die "could not put back a right: $1"
+}
+put_back 'default privileges|postgres|(every schema)|f|postgres=EXECUTE' \
+  "alter default privileges for role postgres revoke execute on functions from public"                                   # b08_01
+put_back 'schema|extensions|tonightly_discovery|USAGE' "grant usage on schema extensions to tonightly_discovery"        # b26_01
+put_back 'policy|realtime|messages|plan_topic_members_listen|' \
+  "create policy plan_topic_members_listen on realtime.messages for select to authenticated using (extension = 'broadcast' and private.plan_topic_member(realtime.topic()))"   # b09_01
 echo "    restored."
 
-echo "[5] Compare row counts"
+echo "[5] Compare row counts and rights"
 pg_owner -d "$INTO" -c "$COUNT_SQL" >"$WORKDIR/after" || die "could not count rows in $INTO."
 if ! diff <(sort "$B/counts.tsv") <(sort "$WORKDIR/after") >"$WORKDIR/diff"; then
   head -10 "$WORKDIR/diff" | sed 's/^/      /'; die "row counts differ from the backup's own."
 fi
 echo "    every table ($(wc -l <"$WORKDIR/after")) has the same row count as in the backup."
+pg_owner -d "$INTO" -c "set search_path = ''" -c "$RIGHTS_SQL" >"$WORKDIR/rights" || die "could not read the rights in $INTO."
+if ! diff <(sort "$B/rights.tsv") <(sort "$WORKDIR/rights") >"$WORKDIR/diff"; then
+  grep '^[<>]' "$WORKDIR/diff" | head -10 | sed 's/^</      only in the backup:  /; s/^>/      only in the restore: /' | cut -c1-300
+  die "the rights differ from the backup's own (docs/runbooks/restore.md, 'The rights differ')."
+fi
+echo "    default privileges, schema rights and row policies ($(wc -l <"$WORKDIR/rights") lines) are the same as in the backup."
 
 echo "[6] Secrets"
 n=0

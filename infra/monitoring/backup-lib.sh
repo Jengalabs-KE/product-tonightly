@@ -25,6 +25,8 @@ KEEP=${KEEP_BACKUPS:-7}              # newest backups kept
 KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}    # and none older than this, except the newest one
 LIST_DAYS=${DELETION_LIST_DAYS:-45}  # deletion list entries kept this long; a backup this old is never restored
 
+DUMP_KEEP_DAYS=${DUMP_KEEP_DAYS:-7}  # deploy.sh's plain dumps: not encrypted, so gone after this many days (the same rule as in deploy.sh)
+
 # Photo store: the Supabase Storage API. Empty means photos are not switched on.
 STORAGE_API=${BACKUP_STORAGE_URL:-}
 [ -n "$STORAGE_API" ] || [ -z "${SUPABASE_URL:-}" ] || STORAGE_API="${SUPABASE_URL%/}/storage/v1"
@@ -42,6 +44,7 @@ check_settings() {
   [[ "$KEEP" =~ ^[0-9]+$ ]] && [ "$KEEP" -ge 3 ] || usage_die "KEEP_BACKUPS must be a number, 3 or more."
   [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [[ "$LIST_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -ge 7 ] && [ "$LIST_DAYS" -gt "$KEEP_DAYS" ] \
     || usage_die "BACKUP_KEEP_DAYS must be 7 or more, and DELETION_LIST_DAYS larger than it."
+  [[ "$DUMP_KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$DUMP_KEEP_DAYS" -ge 1 ] && [ "$DUMP_KEEP_DAYS" -le 30 ] || usage_die "DUMP_KEEP_DAYS must be 1 to 30."
   [[ "$DB" =~ ^[a-z_][a-z0-9_]{2,40}$ ]] && [ "$DB" != postgres ] || usage_die "STAGING_DB must be a plain name and not 'postgres'."
   case "$PREP" in supabase|schemas|none) ;; *) usage_die "DRILL_SCRATCH_PREP must be supabase, schemas or none." ;; esac
 }
@@ -85,6 +88,25 @@ COUNT_SQL="select table_schema || '.' || table_name || '|' ||
   from information_schema.tables where table_type = 'BASE TABLE'
   and table_schema in ($SCHEMA_LIST)
   order by 1"
+# The rights a dump of our schemas can lose without any count changing: default privileges (what a function made later
+# allows), who may use each schema, and the row policies, ours and those our migrations put on Supabase's own tables.
+# One line each. Read with an empty search_path, so a policy's text reads the same in both databases.
+RIGHTS_SCHEMAS="$SCHEMA_LIST,'extensions','auth','realtime','storage','vault'"
+RIGHTS_SQL="select line from (
+    select 'default privileges|' || r.rolname || '|' || coalesce(n.nspname, '(every schema)') || '|' || d.defaclobjtype::text || '|' || coalesce((
+        select string_agg(x.who, ',' order by x.who) from (
+          select case when a.grantee = 0 then 'public' else coalesce(g.rolname, a.grantee::text) end || '=' || a.privilege_type || case when a.is_grantable then '*' else '' end as who
+            from aclexplode(d.defaclacl) a left join pg_roles g on g.oid = a.grantee) x), '') as line
+      from pg_default_acl d join pg_roles r on r.oid = d.defaclrole left join pg_namespace n on n.oid = d.defaclnamespace
+    union
+    select 'schema|' || n.nspname || '|' || case when a.grantee = 0 then 'public' else coalesce(g.rolname, a.grantee::text) end || '|' || a.privilege_type || case when a.is_grantable then '*' else '' end
+      from pg_namespace n cross join lateral aclexplode(coalesce(n.nspacl, acldefault('n', n.nspowner))) a left join pg_roles g on g.oid = a.grantee
+     where n.nspname in ($RIGHTS_SCHEMAS)
+    union
+    select 'policy|' || p.schemaname || '|' || p.tablename || '|' || p.policyname || '|' || p.permissive || '|' || p.cmd || '|' || array_to_string(p.roles, ',')
+        || '|' || translate(coalesce(p.qual, '-'), e'\\n', ' ') || '|' || translate(coalesce(p.with_check, '-'), e'\\n', ' ')
+      from pg_policies p where p.schemaname in ($RIGHTS_SCHEMAS)
+  ) rights order by line"
 # Foreign keys from the backed-up schemas into a table outside them. Today there is one: public.users.id -> auth.users.id.
 # The dump does not hold those tables' rows, so in a new database they are empty and the key could not be restored once
 # an account exists. A restore brings tables and rows first, copies ONLY the key column(s) from the restored table into the
@@ -171,7 +193,7 @@ check_backup() {
   fi
   tar -xf "$out/bundle.tar" -C "$out" 2>/dev/null || { echo "the archive inside is damaged" >&2; return 1; }
   rm -f "$out/bundle.tar"
-  [ -f "$out/SHA256SUMS" ] && [ -f "$out/manifest.tsv" ] && [ -f "$out/counts.tsv" ] && [ -s "$out/db.dump" ] \
+  [ -f "$out/SHA256SUMS" ] && [ -f "$out/manifest.tsv" ] && [ -f "$out/counts.tsv" ] && [ -s "$out/rights.tsv" ] && [ -s "$out/db.dump" ] \
     || { echo "a part is missing from the backup" >&2; return 1; }
   err=$( (cd "$out" && sha256sum --check --quiet --strict SHA256SUMS) 2>&1) || { echo "a part is damaged: $(head -1 <<<"$err")" >&2; return 1; }
   [ "$(cd "$out" && find . -type f ! -name SHA256SUMS | wc -l)" = "$(wc -l <"$out/SHA256SUMS")" ] || { echo "a file inside is not on the backup's own list" >&2; return 1; }
@@ -179,12 +201,13 @@ check_backup() {
   $PG_PREFIX pg_restore -f /dev/null <"$out/db.dump" >/dev/null 2>&1 || { echo "the database dump inside cannot be read to the end" >&2; return 1; }
   [ -s "$out/counts.tsv" ] || { echo "it holds no row counts" >&2; return 1; }
 }
-# The deletion list, opened into $WORKDIR/list and $WORKDIR/entries. Fails on a file that does not decrypt or lost lines.
+# The deletion list, opened into $WORKDIR/list, $WORKDIR/entries (accounts) and $WORKDIR/guests. Fails on a file that does not decrypt or lost lines.
 read_deletion_list() {
   decrypt_file "$DELETION_FILE" >"$WORKDIR/list" 2>/dev/null || return 1
   [ "$(head -1 "$WORKDIR/list")" = "#plansy-deletion-list v1" ] || return 1
-  grep -v '^#' "$WORKDIR/list" >"$WORKDIR/entries" || true
-  [ "$(tail -1 "$WORKDIR/list")" = "#end $(wc -l <"$WORKDIR/entries")" ]
+  awk -F'\t' '!/^#/ && $1 != "guest"' "$WORKDIR/list" >"$WORKDIR/entries"
+  awk -F'\t' '$1 == "guest"' "$WORKDIR/list" >"$WORKDIR/guests"
+  [ "$(tail -1 "$WORKDIR/list")" = "#end $(cat "$WORKDIR/entries" "$WORKDIR/guests" | wc -l)" ]
 }
 manifest() { awk -F'\t' -v k="$2" '$1 == k {print $2}' "$1/manifest.tsv"; }   # manifest <folder> <key>
 

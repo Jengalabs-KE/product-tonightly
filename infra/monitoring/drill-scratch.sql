@@ -17,5 +17,10 @@ grant usage on schema vault to service_role;
 grant select on vault.decrypted_secrets to postgres with grant option;
 grant select, insert, update, delete on vault.secrets to postgres with grant option;
 grant execute on all functions in schema vault to postgres with grant option;
+-- Supabase's own defaults for what supabase_admin makes in public, as test-db.sh sets them in staging. The dump names them, but
+-- the restore runs as postgres, which may not set them ("permission denied to change default privileges").
+alter default privileges for role supabase_admin in schema public grant all on tables to postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public grant all on sequences to postgres, anon, authenticated, service_role;
+alter default privileges for role supabase_admin in schema public grant all on functions to postgres, anon, authenticated, service_role;
 -- ranking.search carries SET pg_trgm.word_similarity_threshold; without this grant the restore as postgres loses that function.
 grant set on parameter "pg_trgm.word_similarity_threshold" to postgres;

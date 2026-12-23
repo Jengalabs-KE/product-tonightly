@@ -7,7 +7,7 @@ One of these:
 - A migration or a bug damaged data in `tonightly_staging` (wrong or missing rows, a failed migration).
 - The `tonightly_staging` database is gone or will not start and [outage.md](outage.md) sent you here.
 - Photos were lost from the photo store.
-- The health check says `backup` or `drill` is red, and you want to know your backups still work.
+- The health check says `backup`, `deletions` or `drill` is red, and you want to know your backups still work.
 
 Testers are real people from now on. A restore must never bring back someone who was deleted.
 
@@ -35,8 +35,8 @@ Decide:
 
 - **A restore only goes into an empty database.** `restore.sh` creates it, or takes one that holds nothing at all. It refuses anything else. You never restore over the damaged one: you keep it, and swap the names at the end.
 - **The deletion list is applied after every restore.** `restore.sh` does it itself. If you ever restore any other way, run `bash infra/monitoring/deletion-list.sh apply --db <database> --apply` before anyone can reach that database.
-- **Do not use `deploy.sh rollback --restore-db`.** It writes over the running database and knows nothing about the deletion list. The same for `pg_restore --clean`.
-- **Do not restore a `deploy.sh` dump** (`infra/staging/backups/*.dump`) if it is more than 45 days old. The list no longer reaches back that far.
+- **Never restore over the running database**, with `pg_restore --clean` or any other way: it knows nothing about the deletion list. `deploy.sh rollback --restore-db` used to do that; it now refuses and sends you here.
+- **`restore.sh` does not take a `deploy.sh` dump** (`infra/staging/backups/*.dump`). Those are plain files for a look at the data just before a deploy, and are gone after 7 days.
 
 ## Restore
 
@@ -51,7 +51,16 @@ bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/stagi
 
 Add `--photos skip` when the photo store is fine (it usually is when only the database broke). Without it the store must be empty.
 
-It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count with the backup's own, puts the contact key back, deletes again everyone on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count and the rights with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+
+### The rights differ
+
+The script stopped with "the rights differ from the backup's own". The rows are fine, but the restored database would let somebody do more, or less, than the real one. The lines above the message say what is missing (`only in the backup`) or extra (`only in the restore`).
+
+- Missing: a newer migration set a right outside our own schemas, and a dump does not hold those. Find the statement in `supabase/migrations/`, add a `put_back` line for it in `restore.sh`, step 4, and run again.
+- Extra: the database you named was not freshly made, or Supabase itself changed. Let the script create the database. If the line is still there, ask Nilay. Do not put the database in use.
+
+The weekly drill restores the newest backup the same way, so this shows up there first.
 
 ### Put the restored database in use
 
@@ -81,7 +90,9 @@ Everything written after the backup is lost, except the deletion list. In partic
 - Opt-outs ("STOP") and withdrawn consents received after the backup: do them again.
 - Single things a person removed after the backup (a Take, a photo): they are back.
 - Sign-ins ended after the backup work again. To sign everyone out: `update public.api_sessions set revoked_at = now(), revoked_reason = 'account' where revoked_at is null;`
-- Guests and waitlist entries erased by hand after the backup: erase them again.
+- Waitlist entries erased by hand after the backup: erase them again.
+
+Guests with only a plan link who deleted their own data after the backup are on the deletion list, so `restore.sh` deletes them again. A name the organiser typed goes back to being only that name. A guest the organiser removed or let go after the backup is back on the plan as they were: they did not ask to be deleted, and the organiser can remove them again.
 
 ## Only the photos
 
@@ -103,7 +114,7 @@ bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z         
 bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z --apply
 ```
 
-Then restore. Anyone who really asked to be deleted after that time must be deleted again by hand.
+Then restore. Anyone with an account who really asked to be deleted after that time must be deleted again by hand. Guests stay on the list.
 
 ## A damaged deletion list
 
@@ -132,12 +143,13 @@ One file, `plansy-<database>-<UTC time>.backup.gpg`, with its checksum beside it
 
 - the database: our own schemas (`infra/monitoring/schemas.sh`), not Supabase's `auth` schema;
 - the number of rows in every table, taken at the same moment as the dump;
+- the rights a dump can lose: default privileges, who may use each schema, and the row policies;
 - the database's own secrets (the key that seals phone numbers);
 - every file in the photo store, when photos are switched on.
 
-**Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** entries are kept 45 days; a backup 45 days old or more is never restored.
+**Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** random IDs and dates only (accounts, and guests with only a plan link who deleted their data), kept 45 days; a backup 45 days old or more is never restored.
 
-`deploy.sh` still writes its own unencrypted pre-deploy dumps (the newest 7). They are not covered by these rules.
+**`deploy.sh` dumps:** the plain dump written before each deploy is readable by its owner only. The newest 7 are kept, and none older than 7 days: `deploy.sh` and the nightly backup both remove them.
 
 ## Backups and the drill
 
@@ -148,11 +160,11 @@ bash infra/monitoring/backup-drill.sh --apply              # fresh dump -> scrat
 bash infra/monitoring/backup-drill.sh --apply --from-latest # really restore the newest backup, then drop it
 ```
 
-A damaged or cut-short backup is caught three times: when it is written (read back in full before it is kept), every 5 minutes by the health check (the newest file against its checksum), and weekly by `verify-backup.sh --all` and the drill.
+A damaged or cut-short backup is caught three times: when it is written (read back in full before it is kept), every 5 minutes by the health check (the newest nightly backup against its checksum, whatever `.dump` files are there), and weekly by `verify-backup.sh --all` and the drill.
 
 The drill writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, `FAIL` or `NOTRUN` (it could not start), seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
 
-If the drill says FAIL, or the health check shows `backup` or `drill` red:
+If the drill says FAIL, or the health check shows `backup` or `drill` red (for `deletions`, run `bash infra/monitoring/deletion-list.sh sync --apply` and read what it says):
 
 1. Read the reason on the `STOP:` or `FAIL` line.
 2. `tonightly_staging_drill` left behind? Look at it, then drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.

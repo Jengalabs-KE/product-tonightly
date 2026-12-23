@@ -16,9 +16,10 @@ PREFIX=${TEST_BACKUP_PREFIX:-tonightly_pt3a}
 SRC=${PREFIX}_src
 docker inspect "$CT" >/dev/null 2>&1 || { echo "SKIP: no container $CT"; exit 0; }
 
-T=$(mktemp -d); PASS=0; FAIL=0; SERVERS=()
+T=$(mktemp -d); PASS=0; FAIL=0; SKIPPED=0; SERVERS=()
 pass() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '%s\n' "$2" | tail -8 | sed 's/^/        /'; }
+skip() { SKIPPED=$((SKIPPED + 1)); printf '  SKIP  %s\n' "$1"; }
 check() { local name=$1; shift; if "$@"; then pass "$name"; else fail "$name" "${out:-}"; fi; }
 has() { grep -Fq -- "$2" <<<"$1"; }
 
@@ -74,6 +75,27 @@ TEST_DB_NAME=$SRC bash "$ROOT/apps/api/scripts/test-db.sh" >"$T/tdb.out" 2>&1 ||
   echo "update public.users set deleted_at = now() + interval '12 days' where id = '$ERIN';"
   echo "insert into public.data_requests (user_id, type, detail) values ('$ERIN', 'delete', '{\"keep_takes\": false}');"
 } | q "$SRC" >/dev/null 2>"$T/seed.err" || { fail "could not seed $SRC" "$(cat "$T/seed.err")"; exit 1; }
+# Guests with only a plan link. Guest deletion (private.delete_guest) is a later part of the app: on a tree
+# without it only the list's own rules can be tried, and the cases say SKIP.
+GUESTS=$(q "$SRC" -c "select to_regprocedure('private.delete_guest(uuid,uuid)') is not null")
+PLAN=$(id e1); PITCH=$(id e2)
+ZURI=$(id 31); BARAKA=$(id 32); FREED=$(id 33); REMOVED=$(id 34); TWICE=$(id 35); STAYS=$(id 36); EARLIER=$(id 37)
+tok() { printf %s "$1" | sha256sum | cut -d' ' -f1; }
+{
+  echo "insert into public.plans (id, organiser_id, title, status, plan_date) values ('$PLAN', '$ALICE', 'Made-up Friday', 'voting', current_date + 3);"
+  echo "insert into public.pitches (id, plan_id, place_id, pitched_by) values ('$PITCH', '$PLAN', '$(id f1)', '$ALICE');"
+  for g in "$ZURI:light:Zuri" "$BARAKA:named:Baraka" "$FREED:named:Freed" "$REMOVED:light:Removed" "$TWICE:named:Twice" "$STAYS:light:Stays" "$EARLIER:named:Earlier"; do
+    IFS=: read -r gid kind name <<<"$g"
+    echo "insert into public.plan_guests (id, plan_id, kind, first_name, token_hash, they_know, state) values ('$gid', '$PLAN', '$kind', '$name', '$(tok "$name")', $([ "$kind" = named ] && echo true || echo false), 'in');"
+    echo "insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$gid', 'in');"
+    echo "insert into public.plan_guest_limits (guest_id, plan_id, allergies) values ('$gid', '$PLAN', array['made-up nuts']);"
+  done
+  echo "insert into public.plan_album_photos (plan_id, guest_id, path, content_type, bytes, consent_at) values ('$PLAN', '$ZURI', '$PLAN/$(id 41).jpg', 'image/jpeg', 9, now()), ('$PLAN', '$STAYS', '$PLAN/$(id 42).jpg', 'image/jpeg', 9, now());"
+  # Deleted, and the name taken by the next person, both before the backup.
+  [ "$GUESTS" != t ] || echo "select private.delete_guest('$PLAN', '$EARLIER'); update public.plan_guests set token_hash = '$(tok next-earlier)' where id = '$EARLIER'; insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$EARLIER', 'pass');"
+} | q "$SRC" >/dev/null 2>"$T/seed.err" || { fail "could not seed the guests" "$(cat "$T/seed.err")"; exit 1; }
+api -X POST -H 'content-type: application/json' -d '{"id":"plan-albums","name":"plan-albums","public":false}' "$STORE/bucket" >/dev/null
+put "$STORE" "plan-albums/$PLAN/$(id 41).jpg" "photo-of-zuri"; put "$STORE" "plan-albums/$PLAN/$(id 42).jpg" "photo-of-stays"
 api -X POST -H 'content-type: application/json' -d '{"id":"avatars","name":"avatars","public":false}' "$STORE/bucket" >/dev/null
 api -X POST -H 'content-type: application/json' -d '{"id":"takes","name":"takes","public":false}' "$STORE/bucket" >/dev/null
 api -X POST -H 'content-type: application/json' -d '{"id":"voice-notes","name":"voice-notes","public":false}' "$STORE/bucket" >/dev/null
@@ -92,7 +114,7 @@ B1=$(ls "$N"/*.backup.gpg 2>/dev/null | head -1)
 check "no plain work folder is left behind" test -z "$(find "$BK" -maxdepth 1 -name '.work-*')"
 out=$(bash "$HERE/verify-backup.sh" 2>&1); rc=$?
 check "verify: the new backup is whole" test "$rc" = 0
-has "$out" "9 photo file(s)" && pass "it holds all 9 files of the photo store" || fail "photo count" "$out"
+has "$out" "11 photo file(s)" && pass "it holds all 11 files of the photo store" || fail "photo count" "$out"
 COUNT="select table_schema || '.' || table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('public','private','pseudo','ranking','wh_export','staging_ops') order by 1"
 q "$SRC" -c "$COUNT" >"$T/counts.at-backup"
 export PHONE_ALICE; PHONE_ALICE=$(q "$SRC" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")
@@ -108,6 +130,26 @@ grep -v '^private.deletion_list|' "$T/counts.at-backup" >"$T/a"; grep -v '^priva
 out=$(diff "$T/a" "$T/b"); check "every table has the same count as the source ($(wc -l <"$T/a") tables)" test -z "$out"
 check "the contact key came back: a sealed phone number reads the same" test "$(q "${PREFIX}_r0" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")" = "$PHONE_ALICE" -a -n "$PHONE_ALICE"
 
+echo "The restored database has the source's rights"
+rights() { # rights <db>: what each of the three rights allows, asked of the database itself. The made-up function is rolled back.
+  q "$1" -c "begin" -c "create function public.made_up_later() returns int language sql as 'select 1'" \
+    -c "select 'anon may run a new function: ' || has_function_privilege('anon', 'public.made_up_later()', 'EXECUTE')" -c "rollback" \
+    -c "select 'realtime policy: ' || count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'plan_topic_members_listen'" \
+    -c "set role tonightly_discovery" -c "select 'discovery may use PostGIS: ' || (extensions.st_x(extensions.st_makepoint(1, 2)) = 1)" 2>&1
+}
+want=$'anon may run a new function: false\nrealtime policy: 1\ndiscovery may use PostGIS: true'
+out=$(rights "$SRC"); check "the source: a new function is closed to anon, the events writer can use PostGIS, the realtime policy is there" test "$out" = "$want"
+out=$(rights "${PREFIX}_r0"); check "the restored database: the same three" test "$out" = "$want"
+# A right this restore does not know how to put back, as a later migration could add.
+admin -d "$SRC" -c "grant usage on schema realtime to tonightly_discovery" >/dev/null
+cp -a "$N" "$T/nightly.keep"; sleep 1
+out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1) || fail "backup with an extra right" "$out"
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_rt" --photos skip --apply 2>&1); rc=$?
+check "a right that is missing after the restore fails it, and leaves no database" test "$rc" = 1 -a "$(dbs | grep -c _rt)" = 0
+has "$out" "only in the backup:   schema|realtime|tonightly_discovery|USAGE" && pass "  and names the right" || fail "rights difference text" "$out"
+admin -d "$SRC" -c "revoke usage on schema realtime from tonightly_discovery" >/dev/null
+rm -rf -- "${N:?}"; mv "$T/nightly.keep" "$N"
+
 echo "After the backup: Bob deleted, Dave deleted keeping his Takes, Carol asks, Erin takes it back"
 {
   echo "insert into public.data_requests (user_id, type, detail) values ('$DAVE', 'delete', '{\"keep_takes\": true}');"
@@ -115,11 +157,23 @@ echo "After the backup: Bob deleted, Dave deleted keeping his Takes, Carol asks,
   echo "select private.delete_account('$DAVE', true);"
   echo "begin; update public.users set deleted_at = now() + interval '12 days' where id = '$CAROL'; insert into public.data_requests (user_id, type, detail) values ('$CAROL', 'delete', '{\"keep_takes\": false}'); commit;"
   echo "update public.users set deleted_at = null where id = '$ERIN';"
+  if [ "$GUESTS" = t ]; then
+    # Zuri and Baraka delete their own data. The organiser frees one name and removes one guest (as guests-admin.ts does).
+    # "Twice": the organiser frees the name, somebody else takes it, and THEY delete their data.
+    echo "select private.delete_guest('$PLAN', '$ZURI'); select private.delete_guest('$PLAN', '$BARAKA');"
+    echo "delete from public.votes where guest_id in ('$FREED', '$TWICE'); update public.plan_guests set token_hash = null, joined_via = 'added_by_organiser' where id in ('$FREED', '$TWICE');"
+    echo "delete from public.plan_guests where id = '$REMOVED';"
+    echo "update public.plan_guests set token_hash = '$(tok next-twice)' where id = '$TWICE'; select private.delete_guest('$PLAN', '$TWICE');"
+  fi
 } | q "$SRC" >/dev/null 2>"$T/del.err" || fail "could not delete the made-up people" "$(cat "$T/del.err")"
 out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1); rc=$?
 check "the deletion list is copied out (exit $rc)" test "$rc" = 0
 out=$(bash "$HERE/deletion-list.sh" show 2>&1)
 has "$out" "deleted 2, asked 1, taken back 1" && pass "it lists 2 deleted, 1 asked, 1 taken back" || fail "deletion list contents" "$out"
+if [ "$GUESTS" = t ]; then
+  has "$out" "guests with only a plan link: deleted 4" && pass "and the 4 guests who deleted their own data, not the 2 the organiser let go or removed" || fail "guests on the list" "$out"
+fi
+check "the guests' list holds three IDs and a date" test "$(q "$SRC" -c "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'private' and table_name = 'guest_deletion_list'")" = "guest_id,plan_id,join_id,changed_at"
 check "the deletion list is encrypted" test "$(grep -ac "$BOB" "$BK/deletion-list.gpg")" = 0
 check "the list's table holds only the ID, state, dates and the Takes choice" test "$(q "$SRC" -c "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'private' and table_name = 'deletion_list'")" = "person_id,state,changed_at,due_at,keep_takes"
 
@@ -152,6 +206,30 @@ check "Carol's waiting request is put back, with a date inside 14 days" test "$(
 check "Erin took hers back: she is not waiting to be deleted" test "$(q $R -c "select count(*) from public.users where id = '$ERIN' and deleted_at is null")" = 1
 check "Alice is whole: account, Take, both photos" test "$(q $R -c "select count(*) from public.users u join public.takes t on t.author_id = u.id where u.id = '$ALICE'")$(get_code $EMPTY_STORE "avatars/$ALICE/face.jpg")$(get_code $EMPTY_STORE "takes/$ALICE/plate.jpg")" = 1200200
 check "the put-back photo is byte for byte the same" test "$(api "$EMPTY_STORE/object/takes/$ALICE/plate.jpg")" = "plate-of-$ALICE"
+echo "Guests with only a plan link"
+if [ "$GUESTS" = t ]; then
+  guest() { q "$1" -c "select coalesce((select g.first_name || ':' || case when g.token_hash is null then 'nobody' else 'joined' end from public.plan_guests g where g.id = '$2'), 'gone') || ':' || (select count(*) from public.votes where guest_id = '$2') || ':' || (select count(*) from public.plan_guest_limits where guest_id = '$2')"; }
+  is_guest() { local got; got=$(guest "$2" "$3"); [ "$got" = "$4" ] && pass "$1" || fail "$1" "want $4, got $got"; }
+  is_guest "Zuri (joined by the link, deleted their data): name, vote and allergies stay gone" "$R" "$ZURI" gone:0:0
+  check "Zuri: the album photo is not put back, and no row names it" test "$(get_code $EMPTY_STORE "plan-albums/$PLAN/$(id 41).jpg")$(q $R -c "select count(*) from public.plan_album_photos where path = '$PLAN/$(id 41).jpg'")" = 4000
+  is_guest "Baraka (a name the organiser added): only the organiser's name is there, vote and allergies stay gone" "$R" "$BARAKA" Baraka:nobody:0:0
+  is_guest "a guest the organiser let go is NOT wiped by the replay" "$R" "$FREED" Freed:joined:1:1
+  is_guest "a guest the organiser removed is NOT wiped by the replay" "$R" "$REMOVED" Removed:joined:1:1
+  is_guest "the first person on a name is NOT wiped because the next one deleted theirs" "$R" "$TWICE" Twice:joined:1:1
+  is_guest "a person who took a name after an earlier guest deleted theirs is NOT wiped" "$R" "$EARLIER" Earlier:joined:1:0
+  is_guest "another guest on the same Plan is whole" "$R" "$STAYS" Stays:joined:1:1
+  check "...with their photo" test "$(get_code $EMPTY_STORE "plan-albums/$PLAN/$(id 42).jpg")" = 200
+  check "the restored database notes the same 4 deletions with their first dates" test "$(q $R -c "select * from private.guest_deletion_list order by 1, 3")" = "$(q "$SRC" -c "select * from private.guest_deletion_list order by 1, 3")"
+else
+  skip "guest deletion after a backup: this tree has no private.delete_guest, so no guest can delete their data here. Run this on a tree that has it (main)"
+  # What can be tried: a guest on the list, in a database that cannot delete them, stops the restore.
+  q "$SRC" -c "insert into private.guest_deletion_list (guest_id, plan_id, join_id) values ('$ZURI', '$PLAN', md5('$(tok Zuri)')::uuid)" >/dev/null
+  bash "$HERE/deletion-list.sh" sync --apply >/dev/null 2>&1; cp "$BK/deletion-list.gpg" "$T/list.guest"
+  out=$(bash "$HERE/restore.sh" --into "${PREFIX}_g" --photos skip --apply 2>&1); rc=$?
+  check "a listed guest this database cannot delete again: no restore" test "$rc" = 1 -a "$(dbs | grep -c _g)" = 0
+  has "$out" "no private.delete_guest" && pass "  and says why" || fail "refusal text (guest)" "$out"
+  q "$SRC" -c "delete from private.guest_deletion_list" >/dev/null; rm -f "$BK/deletion-list.gpg"; bash "$HERE/deletion-list.sh" sync --apply >/dev/null 2>&1
+fi
 check "the restored database keeps the list" test "$(q $R -c "select count(*) from private.deletion_list")" = 4
 # A real restore is the next thing the list is copied from: nothing may be lost.
 out=$(bash "$HERE/deletion-list.sh" sync --apply --db "$R" 2>&1; bash "$HERE/deletion-list.sh" show 2>&1)
@@ -180,11 +258,39 @@ has "$out" "OK    backup" && pass "and OK for the whole one" || fail "health che
 out=$(BACKUP_KEY_FILE="$T/other.key" bash "$HERE/verify-backup.sh" 2>&1); rc=$?
 check "a wrong key does not open it" test "$rc" = 1
 
+echo "A newer deploy.sh dump hides nothing"
+hc() { PG_PREFIX=true bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +(backup|deletions|deploy_dump) " || true; }
+echo made-up >"$BK/$SRC-20300101T000000Z.dump"     # the newest file in the folder; the made-up pg_restore calls it readable
+out=$(hc); has "$out" "OK    backup" && has "$out" "OK    deletions" && has "$out" "OK    deploy_dump" && pass "all three lines are OK to start with" || fail "health check, all good" "$out"
+head -c $((size * 85 / 100)) "$T/good" >"$B1"; touch -d '1 hour ago' "$B1"; touch "$BK/$SRC-20300101T000000Z.dump"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "OK    deploy_dump" && pass "a cut nightly backup is FAIL beside a newer dump" || fail "health check: cut backup, newer dump" "$out"
+cp "$T/good" "$B1"; touch -d '3 days ago' "$B1"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "72h old" && pass "a nightly backup 3 days old is FAIL beside a newer dump" || fail "health check: old backup, newer dump" "$out"
+touch "$B1"; mkdir "$T/away"; mv "$N"/* "$T/away/"
+old3="$N/plansy-$SRC-$(date -u -d '3 days ago' +%Y%m%dT%H%M%SZ).backup.gpg"; cp "$T/good" "$old3"; (cd "$N" && sha256sum "${old3##*/}" >"${old3##*/}.sha256")
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "72h old" && pass "...also when a copy made just now only carries the old date in its name" || fail "health check: old name, new file" "$out"
+rm -f "$old3" "$old3.sha256"
+out=$(hc); has "$out" "FAIL  backup" && has "$out" "no nightly backup" && pass "no nightly backup at all is FAIL beside a newer dump" || fail "health check: no backup, newer dump" "$out"
+mv "$T/away"/* "$N/"
+touch -d '5 hours ago' "$BK/deletion-list.gpg"
+out=$(hc); has "$out" "FAIL  deletions" && has "$out" "300 min ago" && has "$out" "OK    backup" && pass "a deletion list 5 hours old is FAIL beside a newer dump" || fail "health check: stale list, newer dump" "$out"
+mv "$BK/deletion-list.gpg" "$T/list.moved"
+out=$(hc); has "$out" "FAIL  deletions" && has "$out" "no deletion list" && pass "no deletion list is FAIL beside a newer dump" || fail "health check: no list, newer dump" "$out"
+mv "$T/list.moved" "$BK/deletion-list.gpg"; touch "$BK/deletion-list.gpg"
+touch "$BK/$SRC-20300101T000000Z.dump"             # still the newest file when the drill runs
+
 echo "The weekly drill restores the newest backup for real"
 out=$(DRILL_DB="${PREFIX}_drill" bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
 [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && [ "$(dbs | grep -c _drill)" = 0 ] && pass "drill --from-latest passes and drops its database" || fail "drill --from-latest (exit $rc)" "$out"
+has "$(grep "^    using " <<<"$out")" "${B1##*/}" && pass "it took the nightly encrypted backup, not the newer dump" || fail "drill --from-latest took another file" "$out"
+rm -f "$BK/$SRC-20300101T000000Z.dump"
 
 echo "The deletion list itself"
+AGED=$(id 98); FRESH=$(id 97)
+q "$SRC" -c "insert into private.guest_deletion_list (guest_id, plan_id, join_id, changed_at) values ('$AGED', '$PLAN', '$AGED', now() - interval '46 days'), ('$FRESH', '$PLAN', '$FRESH', now() - interval '44 days')" >/dev/null
+before=$(bash "$HERE/deletion-list.sh" show 2>&1 | sed -n 's/^guests.*deleted //p')
+out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1; bash "$HERE/deletion-list.sh" show 2>&1)
+check "a guest's entry goes after 45 days, from the file and the table, and one of 44 days stays" test "$(sed -n 's/^guests.*deleted //p' <<<"$out")" = "$((before + 1))" -a "$(q "$SRC" -c "select string_agg(guest_id::text, ',') from private.guest_deletion_list where guest_id in ('$AGED', '$FRESH')")" = "$FRESH"
 cp "$BK/deletion-list.gpg" "$T/list.good"
 mv "$BK/deletion-list.gpg" "$T/list.away"
 out=$(STAGING_DB=${PREFIX}_nodb bash "$HERE/restore.sh" --into "${PREFIX}_nl" --photos skip --apply 2>&1); rc=$?
@@ -223,14 +329,56 @@ out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r3" --photos skip --apply 2>&1);
 check "then the restore brings the 8 accounts back" test "$rc" = 0 -a "$(q "${PREFIX}_r3" -c "select count(*) from public.users where handle like 'made_up_2%'" 2>/dev/null)" = 8
 export STAGING_DB=$SRC
 
+echo "deploy.sh: no restore over live data, and no plain dump left lying about"
+DEPLOY="$ROOT/infra/staging/deploy.sh"
+# A made-up docker: it writes down each call, says yes, and prints a made-up dump. Nothing real is built, started or read.
+mkdir -p "$T/fake" "$T/dep"; chmod 755 "$T/dep"
+cat >"$T/fake/docker" <<'SH'
+#!/usr/bin/env bash
+echo "docker $*" >>"$FAKE_LOG"
+case "$*" in
+  *pg_dump*) echo "made-up dump" ;;
+  *"select 1 from pg_database"*) echo 1 ;;
+  *"select name from staging_ops.applied"*) ls "$FAKE_MIGRATIONS" | grep -v pt3a_01 ;;
+  *psql*" -c "*) : ;;
+  *psql*) cat >/dev/null; exit "${FAKE_MIGRATE_RC:-0}" ;;
+esac
+SH
+chmod +x "$T/fake/docker"
+printf 'DATABASE_URL=made-up\nSUPABASE_JWT_SECRET=%s\nAPI_HASH_KEY=%s\n' "made-up-made-up-made-up-made-up-1" "made-up-made-up-made-up-made-up-2" >"$T/dep.env"
+dep() { : >"$T/fake.log"; PATH="$T/fake:$PATH" FAKE_LOG="$T/fake.log" FAKE_MIGRATIONS="$ROOT/supabase/migrations" STAGING_ENV_FILE="$T/dep.env" STAGING_BACKUPS="$T/dep" bash "$DEPLOY" "$@" 2>&1; }
+for how in "rollback --restore-db" "rollback --restore-db --apply" "--apply --restore-db rollback" "deploy --restore-db --apply"; do
+  # shellcheck disable=SC2086
+  out=$(dep $how); rc=$?
+  [ "$rc" = 2 ] && [ ! -s "$T/fake.log" ] && has "$out" "infra/monitoring/restore.sh" && has "$out" "docs/runbooks/restore.md" && pass "deploy.sh $how: refused before anything runs, and names restore.sh" || fail "deploy.sh $how (exit $rc)" "$out $(cat "$T/fake.log")"
+done
+out=$(dep rollback --apply); rc=$?
+[ "$rc" = 0 ] && grep -q 'image tag plansy-staging-api:previous plansy-staging-api:current' "$T/fake.log" && grep -q 'up -d --no-build' "$T/fake.log" && ! grep -Eq 'pg_restore|psql' "$T/fake.log" \
+  && pass "plain rollback still works: previous images, no rebuild, the database is not touched" || fail "deploy.sh rollback --apply (exit $rc)" "$out"
+out=$(dep rollback); rc=$?
+[ "$rc" = 0 ] && ! grep -Eq 'image tag| up ' "$T/fake.log" && pass "plain rollback dry run changes nothing" || fail "deploy.sh rollback dry run (exit $rc)" "$out"
+echo old >"$T/dep/$SRC-old.dump"; touch -d '8 days ago' "$T/dep/$SRC-old.dump"
+echo cut >"$T/dep/$SRC-cut.dump.partial"; touch -d '8 days ago' "$T/dep/$SRC-cut.dump.partial"
+echo recent >"$T/dep/$SRC-recent.dump"; touch -d '6 days ago' "$T/dep/$SRC-recent.dump"; chmod 644 "$T/dep/$SRC-recent.dump"
+out=$(umask 022; dep deploy --apply); rc=$?
+check "deploy.sh writes its dump and goes on (exit $rc)" test "$rc" = 0 -a "$(ls "$T/dep"/tonightly_staging-*.dump | wc -l)" = 1
+check "dumps older than 7 days are gone, a newer one stays" test ! -e "$T/dep/$SRC-old.dump" -a ! -e "$T/dep/$SRC-cut.dump.partial" -a -e "$T/dep/$SRC-recent.dump"
+check "no dump, and not the folder, is readable by others" test -z "$(find "$T/dep" -perm /077)"
+out=$(FAKE_MIGRATE_RC=1 dep deploy --apply); rc=$?
+[ "$rc" = 1 ] && has "$out" "pt3a_01" && has "$out" "infra/monitoring/restore.sh" && ! has "$out" "restore-db" && pass "a failed migration points at restore.sh, not at the old way" || fail "failed migration text (exit $rc)" "$out"
+out=$(grep -nE 'restore-db|--clean' "$DEPLOY" "$ROOT/docs/ops/STAGING.md" "$ROOT/docs/runbooks/restore.md" "$HERE"/README.md "$HERE"/*.env.example "$HERE"/crontab.example | grep -vE 'restore-db\)$|--restore-db is gone|it now refuses' || true)
+check "no script or page here still offers a restore over the live database" test -z "$out"
+
 echo "Old files go by the rule"
 rm -f "$N"/*
 fake() { local f="$N/plansy-$SRC-$(date -u -d "$1 days ago" +%Y%m%dT%H%M%SZ).backup.gpg"; echo old >"$f"; echo x >"$f.sha256"; }
 for d in 1 2 3 4 5 6 7 8 9 31 40; do fake "$d"; done
-echo legacy >"$N/old.dump"; echo mine >"$BK/$SRC-20200101T000000Z.dump"
+echo legacy >"$N/old.dump"; echo mine >"$BK/$SRC-20200101T000000Z.dump"; chmod 644 "$BK/$SRC-20200101T000000Z.dump"
+echo aged >"$BK/$SRC-aged.dump"; touch -d '8 days ago' "$BK/$SRC-aged.dump"; echo note >"$BK/note.txt"; touch -d '90 days ago' "$BK/note.txt"
 out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
 check "after a new backup: the newest 7 stay (exit $rc)" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 7 -a "$(ls "$N"/*.sha256 | wc -l)" = 7
-check "other files are not touched" test -f "$N/old.dump" -a -f "$BK/$SRC-20200101T000000Z.dump"
+check "other files are not touched" test -f "$N/old.dump" -a -f "$BK/$SRC-20200101T000000Z.dump" -a -f "$BK/note.txt"
+check "deploy.sh's plain dumps: one 8 days old is gone, a new one is owner-only" test ! -e "$BK/$SRC-aged.dump" -a "$(stat -c %a "$BK/$SRC-20200101T000000Z.dump")" = 600
 rm -f "$N"/*; for d in 31 40; do fake "$d"; done
 out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
 check "none older than 30 days stays once there is a newer one" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 1
@@ -242,5 +390,5 @@ check "no photo store set, but rows name files: refused" test "$rc" = 1
 has "$out" "is not a backup" && pass "  and says why" || fail "refusal (photos off)" "$out"
 
 echo
-echo "Result: $PASS passed, $FAIL failed"
+echo "Result: $PASS passed, $FAIL failed$([ "$SKIPPED" = 0 ] || echo ", $SKIPPED group(s) of cases SKIPPED (read the SKIP lines: not tested here)")"
 [ "$FAIL" = 0 ]

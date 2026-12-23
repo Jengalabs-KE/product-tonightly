@@ -9,7 +9,8 @@
 #   plan      (default) list every step of a deploy
 #   init      first time only: build the tonightly_staging database from every migration
 #   deploy    back up, apply new migrations, build images, start or replace the containers
-#   rollback  go back to the previous images (and, with --restore-db, the last backup)
+#   rollback  go back to the previous images. The database is never touched: to restore it, use
+#             infra/monitoring/restore.sh (docs/runbooks/restore.md)
 #   status    show containers and their health (read-only; runs even without --apply)
 #   down      stop the staging containers (the database and backups stay)
 set -euo pipefail
@@ -23,16 +24,24 @@ DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
 # vault) belong to other roles, so a restore as postgres would stop on "must be owner".
 APP_SCHEMAS=(public private pseudo ranking wh_export staging_ops)
 SCHEMA_ARGS=(); for s in "${APP_SCHEMAS[@]}"; do SCHEMA_ARGS+=(-n "$s"); done
-BACKUPS="$HERE/backups"
+BACKUPS="${STAGING_BACKUPS:-$HERE/backups}"
 KEEP_BACKUPS=${KEEP_BACKUPS:-7}
+# The dumps are not encrypted, so somebody who deletes their account stays readable in them: they go soon.
+# nightly-backup.sh removes them by the same rule, for weeks without a deploy.
+DUMP_KEEP_DAYS=${DUMP_KEEP_DAYS:-7}
+[[ "$DUMP_KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$DUMP_KEEP_DAYS" -ge 1 ] && [ "$DUMP_KEEP_DAYS" -le 30 ] || { echo "STOP: DUMP_KEEP_DAYS must be 1 to 30." >&2; exit 2; }
 
-CMD=plan; APPLY=0; RESTORE_DB=0
+CMD=plan; APPLY=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
-    --restore-db) RESTORE_DB=1 ;;
+    --restore-db)
+      echo "STOP: --restore-db is gone. It wrote over the live database and brought deleted people back. Nothing was changed." >&2
+      echo "To restore the database: bash infra/monitoring/restore.sh (into an empty database), step by step in docs/runbooks/restore.md." >&2
+      echo "To go back to the previous images only: bash infra/staging/deploy.sh rollback" >&2
+      exit 2 ;;
     plan|init|deploy|rollback|status|down) CMD=$a ;;
-    -h|--help) sed -n 2,16p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,15p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -118,17 +127,21 @@ ensure_stack() {
 }
 
 backup() {
-  step "Back up $DB to infra/staging/backups/ (keep the last $KEEP_BACKUPS)"
+  step "Back up $DB to infra/staging/backups/ (owner-only; keep the last $KEEP_BACKUPS, none older than $DUMP_KEEP_DAYS days)"
   local f
   f="$BACKUPS/$DB-$(date -u +%Y%m%dT%H%M%SZ).dump"
   run mkdir -p "$BACKUPS"
   printf '    $ docker exec %s pg_dump -U postgres -Fc %s -d %s > %s (written as .partial, renamed on success)\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB" "${f#"$ROOT"/}"
   if [ "$APPLY" = 1 ]; then
+    chmod 700 "$BACKUPS"
+    ( umask 077; : > "$f.partial" ) || die "cannot write to $BACKUPS; nothing was changed."
     if ! docker exec "$DB_CONTAINER" pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d "$DB" > "$f.partial"; then
       rm -f "$f.partial"; die "backup failed; nothing was changed."
     fi
     mv "$f.partial" "$f"
     ls -1t "$BACKUPS"/*.dump 2>/dev/null | tail -n +$((KEEP_BACKUPS + 1)) | xargs -r rm --
+    find "$BACKUPS" -maxdepth 1 -type f \( -name '*.dump' -o -name '*.dump.partial' \) -mtime +"$((DUMP_KEEP_DAYS - 1))" -delete
+    find "$BACKUPS" -maxdepth 1 -type f -name '*.dump' -exec chmod 600 {} +
   else printf '    (dry run: not run)\n'; fi
 }
 
@@ -148,7 +161,7 @@ migrate() {
     grep -qxF "$name" <<<"$done_list" && continue
     echo "    applying $name"
     { echo "begin;"; cat "$f"; echo; echo "insert into staging_ops.applied(name) values ('$name');"; echo "commit;"; } | psql_owner >/dev/null \
-      || die "migration $name failed; nothing after it ran. Roll back with: deploy.sh rollback --restore-db --apply"
+      || die "migration $name failed; nothing after it ran and its own changes were undone. The running containers are still the old version. If the data is damaged, restore into an empty database with infra/monitoring/restore.sh (docs/runbooks/restore.md)."
     n=$((n + 1))
   done
   echo "    $n new migration(s) applied."
@@ -206,18 +219,6 @@ case "$CMD" in
   rollback)
     step "Point :current back at :previous for both images"
     for img in plansy-staging-api plansy-staging-web; do run docker image tag "$img:previous" "$img:current"; done
-    if [ "$RESTORE_DB" = 1 ]; then
-      last=$(ls -1t "$BACKUPS"/*.dump 2>/dev/null | head -1 || true)
-      step "Restore $DB from the newest backup (${last:+${last#"$ROOT"/}}${last:-none found})"
-      [ "$APPLY" = 1 ] && [ -z "$last" ] && die "no backup in infra/staging/backups"
-      printf '    $ docker exec -i %s pg_restore -U postgres --clean --if-exists --no-owner %s -d %s < newest backup\n' "$DB_CONTAINER" "${SCHEMA_ARGS[*]}" "$DB"
-      if [ "$APPLY" = 1 ]; then
-        compose stop api worker
-        # A failed restore must not leave api and worker stopped: say so, then carry on to the restart.
-        docker exec -i "$DB_CONTAINER" pg_restore -U postgres --clean --if-exists --no-owner "${SCHEMA_ARGS[@]}" -d "$DB" < "$last" \
-          || echo "WARNING: pg_restore exited non-zero. A few \"cannot drop\" lines are normal with --clean (checked on a throwaway copy); read the output above for anything else." >&2
-      else printf '    (dry run: not run)\n'; fi
-    fi
     step "Restart the containers on the previous images (no rebuild)"
     run compose up -d --no-build --remove-orphans
     run compose ps

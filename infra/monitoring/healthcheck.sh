@@ -65,6 +65,7 @@ TAKEDOWN_WARN_HOURS=${TAKEDOWN_WARN_HOURS:-6}          # open takedown due withi
 DISK_WARN_PCT=${DISK_WARN_PCT:-80}
 DISK_FAIL_PCT=${DISK_FAIL_PCT:-90}
 BACKUP_MAX_AGE_HOURS=${BACKUP_MAX_AGE_HOURS:-48}
+DELETION_LIST_MAX_MINUTES=${DELETION_LIST_MAX_MINUTES:-60}  # the list is copied every 5 minutes; older than this, a restore could bring someone back
 BACKUP_FRESH_MINUTES=${BACKUP_FRESH_MINUTES:-10}       # a dump written in the last N minutes may still be being written: not judged unreadable
 DRILL_MAX_AGE_DAYS=${DRILL_MAX_AGE_DAYS:-30}           # plan/06: a restore drill in the last 30 days
 PLACES_JOB_MAX_HOURS=${PLACES_JOB_MAX_HOURS:-192}      # places refresh weekly: red after 8 days without a good run
@@ -122,19 +123,29 @@ src_disk_cmd() { # line 1: used % of the repo's filesystem; line 2 (if readable)
   if [ -n "$droot" ] && df -P "$droot" >/dev/null 2>&1; then df -P "$droot" | awk 'NR==2 {gsub("%","",$5); print $5}'; fi
 }
 src_disk() { src disk.pct src_disk_cmd; }
-src_backup_age_cmd() { # newest backup (.dump, or the nightly encrypted one): "<hours>", "unreadable <hours>", "oldlist <hours>" or "none"
-  local f; f=$(ls -1t "$BACKUPS"/*.dump "$BACKUPS"/nightly/*.dump "$BACKUPS"/nightly/plansy-*.backup.gpg 2>/dev/null | head -1 || true)
+# The nightly backup, the deletion list and deploy.sh's dump are three things, each judged on its own: a fresh dump must never
+# hide a nightly backup that stopped working or a list nobody copies.
+src_backup_age_cmd() { # the newest nightly encrypted backup: "<hours>", "unreadable <hours>" or "none"
+  local f n h t named
+  f=$({ ls -1 "$BACKUPS"/nightly/plansy-*.backup.gpg 2>/dev/null || true; } | awk '{n = $0; sub(/\.backup\.gpg$/, "", n); print substr(n, length(n) - 15) "\t" $0}' | sort | tail -1 | cut -f2-)
+  [ -n "$f" ] || { echo none; return 0; }
+  # Its age: the time in its name or the file's own, whichever is older (a copied or touched file is not a new backup).
+  t=$(stat -c %Y "$f"); n=${f%.backup.gpg}; n=${n: -16}
+  if [[ "$n" =~ ^([0-9]{4})([0-9]{2})([0-9]{2})T([0-9]{2})([0-9]{2})([0-9]{2})Z$ ]]; then
+    named=$(date -u -d "${BASH_REMATCH[1]}-${BASH_REMATCH[2]}-${BASH_REMATCH[3]} ${BASH_REMATCH[4]}:${BASH_REMATCH[5]}:${BASH_REMATCH[6]}" +%s 2>/dev/null) && [ "$named" -lt "$t" ] && t=$named
+  fi
+  h=$(( ($(date +%s) - t) / 3600 ))
+  # Its checksum file says whether it is still whole (no key needed; the weekly drill opens it).
+  if [ -f "$f.sha256" ] && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$f.sha256")" ]; then echo "$h"; else echo "unreadable $h"; fi
+}
+src_deletions_cmd() { # minutes since the deletion list was copied out of the database, or "none"
+  local t; t=$(stat -c %Y "$BACKUPS/deletion-list.gpg" 2>/dev/null) || { echo none; return 0; }
+  echo $(( ($(date +%s) - t) / 60 ))
+}
+src_dump_age_cmd() { # the newest plain .dump (deploy.sh writes one at each deploy): "<hours>", "unreadable <hours>", "unchecked <hours>" or "none"
+  local f; f=$(ls -1t "$BACKUPS"/*.dump "$BACKUPS"/nightly/*.dump 2>/dev/null | head -1 || true)
   [ -n "$f" ] || { echo none; return 0; }
   local h=$(( ($(date +%s) - $(stat -c %Y "$f")) / 3600 ))
-  if [[ "$f" == *.backup.gpg ]]; then
-    # Encrypted: its checksum file says whether it is still whole (no key needed; the weekly drill opens it).
-    [ -f "$f.sha256" ] && [ "$(sha256sum "$f" | cut -d' ' -f1)" = "$(cut -d' ' -f1 "$f.sha256")" ] || { echo "unreadable $h"; return 0; }
-    # The deletion list is copied every 5 minutes. A stale one means a restore could bring someone back.
-    local list="$BACKUPS/deletion-list.gpg" age
-    age=$(( ($(date +%s) - $(stat -c %Y "$list" 2>/dev/null || echo 0)) / 3600 ))
-    [ "$age" -lt 1 ] || { if [ -f "$list" ]; then echo "oldlist $age"; else echo "oldlist none"; fi; return 0; }
-    echo "$h"; return 0
-  fi
   # Read the whole archive (pg_restore -f /dev/null needs no database). --list is not enough: it only reads the table of contents at the
   # start, so a dump cut off at 85% still passes it. A file already proved readable (same name, size, time) is not read again.
   local sig; sig="$f $(stat -c '%s %Y' "$f")"
@@ -156,6 +167,8 @@ src_backup_age_cmd() { # newest backup (.dump, or the nightly encrypted one): "<
   else rm -f "$elog"; echo "unreadable $h"; fi
 }
 src_backup_age() { src backup.age_hours src_backup_age_cmd; }
+src_deletions() { src deletions.age_minutes src_deletions_cmd; }
+src_dump_age() { src deploy-dump.age_hours src_dump_age_cmd; }
 src_drill_age_cmd() { # "<days since the last PASS>", "failed [<time of the latest FAIL line>]", "notrun" or "none"
   local f="$BACKUPS/drill-log.tsv" r kind ts
   [ -f "$f" ] || { echo none; return 0; }
@@ -206,7 +219,9 @@ CHECKS=(
  "takedowns|public.takedown_requests open past due_at (the 24-hour promise)|FAIL if any is overdue, WARN if one is due within ${TAKEDOWN_WARN_HOURS}h"
  "budget|public.budget_days breaker for today (Nairobi)|WARN at warn_70, FAIL if tripped"
  "disk|df of the repo folder and of Docker's data folder (docker info)|WARN at ${DISK_WARN_PCT}%, FAIL at ${DISK_FAIL_PCT}%"
- "backup|age of the newest backup in infra/staging/backups or backups/nightly; an encrypted one against its checksum file, a .dump by a full read with pg_restore; the age of the deletion list|WARN if older than ${BACKUP_MAX_AGE_HOURS}h or none, or if the deletion list is over 1h old; FAIL if the file is damaged or cut off; SKIP if pg_restore could not run or a dump is under ${BACKUP_FRESH_MINUTES} min old and unreadable"
+ "backup|the newest nightly encrypted backup in infra/staging/backups/nightly: its age, and the file against its checksum|FAIL if there is none, if it is damaged or cut off, or older than ${BACKUP_MAX_AGE_HOURS}h (a .dump never counts)"
+ "deletions|the age of the deletion list, infra/staging/backups/deletion-list.gpg|FAIL if there is none or it is over ${DELETION_LIST_MAX_MINUTES} min old"
+ "deploy_dump|the newest plain .dump in infra/staging/backups (written by deploy.sh), read in full with pg_restore|FAIL if it is damaged or cut off; SKIP if pg_restore could not run or it is under ${BACKUP_FRESH_MINUTES} min old and unreadable; OK if there is none"
  "drill|infra/staging/backups/drill-log.tsv (written by backup-drill.sh)|state from the latest PASS or FAIL line: FAIL if that is a FAIL. WARN if a NOTRUN is newer than the last PASS (and no FAIL came after it), if only NOTRUN lines exist, if the last PASS is older than ${DRILL_MAX_AGE_DAYS} days, or none"
  "places_job|the places job's last good run (infra/jobs: \$JOBS_STATE_DIR/places.last_ok)|FAIL if older than ${PLACES_JOB_MAX_HOURS}h, or never ran while the schedule is installed; OK (not switched on) if never ran and not installed"
  "events_job|the events job's last good run (events.last_ok) and the newest finished night in public.discovery_nights|FAIL if the job's last good run is older than ${EVENTS_JOB_MAX_HOURS}h or the newest night report older than ${EVENTS_NIGHT_MAX_HOURS}h (once switched on)"
@@ -302,13 +317,20 @@ if disk_out=$(src_disk 2>/dev/null) && repo_pct=$(head -n 1 <<<"$disk_out") && n
 else add disk SKIP "could not read df"; fi
 
 bk=$(src_backup_age 2>/dev/null || echo none)
-if [[ "$bk" =~ ^unreadable\ ([0-9]+)$ ]]; then add backup FAIL "the newest dump (${BASH_REMATCH[1]}h old) is not a readable archive (pg_restore could not read it all): it may be cut off"
-elif [[ "$bk" =~ ^oldlist\ ([0-9]+|none)$ ]]; then add backup WARN "the deletion list has not been copied out ($([ "${BASH_REMATCH[1]}" = none ] && echo "there is none" || echo "${BASH_REMATCH[1]}h old")): run infra/monitoring/deletion-list.sh sync --apply and see why cron does not"
-elif [[ "$bk" =~ ^unchecked\ ([0-9]+)$ ]]; then add backup SKIP "could not check the newest dump (${BASH_REMATCH[1]}h old): pg_restore did not run, or the dump is still being written"
+if [[ "$bk" =~ ^unreadable\ ([0-9]+)$ ]]; then add backup FAIL "the newest nightly backup (${BASH_REMATCH[1]}h old) does not match its checksum: damaged or cut off"
 elif num "$bk"; then
-  if [ "$bk" -gt "$BACKUP_MAX_AGE_HOURS" ]; then add backup WARN "newest dump is ${bk}h old (limit ${BACKUP_MAX_AGE_HOURS}h)"
-  else add backup OK "newest dump is ${bk}h old"; fi
-else add backup WARN "no dump found in infra/staging/backups or infra/staging/backups/nightly"; fi
+  if [ "$bk" -gt "$BACKUP_MAX_AGE_HOURS" ]; then add backup FAIL "the newest nightly backup is ${bk}h old (limit ${BACKUP_MAX_AGE_HOURS}h): run infra/monitoring/nightly-backup.sh --apply and see why cron does not"
+  else add backup OK "the newest nightly backup is ${bk}h old and whole"; fi
+else add backup FAIL "there is no nightly backup in infra/staging/backups/nightly: run infra/monitoring/nightly-backup.sh --apply (a .dump from deploy.sh does not count)"; fi
+dl=$(src_deletions 2>/dev/null || echo none)
+if ! num "$dl"; then add deletions FAIL "there is no deletion list, so nothing can be restored: run infra/monitoring/deletion-list.sh sync --apply"
+elif [ "$dl" -gt "$DELETION_LIST_MAX_MINUTES" ]; then add deletions FAIL "the deletion list was last copied out ${dl} min ago (limit ${DELETION_LIST_MAX_MINUTES}): run infra/monitoring/deletion-list.sh sync --apply and see why cron does not"
+else add deletions OK "the deletion list was copied out ${dl} min ago"; fi
+dd=$(src_dump_age 2>/dev/null || echo none)
+if [[ "$dd" =~ ^unreadable\ ([0-9]+)$ ]]; then add deploy_dump FAIL "the newest dump (${BASH_REMATCH[1]}h old) is not a readable archive (pg_restore could not read it all): it may be cut off"
+elif [[ "$dd" =~ ^unchecked\ ([0-9]+)$ ]]; then add deploy_dump SKIP "could not check the newest dump (${BASH_REMATCH[1]}h old): pg_restore did not run, or the dump is still being written"
+elif num "$dd"; then add deploy_dump OK "the newest dump is ${dd}h old"
+else add deploy_dump OK "none kept (deploy.sh writes one at each deploy)"; fi
 
 dr=$(src_drill_age 2>/dev/null || echo none)
 if num "$dr"; then

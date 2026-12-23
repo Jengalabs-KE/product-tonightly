@@ -27,6 +27,10 @@ pass() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '        %s\n' "$2" | head -6; }
 has() { grep -Fq -- "$2" <<<"$1"; }
 
+# A whole nightly backup and a fresh deletion list (made-up files), for the tests whose server is healthy.
+mkdir -p "$T/okbk/nightly"; okb="$T/okbk/nightly/plansy-tonightly_staging-$(date -u +%Y%m%dT%H%M%SZ).backup.gpg"
+echo made-up >"$okb"; (cd "$T/okbk/nightly" && sha256sum "${okb##*/}" >"${okb##*/}.sha256"); echo made-up >"$T/okbk/deletion-list.gpg"
+
 echo "Part 1: no database needed"
 # --- crontab: every line that must change something carries --apply
 cron_bad=$(grep -v '^[[:space:]]*#' "$HERE/crontab.example" | grep -E 'nightly-backup\.sh|backup-drill\.sh' | grep -v -- '--apply' || true)
@@ -76,7 +80,7 @@ mkdir -p "$T/shim"
 printf '#!/bin/sh\necho "docker $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/docker"; chmod +x "$T/shim/docker"
 printf '#!/bin/sh\necho "curl $*" >>"%s/called"\nexit 1\n' "$T" >"$T/shim/curl"; chmod +x "$T/shim/curl"
 out=$(PATH="$T/shim:$PATH" HEARTBEAT_PING_URL=http://x.invalid/ ALERT_ROUTES=ntfy NTFY_TOPIC=t bash "$HERE/healthcheck.sh" --dry-run --alert 2>&1); rc=$?
-[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "17 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
+[ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "19 checks listed" && pass "healthcheck: --dry-run calls no docker and no curl" || fail "healthcheck: dry run called a tool or failed" "$out $(cat "$T/called" 2>/dev/null)"
 out=$(PATH="$T/shim:$PATH" bash "$HERE/backup-drill.sh" 2>&1); rc=$?
 [ $rc = 0 ] && [ ! -e "$T/called" ] && has "$out" "nothing touched" && pass "drill: dry run touches nothing" || fail "drill: dry run" "$out"
 out=$(PATH="$T/shim:$PATH" STAGING_BACKUPS="$T/bk" bash "$HERE/nightly-backup.sh" 2>&1); rc=$?
@@ -143,14 +147,17 @@ mk_log "$T/dl7" 40:PASS;                          out=$(hc_line drill "$T/dl7")
 has "$out" "WARN  drill" && has "$out" "40 days ago" && pass "healthcheck: the age rule for the last PASS stays (40 days = WARN)" || fail "healthcheck: age rule" "$out"
 # --- the backup line: pg_restore that cannot run is SKIP, not "cut off"
 mkdir -p "$T/bk1"; echo "not a real dump" >"$T/bk1/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk1/tonightly_staging-20300101T000000Z.dump"
-out=$(hc_line backup "$T/bk1")
-has "$out" "SKIP  backup" && ! has "$out" "FAIL" && pass "healthcheck: with pg_restore not runnable (PG_PREFIX=false) the backup line is SKIP, not FAIL" || fail "healthcheck: backup with PG_PREFIX=false" "$out"
+out=$(hc_line backup "$T/bk1"); has "$out" "FAIL  backup" && pass "healthcheck: a dump and no nightly backup is FAIL on the backup line" || fail "healthcheck: dump only" "$out"
+out=$(hc_line deletions "$T/bk1"); has "$out" "FAIL  deletions" && pass "healthcheck: no deletion list is FAIL" || fail "healthcheck: no deletion list" "$out"
+out=$(hc_line backup "$T/okbk"; hc_line deletions "$T/okbk"); has "$out" "OK    backup" && has "$out" "OK    deletions" && pass "healthcheck: a whole nightly backup and a fresh deletion list are OK" || fail "healthcheck: healthy backup folder" "$out"
+out=$(hc_line deploy_dump "$T/bk1")
+has "$out" "SKIP  deploy_dump" && ! has "$out" "FAIL" && pass "healthcheck: with pg_restore not runnable (PG_PREFIX=false) the dump line is SKIP, not FAIL" || fail "healthcheck: backup with PG_PREFIX=false" "$out"
 
 # a pg_restore that runs and reports damage other than "input file" (cut off) is FAIL, not "unchecked"
 mkdir -p "$T/bk2"; echo "damaged" >"$T/bk2/tonightly_staging-20300101T000000Z.dump"; touch -d '3 hours ago' "$T/bk2/tonightly_staging-20300101T000000Z.dump"
 printf '#!/usr/bin/env bash\necho "pg_restore: error: could not uncompress data: incorrect data check" >&2\nexit 1\n' >"$T/fake-pg.sh"
-out=$(PATH="$T/shim:$PATH" CURL_RC=1 STAGING_BACKUPS="$T/bk2" PG_PREFIX="bash $T/fake-pg.sh" bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +backup " || true)
-has "$out" "FAIL  backup" && pass "healthcheck: a damaged dump (not only a cut-off one) is FAIL" || fail "healthcheck: damaged dump" "$out"
+out=$(PATH="$T/shim:$PATH" CURL_RC=1 STAGING_BACKUPS="$T/bk2" PG_PREFIX="bash $T/fake-pg.sh" bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +deploy_dump " || true)
+has "$out" "FAIL  deploy_dump" && pass "healthcheck: a damaged dump (not only a cut-off one) is FAIL" || fail "healthcheck: damaged dump" "$out"
 
 # --- one schema list for backup, drill and deploy.sh
 . "$HERE/schemas.sh"
@@ -185,6 +192,7 @@ create table public.places(id serial primary key, n text); insert into public.pl
 create table ranking.scores(id serial primary key, v int); insert into ranking.scores(v) select g from generate_series(1,100) g;
 create table pseudo.pseudonym_keys(id serial primary key, k text); insert into pseudo.pseudonym_keys(k) select 'k' from generate_series(1,5);
 create schema private; create table private.deletion_list(person_id uuid primary key, state text, changed_at timestamptz, due_at timestamptz, keep_takes boolean);
+create table private.guest_deletion_list(guest_id uuid, plan_id uuid, join_id uuid, changed_at timestamptz);
 SQL
     BK="$T/backups"; export STAGING_BACKUPS="$BK" STAGING_DB=tonightly_staging BACKUP_KEY_FILE="$T/backup.key"
     ( umask 077; echo "test-key-made-up-test-key-made-up-0000" >"$BACKUP_KEY_FILE" )
@@ -206,7 +214,7 @@ SQL
     wrote_after=$($P -d tonightly_staging -tA -c "select count(*) from public.jobs where k = 'postgres'")
     last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
     [ "$wrote_after" = $((wrote_before + 1)) ] && [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES although a row is written to staging after the snapshot (the write is certain, same snapshot)" || fail "drill: fresh drill with a certain concurrent write (exit $rc, log $last, wrote $wrote_before -> $wrote_after)" "$out"
-    has "$out" "tables: 6 in staging, 6 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (6 tables)" || fail "drill: schema coverage" "$out"
+    has "$out" "tables: 7 in staging, 7 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (7 tables)" || fail "drill: schema coverage" "$out"
     [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
 
     # a pg_dump that fails: nothing left in backups/drill (the cleanup trap is set before the dump)
@@ -235,15 +243,15 @@ SQL
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
     [ $rc = 1 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = FAIL ] && has "$out" "pg_restore failed" && pass "drill --from-latest: a backup cut to 85% FAILS (on the pg_restore error alone)" || fail "drill --from-latest cut-off backup passed (exit $rc)" "$out"
     out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
-    has "$out" "FAIL  backup" && pass "healthcheck: the same cut-off backup (older than 10 min) shows FAIL on the backup line" || fail "healthcheck: cut-off backup not flagged" "$(grep ' backup' <<<"$out")"
+    has "$out" "FAIL  deploy_dump" && pass "healthcheck: the same cut-off dump (older than 10 min) shows FAIL on the dump line" || fail "healthcheck: cut-off backup not flagged" "$(grep ' deploy_dump' <<<"$out")"
     # a cut-off dump written a moment ago may still be being written: SKIP, and not remembered as verified
     touch "$BK/tonightly_staging-20300101T000000Z.dump"
     out=$(PATH="$T/shim:$PATH" CURL_RC=1 bash "$HERE/healthcheck.sh" 2>&1 || true)
-    has "$out" "SKIP  backup" && ! has "$out" "FAIL  backup" && pass "healthcheck: a just-written partial dump is not FAIL (SKIP)" || fail "healthcheck: just-written partial dump" "$(grep ' backup' <<<"$out")"
+    has "$out" "SKIP  deploy_dump" && ! has "$out" "FAIL  deploy_dump" && pass "healthcheck: a just-written partial dump is not FAIL (SKIP)" || fail "healthcheck: just-written partial dump" "$(grep ' deploy_dump' <<<"$out")"
     # a good old dump with pg_restore not runnable: SKIP, not FAIL
     cp "$T/good.dump" "$BK/tonightly_staging-20300103T000000Z.dump"; touch -d '3 hours ago' "$BK/tonightly_staging-20300103T000000Z.dump"
     out=$(PATH="$T/shim:$PATH" CURL_RC=1 PG_PREFIX=false bash "$HERE/healthcheck.sh" 2>&1 || true)
-    has "$out" "SKIP  backup" && pass "healthcheck: a good old dump with PG_PREFIX=false is SKIP, not FAIL" || fail "healthcheck: good dump, pg_restore not runnable" "$(grep ' backup' <<<"$out")"
+    has "$out" "SKIP  deploy_dump" && pass "healthcheck: a good old dump with PG_PREFIX=false is SKIP, not FAIL" || fail "healthcheck: good dump, pg_restore not runnable" "$(grep ' deploy_dump' <<<"$out")"
     rm -f "${BK:?}"/*.dump
 
     # a table with rows in staging that is missing in the restore

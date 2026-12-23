@@ -130,6 +130,26 @@ grep -v '^private.deletion_list|' "$T/counts.at-backup" >"$T/a"; grep -v '^priva
 out=$(diff "$T/a" "$T/b"); check "every table has the same count as the source ($(wc -l <"$T/a") tables)" test -z "$out"
 check "the contact key came back: a sealed phone number reads the same" test "$(q "${PREFIX}_r0" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")" = "$PHONE_ALICE" -a -n "$PHONE_ALICE"
 
+echo "The restored database has the source's rights"
+rights() { # rights <db>: what each of the three rights allows, asked of the database itself. The made-up function is rolled back.
+  q "$1" -c "begin" -c "create function public.made_up_later() returns int language sql as 'select 1'" \
+    -c "select 'anon may run a new function: ' || has_function_privilege('anon', 'public.made_up_later()', 'EXECUTE')" -c "rollback" \
+    -c "select 'realtime policy: ' || count(*) from pg_policies where schemaname = 'realtime' and tablename = 'messages' and policyname = 'plan_topic_members_listen'" \
+    -c "set role tonightly_discovery" -c "select 'discovery may use PostGIS: ' || (extensions.st_x(extensions.st_makepoint(1, 2)) = 1)" 2>&1
+}
+want=$'anon may run a new function: false\nrealtime policy: 1\ndiscovery may use PostGIS: true'
+out=$(rights "$SRC"); check "the source: a new function is closed to anon, the events writer can use PostGIS, the realtime policy is there" test "$out" = "$want"
+out=$(rights "${PREFIX}_r0"); check "the restored database: the same three" test "$out" = "$want"
+# A right this restore does not know how to put back, as a later migration could add.
+admin -d "$SRC" -c "grant usage on schema realtime to tonightly_discovery" >/dev/null
+cp -a "$N" "$T/nightly.keep"; sleep 1
+out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1) || fail "backup with an extra right" "$out"
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_rt" --photos skip --apply 2>&1); rc=$?
+check "a right that is missing after the restore fails it, and leaves no database" test "$rc" = 1 -a "$(dbs | grep -c _rt)" = 0
+has "$out" "only in the backup:   schema|realtime|tonightly_discovery|USAGE" && pass "  and names the right" || fail "rights difference text" "$out"
+admin -d "$SRC" -c "revoke usage on schema realtime from tonightly_discovery" >/dev/null
+rm -rf -- "${N:?}"; mv "$T/nightly.keep" "$N"
+
 echo "After the backup: Bob deleted, Dave deleted keeping his Takes, Carol asks, Erin takes it back"
 {
   echo "insert into public.data_requests (user_id, type, detail) values ('$DAVE', 'delete', '{\"keep_takes\": true}');"

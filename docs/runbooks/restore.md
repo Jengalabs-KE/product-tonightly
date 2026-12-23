@@ -51,7 +51,16 @@ bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/stagi
 
 Add `--photos skip` when the photo store is fine (it usually is when only the database broke). Without it the store must be empty.
 
-It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count and the rights with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+
+### The rights differ
+
+The script stopped with "the rights differ from the backup's own". The rows are fine, but the restored database would let somebody do more, or less, than the real one. The lines above the message say what is missing (`only in the backup`) or extra (`only in the restore`).
+
+- Missing: a newer migration set a right outside our own schemas, and a dump does not hold those. Find the statement in `supabase/migrations/`, add a `put_back` line for it in `restore.sh`, step 4, and run again.
+- Extra: the database you named was not freshly made, or Supabase itself changed. Let the script create the database. If the line is still there, ask Nilay. Do not put the database in use.
+
+The weekly drill restores the newest backup the same way, so this shows up there first.
 
 ### Put the restored database in use
 
@@ -134,6 +143,7 @@ One file, `plansy-<database>-<UTC time>.backup.gpg`, with its checksum beside it
 
 - the database: our own schemas (`infra/monitoring/schemas.sh`), not Supabase's `auth` schema;
 - the number of rows in every table, taken at the same moment as the dump;
+- the rights a dump can lose: default privileges, who may use each schema, and the row policies;
 - the database's own secrets (the key that seals phone numbers);
 - every file in the photo store, when photos are switched on.
 

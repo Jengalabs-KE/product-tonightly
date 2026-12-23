@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
+
+Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).
@@ -19,6 +23,10 @@ Review (`.review/pf35e2-r1.md`): no blockers, no majors, six minors.
 ## 23 Dec 2026: a guest who says That's me can open the plan (pxthatsme), built, waiting to land
 
 Their moved vote made the plan answer 500 on web and phone. It reads now, votes already moved too. See `.handover/pxthatsme.md`.
+
+## 23 Dec 2026: web plans and the night feel better (pfw3: PF33, PF34, group W3), built, waiting for review
+
+Four fixes: every tap on the plan pages answers; going back shows the last answer at once; locking a plan moves on as soon as the answer is in; pages no longer jump while they load. Not yet checked on a real phone. Details: `.handover/pfw3.md`.
 
 ## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
 

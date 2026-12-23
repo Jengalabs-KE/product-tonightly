@@ -12,7 +12,7 @@
  *    not hold.
  * 3. `capMessage`: the line shown when the free Asks of the day are used up.
  */
-import type { FinderAnswer, FinderOption } from './answer.js';
+import { savedNeedsLine, savedNeedsNext, type FinderAnswer, type FinderOption } from './answer.js';
 import type { StructuredQuery } from './query.js';
 import { searchable } from './rules.js';
 
@@ -110,7 +110,10 @@ export function verifyCards(a: FinderAnswer, opts: { allowLive?: boolean } = {})
     const closest = a.closest.filter((o) => cardPasses(o, allowLive));
     const check = { kept: closest.length, dropped: a.closest.length - closest.length };
     if (check.dropped === 0) return { answer: a, check };
-    if (!closest.length) return { answer: { ...a, closest, message: NOTHING_YET }, check };
+    if (!closest.length) {
+      const message = a.savedNeeds?.length ? `${savedNeedsLine(a.savedNeeds)} ${savedNeedsNext(a.savedNeeds)}` : NOTHING_YET;
+      return { answer: { ...a, closest, message }, check };
+    }
     return { answer: { ...a, closest, message: closestRebuilt(a, closest) }, check };
   }
   return { answer: a, check: { kept: 0, dropped: 0 } };

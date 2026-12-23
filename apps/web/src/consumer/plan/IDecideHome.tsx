@@ -10,6 +10,7 @@ import { eventHref, kindLabel, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { LeaveBillNote } from "./LeaveBillNoteLazy";
+import { forgetPlans } from "./lastAnswer";
 import { IDecideWordsCard, type WordsInitial } from "./IDecideWordsCard";
 import { ActionButton, Card, Chip, Heading, Icon, LinkButton, Notice, Sheet, TextField } from "./kit";
 import { SendToGroup, sendNow, type SendHow } from "./SendToGroup";
@@ -116,6 +117,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
     setBusy("leave");
     try {
       await api.call("removeMember", { params: { ...params, userId: meId } });
+      forgetPlans(plan.id);
       router.push("/plans");
     } catch (e) {
       setError(errorText(e));

@@ -24,7 +24,7 @@ export default async function GuestPlanPage({ params }: Props) {
     if (r.value.iDecide && r.value.status !== "expired" && r.value.status !== "happened") {
       return <IDecideGuest code={code} initial={r.value as IDecideCardData} />;
     }
-    if (isEndedStatus(r.value.status)) return <Message kind={r.value.status === "cancelled" ? "called_off" : "ended"} code={code} />;
+    if (isEndedStatus(r.value.status)) return <Message kind={r.value.status === "cancelled" ? "called_off" : "ended"} code={code} joined={r.value.you != null} />;
     return <GuestApp code={code} initial={r.value} />;
   }
   if (r.reason === "gone") return <Message kind="gone" code={code} />;

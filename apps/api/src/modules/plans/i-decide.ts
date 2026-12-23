@@ -145,6 +145,7 @@ export async function sayItsOn(tx: Tx, planId: string, by: string, rev?: number)
   requireHost(loop, by);
   requireGoing(now);
   if (now.facts.phase === "on") return;
+  if (now.facts.calledOff) throw new ApiError(409, "conflict", "This event was called off.");
   if (rev !== undefined && rev !== row.stateVersion) throw stale();
   if (!now.pitchId || now.facts.place.name === null)
     throw new ApiError(409, "conflict", "This place isn't listed any more. Take a suggestion, or ask again with another place.");

@@ -532,6 +532,26 @@ describe("Let Tilly pick (plg3d)", () => {
     expect((await propose(w)).place.id).toBeDefined();
   });
 
+  it.each(["closed_temporarily", "closed_permanently", "opening_soon"])("a place that turned %s after the offer is not locked: the tap gets a fresh pick", async (status) => {
+    const w = await pickWorld("Lavington");
+    const before = await plansOf(w.org.userId);
+    const p = await propose(w);
+    await env.admin.sql`update public.places set status = ${status} where id = ${p.place.id}`;
+    const r = await w.org.client.call("confirmTillyPick", { body: { token: p.token } });
+    if (r.kind !== "proposal") throw new Error(`expected a fresh pick, got ${r.kind}`);
+    expect(r.place.id).not.toBe(p.place.id);
+    // Nothing of the refused tap was kept: no plan, no pitch, no invitation.
+    expect(await plansOf(w.org.userId)).toBe(before);
+    const [kept] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where place_id = ${p.place.id}`;
+    expect(kept!.n).toBe(0);
+    const [inv] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.notifications where user_id = ${w.friend.userId} and type = 'plan_invite'`;
+    expect(inv!.n).toBe(0);
+    // The fresh pick can be confirmed.
+    const done = await w.org.client.call("confirmTillyPick", { body: { token: r.token } });
+    if (done.kind !== "created") throw new Error(`expected a plan, got ${done.kind}`);
+    expect(done.plan.status).toBe("locked");
+  });
+
   it("forged pick: a place Tilly did not propose cannot be recorded as concierge_pick", async () => {
     const w = await pickWorld("Parklands");
     const p = await propose(w);

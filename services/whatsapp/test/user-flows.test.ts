@@ -95,7 +95,8 @@ describe('vote with list and buttons', () => {
     d.huddle.getPlan = async (id) => {
       const p = await getPlan(id);
       if (!p) return p;
-      const { winner: _won, ...rest } = p;
+      const rest = { ...p };
+      delete rest.winner;
       return { ...rest, calledOff: { name: 'Made-up Gig', how } };
     };
     for (const button of ['v1:votemenu:plan_demo', 'v1:pick:plan_demo:pitch_a', 'v1:vote:plan_demo:pitch_a:in']) {

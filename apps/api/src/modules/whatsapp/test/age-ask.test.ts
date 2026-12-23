@@ -138,4 +138,12 @@ describe("18 or older, asked on WhatsApp", () => {
     expect(sent(b.phone!.slice(1))).not.toContain(ASK);
     await q.pick();
   });
+
+  it("an \"I decide\" plan has no vote and no 18+ rule to hold it back, so nobody is asked and no line shows", async () => {
+    const p = await plan();
+    await e.admin.sql`update public.plans set settings = settings || '{"i_decide": {"show_name": true, "suggestions": []}}'::jsonb where id = ${p.id}`;
+    const who = await join(p);
+    expect(sent(who)).not.toContain(ASK);
+    expect((await p.view()).loop!.ageLine).toBeNull();
+  });
 });

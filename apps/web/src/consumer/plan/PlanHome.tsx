@@ -176,7 +176,8 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       {pitchFailed && open && organiser ? <Notice tone="warning">The spot you started from didn&apos;t go in as a pitch. Pitch it again, or another, below.</Notice> : null}
 
       <PinnedNote plan={plan} onChange={() => void reload()} initial={initial?.note} />
-      {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} /> : null}
+      {decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} />
+        : open && plan.loop?.ageLine ? <div data-testid="age-line"><Notice tone="plain">{plan.loop.ageLine}</Notice></div> : null}
       {open && organiser ? <Invite plan={plan} /> : null}
       <PendingJoins plan={plan} onChange={() => void reload()} />
       <Seats plan={plan} onChange={() => void reload()} initial={initial?.seats} />

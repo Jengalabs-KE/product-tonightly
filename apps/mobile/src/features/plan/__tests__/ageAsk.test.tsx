@@ -74,4 +74,18 @@ describe("the 18 or older question on a plan", () => {
     await again(31);
     await screen.findByTestId("age-ask");
   });
+
+  it("the organiser sees the line about a missing age answer, and nothing without one", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const { plan } = await h.client.call("createPlan", { body: { occasion: "drinks", mode: "open", planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) } } });
+    env.params = { planId: plan.id };
+    render(h.wrap(<PlanScreen />));
+    await screen.findByTestId("who");
+    expect(screen.queryByTestId("age-line")).toBeNull();
+    cleanup();
+    h.api.plans.get(plan.id)!.ageLine = "An age answer is missing.";
+    render(h.wrap(<PlanScreen />));
+    expect((await screen.findByTestId("age-line")).textContent).toBe("An age answer is missing.");
+  });
 });

@@ -70,6 +70,8 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     rejects?: Set<string>;
     /** T37: the organiser's pinned note. */
     note?: { text: string; at: string } | null;
+    /** The organiser's line while an age answer is missing. */
+    ageLine?: string | null;
     /** The server's count of who is coming. Left out, as an older API does, until a test sets it. */
     coming?: PlanComing;
   }
@@ -123,7 +125,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
         ? {
             thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
             lockReason: p.result ? "organiser_pick" : null, decidedPitchId: (p.result?.winningPitchId as string | null) ?? null,
-            slots: [], limitHiding: null, pinnedNote: p.note ?? null,
+            slots: [], limitHiding: null, ageLine: p.members[0]!.userId === me ? p.ageLine ?? null : null, pinnedNote: p.note ?? null,
             pitchUntil: p.pitchUntil ? new Date(p.pitchUntil).toISOString() : null,
             result: loopResult(p, me),
           }

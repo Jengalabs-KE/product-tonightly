@@ -736,9 +736,12 @@ function ageWords(loop: Loop, pitchId: string, by: string): string | null {
   return by === loop.row.organiserId && othersAgeMissing(loop, pitchId) ? GROUP_AGE_MISSING : null;
 }
 
-/** The organiser's line on the plan while an age answer is missing for a place on an open list. Null for everyone else. */
+/**
+ * The organiser's line on the plan while an age answer is missing for a place on an open list. Null for everyone
+ * else, and on an "I decide" plan (plan/25), where the organiser's word stands and no answer holds the place back.
+ */
 function organiserAgeLine(loop: Loop, callerId: string): string | null {
-  if (callerId !== loop.row.organiserId || !isOpen(loop.row.status)) return null;
+  if (callerId !== loop.row.organiserId || !isOpen(loop.row.status) || isIDecide(loop.row)) return null;
   return [...loop.ageMissing.keys()].some((id) => othersAgeMissing(loop, id)) ? AGE_LINE : null;
 }
 

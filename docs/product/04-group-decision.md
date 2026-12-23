@@ -134,6 +134,7 @@ Only when the organiser opened the vote. In Simple mode none of this is shown.
 | What that does not hide | The leading place is public: it is on the top button, in the link preview and in the nudge text. The shuffle and late totals only stop the rest of the list being read top-down. |
 | New places while voting | Join the list; earlier votes stay; one grouped notice to reachable voters. |
 | A limit that hides most of the list | When one person's budget cap removes more than half the places, they are asked privately to loosen it; the organiser sees "One limit is hiding 5 places". Allergy, diet and faith are never questioned. |
+| An 18+ place and a missing age answer | The place stays blocked until everyone going has said they are 18 or older; no answer counts as not confirmed. Each person is asked privately, on WhatsApp before the vote too. The organiser sees that an age answer is missing, never whose, how many, or whether it was a no. Someone only invited is not counted in that line. |
 | Late joiner with a profile limit | Before the lock: the list is re-checked. After: they are told privately and get a re-pick ask outside the two per plan. |
 
 Private settings: each member's profile holds allergies, diet, faith and taste. In the open vote a member may also set a private budget cap and "not tonight" items; Simple mode applies profile limits unseen. Nobody sees anyone else's private settings. The group sees only the effect: "Some places were hidden to fit everyone's budget and needs."

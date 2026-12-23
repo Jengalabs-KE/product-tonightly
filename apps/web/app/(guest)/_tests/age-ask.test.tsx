@@ -16,6 +16,7 @@ let root: Root;
 let box: HTMLElement;
 let me: Record<string, unknown>;
 let sent: unknown[];
+let ageLine: string | null;
 const waitFor = (f: () => void) => act(() => vi.waitFor(f));
 
 beforeEach(async () => {
@@ -23,8 +24,9 @@ beforeEach(async () => {
   vi.stubEnv("NODE_ENV", "production");
   me = { id: ME, kind: "guest", firstName: "Amani", declared18Plus: false };
   sent = [];
+  ageLine = null;
   const replies: Record<string, () => unknown> = {
-    [`GET /plans/${PLAN}`]: () => ({ plan: makePlan() }),
+    [`GET /plans/${PLAN}`]: () => ({ plan: makePlan(ageLine ? { loop: { mode: "open", shape: "pick_place", headCount: null, cutoff: null, lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [], ageLine } } : {}) }),
     [`GET /plans/${PLAN}/pitches`]: () => ({ pitches: makePitches() }),
     [`GET /plans/${PLAN}/votes/me`]: () => ({ votes: [] }),
     [`GET /plans/${PLAN}/votes`]: () => ({ votes: [], totals: makeTotals() }),
@@ -61,4 +63,14 @@ it("asks someone who joined from the link, and saves the answer only when they t
   await act(async () => [...box.querySelectorAll("button")].find((b) => b.textContent === "I'm 18 or older")!.click());
   await waitFor(() => expect(box.querySelector("[data-testid=age-ask]")).toBeNull());
   expect(sent).toEqual([{ declared18Plus: true }]);
+});
+
+it("shows the organiser the line about a missing age answer when the API sends one, and nothing otherwise", async () => {
+  const draw = () => act(async () => root.render(<PlanHome key={String(ageLine)} planId={PLAN} onSignedOut={() => undefined} />));
+  await draw();
+  await waitFor(() => expect(box.querySelector("[data-testid=age-ask]")).toBeTruthy());
+  expect(box.querySelector("[data-testid=age-line]")).toBeNull();
+  ageLine = "An age answer is missing.";
+  await draw();
+  await waitFor(() => expect(box.querySelector("[data-testid=age-line]")?.textContent).toBe(ageLine));
 });

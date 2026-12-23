@@ -20,7 +20,7 @@ import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Message, type MessageKind } from "./Message";
 import { OwnWords, TypedText, WordsField } from "./OwnWords";
-import { Avatar, NameField, Nudge } from "./Parts";
+import { Avatar, NameField, NewOrganiser, Nudge } from "./Parts";
 import { SignedInHere } from "./SignedInHere";
 import { GuestSquareUpSection } from "./SquareUp";
 
@@ -89,6 +89,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
           <p className="pg-note" role="status" data-testid="is-over">{children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
         ) : (
           <>
+            <NewOrganiser card={card} />
             {closed ? <p className="pg-note" role="status" data-testid="closed">{closed} {who} decides.</p> : null}
             <div className="pg-panel" data-testid="answer">
               <p className="pg-label" role="status" aria-live="polite">

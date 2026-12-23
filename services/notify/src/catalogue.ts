@@ -104,6 +104,8 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_cancelled", label: "A plan is called off", group: "plans", base: "plan", planBound: true, liveStates: ["cancelled"], whatsapp: "never", staleAfterMin: 12 * 60, reachesOut: true }),
   // A called-off plan was brought back. Everyone told it was off hears this, out members too.
   T({ type: "plan_restored", label: "A called-off plan is back on", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, reachesOut: true, planCap: "outside" }),
+  // pxneworg (DECISIONS #58): the organiser deleted their account and someone else runs the plan now. Everyone in it needs to know.
+  T({ type: "plan_new_organiser", label: "A plan has a new organiser", group: "plans", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, reachesOut: true, planCap: "outside" }),
 
   // Reminders (made here, docs/product/03 E2 and 09) --------------------------------------------
   // The one reminder counts for a friend and for the organiser (plan/G3-PARTS.md table).

@@ -51,7 +51,7 @@ export function PlanHeader({ plan, pitchCount, offTag, onChange }: { plan: Plan;
         <div className="plw-hero-top">
           <div className="plw-grow">
             <Text variant="footnote" color="on-photo-2" as="p">
-              {plan.myRole === "organiser" ? "You're organising" : `${organiser?.firstName ?? "Someone"} is organising`} · {occasionLabel(plan.occasion)}
+              {[plan.myRole === "organiser" ? "You're organising" : organiser?.firstName ? `${organiser.firstName} is organising` : null, occasionLabel(plan.occasion)].filter(Boolean).join(" · ")}
             </Text>
             <Heading level={1} variant="title-1">{planTitle(plan)}</Heading>
             <Text variant="body" color="on-photo-2" as="p">{windowText(plan)}</Text>

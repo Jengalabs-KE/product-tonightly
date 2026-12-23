@@ -19,7 +19,7 @@
  *
  * `afterMemberLeaves` (plans/fork.ts) calls this, so "Can't make it" in `removeMember` and
  * "Leave the first plan?" follow one rule. The leaver's membership row is already deleted when this
- * runs. This file does not import routes.ts or fork.ts.
+ * runs. An organiser who deletes their account goes through the same rule (plans/organiser-gone.ts). This file does not import routes.ts or fork.ts.
  */
 import type { Tx } from "../../lib/db";
 import { bookingsChangeHands, bookingsLeftBehind } from "../bookings/agent/handover";
@@ -47,8 +47,24 @@ export interface HandOverResult {
   tableNameFlagged: boolean;
 }
 
-/** Hands the organiser role on. Call it only when the organiser's membership row has just been deleted. */
-export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string): Promise<HandOverResult> {
+/** Who takes over, by the rule at the top of this file. `leaverId` is null when that account is already gone. */
+export async function nextOrganiser(tx: Tx, planId: string, leaverId: string | null): Promise<{ userId: string; role: string } | null> {
+  const [next] = await tx<{ userId: string; role: string }[]>`
+    select m.user_id, m.role from public.plan_members m join public.users u on u.id = m.user_id
+     where m.plan_id = ${planId} and m.join_approved and m.user_id is distinct from ${leaverId}::uuid
+       and u.status = 'active' and u.deleted_at is null
+       and not private.is_blocked_between(${leaverId}::uuid, m.user_id)
+       and not exists (select 1 from public.blocks k join public.plan_members o on o.user_id = k.blocker_id
+                        where k.blocked_id = m.user_id and o.plan_id = m.plan_id and o.join_approved)
+     order by (m.role = 'co_organiser') desc, (m.state = 'out'), m.created_at, m.user_id limit 1`;
+  return next ?? null;
+}
+
+/**
+ * Hands the organiser role on. Call it only when the organiser's membership row has just been deleted, or
+ * has just become an ordinary member's (an account being deleted: plans/organiser-gone.ts).
+ */
+export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string | null): Promise<HandOverResult> {
   const ended = await tx<{ id: string }[]>`
     update public.booking_standing_approvals set stopped_at = now()
      where plan_id = ${row.id} and stopped_at is null returning id`;
@@ -58,14 +74,7 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
 
   await dropDeskRequests(tx, row.id);
 
-  const [next] = await tx<{ userId: string; role: string }[]>`
-    select m.user_id, m.role from public.plan_members m join public.users u on u.id = m.user_id
-     where m.plan_id = ${row.id} and m.join_approved and m.user_id <> ${leaverId}
-       and u.status = 'active' and u.deleted_at is null
-       and not private.is_blocked_between(${leaverId}::uuid, m.user_id)
-       and not exists (select 1 from public.blocks k join public.plan_members o on o.user_id = k.blocker_id
-                        where k.blocked_id = m.user_id and o.plan_id = m.plan_id and o.join_approved)
-     order by (m.role = 'co_organiser') desc, (m.state = 'out'), m.created_at, m.user_id limit 1`;
+  const next = await nextOrganiser(tx, row.id, leaverId);
 
   if (!next) {
     await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1,
@@ -76,7 +85,7 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
     // Members who may not run it can still be in it: they hear it is off, as on any cancel.
     await tx`insert into public.notifications (user_id, type, payload)
              select user_id, 'plan_cancelled', ${tx.json({ planId: row.id })} from public.plan_members
-              where plan_id = ${row.id} and join_approved and user_id <> ${leaverId}`;
+              where plan_id = ${row.id} and join_approved and user_id is distinct from ${leaverId}::uuid`;
     return { organiserId: null, via: null, tableNameFlagged: false };
   }
 

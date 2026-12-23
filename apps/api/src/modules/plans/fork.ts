@@ -161,7 +161,7 @@ export async function leaveFirstGate(
 
   if (answer === undefined) {
     const [org] = probe.organiserId
-      ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${probe.organiserId}`
+      ? await tx<{ firstName: string | null }[]>`select first_name from public.users where id = ${probe.organiserId} and deleted_at is null`
       : [];
     return {
       ask: {

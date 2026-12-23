@@ -13,8 +13,8 @@ export function DeleteScope() {
   return (
     <Text variant="body" as="p">
       We sign you out on your other devices now. After 7 days we delete your account, profile, plans you alone are in, votes, messages,
-      saves, private answers and contact matches. Plans with other members stay for them, with no organiser. Plans where everyone else only
-      used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.
+      saves, private answers and contact matches. Plans with other members stay for them. If you organise one, someone
+      else in it takes over now and everyone in it is told; you don't get it back if you keep your account. Plans where everyone else only used the link are deleted. Your part of a shared bill stays for the others, without your name. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.
       Until then you can sign in again and keep your account.
     </Text>
   );

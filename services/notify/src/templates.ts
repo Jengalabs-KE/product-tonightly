@@ -195,6 +195,10 @@ const RENDER: Record<string, Renderer> = {
     const booking = c.payload.bookingStaysCancelled === true ? " The venue booking stays cancelled." : "";
     return fit("Back on", `${who} brought the plan back. ${cap(occasion(c.plan))}${day} is on again.${booking}`, planUrl(c.plan));
   },
+  // No name, of the old organiser or the new one: this text is kept in Activity, and either can delete their account.
+  plan_new_organiser: (c) => c.recipientIsOrganiser
+    ? fit("You run this plan now", `You're the new organiser for ${occasion(c.plan)}. See what's left to do.`, planUrl(c.plan))
+    : fit("New organiser", `There's a new organiser for ${occasion(c.plan)}. See the plan.`, planUrl(c.plan)),
   // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
   plan_lock_prompt: (c) =>
     fit(

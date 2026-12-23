@@ -15,9 +15,9 @@ describe("what deleting an account does, in words", () => {
     for (const w of ["account", "profile", "plans you alone are in", "votes", "messages", "saves", "private answers", "contact matches", "After 7 days"]) expect(words).toContain(w);
   });
   it("says which shared plans stay and which are deleted", () => {
-    expect(words).toContain("Plans with other members stay for them, with no organiser.");
+    expect(words).toContain("Plans with other members stay for them. If you organise one, someone else in it takes over now and everyone in it is told; you don't get it back if you keep your account.");
     expect(words).toContain("Plans where everyone else only used the link are deleted.");
-    expect(words).not.toMatch(/other people are in stay|plans you organised|members are told/i);
+    expect(words).not.toMatch(/other people are in stay|plans you organised/i);
   });
   it("says what is kept", () => {
     expect(words).toContain("Your part of a shared bill stays for the others, without your name.");

@@ -4,6 +4,7 @@ import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
 import { evaluatePlan, nudgePlan } from "../modules/plans/lock";
+import { handOverGoneOrganisers, ORGANISER_GONE_JOB } from "../modules/plans/organiser-gone";
 import { weeklyPrompt } from "../modules/plans/repeat";
 import { openStillComing } from "../modules/plans/night";
 import { lapseAsks } from "../modules/plans/repick";
@@ -89,8 +90,17 @@ export const jobHandlers: Record<string, JobHandler> = {
   "crew.weekly_prompt": (deps, job) =>
     deps.db.service(null, (tx) => weeklyPrompt(tx, str(job.payload.planId), num(job.payload.expectedVersion))),
 
+  /** An organiser asked for their account to be deleted: the next organiser takes over now. */
+  [ORGANISER_GONE_JOB]: async (deps) => {
+    const report = await handOverGoneOrganisers(deps);
+    if (report.failed > 0) throw new Error(`${report.failed} plans were not handed over`); // tried again
+    return { ...report };
+  },
+
   /** Nightly: every retention rule in plan/02, account deletions that are due, then the file queue. */
   "system.retention_sweep": async (deps) => {
+    // Before the accounts go: afterwards nothing says who the organiser was.
+    const handOver = await handOverGoneOrganisers(deps);
     const report = await deps.db.service(null, async (tx) => {
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
       // pf37a: Take photos uploaded but on no Take after two days (the composer uploads as you pick).
@@ -98,7 +108,9 @@ export const jobHandlers: Record<string, JobHandler> = {
       await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });
       return { report: r!.report, unpostedUploads: u!.n };
     });
-    return report;
+    // A Plan that could not be handed over before its organiser's account went is tried once more.
+    const late = await handOverGoneOrganisers(deps);
+    return { ...report, handOver: { handedOver: handOver.handedOver + late.handedOver, calledOff: handOver.calledOff + late.calledOff, failed: late.failed } };
   },
 
   /** Daily: promises we must keep (deletions, data requests, takedowns). Should be empty. */

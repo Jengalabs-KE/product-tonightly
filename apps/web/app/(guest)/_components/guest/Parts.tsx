@@ -39,6 +39,12 @@ export function Hero({ card, photo }: { card: GuestCard; photo: string | null })
   );
 }
 
+/** The organiser this guest knew has gone (they deleted their account) and someone else runs the plan. */
+export function NewOrganiser({ card }: { card: GuestCard }) {
+  if (!card.newOrganiser) return null;
+  return <p className="pg-note" role="status" data-testid="new-organiser" style={{ marginBottom: 12 }}>This plan has a new organiser{card.organiser ? `: ${card.organiser}` : ""}.</p>;
+}
+
 export function Thumb({ url }: { url: string | null }) {
   const style = photoStyle(url);
   return (

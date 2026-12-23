@@ -119,7 +119,7 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
   const [p] = await tx<PlanRow[]>`
     select p.id, p.status, p.mode, p.shape, p.title, p.occasion, p.plan_date::text as plan_date,
            coalesce(p.agreed_window, p.proposed_window)::text as "window", p.deadline,
-           u.first_name as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
+           case when u.deleted_at is null then u.first_name end as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
   const asked = p !== undefined && isIDecide(p);
@@ -231,7 +231,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   if (g && g.state === "in" && g.joinApproved && p.status !== "cancelled") {
     const rows = await tx<{ n: string }[]>`
       select u.first_name as n from public.plan_members m join public.users u on u.id = m.user_id
-       where m.plan_id = ${p.id} and m.join_approved and m.state = 'in' and u.first_name is not null
+       where m.plan_id = ${p.id} and m.join_approved and m.state = 'in' and u.first_name is not null and u.deleted_at is null
          ${hideOrganiser ? tx`and m.user_id is distinct from ${p.organiserId ?? null}::uuid` : tx``}
       union all
       select x.first_name from public.plan_guests x
@@ -281,6 +281,11 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
          order by created_at, id`
     : [];
 
+  // pxneworg: the organiser this guest knew has gone and someone else runs the plan.
+  const [handed] = g && takesAnswers(p)
+    ? await tx`select 1 from public.plan_changes where plan_id = ${p.id} and what = 'organiser' and created_at > ${g.createdAt} limit 1`
+    : [];
+
   return {
     ...(chips.length > 0 ? { chips: [...chips] } : {}),
     planId: p.id,
@@ -305,6 +310,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     // T35: a guest with a token sees "Still coming?" on a decided plan once it is open.
     ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id, g.state) } : {}),
     ...(votesHidden ? { votesHidden: true } : {}),
+    ...(handed ? { newOrganiser: true as const } : {}),
     ...(seats ? { seats } : {}),
     ...(asked ? { iDecide: { ...guestIDecide(asked, g?.id ?? null), words: await guestWords(tx, p.id, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
   };

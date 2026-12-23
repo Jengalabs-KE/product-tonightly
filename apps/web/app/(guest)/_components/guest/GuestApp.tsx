@@ -17,7 +17,7 @@ import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
 import { OwnWords } from "./OwnWords";
 import { SignedInHere } from "./SignedInHere";
-import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
+import { ComingPanel, Hero, NameField, NewOrganiser, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
 import { GuestSquareUpSection } from "./SquareUp";
 
@@ -266,6 +266,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
       {savingLine}
       <Hero card={card} photo={leadingPhoto(card.options)} />
       <div className="pg-section pg-pad">
+        <NewOrganiser card={card} />
         {asYou}
         {card.mode === "open" ? (
           <>
@@ -369,6 +370,7 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         <p className="pg-lead">{off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
+        <NewOrganiser card={card} />
         {changed ? <p className="pg-note" role="alert" data-testid="event-changed" style={{ marginBottom: 12 }}>{changed}. The event page says so now. Check with {card.organiser ?? "the organiser"} before you go.</p> : null}
         {w ? (
           <div className="pg-opt" style={{ gridTemplateColumns: "auto 1fr" }}>

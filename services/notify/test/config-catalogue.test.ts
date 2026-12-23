@@ -68,6 +68,7 @@ const TABLE: Record<PlanNotificationType, TableRow> = {
   plan_self_check: { cap: { counts: ["organiser"] }, inApp: false, states: ["booking"] },
   plan_booking_handoff: { cap: "outside", inApp: false, states: [...OPEN, ...DECIDED] },
   plan_added_name_joined: { cap: "none", inApp: true, states: [...OPEN, ...DECIDED] },
+  plan_new_organiser: { cap: "outside", inApp: false, states: [...OPEN, ...DECIDED] },
 };
 
 describe("the catalogue", () => {

@@ -17,6 +17,7 @@ import { iso } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { DELETION_GRACE_DAYS, type DeletionStatus, type PrivacyRouteName } from "./contract";
 import type { PrivacyCtx } from "./binder";
+import { queueOrganiserGone } from "../plans/organiser-gone";
 import { buildZip } from "./zip";
 
 /**
@@ -181,6 +182,8 @@ export const privacyHandlers: PrivacyHandlers = {
                 where id = ${user.sessionId}`;
       // No push to any phone while deletion is pending; a phone registers its token again after "Keep my account".
       await tx`delete from public.devices where user_id = ${user.userId}`;
+      // Plans they organise get their next organiser now, not when the account goes (plans/organiser-gone.ts).
+      await queueOrganiserGone(tx);
       await tx`select private.log('account_deletion_requested', 'users', ${user.userId}, ${tx.json({ keep_takes: keepTakes })})`;
       return readStatus(tx, user.userId);
     });

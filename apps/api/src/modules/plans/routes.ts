@@ -374,7 +374,7 @@ export const planHandlers: Handlers = {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
     >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
-             upper(p.proposed_window) as w_end, p.status, p.settings, p.max_members, u.first_name as organiser_first_name,
+             upper(p.proposed_window) as w_end, p.status, p.settings, p.max_members, case when u.deleted_at is null then u.first_name end as organiser_first_name,
              (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
         from public.plans p left join public.users u on u.id = p.organiser_id
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: an event keeps its venue's age limit (pxvenueage), built, not yet checked
+
+An event at an 18+ venue now needs everyone in the plan to have said they are 18, even when the event names no age (decision 7). The event page says the same limit. Hand-over: `.handover/pxvenueage.md`. Next: a check by a session that did not write it.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

@@ -175,9 +175,10 @@ export const placeHandlers: Handlers = {
       description: string | null; ticketUrl: string | null; organiserName: string | null; performers: string[];
       ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
     })[]>`
-      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers, e.age_limit, e.dress_code,
-             e.city_id, e.time_zone
-        from public.events e where e.id = ${params.eventId}`);
+      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers, e.dress_code,
+             -- The age shown is the one the plan rule uses: the stricter of the event's and its venue's (decision 7).
+             greatest(e.age_limit, p.age_limit) as age_limit, e.city_id, e.time_zone
+        from public.events e left join public.places p on p.id = e.place_id where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");
     const buzz = await buzzForDetail(deps, "event", e.id, eventFlags(e, new Date())); // pui41: the same for everyone
     return { event: { ...eventCard(e), buzz } as never };

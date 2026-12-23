@@ -1,0 +1,168 @@
+NOTICE:  extension "pgcrypto" already exists, skipping
+NOTICE:  extension "pgcrypto" already exists, skipping
+NOTICE:  extension "pgcrypto" already exists, skipping
+NOTICE:  extension "pgcrypto" already exists, skipping
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_warehouse" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_warehouse" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_warehouse" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_warehouse" by role "postgres"
+NOTICE:  trigger "place_sources_keep_removed" for relation "public.place_sources" does not exist, skipping
+NOTICE:  trigger "place_photos_keep_removed" for relation "public.place_photos" does not exist, skipping
+NOTICE:  trigger "place_ratings_external_keep_removed" for relation "public.place_ratings_external" does not exist, skipping
+NOTICE:  trigger "place_review_excerpts_keep_removed" for relation "public.place_review_excerpts" does not exist, skipping
+NOTICE:  trigger "place_field_values_keep_removed" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "event_sources_keep_removed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "places_keep_removed" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_keep_removed" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "place_sources_keep_removed" for relation "public.place_sources" does not exist, skipping
+NOTICE:  trigger "place_photos_keep_removed" for relation "public.place_photos" does not exist, skipping
+NOTICE:  trigger "place_sources_keep_removed" for relation "public.place_sources" does not exist, skipping
+NOTICE:  trigger "place_ratings_external_keep_removed" for relation "public.place_ratings_external" does not exist, skipping
+NOTICE:  trigger "place_review_excerpts_keep_removed" for relation "public.place_review_excerpts" does not exist, skipping
+NOTICE:  trigger "place_photos_keep_removed" for relation "public.place_photos" does not exist, skipping
+NOTICE:  trigger "place_ratings_external_keep_removed" for relation "public.place_ratings_external" does not exist, skipping
+NOTICE:  trigger "place_review_excerpts_keep_removed" for relation "public.place_review_excerpts" does not exist, skipping
+NOTICE:  trigger "place_field_values_keep_removed" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "event_sources_keep_removed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "place_sources_keep_removed" for relation "public.place_sources" does not exist, skipping
+NOTICE:  trigger "place_photos_keep_removed" for relation "public.place_photos" does not exist, skipping
+NOTICE:  trigger "place_ratings_external_keep_removed" for relation "public.place_ratings_external" does not exist, skipping
+NOTICE:  trigger "place_review_excerpts_keep_removed" for relation "public.place_review_excerpts" does not exist, skipping
+NOTICE:  trigger "place_field_values_keep_removed" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "event_sources_keep_removed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "place_field_values_keep_removed" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "event_sources_keep_removed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "places_keep_removed" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "places_keep_removed" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_keep_removed" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "events_keep_removed" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "places_keep_removed" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_keep_removed" for relation "public.events" does not exist, skipping
+NOTICE:  view "admin_queue" does not exist, skipping
+NOTICE:  view "admin_queue" does not exist, skipping
+NOTICE:  view "admin_queue" does not exist, skipping
+NOTICE:  view "admin_queue" does not exist, skipping
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "service_role" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "service_role" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "service_role" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "postgres" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  role "service_role" has already been granted membership in role "tonightly_discovery" by role "postgres"
+NOTICE:  trigger "cities_bbox_no_overlap" for relation "public.cities" does not exist, skipping
+NOTICE:  trigger "cities_bbox_no_overlap" for relation "public.cities" does not exist, skipping
+NOTICE:  trigger "cities_bbox_no_overlap" for relation "public.cities" does not exist, skipping
+NOTICE:  trigger "cities_bbox_no_overlap" for relation "public.cities" does not exist, skipping
+NOTICE:  trigger "plan_album_photos_storage_delete" for relation "public.plan_album_photos" does not exist, skipping
+NOTICE:  trigger "plan_album_photos_storage_delete" for relation "public.plan_album_photos" does not exist, skipping
+NOTICE:  trigger "plan_album_photos_storage_delete" for relation "public.plan_album_photos" does not exist, skipping
+NOTICE:  trigger "plan_album_photos_storage_delete" for relation "public.plan_album_photos" does not exist, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  policy "hand_check_runs_staff_read" for relation "public.hand_check_runs" does not exist, skipping
+NOTICE:  policy "hand_check_runs_staff_read" for relation "public.hand_check_runs" does not exist, skipping
+NOTICE:  policy "hand_check_items_staff_read" for relation "public.hand_check_items" does not exist, skipping
+NOTICE:  policy "hand_check_items_staff_read" for relation "public.hand_check_items" does not exist, skipping
+NOTICE:  policy "hand_check_runs_staff_read" for relation "public.hand_check_runs" does not exist, skipping
+NOTICE:  policy "hand_check_items_staff_read" for relation "public.hand_check_items" does not exist, skipping
+NOTICE:  policy "hand_check_runs_staff_read" for relation "public.hand_check_runs" does not exist, skipping
+NOTICE:  policy "hand_check_items_staff_read" for relation "public.hand_check_items" does not exist, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  trigger "place_kinds_keep_person" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  trigger "place_kinds_keep_person" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  policy "place_kinds_staff_read" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  policy "place_kinds_staff_read" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  trigger "place_kinds_keep_person" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  policy "place_kinds_staff_read" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  trigger "place_kinds_keep_person" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  policy "place_kinds_staff_read" for relation "public.place_kinds" does not exist, skipping
+NOTICE:  schema "ranking" already exists, skipping
+NOTICE:  schema "ranking" already exists, skipping
+NOTICE:  schema "ranking" already exists, skipping
+NOTICE:  schema "ranking" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  extension "unaccent" already exists, skipping
+NOTICE:  policy "area_advisories_staff_read" for relation "public.area_advisories" does not exist, skipping
+NOTICE:  policy "area_advisories_staff_read" for relation "public.area_advisories" does not exist, skipping
+NOTICE:  policy "area_advisories_staff_read" for relation "public.area_advisories" does not exist, skipping
+NOTICE:  policy "area_advisories_staff_read" for relation "public.area_advisories" does not exist, skipping
+NOTICE:  policy "booking_handoffs_staff_read" for relation "public.booking_handoffs" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_keep_plan_asked" for relation "public.bookings" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_clear_handoff" for relation "public.bookings" does not exist, skipping
+NOTICE:  policy "booking_handoffs_staff_read" for relation "public.booking_handoffs" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_keep_plan_asked" for relation "public.bookings" does not exist, skipping
+NOTICE:  policy "booking_handoffs_staff_read" for relation "public.booking_handoffs" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_clear_handoff" for relation "public.bookings" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_keep_plan_asked" for relation "public.bookings" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_clear_handoff" for relation "public.bookings" does not exist, skipping
+NOTICE:  policy "booking_handoffs_staff_read" for relation "public.booking_handoffs" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_keep_plan_asked" for relation "public.bookings" does not exist, skipping
+NOTICE:  trigger "bookings_pf25_clear_handoff" for relation "public.bookings" does not exist, skipping
+NOTICE:  constraint "plan_guests_words_typed_check" of relation "plan_guests" does not exist, skipping
+NOTICE:  constraint "plan_guests_words_typed_check" of relation "plan_guests" does not exist, skipping
+NOTICE:  trigger "plan_guests_words_unclaim" for relation "public.plan_guests" does not exist, skipping
+NOTICE:  constraint "plan_guests_words_typed_check" of relation "plan_guests" does not exist, skipping
+NOTICE:  trigger "plans_words_organiser_changed" for relation "public.plans" does not exist, skipping
+NOTICE:  trigger "plan_guests_words_unclaim" for relation "public.plan_guests" does not exist, skipping
+NOTICE:  trigger "plans_words_organiser_changed" for relation "public.plans" does not exist, skipping
+NOTICE:  trigger "plan_guests_words_unclaim" for relation "public.plan_guests" does not exist, skipping
+NOTICE:  trigger "plans_words_organiser_changed" for relation "public.plans" does not exist, skipping
+NOTICE:  policy "plan_guest_word_reports_staff_read" for relation "public.plan_guest_word_reports" does not exist, skipping
+NOTICE:  policy "plan_guest_word_reports_staff_read" for relation "public.plan_guest_word_reports" does not exist, skipping
+NOTICE:  policy "plan_guest_word_reports_staff_read" for relation "public.plan_guest_word_reports" does not exist, skipping
+NOTICE:  constraint "plan_guests_words_typed_check" of relation "plan_guests" does not exist, skipping
+NOTICE:  trigger "plan_guests_words_unclaim" for relation "public.plan_guests" does not exist, skipping
+NOTICE:  trigger "plans_words_organiser_changed" for relation "public.plans" does not exist, skipping
+NOTICE:  policy "plan_guest_word_reports_staff_read" for relation "public.plan_guest_word_reports" does not exist, skipping
+NOTICE:  constraint "plan_guest_word_reports_text_or_removed" of relation "plan_guest_word_reports" does not exist, skipping
+NOTICE:  constraint "plan_guest_word_reports_text_or_removed" of relation "plan_guest_word_reports" does not exist, skipping
+NOTICE:  constraint "plan_guest_word_reports_text_or_removed" of relation "plan_guest_word_reports" does not exist, skipping
+NOTICE:  function private.admin_source_extra_newest(uuid) does not exist, skipping
+NOTICE:  function private.admin_source_extra_newest(uuid) does not exist, skipping
+NOTICE:  constraint "plan_guest_word_reports_text_or_removed" of relation "plan_guest_word_reports" does not exist, skipping
+NOTICE:  function private.admin_source_extra_newest(uuid) does not exist, skipping
+NOTICE:  trigger "event_sources_pu2_changed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "purge_runs_pu2_started" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "event_sources_pu2_changed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "a_pu2_purge_remembers" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "purge_runs_pu2_started" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "event_sources_pu2_changed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "a_pu2_purge_remembers" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "purge_runs_pu2_started" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "sources_pu2_switched" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "sources_pu2_switched" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "a_pu2_purge_remembers" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "sources_pu2_serialise" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "sources_pu2_serialise" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "sources_pu2_switched" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "places_pu2_keep_off" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_pu2_keep_off" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "places_pu2_keep_off" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "sources_pu2_serialise" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "places_pu2_keep_off" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_pu2_keep_off" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_lost" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_named" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_lost" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "events_pu2_keep_off" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_lost" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_named" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_named" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  function private.admin_source_extra_newest(uuid) does not exist, skipping
+NOTICE:  trigger "event_sources_pu2_changed" for relation "public.event_sources" does not exist, skipping
+NOTICE:  trigger "purge_runs_pu2_started" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "a_pu2_purge_remembers" for relation "public.purge_runs" does not exist, skipping
+NOTICE:  trigger "sources_pu2_switched" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "sources_pu2_serialise" for relation "public.sources" does not exist, skipping
+NOTICE:  trigger "places_pu2_keep_off" for relation "public.places" does not exist, skipping
+NOTICE:  trigger "events_pu2_keep_off" for relation "public.events" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_lost" for relation "public.place_field_values" does not exist, skipping
+NOTICE:  trigger "place_field_values_pu2_named" for relation "public.place_field_values" does not exist, skipping

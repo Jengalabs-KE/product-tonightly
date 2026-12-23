@@ -60,7 +60,7 @@ function trimAddress(raw: string): string {
 }
 
 /** A host does not start with a mark; "[" starts an IPv6 address. Letters of any alphabet pass. */
-const HOST = /^https?:\/\/(\[|[^\s\/?#.\-_@!$&'()*+,;=:%~<>"\]{}|\\^`])/i;
+const HOST = /^https?:\/\/(\[|[^\s/?#.\-_@!$&'()*+,;=:%~<>"\]{}|\\^`])/i;
 
 /** An address in a text. `start` and `end` bound the run of non-spaces it was read from. */
 type Found = { url: string; start: number; end: number };
@@ -134,7 +134,7 @@ export type TillySheetProps = {
    * Send: the trimmed text. Never called with blank text, and not twice for the same text: change it first.
    * Answer false when nothing was sent (offline), so the same text can be sent again.
    */
-  onSend?: (text: string) => void | boolean;
+  onSend?: (text: string) => unknown;
   /** Default "unavailable": no mic until the app knows the phone can listen for free. */
   voice?: TillyVoice;
   onMic?: () => void;
@@ -144,7 +144,7 @@ export type TillySheetProps = {
    * or edited address reports when it is finished (a space typed after it, or send). The kit never opens or fetches it.
    * Answer false when the address was not taken (offline), so it is reported again.
    */
-  onPasteLink?: (url: string) => void | boolean;
+  onPasteLink?: (url: string) => unknown;
   /** Render in place instead of in a Modal (gallery, tests), as the kit's Sheet. */
   inline?: boolean;
   /** Tilly's answers (a later row draws them). They sit between the context chip and the tray. */
@@ -166,7 +166,7 @@ export function TillySheet({ open, onClose, context, onClearContext, prompts, on
         {label ? <ContextChip label={label} onClear={onClearContext} /> : null}
         {children}
         {shown.length > 0 ? <PromptTray prompts={shown} onPrompt={onPrompt} /> : null}
-        <Composer value={value} onChangeText={onChangeText} onSend={onSend} voice={voice} onMic={onMic} onPhoto={onPhoto} onPasteLink={onPasteLink} reported={reported as RefObject<string[]>} />
+        <Composer value={value} onChangeText={onChangeText} onSend={onSend} voice={voice} onMic={onMic} onPhoto={onPhoto} onPasteLink={onPasteLink} reportedRef={reported as RefObject<string[]>} />
       </View>
     </Sheet>
   );
@@ -199,9 +199,9 @@ function PromptTray({ prompts, onPrompt }: { prompts: readonly string[]; onPromp
   );
 }
 
-type ComposerProps = Pick<TillySheetProps, "value" | "onChangeText" | "onSend" | "onMic" | "onPhoto" | "onPasteLink"> & { voice: TillyVoice; reported: RefObject<string[]> };
+type ComposerProps = Pick<TillySheetProps, "value" | "onChangeText" | "onSend" | "onMic" | "onPhoto" | "onPasteLink"> & { voice: TillyVoice; reportedRef: RefObject<string[]> };
 
-function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteLink, reported }: ComposerProps) {
+function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteLink, reportedRef }: ComposerProps) {
   const theme = useTheme();
   const c = theme.colors;
   const [own, setOwn] = useState("");
@@ -217,17 +217,17 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   }, [text]);
 
   const report = (url: string) => {
-    if (reported.current.includes(url)) return;
+    if (reportedRef.current.includes(url)) return;
     // Not taken (false): it stays unreported, and is told again.
-    if (onPasteLink?.(url) !== false) reported.current.push(url);
+    if (onPasteLink?.(url) !== false) reportedRef.current.push(url);
   };
 
   /**
-   * Forgets what was reported once the text holds no address at all (sent, deleted, or taken out by the app). While
-   * it holds one, that may be an edit still going on, which can end where it started.
+   * Forgets what was reported once the person's text holds no address at all. While it holds one, that may be an
+   * edit still going on, which can end where it started.
    */
   const forgetIfNone = (links: Found[]) => {
-    if (links.length === 0) reported.current = [];
+    if (links.length === 0) reportedRef.current = [];
   };
 
   const change = (next: string) => {
@@ -235,8 +235,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     if (value === undefined) setOwn(next);
     onChangeText?.(next);
     const links = webLinks(next);
-    // Also what the app took out of the field since the last change.
-    forgetIfNone(webLinks(text));
+    // An address the app itself takes out of the field is not forgotten here: the app's sheet does that once the
+    // address has its card, and a second paste must not make a second card.
     forgetIfNone(links);
     const edit = changed(text, next);
     for (const link of links) if (pasted(text, link, edit) || finished(next, link, edit)) report(link.url);
@@ -249,8 +249,13 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     forgetIfNone(links);
     for (const link of links) report(link.url);
     sent.current = text;
-    if (onSend?.(trimmed) === false) sent.current = null;
-    else if (value === undefined) setOwn("");
+    if (onSend?.(trimmed) === false) {
+      sent.current = null;
+      return;
+    }
+    // Sent: the same address in the next message is news again.
+    reportedRef.current = [];
+    if (value === undefined) setOwn("");
   };
 
   return (

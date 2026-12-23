@@ -149,7 +149,7 @@ function Results({ s, data, reset }: { s: SearchState; data: Loaded; reset: stri
 function Things({ things, far = false }: { things: Card[]; far?: boolean }) {
   if (!things.length) return null;
   return (
-    <section data-testid="things-results" className={far ? "c-below" : undefined} style={far ? ({ "--c-below": `${3 + things.length * 6.5}rem` } as React.CSSProperties) : undefined}>
+    <section data-testid="things-results" className={far ? "c-below" : undefined} style={far ? ({ "--c-below": `${3 + things.length * 7.5}rem` } as React.CSSProperties) : undefined}>
       <Text variant="title-3" as="h2">Things to do</Text>
       <ul style={{ listStyle: "none", padding: 0, display: "grid", gap: "0.75rem" }}>
         {things.map((c) => <ResultCard key={c.id} c={c} />)}

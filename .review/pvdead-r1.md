@@ -8,7 +8,7 @@ Tests: pass
 
 Every test for this branch's own work passes on a real database. The suites are not all green, but every test that failed here also fails on `main` (see "Failing on main too").
 
-Reviewed: `claude/pvdead-etgzol` at `c329ada7`. The hand-over says it is built on pf20, so I reviewed only its own commits (`bcacd5fc` to `c329ada7`, the merge included) and did not merge main. A dry merge with main at `3892a151` has no conflict.
+Reviewed: `pvdead-etgzol` at `c329ada7`. The hand-over says it is built on pf20, so I reviewed only its own commits (`bcacd5fc` to `c329ada7`, the merge included) and did not merge main. A dry merge with main at `3892a151` has no conflict.
 Reviewer: a session that did not write this code. Model opus, effort high. Report only, nothing fixed. Made-up data only.
 
 In short: the four fixes work, and each new test fails when its fix is taken out. One new problem must be fixed first. If a deadline's fault clears only after the night is over, the plan still locks and everyone is told "It's on". I also found a worse bug that is on `main` today, with the same cause as finding 2. It is not counted here, but it should be fixed with this branch.
@@ -105,7 +105,7 @@ Not run: pgTAP (this branch changes no database file), the full web and phone su
 
 ## For landing
 
-- pf20 first. Its own two majors are still open in its last check (`.review/pf20-c2.md` on `claude/pf20-c2-review-y8nc9c`) and are not fixed here.
+- pf20 first. Its own two majors are still open in its last check (`.review/pf20-c2.md` on `pf20-c2-review-y8nc9c`) and are not fixed here.
 - pf20's two migrations (`20261222200000` and `20261222200100`) are older than main's latest, now `20261223170000`.
 - The new health check and the new worker must go live together, as the hand-over says.
 

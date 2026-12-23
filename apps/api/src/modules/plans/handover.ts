@@ -26,6 +26,7 @@ import { bookingsChangeHands, bookingsLeftBehind } from "../bookings/agent/hando
 import { dropDeskRequests } from "./close";
 import type { PlanRow } from "./engine";
 import { bumpVersion } from "./lock";
+import { lapseOpenAsks } from "./timers";
 
 /** Booking states in which the venue has no table for the group any more, or was never asked. */
 const NO_TABLE_AT_VENUE = [
@@ -70,6 +71,7 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
     await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1,
                updated_at = now() where id = ${row.id}`;
     await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
+    await lapseOpenAsks(tx, row.id);
     await bookingsLeftBehind(tx, row.id);
     // Members who may not run it can still be in it: they hear it is off, as on any cancel.
     await tx`insert into public.notifications (user_id, type, payload)

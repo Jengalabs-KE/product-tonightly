@@ -93,13 +93,14 @@ src_api_version() { src api-version.json curl -fsS --max-time 8 "$BASE/_api/vers
 src_web_status() { src web.status curl -s -o /dev/null --max-time 10 -w '%{http_code}' "$BASE/"; }
 src_db_ping() { src db.ping sh_psql "select 1"; }
 src_worker_age() { src worker.age_seconds sh_psql "select coalesce(extract(epoch from now() - max(seen_at))::bigint::text, 'none') from public.worker_heartbeats"; }
+# Failed: dropped in the last hour, or out of tries and still tried again (a plan's deadline, which the worker never drops).
 src_jobs() { src jobs.tsv sh_psql "select
     count(*) filter (where state='queued' and run_at <= now()),
     coalesce(extract(epoch from now() - min(run_at) filter (where state='queued' and run_at <= now()))::bigint, 0),
     count(*) filter (where state='running' and locked_at < now() - interval '$JOB_STUCK_MINUTES minutes'),
-    count(*) filter (where state='failed' and finished_at > now() - interval '1 hour'),
+    count(*) filter (where (state='failed' and finished_at > now() - interval '1 hour') or (state='queued' and attempts >= max_attempts) or (state='running' and attempts > max_attempts)),
     coalesce((select string_agg(kind || ' x' || n, ', ') from (select kind, count(*) n from public.jobs
-       where state='failed' and finished_at > now() - interval '1 hour' group by kind order by 2 desc limit 3) k), '')
+       where (state='failed' and finished_at > now() - interval '1 hour') or (state='queued' and attempts >= max_attempts) or (state='running' and attempts > max_attempts) group by kind order by 2 desc limit 3) k), '')
   from public.jobs where state in ('queued','running','failed')"; }
 src_takedowns() { src takedowns.tsv sh_psql "select
     count(*) filter (where due_at < now()),
@@ -214,7 +215,7 @@ CHECKS=(
  "database|select 1 on $DB (inside $DB_CONTAINER), and the API's own database field|OK if both say up"
  "worker|public.worker_heartbeats: seconds since the newest heartbeat (read in the database, so it works with the API down)|FAIL if no heartbeat for ${WORKER_STALE_SECONDS}s"
  "queue|public.jobs: ready jobs waiting, stuck running jobs|WARN at ${QUEUE_LAG_WARN_SECONDS}s lag, FAIL at ${QUEUE_LAG_FAIL_SECONDS}s or a job stuck over ${JOB_STUCK_MINUTES} min"
- "failed_jobs|public.jobs failed in the last hour, by kind|WARN at ${FAILED_JOBS_WARN}, FAIL at ${FAILED_JOBS_FAIL}"
+ "failed_jobs|public.jobs failed in the last hour, or out of tries and still tried again, by kind|WARN at ${FAILED_JOBS_WARN}, FAIL at ${FAILED_JOBS_FAIL}"
  "errors|\"level\":\"error\" lines in the API and worker logs, last ${LOG_MINUTES} min|WARN at ${ERRORS_WARN}, FAIL at ${ERRORS_FAIL}"
  "takedowns|public.takedown_requests open past due_at (the 24-hour promise)|FAIL if any is overdue, WARN if one is due within ${TAKEDOWN_WARN_HOURS}h"
  "budget|public.budget_days breaker for today (Nairobi)|WARN at warn_70, FAIL if tripped"
@@ -286,7 +287,7 @@ if jobs=$(src_jobs 2>/dev/null) && IFS='|' read -r ready lag stuck failed kinds 
   elif [ "$lag" -ge "$QUEUE_LAG_WARN_SECONDS" ]; then st=WARN; fi
   add queue "$st" "$msg"
   st=OK; [ "$failed" -ge "$FAILED_JOBS_WARN" ] && st=WARN; [ "$failed" -ge "$FAILED_JOBS_FAIL" ] && st=FAIL
-  add failed_jobs "$st" "$failed in the last hour${kinds:+ ($kinds)}"
+  add failed_jobs "$st" "$failed in the last hour or still failing${kinds:+ ($kinds)}"
 else add queue FAIL "could not read public.jobs"; add failed_jobs SKIP "could not read public.jobs"; fi
 
 if errs=$(src_errors 2>/dev/null) && num "$errs"; then

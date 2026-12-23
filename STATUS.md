@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
+
+Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

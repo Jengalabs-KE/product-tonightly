@@ -29,7 +29,7 @@ describe("M4-07: the whole row is the link, and it presses", () => {
   it("why it's trending: the place card is the link", async () => {
     const rows = rowsOf(renderToStaticMarkup(<TrendWhyView data={await data()} placeId="u1-stage-nine" now={NOW} />));
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toContain('class="tn-card c-rowlink"');
+    expect(rows[0]).toContain('class="tn-card c-rowlink c-grow-to"');
     expect(rows[0]).toMatch(/Stage Nine Bar[\s\S]*Westlands/);
   });
 
@@ -103,5 +103,36 @@ describe("M5-10: cards far down a long page are laid out only when near", () => 
   it("never skips what shows without scrolling", () => {
     expect(search(3)).toContain('<section data-testid="things-results"><');
     expect(search(14, { wordsNotMatched: true })).toContain('<section data-testid="things-results"><');
+  });
+});
+
+describe("M6-11: a card grows into its page's heading", () => {
+  const block = css.match(/@media \(prefers-reduced-motion: no-preference\) \{\n([\s\S]*?)\n\}/)?.[1] ?? "";
+
+  it("the heading is named only when motion is allowed, and the move takes the slow time", () => {
+    expect(block).toContain(".c-grow-to { view-transition-name: plansy-card; }");
+    expect(block).toContain("::view-transition-group(plansy-card) { animation-duration: var(--motion-duration-slow); }");
+    expect(css).not.toMatch(/::view-transition-(old|new)/);
+    expect(css.replace(block, "")).not.toContain("view-transition-name:");
+  });
+  it("each page a card opens has one heading to grow into", async () => {
+    for (const page of ["../places/[placeId]/[[...slug]]/page.tsx", "../events/[eventId]/[[...slug]]/page.tsx", "../activities/[activityId]/page.tsx"]) {
+      expect(file(page).match(/<h1 className="c-title c-grow-to"/g), page).toHaveLength(1);
+      expect(file(page), page).toMatch(/import "[./]*\/explore\/motion\.css"|from "[./]*\/explore\/CardGrow"|import "[./]*\/explore\/CardGrow"/);
+    }
+    const u1 = await data();
+    const pages = [
+      renderToStaticMarkup(<PlacePageView data={u1} placeId="u1-mlima" now={NOW} alert={null} />),
+      renderToStaticMarkup(<EventPageView data={u1} eventId="u1-sundowner" now={NOW} />),
+      renderToStaticMarkup(<TrendWhyView data={u1} placeId="u1-mlima" now={NOW} />),
+    ];
+    for (const html of pages) expect(html.match(/c-grow-to/g)).toHaveLength(1);
+  });
+  it("every list of cards listens for the tap", () => {
+    for (const list of [
+      "../../../src/consumer/components/TodayRows.tsx", "../../../src/consumer/components/CollectionRows.tsx", "../events/page.tsx",
+      "./places-explore.tsx", "./v3/ExploreV3.tsx", "../trending/TrendingView.tsx", "../trending/TrendWhyView.tsx",
+      "../u1/EventsDataView.tsx", "../u1/PlaceDataView.tsx", "../search/SearchView.tsx", "../places/[placeId]/[[...slug]]/page.tsx",
+    ]) expect(file(list), list).toContain("<CardGrow />");
   });
 });

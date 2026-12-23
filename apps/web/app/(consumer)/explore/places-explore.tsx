@@ -18,6 +18,7 @@ import { loadTrending, trendKind, type TrendKind } from "./trending";
 import { TrendingLoading, TrendingSection } from "./TrendingSection";
 import { thingsToDo, withThings } from "./ThingsToDo";
 import "./motion.css";
+import { CardGrow } from "./CardGrow";
 
 // "other" is the Everyday filter (shops, offices, clinics): off unless picked, so "All" is going-out places.
 const CATEGORIES = ["food", "drinks", "nightlife", "culture", "family", "hospitality", "wellness", "business", "other"];
@@ -146,6 +147,7 @@ export async function PlacesExplore({ raw }: { raw: RawSP }) {
           <div className="c-grid c-far">{withArea.map(({ p, area: a }) => <PlaceTile key={p.id} place={p} area={a} />)}</div>
         )}
       </div>
+      <CardGrow />
     </div>
   );
 }

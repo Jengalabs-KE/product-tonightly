@@ -7,6 +7,7 @@ import Link from "next/link";
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { ButtonLink, ChipLink } from "./links";
 import { Section } from "./Section";
+import { CardGrow } from "../../../app/(consumer)/explore/CardGrow";
 
 export type TodayData = ResponseOf<"getToday">;
 type Card = TodayData["rows"][number]["cards"][number];
@@ -118,6 +119,7 @@ export function TodayRows({ data, now, base = "/", areaId, areaName }: { data: T
           </div>
         </div>
       ) : null}
+      <CardGrow />
     </>
   );
 }

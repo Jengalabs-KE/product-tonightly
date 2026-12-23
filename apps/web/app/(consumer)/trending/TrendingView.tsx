@@ -9,6 +9,7 @@ import { LinkWait } from "@/src/consumer/lib/LinkWait";
 import "../explore/motion.css";
 import { U1_AREAS } from "../_lib/u1/fixture";
 import type { U1Data } from "../_lib/u1/load";
+import { CardGrow } from "../explore/CardGrow";
 
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
 
@@ -39,6 +40,7 @@ export function TrendingView({ data, area, now }: { data: U1Data; area: string |
       <Text variant="caption" color="muted" as="p" style={{ marginTop: "1rem" }}>
         We count public posts that name a place. We keep the count, never who posted. <Link href="/sources">How we count</Link>
       </Text>
+      <CardGrow />
     </div>
   );
 }

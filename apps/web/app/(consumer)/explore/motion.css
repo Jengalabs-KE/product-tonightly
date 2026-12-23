@@ -28,3 +28,12 @@
 .c-far-events { --c-below: 15.625rem; }
 /* A result card has its padding on itself, and the size is what is inside it: 94 px less 24. */
 .c-far-results { --c-below: 4.375rem; }
+
+/* A tapped card grows into the page's heading (CardGrow.tsx). Only the move takes the slow time: the card's
+   picture and the heading swap over the same 150 ms as the rest of the page (app/globals.css), so nothing
+   lingers where there is no card to move from, as on the way back. Under Reduce Motion there is no name,
+   and app/globals.css stops every page animation as well. */
+@media (prefers-reduced-motion: no-preference) {
+  .c-grow-to { view-transition-name: plansy-card; }
+  ::view-transition-group(plansy-card) { animation-duration: var(--motion-duration-slow); }
+}

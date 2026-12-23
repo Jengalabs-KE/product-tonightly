@@ -3,6 +3,7 @@
 import { Section } from "./Section";
 import { EventTile, PlaceTile, type EventCardData, type PlaceCardData } from "./cards";
 import type { Row } from "../lib/collections";
+import { CardGrow } from "../../../app/(consumer)/explore/CardGrow";
 
 const text = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
@@ -69,6 +70,7 @@ export function CollectionRows({ rows, now }: { rows: Row[]; now: Date }) {
           <div className="c-grid">{places.map(place)}</div>
         </Section>
       ) : null}
+      <CardGrow />
     </>
   );
 }

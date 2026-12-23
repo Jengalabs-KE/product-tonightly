@@ -11,6 +11,7 @@ import { ClaimThisPage, ReportProblem } from "@/src/consumer/components/PlaceAct
 import { LinkWait } from "@/src/consumer/lib/LinkWait";
 import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
+import { CardGrow } from "../explore/CardGrow";
 
 type Ready = Extract<U1Data, { status: "ready" }>;
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
@@ -82,7 +83,7 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
         {v.hero.kind === "photo" ? <figcaption><Text variant="caption" color="muted" as="span">{v.hero.credit}</Text></figcaption> : null}
       </figure>
 
-      <Text variant="title-1" as="h1" style={{ marginTop: "0.75rem" }}>{v.name}</Text>
+      <Text variant="title-1" as="h1" className="c-grow-to" style={{ marginTop: "0.75rem" }}>{v.name}</Text>
       <Text variant="body" color="text-2" as="p">{v.kindLine}</Text>
       <div className="c-row" style={{ gap: "0.5rem", alignItems: "center", marginTop: "0.4rem" }}>
         {v.openLine ? <Text variant="label" as="span">{v.openLine}</Text> : null}
@@ -159,6 +160,7 @@ export function PlacePageView({ data, placeId, now, alert }: { data: U1Data; pla
           <li><Link href={placeHref(place.id, "sources")} className="c-rowlink c-rowlink-words" style={ROW}>Something wrong?<LinkWait /></Link></li>
         </ul>
       </Group>
+      <CardGrow />
     </div>
   );
 }

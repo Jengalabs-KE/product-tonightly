@@ -10,6 +10,7 @@ import { weekRange } from "@/src/consumer/lib/time";
 import { browseRange, cityDay } from "@/src/consumer/lib/windows";
 import { eventWheres } from "@/src/consumer/lib/venues";
 import "../explore/motion.css";
+import { CardGrow } from "../explore/CardGrow";
 
 export const revalidate = 300;
 
@@ -66,6 +67,7 @@ export default async function EventsPage({ searchParams }: { searchParams: Promi
           <EmptyState kind="no-results" title="Nothing listed yet." body={when === "tonight" ? "Try this weekend, or explore places instead." : "Try another day or kind of event."} />
         )}
       </div>
+      <CardGrow />
     </div>
   );
 }

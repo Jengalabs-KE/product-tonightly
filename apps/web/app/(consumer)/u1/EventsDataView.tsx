@@ -10,6 +10,7 @@ import { LinkWait } from "@/src/consumer/lib/LinkWait";
 import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 import { eventHref, placeHref } from "./PlaceDataView";
+import { CardGrow } from "../explore/CardGrow";
 
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
 
@@ -31,6 +32,7 @@ export function EventsView({ data, chip, now }: { data: U1Data; chip: EventChip;
         </nav>
       </div>
       <div style={{ marginTop: "1rem" }}><Body data={data} chip={chip} now={now} /></div>
+      <CardGrow />
     </div>
   );
 }
@@ -103,7 +105,7 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
     <div className="c-wrap" data-testid="event-page" data-state="event">
       <Link href="/u1/events">Back to What&apos;s on</Link>
       <div style={{ marginTop: "0.75rem" }}><Illustration kind="music" /></div>
-      <Text variant="title-1" as="h1" style={{ marginTop: "0.75rem" }}>{v.name}</Text>
+      <Text variant="title-1" as="h1" className="c-grow-to" style={{ marginTop: "0.75rem" }}>{v.name}</Text>
       <Text variant="body" color="text-2" as="p">{v.when}</Text>
       {v.staleLine ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning" icon="clock">{v.staleLine}</Notice></div> : null}
       <div className="c-row" style={{ gap: "0.5rem", marginTop: "0.4rem" }}>
@@ -131,6 +133,7 @@ export function EventPageView({ data, eventId, now }: { data: U1Data; eventId: s
       </ul>
       {v.ticketUrl ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Tickets are sold on the seller&apos;s page, not by Plansy.</Text> : null}
       <div style={{ marginTop: "0.5rem" }}><ReportProblem name={v.name} target={{ kind: "event", id: eventId }} /></div>
+      <CardGrow />
     </div>
   );
 }

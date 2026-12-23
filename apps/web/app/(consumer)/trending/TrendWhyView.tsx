@@ -10,6 +10,7 @@ import "../explore/motion.css";
 import type { U1Data } from "../_lib/u1/load";
 import { placeHref } from "../u1/PlaceDataView";
 import { trendingWhyHref } from "./TrendingView";
+import { CardGrow } from "../explore/CardGrow";
 
 const LIST = { listStyle: "none", padding: 0, margin: 0 } as const;
 const ROW = { padding: "0.6rem 1rem", gap: "1rem", flexWrap: "nowrap" } as const;
@@ -23,6 +24,7 @@ export function TrendWhyView({ data, placeId, now }: { data: U1Data; placeId: st
         <Text variant="title-1" as="h1">Why it&apos;s trending</Text>
       </div>
       <div style={{ marginTop: "1rem" }}><Body data={data} placeId={placeId} now={now} /></div>
+      <CardGrow />
     </div>
   );
 }
@@ -62,7 +64,7 @@ function Body({ data, placeId, now }: { data: U1Data; placeId: string; now: Date
     <section data-state={v.stale ? "why-stale" : "trending-why"} aria-label={v.name}>
       {v.staleLine ? <Notice tone="warning" icon="clock">{v.staleLine} <Link href={trendingWhyHref(placeId)}>Refresh</Link></Notice> : null}
       {v.pausedNote ? <Notice tone="dusk">{v.pausedNote}</Notice> : null}
-      <Link href={placeHref(v.placeId)} className="tn-card c-rowlink" style={{ marginTop: "0.75rem" }}>
+      <Link href={placeHref(v.placeId)} className="tn-card c-rowlink c-grow-to" style={{ marginTop: "0.75rem" }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <Text variant="label" as="span">{v.name}</Text>
           <Text variant="caption" color="muted" as="p">{v.kindLine}</Text>

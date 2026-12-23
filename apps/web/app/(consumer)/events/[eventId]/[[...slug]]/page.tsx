@@ -14,6 +14,7 @@ import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta, money, placeHref, slugify, whenLabel } from "@/src/consumer/lib/format";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { eventJsonLd } from "@/src/consumer/lib/structured";
+import "../../../explore/motion.css";
 
 export const revalidate = 300;
 
@@ -81,7 +82,7 @@ export default async function EventPage({ params }: { params: Promise<Params> })
       <div className="c-row-between" style={{ alignItems: "flex-end" }}>
         <div>
           <Text variant="overline" color="accent" as="p" style={{ marginTop: "0.75rem" }}>{whenLabel(e.startsAt, now)}{e.endsAt ? ` – ${clock(e.endsAt)}` : ""}</Text>
-          <h1 className="c-title" style={{ marginTop: 4 }}>{e.title}</h1>
+          <h1 className="c-title c-grow-to" style={{ marginTop: 4 }}>{e.title}</h1>
           <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([venue?.name ?? e.venueText, area, price])}</Text>
         </div>
         <div className="c-mini-actions">

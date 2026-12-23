@@ -10,6 +10,7 @@ import { artVariant, joinMeta, placeHref } from "@/src/consumer/lib/format";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { checkedLine, DAY_PART_WORDS, thingArt, thingDuration, thingPrice } from "@/src/consumer/lib/things";
+import "../../explore/motion.css";
 
 export const revalidate = 300;
 
@@ -53,7 +54,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
       <div className="c-row-between" style={{ alignItems: "flex-end" }}>
         <div>
           <Text variant="overline" color="accent" as="p" style={{ marginTop: "0.75rem" }}>{a.kindName}</Text>
-          <h1 className="c-title" style={{ marginTop: 4 }}>{a.title}</h1>
+          <h1 className="c-title c-grow-to" style={{ marginTop: 4 }}>{a.title}</h1>
           <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([a.placeName, a.areaName, price])}</Text>
         </div>
         <div className="c-mini-actions">

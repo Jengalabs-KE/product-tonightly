@@ -21,6 +21,7 @@ import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
 import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
+import { CardGrow } from "../../../explore/CardGrow";
 
 export const revalidate = 600;
 
@@ -140,7 +141,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
       </nav>
       <div className="c-row-between" style={{ alignItems: "flex-end" }}>
         <div>
-          <h1 className="c-title">{place.name}</h1>
+          <h1 className="c-title c-grow-to">{place.name}</h1>
           <Text variant="body-lg" color="text-2" as="p" style={{ marginTop: 4 }}>{joinMeta([kindLabel(place.category, place.subcategory), area, price])}</Text>
         </div>
         <div className="c-mini-actions">
@@ -254,6 +255,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           </div>
         </aside>
       </div>
+      <CardGrow />
     </div>
   );
 }

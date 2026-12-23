@@ -13,6 +13,7 @@ import {
   CATEGORY_CHIPS, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, centreFor, filterCount, href, splitForMap, toggle,
   type Card, type SearchState,
 } from "./model";
+import { CardGrow } from "../explore/CardGrow";
 
 export type Loaded =
   | { status: "blank" }
@@ -116,6 +117,7 @@ export function SearchView({ s, data, base = "/search" }: { s: SearchState; data
         <h2 className="tn-sr">Results</h2>
         <Results s={s} data={data} reset={base} />
       </div>
+      <CardGrow />
     </div>
   );
 }

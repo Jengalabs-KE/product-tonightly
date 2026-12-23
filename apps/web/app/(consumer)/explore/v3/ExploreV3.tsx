@@ -10,6 +10,7 @@ import { useOffline } from "./useOffline";
 import { ScreenBoundary } from "./ScreenBoundary";
 import { useLowData } from "@/src/consumer/components/LowDataSwitch";
 import { hrefV3, screenWhenOffline, step, type Action, type ScreenId, type V3State } from "@tonightly/contracts";
+import { CardGrow } from "../CardGrow";
 
 export const SCREEN_VIEW: Partial<Record<ScreenId, ComponentType<ScreenProps>>> = {
   explore: ExploreHome, "explore-filtered": ExploreFiltered, "explore-area": ExploreArea, "explore-map": ExploreMap, "explore-map-pin": ExploreMapPin,
@@ -61,9 +62,12 @@ export function ExploreV3({ state: fromAddress, nowIso }: { state: V3State; nowI
   const props = { go, now: new Date(nowIso ?? EXPLORE_NOW), area: state.area, chips: state.chips, located: state.located, pin: state.pin, from: state.from, lowData: state.lowData, lowSwitch: lowOn, everyday: state.everyday, q: state.q };
   // A screen that fails to draw shows the Explore error screen; Try again draws it anew.
   return (
-    <ScreenBoundary resetKey={`${screen}|${state.area}|${state.chips.join(",")}|${state.pin ?? ""}|${state.q ?? ""}`}
-      fallback={(retry) => <ExploreError {...props} go={(a) => (a.type === "retry" ? retry() : go(a))} />}>
-      <View {...props} />
-    </ScreenBoundary>
+    <>
+      <CardGrow />
+      <ScreenBoundary resetKey={`${screen}|${state.area}|${state.chips.join(",")}|${state.pin ?? ""}|${state.q ?? ""}`}
+        fallback={(retry) => <ExploreError {...props} go={(a) => (a.type === "retry" ? retry() : go(a))} />}>
+        <View {...props} />
+      </ScreenBoundary>
+    </>
   );
 }

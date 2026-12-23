@@ -68,8 +68,8 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
     (the route does both; a repeat tap changes nothing). The crew sees it on the night card.
   - With no connection, or when the call can't reach Plansy, it is kept, the screen shows the error
     and says the crew hasn't been told yet, and "Try again now" sends it. `data/homeSafeTell.ts`
-    also keeps trying (when the app comes back to the front, and every minute) from the moment a
-    night screen opens. One guard per plan means one call at a time, and `told` is kept once it got
+    also keeps trying (when the app comes back to the front, and every minute) while someone is
+    signed in, whatever screen is open. One guard per plan means one call at a time, and `told` is kept once it got
     through, so it is never sent again. It goes only while the same account is signed in, and stops
     at sign-out.
   - A refusal is not retried. A 409 shows "This plan isn't on right now." A 403 or 404 shows

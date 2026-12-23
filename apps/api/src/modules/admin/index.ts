@@ -1,5 +1,7 @@
 /**
- * `POST /admin/actions/{name}`: the admin console's staff actions (collections only so far).
+ * `POST /admin/actions/{name}`: the admin console's staff actions (collections only so far), and
+ * `GET /admin/weekly-summary`, the weekly summary of the test groups (pt5a), which takes steps 1 to
+ * 4 below and then asks for the ops or founder role.
  *
  * In order, each refusal changing nothing:
  *   1. closed unless ADMIN_AUTH_URL and ADMIN_AUTH_ANON_KEY are set (auth.ts);
@@ -25,7 +27,9 @@ import {
   type AdminErrorCode,
   type AdminResponse,
   type CollectionActionName,
+  WEEKLY_SUMMARY_ROLES,
 } from "./contract";
+import { weekOf, weeklyReport } from "../weekly";
 
 export { adminActionRoutes } from "./contract";
 
@@ -82,7 +86,8 @@ export function buildAdminCall(name: CollectionActionName, actorId: string, inpu
   return { text: `select private.${spec.fn}(${params.join(", ")}) as result`, values };
 }
 
-async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<unknown> {
+/** Steps 1 to 4 above: who is asking, and the staff roles they hold. Every console route starts here. */
+async function staffCaller(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<{ userId: string; roles: string[] }> {
   if (!auth) throw new Refusal("unavailable", "Staff actions are not switched on here.");
   const secret = deps.config.staffGatewaySecret;
   if (secret && !safeEqual(c.req.header("x-staff-gateway") ?? "", secret)) throw new Refusal("forbidden", "Staff tools open only through the staff gateway.");
@@ -101,12 +106,24 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   if (roles.length === 0) throw new Refusal("forbidden", "Only staff can do that.");
   const local = deps.config.env === "local" || deps.config.env === "test";
   if (!local && who.aal !== "aal2") throw new Refusal("unauthenticated", "Confirm your second factor first.");
+  return { userId: who.userId, roles };
+}
 
+async function readWeekly(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<unknown> {
+  const who = await staffCaller(deps, c, auth, fetchFn);
+  if (!who.roles.some((r) => WEEKLY_SUMMARY_ROLES.includes(r))) throw new Refusal("forbidden", "Your role cannot do that.");
+  const week = weekOf(c.req.query("week"), new Date());
+  if (!week) throw new Refusal("invalid", "Give the week as a date, like 2027-01-25.");
+  return weeklyReport(deps, who.userId, week);
+}
+
+async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn: typeof fetch | undefined): Promise<unknown> {
+  const who = await staffCaller(deps, c, auth, fetchFn);
   const name = c.req.param("name") ?? "";
   if (!Object.hasOwn(collectionActions, name)) throw new Refusal("invalid", "Unknown action.");
   const action = name as CollectionActionName;
   const allowed: readonly string[] = collectionActions[action].roles;
-  if (!roles.some((r) => allowed.includes(r))) throw new Refusal("forbidden", "Your role cannot do that.");
+  if (!who.roles.some((r) => allowed.includes(r))) throw new Refusal("forbidden", "Your role cannot do that.");
 
   let body: unknown;
   try {
@@ -136,16 +153,18 @@ function refusalOf(deps: Deps, c: Context, e: unknown): { code: AdminErrorCode; 
 
 export function mountAdmin(app: Hono, deps: Deps, opts: AdminOptions = {}): void {
   const auth = opts.auth === undefined ? loadAdminAuth() : opts.auth;
-  app.post(adminActionRoutes.adminAction.path, async (c) => {
+  const answer = (run: typeof runAction) => async (c: Context) => {
     try {
-      const result = await runAction(deps, c, auth, opts.fetch);
+      const result = await run(deps, c, auth, opts.fetch);
       return c.json({ ok: true, result } satisfies AdminResponse, 200);
     } catch (e) {
       const error = refusalOf(deps, c, e);
       if (e instanceof ApiError && e.retryAfterSeconds) c.header("retry-after", String(e.retryAfterSeconds));
       return c.json({ ok: false, error } satisfies AdminResponse, STATUS[error.code]);
     }
-  });
+  };
+  app.post(adminActionRoutes.adminAction.path, answer(runAction));
+  app.get(adminActionRoutes.adminWeeklySummary.path, answer(readWeekly));
 }
 
 /** The route on an app of its own, for tests outside this package. */

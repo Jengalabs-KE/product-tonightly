@@ -48,6 +48,10 @@ function write(s: KeptStore, list: BrowserSave[]): void {
   for (const l of listeners) l();
 }
 
+export function clearBrowserSaves(s: KeptStore | null): void {
+  if (s) write(s, []);
+}
+
 function subscribe(cb: () => void): () => void {
   listeners.add(cb);
   // Another tab saving or unsaving.

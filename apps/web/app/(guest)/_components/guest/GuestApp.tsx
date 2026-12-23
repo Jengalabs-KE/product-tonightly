@@ -6,6 +6,7 @@ import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choic
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
+import { rememberLinkPlan } from "../../_lib/linkPlans";
 import { formatPlanDate } from "../../_lib/format";
 import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
@@ -158,6 +159,12 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     if (!n) { then?.(); return; }
     void run("name", () => guestClient.rename(code, n), () => { setName(""); then?.(); });
   };
+
+  // Remember the link in this browser, so someone with no account finds the plan again (Plans and Activity).
+  // Once per link: the refreshes below must not move it up the list.
+  useEffect(() => {
+    if (!isEndedStatus(initial.status)) rememberLinkPlan({ code, title: heroTitle(initial), date: initial.date });
+  }, [code]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Totals and names refresh every 15 s while the page is open and looked at.
   useEffect(() => {

@@ -5,7 +5,7 @@ Fixed: 0
 Still open: 2
 Tests: pass
 
-Reviewer: a fresh session that did not write this code and did not resolve the conflict. Model opus, effort high.
+Reviewer: a fresh session that did not write this code and did not resolve the conflict.
 Report only; nothing fixed. Round 2 had no blocker or major, so Fixed counts none. Both open findings are minors
 that come from the merge (main's new cancel and re-open code meeting this branch's asks), not from the resolved hunk.
 

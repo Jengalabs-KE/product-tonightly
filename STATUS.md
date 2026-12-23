@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: plans kept without an account (pf27), checked and ready to land
+
+Fourth check (`.review/pf27-c3.md`): no blockers, no majors. `/plans/[id]` has 0.6 KB left of its 300 KB.
+
+Open: the four minors in the review. Next, as their own tasks: the phone's name step has no way out, and the "terms of use" link on the web leads nowhere (no `/terms` page).
+
 ## 23 Dec 2026: account deletion completeness (pf37a), checked and ready to land
 
 Second check (`.review/pf37a-c1.md`): no blockers, no majors. Account deletion now also clears the pay-to number, open Square ups and unposted review photos. Apply migration `20261223100000` before the new API.

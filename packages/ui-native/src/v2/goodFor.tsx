@@ -98,7 +98,8 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
       </ScrollView>
       <Sheet open={open} title="How many of you?" onClose={() => setOpen(false)} inline={inline}>
         <View style={{ alignItems: "center", gap: 20, paddingHorizontal: tokens.space.gutter, paddingTop: 16 }}>
-          <View role="group" aria-label="Group size" style={{ height: 36, padding: 2, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center" }}>
+          <View role="group" aria-label="Group size" style={{ height: HIT, flexDirection: "row", alignItems: "center" }}>
+            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: (HIT - 36) / 2, height: 36, borderRadius: tokens.radius.pill, backgroundColor: c.fill }} />
             <StepButton label="One fewer" icon="minus" off={n <= GROUP_SIZE.min} onPress={() => setN((v) => clampSize(v - 1))} />
             <View accessible aria-label={`${n} people`} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
               <Roll value={n}><Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text></Roll>
@@ -112,12 +113,12 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   );
 }
 
-/** A stepper button: it looks 32 wide inside the 36 pill, and takes taps on 44 by 44. Off at the limit. */
+/** A stepper button: 44 by 44, inside its row, over the 36 pill drawn behind it. Off at the limit. */
 function StepButton({ label, icon, off, onPress }: { label: string; icon: IconName; off: boolean; onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable role="button" aria-label={label} aria-disabled={off} disabled={off} onPress={onPress}
-      style={{ width: HIT, height: HIT, margin: -6, alignItems: "center", justifyContent: "center" }}>
+      style={{ width: HIT, height: HIT, alignItems: "center", justifyContent: "center" }}>
       <Icon name={icon} size={16} color={off ? theme.colors["text-muted"] : theme.colors.text} />
     </Pressable>
   );

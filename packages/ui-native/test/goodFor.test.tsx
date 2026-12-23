@@ -270,6 +270,17 @@ describe("tap size", () => {
     // Done is the kit's button, never under 44 high.
     expect(px(chip("Done").style.minHeight)).toBeGreaterThanOrEqual(44);
   });
+
+  it("no part of a stepper button's 44 by 44 hangs outside the row that holds it (a phone may not take a tap there)", () => {
+    render(<GoodForChips value={[]} onChange={() => undefined} initialSheetOpen inline />);
+    const stepper = screen.getByRole("group", { name: "Group size" });
+    expect(px(stepper.style.height)).toBeGreaterThanOrEqual(44);
+    for (const name of ["One fewer", "One more"]) {
+      const button = chip(name);
+      expect(button.parentElement).toBe(stepper);
+      for (const side of [button.style.marginTop, button.style.marginBottom, button.style.marginLeft, button.style.marginRight]) expect(side).not.toMatch(/^-/);
+    }
+  });
 });
 
 describe("contrast", () => {
@@ -298,8 +309,10 @@ describe("contrast", () => {
       const c = colors[theme];
       render(<ThemeProvider theme={theme}><GoodForChips value={[]} groupSize={2} onChange={() => undefined} initialSheetOpen inline /></ThemeProvider>);
       const stepper = screen.getByRole("group", { name: "Group size" });
-      expect(sameColour(stepper.style.backgroundColor, c.fill)).toBe(true);
-      expect(px(stepper.style.height)).toBe(36);
+      // The 36 pill is drawn behind the buttons.
+      const pill = stepper.firstElementChild as HTMLElement;
+      expect(sameColour(pill.style.backgroundColor, c.fill)).toBe(true);
+      expect(px(pill.style.height)).toBe(36);
       expect(sameColour(within(screen.getByLabelText("2 people")).getByText("2").style.color, c.text)).toBe(true);
       const html = stepper.innerHTML.toLowerCase();
       // Minus is off at 2 (muted), plus is on (ink).

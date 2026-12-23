@@ -20,7 +20,7 @@ import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
-import { readConsent } from "../consents/switch";
+import { latestConsent, readConsent } from "../consents/switch";
 import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
@@ -148,20 +148,25 @@ async function previousQuery(deps: Deps, userId: string, runId: string): Promise
   return row?.parsedIntent ?? undefined;
 }
 
-/** One row per Ask in `agent_runs`, the redacted words in `ask_texts`, in one transaction. */
+/**
+ * One row per Ask in `agent_runs`, the redacted words in `ask_texts`, in one transaction. Words heard
+ * in a voice note, and what was read from them, are left out if the person has said no to the
+ * microphone since the note was heard (the lock orders this save and that answer).
+ */
 export async function recordRun(deps: Deps, a: Asker, answer: FinderAnswer, text: string, trigger: string, extraCostUsd = 0): Promise<void> {
   const m = answer.meta;
   const userId = a.user.signedIn ? a.user.userId : null;
   const costMicro = Math.round((answer.cost.totalUsd + extraCostUsd) * 1_000_000);
   await deps.db.service(userId, async (tx) => {
+    const keep = !userId || trigger !== "ask_voice" || (await latestConsent(tx, userId, "microphone"))?.granted !== false;
     await tx`
       insert into public.agent_runs (id, agent, user_id, trigger, level_used, model_tiers, tokens_in, tokens_out, tool_calls,
                                      cost_micro_usd, latency_ms, outcome, prompt_version, parsed_intent)
       values (${answer.requestId}, 'finder', ${userId}, ${trigger}, ${answer.levelReached >= 1 ? answer.levelReached : null},
               ${m?.tiers ?? []}, ${m?.tokensIn ?? 0}, ${m?.tokensOut ?? 0}, ${m?.toolCalls ?? 0}, ${costMicro}, ${m?.durationMs ?? null},
               ${`${answer.kind}${answer.cached ? ":cached" : ""}:${m?.parsedBy ?? "none"}`}, ${PROMPT_VERSION},
-              ${m?.query ? tx.json(m.query as never) : null})`;
-    if (userId) await tx`insert into public.ask_texts (run_id, body) values (${answer.requestId}, ${redactPII(text).slice(0, 500)})`;
+              ${keep && m?.query ? tx.json(m.query as never) : null})`;
+    if (userId && keep) await tx`insert into public.ask_texts (run_id, body) values (${answer.requestId}, ${redactPII(text).slice(0, 500)})`;
   });
 }
 

@@ -48,6 +48,31 @@ describe("voice notes and the microphone consent", () => {
     expect(unqueued).toBe(0);
   });
 
+  it("a no that arrives while the note is being heard: the run is kept, its words are not", async () => {
+    for (const no of [true, false]) {
+      const m = await member(env);
+      await mic(m, true);
+      const up = await upload(m);
+      const path = up.json.voicePath as string;
+      const data = m4a(3);
+      env.voice.files.set(path, { contentType: "audio/mp4", data });
+      const listen = env.stt.transcribe.bind(env.stt);
+      env.stt.add(data, { text: "rooftop bars in Westlands", language: "en" });
+      env.stt.transcribe = async (input) => {
+        if (no) await mic(m, false);
+        return listen(input);
+      };
+      const r = await ask(env, { token: m.token }, { mode: "voice", voicePath: path }).finally(() => (env.stt.transcribe = listen));
+      expect(r.lines.at(-1)).toMatchObject({ type: "answer" });
+      const rows = await env.admin.sql<{ words: string | null; intent: unknown }[]>`
+        select t.body as words, r.parsed_intent as intent from public.agent_runs r left join public.ask_texts t on t.run_id = r.id
+         where r.user_id = ${m.userId} and r.trigger = 'ask_voice'`;
+      expect(rows).toHaveLength(1);
+      if (no) expect({ ...rows[0] }).toEqual({ words: null, intent: null });
+      else expect(rows[0]!.words).toBe("rooftop bars in Westlands");
+    }
+  });
+
   it("not answered yet still works; after a no there is no link, and a waiting note is not listened to", async () => {
     const m = await member(env);
     const up = await upload(m);

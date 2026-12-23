@@ -5,7 +5,7 @@
  */
 import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signIn, testEnv, type Caller, type TestEnv } from "../helpers";
+import { nairobi, signIn, testEnv, type Caller, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -208,6 +208,40 @@ describe("the taste pick (personalisation)", () => {
     await answer(p, "personalisation", true);
     expect(await pick(p)).toMatchObject({ saved: true, personalised: true });
     expect(await profiles(p.userId)).toBe(1);
+  });
+
+  it("off and on again: Today is personal again before a new pick is saved", async () => {
+    const p = await signIn(env);
+    const personal = async () => (await p.client.call("getToday", { query: {} })).personal;
+    expect(await personal()).toBe(false);
+    await answer(p, "personalisation", true);
+    await pick(p);
+    await answer(p, "personalisation", false);
+    expect(await personal()).toBe(false);
+    await answer(p, "personalisation", true);
+    expect(await profiles(p.userId)).toBe(0);
+    expect(await personal()).toBe(true);
+  });
+
+  it("a no also clears the list of places closest to their taste; nobody else's", async () => {
+    const [p, other] = [await signIn(env), await signIn(env)];
+    const city = await nairobi(env);
+    const list = (userId: string) => count(env.admin.sql<{ n: number }[]>`select count(*)::int as n from ranking.taste_neighbours where user_id = ${userId}`);
+    for (let i = 0; i < 3; i++) {
+      await env.admin.sql`
+        with pl as (insert into public.places (name, category, location, city_id, listing_status)
+                    values (${`Made-up taste place ${i}`}, 'drinks', extensions.st_setsrid(extensions.st_makepoint(36.8, -1.27), 4326)::extensions.geography, ${city}, 'live') returning id)
+        insert into ranking.taste_neighbours (user_id, place_id, sim) select u, pl.id, 0.5 from pl, unnest(${[p.userId, other.userId]}::uuid[]) u`;
+    }
+    for (const x of [p, other]) {
+      await answer(x, "personalisation", true);
+      await pick(x);
+      expect(await list(x.userId)).toBe(3);
+    }
+    await answer(p, "personalisation", false);
+    expect(await list(p.userId)).toBe(0);
+    expect(await profiles(p.userId)).toBe(0);
+    expect(await list(other.userId)).toBe(3);
   });
 });
 

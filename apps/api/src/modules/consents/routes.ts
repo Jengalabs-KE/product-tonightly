@@ -60,9 +60,9 @@ export const consentHandlers: Handlers = {
    * 2019, s.32): sensitive_profile clears the sensitive profile and the diet and allergies saved in
    * your Plans (your other limits stay); location clears the start points saved in your Plans (the
    * area you picked stays) and your passed location checks; contacts deletes your friend matches;
-   * personalisation deletes your taste profile; notifications deletes your push tokens; microphone
-   * deletes your waiting voice notes; whatsapp_reminders unlinks your number and marketing takes back
-   * the WhatsApp marketing yes (both by a job for the gateway).
+   * personalisation deletes your taste profile and the list of places closest to it; notifications
+   * deletes your push tokens; microphone deletes your waiting voice notes; whatsapp_reminders unlinks
+   * your number and marketing takes back the WhatsApp marketing yes (both by a job for the gateway).
    */
   recordConsent: handler("recordConsent", async ({ deps, user, body }) => {
     const row = await retrying(() => deps.db.service(user.userId, async (tx) => {
@@ -78,7 +78,12 @@ export const consentHandlers: Handlers = {
       // the latest stored answer (read after the lock), not from the row just inserted.
       if (body.type === "personalisation") {
         if (personalisationCopy(await readConsent(tx, user.userId, "personalisation"))) await syncPersonalisationCopy(tx, user.userId, true);
-        else await tx`delete from public.taste_profiles where user_id = ${user.userId}`;
+        else {
+          // The list of places closest to their taste goes too. First, because it is cleared through the
+          // profile, which is already marked off here (the answer above did that).
+          await tx`select ranking.refresh_taste_neighbours(${user.userId}, 1)`;
+          await tx`delete from public.taste_profiles where user_id = ${user.userId}`;
+        }
       }
       if (!body.granted && body.type === "sensitive_profile") {
         await tx`delete from public.user_sensitive where user_id = ${user.userId}`;

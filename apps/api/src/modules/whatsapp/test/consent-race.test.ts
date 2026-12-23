@@ -48,6 +48,17 @@ describe("a withdrawal and the job that links the number", () => {
     expect(await e.admin.sql`select 1 from public.whatsapp_contacts where user_id = ${m.userId}`).toHaveLength(0);
   });
 
+  it("an old \"off\" job that runs after a new yes unlinks nobody, but news and offers stay off", async () => {
+    const m = await signIn(e);
+    await api(m, "PUT", "/me/whatsapp", ON);
+    await e.drain();
+    // Off (news and offers with it), then on again without news and offers. The "off" job comes last.
+    await api(m, "DELETE", "/me/whatsapp");
+    await settings(m, "whatsapp_reminders", true);
+    await e.drain();
+    expect(held(m.userId)).toEqual({ linked: true, updates: true, marketing: false });
+  });
+
   it("both at the same moment: the number is linked only while the latest answer is yes", async () => {
     let kept = 0;
     let withdrawn = 0;

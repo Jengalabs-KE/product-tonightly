@@ -108,14 +108,15 @@ describe("personalisation copy", () => {
     expect(outcome(b.calls)).toBe(true);
   });
 
-  it("the person's answers are locked, then read, before the profile is deleted (one fake tx saw all)", async () => {
+  it("the person's answers are locked, then read, before the taste list and the profile are deleted (one fake tx saw all)", async () => {
     const { calls, out } = await record("personalisation", false);
     const texts = calls.map((c) => c.text);
     const lockAt = texts.findIndex((t) => t.startsWith("select pg_advisory_xact_lock"));
     const insertAt = texts.findIndex((t) => t.startsWith("insert into public.consents"));
     const readAt = texts.findIndex((t) => t.startsWith("select type, granted"));
+    const listAt = texts.findIndex((t) => t.startsWith("select ranking.refresh_taste_neighbours"));
     const updateAt = texts.findIndex((t) => t.startsWith("delete from public.taste_profiles"));
-    expect([lockAt, insertAt, readAt, updateAt]).toEqual([0, 1, 2, 3]);
+    expect([lockAt, insertAt, readAt, listAt, updateAt]).toEqual([0, 1, 2, 3, 4]);
     expect(calls[updateAt]!.values).toEqual([ME]);
     expect(out).toMatchObject({ consent: { type: "personalisation", granted: false } });
   });

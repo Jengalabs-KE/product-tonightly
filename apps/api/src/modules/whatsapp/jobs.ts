@@ -222,7 +222,17 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       });
     }
     case "contact_off":
-      return rt.run(async (gw) => ({ unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) }));
+      return rt.run(async (gw) => {
+        // The answer now, as in contact_on: an old job must not unlink someone who has said yes since.
+        const now = await db.service(null, async (tx) => ({
+          updates: (await readConsent(tx, cmd.userId, "whatsapp_reminders"))?.granted === true,
+          marketing: (await readConsent(tx, cmd.userId, "marketing"))?.granted === true,
+        }));
+        if (!now.updates) return { unlinked: gw.unregisterContact(cmd.userId, cmd.noticeVersion) };
+        // News and offers may have been turned off with it, and not turned on again.
+        if (!now.marketing) marketingOff(gw, cmd.userId, cmd.noticeVersion);
+        return { skipped: "the person turned it on again" };
+      });
     case "marketing_off":
       return rt.run(async (gw) => ({ withdrawn: marketingOff(gw, cmd.userId, cmd.noticeVersion) }));
     case "add_to_plan": {

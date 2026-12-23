@@ -3,13 +3,13 @@
  * No distance and no reason line: the plain list says only what each listing says.
  */
 import { useRouter } from "expo-router";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
-import { IconButton, Notice, Text, space, useTheme } from "@/src/ui";
+import { IconButton, List, Notice, Text, space, useTheme } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
 import { Empty, LoadError, Loading } from "./components/Parts";
-import { fromContractEvent } from "./hub/cards";
+import { fromContractEvent, itemKey } from "./hub/cards";
 import { tomorrowWindow } from "./hub/feeds";
 import { useLowData } from "./hub/lowData";
 import { openItem } from "./hub/nav";
@@ -35,9 +35,10 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   });
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tomorrow">
-      <FlatList
+      <List
         data={data.data ?? []}
-        keyExtractor={(i) => i.key}
+        keyOf={itemKey}
+        maintainVisibleContentPosition={{ disabled: true }}
         extraData={saves.version}
         refreshControl={pull}
         contentContainerStyle={{ paddingBottom: space[8] }}
@@ -50,7 +51,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
             {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
           </View>
         }
-        renderItem={({ item, index }) => (
+        renderItem={(item, index) => (
           <View style={{ marginBottom: space[3] }}>
             <ItemRow item={item} lowData={lowData} testID={`tomorrow-item-${index}`} onPress={() => openItem(router, analytics, item, null, index, "list")}
               saved={saves.isSaved({ eventId: item.id })}

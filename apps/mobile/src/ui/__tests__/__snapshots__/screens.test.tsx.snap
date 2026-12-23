@@ -439,6 +439,26 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
       role=button name="Save Hornbill Brewhouse" bg=rgba(32,34,39,0.8)
         id=phosphor-react-native-heart-regular
       ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(32,34,39)
+      role=button id=feed-item-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Night Heron Club"
+        ink=rgb(158,162,170) "Club · karen · KSh 3,500 a head · 10 min walk"
+        ink=rgb(158,162,170) "Usually open now"
+      role=button name="Save Night Heron Club" bg=rgba(32,34,39,0.8)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
+      ink=rgb(158,162,170) "· Plansy checks"
+    bg=rgb(32,34,39)
+      role=button id=feed-item-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(42,44,50)
+        ink=rgb(243,244,246) "Bizari Kitchen"
+        ink=rgb(158,162,170) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+        ink=rgb(158,162,170) "Usually open now"
+      role=button name="Save Bizari Kitchen" bg=rgba(32,34,39,0.8)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(158,162,170) "Checked 2 days ago"
       ink=rgb(158,162,170) "· Plansy checks""
 `;
 
@@ -511,6 +531,26 @@ exports[`each screen renders in light and dark > Explore feed (New this week): a
         ink=rgb(103,106,114) "Craft beer · karen · KSh 6,700 a head · 10 min walk"
         ink=rgb(103,106,114) "Usually open now"
       role=button name="Save Hornbill Brewhouse" bg=rgba(255,255,255,0.78)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-6 name="Night Heron Club. Club · karen · KSh 3,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Night Heron Club"
+        ink=rgb(103,106,114) "Club · karen · KSh 3,500 a head · 10 min walk"
+        ink=rgb(103,106,114) "Usually open now"
+      role=button name="Save Night Heron Club" bg=rgba(255,255,255,0.78)
+        id=phosphor-react-native-heart-regular
+      ink=rgb(103,106,114) "Checked 2 days ago"
+      ink=rgb(103,106,114) "· Plansy checks"
+    bg=rgb(255,255,255)
+      role=button id=feed-item-7 name="Bizari Kitchen. Restaurant · cbd · KSh 10,500 a head. 10 min walk. Usually open now. Checked 2 days ago. Source: Plansy checks"
+        bg=rgb(236,237,241)
+        ink=rgb(23,24,28) "Bizari Kitchen"
+        ink=rgb(103,106,114) "Restaurant · cbd · KSh 10,500 a head · 10 min walk"
+        ink=rgb(103,106,114) "Usually open now"
+      role=button name="Save Bizari Kitchen" bg=rgba(255,255,255,0.78)
         id=phosphor-react-native-heart-regular
       ink=rgb(103,106,114) "Checked 2 days ago"
       ink=rgb(103,106,114) "· Plansy checks""

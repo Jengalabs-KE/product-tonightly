@@ -4,10 +4,10 @@
  */
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { FlatList, Platform, ScrollView, View, useWindowDimensions, type ListRenderItemInfo } from "react-native";
+import { View, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
-import { Chip, ChipRow, Field, Icon, IconButton, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName } from "@/src/ui";
+import { Chip, ChipRow, Field, Icon, IconButton, List, Segmented, Shelf, Tag, Text, radius, space, useTheme, type IconName, type ListRef } from "@/src/ui";
 import { AreaMap, pinsFor, type Pin } from "./components/AreaMap";
 import { CATEGORIES, FiltersSheet, filterCount } from "./components/FiltersSheet";
 import { QuickChips } from "./components/QuickChips";
@@ -19,7 +19,7 @@ import { TomorrowScreen } from "./TomorrowScreen";
 import { ExampleData } from "./v3/ExampleData";
 import { ExploreV3 } from "./v3/ExploreV3";
 import { isExploreV3 } from "./v3/flag";
-import type { HubItem } from "./hub/cards";
+import { itemKey, itemKind, type HubItem } from "./hub/cards";
 import { loadFeed, search, type Filters } from "./hub/feeds";
 import { HubLocationProvider, useHubLocation } from "./hub/location";
 import { useLowData } from "./hub/lowData";
@@ -169,17 +169,27 @@ function ExploreHome() {
   );
 }
 
-/** The feeds list: one carousel per feed, each with See all. */
+/** The sections of Explore's home, top to bottom. */
+type Section = { key: string; row?: (typeof ROWS)[number] };
+const SECTIONS: Section[] = [{ key: "right-now" }, { key: "trending" }, { key: "things" }, ...ROWS.map((row) => ({ key: row.feed, row }))];
+const sectionKey = (s: Section) => s.key;
+
+/** The feeds list: one carousel per feed, each with See all. A list (M5-04), so a section loads when it nears the screen. */
 function Browse() {
   const router = useRouter();
   const pull = usePullRefresh();
+  const section = useCallback((s: Section) => {
+    if (s.row) return <FeedRow link={s.row} />;
+    if (s.key === "trending") return <TrendingNow />;
+    if (s.key === "things") return <ThingsToDo />;
+    return <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />;
+  }, [router]);
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
-      <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />
-      <TrendingNow />
-      <ThingsToDo />
-      {ROWS.map((r) => <FeedRow key={r.feed} link={r} />)}
-    </ScrollView>
+    <List data={SECTIONS} keyOf={sectionKey} renderItem={section}
+      // One kind per section: a section keeps its own data and place, and is never reused for another.
+      getItemType={sectionKey}
+      maintainVisibleContentPosition={{ disabled: true }}
+      contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16} />
   );
 }
 
@@ -296,7 +306,7 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
     if (!current) return [];
     return [...(data.data?.items ?? []), ...more0.items].filter((i) => (seen.has(i.key) ? false : (seen.add(i.key), true)));
   }, [current, data.data, more0.items]);
-  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => {
+  const renderItem = useCallback((item: HubItem, index: number) => {
     const target = item.kind === "place" ? { placeId: item.id } : item.kind === "event" ? { eventId: item.id } : null;
     return (
       <View style={{ marginBottom: space[3] }}>
@@ -321,10 +331,12 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
   const u = data.data.understood;
   const understood = u ? [...u.areas, ...u.tags.map((t) => t.replace(/-/g, " ")), ...u.diets, u.maxPriceMinor ? `under KSh ${Math.round(u.maxPriceMinor / 100).toLocaleString("en-US")}` : null, u.openNow ? "open now" : null].filter(Boolean) : [];
   return (
-    <FlatList
+    <List
       data={items}
-      keyExtractor={(i) => i.key}
+      keyOf={itemKey}
       renderItem={renderItem}
+      getItemType={itemKind}
+      maintainVisibleContentPosition={{ disabled: true }}
       extraData={saves.version}
       onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
       scrollEventThrottle={16}
@@ -340,13 +352,11 @@ function Results({ q, filters, view, onClear }: { q: string; filters: Filters; v
       ListFooterComponent={items.length ? (more0.error ? <LoadError error={more0.error} onRetry={() => void more()} /> : <ModeNote mode={data.data.mode} />) : undefined}
       onEndReached={() => void more()}
       onEndReachedThreshold={0.6}
-      initialNumToRender={6}
-      maxToRenderPerBatch={6}
-      windowSize={7}
-      removeClippedSubviews={Platform.OS === "android"}
     />
   );
 }
+
+const pinKey = (p: Pin) => p.item.key;
 
 /** A card under the map: wide enough for a name and the proof line. */
 const MAP_CARD = EVENT_TILE_WIDTH + space[8] + space[2];
@@ -362,7 +372,7 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
   const c = useTheme().colors;
   const pins = useMemo(() => pinsFor(items), [items]);
   const [selected, setSelected] = useState<string | null>(pins[0]?.item.key ?? null);
-  const list = useRef<FlatList<Pin>>(null);
+  const list = useRef<ListRef<Pin>>(null);
   const me = loc.state.kind === "device" ? { lat: loc.state.lat, lng: loc.state.lng } : null;
   // The card strip takes the height its tallest card needs (badges and proof line included); the map
   // gets what is left. Nothing is measured against a guess.
@@ -386,25 +396,23 @@ function MapView({ items, title }: { items: HubItem[]; title: string }) {
             <Text variant="footnote" color="text-muted">Tap a pin</Text>
           </View>
         </View>
-        <FlatList
+        <List
           ref={list}
           horizontal
           data={pins}
-          keyExtractor={(p) => p.item.key}
-          renderItem={({ item: p, index }) => (
+          keyOf={pinKey}
+          renderItem={(p: Pin, index: number) => (
             <View style={{ width: MAP_CARD }}>
               {/* Compact cards, so the whole card (proof line included) fits under the map on any phone. */}
               <ItemTile item={p.item} width={MAP_CARD} lowData onPress={() => openItem(router, analytics, p.item, null, index, "map")} />
             </View>
           )}
-          getItemLayout={(_, index) => ({ length: MAP_CARD + space[3], offset: space.gutter + (MAP_CARD + space[3]) * index, index })}
+          gap={space[3]}
           // The tab bar below already makes room for the home indicator.
-          contentContainerStyle={{ paddingHorizontal: space.gutter, gap: space[3], paddingBottom: space[4], alignItems: "flex-start" }}
+          contentContainerStyle={{ paddingHorizontal: space.gutter, paddingBottom: space[4] }}
           showsHorizontalScrollIndicator={false}
           snapToInterval={MAP_CARD + space[3]}
           decelerationRate="fast"
-          initialNumToRender={3}
-          windowSize={3}
           onMomentumScrollEnd={(e) => {
             const i = Math.round(e.nativeEvent.contentOffset.x / (MAP_CARD + space[3]));
             const p = pins[Math.max(0, Math.min(pins.length - 1, i))];

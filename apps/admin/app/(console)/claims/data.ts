@@ -1,7 +1,7 @@
 import "server-only";
 import { staffClient } from "@/src/server/supabase.ts";
 import type { Staff } from "@/src/server/session.ts";
-import { CLAIM_COLUMNS, CLAIM_PLACE, oldestFirst, toClaimView, type ClaimView } from "./model.ts";
+import { CLAIM_CODES, CLAIM_COLUMNS, CLAIM_PLACE, oldestFirst, toClaimView, type ClaimView } from "./model.ts";
 
 /**
  * Reads for the claims screens, as the signed-in staff member (row-level security decides what
@@ -18,13 +18,16 @@ export const PENDING_LIMIT = 200;
 
 export async function claimQueue(staff: Staff): Promise<{ pending: ClaimView[]; pendingTotal: number; recent: ClaimView[] }> {
   const c = staffClient(staff.accessToken);
-  const [pending, recent] = await Promise.all([
+  const [pending, recent, codes] = await Promise.all([
     c.from("venue_claims").select(SELECT, { count: "exact" }).eq("status", "pending").order("created_at", { ascending: true }).order("id").limit(PENDING_LIMIT),
     c.from("venue_claims").select(SELECT).neq("status", "pending").order("created_at", { ascending: false }).limit(30),
+    c.from(CLAIM_CODES).select("claim_id").eq("status", "pending").eq("code_came_back", true),
   ]);
   if (pending.error) failed("claims", pending.error);
   if (recent.error) failed("claims", recent.error);
-  const rows = oldestFirst((pending.data ?? []).map((r) => toClaimView(r as Record<string, unknown>)));
+  if (codes.error) failed("claims", codes.error);
+  const cameBack = new Set((codes.data ?? []).map((r) => String((r as Record<string, unknown>).claim_id)));
+  const rows = oldestFirst((pending.data ?? []).map((r) => toClaimView(r as Record<string, unknown>, cameBack.has(String((r as Record<string, unknown>).id)))));
   return {
     pending: rows,
     pendingTotal: pending.count ?? rows.length,
@@ -37,6 +40,8 @@ export interface ClaimDecisionRow {
   actor_role: string | null;
   created_at: string;
   reason: string | null;
+  /** Staff said they checked the claim another way before approving it. */
+  checkedAnotherWay: boolean;
 }
 
 export async function claimDetail(staff: Staff, id: string): Promise<{ claim: ClaimView; decisions: ClaimDecisionRow[] } | null> {
@@ -44,6 +49,9 @@ export async function claimDetail(staff: Staff, id: string): Promise<{ claim: Cl
   const r = await c.from("venue_claims").select(SELECT).eq("id", id).maybeSingle();
   if (r.error) failed("the claim", r.error);
   if (!r.data) return null;
+  const code = await c.from(CLAIM_CODES).select("code_came_back").eq("claim_id", id).maybeSingle();
+  if (code.error) failed("the claim", code.error);
+  const cameBack = (code.data as Record<string, unknown> | null)?.code_came_back === true;
   // The audit trail for this claim. Curator, ops and founder may read a claim's rows (policy
   // audit_log_claims_read); any other role sees an empty list, not an error.
   const log = await c
@@ -63,7 +71,8 @@ export async function claimDetail(staff: Staff, id: string): Promise<{ claim: Cl
       actor_role: typeof detail.staff_role === "string" ? detail.staff_role : null,
       created_at: String(l.created_at),
       reason: typeof detail.reason === "string" ? detail.reason : null,
+      checkedAnotherWay: detail.checked_another_way === true,
     };
   });
-  return { claim: toClaimView(r.data as Record<string, unknown>), decisions };
+  return { claim: toClaimView(r.data as Record<string, unknown>, cameBack), decisions };
 }

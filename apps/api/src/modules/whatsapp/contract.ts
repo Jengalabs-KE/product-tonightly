@@ -66,9 +66,19 @@ export const StaffClaim = VenueClaim.extend({
   siteLink: z.string().nullable(),
   documentPaths: z.array(z.string()),
   claimantFirstName: z.string().nullable(),
+  /** For a code claim: whether the code came back from the listed number. Never the code itself. */
+  codeCameBack: z.boolean(),
 });
 export const StaffClaimList = z.object({ claims: z.array(StaffClaim) });
-export const StaffClaimDecisionBody = z.strictObject({ decision: z.enum(["verify", "reject"]) });
+export const StaffClaimDecisionBody = z
+  .strictObject({
+    decision: z.enum(["verify", "reject"]),
+    /** Kept in the audit trail. */
+    reason: z.string().trim().min(3).max(500).optional(),
+    /** Needed to approve a code claim whose code has not come back; needs a reason. */
+    checkedAnotherWay: z.boolean().optional(),
+  })
+  .refine((b) => b.checkedAnotherWay !== true || b.reason !== undefined, { message: "Say how you checked it in the reason.", path: ["reason"] });
 
 // Venue WhatsApp booking opt-in (B20: venue terms with the opt-in) --------------------------------
 
@@ -191,7 +201,7 @@ export const whatsappRoutes = {
     query: StaffClaimQuery, response: StaffClaimList, status: 200, summary: "Claims for a person to check: site links, documents, and code claims for a venue someone else already claimed." }),
   staffDecideVenueClaim: r({ method: "POST", path: "/staff/venue-claims/:claimId/decision", access: "staff", staffRoles: STAFF_CLAIMS,
     limit: "staff", params: ClaimParams, body: StaffClaimDecisionBody, response: ClaimResponse, status: 200,
-    summary: "Verify or reject a waiting claim. Verifying ends the earlier owner's claim and their staff rights." }),
+    summary: "Verify or reject a waiting claim. A code claim whose code has not come back needs checkedAnotherWay and a reason. Verifying ends the earlier owner's claim and their staff rights." }),
 
   // Venue opt-in
   getVenueWhatsapp: r({ method: "GET", path: "/venues/:placeId/whatsapp", access: "member", limit: "read", params: PlaceParams,

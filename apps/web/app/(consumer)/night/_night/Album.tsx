@@ -75,7 +75,7 @@ export function MemberAlbumView(p: MemberAlbumViewProps) {
           )}
           {a.canAdd ? (
             <div className="c-stack" data-testid="album-add" style={{ gap: "0.5rem" }}>
-              <label style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+              <label className="nt-tick" style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
                 <input type="checkbox" checked={p.consent} onChange={(e) => p.onConsent(e.currentTarget.checked)} data-testid="album-consent" />
                 <Text variant="body" as="span">The people in this photo are happy for it to be shared.</Text>
               </label>

@@ -2,21 +2,23 @@
 // Plans (the Plans tab): your live and past plans, start one, or join with a 6-letter code.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { GroupedList, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
+import { GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
 import { alreadyHere, IF_ADDED_NAME, IF_THATS_YOU } from "../../../app/(guest)/_lib/guest/signedIn";
 import { StillInBrowser } from "./KeptPlans";
 import { joinPlan, type Joined } from "./joinPlan";
-import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
+import { forgetPlans, recall, remember } from "./lastAnswer";
+import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, Notice, PageShape, TextField } from "./kit";
 import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */
 export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; failed?: boolean; asked?: boolean } }) {
-  const { api, getToken } = useSession();
+  const { api, getToken, state } = useSession();
+  const meId = state.me?.id ?? "";
   const router = useRouter();
-  const [plans, setPlans] = useState<PlanSummary[] | null>(initial?.plans ?? null);
+  const [plans, setPlans] = useState<PlanSummary[] | null>(() => initial?.plans ?? recall<PlanSummary[]>(meId, "plans"));
   const [failed, setFailed] = useState(initial?.failed ?? false);
   const [keycode, setKeycode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
@@ -30,9 +32,9 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let gone = false;
-    api.call("listPlans").then((r) => { if (!gone) { setPlans(r.plans); setFailed(false); } }, () => !gone && setFailed(true));
+    api.call("listPlans").then((r) => { if (!gone) { remember(meId, "plans", r.plans); setPlans(r.plans); setFailed(false); } }, () => !gone && setFailed(true));
     return () => { gone = true; };
-  }, [api, attempt]);
+  }, [api, meId, attempt]);
   const load = () => setAttempt((n) => n + 1);
 
   const join = async (guestPlace?: "mine" | "not_mine") => {
@@ -43,6 +45,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
       const r = await joinPlan(getToken, { keycode: keycode.trim().toUpperCase(), ...(guestPlace ? { guestPlace } : {}) });
       setWhose(r.guestPlaceQuestion ?? null);
       if (r.guestPlaceQuestion) return;
+      forgetPlans();
       if (r.joinApproved && r.guestPlace?.foodNeedsMoved === false) setFoodNeeds(r.planId);
       else if (r.joinApproved) router.push(`/plans/${r.planId}`);
       else setAsked(true);
@@ -56,7 +59,8 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const live = plans?.filter((p) => isActive(p.status)) ?? [];
   const past = plans?.filter((p) => !isActive(p.status)) ?? [];
   // One filled button on the page: "Start a plan" up top, or the empty state's own when there is no live plan.
-  const emptyLive = !failed && !!plans && !live.length;
+  const emptyLive = !!plans && !live.length;
+  const waiting = !plans && !failed;
   const row = (p: PlanSummary) => {
     const closes = p.deadline && (p.status === "voting" || p.status === "gathering") ? formatDeadline(p.deadline) : null;
     return (
@@ -80,12 +84,13 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
         <Heading level={1} variant="large-title">Plans</Heading>
         <LinkButton href="/plans/new" icon="plus" size="sm" kind={emptyLive ? "tinted" : "filled"}>Start a plan</LinkButton>
       </div>
-      {failed ? (
-        <ErrorState kind="broke" onAction={load} />
-      ) : !plans ? (
-        <LoadingState label="Loading your plans" />
+      {!plans ? (
+        failed ? <ErrorState kind="broke" onAction={load} /> : <PageShape label="Loading your plans" blocks={[28, 180, 28, 180]} className="plw-sections" />
       ) : (
         <>
+          {failed ? (
+            <Notice tone="warning">These may be out of date: we couldn&apos;t load them again. <ActionButton kind="plain" size="sm" onClick={load}>Try again</ActionButton></Notice>
+          ) : null}
           <section aria-labelledby="live-h">
             <Heading id="live-h" variant="title-2" className="plw-h">On now</Heading>
             {live.length ? <GroupedList inset={16}>{live.map(row)}</GroupedList> : <div className="plw-card"><Empty kind="no-plans" onAction={() => router.push("/plans/new")} /></div>}
@@ -98,6 +103,8 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           ) : null}
         </>
       )}
+      {/* Under the list, so out of sight until it lands: nothing is drawn and then pushed down (M9-11). */}
+      <div className={waiting ? undefined : "plw-sections"} hidden={waiting}>
       <StillInBrowser onUnsure={load} />
       <section aria-labelledby="join-h" className="plw-card">
         <Heading id="join-h">Got a code?</Heading>
@@ -119,6 +126,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           {asked ? <Text variant="body" as="p" className="plw-ok plw-gap-top">Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}
           {foodNeeds ? <Text variant="body" as="p" className="plw-gap-top">You&apos;re in. The food needs you gave from the link didn&apos;t move to your account, so add them again. <Link href={`/plans/${foodNeeds}`}>Open the plan</Link></Text> : null}</div>
       </section>
+      </div>
     </div>
   );
 }

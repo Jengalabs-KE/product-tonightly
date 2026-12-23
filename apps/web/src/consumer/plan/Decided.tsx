@@ -52,11 +52,9 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
   const lock = async () => {
     setDeciding(true);
     setError(null);
-    const started = Date.now();
     try {
       await api.call("lockPlan", { params: { planId: plan.id } });
-      // A short beat so "Deciding" reads as a moment, not a flicker (screen 29).
-      await new Promise((r) => setTimeout(r, Math.max(0, 1200 - (Date.now() - started))));
+      // M8-10: on to the answer as soon as it is in. "It's on" settles in by itself (plan.css).
       onChange();
     } catch (e) {
       setError(errorText(e));
@@ -97,7 +95,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
 }
 
 /** `initial` gives the winner's place without the API (tests and the screenshot script); pages never pass it. */
-export function Decided({ data, onChange, initial }: { data: PlanData; onChange: () => void; initial?: { place?: Place } }) {
+export function Decided({ data, onChange, initial, settle }: { data: PlanData; onChange: () => void; initial?: { place?: Place }; settle?: boolean }) {
   const { api } = useSession();
   const { plan, result, pitches } = data;
   const [busy, setBusy] = useState<string | null>(null);
@@ -159,7 +157,7 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
 
   return (
     <div className="plw-sections">
-      <section className="plw-itson" aria-labelledby="itson-h">
+      <section className={settle ? "plw-itson plw-settle" : "plw-itson"} aria-labelledby="itson-h">
         <div className="plw-itson-head">
           <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>
           <p className="plw-itson-kicker t-overline">It&apos;s on</p>

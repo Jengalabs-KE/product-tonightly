@@ -146,6 +146,8 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-titlebar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-3); padding: 0 var(--gutter); }
 .p2 .plw-h { padding: 0 var(--gutter); margin-bottom: var(--space-3); }
 .p2 .plw-intro { margin-top: var(--space-1); }
+/* M9-11: the line under New plan says more once the place has loaded; it has the room from the start. */
+.p2 .plw-two-lines { min-height: 2lh; }
 
 /* ---------- small helpers ---------- */
 .p2 .plw-stack { display: flex; flex-direction: column; gap: var(--space-3); }
@@ -376,6 +378,11 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-itson-head { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-1); padding-bottom: var(--space-2); }
 .p2 .plw-itson-kicker { margin-top: var(--space-2); color: var(--success); text-transform: uppercase; }
 .p2 .plw-deciding { display: flex; flex-direction: column; align-items: center; text-align: center; gap: var(--space-2); padding: var(--space-4) 0; }
+/* M8-10: the answer is in, and "It's on" settles into place once, for someone who was watching. */
+@media (prefers-reduced-motion: no-preference) {
+  .p2 .plw-settle { animation: plw-settle var(--motion-spring-smooth-duration) var(--motion-spring-smooth) both; }
+}
+@keyframes plw-settle { from { opacity: 0; transform: translateY(24px); } }
 .p2 .plw-reasons { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .p2 .plw-reasons > li { display: flex; align-items: flex-start; gap: 6px; }
 .p2 .plw-reasons .p2-icon { margin-top: 2px; color: var(--success); }
@@ -401,3 +408,13 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-typed { overflow-wrap: anywhere; }
 .p2 .plw-words-done { margin-bottom: var(--space-3); }
 .p2 .plw-asklink { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--primary-text); }
+
+/* M4-08: what the kit's press rule does not reach, "More options" and the tick rows, answers like its buttons.
+   Under Reduce Motion only the dim is left. */
+.p2 summary, .p2 label.plw-row input { transition: transform var(--motion-duration-state) var(--motion-easing-standard), opacity var(--motion-duration-state) var(--motion-easing-standard); }
+.p2 summary:active,
+.p2 label.plw-row:active input:not(:disabled) { transform: scale(0.97); opacity: 0.85; transition-duration: var(--motion-duration-press); }
+@media (prefers-reduced-motion: reduce) {
+  .p2 summary:active,
+  .p2 label.plw-row:active input:not(:disabled) { transform: none; }
+}

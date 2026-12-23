@@ -216,3 +216,16 @@ test('every page the terms link to is on the site, and the contact email is the 
   // A build setting must not be able to change the words people accept.
   assert.ok(!/CONTACT_EMAIL/.test(readFileSync(join(site, 'src/pages/terms/index.astro'), 'utf8')));
 });
+
+test('the venue and organiser pages say when Plansy opens, at the top and in the sent message', () => {
+  for (const page of ['venues', 'organisers']) {
+    const html = read(`${page}/index.html`);
+    const t = text(html);
+    assert.equal(t.split('We open in Nairobi first, in 2027').length - 1, 2, `${page}: the opening date is not said twice`);
+    assert.ok(html.indexOf('data-opens') < html.indexOf('<form'), `${page}: the date must come before the form`);
+    const sent = html.slice(html.indexOf('data-success'));
+    assert.match(text(sent), /Plansy is not open yet/, `${page}: the sent message does not say it`);
+  }
+  assert.match(text(read('organisers/index.html')), /dated before we open, it will not be shown/);
+  assert.match(text(read('index.html')), /We open in Nairobi first, in 2027/);
+});

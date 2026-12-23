@@ -1,5 +1,6 @@
 ---
 // Questions people ask before they join. Plain words; links go to the full pages.
+import { OPENS } from '../../lib/company.ts';
 const faqs: { q: string; a: string }[] = [
   {
     q: 'What is Plansy?',
@@ -7,7 +8,7 @@ const faqs: { q: string; a: string }[] = [
   },
   {
     q: 'When can I use it?',
-    a: `<p>We open in Nairobi first, in 2027, starting with a small group from the waitlist. It will work on iPhone, Android and the web. Join the waitlist and we'll tell you when your area opens.</p>`,
+    a: `<p>${OPENS} It will work on iPhone, Android and the web. Join the waitlist and we'll tell you when your area opens.</p>`,
   },
   {
     q: 'Does it cost anything?',

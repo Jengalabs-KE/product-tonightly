@@ -13,8 +13,8 @@ export const TABLES: Record<FormKind, string> = {
   takedown: 'takedown_requests',
 };
 
-/** Bump when the consent wording changes; every entry stores the version the person agreed to. */
-export const CONSENT_VERSION = '2026-11-30';
+/** Bump when the consent wording or the website's privacy notice changes; every entry stores the version the person agreed to. */
+export const CONSENT_VERSION = '2026-12-23';
 
 export type Option = { value: string; label: string };
 

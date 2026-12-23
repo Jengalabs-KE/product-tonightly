@@ -136,13 +136,13 @@ describe("the made-up week", () => {
     expect(counts((await read("2025-03-09")).summary)).toEqual(ANSWERS);
   });
 
-  it("says fewer than 5 for every small count of a week the size of the first test", async () => {
+  it("says fewer than 5 for the small totals of a week the size of the first test, and holds back all under them", async () => {
     expect(counts((await read(SMALL_WEEK)).summary)).toEqual(SMALL_ANSWERS);
   });
 
-  it("says 0 for a week with no plans", async () => {
+  it("says 0 started for a week with no plans, and shows no split of it", async () => {
     const { summary } = await read("2025-05-05");
-    expect(summary).toMatchObject({ started: 0, reached: 0, stopped: 0, guests: { people: 0, plans: 0 }, bookings: { asked: 0, confirmed: 0 } });
+    expect(summary).toMatchObject({ started: 0, reached: "held back", stopped: "held back", guests: { people: 0, plans: 0 }, bookings: { asked: 0, confirmed: 0 } });
   });
 
   it("makes a file with the same numbers, a place for feedback and what is not recorded", async () => {
@@ -151,11 +151,15 @@ describe("the made-up week", () => {
     for (const line of [
       "| Started a plan | 26 |", '| Reached "It\'s on" | 16 |', '| Stopped before "It\'s on" | 10 |',
       "| Simply decide | 6 | 1 h 22 min |", "| Full vote | 5 | 10 h |", "| I decide | fewer than 5 | not shown (fewer than 5 plans) |",
-      "| All | 16 | 2 h 30 min |", "| No friend answered | 5 |", "| Fewer than 5 people | 13 |", "| People who joined as guests | 11 |",
+      "| All | 16 | 2 h 30 min |", "| Under 1 hour | held back |", "| Plans with a guest | 8 |", "| No friend answered | 5 |", "| Fewer than 5 people | 13 |", "| People who joined as guests | 11 |",
       "| Asked for | 12 |", "| Confirmed | 7 |", "| Invite links opened, by people who did not join too | not recorded |",
       "## Feedback by screen", FEEDBACK_MARK,
     ]) expect(file.text, line).toContain(line);
     expect((summary.notRecorded as unknown[]).length).toBeGreaterThan(0);
+    const small = (await read(SMALL_WEEK)).file.text;
+    for (const line of ["| Started a plan | fewer than 5 |", '| Reached "It\'s on" | held back |', "| All | held back | held back |", "| Confirmed | held back |"]) {
+      expect(small, line).toContain(line);
+    }
   });
 
   it("holds no name, place, message or id", async () => {

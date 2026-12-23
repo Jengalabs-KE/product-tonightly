@@ -64,13 +64,17 @@ update public.places set website = case id when pg_temp.n(1) then 'https://www.f
 select is(pg_temp.stopped(s, 'https://m.facebook.com/profile.php?fbclid=x&id=1000001'), '1:CETN 2:----', 'a ?id= link stops that page only: ' || s)
   from unnest(array['url', 'handle']) s;
 select is(pg_temp.stopped(s, 'https://www.facebook.com/profile.php?id=1000001' || t), '1:CETN 2:----', 'pasted from the Facebook app: ' || s || ' ' || t)
-  from unnest(array['url', 'handle']) s, unnest(array['&mibextid=ZbWKwL', '&_rdc=1&_rdr']) t;
+  from unnest(array['url', 'handle']) s, unnest(array['&mibextid=ZbWKwL', '&_rdc=1&_rdr', '&__cft__[0]=AZW&__tn__=-UC', '&locale=en_GB', '&rdid=AbC&share_url=x']) t;
+select is(pg_temp.stopped('url', 'https://www.facebook.com/' || p || '?locale=en_GB'), '1:---- 2:----', 'a link that names nothing does not stop the whole site: /' || p)
+  from unnest(array['', 'profile.php']) p;
 select is(pg_temp.stopped('handle', 'https://www.facebook.com/profile.php?id=100'), '1:---- 2:----', 'a shorter id is another page');
 select is(pg_temp.stopped('url', 'https://facebook.com/profile.php'), '1:CETN 2:CETN', 'without a parameter: the page with any');
 update public.places set website = case id when pg_temp.n(1) then 'https://www.facebook.com/' || w || '/Test-Rooftop/1000001/'
                                            else 'https://www.facebook.com/' || w || '/Other-Venue/2000002/' end
   from (values ('people')) v(w) where id in (pg_temp.n(1), pg_temp.n(2));
 select is(pg_temp.stopped('handle', 'https://facebook.com/people/test-rooftop/1000001'), '1:CETN 2:----', 'a /people/ link');
+select is(pg_temp.stopped(s, 'https://facebook.com/people/Test-Rooftop/1000001/?rdid=AbC'), '1:CETN 2:----', 'a /people/ link from a share: ' || s)
+  from unnest(array['url', 'handle']) s;
 update public.places set website = case id when pg_temp.n(1) then 'https://xn--caf11-dsa.example/caf%C3%A9%20bar'
                                            else 'https://www.instagram.com/p/XyZ789/' end where id in (pg_temp.n(1), pg_temp.n(2));
 select is(pg_temp.stopped('url', E'https://m.caf\u00e911.example/caf\u00e9 bar'), '1:CETN 2:----', 'accents and spaces against their codes');

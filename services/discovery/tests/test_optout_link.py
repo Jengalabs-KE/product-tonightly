@@ -49,9 +49,10 @@ def test_the_words_that_name_no_account_are_the_shared_ones():
 # Pieces that links are made of, put together in every way: Python and SQL must give the same key and answer.
 HOSTS = ["pages.example", "https://WWW.Pages.example:8443", "*.pages.example", "m.caf\u00e911.example", "https:\\\\xn--caf11-dsa.example",
          "facebook.com", "https://m.instagram.com."]
-PATHS = ["", "/", "/bar", "//Bar/*", "\\b%61r\\menu", "/x/../bar", "/caf%C3%A9%20bar", "/caf\u00e9 bar/", "/caf%E9 bar", "/profile.php", "/p/Ab1", "/barn"]
+PATHS = ["", "/people/A/1/", "/events/", "/sharer/sharer.php", "/", "/bar", "//Bar/*", "\\b%61r\\menu", "/x/../bar", "/caf%C3%A9%20bar", "/caf\u00e9 bar/", "/caf%E9 bar", "/profile.php", "/p/Ab1", "/barn"]
 QUERIES = ["", "?id=1", "?b=2&id=1&utm_source=x", "?id=12", "?ref=1", "?id=*", "?q=%C3%89+a%26b", "#top",
-           "?id=1&mibextid=x", "?_rdc=1&_rdr", "?gad_source=1&site=2", "?aff=x", "?affiliate=x", "?s%69=1"]
+           "?id=1&mibextid=x", "?_rdc=1&_rdr", "?gad_source=1&site=2", "?aff=x", "?affiliate=x", "?s%69=1",
+           "?id=1&__cft__[0]=A&__tn__=-UC", "?locale=en_GB", "?rdid=x&%69d=1&set=a.1", "?img_index=1&idx=2"]
 LINKS = [h + p + q for h in HOSTS for p in PATHS for q in QUERIES]
 
 
@@ -181,6 +182,22 @@ def test_a_handle_typed_as_a_link_that_names_no_account(typed, same, other, tmp_
         assert listed_.url_blocked(same) and listed_.item_blocked(item(name="X", website=same))
         assert not listed_.url_blocked(other) and listed_.item_blocked(item(name="X", website=other)) is None
         assert listed_.item_blocked(item(name="X", instagram="@othervenue")) is None
+
+
+SOCIAL_EXTRAS = [(f"https://www.facebook.com/profile.php?id=1000001{extra}", "https://www.facebook.com/profile.php?id=1000001",
+                  "https://www.facebook.com/profile.php?id=2000002")
+                 for extra in ("&__cft__[0]=AZW&__tn__=-UC", "&locale=en_GB", "&rdid=AbC&share_url=x")]
+
+
+@pytest.mark.parametrize("typed, plain, other", SOCIAL_EXTRAS)
+@pytest.mark.parametrize("kind", ["urls", "handles"])
+def test_a_place_taken_down_with_extra_parameters_stays_down_under_the_plain_link(kind, typed, plain, other, tmp_path):
+    out = OptOutList(path=tmp_path / "optout.json")
+    out.add(kind, typed)
+    out.save()
+    for listed_ in (out, OptOutList.load(out.path)):
+        assert listed_.url_blocked(plain) and listed_.item_blocked(item(name="X", website=plain))
+        assert not listed_.url_blocked(other) and listed_.item_blocked(item(name="X", website=other)) is None
 
 
 def test_norm_handle_reads_a_profile_link():

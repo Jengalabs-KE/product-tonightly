@@ -72,6 +72,7 @@ Two older tests changed because the rule changed: in `consents/test/switch.test.
 5. The nightly warehouse export sends current taste profiles only. By reading, I found nothing that removes a copy exported before the withdrawal. Not tested.
 6. A signed-in person can still write their own food and health row straight to the database after a withdrawal. This needs a migration and its own task (old item).
 7. A Take posted with "was there" proof before the withdrawal keeps it (old item).
+8. The merge commit's default message holds this session's assigned branch name, which includes a vendor name. It was pushed before I noticed, and force-push is not allowed. A squash when landing removes it.
 
 This replaces the hand-over table in `.handover/pvcons.md` for push tokens and voice notes (missing there) and for the taste pick (marked "already right" there; it was not).
 

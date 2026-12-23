@@ -10,7 +10,7 @@ const CHIPS = [
 ] as TodayData["chips"];
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: null, flags: [], match: { score: 87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: null, flags: [], match: { score: 0.87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]): TodayData => ({ at: NOW.toISOString(), chip: "tonight", chips: CHIPS, rows, advisories: [], usedPosition: false, personal: false }) as TodayData;
 

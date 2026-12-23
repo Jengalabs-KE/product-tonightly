@@ -9,7 +9,7 @@ import { TodayRowsView } from "../today/TodayRowsView";
 afterEach(cleanup);
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 87, reason: "Open now", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 0.87, reason: "Open now", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]) => ({
   at: "2026-12-10T15:00:00Z", chip: "tonight", rows, advisories: [], usedPosition: false, personal: false,

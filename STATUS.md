@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
+
+Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
+
 ## 23 Dec 2026: hours and ratings page (pf44), checked and ready to land
 
 Last check (`.review/pf44-lastchk.md`): clean.

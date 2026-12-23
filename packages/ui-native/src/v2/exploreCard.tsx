@@ -125,13 +125,14 @@ function cardActions(p: ActionProps): CardAction[] {
 /** How long "Hidden. Undo" stays before the app is told. */
 const UNDO_MS = 5000;
 
-type NotForMeBox = { timer: ReturnType<typeof setTimeout> | null; onNotForMe?: () => void; onUndo?: () => void };
+type NotForMeBox = { timer: ReturnType<typeof setTimeout> | null; told: boolean; onNotForMe?: () => void; onUndo?: () => void };
 
 /** Ends a running Undo wait now and tells the app. False when no wait was running. */
 function tellNow(b: NotForMeBox): boolean {
   if (b.timer === null) return false;
   clearTimeout(b.timer);
   b.timer = null;
+  b.told = true;
   b.onNotForMe?.();
   return true;
 }
@@ -145,7 +146,7 @@ function tellNow(b: NotForMeBox): boolean {
 function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo: (() => void) | undefined) {
   const [at, setAt] = useState<{ item: string; phase: "shown" | "undo" | "told" }>({ item, phase: "shown" });
   const state = at.item === item ? at.phase : "shown";
-  const box = useRef<NotForMeBox>({ timer: null });
+  const box = useRef<NotForMeBox>({ timer: null, told: false });
   useEffect(() => {
     box.current.onNotForMe = onNotForMe;
     box.current.onUndo = onUndo;
@@ -155,20 +156,25 @@ function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo:
     const b = box.current;
     return () => {
       if (tellNow(b)) setAt({ item, phase: "told" });
+      b.told = false;
     };
   }, [item]);
   const hide = () => {
     const b = box.current;
     if (b.timer !== null) return;
+    b.told = false;
     setAt({ item, phase: "undo" });
     b.timer = setTimeout(() => {
       b.timer = null;
+      b.told = true;
       setAt({ item, phase: "told" });
       b.onNotForMe?.();
     }, UNDO_MS);
   };
   const undo = () => {
     const b = box.current;
+    // The time can end before Undo leaves the screen. The app has been told then, so there is nothing to undo.
+    if (b.told) return;
     if (b.timer !== null) clearTimeout(b.timer);
     b.timer = null;
     setAt({ item, phase: "shown" });

@@ -7,13 +7,15 @@
 import { THING_KINDS, type ActivityCard, type ResponseOf } from "@tonightly/contracts";
 import { Button, Chip, ChipRow, SegmentedControl, Sheet, Text, TextField, Toggle } from "@tonightly/ui-native";
 import { useRouter } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { View, useWindowDimensions } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useAnalytics } from "@/src/shell/Shell";
-import { Surface, space } from "@/src/ui";
+import { List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
+import { fadeTo } from "@/src/ui/motion";
 import { AreaMap, pinsFor, type Pin } from "../explore/components/AreaMap";
 import { ItemRow } from "../explore/components/ItemCard";
-import { Empty, LoadError, Loading } from "../explore/components/Parts";
+import { Empty, LoadError } from "../explore/components/Parts";
 import { fromRanking, type HubItem } from "../explore/hub/cards";
 import { openItem } from "../explore/hub/nav";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
@@ -30,6 +32,12 @@ export type SearchLoader = (query: SearchQueryIn) => Promise<SearchResponse>;
 export type ThingsLoader = (query: ThingsQueryIn) => Promise<ResponseOf<"listActivities">>;
 
 type Page = { items: HubItem[]; things?: ActivityCard[]; hasMore: boolean; understood: SearchResponse["understood"] | null; wordsNotMatched?: boolean };
+
+/** How faint the last results are while the next search runs. */
+const STALE_OPACITY = 0.5;
+const NO_PAGES: Page[] = [];
+const rowKey = (i: HubItem) => i.key;
+const hasResults = (p: Page | undefined) => !!p && (p.items.length > 0 || !!p.things?.length);
 
 /** The real route through the shell's contracts client. */
 function useSearchLoader(): SearchLoader {
@@ -95,9 +103,16 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   });
 
   // Later pages belong to the same key; a new search starts again from page one.
-  const pages = useMemo(() => (first.status === "ready" ? [first.data, ...(extra.key === key ? extra.pages : [])] : []), [first, extra, key]);
+  const ready = first.status === "ready" ? first.data : null;
+  const answered = useMemo(() => (ready ? [ready, ...(extra.key === key ? extra.pages : [])] : null), [ready, extra, key]);
+  // The last answer stays on screen, faint, until the next one arrives, so typing does not clear the results.
+  const [kept, setKept] = useState<Page[] | null>(null);
+  if (answered && answered !== kept) setKept(answered);
+  else if (kept && (blank || first.status === "error")) setKept(null);
+  const stale = !blank && first.status === "loading" && hasResults(kept?.[0]);
+  const pages = answered ?? (stale ? kept! : NO_PAGES);
   const items = useMemo(() => dedupe(pages.flatMap((p) => p.items)), [pages]);
-  const hasMore = pages.at(-1)?.hasMore ?? false;
+  const hasMore = !stale && (pages.at(-1)?.hasMore ?? false);
   const loadMore = async () => {
     if (!key || more === "loading") return;
     setMore("loading");
@@ -109,6 +124,12 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
       setMore("error");
     }
   };
+
+  const dim = useSharedValue(1);
+  useEffect(() => {
+    dim.set(fadeTo(stale ? STALE_OPACITY : 1, MOTION.state));
+  }, [stale, dim]);
+  const dimmed = useAnimatedStyle(() => ({ opacity: dim.get() }), [dim]);
 
   const set = (patch: Partial<SearchState>) => setState((s) => ({ ...s, ...patch }));
   const reset = () => {
@@ -123,18 +144,31 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
     else if (analytics) openItem(router, analytics, item, "search", i);
   };
 
-  const things = first.status === "ready" ? (first.data.things ?? []) : [];
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  const row = useCallback((it: HubItem, i: number) => (
+    <Animated.View style={dimmed}><ItemRow item={it} onPress={() => openRef.current(it, i)} testID={`result-${it.id}`} /></Animated.View>
+  ), [dimmed]);
+
+  const things = pages[0]?.things ?? [];
   const openThing = (id: string) => (onOpenThing ? onOpenThing(id) : router.push(`/thing/${id}` as never));
   // Words no place or event matched are said, whether or not a thing to do did (as on the web).
-  const wordsNotMatched = first.status === "ready" && !!first.data.wordsNotMatched;
+  const wordsNotMatched = !!pages[0]?.wordsNotMatched;
   // Words that only things to do matched: they come first, above the stand-in places and events.
   const thingsFirst = wordsNotMatched && things.length > 0;
 
   const count = filterCount(state);
-  const understood = first.status === "ready" ? understoodWords(first.data.understood ?? undefined) : [];
+  const understood = understoodWords(pages[0]?.understood ?? undefined);
 
-  return (
-    <ScrollView testID="search-screen" contentContainerStyle={{ padding: 16, gap: 12 }} keyboardShouldPersistTaps="handled">
+  // What is under the controls: nothing asked yet, a failure, the first wait, nothing found, or results.
+  const none = !items.length && !things.length;
+  const showing = !blank && (stale || (first.status === "ready" && !none));
+  const listed = showing && view !== "map";
+
+  const header = (
+    <View style={{ gap: 12, paddingBottom: listed && items.length ? 10 : 0 }}>
       <Text variant="title-1" heading>Search</Text>
       <TextField label="Search places, events and things to do" hideLabel icon="magnifying-glass" value={typed} onChangeText={setTyped}
         placeholder="Rooftop in Westlands, live music tonight..." maxLength={120} testID="search-input" />
@@ -179,37 +213,54 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
           Open by the hours we hold, within about 30 minutes of {where.lat !== undefined && where.lng !== undefined ? "you" : "the city centre"}. No live space info yet: call ahead for big groups.
         </Text>
       ) : null}
-      {understood.length ? <Text variant="caption" color="muted" testID="understood">{`Read as: ${understood.join(", ")}`}</Text> : null}
+      {understood.length ? <Animated.View style={dimmed}><Text variant="caption" color="muted" testID="understood">{`Read as: ${understood.join(", ")}`}</Text></Animated.View> : null}
 
       {blank ? (
         <Empty kind="quiet-feed" title="What are you after?" body="Type a place, a dish or a vibe, or pick Right Now or a chip." />
-      ) : first.status === "loading" ? (
-        <Loading label="Searching" />
       ) : first.status === "error" ? (
         <LoadError error={first.error} onRetry={first.reload} />
-      ) : !items.length && !things.length ? (
+      ) : first.status === "loading" && !stale ? (
+        <View style={{ marginHorizontal: -16 }}><ListRowSkeleton label="Searching" rows={4} lead={76} /></View>
+      ) : !showing ? (
         <Empty title="Nothing matches yet" body="Try fewer chips or filters, or other words." action="Clear all" onAction={reset} />
       ) : (
-        <View style={{ gap: 10 }}>
-          <Text variant="caption" color="muted" testID="search-count">{`${items.length + things.length}${hasMore ? "+" : ""} results`}</Text>
+        <Animated.View style={[{ gap: 10 }, dimmed]} aria-busy={stale}>
+          <Text variant="caption" color="muted" testID="search-count">{stale ? "Searching…" : `${items.length + things.length}${hasMore ? "+" : ""} results`}</Text>
           {thingsFirst ? <Things things={things} onOpen={openThing} /> : null}
           {wordsNotMatched && items.length ? <Text variant="caption" color="muted" testID="words-not-matched">Your words didn't match any place or event, so these fit your chips and filters.</Text> : null}
-          {!items.length ? null : view === "map" ? <ResultsMap items={items} onOpen={open} /> : (
-            <View testID="results-list" style={{ gap: 8 }}>
-              {items.map((it, i) => <ItemRow key={it.key} item={it} onPress={() => open(it, i)} testID={`result-${it.id}`} />)}
-            </View>
-          )}
-          {hasMore ? (
-            <Button variant="secondary" size="sm" loading={more === "loading"} onPress={loadMore} testID="load-more">
-              {more === "error" ? "That didn't load. Try again" : "Show more"}
-            </Button>
-          ) : null}
-          {things.length && !thingsFirst ?<Things things={things} onOpen={openThing} /> : null}
-        </View>
+          {!items.length || view !== "map" ? null : <ResultsMap items={items} onOpen={open} />}
+        </Animated.View>
       )}
+    </View>
+  );
+  const footer = showing ? (
+    <Animated.View style={[{ gap: 10, paddingTop: 10 }, dimmed]}>
+      {hasMore ? (
+        <Button variant="secondary" size="sm" loading={more === "loading"} onPress={loadMore} testID="load-more">
+          {more === "error" ? "That didn't load. Try again" : "Show more"}
+        </Button>
+      ) : null}
+      {things.length && !thingsFirst ? <Things things={things} onOpen={openThing} /> : null}
+    </Animated.View>
+  ) : null;
 
+  return (
+    <View style={{ flex: 1 }}>
+      {/* A recycling list, so a long run of results stays quick. The controls are its header. */}
+      <List
+        testID="search-screen"
+        data={listed ? items : []}
+        keyOf={rowKey}
+        renderItem={row}
+        gap={8}
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        contentContainerStyle={{ padding: 16 }}
+        keyboardShouldPersistTaps="handled"
+        maintainVisibleContentPosition={{ disabled: true }}
+      />
       {sheet ? <FiltersSheet value={state} onClose={() => setSheet(false)} onApply={(next) => { setState(next); setSheet(false); }} /> : null}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -219,7 +270,7 @@ function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: strin
     <View testID="search-things" style={{ gap: space[2] }}>
       <Text variant="title-3" heading>Things to do</Text>
       {things.map((a) => (
-        <Pressable key={a.id} role="button" aria-label={a.title} onPress={() => onOpen(a.id)} testID={`search-thing-${a.id}`}>
+        <Pressable key={a.id} role="button" feedback="dim" aria-label={a.title} onPress={() => onOpen(a.id)} testID={`search-thing-${a.id}`}>
           <Surface flat style={{ padding: space[4], gap: space[1] }}>
             <Text variant="body-lg">{a.title}</Text>
             <Text variant="caption" color="muted">{[a.kindName, a.placeName, a.areaName, thingPrice(a)].filter(Boolean).join(" · ")}</Text>

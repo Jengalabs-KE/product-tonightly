@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { TextInput, View } from "react-native";
 import { tokens } from "./tokens";
 import { typeStyle, useTheme } from "./theme";
@@ -130,8 +130,11 @@ export type TillySheetProps = {
   /** The composer's text. Leave out and the field keeps its own text. */
   value?: string;
   onChangeText?: (text: string) => void;
-  /** Send: the trimmed text. Never called with blank text. */
-  onSend?: (text: string) => void;
+  /**
+   * Send: the trimmed text. Never called with blank text, and not twice for the same text: change it first.
+   * Answer false when nothing was sent (offline), so the same text can be sent again.
+   */
+  onSend?: (text: string) => void | boolean;
   /** Default "unavailable": no mic until the app knows the phone can listen for free. */
   voice?: TillyVoice;
   onMic?: () => void;
@@ -139,8 +142,9 @@ export type TillySheetProps = {
   /**
    * A web address was pasted or typed into the field; every address is reported. A paste reports at once; a typed
    * or edited address reports when it is finished (a space typed after it, or send). The kit never opens or fetches it.
+   * Answer false when the address was not taken (offline), so it is reported again.
    */
-  onPasteLink?: (url: string) => void;
+  onPasteLink?: (url: string) => void | boolean;
   /** Render in place instead of in a Modal (gallery, tests), as the kit's Sheet. */
   inline?: boolean;
   /** Tilly's answers (a later row draws them). They sit between the context chip and the tray. */
@@ -206,10 +210,16 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   const canSend = text.trim().length > 0;
   const listening = voice === "listening";
 
+  /** The text last sent, so two taps send it once. Let go as soon as the text changes. */
+  const sent = useRef<string | null>(null);
+  useEffect(() => {
+    if (sent.current !== text) sent.current = null;
+  }, [text]);
+
   const report = (url: string) => {
     if (reported.current.includes(url)) return;
-    reported.current.push(url);
-    onPasteLink?.(url);
+    // Not taken (false): it stays unreported, and is told again.
+    if (onPasteLink?.(url) !== false) reported.current.push(url);
   };
 
   /** Forgets every address the text no longer holds. */
@@ -218,6 +228,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   };
 
   const change = (next: string) => {
+    sent.current = null;
     if (value === undefined) setOwn(next);
     onChangeText?.(next);
     const links = webLinks(next);
@@ -230,13 +241,13 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
 
   const send = () => {
     const trimmed = text.trim();
-    if (!trimmed) return;
+    if (!trimmed || sent.current === text) return;
     const links = webLinks(trimmed);
     keepOnly(links);
     for (const link of links) report(link.url);
-    reported.current = [];
-    onSend?.(trimmed);
-    if (value === undefined) setOwn("");
+    sent.current = text;
+    if (onSend?.(trimmed) === false) sent.current = null;
+    else if (value === undefined) setOwn("");
   };
 
   return (

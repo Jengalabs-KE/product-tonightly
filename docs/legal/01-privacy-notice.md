@@ -1,6 +1,6 @@
 # 01. Privacy notice
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 8 Dec 2026 (operator, contact email and AI model providers filled in; earlier: version 0.3, 30 Nov 2026, WhatsApp chats with Tilly and Plansy Plan groups added for decision 36, new text marked **DRAFT for the advocate**). Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.5, 23 Dec 2026 (sections 3 and 9: suggestions typed from a plan link, **DRAFT for the advocate**); version 0.4, 8 Dec 2026 (operator, contact email and AI model providers filled in; earlier: version 0.3, 30 Nov 2026, WhatsApp chats with Tilly and Plansy Plan groups added for decision 36, new text marked **DRAFT for the advocate**). Placeholders in [square brackets]. Kenya Data Protection Act 2019 ("the Act").
 
 ---
 
@@ -90,6 +90,7 @@ Our data protection officer: **[name or firm]**, support@nucleus.business, [phon
 - **Your contacts.** When you allow it, your phone turns each number into a one-way code (a "hash") before anything leaves your phone. We compare the codes with codes of existing users and keep only the matches. Codes that do not match are thrown away at once. We never message your contacts unless you pick them and tap Send. If you do not want friends to find you this way, turn off **Let people find me by phone number** in Settings.
 - **People in public listings.** Plansy lists places and events from public sources and data we buy (see section 6). We keep business facts only: names of venues and promoters' business names, dates, prices, links. We do not keep reviewers' names or photos, people's faces, or personal phone numbers. If you find your personal data in a listing, tell us at support@nucleus.business and we will remove it within 24 hours.
 - **Guests you add to a booking or party.** Only the names or numbers you choose to share, used only for that booking or party.
+- **People who answer from a plan link, with no account** [DRAFT for the advocate]. When someone asks a group about one place ("I decide"), a person who opens the link can type one short suggestion in their own words (up to 140 characters). We use it for one thing: to show it to the person who decides the plan. They see it with the first name the writer gave, or "Guest". The writer sees their own. Other people on the plan, the link's preview, venues and AI models never get it, and no software reads it to change the plan. It is deleted 30 days after the plan's date. It goes sooner if the writer deletes it on the plan page, or if they are removed from the plan, the plan is deleted, or the organiser's account is deleted. If the organiser reports it, it leaves the plan at once and our safety desk keeps a copy of the words, with the reason and the time, for 3 years. That copy stays even if the writer, the plan or the suggestion is deleted. Please do not put phone numbers or private details in a suggestion.
 - **People mentioned in a plan chat or Plan group** [DRAFT for the advocate]. If someone writes "Brian is coming", we keep it only as a head count for that plan. We do not build a profile of Brian, and we never message him unless he writes to us himself.
 
 ### 4. Tilly and other AI features
@@ -156,6 +157,7 @@ We may ask you to confirm who you are before we act on a request. We do not char
 | Allergies, diet, faith | Until you delete them or withdraw consent (cleared at once) |
 | Private plan answers (budget, "not tonight", start area) | 30 days after the plan date |
 | Plans and plan chat | 12 months after the plan date, unless you save it as a memory |
+| A suggestion typed from a plan link by someone with no account [DRAFT for the advocate] | 30 days after the plan's date, or until they delete it. If it was reported, a copy for our safety desk: 3 years from the report |
 | Party guest answers and RSVPs | 90 days after the party, unless saved as a Crew |
 | Exact location points | Not stored. Verified-visit checks keep only "yes/no". Analytics use area level only. |
 | Voice note audio | Deleted when your review is posted, or after 7 days if not posted |

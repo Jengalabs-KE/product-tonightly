@@ -52,6 +52,7 @@ In Settings → Privacy: **download my data**, **correct**, **delete my account*
 | Raw finder request text | 90 days |
 | Exact location points | Not stored; area level only in analytics; verified-visit checks keep only the result |
 | Plan chat | 12 months after the plan, then deleted unless saved as a memory |
+| A suggestion typed from a plan link, no account (`plan/25`) | 30 days after the plan date, or until the writer deletes it. Seen by the organiser and the writer only. A reported one: a copy for the safety desk, 3 years. DRAFT for the advocate |
 | Party guest lists | 90 days after the party unless saved as a crew |
 | Booking details shared with venues | Venue must delete after 90 days unless the guest opts in |
 | Raw app events | 24 months, then aggregated |
@@ -100,7 +101,7 @@ The founder's written and dated risk acceptance goes in the company files. A law
 | Emergency help (L5) | One tap to call emergency services (999 / 112 in Kenya) and send the location to the trusted contact. | V1 |
 | Night Safe mark (C14) | Venues that meet a public safety checklist. | V1 |
 | Safety tags and reports (B12) | Lighting, security, parking, women-friendly; safety reports in reviews are checked quickly. | MVP |
-| Block and report (L4) | Users, reviews, parties, events. | MVP |
+| Block and report (L4) | Users, reviews, parties, events, and what guests type on a plan link. | MVP |
 | Private parties hidden (`09`) | Addresses only after RSVP; never in discovery. | MVP |
 | Location privacy | No public check-ins with exact times by default; friends see "went to X" only after the visit, if the user shares. | MVP |
 

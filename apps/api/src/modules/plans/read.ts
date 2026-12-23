@@ -5,6 +5,7 @@ import type { Deps } from "../../deps";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, forbidden, notFound } from "../../lib/errors";
 import { isLoop, isOpen, loadPlanState, type PlanRow, type PlanState } from "./engine";
+import { planComing } from "./card";
 import { shownRequest } from "./from-request";
 import { isIDecide } from "./i-decide-state";
 import { loopView } from "./loop";
@@ -148,6 +149,7 @@ export async function readPlanView(deps: Deps, planId: string, userId: string): 
         myRole: me.role,
         myState: me.state,
         members: seen.map((m) => ({ ...m, joinedAt: isoReq(m.joinedAt) })),
+        coming: await planComing(tx, r, userId, seen),
         pitchAllowance: allowance,
         version: r.stateVersion,
         createdAt: isoReq(r.createdAt),

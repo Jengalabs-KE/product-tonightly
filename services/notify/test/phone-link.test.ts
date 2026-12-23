@@ -21,7 +21,7 @@ describe("the phone opens what the template links to", () => {
       personFirstName: null,
       plan: {
         id: PLAN_ID, kind: "plan", title: null, occasion: "dinner", start: null, deadline: null,
-        placeName: null, organiserFirstName: null, inCount: 2, votedCount: 0, partySize: null,
+        placeName: null, organiserFirstName: null, inCount: 2, votedCount: 0, partySize: null, ask: "vote" as const, canAddPlaces: true,
       },
     });
     expect(pathFromLink(url)).toBe(`/plan/${PLAN_ID}/directions`);
@@ -40,7 +40,7 @@ describe("the phone opens what the template links to", () => {
       personFirstName: null,
       plan: {
         id: PLAN_ID, kind: "plan", title: null, occasion: "dinner", start: null, deadline: null,
-        placeName: null, organiserFirstName: null, inCount: 2, votedCount: 0, partySize: null,
+        placeName: null, organiserFirstName: null, inCount: 2, votedCount: 0, partySize: null, ask: "vote" as const, canAddPlaces: true,
       },
     });
     expect(pathFromLink(url)).toBe(`/plan/${PLAN_ID}/home-safe`);

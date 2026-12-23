@@ -1,10 +1,11 @@
 /** The worker: Postgres job queue, job_timers sweep (deadlines, nudges), schedules and data jobs. */
+import { readFileSync } from "node:fs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { Worker } from "../../src/worker/worker";
 import { enqueue } from "../../src/worker/queue";
 import { jobHandlers, TIMER_JOBS } from "../../src/worker/handlers";
 import { LOOP_TIMERS } from "../../src/modules/plans/loop";
-import { seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { passDeadline, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -196,6 +197,106 @@ describe("timers", () => {
     await env.admin.sql`update public.job_timers set due_at = now() - interval '1 minute' where target_id = ${plan.id}`;
     const r = await env.worker.tick();
     expect(r.jobs.filter((j) => j.kind.startsWith("plan."))).toHaveLength(0);
+  });
+});
+
+describe("a deadline that keeps failing", () => {
+  /** What the server's health check counts as failed (infra/monitoring/healthcheck.sh sends the alert). */
+  async function healthCheckSees(): Promise<{ failed: number; kinds: string }> {
+    const sh = readFileSync(new URL("../../../../infra/monitoring/healthcheck.sh", import.meta.url), "utf8");
+    const query = /src_jobs\(\) \{ src jobs\.tsv sh_psql "([^"]+)"; \}/.exec(sh)![1]!.replace("$JOB_STUCK_MINUTES", "10");
+    const [r] = await env.admin.sql.unsafe(query).values();
+    return { failed: Number(r![3]), kinds: String(r![4]) };
+  }
+
+  /** A Plan past its deadline that would lock, and a worker whose deadline job fails while `cause.on`. */
+  async function stuckPlan() {
+    const [placeId] = await seedPlaces(env, 1);
+    const a = await signIn(env);
+    const b = await signIn(env);
+    const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
+    await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const { pitch } = await a.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: placeId! } });
+    for (const who of [a, b]) await who.client.call("castVote", { params: { planId: plan.id, pitchId: pitch.id }, body: { value: "in" } });
+    // Only the deadline is left to lock it: the check after a vote is dropped.
+    await env.admin.sql`delete from public.jobs`;
+    await passDeadline(env, plan.id);
+    const cause = { on: true };
+    const errors: Record<string, unknown>[] = [];
+    const w = new Worker(
+      { ...env.deps, log: { ...env.deps.log, error: (_m: string, d?: Record<string, unknown>) => void errors.push(d ?? {}) } },
+      {
+        ...jobHandlers,
+        "plan.deadline": async (deps, job) => {
+          if (cause.on) throw new Error("the database is out of space");
+          return jobHandlers["plan.deadline"]!(deps, job);
+        },
+      },
+    );
+    /** Runs the deadline job `times` times, bringing its next try forward each time. */
+    const run = async (times: number) => {
+      for (let i = 0; i < times; i++) {
+        await env.admin.sql`update public.jobs set run_at = now() where kind = 'plan.deadline' and state = 'queued'`;
+        await w.tick();
+      }
+    };
+    const job = async () => (await env.admin.sql<{ id: number; state: string; attempts: number; waitSeconds: number }[]>`
+      select id, state, attempts, extract(epoch from run_at - now())::int as wait_seconds from public.jobs where kind = 'plan.deadline'`)[0]!;
+    const alarms = () => env.admin.sql`select 1 from public.audit_log where action = 'plan_deadline_failing' and target_id = ${plan.id}`;
+    const status = async () => (await a.client.call("getPlan", { params: { planId: plan.id } })).plan.status;
+    return { a, plan, cause, errors, w, run, job, alarms, status };
+  }
+
+  it("raises one alarm, keeps trying, and locks the Plan once the cause is gone", async () => {
+    const s = await stuckPlan();
+    await s.run(4);
+    expect(await s.alarms()).toHaveLength(0);
+    expect((await healthCheckSees()).failed).toBe(0);
+    await s.run(1);
+    expect(await s.job()).toMatchObject({ state: "queued", attempts: 5 });
+    expect((await s.job()).waitSeconds).toBeLessThanOrEqual(300);
+    expect(await s.alarms()).toHaveLength(1);
+    expect(s.errors).toHaveLength(1);
+    expect(await healthCheckSees()).toEqual({ failed: 1, kinds: "plan.deadline x1" });
+    // Still broken: more tries, no second alarm, and the health check keeps showing the one job.
+    await s.run(3);
+    expect(await s.job()).toMatchObject({ state: "queued", attempts: 8 });
+    expect(await s.alarms()).toHaveLength(1);
+    expect(s.errors).toHaveLength(1);
+    expect(await healthCheckSees()).toEqual({ failed: 1, kinds: "plan.deadline x1" });
+    expect(await s.status()).not.toBe("locked");
+    // The Plan's version moved on meanwhile (a new organiser, say). The late try still counts.
+    await env.admin.sql`update public.plans set state_version = state_version + 1 where id = ${s.plan.id}`;
+    s.cause.on = false;
+    await s.run(1);
+    expect((await s.job()).state).toBe("done");
+    expect(await healthCheckSees()).toEqual({ failed: 0, kinds: "" });
+    expect(await s.status()).toBe("locked");
+  });
+
+  it("a worker that dies on a late try does not end it", async () => {
+    const s = await stuckPlan();
+    await s.run(5);
+    await env.admin.sql`update public.jobs set run_at = now() where kind = 'plan.deadline'`;
+    const held = (await s.w.claim())!;
+    expect(held).toMatchObject({ kind: "plan.deadline", attempts: 6 });
+    await env.admin.sql`update public.jobs set locked_at = now() - interval '11 minutes' where id = ${held.id}`;
+    await s.w.releaseStale();
+    expect(await s.job()).toMatchObject({ state: "queued", attempts: 6 });
+  });
+
+  it("two late timers of one Plan are one alarm, and after a week it gives up without a new one", async () => {
+    const s = await stuckPlan();
+    await env.admin.sql`insert into public.jobs (kind, payload, attempts) values ('plan.deadline', ${env.admin.sql.json({ planId: s.plan.id })}, 4)`;
+    await s.run(6);
+    expect(await s.alarms()).toHaveLength(1);
+    expect(s.errors).toHaveLength(1);
+    await env.admin.sql`update public.jobs set created_at = now() - interval '8 days' where kind = 'plan.deadline'`;
+    await s.run(1);
+    const states = await env.admin.sql<{ state: string }[]>`select state from public.jobs where kind = 'plan.deadline'`;
+    expect(states.map((x) => x.state)).toEqual(["cancelled", "cancelled"]);
+    expect((await healthCheckSees()).failed).toBe(0);
+    expect(await s.alarms()).toHaveLength(1);
   });
 });
 

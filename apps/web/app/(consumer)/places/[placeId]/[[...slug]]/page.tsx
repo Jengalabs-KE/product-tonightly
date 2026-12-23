@@ -14,7 +14,7 @@ import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
 import { artFor, artVariant, categoryName, joinMeta, kindLabel, placeHref, placeTrust, priceLine, slugify } from "@/src/consumer/lib/format";
 import { openState, weekLines } from "@/src/consumer/lib/hours";
-import { orNotFound, orUnavailable, serverApi } from "@/src/consumer/lib/server-api";
+import { orNotFound, orUnavailable, serverApi, viewerHeaders } from "@/src/consumer/lib/server-api";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { placeJsonLd } from "@/src/consumer/lib/structured";
 import { placeDishes, placeRatings, placeTakes } from "../../../_lib/takes";
@@ -71,11 +71,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const open = place.status === "open" || place.status === "unverified" ? openState(place.hours, now, place.lastVerified) : null;
   const week = weekLines(place.hours, now);
   const hoursChecked = !isPlaceStale(place.lastVerified, now);
+  const viewer = await viewerHeaders();
   const [{ value: ev }, takes, ratings, dishes] = await Promise.all([
     orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
-    placeTakes(place.id),
-    placeRatings(place.id),
-    placeDishes(place.id),
+    placeTakes(place.id, viewer),
+    placeRatings(place.id, viewer),
+    placeDishes(place.id, viewer),
   ]);
   const art = artFor(place.category, place.subcategory);
   const hero = (place.photos ?? []).find((p) => /^https?:\/\//.test(p.url)) ?? null;

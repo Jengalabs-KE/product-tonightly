@@ -32,12 +32,16 @@ async function bar(ageLimit = 18) {
   return id!;
 }
 
-/** A plan by the first person on one 18+ bar, with the second person in. */
+/** The person's own switch in Me, turned on later. */
+const saysUnder18 = (who: Awaited<ReturnType<typeof signUp>>) => who.client.call("updateMe", { body: { saidUnder18: true } });
+
+/** A plan by the first person on one 18+ bar, with the second person in. The organiser says it once the bar is on the plan: before that it is refused. */
 async function barPlan(organiser: Said, friendSaid: Said, ageLimit = 18) {
-  const org = await signUp("Zawadi", organiser);
+  const org = await signUp("Zawadi");
   const friend = await signUp("Baraka", friendSaid);
   const placeId = await bar(ageLimit);
   const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [placeId] } });
+  if (organiser === "under 18") await saysUnder18(org);
   await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
   const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
   const pick = () => org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitches[0]!.id, how: "pick" } } });
@@ -114,11 +118,12 @@ describe("18+ places when nobody is asked their age", () => {
 
   it("changing the place after the lock: only the person concerned is told", async () => {
     for (const [mine, theirs] of [["under 18", "nothing"], ["nothing", "under 18"], ["nothing", "nothing"]] as const) {
-      const org = await signUp("Zawadi", mine);
+      const org = await signUp("Zawadi");
       const friend = await signUp("Baraka", theirs);
       const [dinner] = await seedPlaces(env, 1);
       const barId = await bar();
       const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [dinner!, barId] } });
+      if (mine === "under 18") await saysUnder18(org);
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
       const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
       const pitchOf = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
@@ -142,28 +147,26 @@ describe("18+ places when nobody is asked their age", () => {
     expect(e.message).toBe("That place doesn't fit everyone's needs.");
   });
 
-  it("the private warning on a pitch names it only to the person it is about, and reads like any other limit to others", async () => {
-    const warn = async (mine: Said, theirs: Said, friendCap?: number) => {
+  it("adding an 18+ place is refused to the person who said it; for a friend's answer the private warning reads like any other limit", async () => {
+    const add = async (mine: Said, theirs: Said, friendCap?: number) => {
       const org = await signUp("Zawadi", mine);
       const friend = await signUp("Baraka", theirs);
       const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
       if (friendCap) await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: friendCap, currency: "KES" } });
-      return (await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } })).warning;
+      return org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } });
     };
-    const nobody = await warn("nothing", "nothing");
-    expect(nobody ?? "").not.toMatch(/18|everyone's needs/);
-    const own = await warn("under 18", "nothing");
-    expect(own).toMatch(OWN);
-    expect(own).not.toContain("everyone's needs");
-    const theirs = await warn("nothing", "under 18");
+    expect((await add("nothing", "nothing")).warning ?? "").not.toMatch(/18|everyone's needs/);
+    const theirs = (await add("nothing", "under 18")).warning;
     expect(theirs).toContain("it doesn't fit everyone's needs");
     expect(theirs).not.toMatch(/18/);
-    expect(theirs).toBe(await warn("nothing", "nothing", 100));
-    // Both at once: a friend's own answer still reads like their budget would.
-    const both = await warn("under 18", "under 18");
-    expect(both).toMatch(OWN);
-    expect(both).toBe(await warn("under 18", "nothing", 100));
+    expect(theirs).toBe((await add("nothing", "nothing", 100)).warning);
+    // Their own answer: told why, and nothing about anyone else.
+    for (const friend of ["nothing", "under 18"] as const) {
+      const { message } = await expectApiError(add("under 18", friend), 409, "conflict");
+      expect(message).toMatch(OWN);
+      expect(message).not.toContain("everyone's needs");
+    }
   });
 
   it("the pitcher's own budget is named to them", async () => {

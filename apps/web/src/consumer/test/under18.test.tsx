@@ -23,7 +23,7 @@ vi.mock("next/headers", () => ({
 }));
 vi.mock("../session/SessionProvider", () => ({ useSession: () => ({ state: h.state }) }));
 
-const { serverApi } = await import("../lib/server-api");
+const { serverApi, viewerHeaders } = await import("../lib/server-api");
 const { Under18 } = await import("../session/Under18");
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,12 +71,12 @@ describe("reads that do not go through the shared client", () => {
     return fetch.mock.calls.map((c) => new Headers(c[1]?.headers).get("x-leave-out-18"));
   };
 
-  it("a place's Takes, dishes and ratings, one Take's page and its photo say it too", async () => {
+  it("a place's Takes, dishes and ratings (the page passes it on), one Take's page and its photo say it too", async () => {
     const { placeDishes, placeRatings, placeTakes } = await import("@/app/(consumer)/_lib/takes");
     const page = await import("@/app/(consumer)/takes/[takeId]/page");
     const photo = await import("@/app/(consumer)/takes/[takeId]/photos/[photoId]/route");
     const reads = [
-      () => placeTakes("p1"), () => placeDishes("p1"), () => placeRatings("p1"),
+      async () => placeTakes("p1", await viewerHeaders()), async () => placeDishes("p1", await viewerHeaders()), async () => placeRatings("p1", await viewerHeaders()),
       () => page.default({ params: Promise.resolve({ takeId: TAKE }) }),
       () => photo.GET(new Request("http://x.test"), { params: Promise.resolve({ takeId: TAKE, photoId: TAKE }) }),
     ];

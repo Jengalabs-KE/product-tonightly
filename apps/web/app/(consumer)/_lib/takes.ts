@@ -2,7 +2,6 @@
 // GET /places/:placeId/takes and GET /places/:placeId/ratings. They are not in packages/contracts
 // yet, so the typed client cannot call them; this file reads them by hand and checks the shape.
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
-import { viewerHeaders } from "@/src/consumer/lib/server-api";
 
 export type TakeCard = {
   id: string;
@@ -192,16 +191,19 @@ export function toRatings(v: unknown): RatingsCard | null {
   };
 }
 
-async function getJson(path: string, revalidate: number): Promise<unknown> {
-  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: await viewerHeaders(), next: { revalidate } } as RequestInit);
+/** `viewer`: what this browser's person says about themselves (server-api.ts `viewerHeaders`; the page passes it, as this file is also used in the browser). */
+type Viewer = Record<string, string>;
+
+async function getJson(path: string, viewer: Viewer, revalidate: number): Promise<unknown> {
+  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: viewer, next: { revalidate } } as RequestInit);
   if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
   return res.json();
 }
 
 /** The newest Takes on a place, or `failed` when the API cannot answer (the page says so). */
-export async function placeTakes(placeId: string, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
+export async function placeTakes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ takes: TakeCard[]; failed: boolean }> {
   try {
-    const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, revalidate)) as { takes?: unknown };
+    const j = (await getJson(`/places/${encodeURIComponent(placeId)}/takes?limit=10`, viewer, revalidate)) as { takes?: unknown };
     if (!Array.isArray(j.takes)) return { takes: [], failed: true };
     return { takes: j.takes.map(toTake).filter((t): t is TakeCard => t !== null), failed: false };
   } catch {
@@ -210,18 +212,18 @@ export async function placeTakes(placeId: string, revalidate = 300): Promise<{ t
 }
 
 /** T31: "Popular here" for a place, or an empty list when the API cannot answer (the strip hides). */
-export async function placeDishes(placeId: string, revalidate = 300): Promise<DishCard[]> {
+export async function placeDishes(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<DishCard[]> {
   try {
-    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, revalidate));
+    return toDishes(await getJson(`/places/${encodeURIComponent(placeId)}/dishes`, viewer, revalidate));
   } catch {
     return [];
   }
 }
 
 /** The Plansy rating row (the page is public, so there is no Friends row: that needs a sign-in). */
-export async function placeRatings(placeId: string, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
+export async function placeRatings(placeId: string, viewer: Viewer = {}, revalidate = 300): Promise<{ ratings: RatingsCard | null; failed: boolean }> {
   try {
-    const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, revalidate));
+    const r = toRatings(await getJson(`/places/${encodeURIComponent(placeId)}/ratings`, viewer, revalidate));
     return { ratings: r, failed: r === null };
   } catch {
     return { ratings: null, failed: true };

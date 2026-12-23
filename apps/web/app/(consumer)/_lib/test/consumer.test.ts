@@ -76,8 +76,8 @@ describe("consumer pages use real routes", () => {
     expect(ask).toMatch(/<AskAnswer key=\{text\} text=\{text\} /);
     expect(readFileSync(join(CONSUMER, "ask/AskAnswer.tsx"), "utf8")).toMatch(/askTilly\(text, \{ baseUrl: API_URL,/);
     const place = readFileSync(join(CONSUMER, "places/[placeId]/[[...slug]]/page.tsx"), "utf8");
-    expect(place).toMatch(/placeTakes\(place\.id\)/);
-    expect(place).toMatch(/placeRatings\(place\.id\)/);
+    expect(place).toMatch(/placeTakes\(place\.id, viewer\)/);
+    expect(place).toMatch(/placeRatings\(place\.id, viewer\)/);
     expect(place).not.toMatch(/No takes from friends yet/);
     const privacy = readFileSync(join(CONSUMER, "me/privacy/_parts/PrivacyScreen.tsx"), "utf8");
     expect(privacy).toMatch(/<DataRights \/>/);

@@ -89,13 +89,15 @@ It should say "not known" and never guess. Read from the code, not walked on a p
 
 | Screen | No hours | No rating |
 | --- | --- | --- |
-| Explore lists (new Explore) | "Hours not known" | |
+| Explore, web (list, map, search by name, filter chips) | Nothing about hours | Nothing about ratings |
+| Explore, phone (home rows, See all, search) | "Hours not checked yet". Under Trending now, places show nothing | Nothing about ratings |
 | Search results and suggestions | "Hours not checked yet" or "hours not confirmed" | |
 | Place page, web | "We don't have checked hours yet. Call ahead." | "No takes yet". No Google box |
 | Place page, phone | "Not checked yet. Call ahead." under Opening hours. At the top, nothing for places we have not confirmed as open (most of them) | A dash and "New on Plansy" |
 
-Where there are no hours, none of these guesses. **One case does guess:** if a week has some days and not others, a
-missing day shows as "Closed". That is right for OpenStreetMap, where an unlisted day means closed. It is wrong
+Where there are no hours, none of these guesses, but not all of them say "not known" either: the web Explore, the
+phone's Trending now places and, for most places, the top of the phone place page say nothing about hours. **One
+case does guess:** if a week has some days and not others, a missing day shows as "Closed". That is right for OpenStreetMap, where an unlisted day means closed. It is wrong
 for a venue website when our reader could not read one line. Fix this before venuecrawl is switched on.
 
 ## One question for you: where should hours and ratings come from?

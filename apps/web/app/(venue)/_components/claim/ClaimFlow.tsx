@@ -8,7 +8,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
-import { VENUE_TERMS_VERSION, landingUrl } from "../../_lib/config";
+import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
+import { VENUE_TERMS_VERSION } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
 import { useVenueSession } from "../../_lib/session";
@@ -90,9 +91,10 @@ function Intro({ place }: { place: ClaimPlace }) {
 }
 
 function NotYours() {
+  const form = landingPage("/takedown/");
   return (
     <Text variant="caption" color="muted" as="p">
-      Not your place? Want it removed? <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">Ask us</a>, done within 24 hours.
+      Not your place? Want it removed? {form ? <a href={form} target="_blank" rel="noopener noreferrer">Ask us</a> : <>Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a></>}, done within 24 hours.
     </Text>
   );
 }

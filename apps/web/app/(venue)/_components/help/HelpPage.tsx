@@ -2,12 +2,12 @@
 /** V8: remove or correct. Each request starts the 24-hour clock (takedown_requests.due_at). */
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, Notice, Text, TextField } from "@tonightly/ui-web";
-import { landingUrl } from "../../_lib/config";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { ago, dueIn } from "../../_lib/format";
 import { REQUEST_KINDS, requestLabel, requestStatus } from "../../_lib/labels";
 import { useVenueSession } from "../../_lib/session";
 import type { RequestKind, VenueRequest } from "../../_lib/types";
+import { RemovalContact } from "../RemovalContact";
 import { useVenueArea } from "../VenueArea";
 import { Loading, OpensSoon, Section, Status, TextArea } from "../ui";
 
@@ -64,7 +64,7 @@ export function HelpPage() {
     return (
       <div className="v-stack">
         <OpensSoon what="Remove-or-correct requests" />
-        <Text variant="body" as="p">Need something removed or corrected now? Use the <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">public form</a> on our site. A person on our team acts on it within 24 hours.</Text>
+        <Text variant="body" as="p">Need something removed or corrected now? <RemovalContact />. A person on our team acts on it within 24 hours.</Text>
       </div>
     );
   }
@@ -127,7 +127,7 @@ export function HelpPage() {
           </ul>
         ) : null}
       </Section>
-      <Text variant="caption" color="muted" as="p">Not your venue at all, or a legal notice? Use the <a href={landingUrl("/takedown/")} target="_blank" rel="noopener noreferrer">public form</a> on our site; it reaches the same team.</Text>
+      <Text variant="caption" color="muted" as="p">Not your venue at all, or a legal notice? <RemovalContact />; it reaches the same team.</Text>
     </div>
   );
 }

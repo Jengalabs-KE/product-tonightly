@@ -79,6 +79,7 @@ Git ignores this file. It never leaves the server.
 | Variable | What to put (by name; values stay on the server) |
 | --- | --- |
 | `STAGING_PUBLIC_URL` | The address people open. Leave the default for SSH-tunnel use. After step 7, the tunnel's link |
+| `STAGING_LANDING_URL` | Empty until the landing site has an address. Then that `https://` address, and rebuild the web app |
 | `STAGING_PORT` | Front-door port on the server, 5180–5189. Default 5188 |
 | `STAGING_FIXED_HOST`, `STAGING_FIXED_BIND` | Empty. Only step 8 fills them |
 | `DATABASE_URL` | Postgres URL for `tonightly_staging` on the host `supabase_db_tonightly`, port 5432, user `postgres` (the stack's Docker network; not exposed) |

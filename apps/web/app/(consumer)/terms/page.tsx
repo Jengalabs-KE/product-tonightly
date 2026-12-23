@@ -4,6 +4,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Notice, Text } from "@tonightly/ui-web";
+import { landingPage } from "@/src/legal-links";
 import { TERMS_VERSION } from "@/src/consumer/session/onboarding";
 
 export const metadata: Metadata = {
@@ -15,8 +16,10 @@ export const metadata: Metadata = {
 /** The text is not approved by an advocate. Set to false only when the document has no open marks left. */
 const DRAFT = true;
 
-const SITE = process.env.NEXT_PUBLIC_LANDING_URL;
-const sitePage = (path: string) => (SITE ? <a href={`${SITE}${path}/`}>{path}</a> : path);
+const sitePage = (path: string) => {
+  const href = landingPage(`${path}/`);
+  return href ? <a href={href}>{path}</a> : path;
+};
 
 // Paper has no dark theme and needs no menus.
 const PRINT = `@media print{

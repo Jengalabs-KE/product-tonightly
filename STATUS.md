@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: terms of use pages and legal links (pxterms, first fix), ready for its second review
+
+- **Terms:** the web's `/terms` and the site's `/terms/` both show the words of `docs/legal/02-terms-of-use.md`, marked Draft and [TOU-1]. Tests fail when either differs from the document.
+- **Legal links on the web:** a build with no landing site address no longer links to the visitor's own machine. Privacy opens the web app's `/privacy`; removal shows the support email. `STAGING_LANDING_URL` turns on the site's pages later.
+- **Next:** second review. Still open: no page shows the community rules or the takedown policy.
+
 ## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
 
 Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.

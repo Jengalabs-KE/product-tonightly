@@ -8,6 +8,10 @@ Review (`.review/pfp8-r1.md`): no blockers, no majors; brought onto main with no
 
 One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.
 
+## 23 Dec 2026: the opt-out link rule is merged with main (optout-merge), built, waiting for its check
+
+Both sides are kept: the one shared link rule, and main's Luma and organiser rules. `lu.ma` and `luma.com` are one site in Python, SQL and the Ask. Next: one check, then land. See `.handover/optout-merge.md`.
+
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
@@ -75,6 +79,10 @@ Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. S
 ## 23 Dec 2026: a plan where every place was turned down still decides (pxstale3), checked and ready to land
 
 Review (`.review/pxstale3-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: venue opt-out links are matched however they are written (optout), checked and ready to land
+
+Last check (`.review/optout-lastchk.md`): no blockers, no majors, nine minors.
 
 ## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
 

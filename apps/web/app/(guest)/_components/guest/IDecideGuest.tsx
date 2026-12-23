@@ -124,7 +124,7 @@ export function IDecideView({ code, onCard, card, busy, error, notice, name, for
                 {asYou ? (
                   <p className="pg-sub" data-testid="no-suggest">You can&apos;t suggest from an account yet. Say yes or no, and tell {card.organiser ?? "the organiser"} your idea.</p>
                 ) : form.open === "no" ? (
-                  <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy || (d.full && !card.you)} onClick={() => onForm({ ...form, open: d.timeFixed ? "place" : "time" })}>{mine ? "Suggest something else instead" : "Suggest something else"}</button></div>
+                  <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy || (d.full && !card.you)} onClick={() => onForm({ ...form, open: d.timeFixed ? "place" : "time" })}>{mine || typed ? "Suggest something else instead" : "Suggest something else"}</button></div>
                 ) : (
                   <SuggestFields d={d} who={who} form={form} busy={busy} isEvent={isEvent} onForm={onForm} onFind={onFind} onSuggest={onSuggest} onWords={onWords} />
                 )}

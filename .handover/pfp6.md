@@ -2,7 +2,7 @@
 
 Status: finished
 
-Branch: `claude/product-tonightly-build-8gw562` (the branch assigned to this session). Started from `origin/main` 0f6436e4; `origin/main` f086470a (pf27) is merged in.
+Branch: the one assigned to this session (its name is in the session's reply). Started from `origin/main` 0f6436e4; `origin/main` f086470a (pf27) is merged in.
 Run as: the model set in the brief (named in the session's reply, not in committed files), effort high. No helpers were started.
 
 ## What must land before this

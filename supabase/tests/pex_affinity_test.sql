@@ -150,6 +150,10 @@ select pg_temp.things('bob');
 -- A "no" is acted on even when it arrives dated before the latest yes.
 select pg_temp.answer('bob', false, 60);
 select is(pg_temp.learned('bob'), '0/0', 'any no deletes what was learned');
+-- pxcons2: it is also the latest answer, as the database took it last. Its time does not matter.
+select pg_temp.things('bob');
+select is(pg_temp.learned('bob'), '0/0', '...and nothing is learned until a new yes');
+select pg_temp.answer('bob', true, 4);
 
 -- A removed item takes the rows that point at it ----------------------------------------------------------
 select pg_temp.things('bob');

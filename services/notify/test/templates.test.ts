@@ -267,3 +267,31 @@ describe("T37: a change says what changed, never the details", () => {
     expect(note.body).not.toContain("gate");
   });
 });
+
+describe("a plan where this person cannot add places (Simply decide)", () => {
+  const body = (type: string, placeCount: number, payload: Record<string, unknown> = {}) =>
+    render(ctx(type, { payload, plan: plan({ canAdd: false, placeCount }) })).body;
+
+  it("let in: says what the person can do", () => {
+    expect(body("plan_join_approved", 3)).toBe("You're in the dinner plan. Pick the place that works for you.");
+    expect(body("plan_join_approved", 1)).toBe("You're in the dinner plan. Say if you're in.");
+    expect(body("plan_join_approved", 0)).toBe("You're in the dinner plan. See the plan.");
+  });
+  it("opened again: says what the person can do", () => {
+    expect(body("plan_reopened", 3)).toBe("Amani opened the plan again. Pick your place before 6pm.");
+    expect(body("plan_reopened", 1)).toBe("Amani opened the plan again. Say if you're in before 6pm.");
+    expect(body("plan_reopened", 0)).toBe("Amani opened the plan again. See the plan.");
+  });
+  it("a reminder queued with no place never asks for one", () => {
+    const r = render(ctx("plan_nudge", { payload: { missing: ["pitch"] }, plan: plan({ canAdd: false, placeCount: 0 }) }));
+    expect(r.body).toBe("No places for dinner yet. See the plan. Polls close at 6pm.");
+    expect(r.url).not.toContain("/pitch");
+    expect(body("plan_nudge", 2, { missing: ["pitch"] })).toBe("Pick the place that works for you. Polls close at 6pm.");
+  });
+  it("a person who can add keeps the words", () => {
+    const p = plan({ canAdd: true, placeCount: 0 });
+    expect(render(ctx("plan_join_approved", { plan: p })).body).toBe("You're in the dinner plan. Pitch a spot or vote.");
+    expect(render(ctx("plan_reopened", { plan: p })).body).toBe("Amani opened the plan again. Pitch and vote before 6pm.");
+    expect(render(ctx("plan_nudge", { payload: { missing: ["pitch"] }, plan: p })).body).toBe("Pitch a place for dinner. Polls close at 6pm.");
+  });
+});

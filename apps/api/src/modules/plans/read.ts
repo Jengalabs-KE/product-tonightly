@@ -80,6 +80,18 @@ export function requireOpen(row: PlanRow) {
 }
 
 /**
+ * How many places this person may have on a group-loop Plan's list: none where the organiser alone
+ * adds them. services/notify words its messages by the same rule (facts.ts).
+ */
+export function loopAddLimit(r: PlanRow, userId: string): number {
+  const oneShape = r.shape === "rsvp" || r.shape === "pick_time";
+  if (userId === r.organiserId || userId === r.coOrganiserId) {
+    return oneShape ? 1 : r.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
+  }
+  return isIDecide(r) || oneShape || (r.mode === "simple" && r.settings.suggest_another !== true) ? 0 : 1;
+}
+
+/**
  * What is left to add on a group-loop Plan, by the rules of `addLoopPitch`: the organiser and
  * co-organiser fill the list, anyone else suggests one place (none where only the organiser adds).
  * A removed or hidden pitch takes no room on the list, but a person's own still counts as their one
@@ -89,11 +101,8 @@ async function loopAllowance(tx: Tx, state: PlanState, userId: string) {
   const r = state.row;
   // plan/25: one place, and nobody adds another.
   if (isIDecide(r)) return { limit: 1, used: 1, left: 0 };
-  const oneShape = r.shape === "rsvp" || r.shape === "pick_time";
   const host = userId === r.organiserId || userId === r.coOrganiserId;
-  const limit = host
-    ? oneShape ? 1 : r.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax
-    : oneShape || (r.mode === "simple" && r.settings.suggest_another !== true) ? 0 : 1;
+  const limit = loopAddLimit(r, userId);
   let on = state.poolRows.length;
   if (!host) {
     const [mine] = await tx<{ n: number }[]>`

@@ -99,7 +99,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       id: string; kind: "plan" | "party"; title: string | null; occasion: string | null; status: string; planDate: string | null;
       deadline: Date | null; organiserId: string; start: Date | null; tz: string; placeName: string | null; organiserFirstName: string | null;
       memberState: string | null; memberApproved: boolean | null; rsvpGoing: boolean | null; inCount: number; votedCount: number; partySize: number | null;
-      remindRank: number | null;
+      remindRank: number | null; canAdd: boolean; placeCount: number;
     }[]>`
       select p.id, p.kind, p.title, p.occasion, p.status, p.plan_date::text as plan_date, p.deadline, p.organiser_id,
              coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) as start,
@@ -116,6 +116,14 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
                 join public.plan_members vm on vm.plan_id = v.plan_id and vm.user_id = v.user_id and vm.join_approved and vm.state = 'in'
                where v.plan_id = p.id) as voted_count,
              b.party_size,
+             -- May the recipient add a place? As apps/api's loopAddLimit: on a group-loop plan the organiser
+             -- and co-organiser may; anyone else not on "I decide" or a one-place shape, and on Simply
+             -- decide only where one suggestion each is switched on. The older flow lets everyone.
+             (p.settings ->> 'loop' is distinct from 'v2'
+                or p.organiser_id = ${row.userId} or coalesce(p.co_organiser_id = ${row.userId}, false)
+                or (not coalesce(p.settings ? 'i_decide', false) and coalesce(p.shape, '') not in ('rsvp', 'pick_time')
+                    and (p.mode = 'open' or coalesce(p.settings -> 'suggest_another' = 'true'::jsonb, false)))) as can_add,
+             (select count(*)::int from public.pitches x where x.plan_id = p.id and x.status = 'active') as place_count,
              -- pb2b: the recipient's place in the reminder order: the organiser first, then by when added.
              -- Members who said no are not counted, so the next person moves up.
              (select q.rk from (select x.user_id, row_number() over (order by (x.user_id = p.organiser_id) desc, x.created_at, x.user_id)::int as rk
@@ -149,6 +157,7 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
       renderPlan = {
         id: r.id, kind: r.kind, title: r.title, occasion: r.occasion, start, deadline: r.deadline, placeName: r.placeName,
         organiserFirstName: r.organiserFirstName, inCount: r.inCount, votedCount: r.votedCount, partySize: r.partySize,
+        canAdd: r.canAdd, placeCount: r.placeCount,
       };
     }
   }

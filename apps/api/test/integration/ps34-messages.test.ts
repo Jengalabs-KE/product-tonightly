@@ -302,3 +302,38 @@ describe("T35 and T37: Still coming?, the head count, the note and change alerts
     expect((await second.call("getGuestPlan", { params: { linkCode } })).stillComing!.answer).toBeNull();
   });
 });
+
+describe("no reminder to add a place for people the plan does not let add one", () => {
+  /** A group-loop plan shared with no place on it, and one friend who has said "in". */
+  async function empty(extra: Record<string, unknown>) {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), ...extra } });
+    expect(plan.loop).not.toBeNull();
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await friend.client.call("setMyState", { params: { planId: plan.id }, body: { state: "in" } });
+    return { org, friend, planId: plan.id };
+  }
+  const halfTime = async (planId: string) => {
+    await env.admin.sql`insert into public.job_timers (kind, target_id, due_at) values ('plan_nudge', ${planId}, now() - interval '1 second')`;
+    // Half of the way to the cutoff has passed.
+    await env.admin.sql`update public.plans set created_at = now() - (deadline - now()) * 1.2,
+      settings = settings - 'shared_at' where id = ${planId}`;
+    await env.worker.tick();
+    return told(env, planId, "plan_nudge");
+  };
+
+  it("Simply decide: neither the timer nor \"Nudge N people\" asks a friend to pitch", async () => {
+    const p = await empty({ mode: "simple" });
+    expect((await p.org.client.call("getPlan", { params: { planId: p.planId } })).plan.loop!.nudgeable).toBe(0);
+    expect(await p.org.client.call("nudgeFriends", { params: { planId: p.planId } })).toEqual({ nudged: 0 });
+    expect(await halfTime(p.planId)).toEqual([]);
+  });
+
+  it("the full vote still asks", async () => {
+    const p = await empty({ mode: "open" });
+    expect((await p.org.client.call("getPlan", { params: { planId: p.planId } })).plan.loop!.nudgeable).toBe(1);
+    expect(await halfTime(p.planId)).toEqual(ids([p.friend]));
+    expect((await notes(p.planId, "plan_nudge"))[0]!.payload.missing).toEqual(["pitch"]);
+  });
+});

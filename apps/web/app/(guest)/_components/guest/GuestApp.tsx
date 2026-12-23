@@ -263,12 +263,12 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
             <h2 className="pg-h2">Which works for you?</h2>
             {goneNote ?? (
               <p className="pg-sub">
-                {isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
+                {!card.options.length ? "The places are on their way." : isIn ? "You're in. Tap another place to change your pick." : "One tap. You're in, and that's your pick."}
               </p>
             )}
             <SimpleOptions options={options} onVote={vote} />
             {/* With no place to tap, in or out is asked on its own: it is also the way back in. */}
-            {nothingListed ? (
+            {nothingListed || !card.options.length ? (
               <ComingPanel card={card} saving={answering} onAnswer={answer} />
             ) : saidOut ? (
               <p className="pg-note" role="status" data-testid="you-cant">You told {card.organiser ?? "the organiser"} you can&apos;t make it. Tap a place if that changes.</p>

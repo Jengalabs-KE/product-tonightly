@@ -1,5 +1,6 @@
 "use client";
 // New plan (screen 21): occasion, day, time window, who can join. Defaults are set so one tap works.
+// It is "Simply decide" unless the full vote is picked under "More options" (decision 36).
 // Coming from a place, event or thing-to-do page, that spot is pitched as the first suggestion.
 // With no account (`keep`), the same form keeps the plan in this browser: nothing is sent, so there is no crew,
 // join approval or voting time to choose yet.
@@ -44,6 +45,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
   const [day, setDay] = useState<Day>(lateNow ? "tomorrow" : "today");
   const [otherDate, setOtherDate] = useState(cityDate(now, 2));
   const [window, setWindow] = useState<[number, number]>([19 * 60, 22 * 60]);
+  const [mode, setMode] = useState<"simple" | "open">("simple");
   const [approval, setApproval] = useState(false);
   const [crews, setCrews] = useState<Crew[]>(initial?.crews ?? []);
   const [crewId, setCrewId] = useState("");
@@ -110,7 +112,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
       // Shown in the list only; the thing's name is never copied into the plan itself.
       targetName: card ? target?.name.slice(0, 80) : undefined,
       occasion,
-      mode: "open",
+      mode,
       tillyPicks: false,
       planDate,
       window: { start: startIso, end: wallToIso(planDate, window[1]) },
@@ -132,8 +134,8 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
       const { plan } = await api.call("createPlan", {
         body: {
           occasion,
-          // The group loop's open vote (In, Maybe, Pass): the plans a shared guest link can open.
-          mode: "open",
+          // Always sent, either way: a plan made with no mode has no page behind its guest link.
+          mode,
           // The thing's own name is never copied in: a takedown must be able to remove it from the plan.
           title: title.trim() || undefined,
           ...planWhen(noThing ? null : activityId, planDate, { start: startIso, end: wallToIso(planDate, window[1]) }),
@@ -166,7 +168,8 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
         <Text variant="body" color="2" as="p" className="plw-intro">
           {keep
             ? <>{target ? <>Starting with <b>{target.name}</b>. </> : null}No account yet: this plan stays in this browser. Make an account to invite friends and vote.</>
-            : target ? <>Starting with <b>{target.name}</b> as the first pitch. Your crew can add more.</> : "Pick a time, invite your crew, then everyone pitches and votes."}
+            : target ? <>Starting with <b>{target.name}</b> as the first pitch. {mode === "open" ? "Your crew can add more." : "You can add 2 more."}</>
+            : mode === "open" ? "Pick a time, invite your crew, then everyone pitches and votes." : "Pick a time, add your places, then your crew picks one."}
         </Text>
       </div>
       {askOn && !activityId ? (
@@ -223,6 +226,16 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
           </select>
           <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
         </div>}
+        <fieldset className="plw-fieldset">
+          <legend className="plw-label t-overline">How do we decide?</legend>
+          <Chip selected={mode === "simple"} onClick={() => setMode("simple")}>Simply decide</Chip>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You choose up to 3 places. Each person picks the one that works for them.</Text>
+          <details>
+            <summary className="t-label" style={{ padding: "12px 0", cursor: "pointer" }}>{mode === "open" ? "More options: Vote together is picked" : "More options"}</summary>
+            <Chip selected={mode === "open"} onClick={() => setMode("open")}>Vote together</Chip>
+            <Text variant="footnote" color="muted" as="p" className="plw-intro">Everyone votes In, Maybe or Pass. It decides when time is up.</Text>
+          </details>
+        </fieldset>
       </div>
       {error ? <Notice tone="error">{error}</Notice> : null}
       <div className="plw-pad"><ActionButton type="submit" full loading={busy} disabled={startsInPast}>{keep ? "Keep it in this browser" : "Start the plan"}</ActionButton></div>

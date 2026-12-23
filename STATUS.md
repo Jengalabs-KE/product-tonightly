@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
+
+Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.

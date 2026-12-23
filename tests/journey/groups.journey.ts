@@ -11,7 +11,7 @@ import { FULL_TIE, PLACES, type PlaceKey } from "./support/env";
 import { expect, test, type Person } from "./support/people";
 import {
   guestAnswers, guestPicks, guestVotes, joinByCode, lockNow, memberVote, openLink, pickAndSignUp, pitch,
-  startPlan, startSimplePlan, ready, type Choice, type Plan,
+  startPlan, ready, type Choice, type Plan,
 } from "./support/steps";
 
 type Votes = Partial<Record<PlaceKey, Choice>>;
@@ -95,13 +95,9 @@ for (const group of GROUPS) {
 
     await test.step(`open the app, ${group.via === "ask" ? "ask for" : "pick"} a place and make the plan`, async () => {
       await pickAndSignUp(organiser, group.via, "acacia");
-      if (group.mode === "open") {
-        plan = await startPlan(organiser.page, title);
-        await pitch(organiser.page, "baobab");
-        await pitch(organiser.page, "corner");
-      } else {
-        plan = await startSimplePlan(organiser, title, ["acacia", "baobab", "corner"]);
-      }
+      plan = await startPlan(organiser.page, title, group.mode);
+      await pitch(organiser.page, "baobab");
+      await pitch(organiser.page, "corner");
     });
 
     await test.step("friends join from the shared link or code", async () => {

@@ -192,6 +192,8 @@ export function coerceEdit(field: string, raw: string, utcOffset = "+03:00"): un
     return Math.round(n);
   }
   if (field === "starts_at" || field === "ends_at") {
+    // 05/03/2027 is 5 March to the person typing and 3 May to the computer: ask, never guess.
+    if (!/^\d{4}-\d{2}-\d{2}(T|\s|$)/.test(v)) throw new Error(`${field}: write the year first, like 2027-03-05T19:00`);
     // A time typed without a zone is the city's local time (Nairobi is UTC+3 all year).
     const d = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v) ? `${v}${utcOffset}` : v);
     if (Number.isNaN(d.getTime())) throw new Error(`${field} must be a date and time`);

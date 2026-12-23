@@ -5,7 +5,7 @@ import { Pressable, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
 import { phoneKindName, prunePhoneSaves, readPhoneSaves, type PhoneSave } from "./phoneKept";
-import { readPhonePlans } from "./phonePlans";
+import { prunePhonePlans, readPhonePlans } from "./phonePlans";
 
 /**
  * Prototype v3 `no-account-me` (F4): no-account mode on the Me tab. What is kept on this phone,
@@ -29,6 +29,7 @@ export function NoAccountMe() {
       void readPhonePlans(kv).then((l) => live && setPlans(l.length));
       // Then drop what is no longer listed.
       void prunePhoneSaves(api, kv).then((l) => live && setSaves(l));
+      void prunePhonePlans(api, kv);
       return () => {
         live = false;
       };

@@ -5,12 +5,15 @@ import { formatTime, isStaleEvent, relative } from "@/src/lib/format.ts";
 
 export const metadata = { title: "Events" };
 
+/** The joined tag is one row or none; the client may hand it over as a list. */
+const hasVenueTag = (e: Record<string, unknown>) => (Array.isArray(e.event_venue_tags) ? e.event_venue_tags.length > 0 : !!e.event_venue_tags);
+
 const STATUS = ["scheduled", "sold_out", "cancelled", "postponed", "moved", "expected"];
 
-export default async function Events({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; listing?: string; past?: string }> }) {
+export default async function Events({ searchParams }: { searchParams: Promise<{ q?: string; status?: string; listing?: string; past?: string; venue?: string }> }) {
   const staff = await requireStaff("events");
   const sp = await searchParams;
-  const list = await eventList(staff, { q: sp.q, status: sp.status || undefined, listing: sp.listing || undefined, past: sp.past === "1" });
+  const list = await eventList(staff, { q: sp.q, status: sp.status || undefined, listing: sp.listing || undefined, past: sp.past === "1", venue: sp.venue === "1" });
   return (
     <>
       <div className="spread">
@@ -46,6 +49,10 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
           <label htmlFor="past">Past</label>
           <input id="past" type="checkbox" name="past" value="1" defaultChecked={sp.past === "1"} />
         </div>
+        <div className="field" style={{ minWidth: 0, flex: 0 }}>
+          <label htmlFor="venue">Venue taken down</label>
+          <input id="venue" type="checkbox" name="venue" value="1" defaultChecked={sp.venue === "1"} />
+        </div>
         <button type="submit">Filter</button>
       </form>
       <table>
@@ -71,7 +78,8 @@ export default async function Events({ searchParams }: { searchParams: Promise<{
                 <tr key={String(e.id)}>
                   <td>{formatTime(e.starts_at as string)}</td>
                   <td>
-                    <Link href={`/events/${String(e.id)}`}>{String(e.title)}</Link> {e.series_id ? <span className="badge">series</span> : null}
+                    <Link href={`/events/${String(e.id)}`}>{String(e.title)}</Link> {e.series_id ? <span className="badge">series</span> : null}{" "}
+                    {hasVenueTag(e) ? <span className="badge warn">venue taken down</span> : null}
                   </td>
                   <td>{String(e.status)}</td>
                   <td>{String(e.label)}</td>

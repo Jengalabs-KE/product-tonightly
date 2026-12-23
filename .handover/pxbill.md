@@ -2,7 +2,7 @@
 
 Status: finished
 Model and effort: opus, medium.
-Branch: `claude/pxbill-build-g9871u`, from `origin/main` at 5741e256d. Not reviewed yet.
+Branch: the one this session was assigned, from `origin/main` at 5741e256d. Not reviewed yet.
 Answers `.review/pf37a-c1.md`, findings 1 to 6. All six were still open on main.
 
 ## What changed, by finding

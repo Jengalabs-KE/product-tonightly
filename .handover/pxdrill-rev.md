@@ -52,5 +52,6 @@ The failing test passes on main.
 ## What is left
 
 - Nilay's answer.
+- One small conflict with the newer main (d826d8c9c), in `apps/web/app/(consumer)/plans/page.tsx`. The review shows the line to use.
 - A fix round for findings 2, 3 and 4 if part 6 goes ahead.
 - A new number for this migration or for the one on `claude/pxrep-fix1-6tljpl`.

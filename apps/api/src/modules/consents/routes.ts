@@ -64,7 +64,7 @@ export const consentHandlers: Handlers = {
    * Consents are proof (append-only). Withdrawing takes effect at once (Kenya Data Protection Act
    * 2019, s.32): sensitive_profile clears the sensitive profile and the diet and allergies saved in
    * your Plans (your other limits stay); location clears the start points saved in your Plans (the
-   * area you picked stays); contacts deletes your friend matches.
+   * area you picked stays) and your passed location checks; contacts deletes your friend matches.
    */
   recordConsent: handler("recordConsent", async ({ deps, user, body }) => {
     const row = await retrying(() => deps.db.service(user.userId, async (tx) => {
@@ -93,6 +93,7 @@ export const consentHandlers: Handlers = {
       if (!body.granted && body.type === "location") {
         await tx`update public.plan_private_needs set start_point = null, updated_at = now()
                   where user_id = ${user.userId} and start_point is not null`;
+        await tx`delete from public.take_location_checks where user_id = ${user.userId}`;
       }
       return r!;
     }));

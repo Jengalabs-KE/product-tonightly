@@ -12,7 +12,7 @@ Reviewed: the fix branch ending `fix1-review-42kvmn` at `c41576c5b`, merged loca
 
 ## Is the major closed everywhere?
 
-**On the web, yes.** I drew the plan page for 32 cases: both modes, organiser and friend, one-place and pick-a-place plans, with no place, one, three, and every place gone.
+**On the web, yes.** I drew the plan page for 40 cases: both modes, organiser and friend, one-place and pick-a-place plans, with no place, one, three, and every place gone.
 
 | Round 1 said | Now, on a Simply decide plan |
 |---|---|
@@ -34,7 +34,7 @@ The new tests are real. I took out seven parts of the fix one at a time, and a t
 
 ## Findings
 
-1. [minor, the one to do next] `services/notify/src/templates.ts:127`, `:139`, `:156`. **Three notifications still tell friends to pitch on a plan that refuses it.** They go to phones and show on the web's Activity page. I drew the words; I read when they are sent.
+1. [minor, the one to do next] `services/notify/src/templates.ts:127`, `:137`, `:156`. **Three notifications still tell friends to pitch on a plan that refuses it.** They go to phones and show on the web's Activity page. I drew the words; I read when they are sent.
    - Let in after asking to join: "You're in the dinner plan. Pitch a spot or vote."
    - Reminder while the plan has no place yet: "Got a spot in mind? Pitch a place for dinner." It goes out by itself (`apps/api/src/modules/plans/night.ts:75`).
    - Opened again: "Wanjiru opened the plan again. Pitch and vote."

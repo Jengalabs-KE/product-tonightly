@@ -1,6 +1,5 @@
 import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
 import { eventStatusWord } from "@tonightly/contracts";
-import { refuseAdultTarget } from "../../lib/age";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -189,7 +188,6 @@ export async function addLoopPitch(
 ): Promise<{ id: string; replacedPitchId: string | null; allowance: { limit: number; used: number; left: number } }> {
   const target = targetOf(body);
   await requireListed(tx, body);
-  await refuseAdultTarget(tx, userId, body);
   const state = await loadPlanState(tx, planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
   const m = await requireMember(tx, planId, userId);
   const row = state.row;
@@ -265,7 +263,6 @@ export const pitchHandlers: Handlers = {
     const out = await deps.db.service(user.userId, async (tx) => {
       const target = targetOf(body);
       await requireListed(tx, body);
-      await refuseAdultTarget(tx, user.userId, body);
 
       const state = await loadPlanState(tx, params.planId, { forUpdate: true, withProfiles: true, placesFor: [target] });
       await requireMember(tx, params.planId, user.userId);

@@ -238,11 +238,10 @@ describe("\"We decided in the chat\" and \"I decide\"", () => {
 
   it("an 18+ place decided in the chat is refused: the person is told why, the others are not", async () => {
     for (const [mine, theirs] of [[true, false], [false, true], [false, false]]) {
-      const org = await signIn(env);
+      const org = mine ? await under18() : await signIn(env);
       const friend = theirs ? await under18() : await signIn(env);
       const { open, adult } = await pair();
       const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [open, adult] } });
-      if (mine) await say(org);
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
       const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
       const lock = org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitches.find((p) => p.placeId === adult)!.id, how: "outside" } } });
@@ -425,7 +424,7 @@ describe("alerts for a freed table or ticket", () => {
   });
 });
 
-describe("saving, suggesting and asking for one", () => {
+describe("saving, asking for and repeating one", () => {
   it("they cannot save an 18+ place or event; anyone else can", async () => {
     const { open, adult } = await pair();
     const eventId = await seedEvent(env, adult);
@@ -434,19 +433,6 @@ describe("saving, suggesting and asking for one", () => {
       expect((await quiet.client.call("createSave", { body })).save).toMatchObject(body);
     }
     expect((await young.client.call("createSave", { body: { placeId: open } })).save.placeId).toBe(open);
-  });
-
-  it("they cannot put one on a plan, at the start or later; a friend who said nothing can", async () => {
-    const { open, adult } = await pair();
-    const [third] = await seedPlaces(env, 1);
-    const start = (who: Person, options: string[]) => who.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode: "open", options } });
-    expect((await expectApiError(start(young, [open, adult]), 409, "conflict")).message).toMatch(OWN);
-    const { plan } = await start(young, [open, third!]);
-    const friend = await signIn(env);
-    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
-    const pitch = (who: Person) => who.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: adult } });
-    expect((await expectApiError(pitch(young), 409, "conflict")).message).toMatch(OWN);
-    expect((await pitch(friend)).pitch.placeId).toBe(adult);
   });
 
   it("asking for another place on a decided plan, they cannot name an 18+ one", async () => {

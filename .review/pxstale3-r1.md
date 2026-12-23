@@ -87,7 +87,7 @@ On the final merge, each part on its own fresh database.
 The API's production build also works (run on the first merge). Not run: web and phone tests, other services' tests, the marketing site's check (nothing there changed), GitHub Actions. Screens were read, not clicked.
 
 **The WhatsApp failures are not from this branch, but one is a real fault on main.**
-- With each file on its own database, five tests still fail. The two I read fail because joining a plan by WhatsApp crashes. `joinPlan` reads the web request's headers (`plans/routes.ts:412`, since `4ea9f21b8`), and the WhatsApp side calls it without a web request (`whatsapp/adapters.ts:181`). The job stops with "Cannot read properties of undefined (reading 'req')", and the person gets no answer. This needs its own fix.
+- With each file on its own database, five tests in three files still fail, and each of the three files shows the same crash: joining a plan by WhatsApp. `joinPlan` reads the web request's headers (`plans/routes.ts:412`, since `4ea9f21b8`), and the WhatsApp side calls it without a web request (`whatsapp/adapters.ts:181`). The job stops with "Cannot read properties of undefined (reading 'req')", and the person gets no answer. This needs its own fix.
 - The other failures come and go with the order of the files. The ninth (`consent-race`) also failed once on main, and passes alone.
 
 ## For landing

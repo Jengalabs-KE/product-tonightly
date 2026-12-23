@@ -38,6 +38,7 @@ On a local merge of `2c7511d39` with `origin/main` at `ce05c6e89`:
 
 ## Known limits
 
+- `main` moved to `ff1ab6e55` at the end (a weekly summary on the console, and the lock line). The fix still merges with no text conflicts and finding 1 still applies. The tests were not run again on it.
 - No walk in a real browser and no real phone.
 - The five minors left from round 2 were read again, not tried again.
 - The branch name was given to this session. It does not follow the naming rule in `CLAUDE.md` (decision 146).

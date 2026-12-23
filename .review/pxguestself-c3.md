@@ -6,6 +6,7 @@ Minors: 8
 Tests: fail (every test run passes, but the web type check and the web build fail on the merge with `main`; see finding 1)
 
 Checked: `origin/claude/pxguestself-fix2-5rppf0` at `2c7511d39`, merged locally with `origin/main` at `ce05c6e89` (no text conflicts, not pushed).
+`main` moved to `ff1ab6e55` at the end (a weekly summary on the console, and the lock line). The fix still merges with no text conflicts and finding 1 still applies. The tests were not run again on it.
 Reviewer: a fresh session that wrote neither the code nor the fix. Made-up data only.
 
 **Not ready to land as it is: with today's `main` the web app does not build.** The cause is one line, and the fix is about two. The round 2 major is closed. With that line fixed in a throwaway copy, every check passed.

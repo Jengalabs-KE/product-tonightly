@@ -122,8 +122,9 @@ export const adminActions = {
   },
   "report.decide": {
     roles: ["moderator", "founder"],
-    input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason }),
-    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason"] },
+    // seen: the report's updated_at as the page loaded it. Refused if the report has changed since.
+    input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason, seen: isoTime }),
+    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason", "seen"] },
   },
   "report.appeal": {
     roles: ["moderator", "founder"],

@@ -109,7 +109,7 @@ export function NewPartyScreen({ now: nowProp }: { now?: Date } = {}) {
       {d.questions.map((q, i) => (
         <View key={`${i}-${q}`} style={{ flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 }}>
           <Text variant="body" style={{ flex: 1 }}>{q}</Text>
-          <Pressable role="button" aria-label={`Remove: ${q}`} haptic="warning" onPress={() => set({ questions: d.questions.filter((_, j) => j !== i) })} style={{ padding: 10 }}>
+          <Pressable role="button" aria-label={`Remove: ${q}`} haptic="warning" onPress={() => set({ questions: d.questions.filter((_, j) => j !== i) })} style={{ padding: 14 }}>
             <Icon name="x" size={16} color={c["text-muted"]} />
           </Pressable>
         </View>

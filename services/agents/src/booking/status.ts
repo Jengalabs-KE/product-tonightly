@@ -155,7 +155,9 @@ export function bookingStatus(b: Booking): BookingStatus {
     case 'withdrawn':
       tone = 'ended';
       headline = 'Request withdrawn';
-      detail = 'The venue was told you no longer need the table.';
+      detail = b.closedToVenue
+        ? 'The venue was told you no longer need the table.'
+        : b.firstSentAt ? 'The venue has not been told. Call them if they expect you.' : 'The venue never got the request, so there is nothing to tell them.';
       actions.push('replan');
       break;
     case 'cancelled_by_user':

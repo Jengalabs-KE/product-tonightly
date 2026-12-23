@@ -8,16 +8,20 @@ import { Avatar, Icon, Mark } from "@tonightly/ui-web";
 import { ASK_TILLY, BOTTOM_TABS, section, TOP_LINKS, topBarCurrent } from "../lib/nav";
 import { LinkWait } from "../lib/LinkWait";
 import { useSession } from "../session/SessionProvider";
+import { useHere } from "../session/useHere";
 import { AskForm } from "./AskForm";
 import { ButtonLink } from "./links";
 import { Logo } from "./Logo";
+
+/** Drawn only once the session has loaded and nobody is signed in. */
+function SignInButton() {
+  return <ButtonLink href={`/sign-in?next=${encodeURIComponent(useHere())}`} size="sm">Sign in</ButtonLink>;
+}
 
 export function TopBar() {
   const path = usePathname() ?? "/";
   const current = topBarCurrent(path);
   const { state } = useSession();
-  // The sign-in button shows only once the session has loaded in the browser, so the query is known.
-  const next = encodeURIComponent(typeof window === "undefined" ? path : window.location.pathname + window.location.search);
   return (
     <header className="c-top">
       <div className="c-wrap c-top-in">
@@ -43,7 +47,7 @@ export function TopBar() {
               <LinkWait />
             </Link>
           ) : state.status === "signed-out" && !path.startsWith("/sign-in") ? (
-            <ButtonLink href={`/sign-in?next=${next}`} size="sm">Sign in</ButtonLink>
+            <SignInButton />
           ) : (
             <span style={{ width: 36, height: 36 }} aria-hidden />
           )}

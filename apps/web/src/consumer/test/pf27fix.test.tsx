@@ -17,8 +17,11 @@ vi.mock("next/navigation", () => {
 const { SessionProvider, useSession } = await import("../session/SessionProvider");
 const { SignIn } = await import("../session/SignIn");
 const { RequireSignIn } = await import("../session/RequireSignIn");
+const { InvitePage } = await import("../../../app/(consumer)/seen/_components/SeenPages");
 const { default: ConsumerLayout } = await import("../../../app/(consumer)/layout");
 const { StillInBrowser, NoAccountPlans } = await import("../plan/KeptPlans");
+const { NoAccountMe } = await import("../me/NoAccountMe");
+const { default: PlansPage } = await import("../../../app/(consumer)/plans/page");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -429,5 +432,219 @@ describe("major 4: an opened plan shows its current day and time", () => {
     opened();
     await mount(<NoAccountPlans />);
     check();
+  });
+});
+
+describe("a kept plan that names a listing taken down since (pxdrill)", () => {
+  const PLACE = "00000000-0000-4000-8000-0000000000a1";
+  const named = () => keepPlan(localStorage, kept({ title: undefined, targetName: "Made-up Gone Bar", cards: [{ placeId: PLACE }] }));
+  const clean = () => {
+    expect(calls.some((c) => c.endsWith(`/places/${PLACE}`))).toBe(true);
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+    expect(localStorage.getItem(BROWSER_PLANS_KEY)).not.toContain("Gone Bar");
+    expect(box.textContent).not.toContain("Gone Bar");
+  };
+
+  it("loses the name when Plans opens without an account", async () => {
+    named();
+    await mount(<SessionProvider><PlansPage /></SessionProvider>);
+    clean();
+  });
+  it("loses it when Me opens without an account", async () => {
+    named();
+    await mount(<SessionProvider><NoAccountMe /></SessionProvider>);
+    clean();
+  });
+  it("loses it where it waits beside an account's plans", async () => {
+    named();
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
+    await mount(<SessionProvider><StillInBrowser onUnsure={() => undefined} /></SessionProvider>);
+    clean();
+  });
+});
+
+describe("pxname: Use another number says what it deletes, and does not wait for ever", () => {
+  afterEach(() => vi.useRealTimers());
+  const atNameStep = async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+    routes["POST /auth/sign-out"] = () => ({ body: { ok: true } });
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+  };
+  const WARNING = "This also clears the plans and saves kept in this browser.";
+
+  it.each([
+    ["a kept plan", () => keepPlan(localStorage, kept())],
+    ["a kept plan whose time has passed", () => keepPlan(localStorage, kept({ window: { start: "2025-01-01T17:00:00Z", end: "2025-01-01T20:00:00Z" }, planDate: "2025-01-01" }))],
+    ["a kept save", () => localStorage.setItem("tonightly.browser.saves", JSON.stringify([{ target: { kind: "place", placeId: "p1" }, name: "Rooftop A", savedAt: "2026-12-20T10:00:00Z" }]))],
+  ])("with %s: says so, asks once, and only then signs out", async (_name, seed) => {
+    seed();
+    await atNameStep();
+    expect(box.textContent).toContain(WARNING);
+    await click(button("Use another number"));
+    expect(calls).not.toContain("POST /auth/sign-out");
+    await click(button("Keep them"));
+    expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
+    await click(button("Use another number"));
+    await click(button("Clear them and use another number"));
+    expect(calls).toContain("POST /auth/sign-out");
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
+  });
+
+  it("with nothing kept there is no line and one tap is enough", async () => {
+    await atNameStep();
+    expect(box.textContent).not.toContain(WARNING);
+    await click(button("Use another number"));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+  });
+
+  it("on a hanging line it signs out here after 5 seconds", async () => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(null) })));
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => undefined)));
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    vi.useFakeTimers();
+    await act(async () => button("Use another number")!.click());
+    await act(async () => { await vi.advanceTimersByTimeAsync(4_000); });
+    expect(localStorage.getItem(SESSION_KEY)).not.toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_100); });
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(box.querySelector("[data-step=phone]")).toBeTruthy();
+  });
+});
+
+describe("pxname: a friend's invite page and an account with no name", () => {
+  const token = `${"a".repeat(27)}.${"b".repeat(22)}`;
+  it.each([
+    ["no name: sent to finish sign-up, not offered Follow", null, "Sign in to follow", "Follow Zawadi"],
+    ["a name: offered Follow", "Amani", "Follow Zawadi", "Sign in to follow"],
+  ])("%s", async (_name, firstName, shown, hidden) => {
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ user: user(firstName) })));
+    routes["GET /seen/invites/*"] = () => ({ body: { inviter: { userId: "u-friend", firstName: "Zawadi" }, mine: false, following: false } });
+    await mount(<SessionProvider><InvitePage token={token} /></SessionProvider>);
+    expect(box.textContent).toContain(shown);
+    expect(box.textContent).not.toContain(hidden);
+  });
+});
+
+describe("pxname: a wrong code gives its advice once", () => {
+  const wrong = async (code: string, message: string) => {
+    routes["POST /auth/otp/start"] = () => ({ body: { resendAfterSeconds: 30, expiresInSeconds: 300 } });
+    routes["POST /auth/otp/verify"] = () => ({ status: 400, body: { error: { code, message } } });
+    await mount(<SessionProvider><SignIn /></SessionProvider>);
+    await type("input[name=phone]", "0700 000 000");
+    await submit();
+    await type("input[name=code]", "123456");
+    await submit();
+  };
+  const API_WORDS = "That code isn't right or has run out. Check the SMS, or ask for a new one.";
+
+  it("code_wrong: the page's own words only", async () => {
+    await wrong("code_wrong", API_WORDS);
+    expect(box.textContent).toContain("That code didn't work.");
+    expect(box.textContent).not.toContain(API_WORDS);
+    expect(box.textContent!.match(/ask for a new one/g)).toHaveLength(1);
+  });
+
+  it("any other refusal still says what it is", async () => {
+    await wrong("forbidden", "This account is suspended.");
+    expect(box.textContent).toContain("This account is suspended.");
+  });
+});
+
+// PXNAME review 1, finding 2. Tabs share the storage and nothing else, so what is stored when a renewal answers says
+// whether the sign-in it began with still stands. This page is the tab that renews; the other tab is its storage.
+describe("pxname fix 1: a sign-out in one tab is not undone by a renewal in another", () => {
+  afterEach(() => vi.useRealTimers());
+  const whoNow = () => document.querySelector("[data-testid=who]")?.textContent;
+  let answer!: (r: Response) => void;
+  let auth: Array<[string, string | null]> = [];
+  let ctx!: ReturnType<typeof useSession>;
+  function Who() {
+    const s = useSession();
+    ctx = s;
+    return <p data-testid="who">{s.state.me?.firstName ?? s.state.status}</p>;
+  }
+  const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+  const renewed = () => json(200, session({ accessToken: "made-up-access-2", refreshToken: "made-up-refresh-2" }));
+  /** A tab whose sign-in is near its end, with the renewal on its way. */
+  const renewing = async () => {
+    auth = [];
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() + 5_000).toISOString() })));
+    vi.stubGlobal("fetch", vi.fn((url: string, init?: RequestInit) => {
+      const path = new URL(url, "http://web.test").pathname;
+      auth.push([path, (init?.headers as Record<string, string>)?.authorization ?? null]);
+      return path === "/auth/refresh" ? new Promise<Response>((r) => { answer = r; }) : Promise.resolve(json(200, { ok: true }));
+    }));
+    await mount(<SessionProvider><Who /></SessionProvider>);
+    await vi.waitFor(() => expect(auth.map(([p]) => p)).toEqual(["/auth/refresh"]));
+    expect(whoNow()).toBe("Amani");
+  };
+  const otherTab = async (value: unknown) => {
+    if (value) localStorage.setItem(SESSION_KEY, JSON.stringify(value));
+    else localStorage.removeItem(SESSION_KEY);
+    await act(async () => { window.dispatchEvent(new StorageEvent("storage", { key: SESSION_KEY })); });
+  };
+  const late = async (r: Response) => {
+    await act(async () => answer(r));
+    await settle();
+  };
+
+  it("an answer after the sign-out is dropped, and the API is told to end what it renewed", async () => {
+    await renewing();
+    await otherTab(null);
+    keepPlan(localStorage, kept());
+    await late(renewed());
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(whoNow()).toBe("signed-out");
+    await vi.waitFor(() => expect(auth.at(-1)).toEqual(["/auth/sign-out", "Bearer made-up-access-2"]));
+    // Something kept since then is the next person's: the late answer does not clear it.
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+  });
+
+  it("the next person, signed in meanwhile, stays signed in, and nobody's session is ended", async () => {
+    await renewing();
+    const next = session({ accessToken: "made-up-b", refreshToken: "made-up-b-refresh", user: { ...user("Baraka"), id: "u-made-up-b" } });
+    await otherTab(next);
+    await late(renewed());
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!)).toEqual(next);
+    expect(whoNow()).toBe("Baraka");
+    expect(auth.map(([p]) => p)).toEqual(["/auth/refresh"]);
+  });
+
+  it.each([["for a passing reason", 503, "unavailable"], ["because the token is refused", 401, "session_ended"]])("a renewal that fails %s does not hand the old sign-in back", async (_why, status, code) => {
+    await renewing();
+    await otherTab(null);
+    keepPlan(localStorage, kept());
+    await late(json(status, { error: { code, message: "No." } }));
+    expect(whoNow()).toBe("signed-out");
+    await act(async () => ctx.setMe(user("Amani") as never));
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+  });
+
+  it("in this tab too: signed out after 5 seconds on a hanging line, a late answer changes nothing", async () => {
+    await renewing();
+    vi.useFakeTimers();
+    let out!: Promise<void>;
+    await act(async () => { out = ctx.signOut(); await vi.advanceTimersByTimeAsync(5_000); await out; });
+    vi.useRealTimers();
+    expect(whoNow()).toBe("signed-out");
+    await late(renewed());
+    expect(localStorage.getItem(SESSION_KEY)).toBeNull();
+    expect(whoNow()).toBe("signed-out");
+  });
+
+  it("with nobody signed out, a renewal is stored, and a passing failure keeps the sign-in", async () => {
+    await renewing();
+    await late(renewed());
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).refreshToken).toBe("made-up-refresh-2");
+    expect(whoNow()).toBe("Amani");
+    await act(async () => root!.unmount());
+    root = null;
+    document.body.innerHTML = "";
+    await renewing();
+    await late(json(503, { error: { code: "unavailable", message: "No." } }));
+    expect(JSON.parse(localStorage.getItem(SESSION_KEY)!).refreshToken).toBe("made-up-refresh");
+    expect(whoNow()).toBe("Amani");
   });
 });

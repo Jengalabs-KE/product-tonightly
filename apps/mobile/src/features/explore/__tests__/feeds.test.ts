@@ -12,7 +12,7 @@ const NOW = new Date("2026-11-30T15:30:00Z");
 
 function source(mount: Mount = {}) {
   const fake = hubFake({ mount, now: NOW });
-  const session = { getAccessToken: async () => null, invalidateAccess: () => undefined, getState: () => ({ status: "signedOut" as const }) };
+  const session = { getAccessToken: async () => null, invalidateAccess: () => undefined, getState: () => ({ status: "signedOut" as const }), accountId: () => null };
   const deps = { deviceId: "device-abc-123", fetch: fake.fetch, baseUrl: "http://api.test" };
   const src: HubSource = { api: makeClient(() => null, { ...deps, validate: true }), hub: makeHubCaller({ ...deps, session }), now: () => NOW };
   return { src, fake };

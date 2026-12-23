@@ -1,6 +1,6 @@
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Linking, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
@@ -8,6 +8,8 @@ import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
+import { readPhoneSaves } from "../phoneKept";
+import { readPhonePlans } from "../phonePlans";
 import { readTerms, recordTerms, TERMS_BOX } from "../terms";
 import { AuthPage } from "../v3";
 import { useSignedInGuard } from "./useStep";
@@ -35,7 +37,18 @@ export function NameScreen() {
       live = false;
     };
   }, [kv, userId]);
-  const { setMoved, setMovedPlans } = useOnboarding();
+  const { setMoved, setMovedPlans, setPhone, setTermsTickedAt } = useOnboarding();
+  // Signing out clears what is kept on this phone, so say so first.
+  const [holds, setHolds] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const holdsAny = useCallback(async () => (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0, [kv]);
+  useEffect(() => {
+    let live = true;
+    void holdsAny().then((h) => live && setHolds(h));
+    return () => {
+      live = false;
+    };
+  }, [holdsAny]);
   const [name, setName] = useState(me?.firstName ?? "");
   const [agreedAt, setAgreedAt] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -67,9 +80,46 @@ export function NameScreen() {
     }
   };
 
+  // Out of the step without finishing it, as on the web: signed out (the guard goes to Welcome), and nothing is
+  // left for the next person.
+  const anotherNumber = async (sure: boolean) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    try {
+      // Read at the tap, so a quick one cannot get past the question.
+      if (!sure && (await holdsAny())) {
+        setHolds(true);
+        setAsking(true);
+        return;
+      }
+      setPhone(null);
+      setTermsTickedAt(null);
+      setMoved([]);
+      setMovedPlans([]);
+      await session.signOut();
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
+  };
+
   return (
     <AuthPage testID="name" title="What do friends call you?" lead="Shown on plans and Takes."
-      bottom={<Button full loading={busy} disabled={busy || !ok} onPress={() => void next()} testID="next">Next</Button>}>
+      bottom={
+        <View style={{ gap: space[2] }}>
+          <Button full loading={busy} disabled={busy || !ok} onPress={() => void next()} testID="next">Next</Button>
+          {holds ? <Text variant="footnote" color="text-2" style={{ textAlign: "center" }}>This also clears the plans and saves kept on this phone.</Text> : null}
+          {asking ? (
+            <>
+              <Button full variant="secondary" disabled={busy} onPress={() => void anotherNumber(true)} testID="another-number-sure">Clear them and use another number</Button>
+              <Button full variant="ghost" disabled={busy} onPress={() => setAsking(false)} testID="keep-them">Keep them</Button>
+            </>
+          ) : (
+            <Button full variant="ghost" disabled={busy} onPress={() => void anotherNumber(false)} testID="another-number">Use another number</Button>
+          )}
+        </View>
+      }>
       <View style={{ gap: space[4] }}>
         <TextField label="First name" placeholder="Your first name" autoComplete="given-name" textContentType="givenName" autoFocus maxLength={40}
           value={name} onChangeText={(t) => { setName(t); if (error) setError(null); }} onSubmitEditing={() => void next()} testID="name-input" />

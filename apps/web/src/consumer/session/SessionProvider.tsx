@@ -75,8 +75,9 @@ function put(key: string, value: string | null) {
 const write = (s: Stored | null) => put(KEY, s && JSON.stringify(s));
 
 /** One id per browser, so the API can apply its per-device limits. A new one after each sign-out,
- * so two people who share a computer are not linked by it. */
-export function deviceId(): string {
+ * so two people who share a computer are not linked by it. None when the browser cannot keep one: send nothing
+ * then, never a stand-in, and the API counts the address. A shared stand-in would be one limit for all of them. */
+export function deviceId(): string | undefined {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
@@ -85,9 +86,14 @@ export function deviceId(): string {
     }
     return id;
   } catch {
-    return "web-unknown-device"; // the same for every browser that blocks storage: never count by it (ask/AskAnswer.tsx)
+    return undefined;
   }
 }
+
+const deviceHeader = (): Record<string, string> => {
+  const id = typeof window === "undefined" ? undefined : deviceId();
+  return id ? { "x-device-id": id } : {};
+};
 
 /** Runs fn while holding a lock shared by every tab (falls back to no lock in old browsers). */
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -133,7 +139,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, [adopt]);
 
   // A bare client for the refresh call itself (no token, no retry loop).
-  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
+  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: deviceHeader() }), []);
 
   const refresh = useCallback(async (refusedToken?: string): Promise<Stored | null> => {
     while (inflight.current) {
@@ -147,6 +153,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (latest.accessToken !== refusedToken && msLeft(latest) > 60_000) return latest;
       try {
         const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
+        const now = read();
+        // Signed out in some tab while this was on its way: the answer is dropped, and what it renewed ends at the API.
+        if (!now) void createLazyClient({ baseUrl: API_URL, getToken: () => s.accessToken }).call("signOut").catch(() => {});
+        // Or somebody signed in since: theirs stands.
+        if (now?.refreshToken !== latest.refreshToken) return now;
         const next = toStored(s);
         write(next);
         return next;
@@ -155,12 +166,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // inside its grace window. Wait a beat and take whatever is stored now.
         const conflict = e instanceof ApiCallError && e.code === "conflict";
         if (conflict) await new Promise((r) => setTimeout(r, 1200));
+        // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
+        const now = read();
+        if (conflict || now?.refreshToken !== latest.refreshToken) return now;
         // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
         // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-        else if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return latest;
-        // Somebody may have stored a newer session meanwhile; after a conflict, whatever is stored is kept.
-        const now = read();
-        if (now && (conflict || now.refreshToken !== latest.refreshToken)) return now;
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
         endSession();
         return null;
       }
@@ -184,15 +195,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
-    () =>
+    (): Client => {
       // eslint-disable-next-line react-hooks/refs
-      createLazyClient({
+      const c = createLazyClient({
         baseUrl: API_URL,
         getToken,
-        headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
+        headers: deviceHeader(),
         validate: process.env.NODE_ENV !== "production",
-      }),
-    [getToken],
+      });
+      return {
+        call: (name, req) =>
+          c.call(name, req).catch((e: unknown) => {
+            // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
+            // too, so this browser signs out now and not when the token runs out.
+            const token = current.current?.accessToken;
+            if (e instanceof ApiCallError && e.code === "session_ended" && token) void refresh(token);
+            throw e;
+          }),
+      };
+    },
+    [getToken, refresh],
   );
 
   useEffect(() => {

@@ -33,7 +33,8 @@ export function errorText(e: unknown): string {
       return "Too many tries. Wait a little and try again.";
     }
     if (e.code === "guest_not_allowed") return GUEST_ACCOUNT;
-    if (e.code === "internal" || e.code === "unavailable" || e.status >= 500) return BROKE;
+    // "gone" is our own "reload this page" (stale-page.ts): its words are shown.
+    if (e.code === "internal" || e.code === "unavailable" || (e.status >= 500 && e.code !== "gone")) return BROKE;
     return e.message || BROKE;
   }
   if (e instanceof TypeError) return OFFLINE;

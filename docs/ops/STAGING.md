@@ -79,6 +79,7 @@ Git ignores this file. It never leaves the server.
 | Variable | What to put (by name; values stay on the server) |
 | --- | --- |
 | `STAGING_PUBLIC_URL` | The address people open. Leave the default for SSH-tunnel use. After step 7, the tunnel's link |
+| `STAGING_LANDING_URL` | Empty until the landing site has an address. Then that `https://` address, and rebuild the web app |
 | `STAGING_PORT` | Front-door port on the server, 5180–5189. Default 5188 |
 | `STAGING_FIXED_HOST`, `STAGING_FIXED_BIND` | Empty. Only step 8 fills them |
 | `DATABASE_URL` | Postgres URL for `tonightly_staging` on the host `supabase_db_tonightly`, port 5432, user `postgres` (the stack's Docker network; not exposed) |
@@ -128,6 +129,8 @@ Then open `http://127.0.0.1:5188` on the Mac.
 
 **Sign-in on staging (decision 44).** Set `STAGING_SEED_SIGNIN=on` in `.env.staging`: any phone number signs in with no code (the app asks for 6 digits and takes any). Use made-up numbers only. Anyone who can open staging can sign in as any number, so with a public link (step 7) treat everything on staging as visible to whoever has the link. The API refuses to start with this switch in production.
 
+**Before any real person tests:** switch to personal invite codes. The steps are in [TESTER-CODES.md](TESTER-CODES.md).
+
 Check health with `bash infra/staging/deploy.sh status`, and the API at `http://127.0.0.1:5188/_api/health`.
 
 **Step 7 (optional, only after Nilay's yes). A link for Nilay's phone.**
@@ -135,8 +138,8 @@ Check health with `bash infra/staging/deploy.sh status`, and the API at `http://
 This puts staging on the public internet behind a random link. It uses test data only, and nothing else on the server is exposed. Set `GUEST_GATEWAY_SECRET` first (step 3): the first command below does not check it, and `deploy.sh` then stops without it.
 
 ```bash
-COMPOSE_PROFILES=public docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
+COMPOSE_PROFILES=public docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging up -d tunnel
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs tunnel | grep trycloudflare.com
 ```
 
 Then rebuild the web app for that link, because the browser needs the API's public address:
@@ -210,7 +213,7 @@ It prints `places`, `filled`, `no_text` and `unparsed`. `filled` 0 is normal str
 
 ```bash
 BK=infra/staging/backups/tonightly_staging-before-osm.dump
-sc() { docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
+sc() { docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging "$@"; }
 if [ -s "$BK" ]; then
   sc stop api worker
   docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -n public -n private -n pseudo -n ranking -n wh_export -n staging_ops -d tonightly_staging < "$BK" || echo "pg_restore reported errors: read them above"
@@ -332,7 +335,7 @@ The same checks apply to `rollback --apply`, and to `COMPOSE_PROFILES='*'`, whic
 If it does not open, read the log. If the log shows the certificate was refused (a rate limit), Caddy retries by itself. Meanwhile use the step 7 quick tunnel. The log also may show a note about HTTP/3 (UDP 443). That is harmless: only TCP is opened, and browsers fall back to it.
 
 ```bash
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging logs fixed-link
 ```
 
 A plain `deploy.sh deploy --apply` later should leave the link running.
@@ -344,7 +347,7 @@ After `deploy.sh down`, switch it on again with the command above. Always use th
 ### Switch it off
 
 ```bash
-docker compose --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link rm -sf fixed-link
+docker compose -p plansy-staging --env-file infra/staging/.env.staging -f infra/staging/compose.yaml --project-directory infra/staging --profile fixed-link rm -sf fixed-link
 ```
 
 Then empty `STAGING_FIXED_BIND`, put `STAGING_PUBLIC_URL` back to `http://127.0.0.1:5188`, remove the two Oracle rules and run `bash infra/staging/deploy.sh deploy --apply`. The certificate stays saved for next time.

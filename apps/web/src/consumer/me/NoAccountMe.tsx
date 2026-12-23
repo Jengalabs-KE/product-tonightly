@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
 import { Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
+import { PruneKeptPlans } from "../kept/pruneKept";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel, windowText } from "../plan/words";
 import { accountLinks } from "../session/RequireSignIn";
@@ -25,6 +26,7 @@ export function NoAccountMe({ initial, initialPlans }: { initial?: BrowserSave[]
   const l = accountLinks("/me");
   return (
     <div className="c-wrap c-narrow c-stack" data-testid="no-account-me" style={{ paddingTop: "2rem", maxWidth: 480 }}>
+      <PruneKeptPlans />
       <Text variant="title-1" as="h1">Me</Text>
       <Notice tone="plain">
         <strong>In this browser only.</strong> You&apos;re looking around without an account. Saves and plans stay in this browser; create an account to keep them on every device and plan with friends.

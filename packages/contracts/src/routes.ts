@@ -16,6 +16,7 @@ import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./
 import { notifyRoutes } from "./notify";
 import { tierRoutes } from "./tiers";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import { guestDataRoutes } from "./guest-data";
 import * as Id from "./i-decide";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
@@ -433,6 +434,8 @@ export const routes = {
   ...freedAlertRoutes,
   // pf22: "Report a problem" and "Claim this page" (packages/contracts/src/listings.ts)
   ...listingRoutes,
+  // pfgdel: a guest with only a link sees and deletes what we keep about them (packages/contracts/src/guest-data.ts)
+  ...guestDataRoutes,
 } as const;
 
 export type Routes = typeof routes;

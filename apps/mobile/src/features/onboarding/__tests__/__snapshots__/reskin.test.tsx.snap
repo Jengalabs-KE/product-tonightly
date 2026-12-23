@@ -197,7 +197,9 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
     id=name-input name="First name" ink=rgb(243,244,246)
   bg=rgb(23,24,28)
     role=button id=next name="Next" bg=rgb(147,178,255)
-      ink=rgb(23,24,28) "Next""
+      ink=rgb(23,24,28) "Next"
+    role=button id=another-number name="Use another number" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Use another number""
 `;
 
 exports[`each onboarding screen renders in light and dark > Name: a snapshot in each theme, and the two differ > light 1`] = `
@@ -209,7 +211,9 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
     id=name-input name="First name" ink=rgb(23,24,28)
   bg=rgb(245,246,248)
     role=button id=next name="Next" bg=rgb(36,87,245)
-      ink=rgb(255,255,255) "Next""
+      ink=rgb(255,255,255) "Next"
+    role=button id=another-number name="Use another number" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Use another number""
 `;
 
 exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > dark 1`] = `

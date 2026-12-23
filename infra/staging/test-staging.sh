@@ -34,6 +34,8 @@ check 5 "restore failure does not stop the restart" "$HERE/deploy.sh" '|| echo "
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
 check 3 "runbook states how sign-in works" "$ROOT/docs/ops/STAGING.md" 'STAGING_SEED_SIGNIN=on'
 check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.yaml" 'STAGING_SEED_SIGNIN'
+check pt1 "compose passes the tester code switch, off by default" "$HERE/compose.yaml" '  TESTER_CODES: ${TESTER_CODES:-}'
+check pt1 "settings template names the tester code switch" "$HERE/staging.env.example" 'TESTER_CODES='
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 n=$(grep -cF 'GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}' "$HERE/compose.yaml")
 if [ "$n" = 2 ]; then echo "ok   [ps11] the guest secret reaches the API and the web app"; else echo "FAIL [ps11] guest secret passed $n time(s), want 2"; fail=1; fi
@@ -76,7 +78,7 @@ cfg() {
   local bind=$1 host=$2; shift 2
   env -u COMPOSE_PROFILES DATABASE_URL=x SUPABASE_JWT_SECRET=x API_HASH_KEY=x STAGING_PORT=5188 \
     STAGING_FIXED_BIND="$bind" STAGING_FIXED_HOST="$host" \
-    docker compose --env-file "$HERE/staging.env.example" -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
+    docker compose -p plansy-staging --env-file "$HERE/staging.env.example" -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
 }
 # block: only the fixed-link service out of a full config.
 block() { awk '/^  fixed-link:$/ {f=1; print; next} /^[^ ]/ || /^  [^ ]/ {f=0} f'; }
@@ -192,6 +194,53 @@ check T17 "runbook advises a network security group" "$ROOT/docs/ops/STAGING.md"
 check T17 "runbook says to check ports 80 and 443 are free" "$ROOT/docs/ops/STAGING.md" '`ss -ltn` and `docker ps`'
 check T17 "runbook has the HTTP/3 note" "$ROOT/docs/ops/STAGING.md" 'HTTP/3 (UDP 443)'
 absent T17 "runbook has no start-only command that skips deploy.sh" "$ROOT/docs/ops/STAGING.md" 'up -d fixed-link'
+
+# ---- Every compose call names the project itself, so no shell setting can change it (pfdep). ----
+# deploy.sh runs from a throw-away copy of the tree, so its backups, migrations and database build are
+# made up. The stand-in docker only writes down its arguments: nothing real is run.
+tree="$tmp/tree"; mkdir -p "$tree/infra/staging" "$tree/supabase/migrations" "$tree/apps/api/scripts" "$tmp/rec"
+cp "$HERE/deploy.sh" "$HERE/compose.yaml" "$tree/infra/staging/"
+: > "$tree/supabase/migrations/0001_made_up.sql"
+: > "$tree/apps/api/scripts/test-db.sh"
+cat > "$tmp/rec/docker" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+case "$*" in
+  *pg_database*) echo "$FAKE_DB_EXISTS" ;;
+  "exec -i "*) cat >/dev/null ;;
+esac
+EOF
+chmod +x "$tmp/rec/docker"
+# rec <env name of an existing database, or empty> <deploy.sh args...>
+rec() {
+  local exists=$1; shift
+  env PATH="$tmp/rec:$PATH" DOCKER_HOST=unix:///nonexistent DOCKER_LOG="$tmp/docker.log" FAKE_DB_EXISTS="$exists" \
+    COMPOSE_PROJECT_NAME=other COMPOSE_PROFILES= STAGING_ENV_FILE="$tmp/set.env" \
+    bash "$tree/infra/staging/deploy.sh" "$@" </dev/null >"$tmp/rec.out" 2>&1
+}
+pfdep() { # pfdep <description> <command...>: ok if the command succeeds
+  local what=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "ok   [pfdep] $what"; else echo "FAIL [pfdep] $what"; fail=1; fi
+}
+: > "$tmp/docker.log"
+pfdep "stand-in run: plan" rec 1 plan
+pfdep "stand-in run: init" rec "" init --apply
+pfdep "stand-in run: deploy" rec 1 deploy --apply
+pfdep "stand-in run: rollback with database restore" rec 1 rollback --restore-db --apply
+pfdep "stand-in run: status" rec 1 status
+pfdep "stand-in run: down" rec 1 down --apply
+grep '^compose ' "$tmp/docker.log" > "$tmp/compose.log"
+for sub in config build up ps stop down; do
+  pfdep "the stand-in saw 'compose $sub'" grep -qE " $sub( |\$)" "$tmp/compose.log"
+done
+unnamed=$(grep -vE '^compose -p plansy-staging ' "$tmp/compose.log")
+pfdep "with COMPOSE_PROJECT_NAME=other set, every compose call names plansy-staging" test -z "$unnamed"
+[ -z "$unnamed" ] || printf '%s\n' "$unnamed" | sed 's/^/       unnamed: /'
+# The calls written in the scripts and the runbooks (comments and prose aside).
+written=$(grep -nE '^[^#`]*docker compose (-|up|logs|ps|stop|down|build|config)' \
+  "$HERE"/*.sh "$ROOT/docs/ops/STAGING.md" "$ROOT/docs/runbooks/rotate-a-key.md" | grep -vF 'docker compose -p plansy-staging ' | grep -vF "written=")
+pfdep "every written compose command names plansy-staging" test -z "$written"
+[ -z "$written" ] || printf '%s\n' "$written" | sed 's/^/       unnamed: /'
 
 # Nothing real in git, and the runbook says how.
 t17 "example host name is empty" grep -qx 'STAGING_FIXED_HOST=' "$HERE/staging.env.example"

@@ -107,11 +107,12 @@ export function suggestPorts(deps: Deps, catalog: DbCatalog, byUserId: string): 
 
     async savePicks(planId: string, trigger: SuggestTrigger, picks: Pick[]): Promise<Pick[]> {
       return deps.db.service(byUserId, async (tx): Promise<Pick[]> => {
-        // Only places that are listed and open (or opening) can be picked, as createPitch requires.
+        // Only places that are listed and open can be picked. Stricter than createPitch: a member may
+        // pitch a place that is opening soon, Tilly never picks one.
         const liveIds = new Set(
           (await tx<{ id: string }[]>`
             select id from public.places where id = any(${picks.map((p) => p.id)}::uuid[])
-               and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily')`).map((r) => r.id),
+               and listing_status = 'live' and status not in ('closed_permanently', 'closed_temporarily', 'opening_soon')`).map((r) => r.id),
         );
         picks = picks.filter((p) => liveIds.has(p.id));
         if (!picks.length) return [];

@@ -1,7 +1,7 @@
 // Everything the night page and Square up read and send, through the shared typed client. No React
 // here, so every state (loading data, nothing yet, offline, error, no access) can be tested with a
 // fake client. A tap sends one call: nothing here retries by itself.
-import { ApiCallError, type Client, type NightAskResult, type NightView, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
+import { ApiCallError, type Client, type NightAskResult, type NightView, type SeenShare, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { clock } from "@/src/consumer/lib/format";
 import { buildCard, isDecidedStatus, winningPitch, type NightCard, type Place } from "./card";
 import type { SquareUpInput } from "./split";
@@ -294,9 +294,9 @@ export async function loadLinkGuests(api: Client, planId: string): Promise<LinkG
   }
 }
 
-/** The payer marks their own share paid ("I've paid", or "paid in cash"); the person who paid confirms, says not received, lets off or notes a reminder. */
-export function sendShareAction(api: Client, planId: string, userId: string, action: ShareAction): Promise<SquareUpResult2> {
-  return squareUpCall(() => api.call("squareUpShare", { params: { planId, userId }, body: { action } }));
+/** `seen`: the bill and amount on the payer's screen; if they changed, nothing is saved. The payer marks their own share paid ("I've paid", or "paid in cash"); the person who paid confirms, says not received, lets off or notes a reminder. */
+export function sendShareAction(api: Client, planId: string, userId: string, action: ShareAction, seen?: SeenShare): Promise<SquareUpResult2> {
+  return squareUpCall(() => api.call("squareUpShare", { params: { planId, userId }, body: seen ? { action, seen } : { action } }));
 }
 
 export function notePosted(api: Client, planId: string): Promise<SquareUpResult2> {

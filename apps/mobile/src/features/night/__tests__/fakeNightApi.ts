@@ -8,7 +8,7 @@
  * `routed(base, as)` gives a client that answers the night and Square up routes here and sends every
  * other route on to `base` (the Plan fake). `as` is who is calling.
  */
-import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, routes, type Client, type RouteName } from "@tonightly/contracts";
+import { ApiCallError, HOME_SAFE_ASK_EVERY_MIN, billChangedWords, routes, type Client, type RouteName, type SeenShare } from "@tonightly/contracts";
 import { confirmReceived, markPaid, newShare, notReceived, recordReminder, waive, type Share } from "../logic/split";
 import { squareUp as b23 } from "../logic/b23/squareup";
 
@@ -145,6 +145,9 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         return suView(as);
       }
       case "squareUpShare": {
+        const { seen } = req.body as { seen?: SeenShare };
+        const dueNow = su?.shares.find((s) => s.memberId === req.params!.userId)?.amount ?? null;
+        if (seen && (su?.id !== seen.squareUpId || dueNow !== seen.due)) throw err(409, "conflict", billChangedWords(seen, dueNow));
         if (!su || su.payerGone || su.status !== "open") throw err(404, "not_found", "This Plan has no open Square up.");
         const target = req.params!.userId!;
         const idx = su.shares.findIndex((s) => s.memberId === target);

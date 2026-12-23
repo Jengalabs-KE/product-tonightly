@@ -16,6 +16,7 @@
  *   lets someone off or sends a reminder;
  * - the collector can start over only while nobody else has paid.
  */
+import type { SeenShare } from "@tonightly/contracts";
 import type { Kv } from "@/src/shell/kv";
 import { keepForPlan, nightKeys } from "./store";
 import {
@@ -74,6 +75,7 @@ export interface NewSquareUp {
   draft: SplitDraft;
 }
 
+export type { SeenShare };
 export type ShareAction = "mark_paid" | "paid_cash" | "confirm" | "not_received" | "waive" | "remind";
 
 export interface SquareUpPort {
@@ -83,7 +85,8 @@ export interface SquareUpPort {
   get(planId: string, viewerId: string, names?: Record<string, string>): Promise<SquareUp | null>;
   /** `members` are the plan's members; the viewer must be one of them and becomes the collector. */
   create(planId: string, viewerId: string, members: readonly string[], s: NewSquareUp): Promise<SquareUp>;
-  act(planId: string, viewerId: string, memberId: string, action: ShareAction): Promise<SquareUp>;
+  /** `seen`: the bill and amount on the payer's screen. If they changed, the routes save nothing and say so. */
+  act(planId: string, viewerId: string, memberId: string, action: ShareAction, seen?: SeenShare): Promise<SquareUp>;
   /** The collector starts over (only while nobody else has paid). */
   discard(planId: string, viewerId: string): Promise<void>;
   /** The split reached the plan chat (collector only). */

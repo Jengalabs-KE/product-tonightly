@@ -324,14 +324,56 @@ out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r3" --photos skip --apply 2>&1);
 check "then the restore brings the 8 accounts back" test "$rc" = 0 -a "$(q "${PREFIX}_r3" -c "select count(*) from public.users where handle like 'made_up_2%'" 2>/dev/null)" = 8
 export STAGING_DB=$SRC
 
+echo "deploy.sh: no restore over live data, and no plain dump left lying about"
+DEPLOY="$ROOT/infra/staging/deploy.sh"
+# A made-up docker: it writes down each call, says yes, and prints a made-up dump. Nothing real is built, started or read.
+mkdir -p "$T/fake" "$T/dep"; chmod 755 "$T/dep"
+cat >"$T/fake/docker" <<'SH'
+#!/usr/bin/env bash
+echo "docker $*" >>"$FAKE_LOG"
+case "$*" in
+  *pg_dump*) echo "made-up dump" ;;
+  *"select 1 from pg_database"*) echo 1 ;;
+  *"select name from staging_ops.applied"*) ls "$FAKE_MIGRATIONS" | grep -v pt3a_01 ;;
+  *psql*" -c "*) : ;;
+  *psql*) cat >/dev/null; exit "${FAKE_MIGRATE_RC:-0}" ;;
+esac
+SH
+chmod +x "$T/fake/docker"
+printf 'DATABASE_URL=made-up\nSUPABASE_JWT_SECRET=%s\nAPI_HASH_KEY=%s\n' "made-up-made-up-made-up-made-up-1" "made-up-made-up-made-up-made-up-2" >"$T/dep.env"
+dep() { : >"$T/fake.log"; PATH="$T/fake:$PATH" FAKE_LOG="$T/fake.log" FAKE_MIGRATIONS="$ROOT/supabase/migrations" STAGING_ENV_FILE="$T/dep.env" STAGING_BACKUPS="$T/dep" bash "$DEPLOY" "$@" 2>&1; }
+for how in "rollback --restore-db" "rollback --restore-db --apply" "--apply --restore-db rollback" "deploy --restore-db --apply"; do
+  # shellcheck disable=SC2086
+  out=$(dep $how); rc=$?
+  [ "$rc" = 2 ] && [ ! -s "$T/fake.log" ] && has "$out" "infra/monitoring/restore.sh" && has "$out" "docs/runbooks/restore.md" && pass "deploy.sh $how: refused before anything runs, and names restore.sh" || fail "deploy.sh $how (exit $rc)" "$out $(cat "$T/fake.log")"
+done
+out=$(dep rollback --apply); rc=$?
+[ "$rc" = 0 ] && grep -q 'image tag plansy-staging-api:previous plansy-staging-api:current' "$T/fake.log" && grep -q 'up -d --no-build' "$T/fake.log" && ! grep -Eq 'pg_restore|psql' "$T/fake.log" \
+  && pass "plain rollback still works: previous images, no rebuild, the database is not touched" || fail "deploy.sh rollback --apply (exit $rc)" "$out"
+out=$(dep rollback); rc=$?
+[ "$rc" = 0 ] && ! grep -Eq 'image tag| up ' "$T/fake.log" && pass "plain rollback dry run changes nothing" || fail "deploy.sh rollback dry run (exit $rc)" "$out"
+echo old >"$T/dep/$SRC-old.dump"; touch -d '8 days ago' "$T/dep/$SRC-old.dump"
+echo cut >"$T/dep/$SRC-cut.dump.partial"; touch -d '8 days ago' "$T/dep/$SRC-cut.dump.partial"
+echo recent >"$T/dep/$SRC-recent.dump"; touch -d '6 days ago' "$T/dep/$SRC-recent.dump"; chmod 644 "$T/dep/$SRC-recent.dump"
+out=$(umask 022; dep deploy --apply); rc=$?
+check "deploy.sh writes its dump and goes on (exit $rc)" test "$rc" = 0 -a "$(ls "$T/dep"/tonightly_staging-*.dump | wc -l)" = 1
+check "dumps older than 7 days are gone, a newer one stays" test ! -e "$T/dep/$SRC-old.dump" -a ! -e "$T/dep/$SRC-cut.dump.partial" -a -e "$T/dep/$SRC-recent.dump"
+check "no dump, and not the folder, is readable by others" test -z "$(find "$T/dep" -perm /077)"
+out=$(FAKE_MIGRATE_RC=1 dep deploy --apply); rc=$?
+[ "$rc" = 1 ] && has "$out" "pt3a_01" && has "$out" "infra/monitoring/restore.sh" && ! has "$out" "restore-db" && pass "a failed migration points at restore.sh, not at the old way" || fail "failed migration text (exit $rc)" "$out"
+out=$(grep -nE 'restore-db|--clean' "$DEPLOY" "$ROOT/docs/ops/STAGING.md" "$ROOT/docs/runbooks/restore.md" "$HERE"/README.md "$HERE"/*.env.example "$HERE"/crontab.example | grep -vE 'restore-db\)$|--restore-db is gone|it now refuses' || true)
+check "no script or page here still offers a restore over the live database" test -z "$out"
+
 echo "Old files go by the rule"
 rm -f "$N"/*
 fake() { local f="$N/plansy-$SRC-$(date -u -d "$1 days ago" +%Y%m%dT%H%M%SZ).backup.gpg"; echo old >"$f"; echo x >"$f.sha256"; }
 for d in 1 2 3 4 5 6 7 8 9 31 40; do fake "$d"; done
-echo legacy >"$N/old.dump"; echo mine >"$BK/$SRC-20200101T000000Z.dump"
+echo legacy >"$N/old.dump"; echo mine >"$BK/$SRC-20200101T000000Z.dump"; chmod 644 "$BK/$SRC-20200101T000000Z.dump"
+echo aged >"$BK/$SRC-aged.dump"; touch -d '8 days ago' "$BK/$SRC-aged.dump"; echo note >"$BK/note.txt"; touch -d '90 days ago' "$BK/note.txt"
 out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
 check "after a new backup: the newest 7 stay (exit $rc)" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 7 -a "$(ls "$N"/*.sha256 | wc -l)" = 7
-check "other files are not touched" test -f "$N/old.dump" -a -f "$BK/$SRC-20200101T000000Z.dump"
+check "other files are not touched" test -f "$N/old.dump" -a -f "$BK/$SRC-20200101T000000Z.dump" -a -f "$BK/note.txt"
+check "deploy.sh's plain dumps: one 8 days old is gone, a new one is owner-only" test ! -e "$BK/$SRC-aged.dump" -a "$(stat -c %a "$BK/$SRC-20200101T000000Z.dump")" = 600
 rm -f "$N"/*; for d in 31 40; do fake "$d"; done
 out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
 check "none older than 30 days stays once there is a newer one" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 1

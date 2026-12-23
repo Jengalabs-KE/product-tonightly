@@ -25,6 +25,8 @@ KEEP=${KEEP_BACKUPS:-7}              # newest backups kept
 KEEP_DAYS=${BACKUP_KEEP_DAYS:-30}    # and none older than this, except the newest one
 LIST_DAYS=${DELETION_LIST_DAYS:-45}  # deletion list entries kept this long; a backup this old is never restored
 
+DUMP_KEEP_DAYS=${DUMP_KEEP_DAYS:-7}  # deploy.sh's plain dumps: not encrypted, so gone after this many days (the same rule as in deploy.sh)
+
 # Photo store: the Supabase Storage API. Empty means photos are not switched on.
 STORAGE_API=${BACKUP_STORAGE_URL:-}
 [ -n "$STORAGE_API" ] || [ -z "${SUPABASE_URL:-}" ] || STORAGE_API="${SUPABASE_URL%/}/storage/v1"
@@ -42,6 +44,7 @@ check_settings() {
   [[ "$KEEP" =~ ^[0-9]+$ ]] && [ "$KEEP" -ge 3 ] || usage_die "KEEP_BACKUPS must be a number, 3 or more."
   [[ "$KEEP_DAYS" =~ ^[0-9]+$ ]] && [[ "$LIST_DAYS" =~ ^[0-9]+$ ]] && [ "$KEEP_DAYS" -ge 7 ] && [ "$LIST_DAYS" -gt "$KEEP_DAYS" ] \
     || usage_die "BACKUP_KEEP_DAYS must be 7 or more, and DELETION_LIST_DAYS larger than it."
+  [[ "$DUMP_KEEP_DAYS" =~ ^[0-9]+$ ]] && [ "$DUMP_KEEP_DAYS" -ge 1 ] && [ "$DUMP_KEEP_DAYS" -le 30 ] || usage_die "DUMP_KEEP_DAYS must be 1 to 30."
   [[ "$DB" =~ ^[a-z_][a-z0-9_]{2,40}$ ]] && [ "$DB" != postgres ] || usage_die "STAGING_DB must be a plain name and not 'postgres'."
   case "$PREP" in supabase|schemas|none) ;; *) usage_die "DRILL_SCRATCH_PREP must be supabase, schemas or none." ;; esac
 }

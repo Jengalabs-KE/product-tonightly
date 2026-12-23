@@ -9,7 +9,7 @@
 # the database's own secrets (the contact key), and every file in the photo store. Encrypted with the key in
 # BACKUP_KEY_FILE. The file is read back and checked in full before it takes its place.
 # Old files: after a good new backup, the newest KEEP_BACKUPS (7) stay, none older than BACKUP_KEEP_DAYS (30)
-# except the newest. It touches no other file, and never deploy.sh's own dumps.
+# except the newest. deploy.sh's plain dumps are made owner-only, and go after DUMP_KEEP_DAYS (7). No other file is touched.
 # Staging is only read. Restore with restore.sh (docs/runbooks/restore.md).
 set -euo pipefail
 
@@ -37,7 +37,7 @@ echo "[3] Copy the photo store"; run "$([ "$photos" = on ] && echo "photos.py ex
 echo "[4] Pack and encrypt into a temporary file"; run "tar | gpg --symmetric --cipher-algo AES256 > ${final#"$ROOT"/}.partial"
 echo "[5] Read it all back: it decrypts, every part matches, the dump reads to the end"
 echo "[6] Move it into place"; run mv ".partial" "${final#"$ROOT"/}"
-echo "[7] Old files: keep the newest $KEEP, drop any older than $KEEP_DAYS days (never the newest)"
+echo "[7] Old files: keep the newest $KEEP, drop any older than $KEEP_DAYS days (never the newest); drop deploy.sh's plain dumps older than $DUMP_KEEP_DAYS days"
 if [ "$APPLY" = 0 ]; then echo "Dry run finished: 7 steps listed, nothing touched. Add --apply to run them."; exit 0; fi
 
 need_key
@@ -105,6 +105,8 @@ while IFS= read -r f; do
   t=$(backup_time "$f") || continue
   if [ "$i" -gt "$KEEP" ] || [ $((now - t)) -gt $((KEEP_DAYS * 86400)) ]; then rm -f -- "$f" "$f.sha256"; fi
 done <<<"$(backup_files)"
+find "$BACKUP_ROOT" -maxdepth 1 -type f \( -name '*.dump' -o -name '*.dump.partial' \) -mtime +"$((DUMP_KEEP_DAYS - 1))" -delete
+find "$BACKUP_ROOT" -maxdepth 1 -type f -name '*.dump' -exec chmod 600 {} +
 echo "Done: ${final#"$ROOT"/} ($(stat -c %s "$final") bytes; $(wc -l <"$WORKDIR/check/counts.tsv") tables counted, $nphotos photo file(s)); $(backup_files | wc -l | tr -d ' ') kept."
 old=$(find "$NIGHTLY" -maxdepth 1 -name '*.dump' | wc -l | tr -d ' ')
 [ "$old" = 0 ] || echo "Note: $old older unencrypted .dump file(s) are still in ${NIGHTLY#"$ROOT"/}. Delete them by hand once this backup has passed a restore drill."

@@ -35,8 +35,8 @@ Decide:
 
 - **A restore only goes into an empty database.** `restore.sh` creates it, or takes one that holds nothing at all. It refuses anything else. You never restore over the damaged one: you keep it, and swap the names at the end.
 - **The deletion list is applied after every restore.** `restore.sh` does it itself. If you ever restore any other way, run `bash infra/monitoring/deletion-list.sh apply --db <database> --apply` before anyone can reach that database.
-- **Do not use `deploy.sh rollback --restore-db`.** It writes over the running database and knows nothing about the deletion list. The same for `pg_restore --clean`.
-- **Do not restore a `deploy.sh` dump** (`infra/staging/backups/*.dump`) if it is more than 45 days old. The list no longer reaches back that far.
+- **Never restore over the running database**, with `pg_restore --clean` or any other way: it knows nothing about the deletion list. `deploy.sh rollback --restore-db` used to do that; it now refuses and sends you here.
+- **`restore.sh` does not take a `deploy.sh` dump** (`infra/staging/backups/*.dump`). Those are plain files for a look at the data just before a deploy, and are gone after 7 days.
 
 ## Restore
 
@@ -149,7 +149,7 @@ One file, `plansy-<database>-<UTC time>.backup.gpg`, with its checksum beside it
 
 **Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** random IDs and dates only (accounts, and guests with only a plan link who deleted their data), kept 45 days; a backup 45 days old or more is never restored.
 
-`deploy.sh` still writes its own unencrypted pre-deploy dumps (the newest 7). They are not covered by these rules.
+**`deploy.sh` dumps:** the plain dump written before each deploy is readable by its owner only. The newest 7 are kept, and none older than 7 days: `deploy.sh` and the nightly backup both remove them.
 
 ## Backups and the drill
 

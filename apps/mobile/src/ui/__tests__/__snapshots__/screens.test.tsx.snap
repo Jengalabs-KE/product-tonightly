@@ -57,6 +57,9 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
         ink=rgb(211,214,220) "18+"
       ink=rgb(255,181,71) "Allergy info not confirmed by the venue"
       ink=rgb(158,162,170) "Checked 30h ago"
+      role=button id=book-this name="Book Lantern Mixing Room" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-check-circle-regular
+        ink=rgb(147,178,255) "Book"
     role=button id=plan-all name="Start a plan with these 3" bg=rgb(42,44,50)
       id=phosphor-react-native-users-three-regular
       ink=rgb(243,244,246) "Start a plan with these 3"
@@ -144,6 +147,9 @@ exports[`each screen renders in light and dark > Ask (answer): a snapshot in eac
         ink=rgb(71,74,81) "18+"
       ink=rgb(168,87,0) "Allergy info not confirmed by the venue"
       ink=rgb(103,106,114) "Checked 30h ago"
+      role=button id=book-this name="Book Lantern Mixing Room" bg=rgba(0,0,0,0)
+        id=phosphor-react-native-check-circle-regular
+        ink=rgb(27,70,209) "Book"
     role=button id=plan-all name="Start a plan with these 3" bg=rgb(236,237,241)
       id=phosphor-react-native-users-three-regular
       ink=rgb(23,24,28) "Start a plan with these 3"

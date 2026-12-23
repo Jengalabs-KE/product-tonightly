@@ -48,7 +48,75 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
+const API = "/auth";
+const MOCK = "/venues/mock-api/me/venues";
+
+describe("what is kept", () => {
+  it("is signed out with nothing stored", async () => {
+    await start(null);
+    expect(ctx.state.status).toBe("signed-out");
+    expect(sent).toEqual([]);
+  });
+  it("takes up a stored session, and drops one past its end", async () => {
+    await start(session("a"));
+    expect(ctx.state).toMatchObject({ status: "signed-in", me: { id: "u1" } });
+    await page.unmount();
+    await start({ ...session("a"), sessionEndsAt: inMinutes(-1) });
+    expect(ctx.state.status).toBe("signed-out");
+    expect(kept()).toBeNull();
+  });
+  it("is cleared by signing out, with the device id", async () => {
+    await start(session("a"));
+    serve = () => ({ status: 200, body: { ok: true } });
+    await ctx.venue("listMyVenues");
+    expect(localStorage.length).toBe(2);
+    await ctx.signOut();
+    await settle();
+    expect(paths().at(-1)).toBe(`${API}/sign-out a`);
+    expect(localStorage.length).toBe(0);
+    expect(ctx.state.status).toBe("signed-out");
+  });
+});
+
+describe("renewing", () => {
+  it("renews a token about to run out, once for calls made together, and keeps the new one", async () => {
+    serve = (s) => (s.path === `${API}/refresh` ? { status: 200, body: session("b") } : venues);
+    await start(session("a", 0.5));
+    await Promise.all([ctx.venue("listMyVenues"), ctx.venue("listMyVenues")]);
+    expect(paths().filter((p) => p.startsWith(API))).toHaveLength(1);
+    expect(paths().filter((p) => p === `${MOCK} b`)).toHaveLength(2);
+    expect(kept()?.accessToken).toBe("b");
+  });
+  it("signs out when the renewal is refused", async () => {
+    serve = () => refused;
+    await start(session("a", 0.5));
+    await until(() => ctx.state.status === "signed-out", "sign-out");
+    expect(kept()).toBeNull();
+  });
+  it("keeps the session when the API is down", async () => {
+    serve = () => ({ status: 503, body: { error: { code: "unavailable", message: "Down." } } });
+    await start(session("a", 0.5));
+    await settle();
+    expect(ctx.state.status).toBe("signed-in");
+    expect(kept()?.accessToken).toBe("a");
+  });
+});
+
 describe("a refused token", () => {
+  it("is renewed once and the call tried again", async () => {
+    await start(session("a"));
+    serve = (s) => (s.path === `${API}/refresh` ? { status: 200, body: session("b") } : s.token === "a" ? refused : venues);
+    await expect(ctx.venue("listMyVenues")).resolves.toEqual({ venues: [] });
+    expect(paths()).toEqual([`${MOCK} a`, `${API}/refresh -`, `${MOCK} b`]);
+  });
+  it("signs out when the new one is refused too", async () => {
+    await start(session("a"));
+    serve = (s) => (s.path === `${API}/refresh` ? { status: 200, body: session("b") } : refused);
+    await expect(ctx.venue("listMyVenues")).rejects.toMatchObject({ status: 401 });
+    await settle();
+    expect(ctx.state.status).toBe("signed-out");
+    expect(kept()).toBeNull();
+  });
   it("is compared with the one that was sent: a renewal that happened meanwhile is used, not renewed again", async () => {
     await start(session("a"));
     let answer!: (r: typeof refused) => void;
@@ -58,6 +126,6 @@ describe("a refused token", () => {
     ctx.signedIn(session("b") as never); // another call, or tab, renewed while this one was on its way
     answer(refused);
     await expect(call).resolves.toEqual({ venues: [] });
-    expect(paths()).toEqual(["/me/venues a", "/me/venues b"]);
+    expect(paths()).toEqual(["/venues/mock-api/me/venues a", "/venues/mock-api/me/venues b"]);
   });
 });

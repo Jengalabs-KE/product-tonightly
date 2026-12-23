@@ -20,7 +20,8 @@ import { askForPlan, type PlanSetting } from "../ask/guest";
 import { calledOffFacts, calledOffLine } from "../plans/called-off";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
-import { isOpen, lockPlanRow } from "../plans/engine";
+import { closedIn, isOpen, lockPlanRow } from "../plans/engine";
+import { CLOSED_WORDS } from "@tonightly/huddle-engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { suggest, requireSeen } from "../plans/i-decide";
@@ -106,15 +107,16 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
   takesAnswers(p) || (LATE_JOIN && DECIDED.includes(p.status));
 
 /**
- * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, expired,
- * or the link switched off: all the same 404, for token holders too. `forUpdate`
+ * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, an expired
+ * one, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  *
- * A called-off plan opens for `reading`, so everyone who opened the link sees that it is off, until two
- * days after its end; then it is the same 404. A change on it is 409.
+ * `reading` also opens a called-off plan, so everyone who opened the link sees that it is off, until two
+ * days after its end. A change on it is 409 with the same words; anything else that reads (the album,
+ * the bill) is gone, except on an "I decide" plan.
  *
- * An "I decide" link (plan/25) ends two days after the start time, when the plan expires. A plan that
- * happened keeps its page.
+ * An "I decide" plan (plan/25) ends its link two days after the start time, when the plan expires. A plan
+ * that happened keeps its page.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -130,6 +132,8 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
   if (p.status === "cancelled") {
     const off = await calledOffFacts(tx, p.id);
     if (!off.readable) throw gone();
+    // A vote plan's album and bill are gone; a change on it, and anything on an "I decide" one, is told why.
+    if (!reading && !asked && !forUpdate) throw gone();
     if (!reading) throw new ApiError(409, "plan_closed", calledOffLine(off.by));
     p.calledOffBy = off.by;
   }
@@ -188,11 +192,20 @@ export function windowOf(w: string | null): GuestCard["window"] {
 
 const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : null);
 
+/** A vote plan that was called off, for whoever still holds its link. */
+const offCard = (p: PlanRow, g: GuestRow | null): GuestCard => ({
+  planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: words(p.occasion) ?? p.title, area: null, date: p.planDate,
+  window: windowOf(p.window), cutoff: null, organiser: null, inCount: 0, options: [], winner: null,
+  you: g ? { firstName: g.firstName, state: g.state } : null, names: null, plusGuests: 0,
+});
+
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
+  // A called-off vote says so and nothing else: no places, no counts, no names.
+  if (p.status === "cancelled" && !isIDecide(p)) return offCard(p, g);
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
+  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pi.place_id, pi.event_id, pi.activity_id) as target_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
            ev.status as event_status
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
@@ -248,14 +261,18 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   const votesHidden = p.settings.hide_votes === true && (OPEN.includes(p.status) || p.status === "cancelled");
   const showTotals = g !== null && voteTotalsVisible({ voted: mineRows.length > 0, decided, hidden: votesHidden });
   const out = g?.state === "out";
+  // The same fact the members' cards show, while the plan is still ahead.
+  const at = takesAnswers(p) ? windowOf(p.window) : null;
+  const closed = at ? await closedIn(tx, opts.flatMap((o) => (o.name === null ? [] : [o.targetId])), { start: Date.parse(at.start), end: Date.parse(at.end) }) : null;
+  const closedWord = (id: string) => { const c = closed?.get(id); return c ? words(CLOSED_WORDS[c]) : null; };
   const cardOpts = opts.map((o) => {
     const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
     const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
     return {
       pitchId: o.pitchId,
       name: o.name ?? "No longer listed",
-      // U2: "Cancelled", "Postponed" or "Sold out" comes first.
-      meta: [eventStatusWord(o.eventStatus), words(o.category)].filter(Boolean).join(" · ") || null,
+      // U2: "Cancelled", "Postponed" or "Sold out" comes first, then "Closed at the plan's time".
+      meta: [eventStatusWord(o.eventStatus) ?? closedWord(o.targetId), words(o.category)].filter(Boolean).join(" · ") || null,
       photoUrl: null,
       counts: showTotals ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,

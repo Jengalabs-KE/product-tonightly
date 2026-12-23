@@ -481,6 +481,9 @@ describe("who is refused", () => {
     // On a plan whose link has ended, the link alone is told no more than on any other route.
     await env.admin.sql`update public.plans set status = 'expired' where id = ${p.planId}`;
     await expectApiError(caller(env).client.call("getGuestMyData", { params: p.gp }), 404, "link_gone");
+    // A called-off plan can still be opened, so there it is only that this browser is not on it.
+    await env.admin.sql`update public.plans set status = 'cancelled' where id = ${p.planId}`;
+    await expectApiError(caller(env).client.call("getGuestMyData", { params: p.gp }), 401, "guest_token_invalid");
     await whole(f, p);
   });
 });

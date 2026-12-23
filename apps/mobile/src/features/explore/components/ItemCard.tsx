@@ -1,10 +1,12 @@
-import { memo, type ReactNode } from "react";
-import { Pressable, View } from "react-native";
-import { Credential, Icon, IconButton, Photo, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
+import { memo, type ReactElement, type ReactNode } from "react";
+import { Share, View, type StyleProp, type ViewStyle } from "react-native";
+import { Credential, Icon, IconButton, Photo, PressMenu, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, TAP, radius, space, trustText, useTheme, type PressMenuItem } from "@/src/ui";
 import { listCountText, matchText, type HubItem } from "../hub/cards";
+import { notForMe, useNotForMe } from "../hub/notForMe";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { CardPhoto, useCardPhoto } from "./CardPhoto";
 
 /** The width of a card in a row (the kit's Tonight shelf: 156 to 168). */
 export const TILE_WIDTH = 168;
@@ -183,19 +185,60 @@ function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
   return { tag: first ? <Tag kind={first.tone === "new" ? "new" : "glass"}>{first.text}</Tag> : undefined, rest: below };
 }
 
+/** The words that go out with a place or an event, as its own page says them. */
+function shareWords(item: HubItem & { kind: "place" | "event" }): string {
+  const web = process.env.EXPO_PUBLIC_WEB_URL;
+  const link = web ? ` ${web.replace(/\/$/, "")}/${item.kind}s/${item.id}` : "";
+  return `${item.kind === "place" ? item.name : `${item.title}, ${item.when}`} — found on Plansy${link}`;
+}
+
+/**
+ * Holding a place or an event card opens its menu: save, share, not for me (M7-06). "Not for me" leaves "Hidden. Undo"
+ * where the card was. Other kinds of card have no menu.
+ */
+function Held({ item, saved, onSave, style, children }: Pick<CardProps, "item" | "saved" | "onSave"> & { style?: StyleProp<ViewStyle>; children: ReactElement }) {
+  const gone = useNotForMe(item.key);
+  if (item.kind !== "place" && item.kind !== "event") return children;
+  const name = title(item);
+  if (gone) {
+    return (
+      <View role="status" style={[{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2], minHeight: TAP, paddingLeft: space[3] }, style]}>
+        <Text variant="body" color="text-2">Hidden.</Text>
+        <Pressable role="button" feedback="dim" aria-label={`Undo, show ${name} again`} onPress={() => notForMe.undo(item.key)}
+          style={{ minHeight: TAP, minWidth: TAP, paddingHorizontal: space[3], alignItems: "center", justifyContent: "center" }}>
+          <Text variant="label" color="primary-text">Undo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const items: PressMenuItem[] = [
+    ...(onSave ? [{ key: "save", label: saved ? "Remove from saved" : "Save", icon: "heart" as const, onPress: onSave }] : []),
+    { key: "share", label: "Share", icon: "export", onPress: () => void Share.share({ message: shareWords(item) }).catch(() => undefined) },
+    { key: "hide", label: "Not for me", icon: "x", onPress: () => notForMe.hide(item.key) },
+  ];
+  return <PressMenu title={name} items={items}>{children}</PressMenu>;
+}
+
 /** A card for a row (Tonight, Explore): the photo (or "No photo yet"), the name, one meta line, the flags and the proof line. */
-export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
+export const ItemTile = memo(function ItemTile(p: CardProps & { width?: number }) {
+  return <Held item={p.item} saved={p.saved} onSave={p.onSave} style={{ width: p.width ?? TILE_WIDTH }}><Tile {...p} /></Held>;
+});
+
+function Tile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
   const offline = useOffline();
+  const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
   if (lowData) return <CompactTile item={item} onPress={onPress} width={width} saved={saved} onSave={onSave} />;
   if (item.kind === "take" || item.kind === "visit") return <TakeTile item={item} onPress={onPress} width={width} />;
   const { tag, rest } = photoTag(item);
   const name = title(item);
   return (
     <View style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress}>
-        <Photo uri={null} width={width} height={width} radius={radius.lg}>
-          {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
-        </Photo>
+      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} onPressIn={photo.claim}>
+        <CardPhoto photo={photo}>
+          <Photo uri={null} width={width} height={width} radius={radius.lg}>
+            {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
+          </Photo>
+        </CardPhoto>
         <Text variant="headline" lines={2} style={{ marginTop: space[2] }}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2} style={{ marginTop: 1 }}>{metaLine(item)}</Text>
       </Pressable>
@@ -211,7 +254,7 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
       {onSave ? <View style={{ position: "absolute", right: space[2], top: space[2] }}><SaveButton onPhoto saved={!!saved} name={name} onPress={onSave} /></View> : null}
     </View>
   );
-});
+}
 
 /** Low data: text first, no photo block. */
 function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; onPress: () => void; width: number; saved?: boolean; onSave?: () => void }) {
@@ -219,7 +262,7 @@ function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; o
   const name = title(item);
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
+      <Pressable role="button" feedback="dim" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[1], paddingRight: onSave ? space[16] : space[3] }}>
         {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600} lines={1}>{item.when}</Text> : null}
         <Text variant="headline" lines={2}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2}>{metaLine(item)}</Text>
@@ -238,7 +281,7 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
   const offline = useOffline();
   return (
     <Surface style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
+      <Pressable role="button" feedback="dim" aria-label={spokenCard(item, offline)} onPress={onPress} style={{ padding: space[3], gap: space[2] }}>
         <Text variant="headline" lines={1}>{item.author}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{item.kind === "visit" ? `Went to ${item.target}` : `On ${item.target}`}</Text>
         {item.verified ? <Credential>Verified visit</Credential> : null}
@@ -251,18 +294,23 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
 }
 
 /** A full-width row for lists (feed screens, Right Now, search results). */
-export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
+export const ItemRow = memo(function ItemRow(p: CardProps) {
+  return <Held item={p.item} saved={p.saved} onSave={p.onSave} style={{ marginHorizontal: space.gutter }}><Row {...p} /></Held>;
+});
+
+function Row({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
   const offline = useOffline();
   const c = useTheme().colors;
+  const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
   if (item.kind === "take" || item.kind === "visit") return <View style={{ marginHorizontal: space.gutter }}><TakeTile item={item} onPress={onPress} /></View>;
   const name = title(item);
   const { tag, rest } = photoTag(item);
   return (
     <Surface style={{ marginHorizontal: space.gutter }}>
       <View style={{ flexDirection: "row", gap: space[3], padding: space[3], alignItems: "flex-start" }}>
-        <Pressable role="button" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress}
-          style={({ pressed }) => [{ flex: 1, flexDirection: "row", gap: space[3] }, pressed && { opacity: 0.85 }]}>
-          {lowData ? null : <Photo uri={null} width={76} height={76} radius={radius.md} quiet />}
+        <Pressable role="button" feedback="dim" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress} onPressIn={photo.claim}
+          style={{ flex: 1, flexDirection: "row", gap: space[3] }}>
+          {lowData ? null : <CardPhoto photo={photo} style={{ alignSelf: "flex-start" }}><Photo uri={null} width={76} height={76} radius={radius.md} quiet /></CardPhoto>}
           <View style={{ flex: 1, gap: space[1] }}>
             {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600}>{item.when}</Text> : null}
             <Text variant="headline" lines={2}>{name}</Text>
@@ -293,4 +341,4 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
       </View>
     </Surface>
   );
-});
+}

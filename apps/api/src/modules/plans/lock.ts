@@ -23,6 +23,7 @@ import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
 import { endsAtStart, evaluateLoop, loadLoop, sayStarted, scheduleLoopTimers } from "./loop";
 import { remindLoop } from "./night";
+import { reopenedAtOf } from "./timers";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
 
@@ -42,7 +43,9 @@ export async function scheduleTimers(tx: Tx, state: PlanState): Promise<void> {
   const deadline = effectiveDeadline(plan);
   await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
            values ('plan_deadline', ${row.id}, ${new Date(deadline)}, ${row.stateVersion})`;
-  for (const t of nudgeTimes(plan)) {
+  // A Plan opened again is nudged like a new one: the 50% and 85% points count from the re-open.
+  const from = Math.max(plan.createdAt, reopenedAtOf(row));
+  for (const t of nudgeTimes({ ...plan, createdAt: from, deadline, extended: false })) {
     if (t > now && t < deadline) {
       await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
                values ('plan_nudge', ${row.id}, ${new Date(t)}, ${row.stateVersion})`;

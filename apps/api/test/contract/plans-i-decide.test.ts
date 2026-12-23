@@ -413,12 +413,12 @@ describe("off, back on, over", () => {
     expect((await caller(env).client.call("getGuestPlan", { params: s.link })).status).toBe("happened");
   });
 
-  it("a called-off plan of any other kind says so too", async () => {
+  it("a called-off plan of any other kind says so too, with no places", async () => {
     const a = await signIn(env);
     const d = day(2);
     const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", planDate: d, proposedWindow: { start: `${d}T16:00:00.000Z`, end: `${d}T19:00:00.000Z` }, preset: "simple" } });
     await a.client.call("cancelPlan", { params: { planId: plan.id } });
-    expect((await caller(env).client.call("getGuestPlan", { params: { linkCode: plan.linkCode! } })).status).toBe("cancelled");
+    expect(await caller(env).client.call("getGuestPlan", { params: { linkCode: plan.linkCode! } })).toMatchObject({ status: "cancelled", options: [], names: null });
   });
 });
 

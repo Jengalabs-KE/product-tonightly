@@ -1,9 +1,9 @@
 /** The "where from" chip, the area picker, and the in-context location ask (C-LOC). */
 import { useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { ConsentCard } from "@/src/shell/ConsentCard";
 import { C_LOC, DPA_RIGHTS } from "@/src/shell/consents";
-import { Button, Chip, ChipRow, Icon, Notice, Sheet, Text, space, useTheme } from "@/src/ui";
+import { Button, Chip, ChipRow, Icon, Notice, Pressable, Sheet, Text, space, useTheme } from "@/src/ui";
 import { AREA_CHOICES, useHubLocation } from "../hub/location";
 
 /** Header chip: "Westlands ▾". Opens the picker. */
@@ -13,7 +13,7 @@ export function WhereChip({ testID = "where-chip" }: { testID?: string }) {
   const c = useTheme().colors;
   return (
     <>
-      <Pressable role="button" testID={testID} onPress={() => setOpen(true)} hitSlop={space[2]} aria-label={loc.label === "Near you" ? "Showing places near you. Change" : `Showing places for ${loc.label}. Change`}
+      <Pressable role="button" feedback="dim" testID={testID} onPress={() => setOpen(true)} hitSlop={space[2]} aria-label={loc.label === "Near you" ? "Showing places near you. Change" : `Showing places for ${loc.label}. Change`}
         style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: space["cell-min"], alignSelf: "flex-start" }}>
         <Icon name="navigation-arrow" size={15} color={c["text-muted"]} />
         <Text variant="body" weight={600}>{loc.label}</Text>

@@ -39,6 +39,12 @@ const str = (v: unknown): string => {
 const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
 
 /**
+ * The jobs that decide an open Plan when its time is up. Nothing else ever would, so the worker never
+ * drops one after its tries: it raises one alarm and keeps trying (worker.ts, `runJob`).
+ */
+export const DEADLINE_JOBS: ReadonlySet<string> = new Set(["plan.deadline", "plan.lock_confirm"]);
+
+/**
  * A Plan's time is up. The timer's version is not compared: "Most people", the "then:" line and a seat
  * taken all raise the Plan's version and leave its deadline alone, and nothing else would ever decide it.
  * The rules read the deadline the Plan has now, so one that was moved ahead stays open.

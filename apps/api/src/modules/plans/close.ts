@@ -18,6 +18,7 @@ import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
 import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop, storeFreshCutoff } from "./loop";
 import { requireOrganiser } from "./read";
+import { lapseOpenAsks } from "./timers";
 
 /** Decision D4 is open: on "Re-open the vote" the old votes stay. `false` clears them. */
 export const KEEP_VOTES_ON_REOPEN: boolean = true;
@@ -111,6 +112,7 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
   await stopAllTimers(tx, row.id, "cancelled");
   // A request with no answer yet, or one that failed, is still open: it is closed now, and the venue is told if it has it.
   await bookingsLeftBehind(tx, row.id);
+  await lapseOpenAsks(tx, row.id);
   await dropDeskRequests(tx, row.id);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${row.id}, 'cancel', ${userId}, 'The organiser called this Plan off.')`;
@@ -172,13 +174,17 @@ export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDead
   }
 
   await stopAllTimers(tx, row.id, "replaced");
+  await lapseOpenAsks(tx, row.id);
   await dropDeskRequests(tx, row.id);
   if (!KEEP_VOTES_ON_REOPEN) await tx`delete from public.votes where plan_id = ${row.id}`;
   await tx`update public.plans set status = 'voting', decided_pitch_id = null, lock_reason = null, repick_close_at = null,
              extended = false, deadline = ${cutoff === null ? null : new Date(cutoff)},
-             settings = settings || ${tx.json({ custom_deadline: cutoff !== null })}::jsonb,
+             settings = settings || ${tx.json({ custom_deadline: cutoff !== null, reopened_at: new Date(now).toISOString() })}::jsonb,
              state_version = state_version + 1, updated_at = now()
            where id = ${row.id}`;
+  // The new vote has its own half-time and last-hour reminders. The once-an-hour limit on the
+  // organiser's own nudge ("manual") stays.
+  await tx`delete from public.plan_reminders_sent where plan_id = ${row.id} and slot in ('half_time', 'hour_before')`;
   await settleLoop(tx, row.id);
   // plan_changes has no "reopen" value: this is a change of the lock.
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)

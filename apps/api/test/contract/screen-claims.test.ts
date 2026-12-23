@@ -58,7 +58,7 @@ describe("a suggestion's warnings are worked out when it is read", () => {
     }
     await set(0);
     await env.admin.sql`update public.places set hours = ${env.admin.sql.json({ ...OPEN_LATE, special: [{ date: tomorrowEvening().planDate, ranges: [] }] })} where id = ${placeId!}`;
-    expect((await p.read()).flags).toContain("closed for part of the time");
+    expect((await p.read()).flags).toContain("closed at the plan's time");
   });
 
   it("an event cancelled, postponed or sold out after it was suggested says so first (U2)", async () => {

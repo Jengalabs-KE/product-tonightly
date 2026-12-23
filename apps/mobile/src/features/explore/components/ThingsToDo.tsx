@@ -1,8 +1,8 @@
 /** Things to do on Explore: a short list, each opening its screen. Nothing when there are none. */
 import { useRouter } from "expo-router";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useApi } from "@/src/shell/Shell";
-import { Surface, Text, space } from "@/src/ui";
+import { Pressable, Surface, Text, space } from "@/src/ui";
 import { thingPrice } from "../../thing/words";
 import { useAsync } from "../hub/useHub";
 import { SectionHead } from "./Parts";

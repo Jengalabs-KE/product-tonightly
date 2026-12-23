@@ -62,9 +62,12 @@ describe("one filled button per view", () => {
     ["plan-voting", "Lock it now"],
     ["plan-voting-member", "Pitch a spot"],
     ["plan-no-pitches", "Pitch a spot"],
-    ["plan-itson", "Message on WhatsApp"],
+    ["plan-itson", "Book the table"],
     ["plan-itson-member", "Square up"],
-    ["plan-itson-confirm", "Square up"],
+    ["plan-itson-confirm", "Book the table"],
+    ["booking-start", "Message them on your WhatsApp"],
+    ["booking-opened", "I sent the message"],
+    ["booking-no-number", "Copy the message"],
     ["plan-no-winner", "Open voting again"],
     ["plan-cancelled", "Bring it back"],
     ["plan-alone-no-pitches", "Pitch a spot"],
@@ -137,7 +140,9 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, It's on", () => {
     const t = words("plan-itson");
-    for (const w of ["It's on", "Saffron Yard", "2 coming · 1 maybe", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru · 1 maybe", "Directions", "Square up", "Book the table", "Message on WhatsApp", "Call them", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
+    for (const w of ["It's on", "Saffron Yard", "2 coming · 1 maybe", "Saffron Yard won: most of you are in and it fits everyone.", "Most people are in", "It fits everyone's budget", "The plan for the night", "Where", "12 Riverside Lane, Westlands", "Who", "Amani, Wanjiru · 1 maybe", "Directions", "Square up", "Book the table", "Plansy has not messaged them.", "Runners-up", "Blue Door Bar"]) expect(t).toContain(w);
+    // The booking page is the one way to book: no second way here that records nothing.
+    expect(draw("plan-itson")).not.toMatch(/wa\.me|href="tel:/);
     expect(t).not.toContain("Lock it now");
     const m = words("plan-itson-member");
     expect(m).toContain("It was a tie, so we flipped a coin.");
@@ -249,10 +254,10 @@ describe("each state says the right thing", () => {
 // pfgaps: the booking page (/plans/<id>/booking) must be reachable from the plan page.
 describe("the plan page links the booking page", () => {
   const href = () => `href="/plans/${makePlan().id}/booking"`;
-  it("asks the organiser of a decided plan to record the booking", () => {
+  it("leads the organiser of a decided plan there to book", () => {
     const html = draw("plan-itson");
     expect(html).toContain(href());
-    expect(text(html)).toContain("Booked it? Save it here");
+    expect(text(html)).toContain("Book the table");
   });
   it("offers a member nothing before there is a booking", () => {
     expect(draw("plan-itson-member")).not.toContain(href());

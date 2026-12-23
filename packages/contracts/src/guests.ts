@@ -79,7 +79,7 @@ export const GUEST_JOINS_PER_HOUR = 20;
  *    place this browser holds (header `x-guest-tokens`; apps/api plans/guest-place.ts);
  *  - a cancelled plan can still be read until two days after its end, so everyone who opened the link sees
  *    that it is off; it takes no change (409 plan_closed). `organiser` is then who called it off, or null
- *    when the link may not say; no names are on it;
+ *    when the link may not say. A cancelled vote plan has no places, counts or names;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
  *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, an
  *    expired plan, or a cancelled one past its two days), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any

@@ -2,14 +2,14 @@
 
 Status: finished
 
-Ran as: the model named in the brief, effort medium. Branch `claude/pwfix-takedowns-mnln5t`, from `origin/main` at `43482c62a`.
+Ran as: opus, effort medium (as set in the brief). Branch `claude/pwfix-takedowns-mnln5t`, from `origin/main` at `43482c62a`.
 Next: a check by a session that did not write this.
 
 ## Founder said
 Nothing typed in this session.
 
 ## What changed
-- **B2:** privacy fault, details held back. Found: yes, one that fits, seen on two listings and in the production build, and fixed. The report does not say which fault it means, so the orchestrator must compare this branch with the held-back details.
+- **B2:** privacy fault, details held back. Found: yes, one that fits; the report gives no details, so whether it is the same one is not confirmed.
 - **M1:** nothing is chosen for the person on the decision form. Remove needs a choice, a reason and a yes to a question. The console, the API and the database all refuse a removal without a reason.
 - **M2:** untick the wrong listing, tick the right one, save. The wrong one is shown again as it was, the right one is hidden, and the request stays open with its clock. The page says what happened.
   - It stays hidden if it was hidden before the request, was merged away, or another open request covers it.
@@ -17,7 +17,7 @@ Nothing typed in this session.
   - A listing that was already removed cannot be taken off the request.
   - Records merged into one are ticked and unticked together.
 - **Also:** a listing that was not published yet used to be published when a request was rejected or corrected. It now goes back to waiting.
-- **Database step:** `20261224080000_pwfix_takedowns_01_swap.sql`, safe to run twice (tested). Put it in before the API and the console. The web app must go out too: part of B2 is there.
+- **Database step:** `20261224080000_pwfix_takedowns_01_swap.sql`, safe to run twice (tested). Put it in before the API and the console. Release the web app with them.
 - Scripts and drills that remove a listing now give a reason, because the database asks for one.
 
 ## Tests
@@ -37,7 +37,7 @@ After:
 - Type checks of console, API and web: clean. Lint of the changed files: clean. The web app builds.
 
 ## Done when
-- B2 fixed: yes, for the fault found; to be compared with the held-back details.
+- B2: privacy fault, details held back. Found: yes, see above.
 - M1, no final removal without choosing it and confirming, with a reason: yes.
 - M2, a wrong listing can be swapped and the request stays open: yes.
 - A test that failed first for each: yes.

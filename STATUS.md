@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
+
+`docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.
+
+Open: the yes or no questions in the document are for the founder; the questions for an advocate are unanswered; a fluent Swahili speaker must read the notices.
+
 ## 23 Dec 2026: booking hand-offs to the desk (pf25), checked and ready to land
 
 Third check (`.review/pf25-c2.md`): no blockers, no majors. The migration was renumbered to `20261223110000`. Deploy order: migration, then API, then console. Demo venues only.

@@ -1,5 +1,17 @@
 # Status
 
+## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
+
+Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.
+
+Open: three minors in the review. The plan page is at its 300 KB limit, so the next shared web change must save weight first. Older: visitors on one address share 20 Asks a day, not the 200 the README says.
+
+## 23 Dec 2026: Ask on the web as the signed-in person (pxasksignin, first fix), ready for its second review
+
+A signed-in Ask uses the person's own limit and saved needs. If the sign-in has ended, Tilly still answers and the page says saved allergies and diet were not used. Review: `.review/pxasksignin-r1.md`; hand-over: `.handover/pxasksignin-fix1.md`.
+
+Open: the plan page is 5 bytes under its 300 KB limit and needs a weight-saving task.
+
 ## 23 Dec 2026: WhatsApp service, order, retries and STOP (pvwa), checked and ready to land
 
 Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifted only by a START sent at the same time or later, and a venue claim no longer lifts it.

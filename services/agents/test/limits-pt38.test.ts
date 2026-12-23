@@ -66,6 +66,20 @@ describe('pt38: limits from the profile in a Finder answer', () => {
   });
 });
 
+describe('a saved answer is never shared across different no-go areas', () => {
+  it('someone with a no-go area does not get the answer made for someone without one', async () => {
+    const { finder } = setup();
+    const ask = (id: string, cantTravelAreaIds?: string[]) =>
+      finder.ask(user(id, { ...NO_LIMITS, ...(cantTravelAreaIds ? { cantTravelAreaIds } : {}) }), 'biryani in Parklands tonight');
+    expect((await ask('u_open')).cached).toBeFalsy();
+    expect((await ask('u_open_2')).cached).toBe(true);
+    const limited = await ask('u_area', ['area-no', 'area-b']);
+    expect(limited.cached).toBeFalsy();
+    expect(JSON.stringify(limited)).toMatch(/area not confirmed/i);
+    expect((await ask('u_area_2', ['area-b', 'area-no'])).cached).toBe(true); // the order does not matter
+  });
+});
+
 describe('pt38: no-go areas hold for one person', () => {
   const place = (areaId?: string): Place => ({
     id: 'pl_x', name: 'Test Place', city: 'Nairobi', area: 'Somewhere', ...(areaId ? { areaId } : {}), category: 'food', tags: [], diet: [],

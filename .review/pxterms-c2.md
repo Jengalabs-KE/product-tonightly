@@ -39,8 +39,8 @@ Still open from round 1. The fix left these out on purpose, and they are still t
 3. [minor] `apps/web/app/(consumer)/terms/page.tsx`. With no site address, `/child-safety` and `/delete-account` are plain text, and both give "not found" (404) on the web app. (Round 1, finding 3.)
 4. [minor] `apps/web/app/(consumer)/terms/page.tsx:60`. "Our privacy notice [link]" opens "Privacy at a glance", a summary with no section 8, though the terms point to section 8. The spoken name does not match the "[link]" on screen. (Round 1, finding 4.)
 5. [minor] `apps/web/src/consumer/session/SignIn.tsx:242,282`. The terms link opens in the same tab, so Back loses the typed number and the tick. Read in the code this round, not tried again. (Round 1, finding 5.)
-6. [minor] `apps/web/app/(consumer)/terms/page.test.tsx:39`. The web test counts `[TOU-1]` as an open gap, so the Draft line cannot be switched off later. The site's new test gets this right; copy it. (Round 1, finding 6.)
-7. [minor] `apps/web/app/(consumer)/terms/page.test.tsx:14,22`. The web test ignores bold. Tried again: taking the bold off "18 or over" still passes. The site's new test catches it. (Round 1, finding 7.)
+6. [minor] `apps/web/app/(consumer)/terms/page.test.tsx:38`. The web test counts `[TOU-1]` as an open gap, so the Draft line cannot be switched off later. The site's new test gets this right; copy it. (Round 1, finding 6.)
+7. [minor] `apps/web/app/(consumer)/terms/page.test.tsx:13,21`. The web test ignores bold. Tried again: taking the bold off "18 or over" still passes. The site's new test catches it. (Round 1, finding 7.)
 8. [minor] `apps/web/src/consumer/components/Nav.tsx:89`, `apps/web/app/(consumer)/sitemap.ts:22`. No footer link or sitemap line for `/terms`. (Round 1, finding 8.)
 
 ## Older fault, not from this branch and not counted above

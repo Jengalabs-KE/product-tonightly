@@ -11,7 +11,7 @@ import { PLATFORM } from "@/src/shell/config";
 import { contextFor } from "@/src/features/ask/anywhere";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
-import { peopleLine, remindLimitFor } from "@tonightly/contracts";
+import { comingGuests, comingOf, comingText, peopleLine, remindLimitFor } from "@tonightly/contracts";
 import { PeopleLimitLine, PeopleLimitSheet } from "@/src/features/plus";
 import { inviteMessage, planLink, voteIsOpen, voteReminderMessage, whatsappShareUrl } from "../logic/invite";
 import { isOpen } from "../logic/rules";
@@ -92,6 +92,7 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
   const { kv } = useShell();
   // Counted as the reminder rule counts (services/notify facts.ts): let in, and not "out".
   const counted = plan.members.filter((m) => m.joinApproved && m.state !== "out").length;
+  const coming = comingOf(plan);
   const [limitFor, setLimitFor] = useState<string | null>(null);
   const sheetKey = `plansy.plan.remind-sheet.${plan.id}`;
   const tryAdd = async () => {
@@ -215,11 +216,14 @@ function Members({ q, d, isNew }: { q: ReturnType<typeof usePlan>; d: NonNullabl
         </>
       ) : null}
 
-      <SectionLabel>{`In the plan · ${plan.members.length}`}</SectionLabel>
+      <SectionLabel>{`In the plan · ${comingText(coming)}`}</SectionLabel>
       {iOrganise ? <PeopleLimitLine line={peopleLine(counted, "free")} /> : null}
       {plan.members.map((m) => (
         <MemberRow key={m.userId} m={m} me={m.userId === q.myId} availability={answers.get(m.userId)}
           right={iOrganise && !m.joinApproved ? <Button size="xs" onPress={() => void approve(m.userId)}>{`Let ${nameOf(m)} in`}</Button> : null} />
+      ))}
+      {comingGuests(coming).map((name, i) => (
+        <Row key={`guest-${i}`} left={<Avatar name={name} size={38} />} title={name} detail="In · guest, no app" detailTone="success" testID={`guest-${i}`} />
       ))}
       {open && iOrganise ? (
         <Row left={<IconTile icon="users-three" />} title="Add from crews and recent plans" detail="People you've planned with before" onPress={() => setAddOpen(true)} testID="add-people" right={<Icon name="caret-right" size={18} />} />

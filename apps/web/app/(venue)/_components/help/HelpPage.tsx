@@ -99,7 +99,7 @@ export function HelpPage() {
 
       <Section title="Your requests">
         {error ? <Notice tone="error">{error}</Notice> : null}
-        {list === null && !error ? <Loading label="Loading requests" /> : null}
+        {list === null && !error ? <Loading shape="rows" label="Loading requests" /> : null}
         {list && list.length === 0 ? <Text variant="body" color="text-2" as="p">None yet.</Text> : null}
         {list && list.length ? (
           <ul className="v-list">

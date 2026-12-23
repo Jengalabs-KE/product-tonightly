@@ -19,6 +19,7 @@ import {
 } from "@tonightly/contracts";
 import { Badge, Button, Notice, Text } from "@tonightly/ui-web";
 import { errorText, useSession } from "../session/SessionProvider";
+import "../me/press.css";
 
 export const plusHref = { compare: "/plus", upgrade: "/plus/upgrade", notOpen: "/plus/not-open", plan: "/me/plan" };
 
@@ -84,7 +85,7 @@ export function PlusUpgradeView({ t = TIERS, initial = "month" }: { t?: TierSett
       <fieldset className="c-stack" style={{ border: 0, padding: 0, margin: 0, gap: "0.5rem" }}>
         <legend className="tn-sr">How to pay</legend>
         {options.map((o) => (
-          <label key={o.id} className="c-soft c-row-between" style={{ padding: "0.75rem 1rem", minHeight: 44, cursor: "pointer" }} data-testid={`plus-${o.id}`}>
+          <label key={o.id} className="c-soft c-row-between c-press" style={{ padding: "0.75rem 1rem", minHeight: 44, cursor: "pointer" }} data-testid={`plus-${o.id}`}>
             <span>
               <Text variant="label" as="span" style={{ display: "block" }}>{o.label}</Text>
               <Text variant="caption" color="muted" as="span">{o.detail}</Text>
@@ -202,11 +203,11 @@ export function PlanRow() {
 }
 
 /**
- * tilly-limit on the web: shown when Tilly says today's asks are used. The web Ask is asked without an
- * account (lib/ask.ts), so the server's number is a visitor's, not the Free plan's: no number is shown
- * unless the caller passes the one the server keeps, and Plus is offered to members only.
+ * tilly-limit on the web: shown when Tilly says today's asks are used. No number is shown unless the
+ * caller passes the one the server keeps. Plus is offered to members only, a new account to visitors only;
+ * a signed-in web guest (`guest`) has the full daily asks already, so they are offered neither.
  */
-export function TillyLimitPanel({ t = TIERS, perDay, member = false }: { t?: TierSettings; perDay?: number | null; member?: boolean }) {
+export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean }) {
   const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
     <section className="c-panel-flat c-stack" aria-labelledby="tilly-limit-h" data-testid="tilly-limit">
@@ -218,7 +219,7 @@ export function TillyLimitPanel({ t = TIERS, perDay, member = false }: { t?: Tie
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
           ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link>
-          : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
+          : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
         <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link>
       </div>
     </section>

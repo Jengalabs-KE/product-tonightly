@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
-import { phoneKindName, readPhoneSaves, type PhoneSave } from "./phoneKept";
+import { phoneKindName, prunePhoneSaves, readPhoneSaves, type PhoneSave } from "./phoneKept";
 import { readPhonePlans } from "./phonePlans";
 
 /**
@@ -19,7 +19,7 @@ import { readPhonePlans } from "./phonePlans";
 export function NoAccountMe() {
   const router = useRouter();
   const c = useTheme().colors;
-  const { kv } = useShell();
+  const { api, kv } = useShell();
   const [saves, setSaves] = useState<PhoneSave[] | null>(null);
   const [plans, setPlans] = useState<number | null>(null);
   useFocusEffect(
@@ -27,10 +27,12 @@ export function NoAccountMe() {
       let live = true;
       void readPhoneSaves(kv).then((l) => live && setSaves(l));
       void readPhonePlans(kv).then((l) => live && setPlans(l.length));
+      // Then drop what is no longer listed.
+      void prunePhoneSaves(api, kv).then((l) => live && setSaves(l));
       return () => {
         live = false;
       };
-    }, [kv]),
+    }, [api, kv]),
   );
   const n = saves?.length ?? 0;
   return (

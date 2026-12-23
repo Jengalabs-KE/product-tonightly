@@ -69,6 +69,17 @@ export function ps209Redefinitions(): string[] {
   });
 }
 
+/**
+ * pf25 (booking hand-offs) redefines B21's booking resolve and adds take-over and release, so it is
+ * applied after everything above. The file is safe to run again.
+ */
+export function pf25Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_pf25_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -101,6 +112,7 @@ export class Db {
     for (const sql of ps2011Migrations()) await this.client.query(sql);
     for (const sql of ps30Migrations()) await this.client.query(sql);
     for (const sql of ps209Redefinitions()) await this.client.query(sql);
+    for (const sql of pf25Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

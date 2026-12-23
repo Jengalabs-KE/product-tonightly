@@ -64,13 +64,14 @@ test("KNOWN FAULT F3: the table size offered leaves out browser guests (apps/web
   await expect(howMany).toHaveValue("3", SOON);
 });
 
-test("KNOWN FAULT F3: the night page does not list browser guests (apps/web/app/(consumer)/night/_night/card.ts:124)", async ({ crowd }) => {
+test("F3, fixed: the plan header and the night page count browser guests", async ({ crowd }) => {
   const { organiser, plan } = await decidedPlan(crowd);
+  await organiser.page.goto(`/plans/${plan.id}`);
+  await expect(organiser.page.locator(".plw-hero-people")).toContainText("3 coming", SOON);
   await organiser.page.goto(`/night/${plan.id}`);
   const who = organiser.page.locator("section", { has: organiser.page.getByRole("heading", { name: "Who's coming" }) }).last();
   await expect(who).toContainText("Wanjiru");
-  test.fail(true, "F3: \"Who's coming\" lists account holders only");
-  await expect(who).toContainText("Akinyi", SOON);
+  await expect(who).toContainText("3 going, with Akinyi and Baraka", SOON);
 });
 
 test("KNOWN FAULT F4: \"Message the venue\" opens no message (apps/web/src/consumer/plan/SelfBooking.tsx:135)", async ({ crowd }) => {

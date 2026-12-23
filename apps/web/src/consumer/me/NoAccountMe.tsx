@@ -1,18 +1,24 @@
 "use client";
 // Me without an account (prototype v3 "no-account-me"): what is kept in this browser only, and the
 // way to keep it everywhere. Saves and plans made here move to the account at sign-in.
+import { useEffect } from "react";
 import { keptPlanTitle, type KeptPlan } from "@tonightly/contracts";
 import { Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
 import { useKeptPlans } from "../kept/useKept";
 import { occasionLabel, windowText } from "../plan/words";
 import { accountLinks } from "../session/RequireSignIn";
-import { keptId, useBrowserSaves, type BrowserSave, type KeptTarget } from "../session/browserKept";
+import { browserStore, keptId, pruneBrowserSaves, useBrowserSaves, type BrowserSave, type KeptTarget } from "../session/browserKept";
+import { useSession } from "../session/SessionProvider";
 
 const pageOf = (t: KeptTarget) => `/${t.kind === "place" ? "places" : t.kind === "event" ? "events" : "activities"}/${keptId(t)}`;
 
 export function NoAccountMe({ initial, initialPlans }: { initial?: BrowserSave[]; initialPlans?: KeptPlan[] }) {
   const here = useBrowserSaves();
+  const { api } = useSession();
+  useEffect(() => {
+    void pruneBrowserSaves(api, browserStore());
+  }, [api]);
   const saves = initial ?? here;
   const keptHere = useKeptPlans();
   const plans = initialPlans ?? keptHere;

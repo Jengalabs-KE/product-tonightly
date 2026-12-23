@@ -1,0 +1,10 @@
+[
+  {"contains": "/maps/search/Test+Rooftop+Lounge", "file": "search_rooftop.html"},
+  {"contains": "/maps/place/Test+Rooftop+Lounge", "file": "place_rooftop.html"},
+  {"contains": "/maps/search/Test+Direct+Grill", "file": "place_grill.html",
+   "url": "https://www.google.com/maps/place/Test+Direct+Grill/@-1.29,36.8,17z/data=!3m1!4b1!4m6!3m5!1s0xeee1:0xfff1!8m2!3d-1.2900000!4d36.8000000!16s%2Fg%2Ftest3"},
+  {"contains": "/maps/search/Test+Twin+Cafe", "file": "search_twins.html"},
+  {"contains": "/maps/search/Test+Nowhere+Bar", "file": "search_none.html"},
+  {"contains": "/maps/search/Test+Limited+Bistro", "file": "limited.html"},
+  {"contains": "/maps/search/Test+Refused+Pub", "stop": "HTTP 429 from www.google.com"}
+]

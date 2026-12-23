@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
+import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
 import { DataPage } from "../../settings/Data";
 import { removeExportFiles } from "../../settings/rights";
@@ -368,6 +369,37 @@ describe("Seen, Me and people", () => {
     press(await screen.findByTestId("open-spots"));
     press(await screen.findByText("Test Forest Walk"));
     expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
+    // Listed second, after the harness's one saved place.
+    const row = () => screen.getByText("Test Forest Walk").closest('[data-testid^="save-"]') as HTMLElement;
+    press(screen.getAllByLabelText("Move to a list")[1]!);
+    fireEvent.change(await screen.findByTestId("list-name"), { target: { value: "Weekend" } });
+    press(tid("list-save"));
+    await waitFor(() => expect(h.world.calls.filter((c) => c.method === "PUT" && c.path === "/me/saves").map((c) => c.body)).toEqual([{ activityId: thing, folder: "Weekend" }]));
+    await waitFor(() => expect(row().textContent).toContain("Weekend"));
+  });
+
+  it("a save removed in Me leaves no heart on elsewhere, for a place, an event and a thing", async () => {
+    saveStore.reset();
+    const h = await b17Harness();
+    const event = "00000000-0000-4000-8000-0000000000e1";
+    const thing = "00000000-0000-4000-8000-0000000000a1";
+    h.world.saveEvent(event);
+    h.world.saveThing(thing, "Test Forest Walk");
+    const targets = [{ placeId: PLACE }, { eventId: event }, { activityId: thing }];
+    // Stands for the hearts on other screens: they all read this one list.
+    const Hearts = () => {
+      const saves = useSaves();
+      return <span data-testid="hearts">{targets.map((t) => (saves.isSaved(t) ? "on" : "off")).join(" ")}</span>;
+    };
+    render(h.wrap(<><MeProfile /><Hearts /></>));
+    await waitFor(() => expect(tid("hearts").textContent).toBe("on on on"));
+    press(await screen.findByTestId("open-spots"));
+    await waitFor(() => expect(screen.getAllByLabelText("Remove from saved")).toHaveLength(3));
+    for (let left = 2; left >= 0; left--) {
+      press(screen.getAllByLabelText("Remove from saved")[0]!);
+      await waitFor(() => expect(screen.queryAllByLabelText("Remove from saved")).toHaveLength(left));
+    }
+    expect(tid("hearts").textContent).toBe("off off off");
   });
 
   it("Me is a large title, a profile row and grouped rows, with no tabs, and every place is still reachable", async () => {
@@ -554,10 +586,16 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("delete-start"));
     fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
     press(tid("delete-confirm"));
+    await screen.findByTestId("deletion-keep");
+    // As after a fresh sign-in: the account on the phone says it is waiting to be deleted.
+    const before = h.deps.session.getState() as { user: Parameters<typeof h.deps.session.setUser>[0] };
+    await h.deps.session.setUser({ ...before.user, deleteAt: "2026-12-15T09:00:00.000Z" });
     press(await screen.findByTestId("deletion-keep"));
     expect(await screen.findByTestId("delete-start")).toBeTruthy();
     expect(h.world.deletion.scheduled).toBe(false);
     expect(h.deps.session.getState().status).toBe("signedIn");
+    // Kept: the phone must not send the person back to "Keep my account" on the next start.
+    expect((h.deps.session.getState() as { user: { deleteAt?: string | null } }).user.deleteAt ?? null).toBeNull();
   });
 
   it("the typed DELETE is cleared when the sheet is closed", async () => {

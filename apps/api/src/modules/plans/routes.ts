@@ -5,6 +5,7 @@ import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { countingLinkMisses } from "../../lib/link-misses";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
@@ -347,7 +348,7 @@ export const planHandlers: Handlers = {
 
   // Share link ------------------------------------------------------------------------------------
 
-  planPreview: handler("planPreview", async ({ deps, params }) => {
+  planPreview: handler("planPreview", ({ deps, params, ip }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
     >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
@@ -373,7 +374,7 @@ export const planHandlers: Handlers = {
         p.memberCount < p.maxMembers,
       approvalNeeded: p.settings.approval_needed === true,
     };
-  }),
+  })),
 
   joinPlan: handler("joinPlan", async ({ deps, user, body }) => {
     // A keycode has 6 letters, so guesses are limited on their own.

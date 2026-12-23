@@ -1,5 +1,6 @@
 import { ApiCallError } from "@tonightly/contracts";
 import { ThemeProvider } from "@tonightly/ui-native";
+import { HapticsProvider, MOTION, ReduceMotionProvider } from "@tonightly/ui-native/v2";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
 import { BookingPortProvider } from "../../plan/data/bookingPort";
@@ -1208,5 +1209,204 @@ describe("Home safe? asks the crew", () => {
     render(withPorts(h, { device: fakeDevice(), now: () => clock })(<HomeSafeScreen />));
     await find("contact-form");
     expect(screen.queryByTestId("im-home")).toBeNull();
+  });
+});
+
+/* ---------------- premium feel, group P6: M3-15, M8-05, M9-05 ---------------- */
+
+/** A screen with the haptics the app would play written down. */
+function felt(played: (k: string) => void, ui: ReactNode, reduced = false) {
+  return <HapticsProvider engine={played}><ReduceMotionProvider on={reduced}>{ui}</ReduceMotionProvider></HapticsProvider>;
+}
+/** Holds the named night route until `open()`, so the screen can be read while it waits. */
+function holdRoute(night: ReturnType<typeof fakeNightApi>, route: string) {
+  let open!: () => void;
+  const gate = new Promise<void>((r) => (open = r));
+  const routed = night.routed;
+  night.routed = (base, as) => {
+    const c = routed(base, as);
+    return { ...c, call: (async (name: string, req: never) => { if (name === route) await gate; return (c.call as (n: string, q: never) => Promise<unknown>)(name, req); }) as typeof c.call };
+  };
+  return () => act(async () => open());
+}
+const press = (el: HTMLElement) => fireEvent.mouseDown(el, { button: 0 });
+const release = (el: HTMLElement) => fireEvent.mouseUp(el, { button: 0 });
+const dim = (el: HTMLElement) => Number(el.style.opacity || "1");
+const shrink = (el: HTMLElement) => Number(/scale\(([\d.]+)\)/.exec(el.style.transform)?.[1] ?? "1");
+/** Pressed: dimmed, and shrunk unless it is a full-width row. Let go: back. */
+async function answersTouch(el: HTMLElement, scales = true) {
+  press(el);
+  await waitFor(() => expect(dim(el)).toBeCloseTo(MOTION.pressOpacity, 2));
+  expect(shrink(el)).toBeCloseTo(scales ? MOTION.pressScale : 1, 2);
+  release(el);
+  await waitFor(() => expect(dim(el)).toBeCloseTo(1, 2));
+}
+
+describe("M3-15: the night answers a touch", () => {
+  it("action tiles, with no haptic; under Reduce Motion they dim and do not shrink", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 2 * H })(felt(played, <PlanDirectionsScreen />)));
+    await answersTouch(await find("act-directions"));
+    fireEvent.click(id("act-directions"));
+    // The one tap felt is the directions sheet opening (design/MOTION.md), not the tile.
+    await find("directions-sheet");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["light"]);
+    cleanup();
+    render(withPorts(h, { device: fakeDevice(), now: () => start - 2 * H })(felt(played, <PlanDirectionsScreen />, true)));
+    const tile = await find("act-ride");
+    press(tile);
+    await waitFor(() => expect(dim(tile)).toBeCloseTo(MOTION.pressOpacity, 2));
+    expect(shrink(tile)).toBe(1);
+    release(tile);
+  });
+
+  it("the morning-after stars, with a selection tap", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 14 * H })(felt(played, <PlanDirectionsScreen />)));
+    await answersTouch(await find("star-4"));
+    fireEvent.click(id("star-4"));
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["selection"]);
+  });
+
+  it("a Square up row highlights and keeps its size", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    await squareUps.create(planId, me, [me, WANJIRU], {
+      collectorName: "Amani", names: { [WANJIRU]: "Wanjiru", [me]: "Amani" }, venue: null,
+      payTo: { kind: "mpesa", number: "+254000345678" }, draft: { mode: "even", total: "6,000", tip: 0, members: [me, WANJIRU], fixed: {}, items: [] },
+    });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    const row = await find(`share-${WANJIRU}`);
+    const rest = row.style.backgroundColor;
+    press(row);
+    await waitFor(() => expect(row.style.backgroundColor).not.toBe(rest));
+    expect(shrink(row)).toBe(1);
+    release(row);
+  });
+});
+
+describe("M8-05: the tap shows at once", () => {
+  it("We're here ticks with one success tap before the server answers, and only then says the crew sees it", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    const open = holdRoute(night, "nightHere");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(felt(played, <PlanDirectionsScreen />)));
+    const btn = await find("were-here");
+    await waitFor(() => expect(night.callsTo("getNight")).toHaveLength(1));
+    await act(async () => undefined);
+    fireEvent.click(btn);
+    expect(screen.queryByTestId("were-here")).toBeNull();
+    expect(screen.getByText("You're here.")).toBeTruthy();
+    expect(screen.queryByText(/Your crew can see it/)).toBeNull();
+    expect(id("here-list").textContent).toBe("Here now: You");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success"]);
+    await open();
+    expect(await screen.findByText("You're here. Your crew can see it.")).toBeTruthy();
+    expect(id("here-list").textContent).toBe("Here now: You");
+    expect(played).toHaveBeenCalledTimes(1);
+  });
+
+  it("is taken back with an error tap when the server says no", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    night.failNext("nightHere");
+    const open = holdRoute(night, "nightHere");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 10 * MIN })(felt(played, <PlanDirectionsScreen />)));
+    fireEvent.click(await find("were-here"));
+    expect(screen.getByText("You're here.")).toBeTruthy();
+    await open();
+    expect((await find("here-error")).textContent).toContain("Try again in a moment");
+    expect(screen.queryByText("You're here.")).toBeNull();
+    expect(screen.queryByTestId("here-list")).toBeNull();
+    expect(id("were-here").textContent).toContain("Try again");
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success", "error"]);
+  });
+
+  it("asking the crew says Sending until the server has it", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    const open = holdRoute(night, "nightAskHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock })(felt(played, <PlanDirectionsScreen />)));
+    fireEvent.click(await find("ask-crew-go"));
+    expect(id("ask-sending").textContent).toBe("Sending to your crew…");
+    expect(screen.queryByTestId("ask-note")).toBeNull();
+    expect(played).not.toHaveBeenCalled();
+    await open();
+    await find("ask-note");
+    expect(screen.queryByTestId("ask-sending")).toBeNull();
+    expect(played.mock.calls.map((c) => c[0])).toEqual(["success"]);
+  });
+
+  it("home safe says Sending, never that the crew was told, until the server has it", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    const open = holdRoute(night, "nightHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(felt(played, <HomeSafeScreen />)));
+    fireEvent.click(await find("im-home"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    expect(screen.queryByTestId("tell-again")).toBeNull();
+    expect(screen.queryByTestId("home-note")).toBeNull();
+    expect(played.mock.calls.map((c) => c[0])).not.toContain("success");
+    await open();
+    await waitFor(() => expect(id("home-done-line").textContent).toContain("Your crew can see it"));
+    expect(played.mock.calls.map((c) => c[0]).filter((k) => k === "success")).toHaveLength(1);
+  });
+
+  it("home safe with no success tap when it could not be sent", async () => {
+    const { h, planId, clock, night } = await nightAt((s) => s + 30 * MIN);
+    night.as(WANJIRU).call("nightAskHomeSafe", { params: { planId } });
+    night.failNext("nightHomeSafe");
+    const played = vi.fn();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => clock + MIN })(felt(played, <HomeSafeScreen />)));
+    fireEvent.click(await find("im-home"));
+    await find("tell-again");
+    expect(id("home-done-line").textContent).toContain("hasn't been told yet");
+    expect(played.mock.calls.map((c) => c[0])).not.toContain("success");
+  });
+});
+
+describe("M9-05: loading shapes, not spinners", () => {
+  it.each([
+    ["the night", <PlanDirectionsScreen key="n" />, "night-skeleton", "night-venue"],
+    ["home safe", <HomeSafeScreen key="h" />, "home-safe-skeleton", "contact-form"],
+    ["square up", <SquareUpScreen key="s" />, "square-up-skeleton", "bill-total"],
+  ])("%s", async (_name, ui, shape, content) => {
+    const { h, planId, start } = await decidedPlan();
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(ui));
+    expect(id(shape).getAttribute("role")).toBe("progressbar");
+    expect(screen.queryByTestId(content)).toBeNull();
+    await find(content);
+    expect(screen.queryByTestId(shape)).toBeNull();
+  });
+
+  it("home safe keeps the shape until the phone has read its settings, so nothing jumps", async () => {
+    const { h, planId, start } = await decidedPlan();
+    let open!: () => void;
+    const gate = new Promise<void>((r) => (open = r));
+    const get = h.kv.get.bind(h.kv);
+    h.kv.get = async (k: string) => { if (k.startsWith("tonightly.night.homesafe.")) await gate; return get(k); };
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<HomeSafeScreen />));
+    await screen.findByText("Home safe?");
+    await new Promise((r) => setTimeout(r, 100));
+    expect(id("home-safe-skeleton")).toBeTruthy();
+    expect(screen.queryByText("Trusted contact")).toBeNull();
+    expect(screen.queryByTestId("emergency")).toBeNull();
+    await act(async () => open());
+    await find("contact-form");
+    expect(id("emergency")).toBeTruthy();
+    expect(screen.queryByTestId("home-safe-skeleton")).toBeNull();
   });
 });

@@ -269,6 +269,58 @@ describe("F-5: booking by the organiser", () => {
     expect(screen.getByText(/^PLS-/)).toBeTruthy();
   });
 
+  // pf25: after a hand-off, the server's own words; a port that adds them to the stand-in's booking.
+  for (const theme of ["light", "dark"] as const) {
+    it(`says a person on the desk has the request, and never calls it booked (${theme})`, async () => {
+      const port = localBookings({ seenAfterMs: 60_000 });
+      const get = port.get.bind(port);
+      const handoff = { withDesk: true, line: "Our desk is handling this booking. Nothing is booked until the venue says yes.", nameChange: null };
+      port.get = async (p) => {
+        const b = await get(p);
+        return b ? { ...b, handoff } : b;
+      };
+      const h = await planHarness({ bookings: port, theme });
+      const planId = await seedPlan(h);
+      const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+      h.api.as(WANJIRU).vote(planId, a, "in");
+      h.api.lock(planId);
+      env.params = { planId };
+      await port.send(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" });
+      render(h.wrap(<PlanBookingScreen />));
+      expect((await find("handoff")).textContent).toContain("Nothing is booked until the venue says yes.");
+      expect(screen.getByText("Our desk has it")).toBeTruthy();
+      expect(screen.queryByTestId("booked")).toBeNull();
+      expect(screen.queryByTestId("name-told")).toBeNull();
+    });
+  }
+
+  it("a new organiser gets the words for the venue and says they told them; one tap only", async () => {
+    const port = localBookings({ seenAfterMs: 60_000 });
+    const get = port.get.bind(port);
+    const nameChange = { name: "Amani", messageToSend: "Hi, please put it under Amani now." };
+    port.get = async (p) => {
+      const b = await get(p);
+      return b ? { ...b, handoff: { withDesk: false, line: "You run this plan now.", nameChange } } : b;
+    };
+    let release = () => {};
+    const told = vi.fn(() => new Promise<never>((resolve) => { release = () => resolve(undefined as never); }));
+    port.tellNameChange = told;
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    env.params = { planId };
+    await port.send(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Zawadi", notes: "" });
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("handoff")).textContent).toContain("Hi, please put it under Amani now.");
+    fireEvent.click(id("name-told"));
+    fireEvent.click(id("name-told"));
+    expect(told).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByTestId("handoff")).toBeNull());
+  });
+
   it("full: re-plan with the runner-up or a 10-minute quick re-vote", async () => {
     const { h, planId, b } = await lockedPlan();
     render(h.wrap(<PlanBookingScreen />));

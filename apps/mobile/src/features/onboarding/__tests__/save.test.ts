@@ -1,4 +1,5 @@
 import { memoryTransport, createAnalytics } from "@tonightly/analytics";
+import { ApiCallError, type Client } from "@tonightly/contracts";
 import { describe, expect, it } from "vitest";
 import { makeClient, sessionClient } from "@/src/shell/api";
 import { memoryKv } from "@/src/shell/kv.web";
@@ -7,7 +8,7 @@ import { fakeApi } from "@/src/shell/__tests__/fakeApi";
 import { EMPTY_DRAFT, type Draft } from "../model";
 import { C_SEN } from "@/src/shell/consents";
 import { saveStore } from "@/src/features/explore/hub/saves";
-import { movePhoneSaves, readPhoneSaves, togglePhoneSave } from "../phoneKept";
+import { movePhoneSaves, prunePhoneSaves, readPhoneSaves, togglePhoneSave } from "../phoneKept";
 import { answerConsent, answerFoodNeeds, readLocalAnswers, saveNeeds, saveTaste } from "../save";
 
 async function signedIn() {
@@ -94,6 +95,25 @@ describe("no-account saves kept on the phone", () => {
     expect(moved.map((m) => m.name)).toEqual(["Leaf Garden", "Sauti Night"]);
     expect(api.savedTargets().sort()).toEqual([A, B].sort());
     expect(await readPhoneSaves(kv)).toEqual([]);
+  });
+
+  it("a saved place or thing to do that was taken down leaves the phone with its name; offline keeps everything", async () => {
+    const kv = memoryKv();
+    await togglePhoneSave(kv, { placeId: A }, "Leaf Garden");
+    await togglePhoneSave(kv, { activityId: GONE }, "Closed Bar");
+    const api = (status: (id: string) => number | null, errorCode = "not_found") => ({
+      call: async (_name: string, opts: { params: { placeId?: string; activityId?: string } }) => {
+        const code = status((opts.params.placeId ?? opts.params.activityId)!);
+        if (code) throw new ApiCallError(code, errorCode as "not_found", "No such place.");
+        return {};
+      },
+    }) as unknown as Client;
+    await prunePhoneSaves(api(() => 503), kv);
+    expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden", "Closed Bar"]);
+    // A 404 that is not our API's own answer (a wrong address, say) drops nothing.
+    expect(await prunePhoneSaves(api(() => 404, "unknown"), kv)).toHaveLength(2);
+    expect((await prunePhoneSaves(api((id) => (id === GONE ? 404 : null)), kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
+    expect((await readPhoneSaves(kv)).map((s) => s.name)).toEqual(["Leaf Garden"]);
   });
 
   it("a thing to do is kept, moved and dropped as places are", async () => {

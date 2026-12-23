@@ -11,6 +11,7 @@
  * carries first names and votes; what is stored for the group (plan_results) is counts and one
  * line, never who voted what.
  */
+import { OWN_UNDER_18 } from "../../lib/age";
 import { scoreAll, v2, type Constraint } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -33,7 +34,7 @@ export interface Loop {
   row: PlanRow;
   plan: v2.Plan;
   input: v2.PlanInput;
-  /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone. */
+  /** Pitch id to the people who said they are under 18, which rules it out. Server only: each is told about themselves alone. */
   ageMissing: Map<string, string[]>;
   /** Pitch id to why the place breaks a limit, in words the whole group may read (`flagsOf`). */
   limitWords: Map<string, string[]>;
@@ -427,6 +428,9 @@ export async function lockLoop(
   decision: v2.Decision,
 ): Promise<void> {
   const { row } = loop;
+  // Every lock comes here, also "It's on" and "We decided in the chat", which run no fit check: nobody who
+  // said they are under 18 is given an 18+ place.
+  if (loop.ageMissing.get(pick.pitchId)?.length) throw refusal("breaks_limit", loop, pick.pitchId, pick.by);
   const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
   // Shapes B and C: the lock also settles the time. The slot most people in said works wins, a tie
   // goes to the earlier slot, and it becomes the agreed window. A re-pick moves the place only: the
@@ -754,22 +758,21 @@ export function requireLoopOpen(row: PlanRow): void {
   if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. Votes and changes are off.");
 }
 
-/** Whether this person's own missing 18 or older answer is one of the things ruling the place out. */
+/** Whether this person having said they are under 18 is one of the things ruling the place out. */
 export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
-/** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
-export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
+export { OWN_UNDER_18 };
 
 /** What the card already says about the place: "That place is closed at the plan's time, so it can't be picked." */
 export const cantPick = (words: string[]): string =>
   `That place ${(words.length ? words : ["doesn't fit everyone's needs"]).map((w) => (w.startsWith("closed") ? `is ${w}` : w)).join(" and ")}, so it can't be picked.`;
 
-function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string): ApiError {
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string | null): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      if (ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_AGE_MISSING);
+      if (by && ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_UNDER_18);
       return new ApiError(409, "conflict", cantPick(loop.limitWords.get(pitchId) ?? []));
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");

@@ -1,8 +1,9 @@
 /**
- * An 18+ place needs everyone in the plan to have said they are 18 or older. Two people who signed up the
- * way the apps do it (the tick saved with the first name) can lock a bar; one person who did not say so
- * still rules it out, and only that person is told what is missing. Every name and place is made up.
+ * Nobody is asked their age (pxanyage). Two people who have said nothing can vote on, lock and swap to an 18+
+ * bar. Someone who has said themselves they are under 18 still rules it out, and only that person is told why.
+ * Every name and place is made up.
  */
+import { ageLabel } from "@tonightly/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -12,60 +13,107 @@ beforeAll(async () => {
 });
 afterAll(async () => env.close());
 
-const OWN = /haven't told us you're 18 or older/;
+const OWN = /you told us you're under 18/;
+const GENERAL = "That place doesn't fit everyone's needs, so it can't be picked.";
 
-/** Sign-up as the web and the phone do it: the code, then the first name with the tick, if it was made. */
-async function signUp(firstName: string, ticked: boolean) {
+type Said = "nothing" | "under 18";
+
+/** Sign-up as the web and the phone do it: the code, then the first name. "Under 18" is the person's own switch in Me. */
+async function signUp(firstName: string, said: Said = "nothing") {
   const who = await signIn(env);
-  expect(who.session.user.declared18Plus).toBe(false);
-  const me = await who.client.call("updateMe", { body: { firstName, ...(ticked ? { declared18Plus: true } : {}) } });
-  expect(me.declared18Plus).toBe(ticked);
+  const me = await who.client.call("updateMe", { body: { firstName, ...(said === "under 18" ? { saidUnder18: true } : {}) } });
+  expect(me.saidUnder18).toBe(said === "under 18");
   return who;
 }
 
-async function bar() {
+async function bar(ageLimit = 18) {
   const [id] = await seedPlaces(env, 1);
-  await env.admin.sql`update public.places set age_limit = 18, category = 'drinks' where id = ${id!}`;
+  await env.admin.sql`update public.places set age_limit = ${ageLimit}, category = 'drinks' where id = ${id!}`;
   return id!;
 }
 
 /** A plan by the first person on one 18+ bar, with the second person in. */
-async function barPlan(organiserTicked: boolean, friendTicked: boolean) {
-  const org = await signUp("Zawadi", organiserTicked);
-  const friend = await signUp("Baraka", friendTicked);
-  const placeId = await bar();
+async function barPlan(organiser: Said, friendSaid: Said, ageLimit = 18) {
+  const org = await signUp("Zawadi", organiser);
+  const friend = await signUp("Baraka", friendSaid);
+  const placeId = await bar(ageLimit);
   const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [placeId] } });
   await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
   const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
   const pick = () => org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitches[0]!.id, how: "pick" } } });
-  return { org, friend, planId: plan.id, pitchId: pitches[0]!.id, pick };
+  return { org, friend, placeId, planId: plan.id, pitchId: pitches[0]!.id, pick };
 }
 
-describe("18+ places and the sign-up tick", () => {
-  it("two new sign-ups who ticked can lock a bar", async () => {
-    const w = await barPlan(true, true);
+describe("18+ places when nobody is asked their age", () => {
+  it.each([18, 21])("two people who said nothing can vote on a %i+ bar and lock it, and it says to bring ID", async (limit) => {
+    const w = await barPlan("nothing", "nothing", limit);
+    await w.friend.client.call("castVote", { params: { planId: w.planId, pitchId: w.pitchId }, body: { value: "in" } });
+    const { pitches } = await w.friend.client.call("listPitches", { params: { planId: w.planId } });
+    expect(pitches[0]!.flags).not.toContain("doesn't fit everyone's needs");
+    expect(ageLabel(pitches[0]!.target!.ageLimit)).toBe(`${limit}+, bring ID`);
     await w.pick();
     const { plan } = await w.org.client.call("getPlan", { params: { planId: w.planId } });
     expect(plan.status).toBe("locked");
     expect(plan.loop!.decidedPitchId).toBe(w.pitchId);
   });
 
-  it("someone who did not declare still blocks it, and the organiser is not told who or what", async () => {
-    const w = await barPlan(true, false);
-    const e = await expectApiError(w.pick(), 409, "conflict");
-    expect(e.message).toBe("That place doesn't fit everyone's needs, so it can't be picked.");
-    // Once they say so themselves, it locks.
-    await w.friend.client.call("updateMe", { body: { declared18Plus: true } });
+  it("an event at a 21+ venue carries the venue's limit", async () => {
+    const org = await signUp("Zawadi");
+    const venue = await bar(21);
+    const start = tomorrowEvening().proposedWindow.start;
+    const [e] = await env.admin.sql<{ id: string }[]>`
+      insert into public.events (title, category, place_id, starts_at, time_zone, age_limit, status, listing_status, label, confidence)
+      values ('Made-up quiz', 'drinks', ${venue}, ${start}, 'Africa/Nairobi', 18, 'scheduled', 'live', 'verified', 0.9) returning id`;
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+    const { pitch } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { eventId: e!.id, source: "search" } });
+    expect(pitch.target!.ageLimit).toBe(21);
+  });
+
+  it.each([18, 21])("someone who said they are under 18 still rules out a %i+ bar, and the organiser is not told who or what", async (limit) => {
+    const w = await barPlan("nothing", "under 18", limit);
+    expect((await expectApiError(w.pick(), 409, "conflict")).message).toBe(GENERAL);
+    // Taken back by the person: no answer again, which rules nothing out.
+    const me = await w.friend.client.call("updateMe", { body: { saidUnder18: false } });
+    expect(me).toMatchObject({ saidUnder18: false, declared18Plus: false });
     await w.pick();
   });
 
-  it("the person who did not declare is told what is missing", async () => {
-    const w = await barPlan(false, true);
+  it("the person who said it is told why", async () => {
+    const w = await barPlan("under 18", "nothing");
     expect((await expectApiError(w.pick(), 409, "conflict")).message).toMatch(OWN);
   });
 
+  it("an app from before still sends the old answer: its no is kept as under 18, its yes changes nothing", async () => {
+    const w = await barPlan("nothing", "nothing");
+    expect(await w.friend.client.call("updateMe", { body: { declared18Plus: false } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
+    expect((await expectApiError(w.pick(), 409, "conflict")).message).toBe(GENERAL);
+    expect(await w.friend.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
+    await expectApiError(w.pick(), 409, "conflict");
+    // Saying under 18 replaces an older yes, said while nothing else was.
+    await w.friend.client.call("updateMe", { body: { saidUnder18: false } });
+    expect(await w.friend.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: false, declared18Plus: true });
+    expect(await w.friend.client.call("updateMe", { body: { saidUnder18: true } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
+    await expectApiError(w.pick(), 409, "conflict");
+  });
+
+  it("an older stored false is no answer: it was never told apart from not answering", async () => {
+    const w = await barPlan("nothing", "nothing");
+    await env.admin.sql`update public.users set declared_18_plus = false where id = any(${[w.org.userId, w.friend.userId]}::uuid[])`;
+    await w.pick();
+  });
+
+  it("a date of birth under 18 counts as saying so, only while the person agrees to its use", async () => {
+    const w = await barPlan("nothing", "nothing");
+    const agree = (granted: boolean) => env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${w.friend.userId}, 'sensitive_profile', ${granted}, 'v1', 'test')`;
+    await agree(true);
+    await w.friend.client.call("putMySensitive", { body: { dateOfBirth: `${new Date().getUTCFullYear() - 16}-01-01` } });
+    expect((await expectApiError(w.pick(), 409, "conflict")).message).toBe(GENERAL);
+    await w.friend.client.call("putMySensitive", { body: { dateOfBirth: "1990-02-03" } });
+    await w.pick();
+  });
+
   it("changing the place after the lock: only the person concerned is told", async () => {
-    for (const [mine, theirs] of [[false, true], [true, false]] as const) {
+    for (const [mine, theirs] of [["under 18", "nothing"], ["nothing", "under 18"], ["nothing", "nothing"]] as const) {
       const org = await signUp("Zawadi", mine);
       const friend = await signUp("Baraka", theirs);
       const [dinner] = await seedPlaces(env, 1);
@@ -75,70 +123,51 @@ describe("18+ places and the sign-up tick", () => {
       const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
       const pitchOf = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
       await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitchOf(dinner!), how: "pick" } } });
-      const e = await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: pitchOf(barId) } } }), 409, "conflict");
-      if (mine) expect(e.message).toBe("That place doesn't fit everyone's needs, so it can't be picked.");
-      else expect(e.message).toMatch(OWN);
+      const swap = org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: pitchOf(barId) } } });
+      if (mine === theirs) await swap;
+      else if (mine === "nothing") expect((await expectApiError(swap, 409, "conflict")).message).toBe(GENERAL);
+      else expect((await expectApiError(swap, 409, "conflict")).message).toMatch(OWN);
     }
   });
 
   it("a plan with one fixed place: only the person concerned is told", async () => {
-    const make = async (ticked: boolean) => (await signUp("Zawadi", ticked)).client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "rsvp", options: [await bar()] } });
-    expect((await expectApiError(make(false), 409, "conflict")).message).toMatch(OWN);
-    expect((await make(true)).plan.status).toBe("locked");
-    // Someone else's missing answer: the general words only.
-    const org = await signUp("Zawadi", true);
-    const friend = await signUp("Baraka", false);
+    const make = async (said: Said) => (await signUp("Zawadi", said)).client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "rsvp", options: [await bar()] } });
+    expect((await expectApiError(make("under 18"), 409, "conflict")).message).toMatch(OWN);
+    expect((await make("nothing")).plan.status).toBe("locked");
+    const org = await signUp("Zawadi");
+    const friend = await signUp("Baraka", "under 18");
     await org.client.call("follow", { params: { userId: friend.userId } });
     await friend.client.call("follow", { params: { userId: org.userId } });
     const e = await expectApiError(org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "rsvp", options: [await bar()], memberIds: [friend.userId] } }), 409, "conflict");
     expect(e.message).toBe("That place doesn't fit everyone's needs.");
   });
 
-  it("the private warning on a pitch names the age answer only to the person it is about", async () => {
-    for (const [mine, theirs] of [[false, true], [true, false]] as const) {
+  it("the private warning on a pitch names it only to the person it is about, and reads like any other limit to others", async () => {
+    const warn = async (mine: Said, theirs: Said, friendCap?: number) => {
       const org = await signUp("Zawadi", mine);
       const friend = await signUp("Baraka", theirs);
       const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
-      const { warning } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } });
-      if (mine) {
-        // Word for word what another personal limit says: here the friend's budget, on a place for all ages.
-        const [pricey] = await seedPlaces(env, 1);
-        await friend.client.call("updateMe", { body: { declared18Plus: true } });
-        await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100, currency: "KES" } });
-        const other = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: pricey!, source: "search" } });
-        expect(warning).toContain("it doesn't fit everyone's needs");
-        expect(other.warning).toBe(warning);
-      } else {
-        expect(warning).toMatch(OWN);
-        expect(warning).not.toContain("everyone's needs");
-      }
-    }
-  });
-
-  it("with the pitcher's own answer missing too, a friend's missing answer still reads like any other limit of theirs", async () => {
-    const run = async (friendTicked: boolean, friendCap: number | null) => {
-      const org = await signUp("Zawadi", false);
-      const friend = await signUp("Baraka", friendTicked);
-      const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
-      await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
-      if (friendCap !== null) await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: friendCap, currency: "KES" } });
-      const pitchBar = async () => (await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } })).warning;
-      const before = await pitchBar();
-      await org.client.call("updateMe", { body: { declared18Plus: true } });
-      return [before, await pitchBar()];
+      if (friendCap) await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: friendCap, currency: "KES" } });
+      return (await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } })).warning;
     };
-    const age = await run(false, null);
-    const budget = await run(true, 100);
-    expect(age).toEqual(budget);
-    expect(age[0]).toMatch(OWN);
-    // The general words are there both before and after the pitcher answers, so answering shows nothing new.
-    for (const w of age) expect(w).toContain("it doesn't fit everyone's needs");
-    expect(age[1]).not.toMatch(OWN);
+    const nobody = await warn("nothing", "nothing");
+    expect(nobody ?? "").not.toMatch(/18|everyone's needs/);
+    const own = await warn("under 18", "nothing");
+    expect(own).toMatch(OWN);
+    expect(own).not.toContain("everyone's needs");
+    const theirs = await warn("nothing", "under 18");
+    expect(theirs).toContain("it doesn't fit everyone's needs");
+    expect(theirs).not.toMatch(/18/);
+    expect(theirs).toBe(await warn("nothing", "nothing", 100));
+    // Both at once: a friend's own answer still reads like their budget would.
+    const both = await warn("under 18", "under 18");
+    expect(both).toMatch(OWN);
+    expect(both).toBe(await warn("under 18", "nothing", 100));
   });
 
   it("the pitcher's own budget is named to them", async () => {
-    const org = await signUp("Zawadi", true);
+    const org = await signUp("Zawadi");
     const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening() } });
     await org.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100, currency: "KES" } });
     const [pricey] = await seedPlaces(env, 1);

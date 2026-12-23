@@ -166,7 +166,8 @@ const ALLOW = new Set([
   "welcome to plansy, the first version.",
   "plansy asks before it uses your location.",
   "you can say no and still use the app.",
-  "plansy is for people aged 18 and over.",
+  "plansy is for people aged 13 and over.",
+  "if you're under 18, use it with a parent's or guardian's permission.",
   "launching first in nairobi, kenya.",
   "plansy is not the venue.",
   "prices, times, door rules and bookings are the venue's.",
@@ -442,7 +443,7 @@ describe("feature table", () => {
     const appended = [
       "Chat inside the plan, with live maps of your friends.",
       "Start a plan for dinner, drinks, an event or a night out, then book it.",
-      "Plansy is for people aged 18 and over, and it is free forever.",
+      "Plansy is for people aged 13 and over, and it is free forever.",
       "Plansy is not the venue, but it runs the venue's door.",
       "Launching first in Nairobi, Kenya, with more cities in a week.",
     ];
@@ -477,8 +478,8 @@ describe("age rating", () => {
     const age = section(DOC, "5. Age rating answers");
     const apple = subsection(age, "Age rating: App Store");
     const google = subsection(age, "Age rating: Google Play");
-    expect(apple).toMatch(/Final rating to set: 18\+/);
-    expect(google).toMatch(/Final rating to aim for: 18\+/);
+    expect(apple).toMatch(/Rating to aim for: 13\+/);
+    expect(google).toMatch(/Rating to aim for: 12\+/);
     for (const part of [apple, google]) {
       const rows = tableRows(part);
       expect(rows.length).toBeGreaterThanOrEqual(8);

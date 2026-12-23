@@ -18,7 +18,7 @@ Plansy launches in Nairobi only. If we serve people in the EU or UK (or target t
 | Supervisory authority | ODPC | Lead authority in the EU country of main establishment, or each country's authority; the ICO in the UK |
 | Registration | ODPC registration | No general registration in the EU; the **ICO data protection fee** in the UK |
 | Cookies | Only strictly necessary; no banner at MVP | **ePrivacy rules:** consent banner for anything not strictly necessary, with Reject as easy as Accept |
-| Children | 18+ only (A3) | Age of digital consent 13–16 by country; our 18+ rule covers it |
+| Children | From 13; under 18 with a parent's or guardian's permission (A3) | Age of digital consent 13–16 by country: where it is above 13, a parent's consent is needed. Check before opening in the EU |
 | Transfers out | ODPC standard clauses, Sep 2026 | **EU standard contractual clauses** (2021) or the EU–US Data Privacy Framework; UK IDTA or addendum. **Kenya has no EU adequacy decision**, so EU data sent to Kenya also needs clauses. |
 | Automated decisions | s.35 | Art. 22, and the **EU AI Act** obligations for chatbots (tell people they are talking to an AI) |
 | Direct marketing | s.37 | ePrivacy: prior consent for email and SMS marketing (soft opt-in for customers) |

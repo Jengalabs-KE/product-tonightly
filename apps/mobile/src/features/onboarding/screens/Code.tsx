@@ -63,9 +63,6 @@ export function CodeScreen() {
         router.replace(nav.settings("delete") as never);
         return;
       }
-      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. A failed save never
-      // blocks sign-in: the name screen asks again, and an account that has a name is asked on its plans.
-      if (termsTickedAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then((me) => session.setUser(me)).catch(() => undefined);
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);

@@ -1,6 +1,6 @@
 /**
- * The phone's Create account box says "I am 18 or older", and the tick reaches the account. Nobody who did not
- * tick is ever declared. Made-up data only.
+ * Nobody is asked their age on the phone: the box is the terms only, and no age goes to the account. Made-up
+ * data only.
  */
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -38,53 +38,33 @@ async function code(h: H, flow: "signup" | "signin") {
   return r;
 }
 
-describe("the 18 or older tick on the phone", () => {
-  it("the Create account box says it", async () => {
+describe("sign-up on the phone asks no age", () => {
+  it("the Create account box is the terms only", async () => {
     const h = await harness({ signedIn: false });
     render(h.wrap(<PhoneScreen />));
-    expect(screen.getByTestId("terms-agree").getAttribute("aria-label")).toContain("I am 18 or older");
+    expect(screen.getByTestId("terms-agree").getAttribute("aria-label")).toBe("I agree to the Terms of use and Community rules.");
+    expect(document.body.textContent).not.toMatch(/\b18\b|older/);
   });
 
-  it("Create account saves the tick once the code is right", async () => {
-    const h = await harness({ signedIn: false, newAccount: true });
-    await code(h, "signup");
-    expect(patches(h)).toEqual([{ declared18Plus: true }]);
-    expect(me(h).declared18Plus).toBe(true);
+  it("Create account and Sign in send nothing about an age", async () => {
+    for (const [flow, o] of [["signup", { newAccount: true }], ["signin", { newAccount: false, firstName: "Amani" }]] as const) {
+      vi.clearAllMocks();
+      const h = await harness({ signedIn: false, ...o });
+      const r = await code(h, flow);
+      expect(patches(h)).toEqual([]);
+      r.unmount();
+    }
   });
 
-  it("Sign in, with no box shown, declares nothing", async () => {
-    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
-    await code(h, "signin");
-    expect(patches(h)).toEqual([]);
-    expect(me(h).declared18Plus).toBe(false);
-  });
-
-  it("a failed save does not stop sign-in; the name screen asks again and saves it", async () => {
-    const h = await harness({ signedIn: false, newAccount: true });
-    h.api.failMeOnce();
-    const r = await code(h, "signup");
-    expect(router.replace).toHaveBeenCalledWith("/name");
-    expect(me(h).declared18Plus).toBe(false);
-    r.unmount();
-    render(h.wrap(<NameScreen />));
-    fireEvent.change(screen.getByTestId("name-input"), { target: { value: "Amani" } });
-    const box = await screen.findByTestId("terms-agree");
-    expect(box.getAttribute("aria-checked")).toBe("false");
-    expect(box.getAttribute("aria-label")).toContain("I am 18 or older");
-    expect(disabled("next")).toBe(true);
-    fireEvent.click(box);
-    fireEvent.click(screen.getByTestId("next"));
-    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
-    expect(me(h).declared18Plus).toBe(true);
-  });
-
-  it("terms accepted under the old words, which did not say 18, do not count as the answer", async () => {
+  it("with the terms accepted, an account with no age answer goes on from its name", async () => {
     const h = await harness({ newAccount: true });
     await recordTerms(h.kv, me(h).id, { version: TERMS_VERSION, acceptedAt: TICKED });
     render(h.wrap(<NameScreen />));
     fireEvent.change(screen.getByTestId("name-input"), { target: { value: "Amani" } });
-    expect(await screen.findByTestId("terms-agree")).toBeTruthy();
-    expect(disabled("next")).toBe(true);
-    expect(patches(h)).toEqual([]);
+    await waitFor(() => expect(disabled("next")).toBe(false));
+    expect(screen.queryByTestId("terms-agree")).toBeNull();
+    fireEvent.click(screen.getByTestId("next"));
+    await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
+    expect(patches(h)).toEqual([{ firstName: "Amani" }]);
   });
 });

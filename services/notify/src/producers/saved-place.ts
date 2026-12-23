@@ -13,11 +13,11 @@ export interface SavedPlaceResult {
   skipped: Record<string, number>;
 }
 
-/** Old enough for an age limit, as B25 decides it (the same rule as src/producers.ts). */
+/** May be told about something with an age limit, as B25 decides it (the same rule as src/producers.ts). */
 const ageOk = (limitExpr: string, todayParam: string) => `(
   ${limitExpr} = 0
-  or (us.date_of_birth is not null and us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)
-  or (us.date_of_birth is null and u.declared_18_plus and ${limitExpr} <= 18))`;
+  or (not (u.said_under_18 and ${limitExpr} >= 18)
+      and (us.date_of_birth is null or us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)))`;
 
 /**
  * Saved-place alerts (docs/product/03 Q5, plan/13 row AL): a place the person saved gets a new

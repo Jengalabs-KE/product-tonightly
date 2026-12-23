@@ -1,6 +1,6 @@
 # 07. Consent wording, by type and version
 
-> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.4, 23 Dec 2026 (N-GW added); version 0.3, 30 Nov 2026 (C-WAC, C-WAG and C-WAG-T added for decision 36, WG3).
+> **Draft, not legal advice; for review by a Kenyan advocate.** Version 0.5, 23 Dec 2026 (age line in C-WAC and C-WAG: from 13, decision 58); version 0.4, 23 Dec 2026 (N-GW added); version 0.3, 30 Nov 2026 (C-WAC, C-WAG and C-WAG-T added for decision 36, WG3).
 
 Every consent the app asks for is written here, word for word, with an ID and a version. **The app must show exactly these words**, and store the consent ID and version with each answer (`consents.type`, `consents.wording_version` in `plan/02`). B37's "done" test: every consent in the app matches a version here.
 
@@ -142,7 +142,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
   > Hi, I'm Tilly, Plansy's assistant. I'm an AI.
   > I can run this plan with you here: who's in, the time, ideas, the vote, booking and reminders.
   > To do that, Plansy keeps what you send me in this chat for 30 days, and the plan for 12 months. Anything private you tell me, like a budget, is never shown to the group.
-  > Plansy is for people aged 18 and over. More: [short link to the privacy notice]
+  > Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission. More: [short link to the privacy notice]
   > OK to go ahead?
 - **Buttons:** [Yes, let's plan] [No, use the link]
 - **If No:** "No problem. You can still vote here without chatting: [plan link]. I won't message you again." Plansy keeps only the record of the No and the plan code, and sends nothing more.
@@ -170,7 +170,7 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
   > - Tell me private things, like a budget or allergies, here in this chat, not in the group.
   > - Plansy deletes the group 48 hours after the night. I'll warn you a day before.
   > - Leave the group any time, or send me STOP.
-  > Plansy is for people aged 18 and over. More: [short link to the privacy notice]
+  > Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission. More: [short link to the privacy notice]
   > Join the group?
 - **Buttons:** [Yes, join the group] [No, just vote here]
 - **Then (Yes):** Tilly sends the WhatsApp group invite link.
@@ -258,3 +258,4 @@ Not consents (do not show as one): accepting the **terms of use** (`TOU-x`) and 
 | 8 Dec 2026 | C-AI v1 (new, draft) | App store review: name the AI services and ask before the first question to Tilly | Store readiness |
 | 8 Dec 2026 | C-PHO v1 (new, draft for the advocate) | T32: the line an author sees when adding a photo to a Take (`docs/product/23`) | ps32 |
 | 23 Dec 2026 | N-GW v1 (new, draft for the advocate) | The note a guest reads before typing a suggestion on a plan link (`plan/25`) | idecide-suggest |
+| 23 Dec 2026 | C-WAC v1 and C-WAG v1: the age line now says from 13, under 18 with a parent's or guardian's permission. Still version 1: both are drafts, no public user has seen them, and nobody is asked again | Decision 58 |

@@ -48,12 +48,12 @@ export function ranking(db: pg.Client) {
 export const personId = (key: string) => world.tables.users.find((u) => u.fixture_key === `person:${key}`)!.id;
 
 /** A made-up person, inserted for one test (rolled back). */
-export async function newPerson(db: pg.Client, opts: { trust?: number; area?: string; adult?: boolean } = {}): Promise<string> {
+export async function newPerson(db: pg.Client, opts: { trust?: number; area?: string; saidUnder18?: boolean } = {}): Promise<string> {
   const id = (await db.query<{ id: string }>("select gen_random_uuid() as id")).rows[0]!.id;
   await db.query("insert into auth.users (id) values ($1)", [id]);
   await db.query(
-    "insert into public.users (id, kind, first_name, city_id, declared_18_plus, trust_score) values ($1, 'member', 'Testy', (select id from public.cities where slug = 'nairobi'), $2, $3)",
-    [id, opts.adult ?? true, opts.trust ?? 0.5],
+    "insert into public.users (id, kind, first_name, city_id, said_under_18, trust_score) values ($1, 'member', 'Testy', (select id from public.cities where slug = 'nairobi'), $2, $3)",
+    [id, opts.saidUnder18 ?? false, opts.trust ?? 0.5],
   );
   await db.query(
     "insert into public.user_profiles (user_id, home_area_id) values ($1, (select id from public.areas where slug = $2))",

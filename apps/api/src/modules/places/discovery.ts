@@ -1,4 +1,5 @@
 import type { Deps } from "../../deps";
+import { flaggedAdult, leaveOut18 } from "../../lib/age";
 import { notFound, unauthorised } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import type { Limit } from "../../lib/limits";
@@ -80,7 +81,7 @@ type FeedQ = z.infer<typeof FeedQuery>;
  * One feed page for a viewer, ranked by the SQL, then ordered by the one engine for the Today and
  * Explore feeds. Used by `GET /feeds/:feed` and by Today's rows (`GET /today`), so both read the same.
  */
-export async function feedFor(deps: Deps, viewer: string | null, feed: FeedName, q: FeedQ) {
+export async function feedFor(deps: Deps, viewer: string | null, feed: FeedName, q: FeedQ, young: boolean) {
   await checkPlan(deps, viewer, q.planId);
   const pos = gateWhere({ lat: q.lat, lng: q.lng, pointFrom: q.pointFrom }, await viewerSwitches(deps.db, viewer));
   const f = await rankingFor(deps)
@@ -101,7 +102,9 @@ export async function feedFor(deps: Deps, viewer: string | null, feed: FeedName,
     })
     .catch(fromRanking);
   const at = q.at ? new Date(q.at) : new Date();
-  const a = await adviseRanked(deps, `feed:${feed}`, f.items, at, q.city); // ps30
+  // The SQL leaves 18+ places out for the signed-in person who said they are under 18; this also covers our web server's word for them.
+  const items = young ? f.items.filter((i) => !flaggedAdult(i.flags)) : f.items;
+  const a = await adviseRanked(deps, `feed:${feed}`, items, at, q.city); // ps30
   // Today and Explore feeds: the one engine orders the place and event cards and gives each its
   // match and reason (plan/19 3b.2). Advisories are already applied above. Other feeds keep the SQL's order.
   if (!ENGINE_FEEDS.has(feed)) return { ...f, items: a.rows, advisories: a.advisories };
@@ -111,7 +114,8 @@ export async function feedFor(deps: Deps, viewer: string | null, feed: FeedName,
 }
 
 export const discoveryHandlers: Handlers = {
-  search: handler("search", async ({ deps, auth, query: q }) => {
+  search: handler("search", async ({ deps, auth, query: q, c }) => {
+    const young = await leaveOut18(deps, auth?.userId, c);
     const viewer = auth?.userId ?? null;
     await checkPlan(deps, viewer, q.planId);
     // A position goes to ranking only with the location consent; it is used for this request only.
@@ -149,9 +153,9 @@ export const discoveryHandlers: Handlers = {
       })
       .catch(fromRanking);
     // ps30: hidden areas left out, warned ones noted, at the search's time (a short page keeps hasMore).
-    const a = await adviseRanked(deps, "search", r.results, q.at ? new Date(q.at) : new Date(), q.city);
+    const a = await adviseRanked(deps, "search", young ? r.results.filter((x) => !flaggedAdult(x.flags)) : r.results, q.at ? new Date(q.at) : new Date(), q.city);
     return { ...r, results: a.rows, advisories: a.advisories };
   }),
 
-  getFeed: handler("getFeed", async ({ deps, auth, params, query: q }) => feedFor(deps, auth?.userId ?? null, params.feed, q)),
+  getFeed: handler("getFeed", async ({ deps, auth, params, query: q, c }) => feedFor(deps, auth?.userId ?? null, params.feed, q, await leaveOut18(deps, auth?.userId, c))),
 };

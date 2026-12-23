@@ -816,6 +816,8 @@ export const Pitch = z.object({
       priceMaxMinor: z.number().int().nullable().optional(),
       /** An event's own status now ("cancelled", "sold_out"…). Null for a place or a thing to do. */
       eventStatus: z.string().nullable().optional(),
+      /** The age limit at the door, the stricter of an event's and its venue's. Say it with `ageLabel`. */
+      ageLimit: z.number().int().nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

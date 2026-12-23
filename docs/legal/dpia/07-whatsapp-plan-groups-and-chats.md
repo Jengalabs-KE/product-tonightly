@@ -37,7 +37,7 @@ Two ways to run a plan inside WhatsApp, so a crew does not need the app.
 | Sensitive data posted in the group or said in 1:1 ("I'm fasting", "no pork", "I'm pregnant") | M | M | C-WAG tells people to keep private things to 1:1; in 1:1 these are private plan answers for this plan only (30 days), never shown to others, never saved to a profile without C-SEN; the model gets them only as filter flags where possible |
 | People named who are not in the chat ("Brian is coming") | M | L | Kept as a head-count note on the plan only; no profile; never messaged (README question 17) |
 | Friends with no account never see our terms or notice | M | M | C-WAC carries the short notice and a link before Tilly acts; consent stored against the hashed number |
-| People under 18 join | L | M | 18+ line in C-WAC and C-WAG; Plan groups only for 18+ plans; leave if we learn otherwise |
+| People under 18 join | L | M | The line in C-WAC and C-WAG: from 13, under 18 with a parent's or guardian's permission (decision 58). 18+ and 21+ places are left out for anyone who said they are under 18. The advocate checks this before launch |
 | Messages leave Kenya (Meta, model provider) | H | L | Recorded as transfers (`08` s.3); model gets kept text without phone numbers; provider contract with no training (decision 33 hosts) |
 | Group content kept after the night | L | M | Group deleted 48 hours after; members warned 24 hours before; job and test that deletes the group and its kept messages on time |
 | A member wants to keep the group (Plansy cannot leave without deleting it) | M | L | Warned in C-WAG and a day before; members can copy what they need or start their own group (README question 21) |

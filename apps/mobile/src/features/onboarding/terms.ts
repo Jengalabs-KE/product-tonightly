@@ -6,8 +6,8 @@ export interface TermsAcceptance {
   acceptedAt: string;
 }
 
-/** The box on Create account and on the name screen. Its tick is also the 18 or older answer saved on the account. */
-export const TERMS_BOX = "I agree to the Terms of use and Community rules. I am 18 or older.";
+/** The box on Create account and on the name screen. */
+export const TERMS_BOX = "I agree to the Terms of use and Community rules.";
 
 /** The key is per account, so a second person on the same phone never inherits it. */
 export const termsKey = (userId: string) => `tonightly.terms.accepted.${userId}`;

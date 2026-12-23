@@ -30,7 +30,7 @@ Our data protection officer: **[name or firm]**, support@nucleus.business, [phon
 
 | What | Examples | Why we need it | Legal basis under the Act | Can you refuse? |
 | --- | --- | --- | --- | --- |
-| **Account details** | Phone number, name or nickname, profile photo (optional), date of birth | To create and secure your account, send sign-in codes, and keep 18+ content to adults | Performance of our contract with you; legal duty (age checks for alcohol and nightlife content) | You can browse as a guest without an account |
+| **Account details** | Phone number, name or nickname, profile photo (optional); that you are under 18, only if you tell us | To create and secure your account and send sign-in codes. If you tell us you are under 18, to leave 18+ and 21+ places out for you | Performance of our contract with you | You can browse as a guest without an account |
 | **What you do in plans** | Crews, plans, availability, votes, pitches, plan chat, RSVPs | To run group plans | Contract | Not if you use plans; you can leave or delete a plan |
 | **Private plan answers** | Your budget cap, "not tonight" items, rough start area | To find a fair place for everyone without showing others your answer | Contract | Yes; skip the question |
 | **Allergies, diet and faith** | Peanut allergy, halal, vegetarian, Jain | To filter places and flag dishes. This can be **sensitive data** (health, religion) | **Your explicit consent** | Yes |
@@ -83,7 +83,7 @@ Our data protection officer: **[name or firm]**, support@nucleus.business, [phon
 
 **WhatsApp's own role.** WhatsApp (Meta Platforms) carries every message and handles it under its own terms and privacy policy, partly outside Kenya (section 7). Meta also processes messages for us as our provider of the WhatsApp Business Platform (section 5).
 
-**Age.** Plan groups and planning chats are for people aged 18 and over, like the rest of Plansy.
+**Age.** Plan groups and planning chats are for people aged 13 and over, like the rest of Plansy. Under 18, use them with a parent's or guardian's permission.
 
 ### 3. Data about people who are not users
 
@@ -178,7 +178,7 @@ We may ask you to confirm who you are before we act on a request. We do not char
 
 ### 10. Age
 
-Plansy is for people aged **18 and over**. We ask for your date of birth at sign-up. If we learn that a user is under 18, we close the account and delete its data. Parents or guardians can contact support@nucleus.business.
+Plansy is for people aged **13 and over**. If you are under 18, use it with a parent's or guardian's permission. We do not ask your age. You can turn on "I'm under 18" in your settings; we use that answer only to leave 18+ and 21+ places out for you, and other people on Plansy don't see it. If we learn that a user is under 13, we close the account and delete its data. Parents or guardians can ask about their child's data at support@nucleus.business.
 
 ### 11. Security
 
@@ -207,7 +207,7 @@ Nucleus Cloud Limited (trading as Jenga Labs) · support@nucleus.business · Wha
 - Section 8 deletion exceptions rely on retention marked [A] in `plan/02`.
 - Section 8 deletion: 14 days follows reg. 12 of the General Regulations (`00` K5a). `docs/product/12` s.1 and `plan/02` (`users`, `dim_user`, the account-deletion job) still say 30 days; their owners must change to 14 days. Backups age out in [35] days and are never restored into use; please confirm that is acceptable.
 - Section 8 restriction (Act s.34) and portability (reg. 11, 30 days) were added on 30 Nov 2026.
-- Section 10 assumes 18+ only (README A3).
+- Section 10 follows decision 58 (README A3): from 13, and under 18 with a parent's or guardian's permission. The advocate must check it before launch (Act s.33; the ODPC children's guidance note).
 - Swahili version to follow (V1).
 - **AI model providers (8 Dec 2026):** Groq, Cerebras and the Google Gemini API are the planned first providers (Plan 19 rows 1.10 to 1.11, free tiers, staging first). The notice does **not** promise that they will not train on what we send: free tiers may keep prompts, and Google's free Gemini API tier may use them to improve Google's products. Open for the founder and the advocate: move to a paid tier or sign a provider contract with no training before real users' questions are sent. Our own rule (Plan 19 row 1.14) is that no personal data goes into any prompt. The consent screen wording `c-ai-1` is being added to the app; it should be added to `07` once final.
 - **Section 2a and the WhatsApp lines (DRAFT for the advocate, 30 Nov 2026, decision 36):** the advocate questions are in `README.md` (questions 14 to 23). The Plan group parts publish only when Plan groups ship (V1, after the hand-run test, Meta's badge and the advocate's yes). The rule filter, the 30-minute window and the 48-hour deletion must match the build (WG5); the consent words are C-WAC, C-WAG and C-WAG-T in `07`. This also fixes README minor 6 (WhatsApp basis now names consent as well as contract).

@@ -132,7 +132,7 @@ export function NewParty({ site = SITE_URL }: { site?: string }) {
       </div>
       <div className="c-panel-flat c-stack">
         <Toggle checked={d.approvalNeeded} onChange={(v) => set({ approvalNeeded: v })} label="I let each guest in" description="They see the address once you accept them." />
-        <Toggle checked={d.adultsOnly} onChange={(v) => set({ adultsOnly: v })} label="18+ only" description="Guests confirm they're 18 or over." />
+        <Toggle checked={d.adultsOnly} onChange={(v) => set({ adultsOnly: v })} label="This party is 18+" description="The invite says “18+, bring ID”." />
         <Toggle checked={d.showGuestList} onChange={(v) => set({ showGuestList: v })} label="Show who's going" description="Accepted guests see first names." />
       </div>
       <fieldset className="c-fieldset">

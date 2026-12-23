@@ -5,12 +5,14 @@ import { TillyShortcut } from "@/src/consumer/components/TillyShortcut";
 import { FeedbackGate } from "@/src/consumer/feedback/FeedbackGate";
 import { SessionProvider } from "@/src/consumer/session/SessionProvider";
 import { SignInOver } from "@/src/consumer/session/SignInOver";
+import { Under18 } from "@/src/consumer/session/Under18";
 import { ViewingAsStrip } from "@/src/consumer/viewas/ViewingAsStrip";
 
 export default function ConsumerLayout({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
       <SignInOver />
+      <Under18 />
       <TillyShortcut />
       <div className="c-page">
         <a href="#main" className="c-skip">Skip to content</a>

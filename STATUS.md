@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: nobody is asked their age (pxanyage, pxanyage-fix1), review fixed, waiting for the re-check
+
+No age question or 18+ gate on web, phone or WhatsApp. A missing answer blocks nothing. 18+ and 21+ places say "18+, bring ID" or "21+, bring ID". People who told us they are under 18 stay protected, from the new "I'm under 18" switch on. Database step 20261224030000 goes in before the API. They are not shown or offered 18+ and 21+ places anywhere: web pages, search, events, things to do, Trending, Today, saves, plans, "I decide", booking and Tilly's booking list. Two questions wait for the lawyer (`docs/OPEN-ITEMS.md`). See `.handover/pxanyage-fix1.md`.
+
 ## 23 Dec 2026: a check on the claims page (pwfix-claims), checked and ready to land
 
 Security fix, details held back. Reviewed on the Mac: no blockers, no majors.

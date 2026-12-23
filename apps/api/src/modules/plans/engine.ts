@@ -279,7 +279,7 @@ export async function loadProfiles(
     diet: string[] | null;
     faithRules: string[] | null;
     usualSpendMinor: number | null;
-    declared18Plus: boolean;
+    under18: boolean;
     capMinor: number | null;
     notTonight: string[] | null;
     cantTravelAreas: string[] | null;
@@ -294,7 +294,9 @@ export async function loadProfiles(
            case when sc.granted then coalesce(n.allergies, s.allergies) end as allergies,
            s.intolerances,
            case when sc.granted then coalesce(n.diet, s.diet) end as diet,
-           s.faith_rules, s.usual_spend_minor, u.declared_18_plus,
+           s.faith_rules, s.usual_spend_minor,
+           -- pxanyage: only what they said themselves, "I'm under 18" or a date of birth. No answer rules nothing out.
+           private.said_under_18(m.user_id) as under_18,
            case when n.budget_cap_set then n.budget_cap_minor else coalesce(n.budget_cap_minor, case when coalesce(s.currency, 'KES') = 'KES' then s.max_spend_minor end) end as cap_minor,
            n.not_tonight,
            coalesce(n.cant_travel_areas, s.cant_travel_areas) as cant_travel_areas,
@@ -323,7 +325,7 @@ export async function loadProfiles(
       diets: [...(r?.diet ?? []), ...(r?.faithRules ?? [])] as Member["diets"],
       allergies: [...(r?.allergies ?? []), ...(r?.intolerances ?? [])],
       taste: {},
-      is18Plus: r?.declared18Plus ?? false,
+      under18: r?.under18 ?? false,
       notTonight: r?.notTonight ?? [],
       cantTravelTo: r?.cantTravelAreas ?? [],
     };
@@ -443,7 +445,9 @@ async function loadPlaces(
     ageLimit: number | null; lat: number | null; lng: number | null; lastChecked: Date | null; subcategories: string[];
     areaId: string | null;
   }[]>`
-    select p.area_id, e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at, e.age_limit,
+    select p.area_id, e.id, e.title, e.category, e.price_from_minor as price_minor, e.starts_at, e.ends_at,
+           -- Decision 7: the stricter of the event's own limit and its venue's.
+           greatest(e.age_limit, p.age_limit) as age_limit,
            coalesce(extensions.st_y(e.venue_location::extensions.geometry), extensions.st_y(p.location::extensions.geometry)) as lat,
            coalesce(extensions.st_x(e.venue_location::extensions.geometry), extensions.st_x(p.location::extensions.geometry)) as lng,
            e.last_checked, e.subcategories
@@ -456,9 +460,9 @@ async function loadPlaces(
     lat: number; lng: number; lastChecked: Date | null;
   }[]>`
     select a.id, case when private.activity_is_listed(a.id) then a.title else 'A thing to do' end as title,
-           a.kind, a.price_min_minor as price_minor, a.group_max, a.age_limit,
+           a.kind, a.price_min_minor as price_minor, a.group_max, greatest(a.age_limit, pl.age_limit) as age_limit,
            extensions.st_y(a.point::extensions.geometry) as lat, extensions.st_x(a.point::extensions.geometry) as lng, a.last_checked
-      from public.activities a where a.id = any(${ids}::uuid[])`;
+      from public.activities a left join public.places pl on pl.id = a.place_id where a.id = any(${ids}::uuid[])`;
 
   const travel = (lat: number | null, lng: number | null): Record<string, number | undefined> => {
     const out: Record<string, number | undefined> = {};

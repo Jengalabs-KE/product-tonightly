@@ -2,7 +2,7 @@
  * A thing to do (docs/product/20-explore-and-things-to-do.md): facts, sources, booking, Plan this.
  * The API returns listed ones only, so one that was hidden or taken down shows as not listed.
  */
-import { ApiCallError, isMadeUpVenueName, MADE_UP_VENUE, type Activity } from "@tonightly/contracts";
+import { ApiCallError, ageLabel, isMadeUpVenueName, MADE_UP_VENUE, type Activity } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useState } from "react";
 import { ScrollView, View } from "react-native";
@@ -66,7 +66,7 @@ function ThingBody({ thing }: { thing: Activity }) {
   const facts: Array<[string, string]> = [
     ["Price", thingPrice(thing)],
     ...(thing.dayParts.length ? [["Good for", thing.dayParts.map((d) => DAY_PART_WORDS[d]).join(", ")] as [string, string]] : []),
-    ...(thing.ageLimit ? [["Age", `${thing.ageLimit} and over`] as [string, string]] : []),
+    ...(thing.ageLimit ? [["Age", ageLabel(thing.ageLimit)!] as [string, string]] : []),
     ...(thing.bookingMethod === "walk_in" ? [["Booking", "Just turn up"] as [string, string]] : []),
     ...(thing.bookingMethod === "call" ? [["Booking", "Book by phone"] as [string, string]] : []),
   ];

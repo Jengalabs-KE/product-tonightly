@@ -16,7 +16,9 @@ vi.mock("../src/modules/consents/switch", async (orig) => ({
 
 const deps = {
   log: { warn: vi.fn() },
-  db: { asCaller: async () => [{ id: "city-1" }], asUser: (...a: unknown[]) => asUser(...a) },
+  db: { asCaller: async () => [{ id: "city-1" }, { id: "1", ageLimit: 21 }, { id: "2", ageLimit: 18 }], asUser: (...a: unknown[]) => asUser(...a),
+    // Said under 18? Nobody here did.
+    service: async () => false },
 };
 const place = (id: string, over: Record<string, unknown> = {}) => ({
   kind: "place", id, flags: [], match: { score: 80, reason: "Open now", signals: {} },
@@ -45,7 +47,7 @@ beforeEach(() => {
 });
 
 describe("Today cards keep their warnings (U3)", () => {
-  it("a trending event says sold out, moved or unconfirmed and when it was checked; a ranked card says its check", async () => {
+  it("a trending event says sold out, moved or unconfirmed, its age limit, and when it was checked; a ranked card says its check", async () => {
     const trend = (id: string, status: string, label = "verified") => ({ kind: "event", rank: 1, isNew: true, reasons: [{ signal: "buzz_mention", count: 3 }], place: null,
       event: { id, title: `E ${id}`, category: "music", startsAt: "2026-12-10T20:00:00Z", priceFromMinor: null, status, label, lastChecked: "2026-12-10T09:00:00.000Z" } });
     trendingFeed.mockImplementation(async (_d: unknown, _v: unknown, _c: unknown, kind: string) => (kind === "event" ? [trend("1", "sold_out"), trend("2", "moved", "unconfirmed"), trend("3", "scheduled")] : []));
@@ -53,8 +55,8 @@ describe("Today cards keep their warnings (U3)", () => {
     const r = await run({ at: "2026-12-10T15:00:00Z" });
     const cards = r.rows.flatMap((x) => x.cards) as unknown as { id: string; flags: string[]; checkedAt: string | null }[];
     const of = (id: string) => cards.find((c) => c.id === id);
-    expect(of("1")).toMatchObject({ flags: ["sold_out"], checkedAt: "2026-12-10T09:00:00.000Z" });
-    expect(of("2")!.flags).toEqual(["moved", "unconfirmed"]);
+    expect(of("1")).toMatchObject({ flags: ["sold_out", "age_limit:21"], checkedAt: "2026-12-10T09:00:00.000Z" });
+    expect(of("2")!.flags).toEqual(["moved", "unconfirmed", "adults_only"]);
     expect(of("3")!.flags).toEqual([]);
     expect(of("p1")!.checkedAt).toBe("2026-12-01T09:00:00.000Z");
   });

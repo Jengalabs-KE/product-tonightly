@@ -11,6 +11,7 @@
  */
 import { randomUUID } from "node:crypto";
 import { hourIn, IDECIDE_LENGTH_HOURS, type IDecideWhen } from "@tonightly/contracts";
+import { refuseAdultTarget } from "../../lib/age";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -92,6 +93,7 @@ export async function createIDecide(
   const card = body.placeId ? { placeId: body.placeId } : { eventId: body.eventId! };
   // Refuses one that is over, closed or gone, in its own words.
   await loadCards(tx, [card], now, true);
+  await refuseAdultTarget(tx, userId, card);
   const [at] = body.placeId
     ? await tx<{ cityId: string | null; zone: string | null; category: string | null; starts: Date | null; ends: Date | null }[]>`
         select p.city_id, c.time_zone as zone, p.category, null::timestamptz as starts, null::timestamptz as ends
@@ -136,7 +138,7 @@ export async function createIDecide(
 
 /**
  * "It's on". The organiser's (or a co-organiser's) own word: no vote, no fit rule and no count can
- * stop it. A second tap, from this phone or another, finds the plan on and changes nothing.
+ * stop it, but one thing: an 18+ place while they, or someone who is in, said they are under 18 (lockLoop). A second tap, from this phone or another, finds the plan on and changes nothing.
  * `rev` is left out by the older lock buttons of the app, which show the plan as it is.
  */
 export async function sayItsOn(tx: Tx, planId: string, by: string, rev?: number): Promise<void> {
@@ -209,6 +211,7 @@ async function takeSuggestion(tx: Tx, planId: string, by: string, suggestionId: 
 /** Another listed place, before "It's on". The time stays; answers are kept and shown as old, as with a new time. */
 async function changePlace(tx: Tx, row: PlanRow, s: IDecideRow, by: string, placeId: string): Promise<void> {
   const planId = row.id;
+  await refuseAdultTarget(tx, by, { placeId });
   await tx`update public.pitches set status = 'withdrawn', updated_at = now() where plan_id = ${planId} and status = 'active'`;
   await tx`delete from public.votes where plan_id = ${planId}`;
   await addLoopPitch(tx, planId, by, { placeId, source: "search" });

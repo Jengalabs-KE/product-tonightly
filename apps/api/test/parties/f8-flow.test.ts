@@ -47,13 +47,11 @@ describe("F-8 host a party, with B19's page shapes", () => {
 
     // Signs in as a web guest, then answers. The page's own check and the API agree.
     const guest = await signIn(env, { guest: "Wambui" });
-    const noAge: B19RsvpBody = { answer: "going", answers: { "Dietary needs?": "Vegetarian" }, plusOnes: 1, confirmed18Plus: false };
-    expect(rsvpProblem(preview, noAge)).toMatch(/18\+/);
-    await expectApiError(guest.client.call("rsvpParty", { params: { planId: preview.planId }, body: { linkCode: code, ...noAge } }), 400);
-    const tooMany: B19RsvpBody = { ...noAge, plusOnes: 2, confirmed18Plus: true };
+    // The party is 18+, and nobody is asked their age.
+    const ok: B19RsvpBody = { answer: "going", answers: { "Dietary needs?": "Vegetarian" }, plusOnes: 1 };
+    const tooMany: B19RsvpBody = { ...ok, plusOnes: 2 };
     expect(rsvpProblem(preview, tooMany)).not.toBeNull();
     await expectApiError(guest.client.call("rsvpParty", { params: { planId: preview.planId }, body: { linkCode: code, ...tooMany } }), 400);
-    const ok: B19RsvpBody = { ...noAge, confirmed18Plus: true };
     expect(rsvpProblem(preview, ok)).toBeNull();
     // The page's body, plus the link code, is a valid request.
     expect(RsvpBody.safeParse({ ...ok, linkCode: code }).success).toBe(true);
@@ -63,7 +61,7 @@ describe("F-8 host a party, with B19's page shapes", () => {
 
     // 3. The host's party page: the guest list with answers; accept; message.
     const list = await host.client.call("listPartyGuests", { params: { planId: preview.planId } });
-    expect(list.guests).toEqual([expect.objectContaining({ firstName: "Wambui", kind: "guest", answer: "going", plusOnes: 1, answers: { "Dietary needs?": "Vegetarian" }, confirmed18Plus: true })]);
+    expect(list.guests).toEqual([expect.objectContaining({ firstName: "Wambui", kind: "guest", answer: "going", plusOnes: 1, answers: { "Dietary needs?": "Vegetarian" } })]);
     await host.client.call("decidePartyGuest", { params: { planId: preview.planId, userId: guest.userId }, body: { accept: true } });
     await host.client.call("postPartyMessage", { params: { planId: preview.planId }, body: { body: "Gate code is on the invite. See you there!" } });
 

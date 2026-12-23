@@ -325,7 +325,8 @@ describe("SQL", () => {
 
 describe("engine adapters", () => {
   it("maps people and places to the Huddle engine shapes", () => {
-    expect(toEngineMember("tumaini").is18Plus).toBe(false);
+    expect(toEngineMember("tumaini").under18).toBe(true);
+    expect(toEngineMember("wanjiru").under18).toBeUndefined();
     expect(toEngineMember("wanjiru").allergies).toEqual(["peanut"]);
     expect(toEngineMember("farah").diets).toEqual(["halal", "no_alcohol"]);
     const p = t.places.find((x) => x.allergen_data === "confirmed")!;

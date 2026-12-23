@@ -233,13 +233,14 @@ export async function produceThursdayIdeas(tx: Tx, env: ProducerEnv): Promise<nu
 // Alerts: favourite places, new near you, opening tomorrow (docs/product/18) ------------------------
 
 /**
- * Old enough for an age limit, as B25 decides it: a stated date of birth decides; without one, the
- * 18+ answer covers limits up to 18 and nothing above; unknown age gets nothing with a limit.
+ * May be told about something with an age limit, as B25 decides it: nobody is asked their age, so only what
+ * the person said themselves counts. "I'm under 18" keeps 18+ and 21+ away; a stated date of birth decides
+ * for its own age; no answer leaves nothing out.
  */
 const ageOk = (limitExpr: string, todayParam: string) => `(
   ${limitExpr} = 0
-  or (us.date_of_birth is not null and us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)
-  or (us.date_of_birth is null and u.declared_18_plus and ${limitExpr} <= 18))`;
+  or (not (u.said_under_18 and ${limitExpr} >= 18)
+      and (us.date_of_birth is null or us.date_of_birth + make_interval(years => ${limitExpr}) <= ${todayParam}::date)))`;
 
 export async function produceFavouritePlaceEvents(tx: Tx, env: ProducerEnv): Promise<number> {
   const tz = tzOf(env);

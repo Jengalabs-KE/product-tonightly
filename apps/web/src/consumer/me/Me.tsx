@@ -1,6 +1,6 @@
 "use client";
 // Me (prototype v3 `me` and `me-theme`, pb6; screens 40, 44 basics): the profile row, real counts, Appearance,
-// Low data, Privacy and consents, then name and handle, 18+ answer, signed-in devices and sign out.
+// Low data, Privacy and consents, then name and handle, "I'm under 18", signed-in devices and sign out.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -93,9 +93,9 @@ export function Me() {
       setSaving(false);
     }
   };
-  const set18 = async (v: boolean) => {
+  const setUnder18 = async (v: boolean) => {
     try {
-      setMe(await api.call("updateMe", { body: { declared18Plus: v } }));
+      setMe(await api.call("updateMe", { body: { saidUnder18: v } }));
     } catch (e) {
       setMsg({ tone: "error", text: errorText(e) });
     }
@@ -144,7 +144,7 @@ export function Me() {
         <form className="c-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
           <TextField label="First name" value={firstName} onChange={(e) => setFirstName(e.target.value)} maxLength={40} autoComplete="given-name" />
           {me.kind === "member" ? <TextField label="Handle" hint="3 to 30 letters, numbers, dots or underscores." value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} maxLength={30} pattern="[a-z0-9_.]{3,30}" /> : null}
-          <Toggle checked={me.declared18Plus} onChange={(v) => void set18(v)} label="I'm 18 or older" description="Bars and clubs that are 18+ only show to people who say they are." />
+          <Toggle checked={me.saidUnder18 ?? false} onChange={(v) => void setUnder18(v)} label="I'm under 18" description="Turn this on and we leave out 18+ and 21+ places for you." />
           <div className="c-wrap-row"><Button type="submit" size="sm" loading={saving}>Save</Button></div>
           {msg ? <Notice tone={msg.tone}>{msg.text}</Notice> : null}
         </form>

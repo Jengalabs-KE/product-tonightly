@@ -8,7 +8,7 @@ import { EventTile, PlaceCheckedLine, placeChecked } from "@/src/consumer/compon
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
+import { ageLabel, iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
@@ -100,7 +100,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         {price ? <div><dt>Price</dt><dd>{price}</dd></div> : null}
         {place.bookingMethod ? <div><dt>Booking</dt><dd>{BOOKING[place.bookingMethod] ?? place.bookingMethod}</dd></div> : null}
         {place.groupCapacity ? <div><dt>Groups</dt><dd>Up to {place.groupCapacity} people</dd></div> : null}
-        {place.ageLimit ? <div><dt>Age</dt><dd>{place.ageLimit}+ only</dd></div> : null}
+        {place.ageLimit ? <div><dt>Age</dt><dd>{ageLabel(place.ageLimit)}</dd></div> : null}
         {place.address ? <div><dt>Address</dt><dd>{place.address}</dd></div> : null}
       </dl>
       <section aria-labelledby="hours-h">

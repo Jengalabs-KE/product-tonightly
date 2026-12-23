@@ -102,7 +102,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
       const body =
         `Hi, I'm Tilly, Plansy's assistant. I'm an AI.\n${second}\n` +
         'To do that, Plansy keeps what you send me in this chat for 30 days, and the plan for 12 months. Anything private you tell me, like a budget, is never shown to the group.\n' +
-        `Plansy is for people aged 18 and over. More: ${cfg.appLinkBase.replace(/\/$/, '')}/privacy\n` +
+        `Plansy is for people aged 13 and over. If you're under 18, use it with a parent's or guardian's permission. More: ${cfg.appLinkBase.replace(/\/$/, '')}/privacy\n` +
         'OK to go ahead?';
       return {
         type: 'buttons',

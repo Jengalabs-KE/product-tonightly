@@ -6,6 +6,7 @@
  * to a venue or a person, writes no notification, timer or message, and no agent acts. The hold
  * agent and the desk console are G8's; they read this queue.
  */
+import { refuseAdultBooking } from "../../../lib/age";
 import { isoReq } from "../../../lib/db";
 import { ApiError, bad, notFound } from "../../../lib/errors";
 import { mayContact, requireMadeUp } from "../../../lib/venue-guard";
@@ -60,6 +61,7 @@ export const deskHandlers: SelfHandlers = {
       const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and listing_status <> 'removed' and private.place_open_to_plan(id, ${plan.id})`;
       if (!place) throw notFound("No such place.");
       await requireMadeUp(deps, tx, place.id); // pt4
+      if (body.kind === "hold") await refuseAdultBooking(tx, plan.id, user.userId, place.id);
       const [open] = await tx<{ id: string }[]>`select id from public.booking_desk_requests
         where plan_id = ${plan.id} and kind = ${body.kind} and status = 'open'`;
       if (open) throw new ApiError(409, "conflict", "The desk already has this request. They will be in touch.");

@@ -485,7 +485,7 @@ export function placeCard(p: Place, from: Date, to: Date, tz: CityTime, currency
     booking: BOOKING_WORD[p.booking.kind],
     trust: TRUST_WORD[p.trust],
     sources: cardSources(p.sources),
-    flags: p.notices ?? [],
+    flags: [...ageFlags(p.ageMin), ...(p.notices ?? [])],
     reasons: [],
     actions: [{ kind: 'plan_this' }, { kind: 'save' }],
   };
@@ -508,7 +508,7 @@ export function eventCard(e: TonightEvent, tz: CityTime, currency = 'KES'): Expl
     booking: e.ticketUrl ? 'tickets' : 'none',
     trust: TRUST_WORD[e.trust],
     sources: cardSources(e.sources),
-    flags: e.status === 'scheduled' ? [] : [e.status.replace('_', ' ')],
+    flags: [...ageFlags(e.ageMin), ...(e.status === 'scheduled' ? [] : [e.status.replace('_', ' ')])],
     reasons: [],
     actions: e.ticketUrl ? [{ kind: 'plan_this' }, { kind: 'tickets', url: e.ticketUrl }, { kind: 'save' }] : [{ kind: 'plan_this' }, { kind: 'save' }],
   };
@@ -516,12 +516,14 @@ export function eventCard(e: TonightEvent, tz: CityTime, currency = 'KES'): Expl
 
 /** Card flags the finder reads back to keep the hard limits: an age limit and drinks. */
 export const ALCOHOL_FLAG = 'Alcohol served';
+/** Said as information, never as a gate: the venue checks at the door. */
 export function ageFlag(ageMin: number): string {
-  return `${ageMin}+ only`;
+  return ageMin >= 18 ? `${ageMin}+, bring ID` : `${ageMin}+`;
 }
+const ageFlags = (ageMin: number | undefined): string[] => (ageMin ? [ageFlag(ageMin)] : []);
 /** The age limit a card's flags state, if any. */
 export function ageFromFlags(flags: string[]): number | undefined {
-  const ages = flags.map((f) => /^(\d{1,2})\+ only$/.exec(f)?.[1]).filter((x): x is string => !!x).map(Number);
+  const ages = flags.map((f) => /^(\d{1,2})\+(?: only|, bring ID)?$/.exec(f)?.[1]).filter((x): x is string => !!x).map(Number);
   return ages.length ? Math.max(...ages) : undefined;
 }
 
@@ -547,7 +549,7 @@ export function thingCard(t: ThingToDo, from: Date, to: Date, tz: CityTime, curr
     booking: t.bookable ? 'request' : 'walk_in',
     trust: TRUST_WORD[t.trust],
     sources: cardSources(t.sources),
-    flags: [...(t.ageMin !== undefined ? [ageFlag(t.ageMin)] : []), ...(t.tags.includes('alcohol') ? [ALCOHOL_FLAG] : [])],
+    flags: [...ageFlags(t.ageMin), ...(t.tags.includes('alcohol') ? [ALCOHOL_FLAG] : [])],
     reasons: [],
     actions: [{ kind: 'plan_this' }, { kind: 'save' }],
   };

@@ -72,7 +72,13 @@ export const userHandlers: Handlers = {
       if (body.handle !== undefined) sets.handle = body.handle;
       if (body.cityId !== undefined) sets.city_id = body.cityId;
       if (body.language !== undefined) sets.language = body.language;
-      if (body.declared18Plus !== undefined) sets.declared_18_plus = body.declared18Plus;
+      // "I'm under 18" is kept as its own value (pxanyage). An installed app from before it can still send the old
+      // 18 or older answer: there, a "no" says the same thing. Its "yes" is a sign-in tick, so it never switches the protection off: only the
+      // person's own switch does. Taking it back leaves no answer, never a "yes".
+      const under18 = body.saidUnder18 ?? (body.declared18Plus === false ? true : undefined);
+      if (under18 !== undefined) sets.said_under_18 = under18;
+      if (under18) sets.declared_18_plus = false;
+      else if (body.declared18Plus !== undefined) sets.declared_18_plus = tx`${body.declared18Plus} and not said_under_18`;
       if (body.photoPath !== undefined) sets.photo_path = body.photoPath;
       if (Object.keys(sets).length) {
         try {

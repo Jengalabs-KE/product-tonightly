@@ -417,7 +417,7 @@ describe("Let Tilly pick (plg3d)", () => {
 
   /**
    * An organiser (declared 18+, first name Wanjiru) and a friend who follows them (so they can be
-   * invited, not declared 18+), and five made-up places in an area of their own. A decoy in another
+   * invited), and five made-up places in an area of their own. A decoy in another
    * area is a better fit (it books faster), so a pick that leaves the chosen area picks it. The
    * organiser likes a tag only these six carry, which keeps them in the search's first page among
    * other files' places, even when the search ignores the area.
@@ -426,7 +426,7 @@ describe("Let Tilly pick (plg3d)", () => {
     const org = await signIn(env);
     const friend = await signIn(env);
     await friend.client.call("follow", { params: { userId: org.userId } });
-    await env.admin.sql`update public.users set first_name = 'Wanjiru', declared_18_plus = true where id = ${org.userId}`;
+    await env.admin.sql`update public.users set first_name = 'Wanjiru' where id = ${org.userId}`;
     const tag = `pick-${label.toLowerCase()}-${randomUUID().slice(0, 8)}`;
     // The consent record is the personalisation switch; without a yes the tag counts for nothing.
     await env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface)
@@ -444,6 +444,7 @@ describe("Let Tilly pick (plg3d)", () => {
       await env.admin.sql`update public.places set age_limit = 18 where id = any(${adults}::uuid[])`;
       await env.admin.sql`select ranking.refresh_places(${places}::uuid[])`;
     }
+    if (adults.length) await env.admin.sql`update public.users set said_under_18 = true where id = ${friend.userId}`;
     const body = { occasion: "dinner" as const, ...tomorrowEvening(), areaId: a.id, memberIds: [friend.userId] };
     return { org, friend, places, adults, body };
   }
@@ -514,7 +515,7 @@ describe("Let Tilly pick (plg3d)", () => {
   });
 
   it("limit-breaking pick: a place that breaks anyone's limit is never offered, and is refused at the tap", async () => {
-    // Four of the five places are 18+ only and the friend has not declared 18+: only one place fits.
+    // Four of the five places are 18+ only and the friend has said they are under 18: only one place fits.
     const w = await pickWorld("Lavington", { adultsOnly: 4 });
     const fits = w.places[4]!;
     for (let i = 0; i < 3; i++) expect((await propose(w)).place.id).toBe(fits);
@@ -527,8 +528,8 @@ describe("Let Tilly pick (plg3d)", () => {
     // Nothing in the places the tap refused was kept: no pitch, no invitation.
     const [kept] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.pitches where place_id = ${fits} and by_tilly`;
     expect(kept!.n).toBe(0);
-    // With the friend's limit out of the way (declared 18+), the same place is fine again.
-    await env.admin.sql`update public.users set declared_18_plus = true where id = ${w.friend.userId}`;
+    // With the friend's limit out of the way (they took it back), the same place is fine again.
+    await env.admin.sql`update public.users set said_under_18 = false where id = ${w.friend.userId}`;
     expect((await propose(w)).place.id).toBeDefined();
   });
 
@@ -584,7 +585,7 @@ describe("Let Tilly pick (plg3d)", () => {
   });
 
   it("nothing to pick: a plain message and no plan", async () => {
-    // Every place is 18+ only and nobody here has declared 18+ except the organiser: the friend rules them all out.
+    // Every place is 18+ only and the friend has said they are under 18: that rules them all out.
     const w = await pickWorld("Gigiri", { adultsOnly: 5 });
     const before = await plansOf(w.org.userId);
     const r = await w.org.client.call("tillyPick", { body: w.body });

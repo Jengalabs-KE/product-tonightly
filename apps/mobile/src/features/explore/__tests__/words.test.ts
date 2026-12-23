@@ -25,7 +25,8 @@ describe("flags in words", () => {
     expect(flagBadge("unconfirmed:allergy:peanut")).toEqual({ text: "Peanut allergy: not confirmed", tone: "warning", icon: "warning" });
     expect(flagBadge("unconfirmed:allergy:tree_nut")?.text).toBe("Tree nut allergy: not confirmed");
     expect(flagBadge("unconfirmed:diet:vegetarian")?.text).toBe("Vegetarian: not confirmed");
-    expect(flagBadge("adults_only")?.text).toBe("18+");
+    expect(flagBadge("adults_only")?.text).toBe("18+, bring ID");
+    expect(flagBadge("age_limit:21")?.text).toBe("21+, bring ID");
     expect(flagBadge("hours_unknown")?.text).toBe("Hours not checked yet");
   });
   it("shows an unknown flag rather than dropping it", () => {

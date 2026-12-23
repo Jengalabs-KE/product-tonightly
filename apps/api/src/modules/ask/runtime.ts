@@ -250,7 +250,8 @@ export async function limitsOf(deps: Deps, userId: string): Promise<{ limits: Ha
     maxSpendMinor: number | null; currency: string | null; cantTravelAreas: string[] | null;
   }[]>`
     select u.kind, s.cant_travel_areas, s.diet, s.faith_rules, s.allergies, s.intolerances, s.max_spend_minor, s.currency,
-           case when s.date_of_birth is not null then extract(year from age(s.date_of_birth))::int end as age
+           -- 17 for someone who said only that they are under 18; null when they said nothing.
+           least(extract(year from age(s.date_of_birth))::int, case when u.said_under_18 then 17 end) as age
       from public.users u
       left join lateral (select c.granted from public.consents c where c.user_id = u.id and c.type = 'sensitive_profile'
                           order by c.at desc, c.created_at desc limit 1) sc on true

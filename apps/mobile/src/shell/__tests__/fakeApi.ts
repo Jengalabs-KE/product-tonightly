@@ -12,7 +12,7 @@ export interface Call {
   deviceId: string | null;
 }
 
-export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; declared18Plus?: boolean; deleteAt?: string } = {}) {
+export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; now?: () => number; firstName?: string; invite?: string; deleteAt?: string } = {}) {
   const now = opts.now ?? Date.now;
   const calls: Call[] = [];
   const codes = new Map<string, string>();
@@ -25,8 +25,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
   const consents = new Map<string, unknown>();
   let sensitive: Record<string, unknown> | null = null;
   let firstName: string | null = opts.firstName ?? null;
-  let declared18Plus = opts.declared18Plus ?? false;
-  let meFails = 0;
+  let saidUnder18 = false;
   const saves = new Map<string, { id: string; placeId?: string; eventId?: string; activityId?: string }>();
   /** Targets the fake answers 404 for (a place that is gone). */
   const gone = new Set<string>();
@@ -46,7 +45,7 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
       sessionEndsAt: new Date(now() + 60 * 86400_000).toISOString(),
       sessionId: "5b1f6a9e-2c3d-4e5f-8a7b-9c0d1e2f3a4b",
       isNewAccount: isNew,
-      user: { id: userId, kind: "member", firstName, handle: null, photoPath: null, cityId: null, language: "en", declared18Plus, hasPhone: true, staffRoles: [], createdAt: new Date(now()).toISOString(), ...(opts.deleteAt ? { deleteAt: opts.deleteAt } : {}) },
+      user: { id: userId, kind: "member", firstName, handle: null, photoPath: null, cityId: null, language: "en", declared18Plus: false, saidUnder18, hasPhone: true, staffRoles: [], createdAt: new Date(now()).toISOString(), ...(opts.deleteAt ? { deleteAt: opts.deleteAt } : {}) },
     };
   };
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -124,12 +123,8 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     }
     if (path === "/me/saves" && method === "GET") return json(200, { saves: [...saves.values()].map((s) => ({ id: s.id, placeId: s.placeId ?? null, eventId: s.eventId ?? null, activityId: s.activityId ?? null, collectionId: null, folder: null, createdAt: new Date(now()).toISOString() })) });
     if (path === "/me" && method === "PATCH") {
-      if (meFails > 0) {
-        meFails--;
-        return err(500, "internal", "That didn't work. Try again.");
-      }
       if (typeof body.firstName === "string") firstName = body.firstName;
-      if (typeof body.declared18Plus === "boolean") declared18Plus = body.declared18Plus;
+      if (typeof body.saidUnder18 === "boolean") saidUnder18 = body.saidUnder18;
       return json(200, { ...session(false).user, firstName });
     }
     if (path === "/me") return json(200, { ...session(false).user, firstName });
@@ -164,8 +159,6 @@ export function fakeApi(opts: { newAccount?: boolean; accessSeconds?: number; no
     failNext(status: number, code: string, message: string) {
       failNext = { status, code, message };
     },
-    /** The next change to the account fails. */
-    failMeOnce: () => void meFails++,
     /** Writes to a path (screens also read some of them). */
     callsTo: (path: string) => calls.filter((c) => c.path === path && c.method !== "GET"),
     writes: () => calls.filter((c) => c.method !== "GET"),

@@ -10,7 +10,7 @@ This is our record of every processing activity: what data, about whom, why, on 
 
 | # | Activity | People | Data | Purpose | Legal basis (Act s.30) | Recipients | Transfers | Kept for | DPIA |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| P1 | Accounts and sign-in | Users | Phone, name, photo, date of birth, sign-in codes, Google or Apple ID | Run accounts; age gate | Contract; legal duty (age) | Database host; SMS provider; Apple, Google sign-in | Host region; SMS provider (Kenya) | Until deletion, done within 14 days | — |
+| P1 | Accounts and sign-in | Users | Phone, name, photo, sign-in codes, "I'm under 18" (only if they say so), Google or Apple ID | Run accounts; leave 18+ and 21+ places out for people who said they are under 18 | Contract | Database host; SMS provider; Apple, Google sign-in | Host region; SMS provider (Kenya) | Until deletion, done within 14 days | — |
 | P2 | Waitlist | Prospective users | Phone or email (encrypted), area, persona, referral | Tell them when we open | Consent (C-WL) | Database host | Host region | 90 days after public launch unless converted | — |
 | P3 | Plans and crews | Users, guests by link | Plans, availability, votes, pitches, chat, RSVPs | Run group plans | Contract | Other plan members; database host; AI model provider (plan suggestions) | Host; model provider | Plans and chat 12 months after the date; party answers and RSVPs 90 days after | — |
 | P4 | Private plan answers | Users | Budget cap, "not tonight" items, start area (rounded to ~500 m) | Fair group choice without showing others | Contract | No other user; database host; Huddle engine runs in our API | Host | 30 days after the plan date | DPIA 1 |

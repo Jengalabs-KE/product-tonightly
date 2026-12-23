@@ -7,7 +7,7 @@ export const PENDING_KEY = "tonightly.onboarding-pending";
 export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
-  /** When they said "Not now" to the 18 or older question. */
+  /** Written by older versions only: no screen asks an age now. Kept so sign-out still clears it. */
   ageLater: (userId: string) => `plansy.age-later.${userId}`,
 };
 

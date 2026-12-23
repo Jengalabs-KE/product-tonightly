@@ -13,7 +13,7 @@ import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useOffline } from "@/src/shell/OfflineBanner";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Button, Credential, IconButton, Notice, ProofLine, Segmented, Surface, TAP, Tag, Text, radius, space, useTheme } from "@/src/ui";
-import { ApiCallError, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
+import { ApiCallError, ageLabel, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { AreaMap } from "../explore/components/AreaMap";
 import { LoadError } from "../explore/components/Parts";
@@ -265,7 +265,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           {statusBadge ? <Tag kind={place.status === "opening_soon" ? "new" : "neutral"}>{statusBadge}</Tag> : null}
           {isMadeUpVenueName(place.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
           <Text variant="title-1" heading>{place.name}</Text>
-          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, place.ageLimit && place.ageLimit >= 18 ? "18+" : null].filter(Boolean).join(" · ")}</Text>
+          <Text variant="body" color="text-2">{[categoryWord(place.category, place.subcategory), place.address, price, ageLabel(place.ageLimit)].filter(Boolean).join(" · ")}</Text>
           {place.status !== "open" || offline ? null : hours ? (
             <Text variant="headline" color={hours.open && !hoursStale ? "success" : "text-2"}>{hours.text}</Text>
           ) : (
@@ -420,7 +420,7 @@ function Overview({ place, width }: { place: Place; width: number }) {
   const facts = [
     how,
     place.groupCapacity ? `Groups up to ${place.groupCapacity}` : null,
-    place.ageLimit ? `${place.ageLimit}+ only` : null,
+    ageLabel(place.ageLimit),
     place.opensOn ? `Opens ${shortDate(place.opensOn)} (date may change)` : null,
   ].filter(Boolean) as string[];
   const item = fromContractPlace(place);

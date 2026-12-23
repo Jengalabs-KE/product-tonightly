@@ -78,9 +78,13 @@ describe("hard filters", () => {
   });
 
   it("capacity, age and 'not tonight' rules", () => {
-    const members = [member("a", { is18Plus: true }), member("b", { notTonight: ["club"] })];
+    const members = [member("a"), member("b", { notTonight: ["club"] })];
     expect(checkPlace(place("x", { capacity: 1 }), { members, window }).failures[0]?.kind).toBe("capacity");
-    expect(checkPlace(place("x", { adultsOnly: true }), { members, window }).failures[0]?.kind).toBe("age");
+    // No answer rules nothing out; only someone who said they are under 18 does, and it is about them alone.
+    expect(checkPlace(place("x", { adultsOnly: true }), { members, window }).eligible).toBe(true);
+    const age = checkPlace(place("x", { adultsOnly: true }), { members: [...members, member("c", { under18: true })], window });
+    expect(age.eligible).toBe(false);
+    expect(age.failures).toEqual([expect.objectContaining({ kind: "age", memberIds: ["c"] })]);
     expect(checkPlace(place("x", { tags: ["club"] }), { members, window }).failures[0]?.kind).toBe("not_tonight");
   });
 

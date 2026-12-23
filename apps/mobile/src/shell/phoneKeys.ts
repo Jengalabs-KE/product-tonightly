@@ -56,7 +56,7 @@ export function phoneKeys(): PhoneKey[] {
     k("told", "an \"I'm home\" the crew never had: the plan and the time", () => NOT_TOLD_KEY),
     k("account", "sign-up answers so far", (u) => accountKeys.onboardingDraft(u)),
     k("account", "answers kept on this phone", (u) => accountKeys.localAnswers(u)),
-    k("account", "when they said Not now to the age question", (u) => accountKeys.ageLater(u)),
+    k("account", "when they said Not now to the old age question (asked no more; kept so an old value is cleared)", (u) => accountKeys.ageLater(u)),
     k("account", "the terms they accepted", (u) => termsKey(u)),
     k("account", "after-save tray on or off", (u) => afterSaveKeys.settings(u)),
     k("account", "when the after-save tray last showed", (u) => afterSaveKeys.lastTray(u)),

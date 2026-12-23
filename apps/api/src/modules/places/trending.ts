@@ -1,6 +1,7 @@
 import type { TrendingReason as TrendingReasonSchema } from "@tonightly/contracts";
 import type { z } from "zod";
 import type { Deps } from "../../deps";
+import { adultIds, leaveOut18 } from "../../lib/age";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden, notFound } from "../../lib/errors";
 import { handler } from "../../lib/http";
@@ -100,8 +101,12 @@ interface QueueRow {
   publishedAt: Date | null;
 }
 
-export async function trendingFeed(deps: Deps, viewer: string | null, cityId: string, kind: "place" | "event", limit: number) {
-  const rows = await readTrendingFeed(rankingDb(deps), cityId, kind, limit);
+export async function trendingFeed(deps: Deps, viewer: string | null, cityId: string, kind: "place" | "event", limit: number, young: boolean) {
+  let rows = await readTrendingFeed(rankingDb(deps), cityId, kind, young ? 50 : limit);
+  if (young && rows.length) {
+    const adult = await deps.db.service(null, (tx) => adultIds(tx, rows.map((r) => r.id)));
+    rows = rows.filter((r) => !adult.has(r.id)).slice(0, limit);
+  }
   if (rows.length === 0) return [];
   const ids = rows.map((r) => r.id);
   if (kind === "place") {
@@ -145,12 +150,12 @@ const LAUNCH_CITY = "nairobi";
 export const runTrendingNow = (deps: Deps) => runTrendingHourly(rankingDb(deps));
 
 export const trendingHandlers = {
-  getTrending: handler("getTrending", async ({ deps, auth, query }) => {
+  getTrending: handler("getTrending", async ({ deps, auth, query, c: ctx }) => {
     const [c] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<{ id: string }[]>`
       select id from public.cities
        where ${query.cityId ? tx`id = ${query.cityId}` : tx`slug = ${query.city ?? LAUNCH_CITY}`}`);
     if (!c) throw notFound("We don't know that city.");
-    const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit);
+    const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit, await leaveOut18(deps, auth?.userId, ctx));
     return { kind: query.kind, cityId: c.id, items };
   }),
 

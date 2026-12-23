@@ -65,7 +65,8 @@ export interface PersonOptions {
   marketing?: boolean | null;
   devices?: number;
   whatsappContact?: boolean;
-  declared18?: boolean;
+  /** They said themselves they are under 18. Default: no answer. */
+  saidUnder18?: boolean;
   dateOfBirth?: string;
   notificationsWording?: string;
   whatsappWording?: string;
@@ -76,8 +77,8 @@ export async function person(name: string, o: PersonOptions = {}): Promise<Perso
   const sql = owner();
   const id = randomUUID();
   await sql`insert into auth.users (id, email) values (${id}, ${`${id}@example.test`})`;
-  await sql`insert into public.users (id, handle, first_name, city_id, kind, status, declared_18_plus)
-            values (${id}, ${handle(name)}, ${name}, ${await nairobi()}, ${o.kind ?? "member"}, ${o.status ?? "active"}, ${o.declared18 ?? true})`;
+  await sql`insert into public.users (id, handle, first_name, city_id, kind, status, said_under_18)
+            values (${id}, ${handle(name)}, ${name}, ${await nairobi()}, ${o.kind ?? "member"}, ${o.status ?? "active"}, ${o.saidUnder18 ?? false})`;
   const consent = async (type: string, v: boolean | null | undefined, dflt: boolean | null) => {
     const g = v === undefined ? dflt : v;
     if (g === null) return;

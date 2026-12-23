@@ -1,6 +1,6 @@
 # pxsplit2-p1: the bill split notice counts guests a member cannot see
 
-Status: started (code committed; type check, lint, contracts and SQL tests are waiting for a test place)
+Status: finished
 Model: opus (Opus 5.6), effort medium
 Branch: `oracle/pxsplit2-p1-a1`. Not reviewed yet.
 
@@ -29,6 +29,15 @@ Now:
 - API (`pxbill-square-up`, `ps34-bill-split`, `wiring2`, `consent-save-race`): `Test Files  4 passed (4)` `Tests  60 passed (60)`
 - Web (`night`, `(guest)`, `consumer/plan`): `Test Files  63 passed (63)` `Tests  1130 passed (1130)`
 - Phone (`features/night`): `Test Files  9 passed (9)` `Tests  221 passed (221)`
+- Contracts, all: `Test Files  26 passed (26)` `Tests  357 passed (357)`
+- Database (001, 006, 012, pf37a, pt3a), with the new migration: `Files=5, Tests=2086` `Result: PASS`
+- Type check and lint of contracts, api, web and mobile: `Tasks: 10 successful, 10 total` each
+
+## Done when
+
+- Each item has a test that failed first and passes now: yes, all five.
+- No existing test was weakened: yes. The changed ones are listed next.
+- What was not reached and Nilay's choices are listed: yes, below.
 
 Changes to existing tests: two exact sentences are longer (item 3, web and phone). In "never sends the reader to an organiser who is gone" the made-up count went from 5 to 4, because the organiser had been taken out but was still counted; what it checks is the same. The guest panel's helper passes the new `hasOrganiser`.
 

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: shorter-trip tie-break and size check count everyone (pxrules), checked and ready to land
+
+Second check (`.review/pxrules-chk2.md`): no blockers, no majors, five minors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
@@ -19,6 +23,10 @@ Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
 ## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), checked and brought onto main's code, ready to land
 
 Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still open. Onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Feel, haptics and frame rate still need a real phone. No database step. Details: `.handover/pfp8.md` and `.handover/pfp8-main.md`.
+
+## 23 Dec 2026: the winner rule counts guests and uses trip times, and says when a place is too small (pxrules, pxrules-fix1), fixed, waiting for a check
+
+A place too small for everyone going can no longer win, and the shorter trip breaks a tie. The group is now told when a place is out for its size: on the list, in the result and when the organiser picks it. See `.handover/pxrules.md` and `.handover/pxrules-fix1.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

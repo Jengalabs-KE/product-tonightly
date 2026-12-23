@@ -104,6 +104,14 @@ export function idecidePhoneMigrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** pwfix-history: redefines B21's event edit and adds the place trail, so it goes after B21. Safe to run again. */
+export function pwfixHistoryMigrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_pwfix_history_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -140,6 +148,7 @@ export class Db {
     for (const sql of pxrepMigrations()) await this.client.query(sql);
     for (const sql of idecidePhoneMigrations()) await this.client.query(sql);
     for (const sql of pu2Migrations()) await this.client.query(sql);
+    for (const sql of pwfixHistoryMigrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

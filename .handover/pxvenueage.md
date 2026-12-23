@@ -57,6 +57,10 @@ Local database, made-up data, each run on its own test database.
 - If the venue is hidden from the public, the event page can show only the event's own limit. The plan rule still uses the venue's.
 - A plan already locked on such an event stays locked. The rule applies at the next pick.
 
+## Note for landing
+
+Commit `ee88c297f` took in ignored files by mistake (`apps/api/node_modules` links and `apps/api/.test-db.log`; no secrets). The next commit takes them out. Land the branch as one squashed commit so they never reach main's history.
+
 ## What is left
 
 - The independent check, then landing.

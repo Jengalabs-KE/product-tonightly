@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: Ask on the web as the signed-in person (pxasksignin, first fix), ready for its second review
+
+A signed-in Ask uses the person's own limit and saved needs. If the sign-in has ended, Tilly still answers and the page says saved allergies and diet were not used. Review: `.review/pxasksignin-r1.md`; hand-over: `.handover/pxasksignin-fix1.md`.
+
+Open: the plan page is 5 bytes under its 300 KB limit and needs a weight-saving task.
+
 ## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
 
 Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.

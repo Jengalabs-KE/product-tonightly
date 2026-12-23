@@ -243,10 +243,12 @@ class Vocabulary:
 
 
 def has_unchecked_letters(term: str) -> bool:
-    """True when the term has a letter or digit that `norm_name` silently drops (it keeps ASCII only), such as
-    Cyrillic, Arabic, Chinese or Amharic text, alone or inside or on a word. Accents on Latin letters decompose
-    to an ASCII letter and are fine. The filter checked only what norm_name kept, so such a term is not kept."""
-    return any(c.isalnum() and not c.isascii() for c in unicodedata.normalize("NFKD", term))
+    """True when the term has something that `norm_name` silently drops (it keeps ASCII only) and that could
+    spell a word: letters or digits of another script, and symbols, invisible characters or combining letters
+    shaped like them. Only punctuation, spaces and accents (which leave their ASCII letter behind) pass. The
+    filter checked only what norm_name kept, so when unsure the term is not kept (an emoji drops it too)."""
+    return any(not (c.isascii() or unicodedata.category(c)[0] in "PZ" or "\u0300" <= c <= "\u0362")
+               for c in unicodedata.normalize("NFKD", term))
 
 
 def vocabulary(city: CityConfig, settings: TrendSettings, store, optout: OptOutList, now: datetime) -> Vocabulary:

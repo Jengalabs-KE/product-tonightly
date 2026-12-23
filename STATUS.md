@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: a phone number in a reported guest suggestion no longer stays with the desk (idecide-phone), built, waiting for its check
+
+Closing such a report takes the words out of the desk's copy, and staff can do it on a closed report too. The feature stays off in production. Before it is switched on, the API must serve the console's report actions (`.handover/idecide-phone.md`).
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.

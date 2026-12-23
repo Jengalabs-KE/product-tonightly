@@ -29,6 +29,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "claim.decide": { claimId: id, decision: "verify" },
     "report.decide": { reportId: id, action: "dismiss", reason: R, seen: new Date().toISOString() },
     "report.appeal": { reportId: id, outcome: "upheld", reason: R },
+    "report.removeWords": { reportId: id, reason: R },
     "takedown.targets": { requestId: id, targets: [] },
     "takedown.act": { requestId: id, action: "hide" },
     "takedown.replySent": { requestId: id },

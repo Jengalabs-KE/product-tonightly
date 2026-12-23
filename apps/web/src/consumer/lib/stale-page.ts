@@ -1,6 +1,6 @@
 // A page left open while a new version goes out asks for a file that is no longer there; only a reload
-// gets the new version. Kept small: it ships with every first screen, because it cannot be downloaded at
-// the moment it is needed.
+// gets the new version. The lazy client fetches this file as soon as it is made: it could not be downloaded
+// at the moment it is needed.
 import { ApiCallError } from "@tonightly/contracts";
 
 export const UPDATED = "Plansy has been updated. Reload this page to carry on.";

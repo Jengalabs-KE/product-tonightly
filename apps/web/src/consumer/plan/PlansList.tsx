@@ -2,6 +2,7 @@
 // Plans (the Plans tab): your live and past plans, start one, or join with a 6-letter code.
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { ApiCallError } from "@tonightly/contracts";
 import { GroupedList, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -20,7 +21,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const meId = state.me?.id ?? "";
   const router = useRouter();
   const [plans, setPlans] = useState<PlanSummary[] | null>(() => initial?.plans ?? recall<PlanSummary[]>(meId, "plans"));
-  const [failed, setFailed] = useState(initial?.failed ?? false);
+  const [failed, setFailed] = useState<"network" | "broke" | null>(initial?.failed ? "broke" : null);
   const [keycode, setKeycode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
@@ -33,7 +34,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let gone = false;
-    api.call("listPlans").then((r) => { if (!gone) { remember(meId, "plans", r.plans); setPlans(r.plans); setFailed(false); } }, () => !gone && setFailed(true));
+    api.call("listPlans").then((r) => { if (!gone) { remember(meId, "plans", r.plans); setPlans(r.plans); setFailed(null); } }, (e) => !gone && setFailed(e instanceof ApiCallError && e.code === "network" ? "network" : "broke"));
     return () => { gone = true; };
   }, [api, meId, attempt]);
   const load = () => setAttempt((n) => n + 1);
@@ -86,7 +87,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
         <LinkButton href="/plans/new" icon="plus" size="sm" kind={emptyLive ? "tinted" : "filled"}>Start a plan</LinkButton>
       </div>
       {!plans ? (
-        failed ? <ErrorState kind="broke" onAction={load} /> : <PageShape label="Loading your plans" blocks={[28, 180, 28, 180]} className="plw-sections" />
+        failed ? <ErrorState kind={failed} onAction={load} /> : <PageShape label="Loading your plans" blocks={[28, 180, 28, 180]} className="plw-sections" />
       ) : (
         <>
           {failed ? (

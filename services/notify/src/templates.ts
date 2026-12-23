@@ -196,14 +196,18 @@ const RENDER: Record<string, Renderer> = {
     return fit("Back on", `${who} brought the plan back. ${cap(occasion(c.plan))}${day} is on again.${booking}`, planUrl(c.plan));
   },
   // The group loop (plan/12 1.7). The organiser's prompts name the plan, never who voted for what.
-  plan_lock_prompt: (c) =>
-    fit(
+  plan_lock_prompt: (c) => {
+    // Time's up and no place can win: there is no pick to confirm (pitchId is sent as null).
+    if (c.payload.prompt === "cutoff" && c.payload.pitchId === null)
+      return fit("No place can win yet", `Time's up for ${occasion(c.plan)}. Open the plan to see why and what to do.`, planUrl(c.plan));
+    return fit(
       "Lock the pick?",
       c.payload.prompt === "cutoff"
         ? `Time's up for ${occasion(c.plan)}. Confirm the pick and tell everyone.`
         : `The group agrees on ${occasion(c.plan)}. Lock the pick and tell everyone?`,
       planUrl(c.plan, "/result"),
-    ),
+    );
+  },
   plan_place_changed: (c) => {
     const place = clean(c.plan?.placeName);
     const at = when(c.plan, c.now, c.tz);

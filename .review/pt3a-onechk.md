@@ -6,6 +6,8 @@ Tests: pass (one API test fails, and it fails the same on `main` alone)
 
 Reviewed: `claude/pt3a-onefix-waq0ty` at 961bbe65c, merged locally with `main` at 40d5c1d1a (merge not pushed, no conflicts). This session did not write the code.
 
+`main` moved to 909259897 during the check. That step changes web pages only, no file this work touches, and the merge with it is also clean. The tests were not run again there.
+
 In short: the major is closed, the fix touched only what it should, and it breaks nothing in the API. It can land.
 
 ## Is the major of the last check closed? Yes

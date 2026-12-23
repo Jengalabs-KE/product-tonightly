@@ -38,6 +38,7 @@ The last fix of pt3a is good. 0 blockers, 0 majors, 4 minors, all four carried o
 
 ## Known limits
 
+- `main` moved to 909259897 during the check (web pages only). The merge with it is clean; the tests were not run again there.
 - The other database tests, `test-backup.sh`, `services/ingest` and the other packages' tests were not run again.
 - The cause of the failing `plans-late-close` test was not looked for. It is already in `docs/OPEN-ITEMS.md`.
 - `STATUS.md` is not changed here: the merge session updates it when this lands.

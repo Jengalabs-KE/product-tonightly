@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, coerceEdit, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
-import { formatTime, relative, show } from "../lib/format.ts";
+import { EDITABLE, REASON_LABELS, REJECT_REASONS, ALWAYS_HUMAN, PRICE_FIELDS, TIME_FIELDS, changedEdits, editText, highlightEvidence, isTakedownNote, isUrgent, orderedFields, type Evidence } from "../lib/queue.ts";
+import { formatTime, money, relative, show } from "../lib/format.ts";
 import { runAdminAction } from "../server/actions.ts";
 
 export interface BenchItem {
@@ -32,6 +32,26 @@ export interface BenchItem {
 
 type Mode = "view" | "edit" | "reject" | "merge" | "hold";
 
+/** One box of the editor. Money and times say which unit they are typed in. */
+export function FieldEditor(props: { field: string; value?: unknown; currency?: unknown; add?: boolean; onText: (text: string) => void }) {
+  const { field } = props;
+  const currency = typeof props.currency === "string" && props.currency ? props.currency : "KES";
+  const hint = PRICE_FIELDS.includes(field) ? (currency === "KES" ? "In shillings (KSh)" : `In ${currency}`) : TIME_FIELDS.includes(field) ? "Nairobi time" : null;
+  return (
+    <>
+      <input
+        aria-label={`${props.add ? "Add" : "Edit"} ${field}`}
+        aria-describedby={hint ? `hint-${field}` : undefined}
+        name={`edit-${field}`}
+        defaultValue={props.add ? undefined : editText(field, props.value)}
+        placeholder={hint && TIME_FIELDS.includes(field) ? "2027-03-05T19:00" : undefined}
+        onChange={(e) => props.onText(e.target.value)}
+      />
+      {hint ? <div className="small muted" id={`hint-${field}`}>{hint}</div> : null}
+    </>
+  );
+}
+
 export function QueueBench(props: { item: BenchItem; nextId: string | null; prevId: string | null; position: number; total: number; myId: string }) {
   const { item } = props;
   const router = useRouter();
@@ -56,7 +76,11 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
   const title = item.kind === "venue_change"
     ? `${CHANGE[String(item.fields.type)] ?? String(item.fields.type ?? "Venue change")}: ${String(item.match?.name ?? "a place we list")}`
     : String(item.fields.title ?? item.fields.name ?? "Untitled");
-  const showValue = (k: string, v: unknown) => (k === "starts_at" || k === "ends_at" ? formatTime(typeof v === "string" ? v : null) : show(v));
+  const showValue = (k: string, v: unknown, currency: unknown = item.fields.currency) =>
+    TIME_FIELDS.includes(k) ? formatTime(typeof v === "string" ? v : null)
+    : PRICE_FIELDS.includes(k) ? money(v as number | string | null, String(currency ?? "KES"))
+    : show(v);
+  const setEdit = (k: string) => (text: string) => setEdits((x) => ({ ...x, [k]: text }));
   const alwaysHuman = item.reason_codes.filter((r) => ALWAYS_HUMAN.has(r));
 
   const go = useCallback((id: string | null) => router.push(id ? `/queue/${id}` : "/queue"), [router]);
@@ -67,11 +91,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
       const input: Record<string, unknown> = { itemId: item.id, decision };
       try {
         if (decision === "edit_publish") {
-          const changes: Record<string, unknown> = {};
-          for (const [k, v] of Object.entries(edits)) {
-            if (v.trim() === "" || v === show(item.fields[k])) continue;
-            changes[k] = coerceEdit(k, v);
-          }
+          const changes = changedEdits(item.fields, edits);
           if (Object.keys(changes).length === 0) {
             setMsg({ ok: false, text: "Change at least one field, or approve as it is." });
             return;
@@ -264,25 +284,20 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
             <tbody>
               {fields.map((k) => {
                 const hasEvidence = k in item.evidence.fields;
-                const edited = mode === "edit" && edits[k] !== undefined && edits[k] !== show(item.fields[k]);
+                const edited = mode === "edit" && edits[k] !== undefined && edits[k] !== editText(k, item.fields[k]);
                 const matchVal = item.match && k !== "lat" && k !== "lng" ? item.match[k] : undefined;
                 return (
                   <tr key={k} className={`${hasEvidence ? "has-evidence" : ""} ${edited ? "edited" : ""}`} onMouseEnter={() => setActive(k)} onMouseLeave={() => setActive(null)} data-field={k}>
                     <td>{k}</td>
                     <td>
                       {mode === "edit" && editable.includes(k) ? (
-                        <input
-                          aria-label={`Edit ${k}`}
-                          name={`edit-${k}`}
-                          defaultValue={show(item.fields[k]) === "—" ? "" : show(item.fields[k])}
-                          onChange={(e) => setEdits((x) => ({ ...x, [k]: e.target.value }))}
-                        />
+                        <FieldEditor field={k} value={item.fields[k]} currency={item.fields.currency} onText={setEdit(k)} />
                       ) : (
                         <span>{showValue(k, item.fields[k])}</span>
                       )}
                       {hasEvidence ? <div className="small muted">“{item.evidence.fields[k]}”</div> : null}
-                      {item.match && matchVal !== undefined && showValue(k, matchVal) !== showValue(k, item.fields[k]) ? (
-                        <div className="small diff">We have: {showValue(k, matchVal)}</div>
+                      {item.match && matchVal !== undefined && showValue(k, matchVal, item.match.currency) !== showValue(k, item.fields[k]) ? (
+                        <div className="small diff">We have: {showValue(k, matchVal, item.match.currency)}</div>
                       ) : null}
                     </td>
                   </tr>
@@ -295,7 +310,7 @@ export function QueueBench(props: { item: BenchItem; nextId: string | null; prev
                       <tr key={k} className="edited">
                         <td>{k} (add)</td>
                         <td>
-                          <input aria-label={`Add ${k}`} name={`edit-${k}`} onChange={(e) => setEdits((x) => ({ ...x, [k]: e.target.value }))} />
+                          <FieldEditor field={k} currency={item.fields.currency} add onText={setEdit(k)} />
                         </td>
                       </tr>
                     ))

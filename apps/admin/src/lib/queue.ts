@@ -13,6 +13,8 @@
  *     fields?: { [field]: { quote: string } | string } }   the words each field was read from
  */
 
+import { show } from "./format.ts";
+
 export interface QueueRow {
   id: string;
   urgent: boolean;
@@ -182,22 +184,56 @@ export const REJECT_REASONS = [
   "Past event",
 ] as const;
 
+/** Stored in cents, shown and typed in whole money (shillings). */
+export const PRICE_FIELDS: readonly string[] = ["price_from_minor", "price_per_head_minor"];
+/** Stored in world time, shown and typed in Nairobi time. The other dates are days only, with no time zone. */
+export const TIME_FIELDS: readonly string[] = ["starts_at", "ends_at"];
+const NAIROBI = "+03:00"; // UTC+3 all year
+const NAIROBI_MS = 3 * 3_600_000;
+
+/** What the edit box holds for a stored value: the same money and the same clock the page shows. */
+export function editText(field: string, value: unknown): string {
+  const text = show(value);
+  if (text === "—") return "";
+  if (PRICE_FIELDS.includes(field)) {
+    const n = Number(text);
+    return Number.isFinite(n) ? String(n / 100) : text;
+  }
+  if (TIME_FIELDS.includes(field)) {
+    const t = new Date(text).getTime();
+    return Number.isNaN(t) ? text : new Date(t + NAIROBI_MS).toISOString().slice(0, 16);
+  }
+  return text;
+}
+
 /** Edits typed in the form arrive as text; turn each into the value type the field holds. */
-export function coerceEdit(field: string, raw: string, utcOffset = "+03:00"): unknown {
+export function coerceEdit(field: string, raw: string): unknown {
   const v = raw.trim();
   if (v === "") return null;
-  if (["price_from_minor", "price_per_head_minor", "age_limit", "price_band", "group_capacity"].includes(field)) {
+  const price = PRICE_FIELDS.includes(field);
+  if (price || ["age_limit", "price_band", "group_capacity"].includes(field)) {
     const n = Number(v.replace(/[, ]/g, ""));
     if (!Number.isFinite(n)) throw new Error(`${field} must be a number`);
-    return Math.round(n);
+    return Math.round(price ? n * 100 : n);
   }
-  if (field === "starts_at" || field === "ends_at") {
+  if (TIME_FIELDS.includes(field)) {
     // 05/03/2027 is 5 March to the person typing and 3 May to the computer: ask, never guess.
     if (!/^\d{4}-\d{2}-\d{2}(T|\s|$)/.test(v)) throw new Error(`${field}: write the year first, like 2027-03-05T19:00`);
-    // A time typed without a zone is the city's local time (Nairobi is UTC+3 all year).
-    const d = new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(v) ? `${v}${utcOffset}` : v);
+    // A time with no zone is Nairobi time, however it is written. A day alone is refused: the computer would add 3 AM.
+    const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)(Z|[+-]\d{2}:\d{2})?$/i.exec(v);
+    if (!m) throw new Error(`${field}: write the day and the time, like 2027-03-05T19:00`);
+    const d = new Date(`${m[1]}T${m[2]}${m[3]?.toUpperCase() ?? NAIROBI}`);
     if (Number.isNaN(d.getTime())) throw new Error(`${field} must be a date and time`);
     return d.toISOString();
   }
   return v;
+}
+
+/** The edits to send: only boxes whose text differs from what they held when they opened. */
+export function changedEdits(fields: Record<string, unknown>, typed: Record<string, string>): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(typed)) {
+    if (v.trim() !== "" && v !== editText(k, fields[k])) out[k] = coerceEdit(k, v);
+  }
+  return out;
 }

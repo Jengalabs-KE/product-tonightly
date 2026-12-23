@@ -1,6 +1,7 @@
 # Hand-over: pexmcc-rev1 (review of pexmcc, round 1)
 
-Status: started (paused for order 39: no heavy command until "go on")
+Status: finished
+Session: pexmcc-rev1-a1
 Model: Opus 5.6, effort high
 Branch: oracle/pexmcc-rev1-a1 (commit only, nothing pushed)
 
@@ -10,36 +11,39 @@ Typed in this window, 23 Dec 2026, 07:14 EAT (signed "Orchestrator"):
 
 > Orchestrator, order 39: please start no new tests, builds or other heavy commands until I write 'go on' (about 25 minutes). Let a running one finish. Reading, writing and committing may go on; do not end your session for this and do not report untested work as finished.
 
-What changed because of it: no test is started until "go on". Nothing of mine was running when it came.
+Typed in this window, 23 Dec 2026, 07:27 EAT (signed "Orchestrator"):
 
-## Where it stands
+> Orchestrator: the full run is over. Go on with your tests.
 
-Done, with results:
-- The job's 28 new tests: all fail on the old code (399468e2c), all pass on a trial merge with main (c74a453c4).
-- Trial merge: new and matching files `279 passed`; ten files beside the change `321 passed`; admin `21 passed`,
-  types and lint clean (from the build cache).
-- My own 30 cases on the trial merge: `12 failed, 18 passed`. On the old code: `13 failed, 17 passed`.
+What changed because of it: no test was started between the two messages. Nothing of mine was running at the first.
 
-Not done yet (waits for "go on"):
-- One failing case (a time typed in "Edit and publish") may be caused by my test setup. To be run again.
-- One failing case depends on random ids. To be repeated on both versions.
-- The smallest fixes for the report have not been tried.
-- The report `.review/pexmcc-r1.md` is not written, so there is no verdict yet.
+## Result
 
-## Findings so far (not final)
+Verdict: **fix needed**. 0 blockers, 3 majors, 3 minors, 1 low. Report: `.review/pexmcc-r1.md`.
 
-Seen in the first run of my cases:
-- "Same event" leaves the old time on show when both times were listed together in one read before the old one went.
-  This worked on the old code (399468e2c), so the fix for finding 1 broke it.
-- One approved event and one unanswered (or rejected) event, then a read with only a new time: approving the new time
-  replaces the approved event, not the nearest one.
-- Two approved events, one moves: the card can suggest the other one, and Merge then hides the moved event. It depends
-  on random ids, so it is to be repeated.
-- Smaller: a daily show whose feed lists only the next night is taken for a moved time; staff hide the old listing
-  first and the new one gets no ticket link; finding 5 of the last check is still there, as the job says.
+The four old majors are fixed for the inputs the last report gave. These cases next to them fail:
 
-Main moved to c12aff4cd: none of its changes touch these files, and the branch still merges cleanly.
-Ready to run after "go on": my cases on the trial merge, the old code and a scratch copy with the smallest fixes.
+1. "Same event" leaves the old time on show when the feed had both times for one read. The fix itself brought this in.
+2. A new time replaces the wrong event when only one of two older ones is live.
+3. Merge on a moved-time card can hide one of two approved events, by chance of random ids (8 of 24 tries). Older than
+   this fix; the last check missed it.
 
-## To clean up at the end
-Databases `tonightly_pexmcc_rev1`, `tonightly_pexmcc_rev1b`, `tonightly_pexmcc_rev1c`.
+Nothing can happen today: every feed that reaches this code is off. Fix 1 to 3 before any partner source goes on.
+
+## For the orchestrator
+
+- The branch merges cleanly with today's main.
+- The fixes for findings 1 to 4 are a few lines each. I tried them on a scratch copy and all tests I ran on it pass
+  except my cases for findings 5 and 6. No code was changed in the repository.
+- `fastsetup db create` refuses this project ("needs no test database"), so I used the repository's own
+  `apps/api/scripts/test-db.sh` with three database names of my own on the local test server. All three are dropped.
+
+## Tests
+
+Counts are in the report. All ran through the heavy gate. No full suite, no CI.
+My own cases were in the run folder and are not kept; the inputs are in the report.
+
+## Not checked
+
+- The console in a browser. The card was rendered in the job's tests, and the console's database function was called.
+- What happens to plans or saves on a listing that is hidden or changes its date.

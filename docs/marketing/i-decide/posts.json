@@ -1,0 +1,70 @@
+{
+  "about": "Three picture posts for the I decide flow (row pm9). Same shape as docs/marketing/posts/posts.json. Draft: nothing is posted, no picture is made yet, and all wait for the feature. The three panels must first be added to brand/social/src/panels.mjs; PICTURES.md describes them.",
+  "posts": [
+    {
+      "id": "ID-P1",
+      "slug": "id-p1-who-wants-to-go",
+      "week": 2,
+      "slot": "Wed 12:30",
+      "waits_for_feature": true,
+      "language_check": "needed",
+      "caption": "Nani anakuja? Ask the group about one place. Friends open the link and say yes, no, or suggest something. No app needed for your friends.",
+      "cards": [
+        {
+          "template": "panel",
+          "ground": "cobalt",
+          "headline": "Ask once. Yes, no, or a better idea.",
+          "panel": "askPreview",
+          "alt": "Words: Ask once. Yes, no, or a better idea. Below, a drawn chat bubble from Amani with a picture that asks: Who wants to go to The Tin Giraffe (demo) at 7pm? Friday 15 January. Under it, the buttons Yes and No and the words Suggest something else. The link is covered."
+        }
+      ],
+      "app_words": {
+        "apps/web/app/(guest)/_components/guest/IDecideGuest.tsx": ["No app needed", "Suggest something else"],
+        "packages/contracts/src/i-decide.ts": ["Who wants to go to", "Say yes, no, or suggest something"]
+      }
+    },
+    {
+      "id": "ID-P2",
+      "slug": "id-p2-you-decide",
+      "week": 3,
+      "slot": "Wed 12:30",
+      "waits_for_feature": true,
+      "language_check": "not needed",
+      "caption": "Not every plan needs a vote. Ask about one place, see who can come, take a friend's idea if you like it. You decide.",
+      "cards": [
+        {
+          "template": "panel",
+          "ground": "paper",
+          "headline": "No vote. You decide.",
+          "panel": "askAnswers",
+          "alt": "Words: No vote. You decide. Below, the plan page Amani sees: 3 are in. Wanjiru and Brian said yes, Njeri said no. Under Suggestions, Zawadi suggests Friday 15 January at 7:30pm, with a button that says Use this. At the bottom, a button that says It's on."
+        }
+      ],
+      "app_words": {
+        "apps/web/src/consumer/plan/IDecideHome.tsx": ["Suggestions", "Use this", "You decide"]
+      }
+    },
+    {
+      "id": "ID-P3",
+      "slug": "id-p3-tell-the-group",
+      "week": 4,
+      "slot": "Sat 11:00",
+      "waits_for_feature": true,
+      "language_check": "not needed",
+      "caption": "Say it's on, and the update for the group is written. Plansy does not post in your chat. You pick the chat and send it.",
+      "cards": [
+        {
+          "template": "panel",
+          "ground": "dark",
+          "headline": "It's on. Now tell the group.",
+          "panel": "askUpdate",
+          "alt": "Words: It's on. Now tell the group. Below, the sheet Tell your group with the message: It's on: The Tin Giraffe (demo), Fri 15 Jan, 7:30pm. 4 are in. The link is covered. Under it, the line Nothing is sent until you send it yourself, and the button Open WhatsApp."
+        }
+      ],
+      "app_words": {
+        "apps/web/src/consumer/plan/SendToGroup.tsx": ["Tell your group", "Nothing is sent until you send it yourself.", "Open WhatsApp"],
+        "packages/contracts/src/i-decide.ts": ["It's on: "]
+      }
+    }
+  ]
+}

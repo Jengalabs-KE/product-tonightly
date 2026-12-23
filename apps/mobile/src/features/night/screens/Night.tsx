@@ -4,6 +4,7 @@
  * plan, the home-safe check, Square up, and the morning-after Take prompt. Opens from the saved
  * copy with no network (E12). Route: /plan/<id>/directions (B24's "leave now" link lands here).
  */
+import { eventStatusWord } from "@tonightly/contracts";
 import { Button, Card, Chip, Icon, Notice, Sheet, Text, formatClock, useTheme } from "@tonightly/ui-native";
 import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -129,7 +130,10 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
   );
 
   const phase = phaseOf(card, now);
-  const line = phaseLine(card, phase, now, travel);
+  const changed = eventStatusWord(card.eventStatus);
+  // "Leave now" for an event that is off would send someone out for nothing.
+  const off = card.eventStatus === "cancelled" || card.eventStatus === "postponed";
+  const line = off ? null : phaseLine(card, phase, now, travel);
   const pickTravel = (min: number) => {
     setTravel(min);
     void saveTravel(kv, card.myId, card.planId, min).catch(() => undefined);
@@ -236,6 +240,7 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                     b?.confirmed ? `Table for ${b.partySize}` : whoLine(card),
                   ].filter(Boolean).join(" · ")}
                 </Text>
+                {changed && !calledOff ? <View testID="event-changed" style={{ marginTop: 8 }}><Notice tone="warning">{`${changed}. The event page says so now. Check before you go.`}</Notice></View> : null}
                 {line ? (
                   <View style={{ gap: 8, marginTop: 8 }}>
                     <View style={{ flexDirection: "row", gap: 10, alignItems: "center", padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }} testID="phase-line">
@@ -262,8 +267,8 @@ function Night({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> })
                   </View>
                 ) : (
                   <View style={{ gap: 8 }} testID="not-booked">
-                    <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : "Not booked yet."}</Text>
-                    {phase !== "called_off" && !afterNight ? (
+                    <Text variant="label">{b ? "Booking request sent. Waiting for the venue." : card.status === "booked" ? "This plan is marked as booked. The booking isn't saved on this phone." : card.status === "booking" ? "A booking is being sorted. It isn't saved on this phone." : "No booking saved on this phone."}</Text>
+                    {phase !== "called_off" && !afterNight && (b || (card.status !== "booked" && card.status !== "booking")) ? (
                       <Button variant="secondary" size="sm" onPress={() => router.push(`/plan/${card.planId}/booking` as never)} testID="go-booking">{b ? "See the booking" : "Book it"}</Button>
                     ) : null}
                   </View>

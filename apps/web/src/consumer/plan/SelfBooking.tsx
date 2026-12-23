@@ -69,7 +69,7 @@ export function SelfBookingScreen({ planId, initial }: { planId: string; initial
       setPlace({ id: live?.placeId ?? pitch?.placeId ?? null, name: pitch?.target?.name ?? null });
       const slot = live?.slot ?? suggestedSlot(p.plan);
       if (slot) setTime((t) => t || hhmm(slot));
-      setSize((s) => s || String(Math.max(1, p.plan.members.filter((m) => m.joinApproved && m.state === "in").length)));
+      setSize((s) => s || String(Math.min(40, Math.max(1, p.plan.coming?.count ?? p.plan.members.filter((m) => m.joinApproved && m.state === "in").length))));
       setName((n) => n || p.plan.members.find((m) => m.userId === (state.me?.id ?? ""))?.firstName || "");
     } catch (e) {
       setFailed(true);

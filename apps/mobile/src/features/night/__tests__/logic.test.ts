@@ -61,6 +61,8 @@ describe("the night card", () => {
     expect(c.booking).toMatchObject({ confirmed: true, code: "PLS-48K2", partySize: 5, by: "tilly" });
     expect(cardTimes(c)).toEqual({ start: at("2026-12-05T17:00:00Z"), end: at("2026-12-05T19:00:00Z") });
     expect(whoLine(c)).toBe("2 going · 1 maybe · 1 can't make it");
+    // pf20-fix2: the plan's own count takes in guests who are not members.
+    expect(whoLine(card({ plan: { going: 6 } }))).toBe("6 going · 1 maybe · 1 can't make it");
     expect(c.title).toBe("Dinner");
   });
 
@@ -219,6 +221,16 @@ describe("calendar file", () => {
   });
 });
 
+describe("an event's status on the night's card (U2)", () => {
+  const eventPitch = { ...pitch, placeId: null, eventId: "e0000000-0000-4000-8000-000000000001", target: { ...pitch.target!, eventStatus: "postponed" } } as Pitch;
+  const facts = (status?: string) => ({ title: "Jazz night", startsAt: "2026-12-05T17:00:00Z", endsAt: null, ...(status ? { status } : {}) }) as never;
+  const make = (event: unknown) => buildCard({ plan: plan(), pitches: [eventPitch], result: { ...result, winnerPitchId: eventPitch.id } as Result, booking: null, place: null, event: event as never, myId: ME, now: 0 });
+  it("keeps the event's own status, and the vote list's when the event could not be read", () => {
+    expect(make(facts("cancelled")).eventStatus).toBe("cancelled");
+    expect(make(null).eventStatus).toBe("postponed");
+  });
+});
+
 describe("reminders view", () => {
   it("shows nothing for a called-off plan's card (the screen hides them)", () => {
     expect(phaseOf(card({ plan: { status: "cancelled" } }), 0)).toBe("called_off");
@@ -226,15 +238,23 @@ describe("reminders view", () => {
   it("shows B24's schedule for someone who is in", () => {
     const r = remindersFor(card(), at("2026-12-05T15:30:00Z"));
     expect(r.map((x) => [x.key, x.state])).toEqual([
-      ["day_before", "past"], ["soon", "past"], ["leave_now", "next"], ["review_nudge", "later"],
+      ["day_before", "past"], ["review_nudge", "next"],
     ]);
     expect(r[0]!.at).toBe(at("2026-12-04T15:00:00Z"));
-    expect(r[2]!.at).toBe(at("2026-12-05T16:15:00Z"));
-    expect(r[3]!.at).toBe(at("2026-12-06T07:00:00Z"));
+    expect(r[1]!.at).toBe(at("2026-12-06T07:00:00Z"));
+  });
+  it.each(["cancelled", "postponed"])("lists only the phone's own check when the winning event is %s", (eventStatus) => {
+    const off = { ...card(), eventStatus };
+    expect(remindersFor(off, 0)).toEqual([]);
+    expect(remindersFor(off, 0, { homeSafeAt: at("2026-12-05T21:00:00Z") }).map((x) => x.key)).toEqual(["home_safe"]);
+    expect(remindersFor({ ...off, eventStatus: "sold_out" }, 0).map((x) => x.key)).toContain("review_nudge");
   });
   it("leaves out reminders due before the plan was decided (B24 never sent them)", () => {
     const late = buildCard({ plan: plan(), pitches: [pitch], result: { ...result, lockedAt: "2026-12-05T10:00:00Z" } as Result, booking: booking(), place, event: null, myId: ME, now: 0 });
-    expect(remindersFor(late, 0).map((x) => x.key)).toEqual(["soon", "leave_now", "review_nudge"]);
+    expect(remindersFor(late, 0).map((x) => x.key)).toEqual(["leave_now", "review_nudge"]);
+    // One reminder per plan (U22), 45 minutes before the start; no "2 hours to go" that nobody sends.
+    expect(remindersFor(late, 0)[0]!.at).toBe(at("2026-12-05T16:15:00Z"));
+    expect(remindersFor(late, 0).map((x) => x.title).join(" ")).not.toMatch(/hours to go|leave/i);
   });
   it("gives a maybe only the day-before reminder, and someone out none", () => {
     const mine = (state: "maybe" | "out") => card({ plan: { members: plan().members.map((m) => (m.userId === ME ? { ...m, state } : m)), myState: state } });

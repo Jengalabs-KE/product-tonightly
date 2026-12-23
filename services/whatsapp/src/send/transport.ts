@@ -16,6 +16,8 @@ export interface GraphResponse {
 export interface GraphTransport {
   request(req: GraphRequest): Promise<GraphResponse>;
   download(url: string): Promise<{ status: number; bytes: Buffer; contentType?: string }>;
+  /** True only for an in-memory stand-in that can never reach a real phone. Absent means it can. */
+  readonly simulated?: true;
 }
 
 export class FetchTransport implements GraphTransport {
@@ -63,6 +65,8 @@ export interface SentRecord {
  * and can be told to fail the next N calls with a given error (for retry tests).
  */
 export class FakeGraph implements GraphTransport {
+  /** Nothing sent here leaves the machine. Only a transport that says so may carry made-up places (people/suggest.ts). */
+  readonly simulated = true as const;
   readonly sent: SentRecord[] = [];
   readonly calls: GraphRequest[] = [];
   private seq = 0;

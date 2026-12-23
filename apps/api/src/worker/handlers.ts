@@ -9,6 +9,7 @@ import { lapseAsks } from "../modules/plans/repick";
 import { settleSeats } from "../modules/plans/seats";
 import { expirePlan, rsvpPrompt, walkInOffer, selfCheck } from "../modules/plans/timers";
 import { submissionJobHandlers } from "../modules/submissions/jobs";
+import { runTakesNightly } from "../modules/takes/trust-sweep";
 import type { Job } from "./queue";
 import { enqueue } from "./queue";
 
@@ -157,6 +158,8 @@ export const jobHandlers: Record<string, JobHandler> = {
   ...partyJobHandlers,
   ...agentJobHandlers, // pb5 the booking agent on demo venues
   ...submissionJobHandlers,
+  /** Every night (schedule row `takes_nightly`): trust and weights, then the Takes retention rules (visit checks 7 days, U24). */
+  "takes.nightly": (deps) => runTakesNightly(deps),
   // Trending now: the hourly run (schedule row `trending_hourly`, kind ranking.trending_hourly).
   ...trendingJobHandlers,
 };

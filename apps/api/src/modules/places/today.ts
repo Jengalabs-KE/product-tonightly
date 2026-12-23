@@ -28,6 +28,17 @@ type FeedItem = {
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+const isoOf = (v: unknown): string | null => {
+  const t = typeof v === "string" || v instanceof Date ? new Date(v) : null;
+  return t && Number.isFinite(t.getTime()) ? t.toISOString() : null;
+};
+/** The warnings a card needs when the engine did not rank it (U3), in the engine's own flag words. */
+const EVENT_FLAGS = new Set(["sold_out", "cancelled", "postponed", "moved", "expected"]);
+export const eventFlags = (e: { status?: string | null; label?: string | null }): string[] =>
+  [e.status && EVENT_FLAGS.has(e.status) ? e.status : null, e.label === "unconfirmed" ? "unconfirmed" : null].filter((x): x is string => !!x);
+export const placeFlags = (p: { status?: string | null; hoursKnown?: boolean }): string[] =>
+  [p.status && p.status !== "open" ? p.status : null, p.hoursKnown === false ? "hours_unknown" : null].filter((x): x is string => !!x);
+
 /** A feed item as a Today card. Only what the row holds; a missing fact stays null. */
 export function cardFromFeed(it: FeedItem, facts: string[] = []): TodayCard | null {
   if (it.kind !== "place" && it.kind !== "event") return null;
@@ -46,6 +57,7 @@ export function cardFromFeed(it: FeedItem, facts: string[] = []): TodayCard | nu
     flags: [...(it.flags ?? [])],
     match: it.match ?? null,
     facts,
+    checkedAt: isoOf(it.kind === "place" ? d.verified_at : d.checked_at),
   };
 }
 
@@ -81,15 +93,17 @@ export const TRENDS_PAUSED_EMPTY = "Trend counts are switched off for now.";
 async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"): Promise<TodayCard[]> {
   const rows = await deps.db.asUser(viewer, (tx) =>
     kind === "want_to_go"
-      ? tx<{ id: string; name: string; category: string; area: string | null; price: number | null }[]>`
-          select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price
+      ? tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
+          select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
             from public.saves s join public.places p on p.id = s.place_id
             left join public.areas a on a.id = p.area_id
            where s.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
              and not exists (select 1 from public.visits v where v.user_id = ${viewer} and v.place_id = p.id)
            order by s.created_at desc limit 12`
-      : tx<{ id: string; name: string; category: string; area: string | null; price: number | null }[]>`
-          select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price
+      : tx<{ id: string; name: string; category: string; area: string | null; price: number | null; status: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
+          select p.id, p.name, p.category, a.name as area, p.price_per_head_minor as price,
+                 p.status, p.last_verified, coalesce(p.hours, '{}'::jsonb) <> '{}'::jsonb as hours_known
             from public.visits v join public.places p on p.id = v.place_id
             left join public.areas a on a.id = p.area_id
            where v.user_id = ${viewer} and private.place_is_live(p.id) and private.is_going_out(p.category, p.subcategory)
@@ -97,7 +111,7 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
   );
   return rows.map((r) => ({
     kind: "place" as const, id: r.id, name: r.name, area: r.area, category: r.category, startsAt: null,
-    priceFromKes: r.price === null ? null : Math.round(Number(r.price) / 100), flags: [], match: null, facts: [],
+    priceFromKes: r.price === null ? null : Math.round(Number(r.price) / 100), flags: placeFlags(r), match: null, facts: [], checkedAt: isoOf(r.lastVerified),
   }));
 }
 
@@ -178,7 +192,8 @@ export const todayHandlers: Handlers = {
     for (const r of [nearby, forYou, rightNow, events]) if (r.ok) for (const it of r.v) itemOf.set(`${it.kind}:${it.id}`, it);
 
     // Trending rows read the published list (real counts). A card the engine also ranked keeps its match.
-    type Trend = { kind: "place" | "event"; isNew: boolean; reasons: { signal: string; count: number }[]; place: { id: string; name: string; category: string; pricePerHeadMinor: number | null } | null; event: { id: string; title: string; category: string; startsAt: string; priceFromMinor: number | null } | null };
+    type Trend = { kind: "place" | "event"; isNew: boolean; reasons: { signal: string; count: number }[]; place: { id: string; name: string; category: string; pricePerHeadMinor: number | null; status: string } | null; event: { id: string; title: string; category: string; startsAt: string; priceFromMinor: number | null; status: string; label: string; lastChecked: string | null } | null };
+    const checks = new Map<string, { lastVerified: Date | null; hoursKnown: boolean }>();
     const trendCard = (t: Trend): TodayCard | null => {
       const id = t.place?.id ?? t.event?.id;
       if (!id) return null;
@@ -189,11 +204,19 @@ export const todayHandlers: Handlers = {
       const facts = factLines(t.reasons);
       if (ranked) return cardFromFeed(ranked, facts);
       // Not in the ranked pages: shown only with the real counts and no match score.
-      if (t.place) return { kind: "place", id, name: t.place.name, area: null, category: t.place.category, startsAt: null, priceFromKes: t.place.pricePerHeadMinor === null ? null : Math.round(t.place.pricePerHeadMinor / 100), flags: [], match: null, facts };
+      if (t.place) return { kind: "place", id, name: t.place.name, area: null, category: t.place.category, startsAt: null, priceFromKes: t.place.pricePerHeadMinor === null ? null : Math.round(t.place.pricePerHeadMinor / 100), flags: placeFlags({ status: t.place.status, hoursKnown: checks.get(id)?.hoursKnown }), match: null, facts, checkedAt: isoOf(checks.get(id)?.lastVerified) };
       const e = t.event!;
-      return { kind: "event", id, name: e.title, area: null, category: e.category, startsAt: e.startsAt, priceFromKes: e.priceFromMinor === null ? null : Math.round(e.priceFromMinor / 100), flags: [], match: null, facts };
+      return { kind: "event", id, name: e.title, area: null, category: e.category, startsAt: e.startsAt, priceFromKes: e.priceFromMinor === null ? null : Math.round(e.priceFromMinor / 100), flags: eventFlags(e), match: null, facts, checkedAt: isoOf(e.lastChecked) };
     };
     const trends: Trend[] = [...(trendPlaces.ok ? (trendPlaces.v as unknown as Trend[]) : []), ...(trendEvents.ok ? (trendEvents.v as unknown as Trend[]) : [])];
+
+    // When each trending place was last checked, and whether we hold its hours: the trending list carries neither.
+    const placeIds = trends.flatMap((t) => (t.place && !itemOf.has(`place:${t.place.id}`) ? [t.place.id] : []));
+    if (placeIds.length) {
+      const got = await safe(() => deps.db.asCaller(viewer, (tx) => tx<{ id: string; lastVerified: Date | null; hoursKnown: boolean }[]>`
+        select id, last_verified, coalesce(hours, '{}'::jsonb) <> '{}'::jsonb as hours_known from public.places where id = any(${placeIds}::uuid[])`));
+      if (got.ok) for (const r of got.v) checks.set(r.id, r);
+    }
 
     const fromFeed = (r: { ok: boolean; v?: FeedItem[] }) => dedupe(((r.ok ? r.v : []) ?? []).map((i) => cardFromFeed(i)).filter((c): c is TodayCard => !!c));
 

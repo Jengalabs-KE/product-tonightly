@@ -20,7 +20,7 @@ import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
-import { MAX_VOICE_SECONDS, audioSeconds, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { MAX_VOICE_SECONDS, audioSeconds, freshnessLabel, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
@@ -90,7 +90,7 @@ export async function showableEvent(deps: Deps, e: FinderEvent): Promise<FinderE
 /**
  * Every answer is checked again just before it is sent, so nothing taken down or closed since it was
  * found (a cached answer can be hours old) is shown: listed places must still be live, open and for
- * going out, events live (and their venue too), and live finds must not come from a source that
+ * going out, events live (and their venue too), still on, and not started yet, and live finds must not come from a source that
  * opted out.
  */
 export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<FinderAnswer> {
@@ -104,9 +104,11 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
         and private.is_going_out(category, subcategory)
       union all
       select e.id from public.events e left join public.places p on p.id = e.place_id
-       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live' and (e.place_id is null or p.listing_status = 'live')`);
+       where e.id = any(${ids}::uuid[]) and e.listing_status = 'live' and (e.place_id is null or p.listing_status = 'live')
+         and e.status = 'scheduled' and e.starts_at > now()`);
     for (const r of rows) live.add(r.id);
   }
+  const now = new Date();
   const keep: FinderOption[] = [];
   for (const o of opts) {
     if (o.origin === "database") {
@@ -123,7 +125,11 @@ export async function stillShowable(deps: Deps, a: FinderAnswer): Promise<Finder
     }
     if (ok) keep.push(o);
   }
-  if (keep.length === opts.length) return a;
+  // A saved answer's "checked 2h ago" was true when it was saved: say it again from the check's own time.
+  for (const [i, o] of keep.entries()) {
+    if (o.freshness) keep[i] = { ...o, freshness: { ...o.freshness, label: freshnessLabel(o.freshness.checkedAt, now) } };
+  }
+  if (keep.length === opts.length) return a.kind === "no_results" ? { ...a, closest: keep } : { ...a, options: keep };
   if (a.kind === "no_results") return { ...a, closest: keep };
   if (keep.length) return { ...a, options: keep };
   return {

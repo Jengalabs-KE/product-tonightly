@@ -286,7 +286,7 @@ Result:
 
 - `status`: `decided`, winner **Kilimani Rooftop**, score 0.7718.
 - `reasons`: `["Most liked", "nobody said no"]`.
-- `summary`: "Kilimani Rooftop won. 3 of 3 said yes, nobody said no, and everyone can get there in under 35 minutes."
+- `summary`: "Kilimani Rooftop won. 3 of 3 said yes, nobody said no, and everyone can get there in about 35 minutes, our estimate."
 - Ngong Road Grill scored 0.7025 but cannot win: "no vegetarian options". It sits at the bottom, flagged.
 - Sushi Bar cannot win: "over someone's budget" (3,500 is more than 2,500 plus 10%). Nobody is named.
 
@@ -388,7 +388,7 @@ Code review on 29 Nov 2026 against `docs/product/04-group-decision.md`, the B03 
 **Minor, not fixed (for a later pass)**
 
 1. Unknown allergen data is allowed (as the spec says) with a flag and a 0.1 penalty. For severe allergies the product may want "unknown" to count as a fail; worth a product decision before launch.
-2. `summaryFor` and the "fair travel for all" reason use the 30-minute default when no travel time is known, so "everyone can get there in under 35 minutes" can be said without data. Similarly "fits everyone's budget" is said when nobody set a budget.
+2. Fixed 22 Dec 2026: `summaryFor` and "fair travel for all" are said only when every person's travel time was given (`travel.known`). Still open: "fits everyone's budget" is said when nobody set a budget.
 3. The fairness "bottom third" counts every pooled place, including ones that fail hard filters or are vetoed. Counting only places that could win may be closer to the intent.
 4. `replan` uses the original `result.ranking` for the runner-up. If someone joined or left after the lock, call `decide` again first so the runner-up is re-filtered for the current group.
 5. `replan` step 1 accepts any venue-offered time inside the window, even if the stay would run past the window end.

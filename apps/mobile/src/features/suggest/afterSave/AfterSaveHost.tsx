@@ -15,7 +15,7 @@ import { useLeaving } from "@/src/ui/motion";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { AfterSaveTray } from "./AfterSaveTray";
 import { AfterSaveController } from "./controller";
-import { fixturePort } from "./fixturePort";
+import { fallbackPort } from "./fixturePort";
 import { WORDS, type AfterSaveItem, type MoreLikePort } from "./model";
 
 /** The controller now on screen, so a list outside the host can say it scrolled. */
@@ -79,7 +79,7 @@ export function AfterSaveLayer({ ctl, onUndo, onOpenItem, bottomOffset }: { ctl:
 }
 
 export type AfterSaveHostProps = {
-  /** Where the 3 ideas come from. The fixture until `GET /explore` is on main. */
+  /** Where the 3 ideas come from. Without one: the fixture in a dev build, nothing anywhere else. */
   port?: MoreLikePort;
   /** An idea was tapped. The tray closes first. */
   onOpenItem?: (item: AfterSaveItem) => void;
@@ -98,7 +98,7 @@ export function AfterSaveHost({ port, onOpenItem, personalised, bottomOffset, co
   const who = session.status === "signedIn" ? session.user.id : "device";
   // One controller per kv and person. A new port or setting never rebuilds it (that would drop a toast
   // on screen): the port is read through a ref and personalisation is set from an effect.
-  const fallback = useMemo(() => fixturePort(), []);
+  const fallback = useMemo(() => fallbackPort(), []);
   const ctl = useMemo(() => new AfterSaveController({ port: fallback, kv, who }), [fallback, kv, who]);
   useEffect(() => {
     ctl.setPort(port ?? fallback);

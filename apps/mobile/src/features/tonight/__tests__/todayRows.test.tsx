@@ -52,6 +52,15 @@ describe("Today rows (phone)", () => {
     expect(retry).toHaveBeenCalled();
   });
 
+  it("says each card's warnings and its last check (U3)", () => {
+    const row = (c: Record<string, unknown>) => { cleanup(); show(<TodayRowsView state="ready" data={data([{ key: "picks", title: "Picks", cards: [card(c)], empty: null, failed: false }])} />); };
+    row({ flags: ["hours_unknown"], checkedAt: null });
+    expect(screen.getByText("Hours not checked yet · Not checked yet")).toBeTruthy();
+    row({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: ["sold_out"], checkedAt: "2026-12-10T13:00:00Z" });
+    expect(screen.getByText(/^Sold out · Checked /)).toBeTruthy();
+    expect(screen.getByText(/Thu 10 Dec, 8/)).toBeTruthy();
+  });
+
   it("words the meta from real fields only", () => {
     expect(metaOf(card() as never)).toBe("bar · Westlands · KSh 1,800 a head");
     expect(metaOf(card({ priceFromKes: null, area: null }) as never)).toBe("bar");

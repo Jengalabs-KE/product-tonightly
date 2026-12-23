@@ -1,5 +1,6 @@
 // Words and numbers for the consumer web. Pure functions: safe on the server and in the browser.
 // Times are shown in the city's time (Nairobi first); money in the place's own currency.
+import { STALE_LIMITS } from "@tonightly/contracts";
 import type { ArtKind, TrustKind } from "@tonightly/ui-web";
 
 export const CITY_TZ = "Africa/Nairobi";
@@ -159,12 +160,12 @@ export function ago(at: string | null | undefined, now: Date = new Date()): stri
   return `${Math.round(d / 30)} months ago`;
 }
 
-/** Freshness line for a listing. Stale when older than its check interval (places 30 days, events 3). */
+/** Freshness line for a listing. Stale when older than its check interval (places 7 days, the shared rule; events 3). */
 export function freshness(at: string | null | undefined, kind: "place" | "event", now: Date = new Date()): { text: string; stale: boolean } {
   const a = ago(at, now);
   if (!a || !at) return { text: "Not checked yet", stale: true };
   const ageDays = (now.getTime() - new Date(at).getTime()) / 86_400_000;
-  return { text: `Checked ${a}`, stale: ageDays > (kind === "place" ? 30 : 3) };
+  return { text: `Checked ${a}`, stale: ageDays > (kind === "place" ? STALE_LIMITS.placeMs / 86_400_000 : 3) };
 }
 
 /** The trust label for a place: Verified once checked by a person or the venue, Found otherwise. */

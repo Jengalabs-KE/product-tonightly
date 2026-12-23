@@ -2,6 +2,7 @@
 // live route serves counts by source and day.
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ExampleData } from "@/src/consumer/components/ExampleData";
 import { u1Source } from "@/src/consumer/lib/config";
 import { loadU1, scenarioOf } from "../../_lib/u1/load";
 import { TrendWhyView } from "../TrendWhyView";
@@ -14,5 +15,5 @@ export default async function TrendWhyPage({ params, searchParams }: { params: P
   if (u1Source() !== "fixtures") notFound();
   const [{ placeId }, sp] = await Promise.all([params, searchParams]);
   const now = new Date();
-  return <TrendWhyView data={await loadU1(scenarioOf(sp.state), now)} placeId={placeId} now={now} />;
+  return <><ExampleData /><TrendWhyView data={await loadU1(scenarioOf(sp.state), now)} placeId={placeId} now={now} /></>;
 }

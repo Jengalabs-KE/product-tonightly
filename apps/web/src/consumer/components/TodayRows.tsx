@@ -4,7 +4,9 @@
 import { buildTodayStates, failedRowTitle, type ResponseOf, type TodayTrendsState } from "@tonightly/contracts";
 import { Badge, EventCard, Notice, PlaceCard, Text } from "@tonightly/ui-web";
 import Link from "next/link";
-import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
+import { flagWords } from "@/app/(consumer)/search/model";
+import { placeChecked } from "./cards";
+import { artFor, artVariant, eventHref, freshness, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { ButtonLink, ChipLink } from "./links";
 import { Section } from "./Section";
 
@@ -17,9 +19,20 @@ export function matchLine(c: Pick<Card, "match">): string | undefined {
   return `${Math.round(c.match.score)}% match · ${c.match.reason}`;
 }
 
+/** "Sold out", "Hours not checked yet", then when we last checked. Said on every card, never dropped. */
+export function careLine(c: Pick<Card, "kind" | "flags" | "checkedAt">, now: Date): string {
+  const check = c.kind === "place" ? placeChecked({ lastVerified: c.checkedAt ?? null, lastSeen: null }, now).text : freshness(c.checkedAt, "event", now).text;
+  return [...new Set([...c.flags.map(flagWords), check])].join(" · ");
+}
+
 function TodayCardView({ c, now }: { c: Card; now: Date }) {
   const why = matchLine(c);
-  const facts = c.facts.length ? <Text variant="caption" color="muted" as="p">{c.facts.join(" · ")}</Text> : null;
+  const facts = (
+    <>
+      <Text variant="caption" color="muted" as="p">{careLine(c, now)}</Text>
+      {c.facts.length ? <Text variant="caption" color="muted" as="p">{c.facts.join(" · ")}</Text> : null}
+    </>
+  );
   if (c.kind === "event") {
     return (
       <div className="c-today-card">

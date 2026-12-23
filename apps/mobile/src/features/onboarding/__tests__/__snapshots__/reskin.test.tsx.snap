@@ -489,7 +489,7 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   role=link id=needs-skip
     ink=rgb(147,178,255) "Skip"
   role=heading ink=rgb(243,244,246) "Three quick taps"
-  ink=rgb(211,214,220) "So we never suggest a place that won't work for you."
+  ink=rgb(211,214,220) "So we can filter places for you. Always tell the venue about an allergy."
   ink=rgb(158,162,170) "Food needs"
   role=group name="Food needs"
     role=button selected=false
@@ -546,7 +546,7 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   role=link id=needs-skip
     ink=rgb(27,70,209) "Skip"
   role=heading ink=rgb(23,24,28) "Three quick taps"
-  ink=rgb(71,74,81) "So we never suggest a place that won't work for you."
+  ink=rgb(71,74,81) "So we can filter places for you. Always tell the venue about an allergy."
   ink=rgb(103,106,114) "Food needs"
   role=group name="Food needs"
     role=button selected=false

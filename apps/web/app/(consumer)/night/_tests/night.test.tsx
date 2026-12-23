@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiCallError } from "@tonightly/contracts";
-import { leaveState, morningAfter, phaseLine, phaseOf, type NightCard, type NightPhase } from "../_night/card";
+import { buildCard, leaveState, morningAfter, phaseLine, phaseOf, whoLine, type NightCard, type NightPhase } from "../_night/card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, whatsappToUrl } from "../_night/links";
 import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe } from "../_night/load";
 import { EmptyBlock, LoadingState, NoAccess, ProblemBlock } from "../_night/parts";
@@ -441,3 +441,29 @@ function memoryStore() {
   return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
 }
 void OTIENO; void ACHIENG; void NAMES;
+
+describe("pf20-fix2: an event that is off, and guests in the count", () => {
+  const at = START - 40 * 60_000;
+
+  it("an event shows its status, and nobody is told to leave for one that is off", async () => {
+    const { card: c } = await card();
+    for (const [eventStatus, word] of [["cancelled", "Cancelled"], ["postponed", "Postponed"]] as const) {
+      const out = text(html(<NightView {...props({ ...c, eventStatus }, at)} />));
+      expect(out).toContain(`${word}. The event page says so now.`);
+      expect(out).not.toMatch(/Leave now|Leave in about|How long to get there/);
+      expect(phaseLine({ ...c, eventStatus }, "on", START + 1, null)).toBeNull();
+    }
+    expect(text(html(<NightView {...props({ ...c, eventStatus: "scheduled" }, at)} />))).toContain("Leave now");
+  });
+
+  it("the card takes the event's status from the winning pitch, and the going count from the plan", async () => {
+    const world = makeWorld();
+    const api = world.api(ME);
+    const plan = (await api.call("getPlan", { params: { planId: PLAN } })).plan;
+    const [pitch] = (await api.call("listPitches", { params: { planId: PLAN } })).pitches;
+    const winner = { ...pitch!, eventId: "77777777-7777-4777-8777-777777777777", placeId: null, target: { ...pitch!.target!, eventStatus: "cancelled" } };
+    const c = buildCard({ plan: { ...plan, going: 9 }, winner, place: null, myId: ME });
+    expect(c.eventStatus).toBe("cancelled");
+    expect(whoLine(c)).toContain("9 going");
+  });
+});

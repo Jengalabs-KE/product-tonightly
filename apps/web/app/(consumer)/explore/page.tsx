@@ -4,6 +4,7 @@
 // - "fixtures": the new Explore (time switch, kinds, list or map, why lines and sources) on a fixture
 //   reply, read through loadExplore(), until the real Explore route exists.
 import type { Metadata } from "next";
+import { ExampleData } from "@/src/consumer/components/ExampleData";
 import { exploreSource } from "@/src/consumer/lib/config";
 import { ExploreTheme } from "./ExploreTheme";
 import { ExploreView } from "./ExploreView";
@@ -33,10 +34,10 @@ export default async function ExplorePage({ searchParams }: { searchParams: Prom
   if (source === "v3") {
     // Loaded only on this path, so the default Explore first load does not carry the v3 screens.
     const { ExploreV3 } = await import("./v3/ExploreV3");
-    return <ExploreTheme><ExploreV3 state={parseV3(raw)} /></ExploreTheme>;
+    return <><ExampleData /><ExploreTheme><ExploreV3 state={parseV3(raw)} /></ExploreTheme></>;
   }
   const now = new Date();
   const s = parse(raw, now);
   const data = await loadExplore(toRequest(s, now), now);
-  return <ExploreView s={s} data={data} now={now} />;
+  return <><ExampleData /><ExploreView s={s} data={data} now={now} /></>;
 }

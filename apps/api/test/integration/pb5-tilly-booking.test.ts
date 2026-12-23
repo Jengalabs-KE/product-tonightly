@@ -126,6 +126,9 @@ describe("who may use Tilly's booking routes", () => {
     expect(s.picks[0].placeId).toBe(demo);
     expect(s.needsTap).toBe(true);
     expect(s.draft).toMatchObject({ placeId: demo, partySize: 3 });
+    // Guests who are in count too (pf20-fix3).
+    await env.admin.sql`insert into public.plan_guests (plan_id, first_name, kind, state, join_approved) values (${c.planId}, 'Made-up One', 'named', 'in', true), (${c.planId}, 'Made-up Two', 'named', 'in', true)`;
+    expect((await ok(c.org, "POST", "/tilly/booking/suggest", { text: "a table tomorrow at 7:30pm", planId: c.planId })).draft.partySize).toBe(5);
     expect(s.reply).toContain("Nothing is booked until you do.");
     const after = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.bookings`;
     expect(after[0]!.n).toBe(before[0]!.n);

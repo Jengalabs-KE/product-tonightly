@@ -113,6 +113,9 @@ describe("hard rules: never picked, one case each", () => {
   });
 });
 
+/** A check by a person or the venue, inside the 7 days before every ask in this file. */
+const JUST_CHECKED = "2026-12-10T09:00:00Z";
+
 describe("reasons state only facts we hold", () => {
   it("a place with unknown hours and no friends: no 'open', no friends, and a flag", () => {
     const r = suggest(ask(), [place("a", { hours: null, friendsSaved: 0, tags: [] })]);
@@ -124,19 +127,25 @@ describe("reasons state only facts we hold", () => {
   });
 
   it("says friends, near you and open now when those are facts", () => {
-    const r = suggest(ask({ origin: { lat: -1.2676, lng: 36.8108, kind: "device" } }), [place("a", { friendsSaved: 4 })]);
+    const r = suggest(ask({ origin: { lat: -1.2676, lng: 36.8108, kind: "device" } }), [place("a", { friendsSaved: 4, verifiedAt: JUST_CHECKED })]);
     expect(r.picks[0]!.reason).toBe("4 friends saved it · near you · open now · about KSh 1,500 a head");
   });
 
   it("says the asked area and the matched tags, and a later time as 'open at'", () => {
     const window = { start: new Date("2026-12-11T17:00:00Z"), end: new Date("2026-12-11T21:00:00Z") };
-    const r = suggest(ask({ areas: ["Westlands"], tags: ["rooftop"], window }), [place("a", { tags: ["rooftop", "cocktails"], pricePerHead: undefined })]);
+    const r = suggest(ask({ areas: ["Westlands"], tags: ["rooftop"], window }), [place("a", { tags: ["rooftop", "cocktails"], pricePerHead: undefined, verifiedAt: JUST_CHECKED })]);
     expect(r.picks[0]!.reason).toBe("in Westlands · open at 20:00 · rooftop");
+  });
+
+  it("says 'usually open' when nobody has checked the place in 7 days, or ever (U5)", () => {
+    const why = (verifiedAt: string | null | undefined) => suggest(ask(), [place("a", { friendsSaved: 0, verifiedAt })]).picks[0]!.reason;
+    expect(why(JUST_CHECKED)).toMatch(/· open now/);
+    for (const old of [null, undefined, "2026-11-20T09:00:00Z"]) expect(why(old)).toMatch(/· usually open now/);
   });
 
   it("a place that opens later in the window says when it opens, never the window's start", () => {
     const window = { start: new Date("2026-12-12T03:00:00Z"), end: new Date("2026-12-12T14:00:00Z") }; // Sat 06:00 to 17:00
-    const r = suggest(ask({ window }), [place("a", { hours: EVERY_DAY("10:00", "22:00"), pricePerHead: undefined })]);
+    const r = suggest(ask({ window }), [place("a", { hours: EVERY_DAY("10:00", "22:00"), pricePerHead: undefined, verifiedAt: JUST_CHECKED })]);
     expect(r.picks[0]!.reason).toBe("Westlands · open from 10:00");
   });
 

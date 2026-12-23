@@ -129,7 +129,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
         body:
           `${cap(occ)}, ${when}. I'll send you the next message to forward to your crew. ${ideas}I'll count the votes at ${cutoff} and ask you to confirm.\n\n` +
           "You can type 'who's in', 'lock now', 'change time to 9pm' or 'cancel' any time.",
-        buttons: s.letTillyPick ? [btn('cancel', s, 'Cancel plan')] : [btn('tilly', s, 'Let Tilly pick'), btn('cancel', s, 'Cancel plan')],
+        buttons: s.letTillyPick || !s.options.length ? [btn('cancel', s, 'Cancel plan')] : [btn('tilly', s, 'Let Tilly pick'), btn('cancel', s, 'Cancel plan')],
       };
     }
     case 'share':
@@ -142,7 +142,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
         return { type: 'buttons', body: `The vote for ${org}'s ${occ} has closed. ${org} is choosing now. I'll message you when it's on.`, buttons: [btn('out', s, "Can't make it")] };
       }
       const ask = s.letTillyPick ? "Here's Tilly's pick. " : s.takeSuggestions ? 'Pick a spot below, or send me a place idea. ' : 'Pick a spot below. ';
-      if (!s.options.length) return { type: 'buttons', body: `You're in for ${org}'s ${occ}, ${when}. I'll message you when it's on.`, buttons: [btn('out', s, "Can't make it")] };
+      if (!s.options.length) return { type: 'buttons', body: `You're in for ${org}'s ${occ}, ${when}. ${s.takeSuggestions ? 'Send me a place idea. ' : ''}I'll message you when it's on.`, buttons: [btn('out', s, "Can't make it")] };
       return voteList(s, `You're in for ${org}'s ${occ}, ${when}. ${ask}I'll count at ${cutoff} and message you the result.`, true);
     }
     case 'vote':

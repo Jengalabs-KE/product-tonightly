@@ -2,7 +2,9 @@
 // Suggest and vote (screens 26, 27, 28): the pitch counter, Tilly's marked picks, a search to pitch
 // a spot, and the Huddle vote by list or by a simple swipe. Three votes: In, Maybe, Pass (founder
 // decision #17); totals follow the one rule, with a plain note that small plans are not anonymous (#4).
-import { useMemo, useState } from "react";
+// "Simply decide" (plan mode "simple") has no vote: each person picks the one place that works for
+// them, in the words the guest page uses. The server refuses anything else there.
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import type { ResponseOf } from "@tonightly/contracts";
 import { allGoneText, ApiCallError, TABLE_STATUS_TEXT, voteTotalsVisible } from "@tonightly/contracts";
@@ -11,7 +13,7 @@ import { shownVote, tallyText, VOTE_TOTALS_NOTE, type StoredVote } from "../lib/
 import { artFor, artVariant, eventHref, joinMeta, kindLabel, money, placeHref, whenLabel } from "../lib/format";
 import { pitchedThingPrice } from "../lib/things";
 import { errorText, useSession } from "../session/SessionProvider";
-import { ActionButton, Card, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
+import { ActionButton, Card, Chip, Empty, Heading, HuddleVote, Notice, PitchCounter, RoundVoteButtons, SegmentedControl, Sheet, SwipeCard, TextField, Thumb, type Vote } from "./kit";
 import type { Pitch, PlanData } from "./usePlan";
 import { isDecided, isOpen, type Plan } from "./words";
 
@@ -49,6 +51,31 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   // With every option gone there is nothing to vote on or lock: say so, and pitching is the way on.
   const allGone = allGoneText(plan, pitches);
   const pitchIsMain = pitches.length > 0 && (plan.myRole !== "organiser" || allGone !== null);
+  const simple = plan.loop?.mode === "simple";
+  // A one-place plan takes no pick (the server refuses it), so none is offered in Simply decide.
+  const onePlace = plan.loop?.shape === "rsvp" || plan.loop?.shape === "pick_time";
+  const picking = simple && open && !onePlace;
+
+  // Picks and take-backs are sent one after another, so the server ends on the last tap.
+  const sending = useRef(Promise.resolve());
+  const taps = useRef(0);
+  const pick = (pitchId: string, on: boolean) => {
+    setError(null);
+    const was = new Map(votes);
+    const tap = ++taps.current;
+    patch((d) => ({ ...d, votes: new Map(on ? [[pitchId, "in" as const]] : []) }));
+    sending.current = sending.current.then(async () => {
+      try {
+        if (on) await api.call("castVote", { params: { planId: plan.id, pitchId }, body: { value: "in", via: "list" } });
+        else await api.call("clearVote", { params: { planId: plan.id, pitchId } });
+        if (tap === taps.current) onChange();
+      } catch (e) {
+        if (tap === taps.current) patch((d) => ({ ...d, votes: was }));
+        setError(errorText(e));
+        onChange();
+      }
+    });
+  };
 
   const vote = async (pitchId: string, value: VoteValue) => {
     setError(null);
@@ -93,8 +120,16 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   const unvoted = pitches.filter((p) => !votes.has(p.id) && !pitchGone(p));
   const top = unvoted[0];
 
+  const how = !simple
+    ? "Vote In, Maybe or Pass on each."
+    : onePlace
+      ? null
+      : votes.size
+        ? "You're in. Tap another place to change your pick. Tap your pick again to take it back; you stay in."
+        : "One tap. You're in, and that's your pick.";
+
   return (
-    <Card id="pitches" title={open ? "Pitch and vote" : "The pitches"} note={open && !allGone ? ["Vote In, Maybe or Pass on each.", totalsNote].filter(Boolean).join(" ") : totalsNote}>
+    <Card id="pitches" title={!open ? "The pitches" : picking ? "Which works for you?" : "Pitch and vote"} note={open && !allGone ? [how, totalsNote].filter(Boolean).join(" ") : totalsNote}>
       <div className="plw-stack">
         {open ? (
           <div className="plw-between">
@@ -102,7 +137,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
             <ActionButton size="sm" icon="plus" kind={pitchIsMain ? "filled" : "tinted"} onClick={() => setSearchOpen(true)} disabled={plan.pitchAllowance.left <= 0}>Pitch a spot</ActionButton>
           </div>
         ) : null}
-        {pitches.length > 1 && open && !allGone ? (
+        {pitches.length > 1 && open && !allGone && !simple ? (
           <SegmentedControl label="How to vote" value={mode} onChange={(v) => setMode(v as "list" | "swipe")} options={[{ value: "list", label: "List" }, { value: "swipe", label: "Swipe" }]} />
         ) : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
@@ -110,7 +145,7 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
 
         {!pitches.length ? (
           <Empty kind="blank-huddle" onAction={open ? () => setSearchOpen(true) : undefined} />
-        ) : mode === "swipe" && open && !allGone ? (
+        ) : mode === "swipe" && open && !allGone && !simple ? (
           top ? (
             <div className="plw-swipe">
               <SwipeCard
@@ -136,11 +171,13 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
         ) : (
           <>
           {totals?.hidden ? <Text variant="footnote" color="muted" as="p">Votes are hidden until the vote closes.</Text> : null}
-          <ul className="plw-pitches">
-            {pitches.map((p) => (
-              <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={showTotals ? tally(totals, p.id) : null} open={open} onVote={(v) => void vote(p.id, v)} onWithdraw={() => void withdraw(p.id)} />
-            ))}
-          </ul>
+          <NamedGroup name={picking ? "Which works for you?" : null}>
+            <ul className="plw-pitches">
+              {pitches.map((p) => (
+                <PitchRow key={p.id} pitch={p} value={votes.get(p.id) ?? null} tally={showTotals ? tally(totals, p.id) : null} open={open} simple={simple} onVote={(v) => void vote(p.id, v)} onPick={onePlace ? undefined : (on) => pick(p.id, on)} onWithdraw={() => void withdraw(p.id)} />
+              ))}
+            </ul>
+          </NamedGroup>
           </>
         )}
       </div>
@@ -149,12 +186,16 @@ export function Pitches({ data, onChange, patch, initial }: { data: PlanData; on
   );
 }
 
-const TRUST_WORD = { verified: "Verified", found: "Found", unconfirmed: "Unconfirmed" } as const;
+/** A named group round the choices in "Simply decide"; nothing at all round the full vote's list. */
+const NamedGroup = ({ name, children }: { name: string | null; children: ReactNode }) => (name ? <div role="group" aria-label={name}>{children}</div> : <>{children}</>);
 
-function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pitch; value: VoteValue | null; tally: string | null; open: boolean; onVote: (v: VoteValue) => void; onWithdraw: () => void }) {
+const TRUST_WORD ={ verified: "Verified", found: "Found", unconfirmed: "Unconfirmed" } as const;
+
+function PitchRow({ pitch, value, tally, open, simple, onVote, onPick, onWithdraw }: { pitch: Pitch; value: VoteValue | null; tally: string | null; open: boolean; simple: boolean; onVote: (v: VoteValue) => void; onPick?: (on: boolean) => void; onWithdraw: () => void }) {
   const name = pitch.target?.name ?? "No longer listed";
   const href = pitch.placeId ? placeHref({ id: pitch.placeId, name }) : pitch.eventId ? eventHref({ id: pitch.eventId, title: name }) : pitch.activityId && pitch.target ? `/activities/${pitch.activityId}` : null;
   const label = pitch.target?.label;
+  const picked = shownVote(value) === "in";
   return (
     <li className="c-pitch">
       <Thumb category={pitch.target?.category ?? "food"} />
@@ -174,9 +215,15 @@ function PitchRow({ pitch, value, tally, open, onVote, onWithdraw }: { pitch: Pi
         {tally ? <p className="plw-tally t-footnote">{tally}</p> : null}
         {pitch.mine && open ? <Button kind="plain" onClick={onWithdraw}>Take my pitch back</Button> : null}
       </div>
-      {open && !pitchGone(pitch) ? (
-        <div className="plw-pitch-vote">
-          <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
+      {open && !pitchGone(pitch) && (!simple || onPick) ? (
+        <div className={simple ? "plw-pitch-vote plw-pitch-pick" : "plw-pitch-vote"}>
+          {simple ? (
+            <Chip icon={picked ? "check" : undefined} selected={picked} aria-label={picked ? `Your pick: ${name}` : `I'm in, ${name}`} onClick={() => onPick?.(!picked)}>
+              {picked ? "Picked" : "I'm in"}
+            </Chip>
+          ) : (
+            <HuddleVote placeName={name} value={shownVote(value)} onChange={(v) => onVote(v)} />
+          )}
         </div>
       ) : null}
     </li>

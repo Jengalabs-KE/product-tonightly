@@ -141,9 +141,9 @@ export function LinkButton({ href, children, external, "aria-label": ariaLabel, 
 /* ---------------- chips ---------------- */
 
 /** A choice chip. `selected` is announced as pressed; leave it out for an action chip. */
-export function Chip({ children, icon, selected, disabled, onClick }: { children: ReactNode; icon?: IconName; selected?: boolean; disabled?: boolean; onClick?: () => void }) {
+export function Chip({ children, icon, selected, disabled, onClick, "aria-label": ariaLabel }: { children: ReactNode; icon?: IconName; selected?: boolean; disabled?: boolean; onClick?: () => void; "aria-label"?: string }) {
   return (
-    <button type="button" className="plw-chip t-label" aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
+    <button type="button" className="plw-chip t-label" aria-label={ariaLabel} aria-pressed={selected === undefined ? undefined : selected} disabled={disabled} onClick={onClick}>
       {icon ? <Icon name={icon} size={17} /> : null}
       {children}
     </button>

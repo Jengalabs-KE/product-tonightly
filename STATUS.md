@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: the console says when something of ours is down (pwfix-signin), built, not yet checked
+
+Fixes walk fault M9 (pwalk14). Details and limits: `.handover/pwfix-signin.md`.
+
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 
 Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.

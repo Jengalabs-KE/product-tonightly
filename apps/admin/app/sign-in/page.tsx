@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { currentSession } from "@/src/server/session.ts";
 import { landingFor } from "@/src/lib/roles.ts";
+import { OUTAGE_PATH } from "@/src/server/outage.ts";
 import { SignInForm } from "./SignInForm.tsx";
 
 export const dynamic = "force-dynamic";
@@ -10,6 +11,7 @@ export default async function SignIn({ searchParams }: { searchParams: Promise<{
   const { expired } = await searchParams;
   const s = await currentSession();
   if (s.kind === "staff") redirect(landingFor(s.staff.roles));
+  if (s.kind === "unavailable") redirect(OUTAGE_PATH);
   if (s.kind === "gateway_missing") redirect("/refused?why=gateway");
   return (
     <div className="center">

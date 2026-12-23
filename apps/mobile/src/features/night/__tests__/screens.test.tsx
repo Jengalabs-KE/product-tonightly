@@ -4,7 +4,7 @@ import { HapticsProvider, MOTION, ReduceMotionProvider } from "@tonightly/ui-nat
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
 import { BookingPortProvider } from "../../plan/data/bookingPort";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -772,7 +772,7 @@ describe("Square up with guests who came by the plan link", () => {
     expect(screen.queryByTestId("guests-error")).toBeNull();
   });
 
-  it("a member who isn't the organiser is told which guests are missing and who can add them", async () => {
+  it("a member is told what to do about guests who aren't in the split, by who paid the bill", async () => {
     const { h, start, night } = await withGuests();
     // The same plan, organised by Wanjiru, with the server's count of who is coming.
     const names = [{ firstName: "Amani", guest: false }, { firstName: "Testguest", guest: true }];
@@ -785,7 +785,15 @@ describe("Square up with guests who came by the plan link", () => {
       } } as unknown as typeof api;
     } });
     render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
-    expect((await find("guests-left-out")).textContent).toMatch(/^Testguest joined by the link and isn't in this split\. Only Wanjiru can add a guest: ask them to share the split\.$/);
+    const pay = (name: string) => fireEvent.click(within(screen.getByLabelText("Who paid the bill")).getByText(name));
+    const iPaid = "Guest Testguest isn't in this split. Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.";
+    expect((await find("guests-left-out")).textContent).toBe(iPaid);
+    pay("Wanjiru");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Only Wanjiru can add them: ask Wanjiru to share the split.");
+    pay("Otieno");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Take their part off the bill to see your right share. Otieno needs to do the same, and ask them for it directly.");
+    pay("I did");
+    expect(id("guests-left-out").textContent).toBe(iPaid);
     expect(night.callsTo("listPlanGuests")).toHaveLength(0);
   });
 

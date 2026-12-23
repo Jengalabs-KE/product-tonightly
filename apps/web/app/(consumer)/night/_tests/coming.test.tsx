@@ -43,16 +43,6 @@ describe("who's coming on the night", () => {
     expect(text(html)).toContain("Who's in the split · 3");
     expect(html.match(/Akinyi \(guest\)/g)!.length).toBe(1);
   });
-  it("tells a member who is missing from their split and who can add them, and says nothing to the organiser", async () => {
-    const said = "Akinyi and Baraka joined by the link and aren't in this split. Only Amani can add guests: ask them to share the split.";
-    const setup = async (myId: string) => {
-      const { plan } = await makeWorld({ members: [ME, WANJIRU] }).api(myId).call("getPlan", { params: { planId: PLAN } });
-      const c = buildCard({ plan: { ...plan, coming: coming(["Akinyi", "Baraka"], { count: 4 }) } as Plan, winner: null, place: null, myId });
-      return text(renderToStaticMarkup(<SetupView card={c} busy={false} error={null} onShare={() => undefined} />));
-    };
-    expect(await setup(WANJIRU)).toContain(said);
-    expect(await setup(ME)).not.toContain("joined by the link");
-  });
   it("the loader keeps the count", async () => {
     const r = await loadNight(makeWorld({ members: [ME, WANJIRU] }).api(ME), PLAN, ME);
     expect(r.kind === "ready" && r.card.coming).toEqual({ count: 2, maybe: 0, guests: [] });

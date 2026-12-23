@@ -102,7 +102,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo = normalisePhone(number);
-  const leftOut = guestsLeftOut(card);
+  const leftOut = guestsLeftOut(card, paidBy);
   const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
@@ -188,7 +188,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
               {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onClick={() => toggle(p.id)}>{p.name}</Chip>)}
             </ChipRow>
             {guestsError ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning">Guests who joined by the link didn&apos;t load, so they aren&apos;t listed. {guestsError} Reload this page to add them.</Notice></div> : null}
-            {leftOut ? <div style={{ marginTop: "0.5rem" }}><Notice tone="warning">{leftOut}</Notice></div> : null}
+            {leftOut ? <div style={{ marginTop: "0.5rem" }} data-testid="guests-left-out"><Notice tone="warning">{leftOut}</Notice></div> : null}
             {removed.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{removed.join(", ")} {removed.length === 1 ? "isn't" : "aren't"} in the split.</Text> : null}
           </Section>
         </div>

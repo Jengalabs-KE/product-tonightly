@@ -332,12 +332,20 @@ function joinNames(names: readonly string[]): string {
   return `${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
 }
 
-/** Only the organiser can add guests by the link to a split. Anyone else is told who is missing, so no share looks right without them. */
-export function guestsLeftOut(card: Pick<NightCard, "people" | "coming" | "organiserName">): string | null {
+/**
+ * Only the organiser can add guests to a split, and whoever shares a split is the one who gets paid back.
+ * So a member is told to ask the organiser only when the organiser paid. Otherwise the guests' part comes off the
+ * bill, and the person who paid collects it from them.
+ */
+export function guestsLeftOut(card: Pick<NightCard, "people" | "coming">, paidBy: string): string | null {
   const names = card.coming?.guests ?? [];
   if (names.length === 0 || card.people.some((p) => p.me && p.organiser)) return null;
-  const one = names.length === 1;
-  return `${joinNames(names)} joined by the link and ${one ? "isn't" : "aren't"} in this split. Only ${card.organiserName ?? "the organiser"} can add ${one ? "a guest" : "guests"}: ask them to share the split.`;
+  const who = names.length === 1 ? `Guest ${names[0]} isn't` : `${names.length > 3 ? "" : "Guests "}${joinNames(names)} aren't`;
+  const missing = `${who} in this split.`;
+  const payer = card.people.find((p) => p.id === paidBy);
+  if (!payer || payer.me) return `${missing} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`;
+  if (payer.organiser) return `${missing} Only ${payer.name} can add them: ask ${payer.name} to share the split.`;
+  return `${missing} Take their part off the bill to see your right share. ${payer.name} needs to do the same, and ask them for it directly.`;
 }
 
 /** Is a saved copy for an account and plan still useful? (Kept for a week after the night.) */

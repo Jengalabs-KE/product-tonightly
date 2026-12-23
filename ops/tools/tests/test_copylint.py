@@ -585,6 +585,321 @@ class SwahiliEverydayCountdown(unittest.TestCase):
                 self.assertEqual(cl.lint_text(s, WORDS), [], s)
 
 
+# pvwords, open minor 1: "only one hour" written "saa", which can also be a clock time. All strings are made up.
+# "ban" = refused; "ask" = the words cannot tell, so a person decides; "pass" = allowed.
+def verdict(s):
+    levels = {h.word.level for h in cl.lint_text(s, WORDS)}
+    return next((level for level in ("ban", "ask", "held") if level in levels), "pass")
+
+
+HOUR_PUSHING = {
+    "Mna saa mbili tu kuorder": "ban",
+    "Una saa mbili tu za kuamua": "ban",
+    "Uko na saa moja tu kabla ya ofa kuisha": "ban",
+    "Tuko na saa mbili pekee za kupiga kura": "ban",
+    "Una only saa moja kubuy ticket": "ban",
+    "Mko na saa 1 tu kulipa": "ban",
+    "You have only one hour": "ban",
+    "You only have one hour to book": "ban",
+    "You just have 30 minutes to decide": "ban",
+    "Uko na saa moja tu": "ask",
+    "Una saa 1 tu": "ask",
+    "Una only saa moja": "ask",
+    "Mna saa moja tu": "ask",
+    "Tuko na saa mbili pekee": "ask",
+    "Msee uko na saa moja tu, sawa?": "ask",
+}
+HOUR_HONEST = [
+    "Mna saa tatu tu usiku huu",
+    "Tuna saa mbili pekee asubuhi",
+    "Una saa moja na nusu tu jioni",
+    "Tuna saa mbili tu, saa zingine zimejaa",
+    "Kwa leo tuna saa nne tu, saa zingine zimechukuliwa",
+    "Una saa moja pekee, saa mbili imejaa",
+    "Una meza saa mbili tu",
+    "Tutakuwa na saa moja ya karaoke",
+    "The tasting lasts only one hour",
+    "You have one hour of free parking",
+    "You only have 2 hours of parking with this ticket",
+    "If you only have one hour, try the rooftop first",
+    "We only have the 8pm table",
+]
+
+
+class OneHourWrittenSaa(unittest.TestCase):
+    def test_pushing_lines_are_refused_or_sent_to_a_person(self):
+        for s, want in HOUR_PUSHING.items():
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), want, cl.lint_text(s, WORDS))
+
+    def test_honest_lines_pass(self):
+        for s in HOUR_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_a_line_for_a_person_fails_the_scan_until_waived(self):
+        code, out = run("text", "Uko na saa moja tu")
+        self.assertEqual(code, 1, out)
+        root = tree({"apps/web/src/a.ts": 'export const a = "Uko na saa moja tu";\n'})
+        try:
+            code, out = run("scan", str(root), "--root", str(root))
+            self.assertEqual(code, 1, out)
+            self.assertIn("ASK A PERSON", out)
+            self.assertIn("apps/web/src/a.ts:1:", out)
+            self.assertIn("0 banned", out)
+            self.assertIn("1 to ask", out)
+            (root / "apps/web/src/a.ts").write_text(
+                'export const a = "Uko na saa moja tu"; // copylint-ok: it is the one o\'clock slot\n', encoding="utf-8")
+            code, out = run("scan", str(root), "--root", str(root))
+            self.assertEqual(code, 0, out)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
+# pvwords, open minor 2: an honest closure notice was refused. All strings are made up.
+CLOSURE_HONEST = [
+    "Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Mgahawa utakuwa wazi Ijumaa, jikoni itafungwa kwa saa 2 kwa usafi",
+    "Duka litafungwa kwa wiki moja kwa marekebisho",
+    "Hoteli itafungwa kwa siku tatu kwa sababu ya matengenezo",
+    "Klabu inafungwa kwa siku mbili kwa renovation",
+    "Hii joint itafungwa kwa wiki mbili, ni repairs",
+    "Rooftop itafungwa kwa siku 1 kwa private event",
+    "Cafe itafungwa kwa siku mbili za sensa",
+    "The bar will be closed for two days for repairs",
+    "Our kitchen closes for one week for renovations",
+]
+CLOSURE_PUSHING = {
+    "Ofa itafungwa kwa siku mbili": "ban",
+    "Booking inafungwa kwa saa 2": "ban",
+    "Tiketi zitafungwa kwa dakika 10, nunua sasa": "ban",
+    "Voting itafungwa kwa dakika 5": "ban",
+    "Itafungwa kwa saa 3": "ban",
+    "Baa itafungwa baada ya dakika 30": "ban",
+    "Baa itafungwa kwa siku mbili, weka booking leo": "ban",
+    "Baa itafungwa kwa siku mbili": "ask",
+    "Jikoni inafungwa kwa dakika 20": "ask",
+    "Baa itafungwa kwa siku mbili kwa ukarabati, njoo leo": "ask",
+    "Ofa itafungwa kwa siku mbili kwa matengenezo": "ask",
+}
+
+
+class HonestClosureNotice(unittest.TestCase):
+    def test_honest_closure_notices_pass(self):
+        for s in CLOSURE_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_pushing_or_unclear_closures_are_refused_or_sent_to_a_person(self):
+        for s, want in CLOSURE_PUSHING.items():
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), want, cl.lint_text(s, WORDS))
+
+
+# pvwords review round 1 (.review/pvwords-r1.md). All strings are made up.
+# "Stopped" = refused or sent to a person. "Not refused" = allowed or sent to a person.
+def lines(block):
+    return [x.strip() for x in block.strip().splitlines()]
+
+
+REVIEW_CLOSURE_STOPPED = lines("""
+    Uchaguzi wa mgahawa unafungwa kwa dakika 10
+    Uchaguzi wa bar utafungwa kwa saa 1
+    Uchaguzi utafungwa kwa dakika 10
+    Uchaguzi wa mahali unafungwa kwa dakika 10
+    Uchaguzi wa mgahawa unafungwa kwa saa 1, chagua sasa
+    Usajili utafungwa kwa saa 2 kwa sababu ya uchaguzi wa viti
+    Likizo special itafungwa kwa siku 2
+    Plan ya likizo inafungwa kwa saa 3
+    Mauzo ya likizo yatafungwa kwa saa 4
+    Sikukuu special inafungwa kwa saa 5
+    Sikukuu packages zitafungwa kwa siku mbili
+    Party ya sikukuu: list inafungwa kwa saa 2
+    Private event slots zitafungwa kwa saa 3
+    RSVP ya private event inafungwa kwa saa 2
+    RSVP za hafla ya faragha zinafungwa kwa dakika 30
+    Baa itafungwa kwa siku mbili kwa ukarabati. Poll inafungwa kwa dakika 5
+    Jikoni iko kwa usafi. Guest list inafungwa kwa dakika 10
+    Guest list inafungwa kwa dakika 10. Baa ina usafi mzuri
+    Orodha ya wageni itafungwa kwa saa 2 kabla ya usafi
+    Sikukuu njema! Deal inafungwa kwa saa 2
+    Likizo imefika! Deal inafungwa kwa saa 2
+    Bar inafungwa kwa siku mbili kwa repairs, reserve sasa
+    Baa itafungwa kwa siku mbili kwa ukarabati, kuja leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, tembelea leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, chukua table leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, come tonight
+    Baa itafungwa kwa siku mbili kwa ukarabati, hii ni chance yako
+    Club inafungwa kwa saa 2 kwa usafi, pata table sasa
+    Club inafungwa kwa saa 2 kwa usafi, hifadhi meza sasa
+    Club inafungwa kwa saa 2 kwa usafi, amua sasa
+    Poll inafungwa kwa dakika 5. Baa itafungwa kwa siku mbili kwa ukarabati
+    Uchaguzi wa mgahawa unafungwa kwa saa 1 kwa usafi
+    Amua sasa, baa itafungwa kwa siku mbili kwa ukarabati
+""")
+REVIEW_HOUR_STOPPED = lines("""
+    Una saa mbili tu usiku huu kuorder
+    Mna saa moja tu usiku huu kupiga kura
+    Una saa moja tu usiku wa leo, lipa sasa
+    Tuna saa mbili tu usiku kabla ya ofa kuisha
+    Unayo saa moja tu ya kulipa
+    Mnayo saa moja tu kuorder
+    Ofa ina saa mbili tu
+    Saa moja tu ya kuamua
+    Una tu saa moja kuamua
+    You only have two hours to choose
+    You only have four hours to book
+    You only have 1 hour, book now
+    You've only got one hour to book
+    You only have 1hr to book
+    You only have one week to book
+""")
+REVIEW_NOT_REFUSED = lines("""
+    Itafungwa kwa siku mbili kwa ukarabati
+    Mkahawa utafungwa kwa siku mbili
+    Ukumbi utafungwa kwa siku mbili
+    Pub itafungwa kwa siku mbili
+    Terrace itafungwa kwa siku mbili
+    Barabara itafungwa kwa siku mbili
+    Baa itafungwa kwa siku mbili kwa mazishi
+    Baa itafungwa kwa siku mbili kwa mvua
+    ${venue} itafungwa kwa siku ${n} kwa ${reason}
+    0 itafungwa kwa siku 0 kwa 0
+""")
+REVIEW_PASS = lines("""
+    Una saa nane tu mchana
+    Kuna saa tatu tu usiku, saa mbili imejaa
+    Kuna saa moja tu ya usiku
+    Tuna saa mbili tu leo usiku
+    Tuna saa mbili tu kesho asubuhi
+    Tuna saa mbili tu Ijumaa usiku
+    Tuna saa mbili tu, zingine zimejaa
+    Things to do when you only have an hour
+    You only have 10 minutes to get to the venue on foot
+    You only have one day to get a refund
+    Baa yetu itafungwa kwa siku mbili kwa ukarabati.
+    Mkahawa utafungwa kwa siku mbili kwa usafi
+""")
+
+
+class ReviewRoundOne(unittest.TestCase):
+    def test_closure_lines_are_stopped(self):
+        for s in REVIEW_CLOSURE_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), s)
+
+    def test_hour_lines_are_stopped(self):
+        for s in REVIEW_HOUR_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), s)
+
+    def test_honest_lines_are_not_refused(self):
+        for s in REVIEW_NOT_REFUSED:
+            with self.subTest(s=s):
+                self.assertNotEqual(verdict(s), "ban", cl.lint_text(s, WORDS))
+
+    def test_honest_lines_pass(self):
+        for s in REVIEW_PASS:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+
+# pvwords check 2 (.review/pvwords-c2.md). All strings are made up.
+# Major 1: something other than the place closes, or a push stands before the place.
+CHECK2_CLOSURE_STOPPED = [
+    "Bookings kwa restaurant zinafungwa kwa saa 2 kwa sikukuu",
+    "Bookings kwenye rooftop zitafungwa kwa dakika 30 kwa private event",
+    "Reservations kwa mgahawa zinafungwa kwa saa 2 kwa sikukuu",
+    "Reservation kwenye hoteli inafungwa kwa dakika 20 kwa sababu ya likizo",
+    "Meza kwenye rooftop zinafungwa kwa dakika 10 kwa private event",
+    "Table kwa club inafungwa kwa dakika 10 kwa private event",
+    "Guestlist kwa club inafungwa kwa dakika 10 kwa sikukuu",
+    "Usajili kwa hoteli unafungwa kwa saa 2 kwa sababu ya sikukuu",
+    "Tikiti za sikukuu kwenye club zinafungwa kwa saa 1 kwa likizo",
+    "Maombi ya kuingia club yanafungwa kwa saa 2 kwa sikukuu",
+    "Offers kwa bar zinafungwa kwa saa 3 kwa sikukuu",
+    "Deals kwenye bar zinafungwa kwa saa 3 kwa sikukuu",
+    "Uchaguzi kwa mgahawa unafungwa kwa dakika 10 kwa sikukuu",
+    "Happy hour kwenye bar inafungwa kwa dakika 10 kwa usafi",
+    "Slots kwa club zinafungwa kwa saa 1 kwa private event",
+    "Haraka! Club inafungwa kwa saa 2 kwa usafi",
+    "Kimbia! Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Usichelewe! Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Fika leo. Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Twende leo! Mgahawa utafungwa kwa siku mbili kwa likizo",
+    "Tokea leo, club inafungwa kwa siku 3 kwa repairs",
+    "Kula leo kabla mgahawa haujafungwa: mgahawa utafungwa kwa siku mbili kwa usafi",
+    "Hii ni chance yako: baa itafungwa kwa siku mbili kwa ukarabati",
+    "Leo ni leo! Rooftop itafungwa kwa wiki mbili kwa repairs",
+    "Go tonight, club inafungwa kwa siku 2 kwa repairs",
+    "Grab a table, bar inafungwa kwa dakika 30 kwa private event",
+    "Join now: club inafungwa kwa dakika 30 kwa private event",
+    "Jibu haraka, bar inafungwa kwa dakika 30 kwa usafi",
+    "Sema ndio, bar inafungwa kwa dakika 30 kwa usafi",
+    "Muda ni mfupi: baa inafungwa kwa dakika 20 kwa usafi",
+    "Usiseme hukuambiwa. Baa inafungwa kwa siku 2 kwa ukarabati",
+    "Thibitisha leo. Baa itafungwa kwa siku mbili kwa ukarabati",
+    "Jiunge na wenzako, bar inafungwa kwa saa 1 kwa private event",
+    "Weka meza leo, mgahawa utafungwa kwa siku mbili kwa sikukuu",
+    "Confirm leo, mgahawa utafungwa kwa siku mbili kwa sikukuu",
+    "Bonyeza hapa, club inafungwa kwa saa 1 kwa private event",
+    "Mlango kwa club unafungwa kwa dakika 10 kwa private event",
+    "VIP club inafungwa kwa dakika 10 kwa private event",
+    "Early bird club inafungwa kwa saa 2 kwa sikukuu",
+    "Watu wote wameenda. Club inafungwa kwa saa 1 kwa usafi",
+]
+CHECK2_CLOSURE_PLAIN = [
+    "Samahani, baa itafungwa kwa siku mbili kwa ukarabati",
+    "Kumbuka: mgahawa utafungwa kwa siku mbili kwa usafi",
+    "Kuanzia kesho club itafungwa kwa wiki moja kwa repairs",
+    "Hii joint itafungwa kwa wiki mbili, ni repairs",
+]
+# Major 2: "tonight" must not hide a "saa" countdown said to the reader.
+CHECK2_HOUR_STOPPED = [
+    "Order sasa, una saa mbili tu usiku huu",
+    "Piga kura sasa, mna saa moja tu usiku huu",
+    "Una saa 2 tu usiku huu kukubali mwaliko",
+    "Una saa 2 tu usiku huu kufanya booking",
+    "Una saa 2 tu usiku huu kulipia",
+    "Una saa 2 tu usiku huu, haraka",
+    "Una saa 2 tu usiku huu, ofa inaisha",
+    "Haraka, uko na saa moja tu jioni hii",
+    "Mko na saa 1 tu usiku wa leo, fanya booking",
+    "Unayo saa moja tu usiku huu, haraka",
+    "Mnayo saa 2 usiku huu kulipia",
+    "Fanya haraka, una saa 2 tu leo usiku",
+]
+CHECK2_HOUR_HONEST = [
+    "Mna saa tatu tu usiku huu",
+    "Una saa mbili tu jioni hii.",
+    "Uko na saa moja tu usiku wa leo!",
+    "Una meza saa mbili usiku huu",
+    "Tuna saa mbili tu usiku huu, karibu",
+]
+
+
+class ReviewCheckTwo(unittest.TestCase):
+    def test_closure_lines_are_stopped(self):
+        for s in CHECK2_CLOSURE_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), cl.lint_text(s, WORDS))
+
+    def test_plain_closure_notices_pass(self):
+        for s in CHECK2_CLOSURE_PLAIN:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_tonight_does_not_hide_an_hour_countdown(self):
+        for s in CHECK2_HOUR_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), cl.lint_text(s, WORDS))
+
+    def test_honest_tonight_lines_pass(self):
+        for s in CHECK2_HOUR_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

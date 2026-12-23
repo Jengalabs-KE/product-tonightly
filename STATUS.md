@@ -4,6 +4,10 @@
 
 Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
 
+## 23 Dec 2026: the honest-words check (pvwords), checked and ready to land
+
+Last check (`.review/pvwords-lastchk.md`): no blockers, no majors, seven minors.
+
 ## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
 
 Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.

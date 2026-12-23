@@ -317,6 +317,28 @@ describe('free-host chain: booking replies', () => {
   });
 });
 
+describe('free-host chain: booking strikes expire', () => {
+  const DAY = 86_400_000;
+
+  it('two strikes within a day stop a host; a strike older than a day no longer counts', async () => {
+    let t = 0;
+    const env = { ...FULL_ENV, TILLY_BOOKING_HOSTS: 'groq:groq-test-model,cerebras:cerebras-test-model' };
+    const { provider } = chain({ groq: [ok('{"kind":"yes","confidence":0.99}')], cerebras: [ok('{"kind":"full","confidence":0.95}')] }, env, () => t);
+    const groq = () => (provider as FallbackProvider).status()[0]!.forBookings;
+    const refusal = () => readReply(provider, 'Booked out on Friday, sorry about that.', 'table for 6');
+
+    await refusal();
+    t = DAY;
+    await refusal();
+    expect(groq()).toBe(true); // the first strike is a day old
+    t = DAY + 3_600_000;
+    await refusal();
+    expect(groq()).toBe(false); // two within a day
+    t = 2 * DAY;
+    expect(groq()).toBe(true); // one of them has aged out
+  });
+});
+
 describe('free-host chain: cost and limits', () => {
   it('free hosts cost 0', async () => {
     const { provider } = chain({});

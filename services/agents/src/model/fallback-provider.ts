@@ -13,8 +13,9 @@
  * - Booking replies (`booking.read_reply`) go only to hosts named in the booking list. Plan row 1.13:
  *   a host that has not passed the booking-reply rules is never used for bookings. Empty by default,
  *   so the rules read the reply or a person does; a free host never decides a booking.
- * - A booking answer the caller's `check` refuses is not used and the next host is asked. A host that
- *   breaks a booking rule `BOOKING_STRIKES` times reads no more bookings until the service restarts.
+ * - A booking answer the caller's `check` refuses is not used and the next host is asked. A host is
+ *   struck only when a later host's answer to the same call bears the fault out. With
+ *   `BOOKING_STRIKES` strikes inside `BOOKING_STRIKE_MS` it reads no bookings until one ages out.
  *   When every answer is refused, the reply is empty, which the reader takes as unclear.
  * - Each host holds only its own key. Every error message is scrubbed of every key in the chain.
  */
@@ -51,10 +52,14 @@ export const BOOKING_TASK = 'booking.read_reply';
 /** Two, not one: the check reads words, so one odd but honest reply must not strike a host off. */
 export const BOOKING_STRIKES = 2;
 
+/** How long a strike counts: one day. */
+export const BOOKING_STRIKE_MS = 86_400_000;
+
 export class FallbackProvider implements ModelProvider {
   readonly name: string;
   private readonly restUntil = new Map<string, number>();
-  private readonly strikes = new Map<string, number>();
+  /** When each host was struck (milliseconds). */
+  private readonly strikes = new Map<string, number[]>();
   private readonly now: () => number;
   private readonly bookingHosts: Set<string>;
   private readonly keys: string[];
@@ -76,7 +81,12 @@ export class FallbackProvider implements ModelProvider {
   }
 
   private struckOff(host: string): boolean {
-    return (this.strikes.get(host) ?? 0) >= BOOKING_STRIKES;
+    return this.recentStrikes(host).length >= BOOKING_STRIKES;
+  }
+
+  private recentStrikes(host: string): number[] {
+    const t = this.now();
+    return (this.strikes.get(host) ?? []).filter((at) => t - at < BOOKING_STRIKE_MS);
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
@@ -84,6 +94,8 @@ export class FallbackProvider implements ModelProvider {
     const booking = req.task === BOOKING_TASK;
     let allowed = 0;
     let refused: ModelResponse | undefined;
+    // Refused answers waiting for a later host to bear them out.
+    let doubted: { host: string; strikeIf: (laterAnswer: string) => boolean | undefined }[] = [];
     for (const h of this.cfg.hosts) {
       if (booking && (!this.bookingHosts.has(h.name) || this.struckOff(h.name))) {
         const why = this.bookingHosts.has(h.name) ? 'broke the booking-reply rules' : 'not in TILLY_BOOKING_HOSTS';
@@ -101,9 +113,14 @@ export class FallbackProvider implements ModelProvider {
       try {
         const res = await h.provider.complete(req);
         this.restUntil.delete(h.name);
+        doubted = doubted.filter((d) => {
+          const verdict = d.strikeIf(res.text);
+          if (verdict) this.strikes.set(d.host, [...this.recentStrikes(d.host), this.now()]);
+          return verdict === undefined;
+        });
         const fault = req.check?.(res.text);
         if (!fault) return res;
-        if (fault.strike) this.strikes.set(h.name, (this.strikes.get(h.name) ?? 0) + 1);
+        if (fault.strikeIf) doubted.push({ host: h.name, strikeIf: fault.strikeIf });
         this.emit(h.name, 'failed', fault.why);
         failures.push(`${h.name}: ${fault.why}`);
         refused = res;

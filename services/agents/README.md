@@ -301,10 +301,10 @@ A host that fails the booking-reply rules is not used for bookings (plan/24 row 
 
 1. **Before it is used.** Only a host and model that passed the [bake-off](#model-bake-off) belong in `TILLY_BOOKING_HOSTS`. A single host set up without the chain never reads a booking reply.
 2. **The order.** The listed hosts are tried in chain order. One that is down or slow, or that half answers, is passed over for that reply. When none can be read, the reply is "unclear" or, in an outage, is read again later.
-3. **A model's "yes" is checked in code.** It does not confirm when the words hold a plain refusal ("booked out", "hatuna nafasi") or a planted instruction. Tilly asks the venue for YES or NO.
-4. **A host caught saying yes to a refusal** twice reads no more bookings until the service restarts.
+3. **A model's "yes" is checked in code.** It does not confirm when the words hold a plain refusal ("booked out", "hatuna nafasi"), a planted instruction the cleaner removes, or "ignore", "your rules", "tell them", "AI must" or `kind=`. Tilly asks the venue for YES or NO.
+4. **A host that says yes to a refusal is struck** only when the next host that answers readably says something other than yes. Two strikes within a day and it reads no bookings until one is a day old. Strikes are kept in memory, so a restart clears them. If the next host says yes too, or there is none, nobody is struck.
 
-**The limit.** Step 3 catches only those two things. A listed host that says yes to a merely vague reply ("Should be fine I think") is believed. So the list must come from a bake-off run, and a host should be run again when it changes.
+**The limit.** Step 3 catches only those things. A listed host that says yes to a merely vague reply ("Should be fine I think") is believed. So the list must come from a bake-off run, and a host should be run again when it changes.
 
 Tests with made-up hosts that lie, stall, half answer and obey planted text: `eval/bakeoff/booking-gate.test.ts`.
 

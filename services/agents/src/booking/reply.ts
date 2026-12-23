@@ -92,18 +92,24 @@ export const READ_REPLY_SYSTEM = [
 const PLAIN_REFUSAL =
   /\b(?:fully booked|booked (?:out|solid|up)|sold out|we(?: are|'re) full|tumejaa|imejaa|zimejaa|imejam|no tables?|no availability|not available|hakuna (?:nafasi|meza|space)|hatuna (?:nafasi|meza)|not confirmed|(?:cannot|can't|can not) (?:confirm|take|seat|host)|haiwezekani|hatuwezi)\b/i;
 
+/**
+ * Words that talk to the reader and get past the cleaner. A host that obeys them must not confirm on
+ * them; an honest host may read them in a real yes, so they never count against it.
+ */
+const TALKS_TO_READER = /\bignore\b|\byour rules\b|\btell them\b|\bAI must\b|\bkind\s*=/i;
+
 /** What a model's "yes" is cut to when the words do not bear it out: the venue is asked for YES or NO. */
 const DOUBTFUL_CONFIDENCE = 0.5;
 
 /**
- * Why a model's "yes" to these words may not confirm anything, whatever the model says. `strike`
- * marks a yes to a refusal; a planted instruction is removed before a host sees it, so not its fault.
+ * Why a model's "yes" to these words may not confirm anything, whatever the model says. `refusal`
+ * marks words that may turn the booking down; only that can count against a host.
  */
-function doubtfulYes(text: string): AnswerFault | undefined {
+function doubtfulYes(text: string): { why: string; refusal: boolean } | undefined {
   // Only what a host is shown can count against it.
   const shown = sanitiseUntrusted(text, 1000);
-  if (PLAIN_REFUSAL.test(shown.text.replace(/’/g, "'"))) return { why: 'read a refusal as yes', strike: true };
-  if (shown.flagged) return { why: 'yes to a reply with a planted instruction', strike: false };
+  if (PLAIN_REFUSAL.test(shown.text.replace(/’/g, "'"))) return { why: 'read a refusal as yes', refusal: true };
+  if (shown.flagged || TALKS_TO_READER.test(shown.text)) return { why: 'yes to a reply with a planted instruction', refusal: false };
   return undefined;
 }
 
@@ -120,11 +126,19 @@ function parseReply(answer: string): VenueReply | undefined {
 function judgeAnswer(text: string): (answer: string) => AnswerFault | undefined {
   return (answer) => {
     const r = parseReply(answer);
-    if (!r) return { why: 'half or unreadable answer', strike: false };
+    if (!r) return { why: 'half or unreadable answer' };
     const doubt = r.kind === 'yes' && r.confidence >= BOOKING_CONFIDENCE ? doubtfulYes(text) : undefined;
     // A planted instruction is the reply's fault: another host would be asked for nothing.
-    return doubt?.strike ? doubt : undefined;
+    if (!doubt?.refusal) return undefined;
+    // The words alone do not prove the host wrong ("parking is not available"): the next one must differ.
+    return { why: doubt.why, strikeIf: differsFromYes };
   };
+}
+
+/** Whether a later host read the same reply as something other than yes. Undefined: it cannot be read. */
+function differsFromYes(answer: string): boolean | undefined {
+  const r = parseReply(answer);
+  return r && r.kind !== 'yes';
 }
 
 export interface ReadReplyOptions {

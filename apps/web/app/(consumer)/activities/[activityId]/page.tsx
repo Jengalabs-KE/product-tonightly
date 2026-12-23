@@ -9,7 +9,7 @@ import { DirectionsLink, SaveButton, ShareButton, SuggestToPlan } from "@/src/co
 import { artVariant, joinMeta, placeHref } from "@/src/consumer/lib/format";
 import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
-import { checkedLine, DAY_PART_WORDS, thingArt, thingDuration, thingPrice } from "@/src/consumer/lib/things";
+import { listedLine, DAY_PART_WORDS, thingArt, thingDuration, thingPrice } from "@/src/consumer/lib/things";
 
 export const revalidate = 300;
 
@@ -39,7 +39,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
   const a = await load(activityId);
   if (!a) notFound();
   const price = thingPrice(a);
-  const checked = checkedLine(a.checkedAt);
+  const listed = listedLine(a.checkedAt);
   const booking = safeHttpUrl(a.bookingUrl);
   const duration = thingDuration(a);
   const plan = `/plans/new?activityId=${a.id}`;
@@ -65,7 +65,7 @@ export default async function ThingPage({ params }: { params: Promise<Params> })
 
       <div className="c-two">
         <div className="c-stack-lg">
-          {checked ? <Text variant="caption" color="muted" as="p">{checked}</Text> : null}
+          {listed ? <Text variant="caption" color="muted" as="p">{listed}</Text> : null}
           <div className="c-mini-actions">
             <ButtonLink href={plan} variant="glow" size="sm" icon="users-three" className="c-phone-only">Plan this</ButtonLink>
             <SuggestToPlan target={{ kind: "activity", activityId: a.id }} name={a.title} />

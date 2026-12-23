@@ -2,7 +2,7 @@
  * Huddle helpers: the three votes the app shows (founder decision 17: In, Maybe, Pass; "love" is
  * stored for later and shown as In), the swipe queue and the card lines.
  */
-import { TABLE_STATUS_TEXT, eventStatusWord } from "@tonightly/contracts";
+import { TABLE_STATUS_TEXT, cardChecked, cardPrice, eventStatusWord } from "@tonightly/contracts";
 import { formatClock, type ArtKind, type IconName } from "@tonightly/ui-native";
 import { pitchedThingPrice } from "../../thing/words";
 import { money } from "./rules";
@@ -81,12 +81,11 @@ export function categoryLabel(c: string | undefined): string {
 export function pitchMeta(p: Pitch, noTime = false): string {
   const t = p.target;
   if (!t) return "No longer listed";
-  const price = money(t.pricePerHeadMinor, t.currency);
   // Only a thing to do sends the top of its price.
   const words = t.priceMaxMinor !== undefined
     ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
-    : price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null;
-  return [t.startsAt && !noTime ? eventWhen(t.startsAt) : null, categoryLabel(t.category), words].filter(Boolean).join(" · ");
+    : cardPrice(t.pricePerHeadMinor, money(t.pricePerHeadMinor, t.currency), !!t.startsAt) ?? (t.priceBand ? "$".repeat(t.priceBand) : null);
+  return [t.startsAt && !noTime ? eventWhen(t.startsAt) : null, categoryLabel(t.category), words, cardChecked(t.checkedAt, new Date())].filter(Boolean).join(" · ");
 }
 
 /** An event's own start, in the city's time. */

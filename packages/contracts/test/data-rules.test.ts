@@ -387,7 +387,7 @@ describe("place facts", () => {
 
 // ---------------------------------------------------------------------------------------------------
 // pu1b: the place page, the event page, events offline and low data.
-import { LOW_DATA_BANNER, PlaceRecord, buildEventView, buildPlaceView, showPhoto } from "../src/data-rules";
+import { LOW_DATA_BANNER, PlaceRecord, buildEventView, buildPlaceView, showPhoto, priceAge, trendingHead } from "../src/data-rules";
 
 const fullPlace = (extra: Partial<PlaceRecord> = {}): PlaceRecord =>
   PlaceRecord.parse({
@@ -511,5 +511,24 @@ describe("pu1b review fixes", () => {
     const e = ev("Benga Thursday", at(11, 21));
     expect(buildEventView(e, ALL_ON, NOW, "start", at(10, 6))!.staleLine).toBe("Events were last updated yesterday at 6am. Times and prices may have changed.");
     expect(buildEventView(e, ALL_ON, NOW, "start", at(11, 6))!.staleLine).toBeNull();
+  });
+});
+
+describe("what a Trending list says about its counts", () => {
+  it("names the hour and the 7 days, drops \"now\" past 2 hours, and claims no time without one", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    expect(trendingHead("2026-12-11T14:00:00Z", now)).toEqual({ title: "Trending now", line: "Counted today at 5pm, from the last 7 days." });
+    expect(trendingHead("2026-12-11T12:00:00Z", now)).toEqual({ title: "Trending", line: "Old counts, from 3pm. Each covers the 7 days before." });
+    expect(trendingHead(null, now)).toEqual({ title: "Trending now", line: null });
+  });
+});
+
+describe("the age said after a place's price", () => {
+  it("says nothing within 7 days, the month past it, and 'not checked' when never", () => {
+    const now = new Date("2026-12-11T15:00:00Z");
+    expect(priceAge("2026-12-05T09:00:00Z", now)).toBe("");
+    expect(priceAge("2026-11-20T09:00:00Z", now)).toBe(", as of Nov 2026");
+    expect(priceAge(null, now)).toBe(", not checked");
+    expect(priceAge(undefined, now)).toBe("");
   });
 });

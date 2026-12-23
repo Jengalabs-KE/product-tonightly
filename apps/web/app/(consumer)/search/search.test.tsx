@@ -123,9 +123,9 @@ describe("search address and query", () => {
 describe("travel wording", () => {
   const row = (from: string) => ({ kind: "place" as const, id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", category: "food", travel_min: 8, from } });
   it("says where travel is measured from", () => {
-    expect(toCard(row("city")).meta).toContain("8 min from the city centre");
+    expect(toCard(row("city")).meta).toContain("about 8 min from the city centre");
     expect(toCard(row("city")).meta).not.toContain("away");
-    expect(toCard(row("device"), new Date(), "Westlands").meta).toContain("8 min from Westlands");
+    expect(toCard(row("device"), new Date(), "Westlands").meta).toContain("about 8 min from Westlands");
   });
 });
 
@@ -300,5 +300,15 @@ describe("things to do in search", () => {
     expect(ids(mixed.html, "data-result")).toHaveLength(6);
     const only = await show(s({ kind: "activity" }), { thingsDown: true });
     expect(only.html).toContain('data-testid="search-error"');
+  });
+});
+
+describe("a place's check date on a card (screen claim U30)", () => {
+  const at = new Date("2026-12-10T12:00:00Z");
+  const proof = (display: Record<string, unknown>) => toCard({ kind: "place", id: id(1), score: 1, relevance: null, parts: {}, flags: [], display: { name: "A", ...display } }, at).proof;
+  it("says Checked only for a real check, and dates an import as an import", () => {
+    expect(proof({ checked_at: "2026-12-10T10:00:00Z", verified_at: "2026-12-10T10:00:00Z" })).toMatch(/^Checked /);
+    expect(proof({ checked_at: "2026-12-03T10:00:00Z" })).toContain("Not checked yet, seen in a source 3 Dec");
+    expect(proof({})).toContain("Not checked yet");
   });
 });

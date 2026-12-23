@@ -41,9 +41,12 @@ export const MAX_SOURCES = 4;
 /** The most cards the page draws. */
 export const MAX_CARDS = 8;
 
-export function priceWords(kes: number | undefined): string | null {
+export function priceWords(kes: number | undefined, kind: "place" | "event" = "event"): string | null {
   if (kes === undefined || !Number.isFinite(kes) || kes < 0) return null;
-  return kes === 0 ? "Free" : `From ${money(Math.round(kes) * 100, "KES")}`;
+  if (kes === 0) return "Free";
+  // U46: a place's figure is what people spend a head, not the lowest price. An event's is its lowest.
+  const words = money(Math.round(kes) * 100, "KES");
+  return kind === "place" ? `about ${words} a head` : `From ${words}`;
 }
 
 /** The card, or null when it has no source to show. */
@@ -51,7 +54,7 @@ export function toCard(o: AskOption, now: Date): CardView | null {
   const sources: SourceView[] = [];
   for (const s of o.sources) {
     const href = safeHttpUrl(s.url) ?? undefined;
-    const checked = s.seenAt && !Number.isNaN(Date.parse(s.seenAt)) ? (ago(s.seenAt, now) ?? undefined) : undefined;
+    const checked = !o.freshness?.seenOnly && s.seenAt && !Number.isNaN(Date.parse(s.seenAt)) ? (ago(s.seenAt, now) ?? undefined) : undefined;
     sources.push({ name: s.label, ...(checked ? { checked } : {}), ...(href ? { href } : {}) });
   }
   if (!sources.length) return null;
@@ -73,11 +76,12 @@ export function toCard(o: AskOption, now: Date): CardView | null {
     kindLine: `${o.kind === "event" ? "Event" : "Place"}${o.subtitle ? ` · ${o.subtitle}` : ""}`,
     meta: joinMeta([o.kind === "event" ? o.venueName : null, o.area]),
     when: o.kind === "event" && startsOk ? whenLabel(o.startsAt!, now) : null,
-    price: priceWords(o.priceFromKes),
+    price: priceWords(o.priceFromKes, o.kind),
     trust: o.trust,
     why: o.why,
     cautions: o.cautions,
-    checked: checkedAt && !Number.isNaN(Date.parse(checkedAt)) ? `Checked ${ago(checkedAt, now)}` : null,
+    checked: o.freshness?.seenOnly ? o.freshness.label.charAt(0).toUpperCase() + o.freshness.label.slice(1)
+      : checkedAt && !Number.isNaN(Date.parse(checkedAt)) ? `Checked ${ago(checkedAt, now)}` : null,
     sources: sources.slice(0, MAX_SOURCES),
     planHref: ours && wantsPlan ? `/plans/new?${o.kind === "event" ? "eventId" : "placeId"}=${encodeURIComponent(o.refId)}` : null,
     detailHref: ours ? (o.kind === "event" ? eventHref({ id: o.refId, title: o.title }) : placeHref({ id: o.refId, name: o.title })) : null,

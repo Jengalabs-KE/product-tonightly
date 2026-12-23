@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: small claims on screen are true (pf20m), checked and ready to land
+
+Check of the merge onto main (`.review/pf20m-main-chk.md`): no blockers, no majors, seven minors. The match percentage is gone from Today on purpose (U33).
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
@@ -19,6 +23,10 @@ Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.
 ## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), checked and brought onto main's code, ready to land
 
 Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still open. Onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Feel, haptics and frame rate still need a real phone. No database step. Details: `.handover/pfp8.md` and `.handover/pfp8-main.md`.
+
+## 23 Dec 2026: screen claims U25 to U67 fixed (pf20m), brought onto main, ready to land
+
+Screens now show a source or date, say "not known", or drop the claim. A few are partly fixed or wait on a choice. Each claim, its test, and five questions for Nilay: `.handover/pf20m.md`. What was settled while bringing it onto main: `.handover/pf20m-main.md`.
 
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 

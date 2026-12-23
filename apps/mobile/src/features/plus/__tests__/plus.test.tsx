@@ -85,10 +85,18 @@ describe("the journeys", () => {
     expect(router.push).toHaveBeenLastCalledWith(plusNav.notOpen());
   });
 
-  it("the Tilly limit offers Plus and goes to the comparison", async () => {
+  it("offers no Plus at the limit while Plus is not on sale (U64)", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<TillyLimitSheet open onClose={() => undefined} perDay={20} />));
+    expect(await screen.findByText("You've used today's 20 asks")).toBeTruthy();
+    expect(screen.queryByTestId("limit-get-plus")).toBeNull();
+    expect(screen.queryByText(/asks a day with Plus/)).toBeNull();
+  });
+
+  it("the Tilly limit offers Plus, once on sale, and goes to the comparison", async () => {
     const h = await b17Harness();
     const onClose = vi.fn();
-    render(h.wrap(<TillyLimitSheet open onClose={onClose} perDay={20} />));
+    render(h.wrap(<TillyLimitSheet open onClose={onClose} perDay={20} t={{ ...TIERS, plusOnSale: true }} />));
     expect(await screen.findByText("You've used today's 20 asks")).toBeTruthy();
     fireEvent.click(screen.getByTestId("limit-get-plus"));
     expect(onClose).toHaveBeenCalled();
@@ -113,7 +121,7 @@ describe("the journeys", () => {
     expect(onAdd).toHaveBeenCalledTimes(1);
   });
 
-  it("Tell me when it opens saves a date, sends nothing, and the plan page says so", async () => {
+  it("I'm interested saves a date, sends nothing, promises no message, and the plan page says it is noted (U63)", async () => {
     const h = await b17Harness();
     render(h.wrap(<PlusNotOpen />));
     fireEvent.click(await screen.findByTestId("notify-when-open"));
@@ -122,7 +130,8 @@ describe("the journeys", () => {
     expect(h.world.calls.filter((c) => c.method !== "GET").map((c) => `${c.method} ${c.path}`)).toEqual(["PUT /me/plan/notify-when-open"]);
     cleanup();
     render(h.wrap(<MePlus />));
-    expect(await screen.findByText(/We'll tell you in the app when Plus opens/)).toBeTruthy();
+    expect(await screen.findByText(/We've noted your interest/)).toBeTruthy();
+    expect(screen.queryByText(/tell you in the app/)).toBeNull();
   });
 
   it("Me opens the plan page", async () => {
@@ -130,6 +139,12 @@ describe("the journeys", () => {
     render(h.wrap(<MeProfile />));
     fireEvent.click(await screen.findByTestId("open-plansy-plan"));
     expect(router.push).toHaveBeenLastCalledWith(plusNav.plan());
+  });
+});
+
+describe("no undecided payment term (U65)", () => {
+  it("says nothing about renewing", () => {
+    expect(readFileSync(join(__dirname, "..", "index.tsx"), "utf8")).not.toMatch(/renew/i);
   });
 });
 
@@ -152,7 +167,7 @@ describe("never a guessed number", () => {
 
 describe("one settings file", () => {
   it("a changed figure shows on the screens", async () => {
-    const t: TierSettings = { ...TIERS, free: { asksPerDay: 7, remindPerPlan: 9 }, plus: { ...TIERS.plus, asksPerDay: 33, priceMonthKes: 350 } };
+    const t: TierSettings = { ...TIERS, plusOnSale: true, free: { asksPerDay: 7, remindPerPlan: 9 }, plus: { ...TIERS.plus, asksPerDay: 33, priceMonthKes: 350 } };
     const h = await b17Harness();
     render(h.wrap(<PlusCompare t={t} />));
     expect((await screen.findByTestId("compare-row-asks")).textContent).toContain("7");

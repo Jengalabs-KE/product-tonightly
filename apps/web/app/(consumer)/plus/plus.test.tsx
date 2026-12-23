@@ -47,7 +47,10 @@ describe("the journeys", () => {
   it("compare → upgrade → not open, and the limit offers the comparison", () => {
     expect(html(<PlusCompareView />)).toContain(`href="${plusHref.upgrade}"`);
     expect(html(<PlusUpgradeView />)).toContain(`href="${plusHref.notOpen}"`);
-    expect(html(<TillyLimitPanel member perDay={20} />)).toContain(`href="${plusHref.compare}"`);
+    expect(html(<TillyLimitPanel member perDay={20} t={{ ...TIERS, plusOnSale: true }} />)).toContain(`href="${plusHref.compare}"`);
+    // U64: not offered while it is not on sale. U65: no renewal term.
+    expect(html(<TillyLimitPanel member perDay={20} />)).not.toContain("with Plus");
+    expect(html(<PlusUpgradeView />)).not.toMatch(/renew/i);
     // A visitor: no Plus offer and no number, a sign-up instead.
     expect(html(<TillyLimitPanel />)).not.toContain(`href="${plusHref.compare}"`);
     expect(html(<TillyLimitPanel />)).toContain("Create a free account for more asks");
@@ -55,8 +58,8 @@ describe("the journeys", () => {
     expect(html(<MePlanView plan={PLAN} />)).toContain(`href="${plusHref.compare}"`);
   });
 
-  it("the plan page says when they asked to be told", () => {
-    expect(html(<MePlanView plan={{ ...PLAN, notifyWhenOpenAt: "2027-02-05T10:00:00.000Z" }} />)).toContain("tell you in the app when Plus opens");
+  it("the plan page says their interest is noted, with no message promised (U63)", () => {
+    expect(html(<MePlanView plan={{ ...PLAN, notifyWhenOpenAt: "2027-02-05T10:00:00.000Z" }} />)).toContain("noted your interest");
   });
 });
 

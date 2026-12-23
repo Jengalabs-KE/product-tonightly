@@ -199,7 +199,8 @@ export async function loadFacts(tx: Tx, row: Row, def: TypeDef, now: Date): Prom
   const [target] = SAVED_PLACE_TYPES.has(row.type)
     ? await tx<{ gone: boolean }[]>`
         select (${placeId}::uuid is not null and not private.place_is_live(${placeId}::uuid))
-            or (${eventId}::uuid is not null and not private.event_is_live(${eventId}::uuid)) as gone`
+            -- An event cancelled, moved, sold out or started since the alert was queued is not sent.
+            or (${eventId}::uuid is not null and not private.event_on_sale_for_alert(${eventId}::uuid)) as gone`
     : row.type === FREED_UP
       ? await tx<{ gone: boolean }[]>`
           select ${alertId}::uuid is null

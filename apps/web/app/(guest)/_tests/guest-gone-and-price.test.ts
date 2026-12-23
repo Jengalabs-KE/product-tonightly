@@ -54,8 +54,18 @@ describe("a pitched thing to do's price", () => {
     expect(pitchMeta(target(min, max))).toBe(line);
     expect(memberPitchMeta({ target: target(min, max) } as unknown as Parameters<typeof memberPitchMeta>[0])).toBe(line);
   });
-  it("a place keeps its own words", () => {
+  it("a place's price is an estimate, with the date the place was checked (U38)", () => {
     const place = { name: "Test Kitchen One", category: "food", areaId: null, priceBand: null, pricePerHeadMinor: 240_000, currency: "KES", startsAt: null, label: null };
-    expect(pitchMeta(place)).toBe("Food · KSh 2,400 a head");
+    expect(pitchMeta(place)).toBe("Food · about KSh 2,400 a head");
+    const year = new Date().getFullYear();
+    expect(pitchMeta({ ...place, checkedAt: `${year}-01-05T09:00:00Z` })).toBe("Food · about KSh 2,400 a head · checked 5 Jan");
+    expect(pitchMeta({ ...place, checkedAt: null })).toBe("Food · about KSh 2,400 a head · not checked yet");
+    expect(memberPitchMeta({ target: { ...place, checkedAt: null } } as unknown as Parameters<typeof memberPitchMeta>[0])).toContain("about KSh 2,400 a head · not checked yet");
+  });
+  it("an event's figure is its lowest, and nothing is free unless it is 0 (U38)", () => {
+    const event = { name: "Test Gig", category: "events", areaId: null, priceBand: null, pricePerHeadMinor: 80_000, currency: "KES", startsAt: "2026-12-04T17:00:00Z", label: null };
+    expect(pitchMeta(event)).toContain("from KSh 800");
+    expect(pitchMeta(event)).not.toContain("a head");
+    expect(pitchMeta({ ...event, pricePerHeadMinor: 0 })).toMatch(/Events · Free$/);
   });
 });

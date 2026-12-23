@@ -29,6 +29,7 @@ interface CardRow {
   status: string;
   isClaimed: boolean;
   distanceM: number | null;
+  lastVerified: Date | null;
 }
 const card = (r: CardRow) => ({
   id: r.id,
@@ -43,6 +44,7 @@ const card = (r: CardRow) => ({
   status: r.status,
   isClaimed: r.isClaimed,
   distanceM: r.distanceM === null ? null : Math.round(r.distanceM),
+  lastVerified: iso(r.lastVerified),
 });
 
 function point(tx: Tx, p: { lat: number; lng: number }) {
@@ -82,7 +84,7 @@ export const placeHandlers: Handlers = {
         select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
                extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
                p.currency, p.status, p.is_claimed,
-               ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
+               ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m, p.last_verified
           from public.places p
          where p.listing_status = 'live' -- a place the source switch hid is not searchable, even for a plan that keeps it
            ${
@@ -108,7 +110,7 @@ export const placeHandlers: Handlers = {
     const [p] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(CardRow & {
       address: string | null; cityId: string | null; phone: string | null; whatsapp: string | null; website: string | null;
       instagram: string | null; hours: Record<string, unknown> | null; bookingMethod: string | null; groupCapacity: number | null;
-      ageLimit: number | null; description: string | null; opensOn: string | null; lastVerified: Date | null; lastSeen: Date | null;
+      ageLimit: number | null; description: string | null; opensOn: string | null; lastSeen: Date | null;
     })[]>`
       select p.id, p.name, p.category, p.subcategory, extensions.st_y(p.location::extensions.geometry) as lat,
              extensions.st_x(p.location::extensions.geometry) as lng, p.area_id, p.price_band, p.price_per_head_minor,
@@ -127,7 +129,7 @@ export const placeHandlers: Handlers = {
          and (ps.place_id = ${params.placeId}::uuid
               or not exists (select 1 from public.sources s where s.key = ps.source and (s.paused or s.opted_out)))
        order by ps.source`);
-    const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastVerified, lastSeen } = p;
+    const { address, cityId, phone, whatsapp, website, instagram, hours, bookingMethod, groupCapacity, ageLimit, description, opensOn, lastSeen } = p;
     const buzz = await buzzForDetail(deps, "place", p.id, []); // pui41: the same for everyone
     // pt26: the vibe tags this place's live Takes carry (b30's trigger keeps origin 'takes' rows in step
     // with live Takes). Tags only: never who wrote them.
@@ -146,7 +148,6 @@ export const placeHandlers: Handlers = {
         address, cityId, phone, whatsapp, website, instagram, bookingMethod, groupCapacity, ageLimit, description, opensOn,
         // Loader data that is not an object is shown as unknown hours, never as an error.
         hours: hours && typeof hours === "object" && !Array.isArray(hours) ? hours : null,
-        lastVerified: iso(lastVerified),
         lastSeen: iso(lastSeen),
         credits,
         photos,

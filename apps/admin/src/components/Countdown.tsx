@@ -17,7 +17,7 @@ export function Countdown(props: { receivedAt: string; dueAt: string; state: str
   }, []);
   const c = takedownClock({ received_at: props.receivedAt, due_at: props.dueAt, state: props.state }, now ?? new Date(props.receivedAt), props.rule);
   if (!now) return <span className="clock">…</span>;
-  const note = c.level === "founder" ? " · founder alerted" : c.level === "alert" ? " · alert" : "";
+  const note = c.level === "founder" ? " · tell the founder now" : c.level === "alert" ? " · alert" : "";
   return (
     <span className={`clock ${c.level}`} data-testid="takedown-clock" title={`Due ${new Date(props.dueAt).toLocaleString("en-KE", { timeZone: "Africa/Nairobi" })}`}>
       {c.label}

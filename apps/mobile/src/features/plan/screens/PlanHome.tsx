@@ -257,7 +257,7 @@ function TimeAnswer({ q, d }: { q: UsePlan; d: PlanBundle }) {
       )}
       {best && !plan.agreedWindow ? (
         <Card flat style={{ padding: 14, gap: 8 }}>
-          <Text variant="label">{`Most of you are free ${rangeText(...windowMinutes(best.range, day))}`}</Text>
+          <Text variant="label">{`${best.available > best.missing ? "Most of you are free" : "Best time so far:"} ${rangeText(...windowMinutes(best.range, day))}`}</Text>
           <Text variant="caption" color="muted">{`${best.available} free${best.missing ? ` · ${best.missing} not free then` : ""}`}</Text>
           {iOrganise ? <Button size="sm" variant="glow" loading={busy === "confirm"} onPress={() => void confirm()} testID="confirm-time">Confirm this time</Button> : null}
         </Card>

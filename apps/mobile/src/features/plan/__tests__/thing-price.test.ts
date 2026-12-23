@@ -27,5 +27,13 @@ describe("a pitched thing to do's price", () => {
     const p = { reason: "Close to everyone", note: null, flags: [word], target: { category: "music", eventStatus } } as unknown as Pitch;
     expect(pitchReasons(p).map((r) => r.text)).toEqual([word, "Close to everyone"]);
   });
-  it("a place keeps its own words", () => expect(plain(pitchMeta(pitch(240_000)))).toBe("Outdoors · KSh 2,400 a head"));
+  it("a place's price is an estimate, with its check date; an event's is from (U38)", () => {
+    expect(plain(pitchMeta(pitch(240_000)))).toBe("Outdoors · about KSh 2,400 a head");
+    const checked = (checkedAt: string | null) => ({ target: { ...pitch(240_000).target, checkedAt } }) as unknown as Pitch;
+    expect(plain(pitchMeta(checked(null)))).toBe("Outdoors · about KSh 2,400 a head · not checked yet");
+    expect(plain(pitchMeta(checked(`${new Date().getFullYear()}-01-05T09:00:00Z`)))).toBe("Outdoors · about KSh 2,400 a head · checked 5 Jan");
+    const gig = (min: number) => ({ flags: [], target: { category: "music", priceBand: null, pricePerHeadMinor: min, currency: "KES", startsAt: "2026-12-04T17:00:00Z" } }) as unknown as Pitch;
+    expect(plain(pitchMeta(gig(80_000), true))).toBe("Music · from KSh 800");
+    expect(plain(pitchMeta(gig(0), true))).toBe("Music · Free");
+  });
 });

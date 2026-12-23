@@ -19,7 +19,7 @@ import { Empty, LoadError } from "../explore/components/Parts";
 import { fromRanking, type HubItem } from "../explore/hub/cards";
 import { openItem } from "../explore/hub/nav";
 import { useAsync, useHubSource } from "../explore/hub/useHub";
-import { checkedLine, thingPrice } from "../thing/words";
+import { listedLine, thingPrice } from "../thing/words";
 import {
   CATEGORY_CHIPS, EMPTY, GROUP_SIZES, HEAD_PRICES, PRICE_BANDS, RATINGS, TAG_CHIPS, filterCount, forKinds, isBlank, keyOf, splitForMap, thingsOnly,
   toQuery, toThingsQuery, toggle, understoodWords,
@@ -274,7 +274,7 @@ function Things({ things, onOpen }: { things: ActivityCard[]; onOpen: (id: strin
           <Surface flat style={{ padding: space[4], gap: space[1] }}>
             <Text variant="body-lg">{a.title}</Text>
             <Text variant="caption" color="muted">{[a.kindName, a.placeName, a.areaName, thingPrice(a)].filter(Boolean).join(" · ")}</Text>
-            <Text variant="caption" color="muted">{checkedLine(a.checkedAt) ?? "Not checked yet"}</Text>
+            <Text variant="caption" color="muted">{listedLine(a.checkedAt) ?? "Not checked yet"}</Text>
             {a.advisory ? <Text variant="caption" color="muted">{a.advisory.message}</Text> : null}
           </Surface>
         </Pressable>

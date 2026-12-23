@@ -667,6 +667,7 @@ describe("leave now, from the trip time", () => {
   it("picking the trip time changes the line at once and is kept on this phone for this plan", async () => {
     const { h, planId, start } = await openAt(50);
     expect((await find("phase-line")).textContent).toBe("Leave in about 5 min, at 7:15pm, to be there on time"); // the 45 minute default
+    expect(id("travel").textContent).toContain("Until you say, we use 45 minutes.");
     fireEvent.click(screen.getByText("20 min"));
     await waitFor(() => expect(id("phase-line").textContent).toBe("Leave in about 30 min, at 7:40pm, to be there on time"));
     await waitFor(async () => expect(await h.kv.get(`tonightly.night.travel.${ME}.${planId}`)).toBe("20"));

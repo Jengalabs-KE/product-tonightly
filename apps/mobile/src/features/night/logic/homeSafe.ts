@@ -80,7 +80,7 @@ export function sharePlanMessage(card: NightCard, from: string | null): string {
   const t = cardTimes(card);
   const who = from ? `${from} is` : "I'm";
   const where = card.venue ? `${card.venue.name}${card.venue.address ? `, ${card.venue.address}` : ""}` : "out";
-  const when = t && card.planDate ? ` on ${dayText(card.planDate)} from ${whenText(t.start, null, card.tz)} until about ${whenText(t.end, card.planDate, card.tz)}` : "";
+  const when = t && card.planDate ? ` on ${dayText(card.planDate)} from ${whenText(t.start, null, card.tz)}${card.endKnown ? ` until about ${whenText(t.end, card.planDate, card.tz)}` : ""}` : "";
   const crew = card.people.filter((p) => p.state === "in" && !p.me).length;
   const withWho = crew ? ` with ${crew} friend${crew === 1 ? "" : "s"}` : "";
   const map = card.venue ? ` Map: ${mapPinUrl(card.venue)}.` : "";

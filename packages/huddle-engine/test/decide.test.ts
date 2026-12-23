@@ -26,6 +26,20 @@ describe("decide: basics", () => {
     expect(r.reasons.join(" ")).not.toMatch(/\d/);
   });
 
+  it("speaks of budgets only when one was given and the price is known (U39)", () => {
+    const said = (members: ReturnType<typeof member>[], over: Parameters<typeof place>[1]) =>
+      decide(input(members, [place("x", { bookability: "unknown", ...over })])).reasons.join(" ");
+    // A price of 9,000 and nobody said what they can spend: no claim.
+    expect(said(three(), { pricePerHead: 9000 })).not.toMatch(/budget/i);
+    const given = [member("a", { budget: { usual: 2000 } }), member("b"), member("c")];
+    expect(said(given, { pricePerHead: 1500 })).toContain("fits the budgets given");
+    expect(said(given, { pricePerHead: 9000 })).not.toMatch(/budget/i);
+    // No price: nothing to fit.
+    const unpriced = place("x", { bookability: "unknown" });
+    delete unpriced.pricePerHead;
+    expect(decide(input(given, [unpriced])).reasons.join(" ")).not.toMatch(/budget/i);
+  });
+
   it("one member: their own vote decides", () => {
     const r = decide(input([member("a")], [place("x"), place("y")], [vote("a", "y", "love"), vote("a", "x", "fine")]));
     expect(r.winner?.placeId).toBe("y");

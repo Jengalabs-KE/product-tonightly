@@ -310,7 +310,8 @@ describe('suggest agent (Tilly picks)', () => {
   });
 
   it('reasons are templates from record fields and never say whose need', () => {
-    expect(pickReason(cand('a'), 3)).toBe("Fits everyone's needs · Westlands · about KES 1,500 a head");
+    expect(pickReason(cand('a'), 3)).toBe("Fits everyone's needs · Westlands"); // U42: no price is saved
+    expect(pickReason(cand('a', { reason: 'in Westlands · usually open from 17:00 · about KSh 1,500 a head · live music' }), 3)).toBe("Fits everyone's needs · in Westlands · live music");
     expect(pickReason(cand('a', { publicFlags: ['needs not confirmed for everyone'] }), 3)).toMatch(/^Worth a look/);
     expect(pickReason(cand('a', { longestTravelMin: 22 }), 2)).not.toMatch(/min/); // small group: travel would hint at a start point
     expect(pickReason(cand('a', { longestTravelMin: 22 }), 5)).toMatch(/everyone within 25 min/);

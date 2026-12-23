@@ -384,7 +384,7 @@
     "components": [
       {
         "type": "BODY",
-        "text": "Ideas for Saturday with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.",
+        "text": "Ideas for this weekend with {{1}}: {{2}}. Start a plan with your crew here: {{3}} Have a good weekend.",
         "example": {
           "body_text": [
             [

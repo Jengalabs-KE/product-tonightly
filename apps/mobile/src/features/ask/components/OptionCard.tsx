@@ -47,11 +47,17 @@ export function openBookFromOption(o: AskOption): void {
 
 /** "Their Instagram" → "their Instagram"; "Ticket page" → "the ticket page". */
 export function sourceWords(label: string): string {
-  return /^their /i.test(label) ? label.replace(/^Their/, "their") : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
+  if (/^their /i.test(label)) return label.replace(/^Their/, "their");
+  // A name keeps its capital.
+  return /^(Plansy|OpenStreetMap|Foursquare|Overture|Wikidata)\b/.test(label) ? `the ${label}` : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
 function Proof({ o, now }: { o: AskOption; now: number }) {
   const src = o.sources[0];
+  // Nobody checked it (U30): the label carries the source's date and nothing says "checked".
+  if (o.freshness.seenOnly) {
+    return <ProofLine text={sentence(o.freshness.label)} stale source={src && o.origin !== "live" ? `From ${sourceWords(src.label)}` : undefined} />;
+  }
   if (o.origin === "live" || o.trust !== "verified") {
     return src ? <SourceLine source={sourceWords(src.label)} checked={o.freshness.label.replace(/^checked /, "")} href={safeUrl(src.url) ?? undefined} verb={o.origin === "live" ? "Found on" : "From"} /> : <ProofLine text={sentence(o.freshness.label)} stale={isStale(o, now)} />;
   }
@@ -143,7 +149,7 @@ export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h
       {/* Warnings always show, chat or not (plan/03 G4: unknown allergens read "not confirmed"). */}
       <View style={{ paddingHorizontal: pad, paddingBottom: pad, gap: space[1] }}>
         <CautionLines o={o} />
-        {!compact || o.origin === "live" ? <Proof o={o} now={now} /> : null}
+        <Proof o={o} now={now} />
         {/* Its own button beside the row's "open" press, never inside it. Spoken with the name: a list has several. */}
         {canBook ? <Button size="sm" kind="plain" icon="check-circle" onPress={() => h.onBook!(o)} label={`Book ${o.title}`} testID="book-this">Book</Button> : null}
       </View>

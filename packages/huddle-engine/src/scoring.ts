@@ -137,6 +137,7 @@ export function scorePlace(place: Place, ctx: ScoreContext): PlaceScore {
     const weight = 1 + clamp(ctx.credits?.[m.id] ?? 0, 0, config.fairness.max);
     const s: MemberScore = { memberId: m.id, V, T, R, B, weight, u, travelMinutes };
     if (vote) s.vote = vote;
+    if (finite(place.pricePerHead) !== undefined && (finite(m.budget?.cap) ?? finite(m.budget?.usual)) !== undefined) s.budgetGiven = true;
     return s;
   });
 

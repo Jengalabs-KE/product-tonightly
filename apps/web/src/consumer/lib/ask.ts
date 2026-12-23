@@ -117,7 +117,7 @@ export interface AskOption {
   priceFromKes?: number;
   why: string;
   trust: AskTrust;
-  freshness?: { checkedAt: string; label: string };
+  freshness?: { checkedAt: string; label: string; seenOnly?: boolean };
   sources: AskSource[];
   cautions: string[];
   actions: AskAction[];
@@ -223,7 +223,7 @@ function readOption(v: unknown): AskOption | null {
     priceFromKes: typeof o.priceFromKes === "number" ? o.priceFromKes : undefined,
     why: isStr(o.why) ? o.why : "",
     trust,
-    freshness: f && isStr(f.checkedAt) ? { checkedAt: f.checkedAt, label: isStr(f.label) ? f.label : "" } : undefined,
+    freshness: f && isStr(f.checkedAt) ? { checkedAt: f.checkedAt, label: isStr(f.label) ? f.label : "", ...(f.seenOnly === true ? { seenOnly: true } : {}) } : undefined,
     sources: (Array.isArray(o.sources) ? o.sources : []).map(readSource).filter((s): s is AskSource => s !== null),
     cautions: strs(o.cautions),
     actions: (Array.isArray(o.actions) ? o.actions : []).filter((a): a is AskAction => !!a && typeof a === "object" && isStr((a as { kind?: unknown }).kind)),

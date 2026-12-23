@@ -2,6 +2,7 @@
 // Seen on the web (plan/13 V13): the feed of your people's Takes and nights out, Find friends from
 // your crews and plans, your invite link, and the page a friend's invite link opens.
 // Only people you follow or share a crew with show. No contacts are read here.
+import { pastDay } from "@/src/consumer/lib/format";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Avatar, Button, EmptyState, Notice, Stars, Text } from "@tonightly/ui-web";
@@ -74,6 +75,7 @@ function Item({ i }: { i: SeenItem }) {
           <div style={{ flex: 1 }}>
             <Text variant="body"><strong>{who}</strong>{" on "}<Link href={targetHref(i.take.target)}><strong>{i.name}</strong></Link></Text>
             <Stars value={i.take.overall} />
+            <Text variant="caption" color="muted" as="p">{pastDay(i.take.createdAt)}</Text>
           </div>
         </div>
         {i.take.text ? <Text variant="body" as="p" style={{ marginTop: "0.5rem" }}>{i.take.text}</Text> : null}
@@ -152,7 +154,7 @@ export function SeenFeedPage() {
           <div><ButtonLink href="/seen/find">Find friends</ButtonLink></div>
         </>
       ) : view.kind === "empty" ? (
-        <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take or share a night out, it shows here." />
+        <EmptyState kind="quiet-feed" title="Nothing new from your people yet." body="When friends post a Take, it shows here." />
       ) : (
         <>
           {view.feed.items.map((i) => <Item key={i.id} i={i} />)}
@@ -319,7 +321,7 @@ export function InvitePage({ token: raw }: { token: string }) {
             <Text variant="body" color="text-2" as="p">Send it to a friend. When they open it, they can follow you.</Text>
           ) : view.kind === "following" ? (
             <>
-              <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes and nights out show in Seen.`}</Text>
+              <Text variant="body" color="text-2" as="p">{`You follow ${name}. Their Takes show in Seen.`}</Text>
               <ButtonLink href="/seen">Open Seen</ButtonLink>
             </>
           ) : view.kind === "sign-in" ? (

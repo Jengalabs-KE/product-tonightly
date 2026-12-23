@@ -5,7 +5,6 @@ import { View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fadeTo, springTo } from "@/src/ui/motion";
-import { offlineLine } from "./savedAt";
 
 /** True while the phone has no internet. */
 export function useOffline(): boolean {
@@ -13,17 +12,19 @@ export function useOffline(): boolean {
   return net.isConnected === false || net.isInternetReachable === false;
 }
 
+/** The offline bar's line. No time: the app does not know how old the thing on screen is. */
+export const OFFLINE_LINE = "You're offline. This may be out of date.";
+
 /**
- * Shown above every screen while the phone has no internet: the kit's offline bar, "You're offline. Showing what was
- * saved at 6:12pm." (the time of the last answer from the API; left out when there is none) with Retry.
+ * Shown above every screen while the phone has no internet: the kit's offline bar with that line and Retry.
  *
  * It opens on `smooth` from the height of the safe area, which the page had anyway, and closes the same way over `state`
  * (`leaving`), so the page under it slides instead of jumping. This is the one place that animates a height: an overlay
  * would cover a Back or Skip button. Reduce Motion: it takes its room at once and fades.
  */
-export function OfflineBanner({ offline, leaving = false, savedAt = null, onRetry }: { offline: boolean; leaving?: boolean; savedAt?: Date | null; onRetry?: () => void }) {
+export function OfflineBanner({ offline, leaving = false, onRetry }: { offline: boolean; leaving?: boolean; onRetry?: () => void }) {
   if (!offline) return null;
-  return <Strip leaving={leaving} text={offlineLine(savedAt)} onRetry={onRetry} />;
+  return <Strip leaving={leaving} text={OFFLINE_LINE} onRetry={onRetry} />;
 }
 
 function Strip({ leaving, text, onRetry }: { leaving: boolean; text: string; onRetry?: () => void }) {

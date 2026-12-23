@@ -301,6 +301,11 @@ describe("home-safe check", () => {
     expect(m).toContain("https://www.google.com/maps/search/");
     expect(m).toContain("Booking code PLS-48K2.");
   });
+  it("names no end when nothing says when the night ends (U51)", () => {
+    const m = sharePlanMessage({ ...card(), endKnown: false }, "Amani");
+    expect(m).toContain("on Sat 5 Dec from 8pm with 1 friend.");
+    expect(m).not.toContain("until");
+  });
 });
 
 describe("Square up maths (B23's)", () => {

@@ -18,6 +18,7 @@ export function ActionForm(props: {
   variant?: "primary" | "danger" | "plain";
   confirm?: string;
   goTo?: string;
+  onDone?: () => void;
   inline?: boolean;
   testId?: string;
 }) {
@@ -41,6 +42,7 @@ export function ActionForm(props: {
       if (r.ok) {
         setMsg({ ok: true, text: "Done." });
         ref.current?.reset();
+        props.onDone?.();
         if (props.goTo) router.push(props.goTo);
         else router.refresh();
       } else {

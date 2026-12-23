@@ -136,9 +136,12 @@ test("5. takedowns show a visible 24-hour countdown", async ({ page }) => {
   await page.getByTestId("takedown-row").filter({ hasText: "Please remove an old event" }).getByRole("link").click();
   await page.waitForURL(/\/takedowns\/[0-9a-f-]{36}/);
   await expect(page.getByTestId("takedown-clock")).toContainText("left");
+  await page.getByTestId("takedown-act").getByLabel("Action").selectOption("hide");
   await page.getByTestId("takedown-act").getByRole("button", { name: "Do it" }).click();
   await expect(page.getByTestId("takedown-act").getByRole("status")).toHaveText("Done.");
   await expect(page.locator(".badge", { hasText: "hidden" }).first()).toBeVisible();
+  // Nothing is chosen for the next press.
+  await expect(page.getByTestId("takedown-act").getByLabel("Action")).toHaveValue("");
 });
 
 const EXPECTED: Record<string, string[]> = {

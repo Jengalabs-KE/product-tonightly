@@ -15,16 +15,14 @@ import { artFor, artVariant, categoryName, clock, dayLabel, eventHref, joinMeta,
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { eventJsonLd } from "@/src/consumer/lib/structured";
 
-export const revalidate = 300;
-
 type Params = { eventId: string; slug?: string[] };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function load(eventId: string) {
   if (!UUID.test(eventId)) return null;
-  const r = await orNotFound(serverApi(300).call("getEvent", { params: { eventId } }));
+  const r = await orNotFound(serverApi(0).call("getEvent", { params: { eventId } }));
   if (!r) return null;
-  const venue = r.event.placeId ? (await orNotFound(serverApi(600).call("getPlace", { params: { placeId: r.event.placeId } })).catch(() => null))?.place ?? null : null;
+  const venue = r.event.placeId ? (await orNotFound(serverApi(0).call("getPlace", { params: { placeId: r.event.placeId } })).catch(() => null))?.place ?? null : null;
   return { event: r.event, venue };
 }
 

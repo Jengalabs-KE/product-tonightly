@@ -22,15 +22,13 @@ import { PopularHere, RatingsRows, TakesPanel } from "../../../_lib/TakesPanel";
 import { PlaceVibes } from "../../../_lib/Vibes";
 import { placePhotoHref } from "../../_lib/photo";
 
-export const revalidate = 600;
-
 type Params = { placeId: string; slug?: string[] };
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function load(placeId: string) {
   if (!UUID.test(placeId)) return null;
-  const r = await orNotFound(serverApi(600).call("getPlace", { params: { placeId } }));
+  const r = await orNotFound(serverApi(0).call("getPlace", { params: { placeId } }));
   return r?.place ?? null;
 }
 
@@ -72,7 +70,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const week = weekLines(place.hours, now);
   const hoursChecked = !isPlaceStale(place.lastVerified, now);
   const [{ value: ev }, takes, ratings, dishes] = await Promise.all([
-    orUnavailable(serverApi(600).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
+    orUnavailable(serverApi(0).call("listEvents", { query: { placeId: place.id, limit: 12 } }), { events: [] }),
     placeTakes(place.id),
     placeRatings(place.id),
     placeDishes(place.id),

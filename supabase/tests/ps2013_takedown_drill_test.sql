@@ -391,7 +391,7 @@ select is((select count(*)::int from public.place_review_excerpts where id = '00
           'R8: acting on the item is allowed and removes the excerpt');
 select is((select state from public.takedown_requests where id = pg_temp.r('R8')), 'removed', 'R8 closes when the last item is done');
 -- p_close true still closes with an item left (staff decide nothing else is needed).
-select private.admin_takedown_act(pg_temp.uid('sam'), pg_temp.r('R9'), 'remove');
+select private.admin_takedown_act(pg_temp.uid('sam'), pg_temp.r('R9'), 'remove', 'made-up drill: removal asked for');
 select is((select state from public.takedown_requests where id = pg_temp.r('R9')), 'hidden', 'R9: remove leaves the request open');
 select private.admin_takedown_item(pg_temp.uid('sam'), pg_temp.r('R9'), 'excerpt', '00000000-0000-4000-8000-00000e2013b2', 'staff closes it', true);
 select is((select state from public.takedown_requests where id = pg_temp.r('R9')), 'removed', 'R9: p_close true closes with an item left (by design)');

@@ -11,13 +11,22 @@ export interface Pick {
 }
 
 /** Choose the listings a request covers: keep or drop the current ones, add from the search. */
-export function TargetPicker(props: { requestId: string; links: string[]; current: Pick[]; found: Pick[]; closed: boolean }) {
+export function TargetPicker(props: { requestId: string; links: string[]; current: Pick[]; found: Pick[]; merges?: [string, string][]; hidden?: boolean; closed: boolean }) {
   const router = useRouter();
   const [chosen, setChosen] = useState<Pick[]>(props.current);
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const has = (p: Pick) => chosen.some((c) => c.table === p.table && c.id === p.id);
-  const toggle = (p: Pick) => setChosen((x) => (has(p) ? x.filter((c) => !(c.table === p.table && c.id === p.id)) : [...x, p]));
+  // Records merged into one are one listing: they go on and off together.
+  const same = sameListing(props.merges ?? []);
+  const toggle = (p: Pick) => {
+    const together = props.current.filter((c) => c.table === p.table && c.id !== p.id && same(c.id, p.id));
+    const group = [p, ...together];
+    setChosen((x) => {
+      const rest = x.filter((c) => !group.some((g) => g.table === c.table && g.id === c.id));
+      return has(p) ? rest : [...rest, ...group];
+    });
+  };
 
   function save() {
     start(async () => {
@@ -25,7 +34,7 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
         requestId: props.requestId,
         targets: [...props.links, ...chosen.map((c) => ({ table: c.table, id: c.id }))],
       });
-      setMsg(r.ok ? { ok: true, text: "Listings saved." } : { ok: false, text: r.error.message });
+      setMsg(r.ok ? { ok: true, text: savedText(r.result) } : { ok: false, text: r.error.message });
       if (r.ok) router.refresh();
     });
   }
@@ -42,6 +51,9 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
           </span>
         </label>
       ))}
+      {props.hidden && !props.closed ? (
+        <p className="small muted">Wrong listing? Untick it, tick the right one and save. The wrong one is shown again, the right one is hidden, and the request stays open.</p>
+      ) : null}
       {!props.closed ? (
         <button onClick={save} disabled={pending} style={{ marginTop: 8 }} data-testid="save-targets">
           {pending ? "Saving…" : "Save the listings this covers"}
@@ -50,4 +62,25 @@ export function TargetPicker(props: { requestId: string; links: string[]; curren
       {msg ? <div className={`msg ${msg.ok ? "ok" : "bad"}`}>{msg.text}</div> : null}
     </div>
   );
+}
+
+/** Are these two records one listing, by the merges between them? */
+function sameListing(merges: [string, string][]): (a: string, b: string) => boolean {
+  const root = new Map<string, string>();
+  const find = (x: string): string => {
+    let at = x;
+    while (root.has(at)) at = root.get(at)!;
+    return at;
+  };
+  for (const [kept, merged] of merges) if (find(kept) !== find(merged)) root.set(find(merged), find(kept));
+  return (a, b) => find(a) === find(b);
+}
+
+/** What saving did, in words. */
+export function savedText(result: unknown): string {
+  const r = (result ?? {}) as { shown_again?: number; still_hidden?: number };
+  const out = ["Listings saved."];
+  if (r.shown_again) out.push(r.shown_again === 1 ? "The one you took off is shown again." : `${r.shown_again} you took off are shown again.`);
+  if (r.still_hidden) out.push(`${r.still_hidden} you took off ${r.still_hidden === 1 ? "stays" : "stay"} hidden: hidden before this request, merged into another record, or covered by another open request.`);
+  return out.join(" ");
 }

@@ -143,7 +143,7 @@ describe("each action works through the API and is logged under the person who d
     const e = await event();
     await run("curator", "takedown.targets", { requestId, targets: [{ table: "events", id: e }, "https://tickets.example.test/x"] });
     await run("curator", "takedown.act", { requestId, action: "hide" }, "admin.takedown.hide");
-    await run("curator", "takedown.act", { requestId, action: "remove", optoutPattern: `t-${short()}.example.test`, optoutScope: "domain" }, "admin.takedown.remove");
+    await run("curator", "takedown.act", { requestId, action: "remove", reason: "The organiser asked", optoutPattern: `t-${short()}.example.test`, optoutScope: "domain" }, "admin.takedown.remove");
     await run("curator", "takedown.replySent", { requestId }, "admin.takedown.reply_sent");
     expect(await rows(`select listing_status from public.events where id = '${e}'`)).toEqual([{ listingStatus: "removed" }]);
   });

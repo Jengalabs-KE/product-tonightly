@@ -120,6 +120,14 @@ export function pwfixClaimsMigrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** pwfix-takedowns: swapping a listing on an open request. Replaces B21's two takedown functions, so it goes last; safe to run again. */
+export function pwfixTakedownsMigrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_pwfix_takedowns_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -160,6 +168,7 @@ export class Db {
     }
     for (const sql of pu2Migrations()) await this.client.query(sql);
     for (const sql of pwfixClaimsMigrations()) await this.client.query(sql);
+    for (const sql of pwfixTakedownsMigrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

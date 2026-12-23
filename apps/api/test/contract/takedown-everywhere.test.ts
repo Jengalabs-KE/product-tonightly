@@ -92,7 +92,7 @@ describe("one takedown request, seen from the API (pf18)", () => {
     await env.admin.service(null, async (tx) => {
       await tx`select private.admin_takedown_targets(${founder.userId}, ${req!.id}, ${tx.json(targets)})`;
       await tx`select private.admin_takedown_act(${founder.userId}, ${req!.id}, 'hide')`;
-      await tx`select private.admin_takedown_act(${founder.userId}, ${req!.id}, 'remove')`;
+      await tx`select private.admin_takedown_act(${founder.userId}, ${req!.id}, 'remove', 'made-up drill: removal asked for')`;
       await tx`select private.admin_takedown_item(${founder.userId}, ${req!.id}, 'photo', ${staysTake.mediaId})`;
     });
     await env.admin.sql`select ranking.refresh_dirty()`;

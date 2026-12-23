@@ -12,14 +12,12 @@ import { safeHttpUrl } from "@/src/consumer/lib/safe-url";
 import { orNotFound, serverApi } from "@/src/consumer/lib/server-api";
 import { checkedLine, DAY_PART_WORDS, thingArt, thingDuration, thingPrice } from "@/src/consumer/lib/things";
 
-export const revalidate = 300;
-
 type Params = { activityId: string };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function load(activityId: string) {
   if (!UUID.test(activityId)) return null;
-  return (await orNotFound(serverApi(300).call("getActivity", { params: { activityId } })))?.activity ?? null;
+  return (await orNotFound(serverApi(0).call("getActivity", { params: { activityId } })))?.activity ?? null;
 }
 
 export async function generateMetadata({ params }: { params: Promise<Params> }): Promise<Metadata> {

@@ -373,12 +373,15 @@ export async function takedownDetail(staff: Staff, id: string) {
   if (!t) return null;
   const targets = Array.isArray(t.targets) ? (t.targets as unknown[]) : [];
   const objs = targets.filter((x): x is { table: string; id: string } => !!x && typeof x === "object");
-  const [places, events, activities, rule, optouts] = await Promise.all([
+  const listed = objs.filter((o) => o.table === "places" || o.table === "events").map((o) => o.id);
+  const [places, events, activities, rule, optouts, merges] = await Promise.all([
     objs.some((o) => o.table === "places") ? c.from("places").select(COLUMNS.places_brief).in("id", objs.filter((o) => o.table === "places").map((o) => o.id)).then((r) => rows(r, "places")) : Promise.resolve([]),
     objs.some((o) => o.table === "events") ? c.from("events").select(COLUMNS.events_brief).in("id", objs.filter((o) => o.table === "events").map((o) => o.id)).then((r) => rows(r, "events")) : Promise.resolve([]),
     objs.some((o) => o.table === "activities") ? c.from("activities").select(COLUMNS.activities_brief).in("id", objs.filter((o) => o.table === "activities").map((o) => o.id)).then((r) => rows(r, "activities")) : Promise.resolve([]),
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
+    // Merged records are one listing: the page ticks and unticks them together.
+    listed.length ? c.from("merges").select("kept_id, merged_id").is("undone_at", null).in("merged_id", listed).then((r) => rows<{ kept_id: string; merged_id: string }>(r, "merges")) : Promise.resolve([]),
   ]);
   // Taking down a venue leaves the events there listed, with its name: show them, so staff can take them down too.
   // They are linked to the place, or carry the tag (named in words only, or unlinked by the nightly job), or both.
@@ -389,7 +392,7 @@ export async function takedownDetail(staff: Staff, id: string) {
     ? (await Promise.all([upcoming(COLUMNS.events_brief, "place_id"), upcoming(`${COLUMNS.events_brief}, event_venue_tags!inner(place_id)`, "event_venue_tags.place_id")])).flat()
     : [];
   const atVenue = [...new Map(linked.map((e) => [e.id, e])).values()];
-  return { t, targets, places, events, activities, atVenue, rule, optouts };
+  return { t, targets, places, events, activities, atVenue, rule, optouts, merges };
 }
 
 export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {

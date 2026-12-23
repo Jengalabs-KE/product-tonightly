@@ -15,9 +15,9 @@ export async function loadToday(s: HubSource, where: Where, chip?: TodayChipKey,
   return s.api.call("getToday", { query: { city: "nairobi", ...point, ...(chip ? { chip } : {}), ...(areaId ? { areaId } : {}) } as never });
 }
 
-/** "87% match · Open now": only when the engine ranked the card; otherwise nothing, never a made-up number. */
+/** The engine's reason, only when it ranked the card. No percentage (U33): a 0 to 1 score read "0% match". */
 export function matchLine(c: Pick<TodayCard, "match">): string | null {
-  return c.match ? `${Math.round(c.match.score)}% match · ${c.match.reason}` : null;
+  return c.match?.reason || null;
 }
 
 /** "Sold out · Checked 3 hours ago": the card's warnings and its last check. Always said, never dropped. */

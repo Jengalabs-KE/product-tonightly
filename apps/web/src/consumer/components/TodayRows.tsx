@@ -13,10 +13,13 @@ import { Section } from "./Section";
 export type TodayData = ResponseOf<"getToday">;
 type Card = TodayData["rows"][number]["cards"][number];
 
-/** "92% match" and the engine's reason, only when the engine ranked the card. */
+/**
+ * The engine's reason, only when the engine ranked the card. No percentage (U33): the score runs from
+ * 0 to 1 and was printed as one, so a good pick read "0% match".
+ */
 export function matchLine(c: Pick<Card, "match">): string | undefined {
   if (!c.match) return undefined;
-  return `${Math.round(c.match.score)}% match · ${c.match.reason}`;
+  return c.match.reason || undefined;
 }
 
 /** "Sold out", "Hours not checked yet", then when we last checked. Said on every card, never dropped. */

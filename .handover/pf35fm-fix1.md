@@ -89,5 +89,5 @@ The brief has no "Done when" list. Line by line from the task:
 ## Left
 
 - The review's minors 2, 3 and 5 to 8.
-- Branch names: the start branch, and the one assigned to this session, carry an AI vendor's name, against decision 146. So do earlier merge commit messages in this history. The review suggests cherry-picking when landing: take `a85283041` and this session's fix commit (not the merges).
+- Branch names: the start branch, and the one assigned to this session, carry an AI vendor's name, against decision 146. So do earlier merge commit messages in this history, and this session's own merge commit `375134f93` (git wrote the branch name into it; not rewritten, as that needs a force-push). The review suggests cherry-picking when landing: take `a85283041` and this session's fix commit (not the merges).
 - No STATUS.md edit. Suggested line: "pf35fm-fix1: the lock line no longer says nobody voted or picked when people did."

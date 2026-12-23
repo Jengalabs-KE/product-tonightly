@@ -55,7 +55,7 @@ Any row not true: tell Nilay the same day, with the row and the address. It is a
 
 - The removed rows themselves (name, point, outside IDs), so an import cannot add them again.
 - A person's own Take about a removed place or event. Only they see it: nobody else can open it, read its comments or find it on their list of Takes.
-- The venue's name on events that are listed there already. They are other people's listings. The console shows the upcoming ones before Remove, so staff can tick them too. A new event found there later goes to a curator first.
+- The venue's name on events that are listed there already. They are other people's listings (Nilay, 22 Dec 2026: "Keep it on events"). Staff see the tag "venue taken down" on them. The console shows the upcoming ones on the request, so staff can tick them too. A new event found there later goes to a curator first.
 - The takedown request, the audit log and the block lists. Database backups until they age out.
 - Phones keep a night or plan already opened until it is next refreshed.
 

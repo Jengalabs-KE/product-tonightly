@@ -16,6 +16,13 @@
 # Restore drill, weekly at 03:40 on Sunday (server time). The health check warns if no drill passed in 30 days.
 40 3 * * 0 cd /PATH/TO/REPO && bash infra/monitoring/backup-drill.sh --apply >>"$HOME/.local/state/plansy-monitoring/drill.log" 2>&1
 
-# Nightly backup of staging, kept 7 deep. It writes to infra/staging/backups/nightly/ and prunes only that folder, so deploy.sh's
-# pre-deploy backups (in infra/staging/backups/) are never replaced or deleted by it. --apply is needed: without it the script only prints its plan.
+# Nightly encrypted backup of staging (database and photos), newest 7 kept, none older than 30 days except the newest. It writes to
+# infra/staging/backups/nightly/ and prunes only that folder. --apply is needed: without it the script only prints its plan.
 25 2 * * * cd /PATH/TO/REPO && bash infra/monitoring/nightly-backup.sh --apply >>"$HOME/.local/state/plansy-monitoring/backup.log" 2>&1
+
+# Copy the deletion list out of the database every 5 minutes, so a restore never brings back someone deleted since the backup.
+*/5 * * * * cd /PATH/TO/REPO && bash infra/monitoring/deletion-list.sh sync --apply >>"$HOME/.local/state/plansy-monitoring/backup.log" 2>&1
+
+# Weekly: every kept backup is whole, and the newest one really restores (into the drill database, which is then dropped).
+10 4 * * 0 cd /PATH/TO/REPO && bash infra/monitoring/verify-backup.sh --all >>"$HOME/.local/state/plansy-monitoring/backup.log" 2>&1
+30 4 * * 0 cd /PATH/TO/REPO && bash infra/monitoring/backup-drill.sh --apply --from-latest >>"$HOME/.local/state/plansy-monitoring/drill.log" 2>&1

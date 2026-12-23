@@ -197,7 +197,9 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
     id=name-input name="First name" ink=rgb(243,244,246)
   bg=rgb(23,24,28)
     role=button id=next name="Next" bg=rgb(147,178,255)
-      ink=rgb(23,24,28) "Next""
+      ink=rgb(23,24,28) "Next"
+    role=button id=another-number name="Use another number" bg=rgba(0,0,0,0)
+      ink=rgb(147,178,255) "Use another number""
 `;
 
 exports[`each onboarding screen renders in light and dark > Name: a snapshot in each theme, and the two differ > light 1`] = `
@@ -209,7 +211,9 @@ exports[`each onboarding screen renders in light and dark > Name: a snapshot in 
     id=name-input name="First name" ink=rgb(23,24,28)
   bg=rgb(245,246,248)
     role=button id=next name="Next" bg=rgb(36,87,245)
-      ink=rgb(255,255,255) "Next""
+      ink=rgb(255,255,255) "Next"
+    role=button id=another-number name="Use another number" bg=rgba(0,0,0,0)
+      ink=rgb(27,70,209) "Use another number""
 `;
 
 exports[`each onboarding screen renders in light and dark > Phone number: a snapshot in each theme, and the two differ > dark 1`] = `
@@ -228,9 +232,9 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     role=link
       ink=rgb(147,178,255) "How we use your number and data (Privacy notice)"
   id=terms-line
-    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules. I am 18 or older." checked=false
       bg=rgb(32,34,39)
-      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules"
+      ink=rgb(243,244,246) "I agree to the Terms of use and Community rules. I am 18 or older."
     role=link id=terms-link
       ink=rgb(147,178,255) "Read the Terms of use"
   ink=rgb(158,162,170) "Have an account?"
@@ -257,9 +261,9 @@ exports[`each onboarding screen renders in light and dark > Phone number: a snap
     role=link
       ink=rgb(27,70,209) "How we use your number and data (Privacy notice)"
   id=terms-line
-    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules" checked=false
+    role=checkbox id=terms-agree name="I agree to the Terms of use and Community rules. I am 18 or older." checked=false
       bg=rgb(255,255,255)
-      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules"
+      ink=rgb(23,24,28) "I agree to the Terms of use and Community rules. I am 18 or older."
     role=link id=terms-link
       ink=rgb(27,70,209) "Read the Terms of use"
   ink=rgb(103,106,114) "Have an account?"
@@ -343,13 +347,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       ink=rgb(243,244,246) "Late nights"
   ink=rgb(158,162,170) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(243,244,246,0.09)
-    role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(32,34,39)
+    role=tab name="Under 1,000" selected=false
       ink=rgb(211,214,220) "Under 1,000"
-    role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="1–2,000" selected=false
       ink=rgb(211,214,220) "1–2,000"
-    role=tab name="2–4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2–4,000" selected=false
       ink=rgb(211,214,220) "2–4,000"
-    role=tab name="More" selected=false bg=rgba(0,0,0,0)
+    role=tab name="More" selected=false
       ink=rgb(211,214,220) "More"
   ink=rgb(158,162,170) "Your areas"
   role=group name="Your areas"
@@ -429,13 +434,14 @@ exports[`each onboarding screen renders in light and dark > Taste pick: a snapsh
       ink=rgb(23,24,28) "Late nights"
   ink=rgb(103,106,114) "Usual spend each (KSh)"
   role=tablist name="Usual spend each" bg=rgba(23,24,28,0.07)
-    role=tab name="Under 1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(255,255,255)
+    role=tab name="Under 1,000" selected=false
       ink=rgb(71,74,81) "Under 1,000"
-    role=tab name="1–2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="1–2,000" selected=false
       ink=rgb(71,74,81) "1–2,000"
-    role=tab name="2–4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2–4,000" selected=false
       ink=rgb(71,74,81) "2–4,000"
-    role=tab name="More" selected=false bg=rgba(0,0,0,0)
+    role=tab name="More" selected=false
       ink=rgb(71,74,81) "More"
   ink=rgb(103,106,114) "Your areas"
   role=group name="Your areas"
@@ -509,13 +515,14 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(158,162,170) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(158,162,170) "Most I'll spend each (KSh)"
   role=tablist name="Most I'll spend each" bg=rgba(243,244,246,0.09)
-    role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(32,34,39)
+    role=tab name="1,000" selected=false
       ink=rgb(211,214,220) "1,000"
-    role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2,000" selected=false
       ink=rgb(211,214,220) "2,000"
-    role=tab name="4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="4,000" selected=false
       ink=rgb(211,214,220) "4,000"
-    role=tab name="No limit" selected=false bg=rgba(0,0,0,0)
+    role=tab name="No limit" selected=false
       ink=rgb(211,214,220) "No limit"
   ink=rgb(158,162,170) "Can't travel to"
   role=group name="Can't travel to"
@@ -565,13 +572,14 @@ exports[`each onboarding screen renders in light and dark > Three quick taps: a 
   ink=rgb(103,106,114) "Allergies are health facts: kept private, used only to filter. Other people see a count, never who set what."
   ink=rgb(103,106,114) "Most I'll spend each (KSh)"
   role=tablist name="Most I'll spend each" bg=rgba(23,24,28,0.07)
-    role=tab name="1,000" selected=false bg=rgba(0,0,0,0)
+    bg=rgb(255,255,255)
+    role=tab name="1,000" selected=false
       ink=rgb(71,74,81) "1,000"
-    role=tab name="2,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="2,000" selected=false
       ink=rgb(71,74,81) "2,000"
-    role=tab name="4,000" selected=false bg=rgba(0,0,0,0)
+    role=tab name="4,000" selected=false
       ink=rgb(71,74,81) "4,000"
-    role=tab name="No limit" selected=false bg=rgba(0,0,0,0)
+    role=tab name="No limit" selected=false
       ink=rgb(71,74,81) "No limit"
   ink=rgb(103,106,114) "Can't travel to"
   role=group name="Can't travel to"
@@ -605,7 +613,7 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
       ink=rgb(243,244,246) "Sign in"
     role=button id=not-now name="Not now" bg=rgba(0,0,0,0)
       ink=rgb(147,178,255) "Not now"
-    id=kept-line ink=rgb(158,162,170) "Without an account, saves stay on this phone and move over when you sign up.""
+    id=kept-line ink=rgb(158,162,170) "Without an account, saves and plans stay on this phone and move over when you sign up.""
 `;
 
 exports[`each onboarding screen renders in light and dark > Welcome: a snapshot in each theme, and the two differ > light 1`] = `
@@ -621,5 +629,5 @@ exports[`each onboarding screen renders in light and dark > Welcome: a snapshot 
       ink=rgb(23,24,28) "Sign in"
     role=button id=not-now name="Not now" bg=rgba(0,0,0,0)
       ink=rgb(27,70,209) "Not now"
-    id=kept-line ink=rgb(103,106,114) "Without an account, saves stay on this phone and move over when you sign up.""
+    id=kept-line ink=rgb(103,106,114) "Without an account, saves and plans stay on this phone and move over when you sign up.""
 `;

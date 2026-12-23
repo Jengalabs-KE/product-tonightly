@@ -157,6 +157,9 @@ export const CATALOGUE: readonly TypeDef[] = [
   T({ type: "plan_option_turned_down", label: "The next best is up", group: "plans", base: "plan", planBound: true, liveStates: OPEN, whatsapp: "never", staleAfterMin: 12 * 60, inApp: true }),
   // K12: the organiser's self booking has no answer yet. It uses one of their slots (plan/12 1.7).
   T({ type: "plan_self_check", label: "Did they say yes?", group: "bookings", base: "plan", planBound: true, liveStates: ["booking"], whatsapp: "never", staleAfterMin: 3 * 60, planCap: { counts: ["organiser"] } }),
+  // pf25: someone else has the booking now (a person on the desk, or you as the new organiser), or the
+  // desk has an answer. The organiser needs it, so it is outside the cap.
+  T({ type: "plan_booking_handoff", label: "Who's handling your booking", group: "bookings", base: "plan", planBound: true, liveStates: [...OPEN, ...DECIDED], whatsapp: "never", staleAfterMin: 12 * 60, planCap: "outside" }),
 
   // Bookings and money (queued by B29 and B23/B16 through send()) --------------------------------
   T({ type: "booking_confirmed", label: "Booking confirmed", group: "bookings", base: "plan", planBound: true, liveStates: DECIDED, whatsapp: "never", staleAfterMin: 12 * 60, switchable: false, later: true, planCap: { counts: ["organiser"] } }),

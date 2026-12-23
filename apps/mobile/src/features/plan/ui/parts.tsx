@@ -1,11 +1,12 @@
 import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
+import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
 import { useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
-import { memberLine, smallPlanNotice, tallyText, totalsVisible, type Step } from "../logic/rules";
+import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
 
@@ -108,18 +109,22 @@ export function StatusSteps({ steps }: { steps: Step[] }) {
   );
 }
 
-/** Live totals for one place, or nothing in a small Plan (founder decision 4). */
-export function TotalsLine({ t, voters, status }: { t: PitchTotals | undefined; voters: number; status: PlanStatus }) {
-  if (!totalsVisible(voters, status)) return null;
+type TotalsGate = { voted: boolean; status: PlanStatus; hidden?: boolean };
+const gate = ({ voted, status, hidden }: TotalsGate) => voteTotalsVisible({ voted, decided: isDecided(status), hidden: !!hidden });
+
+/** Live totals for one place, once the one rule (voteTotalsVisible) lets this person see them. */
+export function TotalsLine({ t, ...g }: TotalsGate & { t: PitchTotals | undefined }) {
+  if (!gate(g)) return null;
   const tally = t ?? { love: 0, in: 0, maybe: 0, pass: 0 };
   return <Text variant="caption" color="muted" testID="tally">{tallyText(tally)}</Text>;
 }
 
-export function SmallPlanNotice({ voters, status }: { voters: number; status: PlanStatus }) {
-  if (totalsVisible(voters, status)) return null;
+/** When totals show, and that a small Plan is not anonymous. Hidden votes have their own notice. */
+export function SmallPlanNotice({ status, hidden }: { status: PlanStatus; hidden?: boolean }) {
+  if (isDecided(status) || hidden) return null;
   return (
     <View testID="small-plan-notice">
-      <Notice tone="plain" icon="eyes">{smallPlanNotice(voters)}</Notice>
+      <Notice tone="plain" icon="eyes">{VOTE_TOTALS_NOTE}</Notice>
     </View>
   );
 }

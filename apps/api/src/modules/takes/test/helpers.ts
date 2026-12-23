@@ -1,3 +1,4 @@
+import { versionOf } from "../moderation";
 import { randomUUID } from "node:crypto";
 import { fillPath } from "@tonightly/contracts";
 import { fakeIp, nairobi, signIn, testEnv, type TestEnv } from "../../../../test/helpers";
@@ -58,6 +59,8 @@ export interface TakesEnv extends TestEnv {
   anon: TakesClient;
   person(opts?: { ageDays?: number; trust?: number; ip?: string; deviceId?: string }): Promise<Person>;
   staff(role: "moderator" | "founder" | "curator", opts?: { ageDays?: number }): Promise<Person>;
+  /** A report's version, as the staff queue gives it when read now. */
+  seen(reportId: string): Promise<string>;
   place(over?: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string }): Promise<string>;
   event(placeId: string, startsInHours: number): Promise<string>;
 }
@@ -85,6 +88,10 @@ export async function takesEnv(): Promise<TakesEnv> {
       const p = await person(opts);
       await env.admin.sql`insert into public.staff_roles (user_id, role) values (${p.userId}, ${role})`;
       return p;
+    },
+    async seen(reportId: string) {
+      const [r] = await env.deps.db.service(null, (tx) => tx<{ version: string }[]>`select ${versionOf(tx)} as version from public.reports r where r.id = ${reportId}`);
+      return r!.version;
     },
     async place(over: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string } = {}) {
       const city = await nairobi(env);

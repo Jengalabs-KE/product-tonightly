@@ -1,0 +1,18 @@
+[Unit]
+Description=Plansy places refresh (weekly)
+OnFailure=plansy-job-alert@places.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+# Settings (names in infra/jobs/jobs.env.example; values only on the server, mode 600).
+Environment=JOBS_ENV_FILE=@ROOT@/infra/jobs/jobs.env
+# run-job.sh adds the lock, 3 tries of up to 4 h each, the disk guard, the run record and the alert.
+ExecStart=/usr/bin/env bash @ROOT@/infra/jobs/run-job.sh places
+# Only acts when systemd cut the job off: removes the import container the runner could not.
+ExecStopPost=/usr/bin/env bash @ROOT@/infra/jobs/systemd/stop-leftovers.sh places
+# Above the runner's worst case (3 tries of 4 h and the waits between them).
+TimeoutStartSec=13h
+# Room for the clean-up above when Docker is slow (30 s to ask it, 60 s for each container).
+TimeoutStopSec=5min
+UMask=0077

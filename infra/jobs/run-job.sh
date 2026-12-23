@@ -31,6 +31,9 @@ if [ -f "$ENV_FILE" ]; then
   if [ -n "$(find "$ENV_FILE" -maxdepth 0 -perm /077 2>/dev/null)" ] || [ ! -O "$ENV_FILE" ]; then
     echo "$ENV_FILE must be owned by this user and mode 600 (chmod 600 $ENV_FILE); not started." >&2; exit 2
   fi
+  # A badly quoted value makes the shell print part of it, so it is tried first with all output thrown away.
+  bash -eu -c '. "$1"' _ "$ENV_FILE" >/dev/null 2>&1 \
+    || { echo "$ENV_FILE could not be read (put values in single quotes); not started." >&2; exit 2; }
   set -a; . "$ENV_FILE"; set +a
 fi
 ALERT_SH=${JOBS_ALERT_SH:-$ROOT/infra/monitoring/alert.sh}
@@ -58,6 +61,8 @@ case "$NAME" in
 esac
 FINAL_CODES=${JOB_FINAL_CODES-}   # exit codes that are a deliberate stop, not a fault: no retry, straight to the alert
 [ "$NAME" = places ] && FINAL_CODES=${JOB_FINAL_CODES-1}   # a drift stop (exit 1) must not pull Overpass again
+# The tick exits 3 for a failed night or step: it tries the sources again itself, 15 minutes later.
+[ "$NAME" = events ] && FINAL_CODES=${JOB_FINAL_CODES-3}
 SOURCE_ENTRY=""
 if [[ "$NAME" == src-* ]]; then
   SRC=${NAME#src-}
@@ -109,6 +114,10 @@ if [ "$DRY" = 1 ]; then
 fi
 
 export JOBS_STATE_DIR="$STATE" PLANSY_UNDER_RUNJOB=1   # job-places.sh writes per-source marks here; tick.sh leaves alerting to us
+# Does this runner's alert reach a person? If so, a job does not post the same failure to its own webhook too.
+# alert.sh reads monitoring.env after the environment, so a line there wins. Nothing of the file is printed.
+ROUTES=$(bash -c '[ -f "$1" ] && . "$1" >/dev/null 2>&1; printf %s "${ALERT_ROUTES:-log}"' _ "${MONITORING_ENV_FILE:-$ROOT/infra/monitoring/monitoring.env}" 2>/dev/null)
+if grep -Eq '(^|,) *(email|whatsapp|ntfy) *(,|$)' <<<"$ROUTES"; then export PLANSY_JOB_PAGES=1; else export PLANSY_JOB_PAGES=0; fi
 mkdir -p "$STATE/logs"
 LOG="$STATE/logs/$NAME-$(date +%F).log"
 say() { printf '%s %s %s\n' "$(date -Iseconds)" "$NAME" "$1" | tee -a "$LOG"; }
@@ -126,8 +135,9 @@ FAILING="$STATE/$NAME.failing"
 
 # One FAIL alert per problem: the marker says one was sent. It is written only if the alert went out,
 # so a route that failed is tried again on the next run.
+# Each run that still fails renews the marker's time: the health check trusts it only while it is recent.
 alert_fail() {
-  if [ -f "$FAILING" ]; then say "still failing; the alert was already sent"; return; fi
+  if [ -f "$FAILING" ]; then touch "$FAILING"; say "still failing; the alert was already sent"; return; fi
   # pipefail: the pipe fails when alert.sh fails, whatever tee does.
   if bash "$ALERT_SH" FAIL "Plansy job $NAME: $1" <<<"$2" 2>&1 | tee -a "$LOG"; then
     printf '%s\t%s\n' "$(date -Iseconds)" "$1" >"$FAILING"
@@ -182,7 +192,8 @@ stop_container() {
 attempt=0; rc=1; wait_s=$BACKOFF
 while [ "$attempt" -lt "$ATTEMPTS" ]; do
   attempt=$((attempt + 1))
-  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt"
+  # systemd's run id is at the end, so stop-leftovers.sh removes only the container of its own run.
+  export PLANSY_JOB_CONTAINER="plansy-job-$NAME-$$-$attempt${INVOCATION_ID:+-$INVOCATION_ID}"
   say "try $attempt of $ATTEMPTS: ${CMD[*]}"
   timeout --kill-after=60 "$TIMEOUT" "${CMD[@]}" >>"$LOG" 2>&1; rc=$?
   [ "$rc" = 0 ] && break
@@ -210,6 +221,7 @@ fi
 result=failed; [ "$rc" = 124 ] && result=timeout
 record "$result" "$attempt" "$rc"
 say "$result after $attempt tries (exit $rc)"
-alert_fail "failed after $attempt tries" "The $NAME job failed $attempt times (last exit $rc$([ "$rc" = 124 ] && echo ", timed out after $TIMEOUT")). It runs again at its next time. Log: $LOG"
+tries=tries; times=times; [ "$attempt" != 1 ] || { tries=try; times=time; }
+alert_fail "failed after $attempt $tries" "The $NAME job failed $attempt $times (last exit $rc$([ "$rc" = 124 ] && echo ", timed out after $TIMEOUT")). It runs again at its next time. Log: $LOG"
 prune
 exit 1

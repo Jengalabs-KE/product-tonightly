@@ -122,6 +122,15 @@ export function withAddedPhotos(d: TakeDraftState, added: Photo[]): TakeDraftSta
   return { ...d, photos: [...d.photos, ...added], photoConsent: false };
 }
 
+/**
+ * pxbill: a refused post names each cleared photo by its place in what was sent (`body.photos.1.path`). This
+ * marks those on the form by path, as photos that can't be posted: the form may show others that were not sent.
+ */
+export function markCleared(d: TakeDraftState, sent: readonly { path: string }[] | undefined, issues: readonly { path: string }[] | undefined): TakeDraftState {
+  const gone = new Set((issues ?? []).flatMap((i) => sent?.[Number(/^body\.photos\.(\d+)\.path$/.exec(i.path)?.[1])]?.path ?? []));
+  return gone.size ? { ...d, photos: d.photos.map((p) => (p.path && gone.has(p.path) ? { ...p, state: "failed" as const } : p)) } : d;
+}
+
 /** A draft filled from a Take, to edit it. */
 export function fromTake(t: Take): TakeDraftState {
   return {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { IsoTime } from "./common";
+import { webLink } from "./listings";
 import { DATA_TIME_ZONE, HOUR, MINUTE, DAY, STALE_LIMITS, WEEKDAYS_LONG, parts, toDate, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale } from "./data-dates";
 export { DATA_TIME_ZONE, STALE_LIMITS, nairobiDayKey, dayMonth, weekdayDayMonth, isPlaceStale };
 
@@ -83,6 +84,32 @@ export function dropPaused<T extends { source: DataSourceId }>(items: readonly T
 }
 
 // ---------------------------------------------------------------------------------------------------
+// The sources screen (U1 `sources`), shared by web and phone
+
+const CADENCE = { hourly: "Hourly", daily: "Daily", weekly: "Weekly" } as const;
+
+export type SourceGroup = { name: string; rows: DataSource[] };
+
+/** Rows with the same group show as one line, in registry order. */
+export function groupSources(registry: readonly DataSource[]): SourceGroup[] {
+  const groups = new Map<string, SourceGroup>();
+  for (const s of registry) {
+    const g = groups.get(s.group) ?? { name: s.group, rows: [] };
+    g.rows.push(s);
+    groups.set(s.group, g);
+  }
+  return [...groups.values()];
+}
+
+/** "Weekly", "Paused", or "Weekly · Claimed pages paused" when only part of a group is off. */
+export function groupState(g: SourceGroup): { text: string; paused: boolean } {
+  const on = g.rows.filter((s) => s.state === "on");
+  if (!on.length) return { text: "Paused", paused: true };
+  const off = g.rows.filter((s) => s.state !== "on");
+  return { text: [CADENCE[on[0]!.cadence], off.length ? `${off.map((s) => s.label).join(", ")} paused` : null].filter(Boolean).join(" · "), paused: false };
+}
+
+// ---------------------------------------------------------------------------------------------------
 // Time and dates, always in Nairobi time
 
 /** "4pm", "5:40pm", "midnight", "noon". */
@@ -108,6 +135,17 @@ function relativeDay(at: string, now: Date): string {
   if (k === today) return "today";
   if (k === addDays(today, -1)) return "yesterday";
   return dayMonth(at);
+}
+/** "5pm", "yesterday at 5pm", "8 Dec at 5pm": a time of day, with its day when it is not today's. */
+export function atWords(at: string, now: Date): string {
+  const day = relativeDay(at, now);
+  return day === "today" ? clock(at) : `${day} at ${clock(at)}`;
+}
+
+/** "Saved at 9:10am", "Saved yesterday at 9pm", "Saved 9 Dec at 9:10am". */
+function savedWords(savedAt: string, now: Date): string {
+  const words = atWords(savedAt, now);
+  return words === clock(savedAt) ? `Saved at ${words}` : `Saved ${words}`;
 }
 
 // ---------------------------------------------------------------------------------------------------
@@ -299,7 +337,7 @@ export function buildTrendFeed(input: {
   return {
     state: "ready",
     rows,
-    headLine: `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : updatedAgo(input.lastRunAt, input.now)} · Counts this week`,
+    headLine: `${input.savedAt !== undefined ? savedWords(input.savedAt, input.now) : updatedAgo(input.lastRunAt, input.now)} · Counts this week`,
     stale,
     staleLine: !stale
       ? null
@@ -328,6 +366,83 @@ export function trendWhy(trend: TrendRecord, registry: readonly DataSource[], ch
   return { rows, foot: `Checked ${clock(checkedAt)}. Numbers are rounded down.`, daily };
 }
 
+export type TrendWhyView =
+  | { state: "paused" }
+  | { state: "missing"; name: string | null; title: string; body: string }
+  | {
+      state: "ready";
+      placeId: string;
+      name: string;
+      kindLine: string;
+      rows: Array<{ source: PublicTrendSource | "takes"; label: string; count: string }>;
+      /** When the counts were checked, with the day when it is not today. */
+      checkedLine: string;
+      stale: boolean;
+      staleLine: string | null;
+      pausedNote: string | null;
+      daily: Array<{ label: string; count: number }>;
+      /** The chart in words, for screen readers. */
+      chartLabel: string;
+    };
+
+/**
+ * "Why it's trending" for one place (U1 `trending-why`). Shown only from counts that have a live source and
+ * a check time: with no run time, no record or no live count, it says so and shows no number. Old counts
+ * stay, marked with their day and time; the seven days end on the day of the run, not on today.
+ */
+export function buildTrendWhy(input: {
+  trends: readonly TrendRecord[];
+  registry: readonly DataSource[];
+  lastRunAt: string | null;
+  placeId: string;
+  now: Date;
+  /** Offline: when the counts were saved. No stale claim then. */
+  savedAt?: string;
+}): TrendWhyView {
+  const live = liveTrendSources(input.registry);
+  if (!live.length) return { state: "paused" };
+  const trend = input.trends.find((t) => t.placeId === input.placeId);
+  const counted = trend ? live.filter((s) => trend.counts[s] !== undefined) : [];
+  if (!trend || !counted.length) {
+    return {
+      state: "missing",
+      name: trend?.name ?? null,
+      title: "No trend counts for this place",
+      body: "No live source has counted public posts naming it this week.",
+    };
+  }
+  if (input.lastRunAt === null) {
+    return { state: "missing", name: trend.name, title: "Trend counts have no check time", body: "We only show counts with the time they were checked." };
+  }
+  const paused = PUBLIC_TREND_SOURCES.filter((s) => !live.includes(s));
+  const pausedNote = paused.length ? `${paused.map((s) => TREND_SHORT[s]).join(" and ")} counts are paused for now and are not shown.` : null;
+  const at = atWords(input.lastRunAt, input.now);
+  if (counted.reduce((n, s) => n + trend.counts[s]!.week, 0) < TREND_THRESHOLD) {
+    return {
+      state: "missing",
+      name: trend.name,
+      // "Not trending this week" is a claim about this week: never make it from old counts.
+      title: input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now) ? "No fresh trend counts for this place" : "Not trending this week",
+      body: `A place needs ${TREND_THRESHOLD}+ public posts in a week to trend. Counted ${at}.${pausedNote ? ` ${pausedNote}` : ""}`,
+    };
+  }
+  const why = trendWhy(trend, input.registry, input.lastRunAt, new Date(input.lastRunAt));
+  const stale = input.savedAt === undefined && isTrendStale(input.lastRunAt, input.now);
+  return {
+    state: "ready",
+    placeId: trend.placeId,
+    name: trend.name,
+    kindLine: `${trend.kind} · ${trend.area}`,
+    rows: why.rows,
+    checkedLine: `${input.savedAt !== undefined ? `${savedWords(input.savedAt, input.now)}. ` : ""}Checked ${at}. Numbers are rounded down.`,
+    stale,
+    staleLine: stale ? `These counts are from ${at}. Trends normally refresh every hour.` : null,
+    pausedNote,
+    daily: why.daily,
+    chartLabel: `Public posts by day, rounded down: ${why.daily.map((d) => `${d.label} ${roundDownCount(d.count)}`).join(", ")}`,
+  };
+}
+
 // ---------------------------------------------------------------------------------------------------
 // Events
 
@@ -343,6 +458,8 @@ export const EventRecord = z.strictObject({
   currency: z.string().regex(/^[A-Z]{3}$/),
   ticketState: z.enum(["on_sale", "few_left", "sold_out"]).nullable(),
   source: z.enum(["ticket_seller", "venue_site"]),
+  /** The organiser's or seller's own page, when we hold one. */
+  ticketUrl: z.string().max(2000).nullable().optional(),
   checkedAt: IsoTime,
   tags: z.array(z.enum(["live_music"])),
 });
@@ -422,7 +539,7 @@ export function buildEventsList(input: {
   const firstLabel = parts(nairobiDayStart(today, 12));
   const lastLabel = parts(nairobiDayStart(last, 12));
   const span = firstLabel.m === lastLabel.m ? `${firstLabel.wd} ${firstLabel.d}` : weekdayDayMonth(nairobiDayStart(today, 12));
-  const headLine = `${input.savedAt !== undefined ? `Saved at ${clock(input.savedAt)}` : input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
+  const headLine = `${input.savedAt !== undefined ? savedWords(input.savedAt, now) : input.runFinishedAt ? `Updated ${relativeDay(input.runFinishedAt, now)} ${clock(input.runFinishedAt)}` : "Not updated yet"} · ${span} to ${weekdayDayMonth(nairobiDayStart(last, 12))}`;
 
   const group = (list: EventRecord[]): EventDay[] => {
     const days = new Map<string, EventDay>();
@@ -484,9 +601,12 @@ function eventsStaleLine(runFinishedAt: string | null, now: Date): string {
 export function buildEventView(e: EventRecord, registry: readonly DataSource[], now: Date, dropAt: "start" | "end" = "start", runFinishedAt?: string | null): {
   staleLine: string | null;
   name: string; when: string; venueName: string; placeId: string | null; tag: EventRow["tag"]; checked: string; price: string; source: string; tickets: boolean;
+  /** Set only when tickets are on sale and we hold a real link (pf22). */
+  ticketUrl: string | null;
 } | null {
   if (!isLive(registry, e.source)) return null;
   if (Date.parse(dropAt === "end" && e.endsAt ? e.endsAt : e.startsAt) <= now.getTime()) return null;
+  const tickets = e.source === "ticket_seller" && !!e.priceMinor && e.ticketState !== "sold_out";
   return {
     staleLine: runFinishedAt !== undefined && isEventsStale(runFinishedAt, now) ? eventsStaleLine(runFinishedAt, now) : null,
     name: e.name,
@@ -497,7 +617,8 @@ export function buildEventView(e: EventRecord, registry: readonly DataSource[], 
     checked: checkedEvent(e.checkedAt, now),
     price: price(e),
     source: creditLine(e.source, e.checkedAt),
-    tickets: e.source === "ticket_seller" && !!e.priceMinor && e.ticketState !== "sold_out",
+    tickets,
+    ticketUrl: tickets ? webLink(e.ticketUrl) : null,
   };
 }
 

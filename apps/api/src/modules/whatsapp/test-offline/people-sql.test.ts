@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Deps } from "../../../deps";
 import type { Tx } from "../../../lib/db";
 import { loadWhatsappConfig } from "../config";
+import { AgentOutbox } from "../adapters";
 import { DbBookingPort, diffPeople, loadPeople, PEOPLE_KIND, writePeople } from "../people";
 import { whatsappHandlers } from "../routes";
 import { API_CONFIG, FRIEND, ORGANISER, simGateway } from "./support";
@@ -108,8 +109,10 @@ describe.skipIf(!PG_URL)("the people SQL on a real Postgres", () => {
   });
 
   it("the hand-off is one agent-outbox row that the booking agent can read", async () => {
-    const r = await new DbBookingPort(deps).handOff({ sessionId: "pabc234def", code: "ABC234", organiserRef: "wa:ph_0123", placeName: "Saffron Yard", slot: new Date("2026-12-04T17:00:00Z"), partySize: 4, occasion: "dinner", requestedAt: new Date("2026-12-04T09:05:00Z") });
+    const outbox = new AgentOutbox();
+    const r = await new DbBookingPort(outbox).handOff({ sessionId: "pabc234def", code: "ABC234", organiserRef: "wa:ph_0123", placeName: "Saffron Yard", slot: new Date("2026-12-04T17:00:00Z"), partySize: 4, occasion: "dinner", requestedAt: new Date("2026-12-04T09:05:00Z") });
     expect(r.ok).toBe(true);
+    await sql.begin((tx) => outbox.write(tx as unknown as Tx));
     const [e] = await sql<{ stream: string; type: string; planRef: string; payload: Record<string, unknown>; consumedAt: Date | null }[]>`select stream, type, plan_ref, payload, consumed_at from public.whatsapp_agent_events`;
     expect(e).toMatchObject({ stream: "booking", type: "book_requested", planRef: "pabc234def", consumedAt: null });
     expect(e!.payload).toMatchObject({ placeName: "Saffron Yard", partySize: 4, slot: "2026-12-04T17:00:00.000Z" });

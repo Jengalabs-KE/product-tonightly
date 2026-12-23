@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Badge, Button, TabBar, Text, Wordmark, type TabItem } from "@tonightly/ui-web";
 import { mayLeave } from "../_lib/leave";
 import { useVenueSession } from "../_lib/session";
@@ -45,12 +45,28 @@ export function VenueShell({ placeId, name, role, children }: { placeId: string;
   const base = `/venues/${placeId}`;
   const rest = path.startsWith(base) ? path.slice(base.length).split("/")[1] ?? "" : "";
   const active = VENUE_TABS.some((t) => t.key === rest) ? rest : "listing";
+  const open = (k: string) => {
+    if (k !== active && !mayLeave()) return false;
+    if (k !== active) router.push(k === "listing" ? base : `${base}/${k}`);
+    return true;
+  };
+  // In the sidebar the tabs stand in a column, so Up and Down move too (the kit answers Left and Right).
+  const upDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (!step || !window.matchMedia("(min-width: 1024px)").matches) return;
+    const tabs = [...e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')];
+    const at = tabs.indexOf(e.target as HTMLButtonElement);
+    if (at < 0) return;
+    e.preventDefault();
+    const to = (at + step + tabs.length) % tabs.length;
+    if (open(VENUE_TABS[to]!.key)) tabs[to]!.focus();
+  };
   return (
     <div className="v-app">
       <aside className="v-side">
         <div className="v-side-brand"><Brand /></div>
-        <div className="v-nav">
-          <TabBar items={VENUE_TABS} active={active} label={`${name}: venue page`} onChange={(k) => { if (k !== active && mayLeave()) router.push(k === "listing" ? base : `${base}/${k}`); }} />
+        <div className="v-nav" onKeyDown={upDown}>
+          <TabBar items={VENUE_TABS} active={active} label={`${name}: venue page`} onChange={open} />
         </div>
         <div className="v-side-plan v-soft">
           <Text variant="label" as="p">Free plan</Text>

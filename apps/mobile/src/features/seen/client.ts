@@ -10,6 +10,7 @@ import { useMemo } from "react";
 import type * as C from "../../../../api/src/modules/seen/contract";
 import { API_URL } from "@/src/shell/config";
 import type { SessionStore } from "@/src/shell/session";
+import { asOneAccount } from "@/src/shell/oneAccount";
 import { useShell } from "@/src/shell/Shell";
 
 /** The output type of a zod schema, without importing zod into the app. */
@@ -69,16 +70,7 @@ export function makeSeenClient(session: SessionStore, deviceId: string, baseUrl:
   return {
     async call(name, ...args) {
       const params = (args[0] as { params?: Record<string, string> } | undefined)?.params;
-      const token = await session.getAccessToken();
-      try {
-        return (await once(name, params, token, deviceId, baseUrl)) as never;
-      } catch (e) {
-        if (!(e instanceof ApiCallError) || e.status !== 401 || !token || session.getState().status !== "signedIn") throw e;
-        session.invalidateAccess(token);
-        const fresh = await session.getAccessToken();
-        if (!fresh || fresh === token) throw e;
-        return (await once(name, params, fresh, deviceId, baseUrl)) as never;
-      }
+      return (await asOneAccount(session, (token) => once(name, params, token, deviceId, baseUrl))) as never;
     },
   };
 }

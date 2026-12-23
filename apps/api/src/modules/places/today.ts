@@ -2,9 +2,9 @@ import type { TodayCard, TodayRow, TodayResponse } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { gateWhere, viewerSwitches } from "../consents/switch";
+import { gateWhere, readConsent, viewerSwitches } from "../consents/switch";
 import { feedFor } from "./discovery";
-import { trendingFeed } from "./trending";
+import { trendingFeed, trendState } from "./trending";
 import { TODAY_ROW_TITLES, isReliable, todayPlan, type TodayChip, type TodayRowKey } from "../../../../../packages/ranking/src/index";
 
 /**
@@ -74,6 +74,9 @@ const EMPTY: Record<TodayRowKey, string> = {
   want_to_go: "Places you save will show here.",
 };
 
+/** What the trend rows say while the hourly run is switched off. */
+export const TRENDS_PAUSED_EMPTY = "Trend counts are switched off for now.";
+
 /** A small cache of the viewer's own saved and visited places, as cards. */
 async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"): Promise<TodayCard[]> {
   const rows = await deps.db.asUser(viewer, (tx) =>
@@ -98,11 +101,10 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
   }));
 }
 
-/** The viewer's personalisation switch (a copy of their latest consent answer). A read that fails counts as off. */
+/** The viewer's personalisation switch: their latest answer, also when they have no taste profile (yet). A read that fails counts as off. */
 async function personalisationOn(deps: Deps, viewer: string): Promise<boolean> {
   try {
-    const [r] = await deps.db.asUser(viewer, (tx) => tx<{ personalisation: boolean }[]>`select personalisation from public.taste_profiles where user_id = ${viewer}`);
-    return r?.personalisation === true;
+    return (await deps.db.asUser(viewer, (tx) => readConsent(tx, viewer, "personalisation")))?.granted === true;
   } catch {
     return false;
   }
@@ -155,13 +157,18 @@ export const todayHandlers: Handlers = {
     const feed = (name: Parameters<typeof feedFor>[2], over: Record<string, unknown> = {}) =>
       safe(async () => { const f = await feedFor(deps, viewer, name, { ...base, ...over } as never); note(f.advisories); return f.items as unknown as FeedItem[]; });
 
+    // Read first: with the hourly run switched off, its old lists are not read as trends at all.
+    const trendRun = await safe(() => trendState(deps, city.id));
+    const paused = trendRun.ok && trendRun.v.paused;
+    const noTrends = Promise.resolve({ ok: true as const, v: [] as Awaited<ReturnType<typeof trendingFeed>> });
+
     const [nearby, forYou, rightNow, events, trendPlaces, trendEvents, visited, saved] = await Promise.all([
       feed("nearby"),
       want.has("picks") ? feed("for_you") : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
       want.has("right_now") ? feed("right_now") : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
       want.has("whats_on") ? feed(eventsFeed, { at: eventsAt }) : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
-      safe(() => trendingFeed(deps, viewer, city.id, "place", 12)),
-      safe(() => trendingFeed(deps, viewer, city.id, "event", 12)),
+      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "place", 12)),
+      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "event", 12)),
       personal && viewer && want.has("visited") ? safe(() => mine(deps, viewer, "visited")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
       personal && viewer && want.has("want_to_go") ? safe(() => mine(deps, viewer, "want_to_go")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
     ]);
@@ -205,7 +212,8 @@ export const todayHandlers: Handlers = {
         case "trending_near": return { cards: dedupe(trends.filter((t) => t.kind === "place").map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok };
         case "social": return { cards: dedupe(trends.filter((t) => t.reasons.some((r) => r.signal === "buzz_mention" && r.count > 0)).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
         case "new_rising": return { cards: dedupe(trends.filter((t) => t.isNew).map(trendCard).filter((c): c is TodayCard => !!c)).slice(0, 12), failed: !trendPlaces.ok && !trendEvents.ok };
-        case "reliable": return { cards: reliable, failed: !nearby.ok && !forYou.ok };
+        // Without `nearby`, an empty row is unread, not empty: it says failed, so no area is called quiet.
+        case "reliable": return { cards: reliable, failed: !nearby.ok && (!forYou.ok || !reliable.some((c) => shown(c, at))) };
         case "visited": return { cards: visited.ok ? visited.v : [], failed: !visited.ok };
         case "want_to_go": return { cards: saved.ok ? saved.v : [], failed: !saved.ok };
       }
@@ -215,7 +223,8 @@ export const todayHandlers: Handlers = {
       const { cards: all, failed } = rowOf(key);
       const cards = all.filter((c) => shown(c, at));
       const mineRow = key === "visited" || key === "want_to_go";
-      const empty = cards.length > 0 ? null : mineRow && !viewer ? "Sign in to see this row." : mineRow && !personal ? "Turn on personalisation in Settings to see this row." : EMPTY[key];
+      const offTrend = paused && (key === "trending_near" || key === "social" || key === "new_rising");
+      const empty = cards.length > 0 ? null : offTrend ? TRENDS_PAUSED_EMPTY : mineRow && !viewer ? "Sign in to see this row." : mineRow && !personal ? "Turn on personalisation in Settings to see this row." : EMPTY[key];
       return { key, title: TODAY_ROW_TITLES[key], cards, empty: failed ? null : empty, failed };
     });
 
@@ -227,6 +236,8 @@ export const todayHandlers: Handlers = {
       advisories: [...advisories.values()],
       usedPosition: pos.lat !== undefined && q.pointFrom !== "area" && q.pointFrom !== "map_pick",
       personal,
+      // Left out when it could not be read: the screens then claim nothing about the trend run.
+      ...(trendRun.ok ? { trends: trendRun.v } : {}),
     };
   }),
 };

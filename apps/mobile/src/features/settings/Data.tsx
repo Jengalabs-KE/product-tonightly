@@ -21,6 +21,7 @@ import type { DeletionStatus } from "../me/data/types";
 import { nav } from "../me/nav";
 import { LoadError, PageHeader } from "../me/ui";
 import { downloadMyData, type RightsDevice } from "./rights";
+import { CrewNotTold, useLeaving } from "./leaving";
 
 /** "Mon 14 Dec" from "2026-12-14". */
 export function dayLabel(iso: string): string {
@@ -101,6 +102,9 @@ export function DeletePage() {
     setError(null);
     try {
       const r = await b17.call("cancelAccountDeletion");
+      // The saved account still says "waiting to be deleted": the next start would come back here.
+      const state = session.getState();
+      if (state.status === "signedIn" && state.user.deleteAt) await session.setUser({ ...state.user, deleteAt: null });
       status.setData(() => r);
     } catch (e) {
       setError(messageFor(e));
@@ -114,6 +118,7 @@ export function DeletePage() {
     await session.signOut();
     router.replace("/tonight");
   };
+  const out = useLeaving(leave);
 
   if (!signedIn) return <SettingsHome />;
   const st = status.data;
@@ -125,7 +130,9 @@ export function DeletePage() {
           <Text variant="body" color="text-2">{`You're signed out on your other phones. Changed your mind? Tap Keep my account. Until ${dayLabel(st.deleteAt)} you can also sign in again with your number and keep it.${st.keepTakes ? " Your Takes stay public as “Former user”, with no name or photo." : " Your Takes will be deleted too."}`}</Text>
           <Text variant="body" color="text-2">We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse.</Text>
           <Button full loading={busy} onPress={() => void keep()} style={{ marginTop: space[3] }} testID="deletion-keep">Keep my account</Button>
-          <Button variant="ghost" full disabled={busy} onPress={() => void leave()} testID="deletion-leave">Sign me out</Button>
+          {out.asking ? <CrewNotTold onStay={out.stay} onLeave={() => void out.leave()} busy={busy} /> : (
+            <Button variant="ghost" full disabled={busy || out.checking} onPress={() => void out.leave()} testID="deletion-leave">Sign me out</Button>
+          )}
           {error ? <Notice tone="error">{error}</Notice> : null}
         </View>
       </Screen>
@@ -139,7 +146,7 @@ export function DeletePage() {
       {status.error ? <LoadError message={status.error} onRetry={() => void status.reload()} /> : (
         <View style={{ gap: space[4] }}>
           <Text variant="body" color="text-2">
-            We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Until then you can sign in again and keep your account.
+            We sign you out on your other phones now. After 7 days we delete your account, profile, plans you alone are in, votes, messages, saves, private answers and contact matches. Plans with other members stay for them, with no organiser. Plans where everyone else only used the link are deleted. We keep only what the law needs: booking and payment records, proof of your consents, and reports of abuse. Until then you can sign in again and keep your account.
           </Text>
           <Notice tone="plain" icon="info">Want a copy first? Download your data before you delete.</Notice>
           <Button variant="ghost" size="sm" onPress={() => router.push(nav.settings("data") as never)} style={{ alignSelf: "flex-start" }}>Download my data</Button>

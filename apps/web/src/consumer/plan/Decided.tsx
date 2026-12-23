@@ -84,7 +84,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
               ? "Nobody has answered yet, so you can lock it whenever you're ready. Once someone answers, half the group needs to vote first."
               : timeUp
               ? "The time to vote is over. Lock it when you're ready, then check the pick."
-              : `${totals ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
+              : `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}The plan locks on its own at the deadline, or when everyone has voted. You can lock it now once enough people have voted.`}
           </Text>
           <div className="plw-row plw-card-body">
             <ActionButton onClick={() => void lock()} icon="check">Lock it now</ActionButton>
@@ -139,6 +139,8 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
     );
   }
 
+  // The line that decided it is stored as the summary and again in the reasons: say it once.
+  const reasons = result.reasons.filter((r) => r !== result.summary);
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
   const coming = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
@@ -151,6 +153,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
   // the night, else "Square up".
   const waIsMain = canBook && !!wa;
+  // The booking page is the organiser's: save a table booked by hand, or open the one already saved.
+  const booked = plan.status === "booking" || plan.status === "booked";
+  const bookingLink = organiser && winner.placeId && (booked || plan.status === "locked") ? (booked ? "See the booking" : "Booked it? Save it here") : null;
 
   return (
     <div className="plw-sections">
@@ -162,9 +167,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
           <Text variant="body" color="2" as="p">{when} · {coming.length} coming</Text>
         </div>
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
-        {result.reasons.length ? (
+        {reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">
-            {result.reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
+            {reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
           </ul>
         ) : null}
         {result.tieMessage ? (
@@ -207,6 +212,11 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
               {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${coming.length}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
               {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
             </div>
+          </div>
+        ) : null}
+        {bookingLink ? (
+          <div className="plw-row plw-gap-top">
+            <LinkButton href={`/plans/${plan.id}/booking`} kind="tinted" size="sm">{bookingLink}</LinkButton>
           </div>
         ) : null}
       </Card>

@@ -3,6 +3,7 @@
  * data from @tonightly/fixtures. Kept on globalThis so a dev reload does not wipe it. Delete with
  * the rest of `_mock/` when B09's routes land.
  */
+import { tagLabel } from "../_lib/format";
 import { buildWorld, TAGS } from "@tonightly/fixtures";
 import type {
   Allergen, BookingState, DietLabel, FieldSource, ListingFieldName, ListingFields, MenuDraft, MenuItem, Photo, VenueBooking, VenueRequest, WeekHours,
@@ -46,7 +47,7 @@ export function resetStore() {
 let world: ReturnType<typeof buildWorld> | null = null;
 export const fixtureWorld = () => (world ??= buildWorld());
 
-export const TAG_OPTIONS = TAGS.map((t) => ({ slug: t.slug, label: t.slug.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase()), group: t.group }));
+export const TAG_OPTIONS = TAGS.map((t) => ({ slug: t.slug, label: tagLabel(t.slug), group: t.group }));
 
 const RANGE = /^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$/;
 export function asWeek(h: Record<string, unknown> | null | undefined): WeekHours | null {

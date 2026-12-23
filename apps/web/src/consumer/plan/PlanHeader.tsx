@@ -2,6 +2,7 @@
 // The plan's header: the poster (who, what, when, the deadline), the steps, and your own answer.
 // "Can't make it" is always visible (design principle 5).
 import { useState } from "react";
+import { comingGuests, comingOf, comingText } from "@tonightly/contracts";
 import { AvatarStack, Tag, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chip, Countdown, Heading, Icon } from "./kit";
@@ -23,7 +24,8 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   const [error, setError] = useState<string | null>(null);
   const organiser = plan.members.find((m) => m.role === "organiser");
   const members = plan.members.filter((m) => m.joinApproved);
-  const coming = members.filter((m) => m.state !== "out");
+  const coming = comingOf(plan);
+  const guests = comingGuests(coming);
   const answered = members.filter((m) => m.answered).length;
   const step = stepIndex(plan, pitchCount);
   const open = isOpen(plan.status);
@@ -55,8 +57,8 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
           {open && plan.deadline ? <Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /> : <Tag kind="glass">{STATUS_TEXT[plan.status]}</Tag>}
         </div>
         <div className="plw-hero-people">
-          <AvatarStack people={members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" }))} size={30} ring="transparent" label={`${coming.length} coming: ${coming.map((m) => m.firstName ?? "Guest").join(", ")}`} />
-          <Text variant="footnote" color="on-photo">{coming.length} coming{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
+          <AvatarStack people={[...members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" })), ...guests.map((name) => ({ name, out: false }))]} size={30} ring="transparent" label={[comingText(coming), coming.names.map((n) => n.firstName).join(", ")].filter(Boolean).join(": ")} />
+          <Text variant="footnote" color="on-photo">{comingText(coming)}{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
         </div>
       </div>
       <ol className="plw-steps" aria-label="Plan progress">

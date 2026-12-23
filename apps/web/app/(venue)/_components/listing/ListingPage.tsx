@@ -57,7 +57,7 @@ function Checklist({ listing }: { listing: Listing }) {
     <Section title={done === items.length ? "Your page is complete" : "Get your page ready"} aside={<Text variant="label" color="primary">{done} of {items.length} done</Text>}
       intro={done === items.length ? "Keep it fresh: confirm your hours once a month." : "About 10 minutes. Each one helps groups pick you."}>
       <div className="v-meter" role="progressbar" aria-label="Checklist" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={done}>
-        <span style={{ width: `${(done / items.length) * 100}%` }} />
+        <span style={{ transform: `translateX(${(done / items.length) * 100 - 100}%)` }} />
       </div>
       <ol className="v-checklist">
         {items.map((i) => (

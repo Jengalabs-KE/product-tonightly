@@ -11,7 +11,7 @@ describe("askTilly", () => {
   it("posts the Ask as a web Ask and returns the final answer of the stream", async () => {
     const answer = answerOf([ROOFTOP, GIG]);
     const net = tillyFetch(() => ndjson(streamLines(answer), 7));
-    const r = await askTilly("  rooftop tonight ", deps(net, { forwardedFor: "203.0.113.7" }));
+    const r = await askTilly("  rooftop tonight ", deps(net, { token: "made-up-access", deviceId: "web-made-up" }));
     expect(r).toEqual({ status: "answer", answer: expect.objectContaining({ kind: "options", runId: RUN_ID }) });
     expect(net.calls).toHaveLength(1);
     expect(net.calls[0]).toMatchObject({
@@ -19,14 +19,14 @@ describe("askTilly", () => {
       method: "POST",
       body: { text: "rooftop tonight", mode: "text", conversationId: "conv-1", channel: "web" },
     });
-    expect(net.calls[0]!.headers["x-forwarded-for"]).toBe("203.0.113.7");
+    expect(net.calls[0]!.headers).toMatchObject({ authorization: "Bearer made-up-access", "x-device-id": "web-made-up" });
     if (r.status === "answer" && r.answer.kind === "options") expect(r.answer.options.map((o) => o.refId)).toEqual([PLACE_ID, EVENT_ID]);
   });
 
-  it("sends no forwarded address when there is none, and cuts a long Ask at 500 characters", async () => {
+  it("sends no sign-in or device number when there is none, and cuts a long Ask at 500 characters", async () => {
     const net = tillyFetch(() => ndjson(streamLines(answerOf([ROOFTOP]))));
     await askTilly("x".repeat(900), deps(net));
-    expect(net.calls[0]!.headers["x-forwarded-for"]).toBeUndefined();
+    expect(Object.keys(net.calls[0]!.headers).sort()).toEqual(["accept", "content-type"]);
     expect(String(net.calls[0]!.body.text)).toHaveLength(500);
   });
 
@@ -63,6 +63,12 @@ describe("askTilly", () => {
     const r = await askTilly("rooftop", deps(net));
     expect(r.status).toBe("failed");
     expect(r).toEqual({ status: "failed", message: expect.stringMatching(/\S/) });
+  });
+
+  it("says the sign-in has ended on a 401, but only when one was sent", async () => {
+    const no = () => new Response("{}", { status: 401 });
+    expect(await askTilly("rooftop", deps(tillyFetch(no), { token: "made-up-access" }))).toEqual({ status: "signed_out" });
+    expect((await askTilly("rooftop", deps(tillyFetch(no)))).status).toBe("failed");
   });
 
   it("gives \"failed\" when the network throws", async () => {

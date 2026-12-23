@@ -23,8 +23,8 @@ export async function handleUserMessage(ctx: FlowContext, ev: MessageEvent, who:
   const say = (m: OutboundMessage | string, purpose: string, extra: { allowOptedOut?: boolean } = {}) =>
     ctx.sender.send(who, typeof m === 'string' ? { type: 'text', body: m } : m, { purpose, replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:${purpose}`, ...extra });
 
-  if (intent.kind === 'stop') return stop(ctx, who, say);
-  if (intent.kind === 'start') return start(ctx, who, say);
+  if (intent.kind === 'stop') return stop(ctx, who, ev.at, say);
+  if (intent.kind === 'start') return start(ctx, who, ev.at, say);
   if (ctx.optOut.has(who)) return; // after STOP we reply only to START
 
   switch (intent.kind) {
@@ -78,7 +78,7 @@ type Say = (m: OutboundMessage | string, purpose: string, extra?: { allowOptedOu
 async function tap(ctx: FlowContext, who: PhoneHash, p: Payload, ev: MessageEvent, say: Say): Promise<void> {
   const now = ctx.clock.now();
   memberRefFor(who);
-  if (p.action === 'stop') return stop(ctx, who, say);
+  if (p.action === 'stop') return stop(ctx, who, ev.at, say);
   if (p.action === 'poster') return handlePosterAnswer(ctx, who, p.answer, ev.messageId);
   if (p.action === 'ctr') return handleCounterDecision(ctx, who, p.bookingId, p.answer, ev.replyTo ?? '', ev.messageId);
   if (p.action === 'bk') {
@@ -221,18 +221,18 @@ async function voteMenu(ctx: FlowContext, plan: PlanSummary, memberRef: string, 
   await say({ type: 'list', body: copy.voteMenu(occasion, left) + more, buttonLabel: 'See spots', sections: [{ rows }] }, 'vote_menu');
 }
 
-async function stop(ctx: FlowContext, who: PhoneHash, say: Say): Promise<void> {
+async function stop(ctx: FlowContext, who: PhoneHash, sentAt: Date, say: Say): Promise<void> {
   const now = ctx.clock.now();
-  ctx.optOut.add(who, now);
+  ctx.optOut.add(who, sentAt);
   ctx.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, now);
   ctx.pendingPosters.take(who);
   await say(copy.stopped, 'stop_confirm', { allowOptedOut: true });
   await ctx.tilly.memberEvent({ type: 'opted_out', memberRef: memberRefFor(who), at: now });
 }
 
-async function start(ctx: FlowContext, who: PhoneHash, say: Say): Promise<void> {
+async function start(ctx: FlowContext, who: PhoneHash, sentAt: Date, say: Say): Promise<void> {
   const now = ctx.clock.now();
-  ctx.optOut.remove(who);
+  if (!ctx.optOut.lift(who, sentAt)) return; // sent before the STOP, delivered after it: the STOP stands
   ctx.consent.record({ subject: who, kind: 'wa_plan_updates', granted: true, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.join, at: now });
   await say(copy.started, 'start_confirm');
 }

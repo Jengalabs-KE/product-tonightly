@@ -152,6 +152,14 @@ def test_records_without_id_name_or_location_are_refused(raw):
         shape(raw, WHEN)
 
 
+def test_a_full_page_link_is_kept_and_does_not_read_as_a_phone_number():
+    url = ("https://www.google.com/maps/place/Test+Rooftop+Lounge/@-1.252444,36.803108,17z/data=!4m6!3m5!1s0x182f"
+           "177300000000:0x13ef000000000000!8m2!3d-1.2524300!4d36.8030140!16s%2Fg%2F11000000000")
+    rec = shape({**_page("ChIJTestPlaceAAA1"), "url": url + "?hl=en&entry=ttu"}, WHEN)
+    assert rec.provenance.url == url
+    assert scan_rows(load_rows(rec, "place-1", "src-gmaps")) == []
+
+
 def test_scan_catches_personal_data_if_it_reached_a_row():
     rec = shape(_page("ChIJTestPlaceAAA1"), WHEN)
     rows = load_rows(rec, "place-1", "src-gmaps")

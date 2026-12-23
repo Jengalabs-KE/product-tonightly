@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import { Pressable, ScrollView, View } from "react-native";
+import { ScrollView, View } from "react-native";
+import { Pressable } from "../v2/press";
 import { useTheme, fontFor } from "../theme";
 import { Icon, type IconName } from "./Icon";
 import { Text } from "./Text";
@@ -28,7 +29,8 @@ export function Chip({ children, onPress, icon, selected, variant = "default", s
   const h = size === "sm" ? 30 : 36;
   return (
     <Pressable role="button" aria-selected={selected} onPress={onPress} hitSlop={{ top: (44 - h) / 2, bottom: (44 - h) / 2 }}
-      style={({ pressed }) => [{ minHeight: h, borderRadius: 999, paddingHorizontal: size === "sm" ? 11 : 14, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg, borderWidth: variant === "tilly" ? 1.5 : 1, borderColor: border, alignSelf: "flex-start" }, pressed && { opacity: 0.85 }]}>
+      haptic="selection" reduceMotion={theme.reduceMotion || undefined}
+      style={{ minHeight: h, borderRadius: 999, paddingHorizontal: size === "sm" ? 11 : 14, flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg, borderWidth: variant === "tilly" ? 1.5 : 1, borderColor: border, alignSelf: "flex-start" }}>
       {ic ? <Icon name={ic} size={size === "sm" ? 15 : 17} weight={variant === "tilly" ? "fill" : "regular"} color={variant === "tilly" && !on ? c["primary-text"] : fg} /> : null}
       <Text variant="label" color="inherit" style={[fontFor(theme, "body", 600), { color: fg, fontSize: size === "sm" ? 13 : 14 }]}>{children}</Text>
     </Pressable>

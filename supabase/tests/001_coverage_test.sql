@@ -72,7 +72,7 @@ select set_eq(
   $$ select name from rel where not has_any_column_privilege('authenticated', 'public.' || quote_ident(name), 'SELECT') $$,
   array['answer_cache', 'audit_anchors', 'events_raw', 'page_cache', 'payment_txn_refs', 'storage_deletions', 'warehouse_tombstones',
         -- B09: sign-in, sessions, rate limits and the worker queue are API-only.
-        'auth_codes', 'api_sessions', 'auth_identities', 'rate_limits', 'jobs', 'job_schedules', 'worker_heartbeats', 'plan_removals',
+        'auth_codes', 'api_sessions', 'auth_identities', 'rate_limits', 'jobs', 'job_schedules', 'worker_heartbeats', 'plan_removals', 'tester_codes',
         -- B28: the register of voice-note upload links, so every note is deleted (API only).
         'ask_voice_uploads',
         -- B42 step 2: the night rows and one-time upload links are API-only.
@@ -132,7 +132,9 @@ select set_eq(
         -- Approved by Nilay 11 Dec 2026, DECISIONS.md #47.
         'own_row_market_on', 'source_review_text_on',
         -- pt39: the votes policy asks whether a plan's votes are hidden until the vote closes.
-        'plan_votes_hidden'],
+        'plan_votes_hidden',
+        -- pf18: the Takes policy asks whether a Take's place or event is listed (or merged into one that is).
+        'take_listed'],
   'the app roles can call only the map reads and the yes/no policy helpers');
 select ok(not has_function_privilege('authenticated', 'private.delete_account(uuid, boolean)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.purge_source(uuid, uuid)', 'EXECUTE')

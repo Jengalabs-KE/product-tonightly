@@ -108,22 +108,23 @@ describe("F-4: group plan with three members", () => {
     h.api.tillyPick(planId, PLACES[3]!.id, "Fits everyone's budget, 20 min max for all");
     const mine = plan.pitches[0]!.id;
 
-    // Huddle: 1 voter so far: no totals, the small-Plan notice instead.
+    // Huddle: someone else voted, I have not: no totals yet, only the small-Plan note.
+    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await find(`vote-card-${mine}`);
-    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
-    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
     expect(await find("small-plan-notice")).toBeTruthy();
     expect(screen.queryByTestId("tally")).toBeNull();
     expect(screen.queryByRole("radio", { name: "Love" })).toBeNull();
+
+    // My own vote shows the totals, however few have voted.
+    fireEvent.click(screen.getAllByRole("radio", { name: "In" })[0]!);
+    await waitFor(() => expect(h.api.writes(`/plans/${planId}/pitches/${mine}/vote`)[0]!.body).toEqual({ value: "in", via: "list" }));
+    await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("1 In · 0 Maybe · 0 Pass"));
     cleanup();
 
-    // Two more vote: totals appear (3 voters).
     h.api.as(WANJIRU).vote(planId, mine, "in");
-    h.api.as(OTIENO).vote(planId, p2, "pass");
     render(h.wrap(<PlanVoteScreen />));
     await waitFor(() => expect(screen.getAllByTestId("tally")[0]!.textContent).toBe("2 In · 0 Maybe · 0 Pass"));
-    expect(screen.queryByTestId("small-plan-notice")).toBeNull();
     cleanup();
     env.params = { planId, mode: "swipe" };
     render(h.wrap(<PlanVoteScreen />));
@@ -253,6 +254,15 @@ describe("F-5: booking by the organiser", () => {
     return { h, planId, a, b };
   }
 
+  it("says why it won once when the line is stored as both the summary and the only reason (journey fault F9)", async () => {
+    const { h, planId } = await lockedPlan();
+    const line = "Made-up Grill won. 2 of 3 said In, nobody passed.";
+    Object.assign(h.api.plans.get(planId)!.result!, { summary: line, reasons: [line] });
+    render(h.wrap(<PlanResultScreen />));
+    await find("reasons");
+    expect(screen.getAllByText(line)).toHaveLength(1);
+  });
+
   it("shows every detail, sends on one tap, tracks, and confirms", async () => {
     const { h, planId } = await lockedPlan();
     render(h.wrap(<PlanBookingScreen />));
@@ -266,6 +276,58 @@ describe("F-5: booking by the organiser", () => {
     await act(async () => h.bookings.preview(planId, "confirmed"));
     expect((await find("booked")).textContent).toBe("You're booked.");
     expect(screen.getByText(/^PLS-/)).toBeTruthy();
+  });
+
+  // pf25: after a hand-off, the server's own words; a port that adds them to the stand-in's booking.
+  for (const theme of ["light", "dark"] as const) {
+    it(`says a person on the desk has the request, and never calls it booked (${theme})`, async () => {
+      const port = localBookings({ seenAfterMs: 60_000 });
+      const get = port.get.bind(port);
+      const handoff = { withDesk: true, line: "Our desk is handling this booking. Nothing is booked until the venue says yes.", nameChange: null };
+      port.get = async (p) => {
+        const b = await get(p);
+        return b ? { ...b, handoff } : b;
+      };
+      const h = await planHarness({ bookings: port, theme });
+      const planId = await seedPlan(h);
+      const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+      h.api.as(WANJIRU).vote(planId, a, "in");
+      h.api.lock(planId);
+      env.params = { planId };
+      await port.send(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Amani", notes: "" });
+      render(h.wrap(<PlanBookingScreen />));
+      expect((await find("handoff")).textContent).toContain("Nothing is booked until the venue says yes.");
+      expect(screen.getByText("Our desk has it")).toBeTruthy();
+      expect(screen.queryByTestId("booked")).toBeNull();
+      expect(screen.queryByTestId("name-told")).toBeNull();
+    });
+  }
+
+  it("a new organiser gets the words for the venue and says they told them; one tap only", async () => {
+    const port = localBookings({ seenAfterMs: 60_000 });
+    const get = port.get.bind(port);
+    const nameChange = { name: "Amani", messageToSend: "Hi, please put it under Amani now." };
+    port.get = async (p) => {
+      const b = await get(p);
+      return b ? { ...b, handoff: { withDesk: false, line: "You run this plan now.", nameChange } } : b;
+    };
+    let release = () => {};
+    const told = vi.fn(() => new Promise<never>((resolve) => { release = () => resolve(undefined as never); }));
+    port.tellNameChange = told;
+    const h = await planHarness({ bookings: port });
+    const planId = await seedPlan(h);
+    const a = h.api.as(WANJIRU).pitch(planId, PLACES[0]!.id);
+    h.api.as(WANJIRU).vote(planId, a, "in");
+    h.api.lock(planId);
+    env.params = { planId };
+    await port.send(planId, a, { venue: PLACES[0]!.name, planDate: "2027-02-05", time: 1200, window: null, partySize: 3, name: "Zawadi", notes: "" });
+    render(h.wrap(<PlanBookingScreen />));
+    expect((await find("handoff")).textContent).toContain("Hi, please put it under Amani now.");
+    fireEvent.click(id("name-told"));
+    fireEvent.click(id("name-told"));
+    expect(told).toHaveBeenCalledTimes(1);
+    await act(async () => release());
+    await waitFor(() => expect(screen.queryByTestId("handoff")).toBeNull());
   });
 
   it("full: re-plan with the runner-up or a 10-minute quick re-vote", async () => {
@@ -587,5 +649,23 @@ describe("every option is no longer listed", () => {
     render(h.wrap(<PlanVoteScreen />));
     await find("cant-make-it");
     expect(screen.queryByTestId("all-gone")).toBeNull();
+  });
+});
+
+describe("a member who has not voted (GD-10)", () => {
+  it("is not told that nobody has voted when the API sends no counts", async () => {
+    const h = await planHarness();
+    const day = addDays(dayOf(new Date()), 7);
+    const r = await h.client.call("createPlan", { body: { occasion: "dinner", mode: "open", crewId: CREW_ID, planDate: day, proposedWindow: { start: isoAt(day, 19 * 60 + 30), end: isoAt(day, 22 * 60) }, memberIds: [WANJIRU] } });
+    const planId = r.plan.id;
+    const pitch = h.api.as(ME).pitch(planId, PLACES[1]!.id);
+    env.params = { planId };
+    // The fake API sends what the real one does before your own vote: nothing to count.
+    render(h.wrap(<PlanVoteScreen />));
+    await find(`vote-card-${pitch}`);
+    expect(screen.queryByTestId("voters")).toBeNull();
+    fireEvent.click(id("lock-now"));
+    expect(screen.queryByText(/\d+( of \d+)? (have|has) voted/)).toBeNull();
+    expect(screen.getByText(/^The votes so far decide/)).toBeTruthy();
   });
 });

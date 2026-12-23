@@ -5,11 +5,15 @@
  * When kit v3 adds these, delete them here and the screens keep working (same names).
  */
 import { useState, type ComponentType, type ReactNode } from "react";
-import { ActivityIndicator, Linking, Pressable, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
+import { ActivityIndicator, Linking, ScrollView, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { EMPTY_COPY, ERROR_COPY, PHOSPHOR, trustText, type EmptyKind, type ErrorKind, type TrustKind } from "@tonightly/ui-native";
-import { EmptyState as KitEmptyState, ICONS, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
+import { EmptyState as KitEmptyState, ICONS, Pressable, Text, tokens, typeStyle, useTheme, type IconName as KitIconName } from "@tonightly/ui-native/v2";
+import Animated, { interpolateColor, useAnimatedStyle } from "react-native-reanimated";
+import { useThumb } from "./motion";
 
 export * from "@tonightly/ui-native/v2";
+export { Appear } from "./motion";
+export { SharedPhoto, type SharedKind } from "./sharedPhoto";
 
 /** Gutter and the spacing scale, from the tokens. */
 export const space = tokens.space;
@@ -48,9 +52,11 @@ export type BtnProps = {
   /** Spoken name when it differs from the text. */
   label?: string;
   testID?: string;
+  /** An on/off button (a Save heart): read as pressed, with the icon filled when on. */
+  selected?: boolean;
 };
 
-export function Button({ children, onPress, kind = "filled", size = "md", icon, full, disabled, loading, label, testID }: BtnProps) {
+export function Button({ children, onPress, kind = "filled", size = "md", icon, full, disabled, loading, label, testID, selected }: BtnProps) {
   const c = useTheme().colors;
   const off = disabled || loading;
   const bg = kind === "plain" ? "transparent" : kind === "tinted" ? c.secondary : c.primary;
@@ -62,16 +68,18 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
       aria-label={label ?? children}
       aria-disabled={off || undefined}
       aria-busy={loading || undefined}
+      aria-pressed={selected}
       disabled={off}
+      haptic={kind === "filled" ? "light" : undefined}
       onPress={onPress}
-      style={({ pressed }) => [{
+      style={{
         minHeight: TAP, height: kind === "plain" ? TAP : size === "sm" ? 36 : 50, borderRadius: radius.pill,
         paddingHorizontal: kind === "plain" ? space[2] : size === "sm" ? space[4] : 22,
         flexDirection: "row", alignItems: "center", justifyContent: "center", gap: space[2], backgroundColor: bg,
-        alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1, transform: [{ scale: pressed ? 0.97 : 1 }],
-      }]}
+        alignSelf: full ? "stretch" : "flex-start", opacity: off ? 0.4 : 1,
+      }}
     >
-      {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} /> : null}
+      {loading ? <ActivityIndicator color={fg} /> : icon ? <Icon name={icon} size={size === "sm" ? 17 : 20} color={fg} fill={selected} /> : null}
       <Text variant={size === "sm" ? "label" : "headline"} color="inherit" style={{ color: fg }}>{children}</Text>
     </Pressable>
   );
@@ -81,7 +89,7 @@ export function Button({ children, onPress, kind = "filled", size = "md", icon, 
 export function IconButton({ icon, label, onPress, onPhoto, selected, filled, testID, size = TAP }: { icon: IconName; label: string; onPress?: () => void; onPhoto?: boolean; selected?: boolean; /** The screen's one main action, in Cobalt. */ filled?: boolean; testID?: string; size?: number }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="button" testID={testID} aria-label={label} aria-pressed={selected} onPress={onPress}
+    <Pressable role="button" testID={testID} aria-label={label} aria-pressed={selected} haptic={filled ? "light" : undefined} onPress={onPress}
       style={{ width: size, height: size, borderRadius: size / 2, alignItems: "center", justifyContent: "center", backgroundColor: filled ? c.primary : selected ? c["primary-soft"] : onPhoto ? c["photo-glass"] : c.glass, borderWidth: onPhoto || filled ? 0 : 0.5, borderColor: c["glass-edge"] }}>
       <Icon name={icon} size={21} fill={selected || filled} color={filled ? c["on-primary"] : selected ? c["primary-text"] : onPhoto ? c["on-photo"] : c.text} />
     </Pressable>
@@ -95,7 +103,7 @@ export function Chip({ children, onPress, icon, selected, tilly }: { children: R
   const bg = selected ? c["primary-soft"] : tilly ? c["accent-soft"] : c.fill;
   const fg = selected ? c["primary-text"] : tilly ? c["accent-text"] : c.text;
   return (
-    <Pressable role="button" aria-pressed={selected} onPress={onPress} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
+    <Pressable role="button" aria-pressed={selected} haptic="selection" onPress={onPress} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
       <View style={{ height: 36, borderRadius: radius.pill, paddingHorizontal: space[3], flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: bg }}>
         {icon ? <Icon name={icon} size={16} color={fg} fill={selected} /> : null}
         <Text variant="label" color="inherit" style={{ color: fg }}>{children as string}</Text>
@@ -112,19 +120,26 @@ export function ChipRow({ children, scroll, label }: { children: ReactNode; scro
   return <View role="group" aria-label={label} style={{ flexDirection: "row", flexWrap: "wrap", columnGap: space[2] }}>{children}</View>;
 }
 
+/** The white thumb slides under the choice; the words sit on top and do not move. */
 export function Segmented<T extends string>({ value, onChange, options, label }: { value: T; onChange: (v: T) => void; options: ReadonlyArray<{ value: T; label: string }>; label: string }) {
   const c = useTheme().colors;
+  const at = options.findIndex((o) => o.value === value);
+  const { place, seen } = useThumb(at);
+  const thumb = useAnimatedStyle(() => ({ opacity: at < 0 ? 0 : seen.get(), transform: [{ translateX: `${Math.max(place.get(), 0) * 100}%` as const }] }), [at, place, seen]);
   return (
-    <View role="tablist" aria-label={label} style={{ flexDirection: "row", padding: 2, borderRadius: radius.pill, backgroundColor: c.fill }}>
-      {options.map((o) => {
-        const on = o.value === value;
-        return (
-          <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label} onPress={() => onChange(o.value)}
-            style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, alignItems: "center", justifyContent: "center", backgroundColor: on ? c.surface : "transparent" }}>
-            <Text variant="label" color="inherit" style={{ color: on ? c.text : c["text-2"] }}>{o.label}</Text>
-          </Pressable>
-        );
-      })}
+    <View role="tablist" aria-label={label} style={{ padding: 2, borderRadius: radius.pill, backgroundColor: c.fill }}>
+      <View style={{ flexDirection: "row" }}>
+        <Animated.View aria-hidden pointerEvents="none" style={[{ position: "absolute", top: 0, bottom: 0, left: 0, width: `${100 / options.length}%`, borderRadius: radius.pill, backgroundColor: c.surface }, thumb]} />
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <Pressable key={o.value} role="tab" aria-selected={on} aria-label={o.label} feedback="dim" haptic={on ? undefined : "selection"} onPress={() => onChange(o.value)}
+              style={{ flex: 1, minHeight: TAP, borderRadius: radius.pill, alignItems: "center", justifyContent: "center" }}>
+              <Text variant="label" color="inherit" style={{ color: on ? c.text : c["text-2"] }}>{o.label}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
   );
 }
@@ -190,17 +205,25 @@ export function Notice({ tone = "plain", icon, children }: { tone?: NoticeTone; 
   );
 }
 
+/** The 51 by 31 track, and how far its 27-point thumb slides inside a 2-point edge. */
+const THUMB_TRAVEL = 51 - 27 - 2 * 2;
+
 export function Switch({ checked, onChange, label, description }: { checked: boolean; onChange?: (v: boolean) => void; label: string; description?: string }) {
   const c = useTheme().colors;
+  const { place, seen, tone } = useThumb(checked ? 1 : 0);
+  const off = c["text-muted"];
+  const on = c.success;
+  const track = useAnimatedStyle(() => ({ backgroundColor: interpolateColor(tone.get(), [0, 1], [off, on]) }), [tone, off, on]);
+  const thumb = useAnimatedStyle(() => ({ opacity: seen.get(), transform: [{ translateX: place.get() * THUMB_TRAVEL }] }), [seen, place]);
   return (
-    <Pressable role="switch" aria-checked={checked} aria-label={label} onPress={() => onChange?.(!checked)} style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }}>
+    <Pressable role="switch" aria-checked={checked} aria-label={label} feedback="dim" haptic="selection" onPress={() => onChange?.(!checked)} style={{ flexDirection: "row", alignItems: "center", gap: space[3], minHeight: TAP }}>
       <View style={{ flex: 1 }}>
         <Text variant="body-lg">{label}</Text>
         {description ? <Text variant="footnote" color="text-muted">{description}</Text> : null}
       </View>
-      <View aria-hidden style={{ width: 51, height: 31, borderRadius: radius.pill, backgroundColor: checked ? c.success : c["text-muted"], justifyContent: "center", paddingHorizontal: 2, alignItems: checked ? "flex-end" : "flex-start" }}>
-        <View style={{ width: 27, height: 27, borderRadius: radius.pill, backgroundColor: c["on-photo"] }} />
-      </View>
+      <Animated.View aria-hidden style={[{ width: 51, height: 31, borderRadius: radius.pill, justifyContent: "center", paddingHorizontal: 2, alignItems: "flex-start" }, track]}>
+        <Animated.View style={[{ width: 27, height: 27, borderRadius: radius.pill, backgroundColor: c["on-photo"] }, thumb]} />
+      </Animated.View>
     </Pressable>
   );
 }
@@ -312,7 +335,7 @@ export function SearchField({ placeholder = "Ask Plansy", onPress, onMic }: { pl
   const c = useTheme().colors;
   return (
     <View style={{ minHeight: TAP, borderRadius: radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center", paddingLeft: space[3], gap: space[2] }}>
-      <Pressable role="button" aria-label={placeholder} onPress={onPress} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP }}>
+      <Pressable role="button" aria-label={placeholder} feedback="dim" onPress={onPress} style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: space[2], minHeight: TAP }}>
         <Icon name="magnifying-glass" size={18} color={c["text-muted"]} />
         <Text variant="body-lg" color="text-muted">{placeholder}</Text>
       </Pressable>
@@ -332,7 +355,7 @@ export function SectionHeader({ title, onSeeAll, seeAllLabel = "See all", subtit
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[3] }}>
         <Text variant="title-2" style={{ flexShrink: 1 }}>{title}</Text>
         {onSeeAll ? (
-          <Pressable role="link" aria-label={`${seeAllLabel}: ${title}`} onPress={onSeeAll} style={{ minHeight: TAP, justifyContent: "center" }}>
+          <Pressable role="link" aria-label={`${seeAllLabel}: ${title}`} feedback="dim" onPress={onSeeAll} style={{ minHeight: TAP, justifyContent: "center" }}>
             <Text variant="body-lg" color="primary-text">{seeAllLabel}</Text>
           </Pressable>
         ) : null}
@@ -384,7 +407,7 @@ export function SourceLine({ source, checked, href, verb = "Found on" }: { sourc
     <View style={{ flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: space[2] }}>
       <Text variant="caption" color="text-muted">{`${verb} ${source}${checked ? ` · checked ${checked}` : ""}`}</Text>
       {href ? (
-        <Pressable role="link" aria-label={`Open source: ${source}`} onPress={() => void Linking.openURL(href)} hitSlop={space[3]} style={{ minHeight: TAP, justifyContent: "center" }}>
+        <Pressable role="link" aria-label={`Open source: ${source}`} feedback="dim" onPress={() => void Linking.openURL(href)} hitSlop={space[3]} style={{ minHeight: TAP, justifyContent: "center" }}>
           <Text variant="caption" color="primary-text" weight={600}>Open source</Text>
         </Pressable>
       ) : null}

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { Deps } from "../../../deps";
 import { loadWhatsappConfig } from "../config";
 import { runCommand } from "../jobs";
+import { AgentOutbox } from "../adapters";
 import { DbBookingPort, diffPeople, loadPeople, PEOPLE_KIND, writePeople } from "../people";
 import { PeopleGateway, PeopleStore } from "../../../../../../services/whatsapp/src/people/index";
 import { API_CONFIG, FRIEND, ORGANISER, simGateway } from "./support";
@@ -26,17 +27,14 @@ function fakeTx() {
       return Promise.resolve([]);
     }
     if (sql.startsWith("insert into public.whatsapp_agent_events")) {
-      events.push({ stream: "booking", type: "book_requested", planRef: String(params[0]), payload: params[1] as Record<string, unknown> });
-      return Promise.resolve([{ id: String(events.length) }]);
+      events.push({ stream: String(params[0]), type: String(params[1]), planRef: String(params[3]), payload: params[4] as Record<string, unknown> });
+      return Promise.resolve([]);
     }
     throw new Error(`unexpected SQL: ${sql}`);
   }) as unknown as import("../../../lib/db").Tx;
   (tx as unknown as { json: (v: unknown) => unknown }).json = (v) => v;
   return { tx, state, events, calls };
 }
-
-const depsWith = (tx: import("../../../lib/db").Tx, extra: Partial<Deps> = {}) =>
-  ({ db: { service: async (_a: unknown, fn: (t: import("../../../lib/db").Tx) => unknown) => fn(tx) }, log: { warn: () => {}, info: () => {}, error: () => {} }, ...extra }) as unknown as Deps;
 
 describe("plans are kept as rows and only what changed is written", () => {
   it("diffPeople: a new plan, a changed plan, a removed plan, and nothing for an equal one", () => {
@@ -108,20 +106,25 @@ describe("plans are kept as rows and only what changed is written", () => {
 describe("Book hands the plan over as one agent-outbox row", () => {
   it("the row has the place, the time and the head count, and the organiser's hash, and nothing about a venue or a number", async () => {
     const { tx, events } = fakeTx();
-    const port = new DbBookingPort(depsWith(tx));
+    const outbox = new AgentOutbox();
+    const port = new DbBookingPort(outbox);
     const r = await port.handOff({ sessionId: "pabc234def", code: "ABC234", organiserRef: "wa:ph_0123", placeName: "Saffron Yard", slot: new Date("2026-12-04T17:00:00Z"), partySize: 4, occasion: "dinner", requestedAt: new Date("2026-12-04T09:05:00Z") });
-    expect(r).toEqual({ ok: true, ref: "agent_event_1" });
+    expect(r).toEqual({ ok: true, ref: "book_requested:pabc234def" });
+    expect(events).toHaveLength(0); // written with the unit's save, not before
+    await outbox.write(tx);
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ stream: "booking", type: "book_requested", planRef: "pabc234def" });
     expect(events[0]!.payload).toMatchObject({ placeName: "Saffron Yard", slot: "2026-12-04T17:00:00.000Z", partySize: 4, organiserRef: "wa:ph_0123" });
     expect(JSON.stringify(events[0])).not.toMatch(/\d{9,}/); // no phone number
   });
 
-  it("when the outbox is unavailable the answer is a clean failure, not a thrown error", async () => {
-    const tx = (() => Promise.reject(new Error("db down"))) as unknown as import("../../../lib/db").Tx;
-    (tx as unknown as { json: (v: unknown) => unknown }).json = (v) => v;
-    const port = new DbBookingPort(depsWith(tx));
-    expect(await port.handOff({ sessionId: "p1", code: "ABC234", organiserRef: "wa:ph_x", placeName: "X", slot: new Date(), partySize: 2, occasion: "dinner", requestedAt: new Date() })).toEqual({ ok: false, reason: "agent_outbox_unavailable" });
+  it("a unit that failed leaves no row for the next one to write", async () => {
+    const { tx, events } = fakeTx();
+    const outbox = new AgentOutbox();
+    await new DbBookingPort(outbox).handOff({ sessionId: "p1", code: "ABC234", organiserRef: "wa:ph_x", placeName: "X", slot: new Date(), partySize: 2, occasion: "dinner", requestedAt: new Date() });
+    outbox.clear();
+    await outbox.write(tx);
+    expect(events).toHaveLength(0);
   });
 
   it("a Book on WhatsApp through the gateway makes that one row and no message on any venue line", async () => {

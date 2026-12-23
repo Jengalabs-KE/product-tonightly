@@ -3,23 +3,26 @@
  *
  * The role goes to the co-organiser first. If there is none, it goes to the member who joined first.
  * People who are out come last, and a person whose join the organiser has not approved is never
- * chosen. If nobody is left, the Plan is called off and its timers stop. The table stays: a booking
- * is not cancelled, and the Plan keeps its status (`booked` stays `booked`).
+ * chosen. Nor is an account that is not active (suspended, or being deleted), or a person the leaver or a
+ * member who stays has blocked. If nobody is left, the Plan is called off and its timers stop. A confirmed table stays;
+ * a request the booking agent still has open is withdrawn (pf25).
  *
  * The leaver's standing approval ("book inside these limits", G4) stops with them, so nothing is
  * booked on their limits afterwards. The new organiser sets their own. Their open desk requests (a
  * hold, or a change to a table) are dropped, so the desk does not act for them.
  *
- * The name on a table is the organiser's. When the organiser changes while a booking stands, this
- * only records that the venue has to be told (a `plan_changes` row, `what = 'booking'`, written by
- * the system). Nothing is sent to the venue here. A later part sends the change message after the
- * new organiser's tap.
+ * The new organiser takes the bookings over (`bookings/agent/handover.ts`, pf25): the booking agent
+ * answers to them and they are told. The name on a table is the organiser's. When the organiser
+ * changes while a booking stands, this records that the venue has to be told (a `plan_changes` row,
+ * `what = 'booking'`, written by the system). Nothing is sent to the venue: the new organiser tells
+ * them, then taps to say so (`bookings/handoff.ts`).
  *
  * `afterMemberLeaves` (plans/fork.ts) calls this, so "Can't make it" in `removeMember` and
  * "Leave the first plan?" follow one rule. The leaver's membership row is already deleted when this
  * runs. This file does not import routes.ts or fork.ts.
  */
 import type { Tx } from "../../lib/db";
+import { bookingsChangeHands, bookingsLeftBehind } from "../bookings/agent/handover";
 import { dropDeskRequests } from "./close";
 import type { PlanRow } from "./engine";
 import { bumpVersion } from "./lock";
@@ -55,14 +58,23 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
   await dropDeskRequests(tx, row.id);
 
   const [next] = await tx<{ userId: string; role: string }[]>`
-    select user_id, role from public.plan_members
-     where plan_id = ${row.id} and join_approved and user_id <> ${leaverId}
-     order by (role = 'co_organiser') desc, (state = 'out'), created_at, user_id limit 1`;
+    select m.user_id, m.role from public.plan_members m join public.users u on u.id = m.user_id
+     where m.plan_id = ${row.id} and m.join_approved and m.user_id <> ${leaverId}
+       and u.status = 'active' and u.deleted_at is null
+       and not private.is_blocked_between(${leaverId}::uuid, m.user_id)
+       and not exists (select 1 from public.blocks k join public.plan_members o on o.user_id = k.blocker_id
+                        where k.blocked_id = m.user_id and o.plan_id = m.plan_id and o.join_approved)
+     order by (m.role = 'co_organiser') desc, (m.state = 'out'), m.created_at, m.user_id limit 1`;
 
   if (!next) {
     await tx`update public.plans set status = 'cancelled', organiser_id = null, state_version = state_version + 1,
                updated_at = now() where id = ${row.id}`;
     await tx`update public.job_timers set fired_at = now(), result = 'cancelled' where target_id = ${row.id} and fired_at is null`;
+    await bookingsLeftBehind(tx, row.id);
+    // Members who may not run it can still be in it: they hear it is off, as on any cancel.
+    await tx`insert into public.notifications (user_id, type, payload)
+             select user_id, 'plan_cancelled', ${tx.json({ planId: row.id })} from public.plan_members
+              where plan_id = ${row.id} and join_approved and user_id <> ${leaverId}`;
     return { organiserId: null, via: null, tableNameFlagged: false };
   }
 
@@ -72,18 +84,23 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
   await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
 
   // The version goes up so members' cards refresh. The Plan's own timers are for the same Plan as before,
-  // so they move to the new version instead of going stale (a stale deadline timer would never lock it).
+  // so they move to the new version instead of going stale (an older Plan drops a nudge from an old version).
   const version = await bumpVersion(tx, row.id);
   await tx`update public.job_timers set expected_version = ${version}, updated_at = now()
             where target_id = ${row.id} and fired_at is null and expected_version is not null
               and expected_version <> ${version} and expected_version >= ${row.stateVersion}`;
 
-  const [booking] = await tx<{ id: string }[]>`
+  // pf25: the new organiser takes the bookings over, and is told.
+  const flagged = await bookingsChangeHands(tx, row.id, next.userId, NO_TABLE_AT_VENUE);
+
+  // A booking the organiser made themselves stands while the venue has a table or a request for it.
+  const [own] = await tx<{ id: string }[]>`
     select id from public.bookings
-     where plan_id = ${row.id} and state <> all(${NO_TABLE_AT_VENUE}::text[]) limit 1`;
+     where plan_id = ${row.id} and agent_memory is null and state <> all(${NO_TABLE_AT_VENUE}::text[]) limit 1`;
+  const booking = flagged || Boolean(own);
   if (booking) {
     await tx`insert into public.plan_changes (plan_id, what, by_kind, summary)
              values (${row.id}, 'booking', 'system', ${TABLE_NAME_CHANGE_LINE})`;
   }
-  return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: Boolean(booking) };
+  return { organiserId: next.userId, via: next.role === "co_organiser" ? "co_organiser" : "first_joined", tableNameFlagged: booking };
 }

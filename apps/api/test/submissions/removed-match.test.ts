@@ -6,7 +6,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { queueSubmission, type QueueInput } from "../../src/modules/submissions/queue";
-import { nairobi, seedPlaces, testEnv, type TestEnv } from "../helpers";
+import { DbCatalog } from "../../src/modules/ask/catalog";
+import { nairobi, seedEvent, seedPlaces, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -106,5 +107,78 @@ describe("a place submission and a takedown of the place it names", () => {
     expect(takedown).toBeDefined();
     await takedown;
     expect(await env.admin.sql`select 1 from public.candidates where match_id = ${p.id}`).toHaveLength(0);
+  });
+});
+
+describe("a question that may be a removed listing warns the curator (pf18)", () => {
+  const NOTE = "may be a removed listing: check before publishing";
+
+  /** The same event and place, sent by a person and found by the finder. Returns the candidate IDs. */
+  async function askAll(ev: { title: string; startsAt: string }, placeName: string): Promise<string[]> {
+    const base = { submissionId: randomUUID(), cityId: await nairobi(env), link: null, text: null, posterPath: null, confidence: null, fieldEvidence: {}, readerFlags: [] };
+    const sent = [
+      await queue({ ...base, kind: "event", fields: { title: ev.title, category: "nightlife", startsAt: ev.startsAt } } as QueueInput),
+      await queue({ ...base, kind: "place", fields: { name: placeName, category: "food" } } as QueueInput),
+    ];
+    const finder = new DbCatalog(env.deps);
+    const found = { sources: [], confidence: 0.6, foundBy: randomUUID() };
+    for (const item of [
+      { ...found, kind: "event" as const, name: ev.title, fields: { start: ev.startsAt } },
+      { ...found, kind: "place" as const, name: placeName, fields: {} },
+    ]) {
+      const { queueId } = await finder.insert(item);
+      const [q] = await env.admin.sql<{ id: string }[]>`select candidate_id as id from public.verification_queue where id = ${queueId}`;
+      sent.push(q!.id);
+    }
+    return sent;
+  }
+  const seen = async (ids: string[]) =>
+    Promise.all(ids.map(async (id) => {
+      const [c] = await env.admin.sql<{ notes: string[] | null; state: string }[]>`
+        select c.evidence -> 'notes' as notes, q.state from public.candidates c join public.verification_queue q on q.candidate_id = c.id where c.id = ${id}`;
+      return c ? [c.state, ...(c.notes ?? [])] : ["gone"];
+    }));
+
+  async function listed() {
+    const p = await livePlace();
+    const id = await seedEvent(env, p.id);
+    const title = `Made-up Night ${randomUUID()}`;
+    const [e] = await env.admin.sql<{ startsAt: string }[]>`
+      update public.events set title = ${title} where id = ${id}
+      returning to_char(starts_at at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') as starts_at`;
+    const remove = async () => {
+      await env.admin.sql`update public.events set listing_status = 'removed' where id = ${id}`;
+      await takeDown(p.id);
+    };
+    return { ev: { title, startsAt: e!.startsAt }, place: p.name, remove };
+  }
+
+  it("asked before the removal: the questions stay open, with the note", async () => {
+    const l = await listed();
+    const ids = await askAll(l.ev, l.place);
+    expect(await seen(ids)).toEqual([["open"], ["open"], ["open"], ["open"]]);
+    await l.remove();
+    // A person's place submission was matched to the place, so it goes with it (ps2013), as before.
+    expect(await seen(ids)).toEqual([["open", NOTE], ["gone"], ["open", NOTE], ["open", NOTE]]);
+  });
+
+  it("asked after the removal: every one has the note", async () => {
+    const l = await listed();
+    await l.remove();
+    expect(await seen(await askAll(l.ev, l.place))).toEqual(Array(4).fill(["open", NOTE]));
+  });
+
+  it("a start the finder has day first with slashes is asked about: no guessed date, and the name is enough for the note (pxdrill)", async () => {
+    const l = await listed();
+    await l.remove();
+    const [y, m, d] = l.ev.startsAt.slice(0, 10).split("-");
+    const { queueId } = await new DbCatalog(env.deps).insert({
+      kind: "event", name: l.ev.title, fields: { start: `${d}/${m}/${y}` }, sources: [], confidence: 0.6, foundBy: randomUUID(),
+    });
+    const [c] = await env.admin.sql<{ fields: Record<string, unknown>; notes: string[]; urgent: boolean }[]>`
+      select c.fields, c.evidence -> 'notes' as notes, q.urgent from public.candidates c join public.verification_queue q on q.candidate_id = c.id where q.id = ${queueId}`;
+    expect(c!.fields).not.toHaveProperty("starts_at");
+    expect(c!.notes).toEqual([`start as written: ${d}/${m}/${y}. Check the day and the month`, NOTE]);
+    expect(c!.urgent).toBe(false);
   });
 });

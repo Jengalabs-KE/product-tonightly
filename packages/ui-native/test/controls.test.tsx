@@ -116,7 +116,7 @@ describe("segmented control", () => {
       const track = screen.getByRole("tablist", { name: "Show" });
       expect(sameColour(track.style.backgroundColor, c["seg-track"])).toBe(true);
       expect(c["seg-thumb"]).not.toBe(c["seg-track"]);
-      expect((screen.getByRole("tab", { name: "Crews" }).firstElementChild as HTMLElement).style.backgroundColor).toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+      expect((screen.getByRole("tab", { name: "Crews" }).firstElementChild as HTMLElement).style.backgroundColor).toBe("");
       expect(passesAA(c.text, c["seg-thumb"])).toBe(true);
     });
   }

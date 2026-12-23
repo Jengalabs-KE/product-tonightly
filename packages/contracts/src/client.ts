@@ -1,6 +1,7 @@
 import { ApiCallError } from "./api-error";
 import { ErrorBody } from "./common";
-import { fillPath, routes, type RequestOf, type ResponseOf, type RouteName } from "./routes";
+import { fillPath } from "./fill-path";
+import { routes, type RequestOf, type ResponseOf, type RouteName } from "./routes";
 
 export { ApiCallError };
 

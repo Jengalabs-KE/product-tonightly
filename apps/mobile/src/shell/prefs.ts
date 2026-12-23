@@ -7,6 +7,8 @@ const PENDING = "tonightly.onboarding-pending";
 export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
+  /** When they said "Not now" to the 18 or older question. */
+  ageLater: (userId: string) => `tonightly.age-later.${userId}`,
 };
 
 /** Small flags kept on the phone. */
@@ -36,11 +38,15 @@ export function makePrefs(store: Kv): Prefs {
   };
 }
 
-/** Everything the phone kept for an account, removed when its session ends here. */
+/**
+ * The answers and flags kept for an account, removed when its session ends here. The night and unsent votes are cleared
+ * beside it in `bootShell` (Shell.tsx): they need the phone's notifications, which must not load with these flags.
+ */
 export async function forgetAccount(store: Kv, userId: string): Promise<void> {
   await Promise.all([
     store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
     store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
+    store.remove(accountKeys.ageLater(userId)).catch(() => undefined),
   ]);
   if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

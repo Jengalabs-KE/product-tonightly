@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-label="A cup of coffee by a window in the morning">
+<rect width="1200" height="630" fill="#2457F5"/>
+<rect x="700" y="0" width="430" height="440" fill="#3D6BFF"/><circle cx="985" cy="330" r="136" fill="#FFB547"/><path d="M700 380q110-70 220-20t210-20v100H700z" fill="#182F78"/>
+<g fill="#182F78"><rect x="684" y="0" width="16" height="452"/><rect x="1130" y="0" width="16" height="452"/><rect x="907" y="0" width="12" height="440"/><rect x="664" y="440" width="502" height="20"/></g>
+<rect y="500" width="1200" height="130" fill="#182F78"/><rect y="500" width="1200" height="10" fill="#3D6BFF"/>
+<g transform="translate(830 392) scale(1)"><ellipse cx="0" cy="128" rx="170" ry="20" fill="#93B2FF"/>
+<path d="M104 24h26a44 44 0 0 1 0 88H92" fill="none" stroke="#F3F4F6" stroke-width="22"/>
+<path d="M-118 0h236l-22 98q-8 28-40 28h-112q-32 0-40-28z" fill="#F3F4F6"/><ellipse cx="0" cy="0" rx="118" ry="24" fill="#FFFFFF"/><ellipse cx="0" cy="2" rx="98" ry="17" fill="#2A2C32"/>
+<g fill="none" stroke="#F3F4F6" stroke-width="12" stroke-linecap="round" opacity=".7"><path d="M-44-44q-24-30 0-60t0-60"/><path d="M4-52q-24-30 0-60t0-60"/><path d="M52-44q-24-30 0-60t0-60"/></g></g>
+<g transform="translate(1080 506)"><ellipse cx="0" cy="26" rx="104" ry="15" fill="#93B2FF"/><path d="M-78 12q4-62 78-66 74 4 78 66-26 12-46-6-32-16-64 0-20 18-46 6z" fill="#FFB547"/><g stroke="#182F78" stroke-opacity=".45" stroke-width="6" stroke-linecap="round"><path d="M-30-40l-12 36M0-48V-8M30-40l12 36"/></g></g>
+</svg>

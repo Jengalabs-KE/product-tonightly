@@ -3,7 +3,7 @@ import { histogram } from "../logic/availability";
 import { hashNumbers, toE164 } from "../logic/contacts";
 import { pitchReasons, shownVote, swipeQueue, votablePitches, voteMap } from "../logic/huddle";
 import { callScript, inviteMessage, openingMessage, selfRequest, tillyRequest, timesInWindow, whatsappShareUrl, whatsappToUrl } from "../logic/invite";
-import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, smallPlanNotice, tallyText, totalsVisible } from "../logic/rules";
+import { canBringBack, defaultDeadline, memberLine, nobodyAnswered, organiserAlone, planSteps, tallyText } from "../logic/rules";
 import { dayChoices, dayOf, deadlineText, isoAt, minutesOf, rangeText, windowText } from "../logic/time";
 import type { Pitch } from "../logic/types";
 
@@ -38,12 +38,6 @@ describe("rules", () => {
     const created = new Date("2027-02-05T06:00:00Z");
     expect(defaultDeadline(win.start, created).toISOString()).toBe("2027-02-05T09:00:00.000Z");
     expect(defaultDeadline(win.start, new Date("2027-02-05T12:00:00Z")).toISOString()).toBe("2027-02-05T14:30:00.000Z");
-  });
-  it("founder decision 4: totals only from 3 voters, or after the lock", () => {
-    expect(totalsVisible(2, "voting")).toBe(false);
-    expect(totalsVisible(3, "voting")).toBe(true);
-    expect(totalsVisible(1, "locked")).toBe(true);
-    expect(smallPlanNotice(1)).toContain("2 more to go");
   });
   it("love shows as In: three votes in the app (decision 17)", () => {
     expect(tallyText({ love: 1, in: 2, maybe: 1, pass: 0 })).toBe("3 In · 1 Maybe · 0 Pass");

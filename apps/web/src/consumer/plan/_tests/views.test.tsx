@@ -127,7 +127,7 @@ describe("each state says the right thing", () => {
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");
-    for (const w of ["You're organising · Dinner", "Saturday dinner", "3 coming · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
+    for (const w of ["You're organising · Dinner", "Saturday dinner", "2 coming · 1 maybe · 2 of 3 answered the time", "Your plan is ready. Share the link so the crew can pitch and vote.", "Invite your crew", "Share on WhatsApp", "Does the time work?", "Works for me", "Just for you: budget and no-gos", "Pitch and vote", "2 pitches left", "Saffron Yard", "Blue Door Bar", "Your pitch", "Tilly's pick", "Over one person's budget", "Ready to decide?", "2 people have voted.", "Lock it now", "When voting closes", "Plan chat", "Call the plan off", "Leave this plan"]) expect(t).toContain(w);
   });
   it("the plan page, deciding", () => {
     const html = draw("plan-deciding");
@@ -224,5 +224,32 @@ describe("each state says the right thing", () => {
     expect(draw("square-up-custom")).toContain("Set amount for Wanjiru (optional)");
     expect(words("square-up-problem")).toContain("Enter the bill total in shillings.");
     expect(draw("square-up-loading")).toContain('aria-label="Loading"');
+  });
+});
+
+// pfgaps: the booking page (/plans/<id>/booking) must be reachable from the plan page.
+describe("the plan page links the booking page", () => {
+  const href = () => `href="/plans/${makePlan().id}/booking"`;
+  it("asks the organiser of a decided plan to record the booking", () => {
+    const html = draw("plan-itson");
+    expect(html).toContain(href());
+    expect(text(html)).toContain("Booked it? Save it here");
+  });
+  it("offers a member nothing before there is a booking", () => {
+    expect(draw("plan-itson-member")).not.toContain(href());
+  });
+  it.each(["plan-itson-booking", "plan-itson-booked"])("lets the organiser see the booking: %s", (view) => {
+    const html = draw(view);
+    expect(html).toContain(href());
+    expect(text(html)).toContain("See the booking");
+  });
+});
+
+describe("vote totals follow the one rule", () => {
+  it("wait for your own vote", () => {
+    expect(draw("plan-voting-unvoted")).not.toContain("plw-tally");
+  });
+  it("show once you have voted", () => {
+    expect(draw("plan-voting")).toContain("plw-tally");
   });
 });

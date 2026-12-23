@@ -292,7 +292,7 @@ describe("contrast", () => {
       const stepper = screen.getByRole("group", { name: "Group size" });
       expect(sameColour(stepper.style.backgroundColor, c.fill)).toBe(true);
       expect(px(stepper.style.height)).toBe(36);
-      expect(sameColour((screen.getByLabelText("2 people").firstElementChild as HTMLElement).style.color, c.text)).toBe(true);
+      expect(sameColour(within(screen.getByLabelText("2 people")).getByText("2").style.color, c.text)).toBe(true);
       const html = stepper.innerHTML.toLowerCase();
       // Minus is off at 2 (muted), plus is on (ink).
       expect(html).toContain(c["text-muted"].toLowerCase());

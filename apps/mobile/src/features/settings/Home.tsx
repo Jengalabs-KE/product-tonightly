@@ -12,6 +12,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useSession, useShell } from "@/src/shell/Shell";
 import { nav, type SettingsPage } from "../me/nav";
 import { PageHeader, Row, Section } from "../me/ui";
+import { CrewNotTold, useLeaving } from "./leaving";
 import { setLowData, useLowData } from "./lowData";
 
 export function SettingsHome() {
@@ -28,6 +29,7 @@ export function SettingsHome() {
     await store.signOut();
     router.replace("/tonight");
   };
+  const out = useLeaving(signOut);
 
   return (
     <Screen testID="settings">
@@ -65,7 +67,9 @@ export function SettingsHome() {
           <Text variant="caption" color="muted" style={{ marginTop: space[3] }}>
             We follow Kenya's Data Protection Act 2019. You can say no to any permission, change your mind here, get a copy of your data or delete it at any time.
           </Text>
-          <Button variant="secondary" full loading={leaving} onPress={() => void signOut()} style={{ marginTop: space[5] }} testID="sign-out">Sign out</Button>
+          {out.asking ? <CrewNotTold onStay={out.stay} onLeave={() => void out.leave()} busy={leaving} /> : (
+            <Button variant="secondary" full loading={leaving || out.checking} onPress={() => void out.leave()} style={{ marginTop: space[5] }} testID="sign-out">Sign out</Button>
+          )}
         </>
       ) : (
         <>

@@ -27,6 +27,8 @@ export const SCREENS = {
   quality: { path: "/quality", title: "Data quality", code: "X9", roles: ["curator", "ops", "founder"] },
   cost: { path: "/cost", title: "Cost", code: "X10", roles: ["ops", "founder"] },
   sources: { path: "/sources", title: "Sources", code: "X11", roles: ["curator", "ops", "founder"] },
+  // How the test groups got on, week by week (pt5a). The API holds the same rule.
+  weekly: { path: "/weekly", title: "Weekly summary", roles: ["ops", "founder"] },
   activity: { path: "/activity", title: "Activity log", roles: ["ops", "founder"] },
   // Invite codes for the test group (pt1).
   testers: { path: "/testers", title: "Tester codes", roles: ["founder"] },

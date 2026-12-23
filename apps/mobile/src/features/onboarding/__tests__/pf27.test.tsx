@@ -3,7 +3,7 @@
  * removed, and becomes a real plan at sign-up. Made-up data only.
  */
 import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { KEPT_PLANS_MAX, type KeptPlan } from "@tonightly/contracts";
+import { ApiCallError, KEPT_PLANS_MAX, type Client, type KeptPlan } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bootShell } from "@/src/shell/Shell";
 import { memoryKv } from "@/src/shell/kv.web";
@@ -13,7 +13,7 @@ import { NewPlanScreen } from "../../plan/screens/NewPlan";
 import { PlansScreen } from "../../plan/screens/Plans";
 import { NoAccountMe } from "../NoAccountMe";
 import { useOnboarding } from "../Onboarding";
-import { clearPhonePlans, keepPhonePlan, movePhonePlans, onPhoneLine, readPhonePlans, removePhonePlan } from "../phonePlans";
+import { clearPhonePlans, keepPhonePlan, movePhonePlans, onPhoneLine, prunePhonePlans, readPhonePlans, removePhonePlan } from "../phonePlans";
 import { CodeScreen } from "../screens/Code";
 import { MovedScreen } from "../screens/Moved";
 import { WelcomeScreen } from "../screens/Welcome";
@@ -193,5 +193,39 @@ describe("signing up keeps it", () => {
     await keepPhonePlan(kv, kept());
     await shell.session.signOut();
     expect(await readPhonePlans(kv)).toEqual([]);
+  });
+});
+
+describe("a kept plan and a listing that was removed (pxdrill)", () => {
+  const PLACE = "00000000-0000-4000-8000-0000000000a1";
+  const EVENT = "00000000-0000-4000-8000-0000000000a2";
+  const THING = "00000000-0000-4000-8000-0000000000a3";
+  const api = (gone: string[], status = 404, code = "not_found") => ({
+    call: async (_: string, o: { params: Record<string, string> }) => {
+      if (Object.values(o.params).some((id) => gone.includes(id))) throw new ApiCallError(status, code as "not_found", "No such listing.");
+      return {};
+    },
+  }) as unknown as Client;
+  const seeded = async () => {
+    const kv = memoryKv();
+    await keepPhonePlan(kv, kept({ id: "k-open", title: undefined, targetName: "Made-up Open Bar", cards: [{ placeId: PLACE }], savedAt: "2026-12-22T10:01:00.000Z" }));
+    await keepPhonePlan(kv, kept({ id: "k-gone", title: undefined, targetName: "Made-up Gone Night", cards: [{ eventId: EVENT }], savedAt: "2026-12-22T10:02:00.000Z" }));
+    await keepPhonePlan(kv, kept({ id: "k-mine", title: "Our Friday", targetName: "Made-up Gone Walk", cards: [{ activityId: THING }], savedAt: "2026-12-22T10:03:00.000Z" }));
+    return kv;
+  };
+
+  it("its name leaves the phone; the plan, the person's own words and the open ones stay", async () => {
+    const kv = await seeded();
+    const list = await prunePhonePlans(api([EVENT, THING]), kv);
+    expect(list.map((p) => [p.id, p.title, p.targetName, p.cards.length])).toEqual([
+      ["k-mine", "Our Friday", undefined, 0], ["k-gone", undefined, undefined, 0], ["k-open", undefined, "Made-up Open Bar", 1],
+    ]);
+    expect(await readPhonePlans(kv)).toEqual(list);
+  });
+  it("offline, or a 404 that is not our own answer, changes nothing", async () => {
+    const kv = await seeded();
+    const before = await readPhonePlans(kv);
+    expect(await prunePhonePlans(api([EVENT, THING], 503), kv)).toEqual(before);
+    expect(await prunePhonePlans(api([EVENT, THING], 404, "unknown"), kv)).toEqual(before);
   });
 });

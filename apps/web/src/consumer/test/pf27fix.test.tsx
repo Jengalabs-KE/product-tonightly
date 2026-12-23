@@ -20,6 +20,8 @@ const { RequireSignIn } = await import("../session/RequireSignIn");
 const { InvitePage } = await import("../../../app/(consumer)/seen/_components/SeenPages");
 const { default: ConsumerLayout } = await import("../../../app/(consumer)/layout");
 const { StillInBrowser, NoAccountPlans } = await import("../plan/KeptPlans");
+const { NoAccountMe } = await import("../me/NoAccountMe");
+const { default: PlansPage } = await import("../../../app/(consumer)/plans/page");
 const { NoAccountActivity } = await import("../activity/NoAccountActivity");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -430,6 +432,34 @@ describe("major 4: an opened plan shows its current day and time", () => {
     opened();
     await mount(<NoAccountPlans />);
     check();
+  });
+});
+
+describe("a kept plan that names a listing taken down since (pxdrill)", () => {
+  const PLACE = "00000000-0000-4000-8000-0000000000a1";
+  const named = () => keepPlan(localStorage, kept({ title: undefined, targetName: "Made-up Gone Bar", cards: [{ placeId: PLACE }] }));
+  const clean = () => {
+    expect(calls.some((c) => c.endsWith(`/places/${PLACE}`))).toBe(true);
+    expect(readKeptPlans(localStorage)).toHaveLength(1);
+    expect(localStorage.getItem(BROWSER_PLANS_KEY)).not.toContain("Gone Bar");
+    expect(box.textContent).not.toContain("Gone Bar");
+  };
+
+  it("loses the name when Plans opens without an account", async () => {
+    named();
+    await mount(<SessionProvider><PlansPage /></SessionProvider>);
+    clean();
+  });
+  it("loses it when Me opens without an account", async () => {
+    named();
+    await mount(<SessionProvider><NoAccountMe /></SessionProvider>);
+    clean();
+  });
+  it("loses it where it waits beside an account's plans", async () => {
+    named();
+    localStorage.setItem(SESSION_KEY, JSON.stringify(session()));
+    await mount(<SessionProvider><StillInBrowser onUnsure={() => undefined} /></SessionProvider>);
+    clean();
   });
 });
 

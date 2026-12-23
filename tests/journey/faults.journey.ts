@@ -116,7 +116,7 @@ test("F6: \"Simply decide\" offers one pick per place, which can be changed and 
   await expect(organiser.page.getByText("In Simple mode you pick the place that works for you.")).toHaveCount(0);
 });
 
-test("KNOWN FAULT F7: locking a full tie says the organiser \"picks\", and never asks them (apps/api/src/modules/plans/loop.ts:431)", async ({ crowd }) => {
+test("F7, fixed: a full tie the organiser locks does not still say they pick", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   const id = await makePlan(organiser, "Dead heat", "open", ["acacia", "baobab"]);
   await organiser.page.goto(`/plans/${id}`);
@@ -125,7 +125,6 @@ test("KNOWN FAULT F7: locking a full tie says the organiser \"picks\", and never
   await lockNow(organiser.page, id);
   const decided = organiser.page.locator(".plw-itson");
   await expect(decided).toContainText(FULL_TIE);
-  test.fail(true, "F7: the plan is already locked on the first place while the line still says \"Wanjiru picks.\"");
   await expect(decided).not.toContainText("Wanjiru picks.", SOON);
 });
 
@@ -137,10 +136,9 @@ test("KNOWN FAULT F8: the web's New plan has no \"Simply decide\" (apps/web/src/
   await expect(organiser.page.getByText(/Simply decide|More options/).first()).toBeVisible(SOON);
 });
 
-test("KNOWN FAULT F9: the decided card says why it won twice (apps/api/src/modules/plans/loop.ts:381)", async ({ crowd }) => {
+test("F9, fixed: the decided card says why it won once", async ({ crowd }) => {
   const { organiser } = await decidedPlan(crowd);
   const line = organiser.page.locator(".plw-itson").getByText("Journey Acacia won. 3 of 3 picked it.");
   await expect(line.first()).toBeVisible();
-  test.fail(true, "F9: the same line is stored as the summary and as the only reason, and the card shows both");
   await expect(line).toHaveCount(1, SOON);
 });

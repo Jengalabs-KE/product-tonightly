@@ -51,6 +51,7 @@ export { breakTie, updateCredits } from "./fairness.js";
 export {
   defaultDeadline,
   effectiveDeadline,
+  lastClose,
   turnout,
   lockStatus,
   extendDeadline,

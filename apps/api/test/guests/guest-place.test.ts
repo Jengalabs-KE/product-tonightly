@@ -347,6 +347,15 @@ describe("a No is a No", () => {
     expect(await inCount(p)).toBe(1);
   });
 
+  it("a full \"I decide\" plan still hears it, and still takes no yes", async () => {
+    const p = await plan();
+    await join(await signIn(env), { linkCode: p.code });
+    await env.admin.sql`update public.plans set max_members = 2, settings = settings || '{"i_decide": {"show_name": true, "suggestions": []}}' where id = ${p.id}`;
+    expect((await join(await signIn(env), { linkCode: p.code })).status).toBe(409);
+    expect((await join(await signIn(env), { linkCode: p.code, answer: "out" })).body).toMatchObject({ joinApproved: true, state: "out" });
+    expect(await inCount(p)).toBe(2);
+  });
+
   it("said over their own guest place, it frees the guest's seat for the next in line", async () => {
     const p = await plan();
     const g = await guest(p);

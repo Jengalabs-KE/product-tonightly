@@ -527,11 +527,10 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
 export async function evaluateLoop(
   tx: Tx,
   planId: string,
-  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm"; expectedVersion?: number | null },
-): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "stale" | "closed" | "prompt" }> {
+  opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm" },
+): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "closed" | "prompt" }> {
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
-  if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
   // plan/25: only the organiser's own "It's on" decides an "I decide" plan.
   if (isIDecide(loop.row)) return { locked: false, action: "open" };
   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).

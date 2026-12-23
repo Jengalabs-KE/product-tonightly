@@ -13,6 +13,7 @@ export * from "./advisory";
 export * from "./approvals";
 export * from "./system";
 export * from "./guests";
+export * from "./guest-data"; // pfgdel
 export * from "./i-decide"; // plan/25
 export * from "./coming"; // pf35a
 export * from "./parties";

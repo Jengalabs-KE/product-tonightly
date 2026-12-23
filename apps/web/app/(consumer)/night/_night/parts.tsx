@@ -1,6 +1,6 @@
 // Small pieces shared by the night page and Square up: the four page states and a card.
 import type { ReactNode } from "react";
-import { Button, CrewArt, Icon, Text } from "@tonightly/ui-web";
+import { Button, CrewArt, Icon, Skeleton, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 
 export function Section({ id, title, note, children }: { id: string; title: string; note?: string; children: ReactNode }) {
@@ -13,12 +13,17 @@ export function Section({ id, title, note, children }: { id: string; title: stri
   );
 }
 
-/** Waiting for the first answer. */
+/** Waiting for the first answer: the page's own shape (its heading and two columns), so nothing moves
+ *  when it lands. The words are for screen readers. */
 export function LoadingState({ label }: { label: string }) {
   return (
-    <div className="c-wrap c-narrow nt-state" role="status" aria-busy="true" data-state="loading">
-      <span className="tn-spinner tn-spinner-primary" aria-hidden />
-      <Text variant="body" color="muted" as="p">{label}</Text>
+    <div className="c-wrap nt-page c-stack" role="status" aria-busy="true" data-state="loading">
+      <span className="tn-sr">{label}</span>
+      <div className="nt-head"><Skeleton width="60%" height={32} /><Skeleton width="40%" height={20} /></div>
+      <div className="nt-grid">
+        <div className="nt-col"><Skeleton height={220} radius={16} /><Skeleton height={200} radius={16} /></div>
+        <div className="nt-col"><Skeleton height={260} radius={16} /></div>
+      </div>
     </div>
   );
 }

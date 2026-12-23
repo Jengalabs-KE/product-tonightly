@@ -94,6 +94,10 @@ describe("each page has loading, empty, offline and error states", () => {
     expect(out).toContain('data-state="loading"');
     expect(out).toContain('aria-busy="true"');
     expect(text(out)).toContain("Opening your night");
+    // M9-11: drawn in the page's own shape, not a spinner in the middle that the page then replaces.
+    expect(out).toContain('class="nt-grid"');
+    expect(out).toContain("tn-skel");
+    expect(out).not.toContain("tn-spinner");
   });
 
   it("empty: the crew is still deciding, so there is no venue and no night yet", async () => {

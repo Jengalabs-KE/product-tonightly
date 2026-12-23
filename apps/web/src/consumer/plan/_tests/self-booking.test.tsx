@@ -6,7 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { ApiCallError, Booking } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
-import { SelfBookingScreen, suggestedSlot, type SelfBookingInitial } from "../SelfBooking";
+import { bookingWords, isMadeUp, peopleText, SelfBookingScreen, suggestedSlot, whatsappDigits, type SelfBookingInitial } from "../SelfBooking";
 import { callSelf, phaseOf } from "../selfBookingCalls";
 import { makePlan, PLACE_A, PLAN } from "./world";
 import "./views";
@@ -41,20 +41,55 @@ describe("self booking: which part shows", () => {
 describe("self booking: the screen", () => {
   it("lets the organiser start a booking by message, call or walk-in", () => {
     const html = draw({});
-    for (const t of ["Message the venue", "Call the venue", "Walk in", "Table time", "How many"]) expect(html).toContain(t);
+    for (const t of ["I sent the message", "I called them", "We walked in", "Table time", "How many"]) expect(html).toContain(t);
     expect(html).not.toContain("say yes?");
   });
   it("asks \"Did <place> say yes?\" with Yes, No and Another time", () => {
     const html = draw({ plan: makePlan({ status: "booking" }), booking: booking() });
     expect(html).toContain("Did Saffron Yard say yes?");
     for (const t of [">Yes<", ">No<", ">Another time<", "TNL-4F2K"]) expect(html).toContain(t);
-    expect(html).not.toContain("Message the venue");
+    expect(html).not.toContain("I sent the message");
+    expect(html).toContain("You told us you asked them. Plansy has not messaged them.");
   });
   it("says \"Confirmed by you\" once they said yes", () => {
     const html = draw({ plan: makePlan({ status: "booked" }), booking: booking({ state: "confirmed", label: "Confirmed by you", confirmedSlot: "2026-12-05T16:00:00.000Z" }) });
     expect(html).toContain("Confirmed by you");
     expect(html).not.toContain(">Yes<");
   });
+});
+
+describe("self booking: asking the venue (journey faults F4 and F5)", () => {
+  const contact = { phone: "+254 000 000 111", whatsapp: "+254 000 000 222" };
+  it("links the organiser's own WhatsApp with the words written, and says Plansy sent nothing", () => {
+    const html = draw({ contact });
+    expect(html).toContain("https://wa.me/254000000222?text=Hi%20Saffron%20Yard%2C%20could%20we%20book%20a%20table%20for%202%2C");
+    for (const t of ["Message them on your WhatsApp", "Plansy has not messaged them, and won&#x27;t.", 'href="tel:+254000000111"', "Nothing is saved until you tap one of these."]) expect(html).toContain(t);
+  });
+  it("shows the words to copy and Call when there is no WhatsApp number", () => {
+    const html = draw({ contact: { ...contact, whatsapp: null } });
+    expect(html).not.toContain("wa.me");
+    for (const t of ["could we book a table for 2", "Copy the message", "Call +254 000 000 111"]) expect(html).toContain(t);
+  });
+  it("offers no call when there is no phone either", () => expect(draw({ contact: { phone: null, whatsapp: null } })).not.toContain("tel:"));
+  it.each(["Demo Rooftop (demo)", "Demo Rooftop (Demo) "])("never opens a number for a made-up venue: %s", (placeName) => {
+    const html = draw({ placeName, contact });
+    expect(isMadeUp(placeName)).toBe(true);
+    expect(html).not.toMatch(/wa\.me|tel:/);
+    expect(html).toContain("This is a made-up venue");
+  });
+  it("takes only a full international number", () => {
+    expect(whatsappDigits("+254 (000) 000-222")).toBe("254000000222");
+    for (const bad of [null, "", "0700 000 222", "12", "call us"]) expect(whatsappDigits(bad)).toBeNull();
+  });
+  it("says 1 person and 2 people", () => {
+    expect([peopleText(1), peopleText(2)]).toEqual(["1 person", "2 people"]);
+    for (const [status, state] of [["booking", "handed_off"], ["booked", "confirmed"]] as const) {
+      const html = draw({ plan: makePlan({ status }), booking: booking({ state, partySize: 1 }) });
+      expect(html).toContain("1 person. Ref");
+      expect(html).not.toContain("1 people");
+    }
+  });
+  it("leaves out a name nobody gave", () => expect(bookingWords(null, 1, "2026-12-05T16:00:00.000Z", " ")).toMatch(/^Hi, could we book a table for 1, Sat.*\? Thank you\.$/));
 });
 
 describe("self booking: the calls", () => {

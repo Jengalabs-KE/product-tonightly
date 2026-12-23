@@ -7,7 +7,7 @@
  * Test only: none of these are fixed here. File and line are as of 22 Dec 2026.
  */
 import type { Page } from "@playwright/test";
-import { goingCount } from "./support/db";
+import { addGuest, bookingRow, goingCount, planStatus } from "./support/db";
 import { FULL_TIE, PLACES } from "./support/env";
 import { Crowd, expect, test, type Person } from "./support/people";
 import { askAndPick, createAccount, guestPicks, lockNow, makePlan, memberVote, openLink, readShare, signedIn, type Plan } from "./support/steps";
@@ -31,10 +31,10 @@ async function decidedPlan(crowd: Crowd): Promise<{ organiser: Person; guests: P
   return { organiser, guests, plan };
 }
 
-/** Records the booking by the message route, so the "Did they say yes?" card is on the page. */
+/** Records the booking by the organiser's own word, so the "Did they say yes?" card is on the page. */
 async function recordBooking(page: Page, planId: string): Promise<void> {
   await page.goto(`/plans/${planId}/booking`);
-  await page.getByRole("button", { name: "Message the venue" }).click();
+  await page.getByRole("button", { name: "I sent the message" }).click();
   await expect(page.getByText(/say yes\?/)).toBeVisible();
 }
 
@@ -71,23 +71,56 @@ test("F3, fixed: the plan header and the night page count browser guests", async
   await expect(who).toContainText("3 going, with Akinyi and Baraka", SOON);
 });
 
-test("KNOWN FAULT F4: \"Message the venue\" opens no message (apps/web/src/consumer/plan/SelfBooking.tsx:135)", async ({ crowd }) => {
+test("F4, fixed: messaging the venue opens the organiser's own WhatsApp, and records nothing until they say they sent it", async ({ crowd }) => {
   const { organiser, plan } = await decidedPlan(crowd);
-  await recordBooking(organiser.page, plan.id);
-  test.fail(true, "F4: the booking is recorded but no WhatsApp message to the venue is opened or linked");
-  await expect
-    .poll(async () => crowd.external.some((u) => u.startsWith("https://wa.me/")) || (await organiser.page.locator('a[href*="wa.me/"]').count()) > 0, SOON)
-    .toBe(true);
+  const { page, context } = organiser;
+  await page.goto(`/plans/${plan.id}`);
+  await page.getByRole("link", { name: "Book the table" }).click();
+  await expect(page.getByLabel("How many")).toHaveValue("3", SOON);
+  await expect(page.getByText("Plansy has not messaged them, and won't.")).toBeVisible();
+  const whatsapp = context.waitForEvent("page");
+  await page.getByRole("link", { name: "Message them on your WhatsApp" }).click();
+  const popup = await whatsapp;
+  await popup.waitForURL(/wa\.me\/254000910001/);
+  expect(decodeURIComponent(popup.url())).toContain("could we book a table for 3,");
+  await popup.close();
+  // Back without sending: nobody is shown as having asked, also after a reload.
+  await expect(page.getByText("Did you send it? Plansy has not messaged them.")).toBeVisible();
+  expect(bookingRow(plan.id)).toBeUndefined();
+  await page.reload();
+  await expect(page.getByRole("button", { name: "I sent the message" })).toBeVisible();
+  await expect(page.getByText(/say yes\?/)).toHaveCount(0);
+  expect(planStatus(plan.id)).toBe("locked");
+  await page.getByRole("button", { name: "I sent the message" }).click();
+  await expect(page.getByText(/say yes\?/)).toBeVisible();
+  await expect(page.getByText("You told us you asked them. Plansy has not messaged them.")).toBeVisible();
+  expect(bookingRow(plan.id)).toBe("handed_off,3");
 });
 
-test("KNOWN FAULT F5: a booking for one says \"1 people\" (apps/web/src/consumer/plan/SelfBooking.tsx:142)", async ({ crowd }) => {
+test("F3, fixed: a guest who joins while the booking page is open is counted before anything is recorded", async ({ crowd }) => {
+  const { organiser, plan } = await decidedPlan(crowd);
+  const { page } = organiser;
+  await page.goto(`/plans/${plan.id}/booking`);
+  await expect(page.getByLabel("How many")).toHaveValue("3", SOON);
+  addGuest(plan.id, "Chebet");
+  // The page may have read the plan again by itself already; if not, the first tap shows 4 and saves nothing.
+  await page.getByRole("button", { name: "I sent the message" }).click();
+  await expect(page.getByText("The plan just changed, so nothing is saved yet.").or(page.getByText(/say yes\?/))).toBeVisible();
+  if (!bookingRow(plan.id)) {
+    await expect(page.getByLabel("How many")).toHaveValue("4");
+    await page.getByRole("button", { name: "I sent the message" }).click();
+    await expect(page.getByText(/say yes\?/)).toBeVisible();
+  }
+  expect(bookingRow(plan.id)).toBe("handed_off,4");
+});
+
+test("F5, fixed: a booking for one says \"1 person\"", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   const id = await makePlan(organiser, "Table for one", "simple", ["acacia", "baobab"]);
   await lockNow(organiser.page, id);
   await recordBooking(organiser.page, id);
-  await expect(organiser.page.getByText(/Ref /).first()).toBeVisible();
-  test.fail(true, "F5: \"1 people\" should read \"1 person\"");
-  await expect(organiser.page.getByText(/\b1 people\b/)).toHaveCount(0, SOON);
+  await expect(organiser.page.getByText(/^1 person\. Ref /)).toBeVisible();
+  await expect(organiser.page.getByText(/\b1 people\b/)).toHaveCount(0);
 });
 
 test("F6: \"Simply decide\" offers one pick per place, which can be changed and taken back", async ({ crowd }) => {

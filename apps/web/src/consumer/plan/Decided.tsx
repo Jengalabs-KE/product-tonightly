@@ -1,7 +1,7 @@
 "use client";
 // Lock, Deciding and Decided (screens 29, 30), re-plan when nothing could win (32), and the plan
-// card for the night (33). Booking by Tilly needs the booking agent (B29); until then the plan card
-// gives the venue's own WhatsApp or phone, and says so.
+// card for the night (33). The organiser books on one page, /plans/<id>/booking (SelfBooking.tsx):
+// this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
@@ -158,17 +158,16 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
   const changed = eventStatusWord(winner.target?.eventStatus);
   const off = eventOffHeadline(winner.target?.eventStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
-  const wa = place?.whatsapp?.replace(/[^0-9]/g, "");
-  const tel = place?.phone ? `tel:${place.phone.replace(/[^0-9+]/g, "")}` : null;
   const when = windowText(plan);
-  const canBook = organiser && !!place && (place.status === "open" || place.status === "unverified");
   const tonight = onTheNight(plan);
-  // One filled button here: the WhatsApp message to the venue when it shows, else the night screen on
-  // the night, else "Square up".
-  const waIsMain = canBook && !!wa;
-  // The booking page is the organiser's: save a table booked by hand, or open the one already saved.
+  // The booking page is the organiser's: ask for the table and save the answer, or open the one saved.
   const booked = plan.status === "booking" || plan.status === "booked";
-  const bookingLink = organiser && winner.placeId && (booked || plan.status === "locked") ? (booked ? "See the booking" : "Booked it? Save it here") : null;
+  const canBook = organiser && !!winner.placeId && (booked || plan.status === "locked");
+  // A place we know is shut takes no table; one booked by hand can still be saved.
+  const shut = !!place && place.status !== "open" && place.status !== "unverified";
+  const bookingLink = !canBook ? null : booked ? "See the booking" : shut ? "Booked it? Save it here" : "Book the table";
+  // One filled button here: "Book the table" when it shows, else the night screen on the night, else "Square up".
+  const bookIsMain = bookingLink === "Book the table";
 
   return (
     <div className="plw-sections">
@@ -213,24 +212,15 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         </dl>
         <div className="plw-row plw-gap-top">
           {place ? <LinkButton href={`https://www.openstreetmap.org/directions?to=${place.location.lat}%2C${place.location.lng}`} kind="tinted" size="sm" icon="map-pin" external aria-label={`Directions to ${place.name} (opens a map in a new tab)`}>Directions</LinkButton> : null}
-          {tonight ? <LinkButton href={`/night/${plan.id}`} kind={waIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
-          <LinkButton href={`/night/${plan.id}/square-up`} kind={waIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
+          {tonight ? <LinkButton href={`/night/${plan.id}`} kind={bookIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
+          <LinkButton href={`/night/${plan.id}/square-up`} kind={bookIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
-        {canBook && place ? (
-          <div className="plw-stack plw-gap-top">
-            <div>
-              <Text variant="label" as="p">Book the table</Text>
-              <Text variant="footnote" color="muted" as="p">Message or call the venue yourself: a table for {seats}, {when}.</Text>
-            </div>
-            <div className="plw-row">
-              {wa ? <LinkButton href={`https://wa.me/${wa}?text=${encodeURIComponent(`Hi ${place.name}, could we book a table for ${seats}, ${when}? Thank you.`)}`} size="sm" icon="chat-circle-text" external>Message on WhatsApp</LinkButton> : null}
-              {tel ? <LinkButton href={tel} kind="plain" size="sm">Call them</LinkButton> : null}
-            </div>
-          </div>
-        ) : null}
         {bookingLink ? (
-          <div className="plw-row plw-gap-top">
-            <LinkButton href={`/plans/${plan.id}/booking`} kind="tinted" size="sm">{bookingLink}</LinkButton>
+          <div className="plw-stack plw-gap-top">
+            {bookIsMain ? <Text variant="footnote" color="muted" as="p">Ask them for a table for {seats}, {when}. Plansy has not messaged them.</Text> : null}
+            <div className="plw-row">
+              <LinkButton href={`/plans/${plan.id}/booking`} kind={bookIsMain ? "filled" : "tinted"} size="sm">{bookingLink}</LinkButton>
+            </div>
           </div>
         ) : null}
       </Card>

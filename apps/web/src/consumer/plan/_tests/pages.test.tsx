@@ -27,6 +27,11 @@ export const SHOTS: Record<string, string> = {
   "x-plan-missing": "plan-missing",
   "x-plan-error": "plan-error",
   "x-square-up-before": "square-up-custom",
+  "x-booking-start": "booking-start",
+  "x-booking-opened": "booking-opened",
+  "x-booking-no-number": "booking-no-number",
+  "x-booking-made-up": "booking-made-up",
+  "x-booking-asked": "booking-asked",
 };
 
 describe("pages for the screenshot script", () => {

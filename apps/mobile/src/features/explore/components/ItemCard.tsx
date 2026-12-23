@@ -1,7 +1,8 @@
-import { memo, type ReactNode } from "react";
-import { View } from "react-native";
-import { Credential, Icon, IconButton, Photo, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, radius, space, trustText, useTheme } from "@/src/ui";
+import { memo, type ReactElement, type ReactNode } from "react";
+import { Share, View, type StyleProp, type ViewStyle } from "react-native";
+import { Credential, Icon, IconButton, Photo, PressMenu, Pressable, ProofLine, Stars, Surface, Tag, Text, TrustMark, TAP, radius, space, trustText, useTheme, type PressMenuItem } from "@/src/ui";
 import { listCountText, matchText, type HubItem } from "../hub/cards";
+import { notForMe, useNotForMe } from "../hub/notForMe";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
 import { useOffline } from "@/src/shell/OfflineBanner";
@@ -184,8 +185,46 @@ function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
   return { tag: first ? <Tag kind={first.tone === "new" ? "new" : "glass"}>{first.text}</Tag> : undefined, rest: below };
 }
 
+/** The words that go out with a place or an event, as its own page says them. */
+function shareWords(item: HubItem & { kind: "place" | "event" }): string {
+  const web = process.env.EXPO_PUBLIC_WEB_URL;
+  const link = web ? ` ${web.replace(/\/$/, "")}/${item.kind}s/${item.id}` : "";
+  return `${item.kind === "place" ? item.name : `${item.title}, ${item.when}`} — found on Plansy${link}`;
+}
+
+/**
+ * Holding a place or an event card opens its menu: save, share, not for me (M7-06). "Not for me" leaves "Hidden. Undo"
+ * where the card was. Other kinds of card have no menu.
+ */
+function Held({ item, saved, onSave, style, children }: Pick<CardProps, "item" | "saved" | "onSave"> & { style?: StyleProp<ViewStyle>; children: ReactElement }) {
+  const gone = useNotForMe(item.key);
+  if (item.kind !== "place" && item.kind !== "event") return children;
+  const name = title(item);
+  if (gone) {
+    return (
+      <View role="status" style={[{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: space[2], minHeight: TAP, paddingLeft: space[3] }, style]}>
+        <Text variant="body" color="text-2">Hidden.</Text>
+        <Pressable role="button" feedback="dim" aria-label={`Undo, show ${name} again`} onPress={() => notForMe.undo(item.key)}
+          style={{ minHeight: TAP, minWidth: TAP, paddingHorizontal: space[3], alignItems: "center", justifyContent: "center" }}>
+          <Text variant="label" color="primary-text">Undo</Text>
+        </Pressable>
+      </View>
+    );
+  }
+  const items: PressMenuItem[] = [
+    ...(onSave ? [{ key: "save", label: saved ? "Remove from saved" : "Save", icon: "heart" as const, onPress: onSave }] : []),
+    { key: "share", label: "Share", icon: "export", onPress: () => void Share.share({ message: shareWords(item) }).catch(() => undefined) },
+    { key: "hide", label: "Not for me", icon: "x", onPress: () => notForMe.hide(item.key) },
+  ];
+  return <PressMenu title={name} items={items}>{children}</PressMenu>;
+}
+
 /** A card for a row (Tonight, Explore): the photo (or "No photo yet"), the name, one meta line, the flags and the proof line. */
-export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
+export const ItemTile = memo(function ItemTile(p: CardProps & { width?: number }) {
+  return <Held item={p.item} saved={p.saved} onSave={p.onSave} style={{ width: p.width ?? TILE_WIDTH }}><Tile {...p} /></Held>;
+});
+
+function Tile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
   const offline = useOffline();
   const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
   if (lowData) return <CompactTile item={item} onPress={onPress} width={width} saved={saved} onSave={onSave} />;
@@ -215,7 +254,7 @@ export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, l
       {onSave ? <View style={{ position: "absolute", right: space[2], top: space[2] }}><SaveButton onPhoto saved={!!saved} name={name} onPress={onSave} /></View> : null}
     </View>
   );
-});
+}
 
 /** Low data: text first, no photo block. */
 function CompactTile({ item, onPress, width, saved, onSave }: { item: HubItem; onPress: () => void; width: number; saved?: boolean; onSave?: () => void }) {
@@ -255,7 +294,11 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
 }
 
 /** A full-width row for lists (feed screens, Right Now, search results). */
-export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
+export const ItemRow = memo(function ItemRow(p: CardProps) {
+  return <Held item={p.item} saved={p.saved} onSave={p.onSave} style={{ marginHorizontal: space.gutter }}><Row {...p} /></Held>;
+});
+
+function Row({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
   const offline = useOffline();
   const c = useTheme().colors;
   const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
@@ -298,4 +341,4 @@ export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, low
       </View>
     </Surface>
   );
-});
+}

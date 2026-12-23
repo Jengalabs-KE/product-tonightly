@@ -7,6 +7,7 @@ import type { Client } from "@tonightly/contracts";
 import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { phoneKey, readPhoneSaves, togglePhoneSave, type PhoneTarget } from "@/src/features/onboarding/phoneKept";
 import type { Kv } from "@/src/shell/kv";
+import { notForMe } from "./notForMe";
 import { useAnalytics, useApi, useSession, useShell } from "@/src/shell/Shell";
 
 export type Target = PhoneTarget;
@@ -182,6 +183,7 @@ export function useSaves() {
   const userId = session.status === "signedIn" ? session.user.id : null;
   const isGuest = session.status === "signedIn" && session.user.kind === "guest";
   const { kv } = useShell();
+  useEffect(() => notForMe.forPerson(userId ?? "out"), [userId]);
   useEffect(() => {
     if (userId && !isGuest) void saveStore.load(api, userId);
     else if (session.status === "signedOut") void saveStore.loadPhone(kv);

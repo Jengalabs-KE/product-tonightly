@@ -4,6 +4,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-libra
 import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useFinish } from "@/src/features/onboarding/finish";
+import { NameScreen } from "@/src/features/onboarding/screens/Name";
+import { PlanFrame } from "@/src/features/plan/ui/parts";
+import type { UsePlan } from "@/src/features/plan/data/usePlan";
 import { CodeScreen } from "@/src/features/onboarding/screens/Code";
 import { SignInScreen } from "@/src/features/onboarding/screens/Phone";
 import { WelcomeScreen } from "@/src/features/onboarding/screens/Welcome";
@@ -232,5 +235,25 @@ describe("an invite ends at its plan", () => {
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(PLAN));
     expect(router.replace).toHaveBeenCalledWith("/tonight");
     expect(await readReturn(h.kv)).toBe(PLAN);
+  });
+});
+
+describe("the plan is not forgotten", () => {
+  it("when they go back to use another number", async () => {
+    const h = await phoneOf("name");
+    render(h.wrap(<><Root /><NameScreen /></>));
+    await arrive(PLAN);
+    fireEvent.click(screen.getByTestId("another-number"));
+    await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
+    await waitFor(async () => expect(await readReturn(h.kv)).toBe(PLAN));
+  });
+
+  it("when a plan page itself asks them to sign in", async () => {
+    at.path = `${PLAN}/result`;
+    const h = await phoneOf("signed-out");
+    render(h.wrap(<PlanFrame q={{} as UsePlan} back="/plans" title="Plan">{() => null}</PlanFrame>));
+    fireEvent.click(screen.getByText("Sign in"));
+    expect(router.push).toHaveBeenCalledWith("/welcome");
+    await waitFor(async () => expect(await readReturn(h.kv)).toBe(`${PLAN}/result`));
   });
 });

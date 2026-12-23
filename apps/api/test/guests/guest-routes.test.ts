@@ -111,7 +111,7 @@ describe("a guest's We're here", () => {
     await expectApiError(out.g.client.call("hereGuestPlan", { params: d.params }), 401, "guest_token_invalid");
     for (const p of [out, held, d]) expect(await p.row()).toMatchObject({ status: "locked", visits: 0 });
     await env.admin.sql`update public.plans set status = 'cancelled' where id = ${d.plan.id}`;
-    await expectApiError(d.g.client.call("hereGuestPlan", { params: d.params }), 404, "link_gone");
+    await expectApiError(d.g.client.call("hereGuestPlan", { params: d.params }), 409, "plan_closed");
   });
 });
 
@@ -265,7 +265,7 @@ describe("guests on a decided plan", () => {
     });
   }
 
-  it("a happened plan refuses join, answer and name; cancelled and expired are link_gone", async () => {
+  it("a happened or called-off plan refuses join, answer and name; an expired one is link_gone", async () => {
     const { code, plan } = await loopPlan("rsvp");
     const params = { linkCode: code };
     const g = as((await join(code)).token);
@@ -276,10 +276,10 @@ describe("guests on a decided plan", () => {
     ];
     await setStatus(plan.id, "happened");
     for (const change of changes()) await expectApiError(change(), 409, "plan_closed");
-    for (const status of ["cancelled", "expired"]) {
-      await setStatus(plan.id, status);
-      for (const change of changes()) await expectApiError(change(), 404, "link_gone");
-    }
+    await setStatus(plan.id, "cancelled");
+    for (const change of changes()) await expectApiError(change(), 409, "plan_closed");
+    await setStatus(plan.id, "expired");
+    for (const change of changes()) await expectApiError(change(), 404, "link_gone");
   });
 
   it("a full plan and a switched-off link still refuse a late join", async () => {

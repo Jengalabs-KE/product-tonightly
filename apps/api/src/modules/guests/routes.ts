@@ -10,7 +10,7 @@
 import { GUEST_JOINS_PER_HOUR, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
-import { ApiError, bad, conflict } from "../../lib/errors";
+import { ApiError, bad, conflict, EndedLink } from "../../lib/errors";
 import { handler, type Handler, type Handlers } from "../../lib/http";
 import { GUEST, type Limit } from "../../lib/limits";
 import { countingLinkMisses } from "../../lib/link-misses";
@@ -29,7 +29,10 @@ import { queueLateCheck } from "../plans/routes";
 import { answerSlots, clearSlotAnswers, hasSlots } from "../plans/slots";
 import { CLOSED_STATUSES, goingCount, joinLine, leaveLine, positionOf, settleSeats, takeOfferedSeat, takeSeatOr } from "../plans/seats";
 
-const gone = () => new ApiError(404, "link_gone", "This link is not working any more.");
+/** One answer for a wrong code and a link that has ended; `EndedLink` only keeps it out of the count of wrong codes. */
+const GONE = [404, "link_gone", "This link is not working any more."] as const;
+const wrongCode = () => new ApiError(...GONE);
+const gone = () => new EndedLink(...GONE);
 const badToken = () => new ApiError(401, "guest_token_invalid", "This browser is not on this plan.");
 const votesClosed = () => new ApiError(409, "plan_closed", "This plan is decided. Votes are closed.");
 const over = () => new ApiError(409, "plan_closed", "This plan is over. Answers are closed.");
@@ -118,8 +121,9 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
            u.first_name as organiser, p.organiser_id, p.decided_pitch_id, p.settings, p.max_members, p.link_reset_at
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
-  const asked = p !== undefined && isIDecide(p);
-  if (!p || p.status === ("draft" as string) || (p.status === "cancelled" && !asked) || p.status === "expired") throw gone();
+  if (!p) throw wrongCode();
+  const asked = isIDecide(p);
+  if (p.status === ("draft" as string) || (p.status === "cancelled" && !asked) || p.status === "expired") throw gone();
   if (asked && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
   if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
   if (p.status === "cancelled" && !reading) throw new ApiError(409, "plan_closed", "This plan was called off.");
@@ -735,7 +739,7 @@ const linkHandlers = {
 
 /**
  * Every guest-link route, guarded against guessing link codes: an address past its limit (`linkMissLimit`) gets
- * 429 before the link is looked up, and each "link gone" answer counts as one miss for its address. The limit
+ * 429 before the link is looked up, and each code no plan has counts as one miss for its address. The limit
  * holds for requests sent together too (lib/link-misses.ts).
  */
 export function guardLinkMisses<N extends RouteName>(fn: Handler<N>): Handler<N> {

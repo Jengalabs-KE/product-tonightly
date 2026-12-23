@@ -111,7 +111,8 @@ class MixedUsage implements UsagePort {
 /**
  * Takedowns and opt-outs are never read (hard rule 1, plan/03 11.5): sources switched off, the
  * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. Hosts are
- * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains.
+ * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains. Links are also
+ * compared by the one shared rule (`private.optout_*`, migration optout_p1_01), however they are typed.
  */
 export async function isOptedOut(deps: Deps, host: string, url?: string): Promise<boolean> {
   const h = host.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
@@ -138,7 +139,13 @@ export async function isOptedOut(deps: Deps, host: string, url?: string): Promis
       select regexp_replace(regexp_replace(regexp_replace(${u}, '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
     )
     select ((select count(*) from d where d.v <> '' and (${h} = d.v or ${h} like '%.' || d.v))
-          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or n.v like p.v || '/%')))::int as n`);
+          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or n.v like p.v || '/%'))
+          + (select count(*) from (
+               select o.scope, o.pattern from public.source_optouts o
+               union all
+               select case o.kind when 'domains' then 'domain' when 'urls' then 'url' end, o.value from public.discovery_optouts o
+             ) o where (o.scope = 'domain' and private.optout_domain_covers(o.pattern, ${h}))
+                    or (o.scope = 'url' and private.optout_link_covered(o.pattern, ${u}))))::int as n`);
   return (row?.n ?? 0) > 0;
 }
 

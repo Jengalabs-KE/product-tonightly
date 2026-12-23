@@ -19,6 +19,7 @@ except ImportError:  # pragma: no cover - depends on how the service is started
     sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "vendor-import"))
 
 from tonightly_vendor import categories, clean, hours, match, price  # noqa: E402
+from tonightly_vendor._optout_link import link_hits  # noqa: E402
 from tonightly_vendor.ratings import jump_reasons  # noqa: E402
 
-__all__ = ["categories", "clean", "hours", "jump_reasons", "match", "price"]
+__all__ = ["categories", "clean", "hours", "jump_reasons", "link_hits", "match", "price"]

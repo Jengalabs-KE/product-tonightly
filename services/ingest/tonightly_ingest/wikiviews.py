@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, date, datetime
 from typing import Protocol
 
+from ._optout_link import domain_covers
 from .areas import AREAS, BBox
 from .wikiviews_client import (
     LANGUAGES,
@@ -355,7 +356,7 @@ select l.kind, l.item_id::text
                   and coalesce(e.ends_at, e.starts_at + interval '6 hours') > now()) end
 """
 
-URL_OPTOUTS_SQL = "select pattern from public.source_optouts where scope = 'url' and pattern like '%%wikipedia.org/%%'"
+URL_OPTOUTS_SQL = "select pattern from public.source_optouts where scope = 'url' and pattern ilike '%%wikipedia.org/%%'"
 
 REFRESH_BLOCKED_SQL = """
 update ranking.wikipedia_article_links l set blocked = x.blk
@@ -373,6 +374,14 @@ update ranking.wikipedia_article_links l set blocked = x.blk
           from ranking.wikipedia_article_links l2) x
  where x.id = l.id and l.blocked is distinct from x.blk
 """
+
+
+OUR_HOSTS = ("en.wikipedia.org", "sw.wikipedia.org", "wikimedia.org")
+
+
+def domains_name_wikipedia(patterns: Iterable[str]) -> bool:
+    """A domain opt-out names a host this job reads, however it is typed."""
+    return any(domain_covers(p, h) for p in patterns for h in OUR_HOSTS)
 
 
 class PgStore:
@@ -414,11 +423,9 @@ class PgStore:
         return src
 
     def domain_opted_out(self) -> bool:
-        row = self._one(
-            """select exists (select 1 from public.source_optouts where scope = 'domain'
-                               and pattern in ('wikipedia.org', 'en.wikipedia.org', 'sw.wikipedia.org',
-                                               'wikimedia.org'))""")
-        return bool(row[0])
+        with self.conn.cursor() as cur:
+            cur.execute("select pattern from public.source_optouts where scope = 'domain'")
+            return domains_name_wikipedia(r[0] for r in cur.fetchall())
 
     def items(self, bbox: BBox) -> list[Item]:
         with self.conn.cursor() as cur:

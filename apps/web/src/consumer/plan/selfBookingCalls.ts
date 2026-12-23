@@ -4,7 +4,7 @@
 // bearer token, JSON in and out, the API's error body turned into an ApiCallError.
 import { ApiCallError, type selfBookingRoutes } from "@tonightly/contracts";
 
-export type SelfCaller = { getToken: () => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
+export type SelfCaller = { getToken: (refused?: string) => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
 
 type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking" | "tellNameChange";
 type Out<T extends { parse: (v: unknown) => unknown }> = ReturnType<T["parse"]>;
@@ -42,6 +42,7 @@ export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<
     const parsed = ErrorBody.safeParse(json);
     if (parsed.success) {
       const e = parsed.data.error;
+      if (e.code === "session_ended" && token) void c.getToken(token); // the sign-in is over: the session clears it
       throw new ApiCallError(res.status, e.code, e.message, e.retryAfterSeconds, e.issues);
     }
     throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);

@@ -14,6 +14,10 @@ Second check (`.review/pxterms-c2.md`): no blockers, no majors, eight minors. Th
 - **Legal links on the web:** a build with no landing site address no longer links to the visitor's own machine. Privacy opens the web app's `/privacy`; removal shows the support email. `STAGING_LANDING_URL` turns on the site's pages later.
 - **Next:** second review. Still open: no page shows the community rules or the takedown policy.
 
+## 23 Dec 2026: a way out of the name step (pxname), checked and ready to land
+
+Second check (`.review/pxname-c2.md`): no blockers, no majors, eight minors.
+
 ## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
 
 Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.

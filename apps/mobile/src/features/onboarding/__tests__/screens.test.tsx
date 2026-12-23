@@ -193,7 +193,7 @@ describe("Sign in (v3 `signin`)", () => {
   });
 
   it("a returning account goes straight to Tonight, never through sign-up", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await h.deps.session.startPhone(h.api.phone);
     const Seed = seedCode(h, { flow: "signin" });
     render(h.wrap(<Seed />));
@@ -267,7 +267,7 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
   });
 
   it("a storage failure while keeping the terms does not block sign-in", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await h.deps.session.startPhone(h.api.phone);
     const set = h.kv.set.bind(h.kv);
     h.kv.set = async (k, v) => {

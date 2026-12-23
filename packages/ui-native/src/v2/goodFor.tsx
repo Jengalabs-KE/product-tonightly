@@ -64,7 +64,8 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   const tap = (id: GoodForId) => {
     const on = value.includes(id);
     if (id === "groups" && !on) {
-      // Groups asks how many first; the chip turns on only with Done.
+      // Groups asks how many first; the chip turns on only with Done. Already asking: keep the number.
+      if (open) return;
       setN(size ?? GROUP_SIZE.start);
       setOpen(true);
       return;

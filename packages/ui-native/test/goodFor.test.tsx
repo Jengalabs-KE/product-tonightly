@@ -247,6 +247,16 @@ describe("groups stepper", () => {
     expect(chip("Groups").getAttribute("aria-selected")).toBe("false");
   });
 
+  it("a second tap on Groups while the sheet is open keeps the number", () => {
+    render(<Host inline />);
+    fireEvent.click(chip("Groups"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("Groups"));
+    expect(dialog()).toBeTruthy();
+    expect(count()).toBe("6");
+  });
+
   it("the stepper is a named group and says its number to screen readers", () => {
     render(<GoodForChips value={[]} onChange={() => undefined} initialSheetOpen inline />);
     expect(screen.getByRole("group", { name: "Group size" })).toBeTruthy();

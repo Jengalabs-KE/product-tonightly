@@ -244,6 +244,16 @@ describe("groups stepper", () => {
     expect(chip("Groups").getAttribute("aria-pressed")).toBe("false");
   });
 
+  it("a second tap on Groups while the sheet is open keeps the number", () => {
+    render(<Host inline />);
+    fireEvent.click(chip("Groups"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("One more"));
+    fireEvent.click(chip("Groups"));
+    expect(dialog()).toBeTruthy();
+    expect(count()).toBe("6");
+  });
+
   it("the stepper says its number to screen readers", () => {
     render(<GoodForChips value={[]} onChange={() => undefined} initialSheetOpen inline />);
     const value = document.querySelector(".gf-val")!;

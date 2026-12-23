@@ -52,7 +52,7 @@ export default defineConfig({
       timeout: 60_000,
     },
     {
-      command: `node scripts/copy-maplibre-worker.mjs && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_TONIGHTLY_API_URL=${API} node_modules/.bin/next dev --port 5180 --hostname 127.0.0.1`,
+      command: `node scripts/copy-maplibre-worker.mjs && NEXT_TELEMETRY_DISABLED=1 NEXT_PUBLIC_TONIGHTLY_API_URL=${API} node_modules/.bin/next dev --port ${new URL(WEB).port || 5180} --hostname 127.0.0.1`,
       cwd: webDir,
       url: WEB,
       reuseExistingServer: true,

@@ -266,8 +266,8 @@ describe("social line", () => {
     expect(label(container)).toContain("Kamau and Nia going.");
   });
 
-  it("a line marked not personal shows on a shared screen", () => {
-    const { container } = draw({ social: { people: [], text: "Hosted by the venue", personal: false }, shared: true });
+  it("a line about nobody shows on a shared screen", () => {
+    const { container } = draw({ social: { publicText: "Hosted by the venue" }, shared: true });
     expect(part(container, "social")?.textContent).toBe("Hosted by the venue");
   });
 

@@ -17,11 +17,13 @@ export type ExploreCardWarning = "sold-out" | "cancelled" | "not-rechecked" | "h
 /** The buzz label in the shape ranking.buzzText() gives: the pill's words and the sentence a screen reader says. */
 export type ExploreCardBuzz = { pill: string; spoken: string };
 /**
- * The line under the reasons: faces and a line ("Wanjiru went"), or one rating from one source.
- * Faces are about the viewer's friends, so that form counts as personal unless `personal` is false.
+ * The line under the reasons: faces and a line ("Wanjiru went"), a line about nobody ("Hosted by the venue"),
+ * or one rating from one source. Faces are about the viewer's friends, so that form is always personal:
+ * `personal` is not read. Put only words that name no person in `publicText`; it shows on a shared card.
  */
 export type ExploreCardSocial =
   | { people: Person[]; text: string; personal?: boolean }
+  | { publicText: string }
   | { rating: number; source: string; count: number };
 /** The one tag a card draws. `spoken` is what a screen reader says for it. */
 export type ExploreCardTag = { kind: "warning" | "unconfirmed" | "buzz" | "new"; text: string; spoken: string };
@@ -69,8 +71,9 @@ function shownSocial(social: ExploreCardSocial | undefined, opts: Audience): Exp
   if (!social) return null;
   if ("people" in social) {
     if (typeof social.text !== "string" || social.text.trim() === "") return null;
-    return social.personal === false || mayShowPersonal(opts) ? social : null;
+    return mayShowPersonal(opts) ? social : null;
   }
+  if ("publicText" in social) return typeof social.publicText === "string" && social.publicText.trim() !== "" ? social : null;
   const ok = Number.isFinite(social.rating) && social.rating >= 0 && social.rating <= 5 && typeof social.source === "string" && social.source.trim() !== "";
   return ok ? social : null;
 }
@@ -89,7 +92,7 @@ function socialSpoken(social: ExploreCardSocial | null): string {
     const count = countText(social.count);
     return `Rated ${social.rating.toFixed(1)} out of 5 on ${social.source.trim()}${count ? `, ${count} ${count === "1" ? "rating" : "ratings"}` : ""}`;
   }
-  return social.text;
+  return "publicText" in social ? social.publicText : social.text;
 }
 
 const sentence = (s: string) => {
@@ -421,6 +424,8 @@ export function ExploreCard(props: ExploreCardProps) {
               <span className="xc-star"><Icon name="star" size={13} fill /></span>
               <span className="tnum ell"><b>{line.rating.toFixed(1)}</b> {line.source.trim()}{count ? ` (${count})` : ""}</span>
             </>
+          ) : "publicText" in line ? (
+            <span className="ell">{line.publicText}</span>
           ) : (
             <>
               {Array.isArray(line.people) && line.people.length ? <AvatarStack people={line.people} size={20} max={3} ring="var(--bg)" /> : null}

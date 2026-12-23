@@ -252,7 +252,10 @@
 }
 .p2 .pl-fade { animation: pl-fade var(--pl-dur) var(--motion-easing-standard) both; }
 @media (prefers-reduced-motion: reduce) {
-  .p2 .pl-bounce, .p2 .pl-rise, .p2 .pl-roll, .p2 .pl-grow, .p2 .pl-land { animation: pl-fade 150ms var(--motion-easing-standard) both; }
+  /* !important: the web page's body is .tn-root, where the first kit switches animations off. */
+  .p2 .pl-fade, .p2 .pl-bounce, .p2 .pl-rise, .p2 .pl-roll, .p2 .pl-grow, .p2 .pl-land, .p2 .pl-stamp-stage.land,
+  .p2 .tl-panel > * { animation: pl-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
+  .p2 .btn .spinner { animation: p2-show 0s linear 300ms forwards !important; }
   .p2 .pl-confetti { display: none; }
 }
 @keyframes pl-pop { 0% { transform: scale(1); } 50% { transform: scale(var(--pl-peak, 1.2)); } 100% { transform: scale(1); } }

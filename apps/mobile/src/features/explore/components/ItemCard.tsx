@@ -5,6 +5,7 @@ import { listCountText, matchText, type HubItem } from "../hub/cards";
 import { shortDate } from "../hub/time";
 import type { BadgeSpec, Checked } from "../hub/words";
 import { useOffline } from "@/src/shell/OfflineBanner";
+import { CardPhoto, useCardPhoto } from "./CardPhoto";
 
 /** The width of a card in a row (the kit's Tonight shelf: 156 to 168). */
 export const TILE_WIDTH = 168;
@@ -186,16 +187,19 @@ function photoTag(item: HubItem): { tag: ReactNode; rest: BadgeSpec[] } {
 /** A card for a row (Tonight, Explore): the photo (or "No photo yet"), the name, one meta line, the flags and the proof line. */
 export const ItemTile = memo(function ItemTile({ item, onPress, saved, onSave, lowData, width = TILE_WIDTH }: CardProps & { width?: number }) {
   const offline = useOffline();
+  const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
   if (lowData) return <CompactTile item={item} onPress={onPress} width={width} saved={saved} onSave={onSave} />;
   if (item.kind === "take" || item.kind === "visit") return <TakeTile item={item} onPress={onPress} width={width} />;
   const { tag, rest } = photoTag(item);
   const name = title(item);
   return (
     <View style={{ width }}>
-      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress}>
-        <Photo uri={null} width={width} height={width} radius={radius.lg}>
-          {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
-        </Photo>
+      <Pressable role="button" aria-label={spokenCard(item, offline)} onPress={onPress} onPressIn={photo.claim}>
+        <CardPhoto photo={photo}>
+          <Photo uri={null} width={width} height={width} radius={radius.lg}>
+            {tag ? <View style={{ position: "absolute", top: space[3], left: space[3] }}>{tag}</View> : null}
+          </Photo>
+        </CardPhoto>
         <Text variant="headline" lines={2} style={{ marginTop: space[2] }}>{name}</Text>
         <Text variant="footnote" color="text-muted" lines={2} style={{ marginTop: 1 }}>{metaLine(item)}</Text>
       </Pressable>
@@ -254,15 +258,16 @@ function TakeTile({ item, onPress, width }: { item: Extract<HubItem, { kind: "ta
 export const ItemRow = memo(function ItemRow({ item, onPress, saved, onSave, lowData, extra, testID }: CardProps) {
   const offline = useOffline();
   const c = useTheme().colors;
+  const photo = useCardPhoto(item.kind === "event" ? "event" : "place", item.kind === "place" || item.kind === "event" ? item.id : item.key);
   if (item.kind === "take" || item.kind === "visit") return <View style={{ marginHorizontal: space.gutter }}><TakeTile item={item} onPress={onPress} /></View>;
   const name = title(item);
   const { tag, rest } = photoTag(item);
   return (
     <Surface style={{ marginHorizontal: space.gutter }}>
       <View style={{ flexDirection: "row", gap: space[3], padding: space[3], alignItems: "flex-start" }}>
-        <Pressable role="button" feedback="dim" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress}
+        <Pressable role="button" feedback="dim" testID={testID} aria-label={spokenCard(item, offline)} onPress={onPress} onPressIn={photo.claim}
           style={{ flex: 1, flexDirection: "row", gap: space[3] }}>
-          {lowData ? null : <Photo uri={null} width={76} height={76} radius={radius.md} quiet />}
+          {lowData ? null : <CardPhoto photo={photo} style={{ alignSelf: "flex-start" }}><Photo uri={null} width={76} height={76} radius={radius.md} quiet /></CardPhoto>}
           <View style={{ flex: 1, gap: space[1] }}>
             {item.kind === "event" ? <Text variant="footnote" color="primary-text" weight={600}>{item.when}</Text> : null}
             <Text variant="headline" lines={2}>{name}</Text>

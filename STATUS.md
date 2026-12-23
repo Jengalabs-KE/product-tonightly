@@ -16,6 +16,10 @@ Review (`.review/pfp8-r1.md`): no blockers, no majors; brought onto main with no
 
 One check of the last fix (`.review/pt3a-onechk.md`): no blockers, no majors, four minors.
 
+## 23 Dec 2026: a closed place cannot win, and the plan says why (pxclosed), checked and ready to land
+
+Check of the merge onto main (`.review/pxclosed-main-chk.md`): no blockers, no majors, seven minors.
+
 ## 23 Dec 2026: motion follows the reduced motion setting (pfw3), checked and ready to land
 
 Review (`.review/pfw3-r1.md`): no blockers, no majors, six minors.

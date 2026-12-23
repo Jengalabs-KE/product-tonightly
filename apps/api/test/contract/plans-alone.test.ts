@@ -243,7 +243,7 @@ describe("group-loop plans: an organiser alone", () => {
   it("with no places: is told to add one, adds one, decides", async () => {
     const p = await loopPlan(0);
     const e = await expectApiError(lock(p.org, p.planId), 409, "conflict");
-    expect(e.message).toMatch(/Add a place/);
+    expect(e.message).toBe("There is no place on the list yet. Add one, then lock it.");
     await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: p.places[0]!, source: "search" } });
     await lock(p.org, p.planId);
     expect(await status(p.planId)).toBe("locked");

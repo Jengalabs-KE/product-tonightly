@@ -23,7 +23,7 @@ import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAft
 import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
 import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
-import { ageMissingFor, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_UNDER_18, repickLoop, settleLoop } from "./loop";
+import { ageMissingFor, cantPick, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_UNDER_18, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
@@ -380,7 +380,8 @@ export const planHandlers: Handlers = {
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
     // A link stops working when the Plan ends (docs/product/04 step 2).
     // A switched-off link shows nothing, like an expired one.
-    if (!p || ["cancelled", "expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
+    if (p?.status === "cancelled" && p.settings.anyone_with_link !== false) throw notFound("This plan was called off.");
+    if (!p || ["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
       throw notFound("This link has expired.");
     const linkOn = true;
     return {
@@ -451,6 +452,7 @@ export const planHandlers: Handlers = {
       requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
+      if (row.status === "cancelled") throw new ApiError(409, "plan_closed", "This plan was called off.");
       if (!takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
@@ -909,7 +911,12 @@ export async function createLoopPlan(
     const at = v2.stateAtShare(shape);
     if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
     const only = loop.input.options[0];
-    if (only?.breaksLimit) throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_UNDER_18 : "That place doesn't fit everyone's needs.");
+    if (only?.breaksLimit) {
+      const words = loop.limitWords.get(only.placeId) ?? [];
+      // A closed place is said to be closed, as when it is picked.
+      const why = words.some((w) => w.startsWith("closed")) ? cantPick(words) : "That place doesn't fit everyone's needs.";
+      throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_UNDER_18 : why);
+    }
     if (concierge) {
       // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."
       const name = loop.input.people.find((p) => p.id === userId)?.name ?? "The organiser";

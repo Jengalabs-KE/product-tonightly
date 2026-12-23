@@ -156,7 +156,7 @@ describe("pitches", () => {
       body: { occasion: "event", planDate: start.toISOString().slice(0, 10), proposedWindow: { start: start.toISOString(), end: end.toISOString() } },
     });
     const p = await a.client.call("createPitch", { params: { planId: plan.id }, body: { eventId } });
-    expect(p.pitch.flags).not.toContain("closed for part of the time");
+    expect(p.pitch.flags.join()).not.toContain("closed");
     expect(p.pitch.target).toMatchObject({ category: "events", label: "verified" });
     await a.client.call("castVote", { params: { planId: plan.id, pitchId: p.pitch.id }, body: { value: "love" } });
     await env.worker.tick();

@@ -184,7 +184,8 @@ describe("where an opened plan stands", () => {
     expect(cardLine(card("voting", "2026-01-01T10:00:00Z"))).toBe("Vote closed · Waiting for the organiser");
     expect(cardLine(card("locked"))).toBe("It's on · Rooftop A");
     expect(cardLine(card("happened"))).toBe("Done · Rooftop A");
-    expect(cardLine(card("cancelled"))).toBe("This link is not working any more");
+    expect(cardLine(card("cancelled"))).toBe("This plan was called off");
+    expect(cardLine(card("expired"))).toBe("This link is not working any more");
   });
   it("only gives up on a link that is gone", () => {
     expect(failedLine("link_gone")).toEqual({ line: "This link is not working any more", gone: true });

@@ -7,11 +7,13 @@
  * (plan/01 3.3 step 5, supabase/README "Columns the whole Plan can read").
  */
 import {
+  closedDuring,
   CONCIERGE,
   DEFAULT_CONFIG,
   fromHuddleWord,
   isPersonal,
   type Bookability,
+  type Closed,
   type Member,
   type Pitch as EnginePitch,
   type PitchSource as EnginePitchSource,
@@ -256,7 +258,7 @@ export async function loadPlanState(
   }
   if (opts.placesFor) {
     const ids = opts.placesFor === "all" ? poolRows.map((p) => p.targetId) : opts.placesFor;
-    state.places = await loadPlaces(tx, ids, plan, state.starts ?? new Map());
+    state.places = await loadPlaces(tx, ids, plan.agreedWindow ?? plan.suggestedWindow, state.starts ?? new Map());
   }
   return state;
 }
@@ -415,11 +417,10 @@ export function openingAround(hours: unknown, zone: string, window: EngineRange)
 async function loadPlaces(
   tx: Tx,
   ids: string[],
-  plan: EnginePlan,
+  window: EngineRange,
   starts: Map<string, { lat: number; lng: number }>,
 ): Promise<EnginePlace[]> {
   if (ids.length === 0) return [];
-  const window = plan.agreedWindow ?? plan.suggestedWindow;
   const placeRows = await tx<{
     id: string; name: string; category: string; subcategory: string | null; priceMinor: number | null;
     hours: unknown; groupCapacity: number | null; ageLimit: number | null; bookingMethod: string | null;
@@ -518,6 +519,18 @@ async function loadPlaces(
     places.push(place);
   }
   return places;
+}
+
+/**
+ * Which of these places and events are closed in the window, by the hours we hold, and for how much of
+ * it. One with no hours is left out: unknown is not closed. A fact about the place, so anyone may read it.
+ */
+export async function closedIn(tx: Tx, ids: string[], window: EngineRange): Promise<Map<string, Closed>> {
+  const places = await loadPlaces(tx, ids, window, new Map());
+  return new Map(places.flatMap((p) => {
+    const closed = p.opening ? closedDuring(p.opening, window) : null;
+    return closed ? [[p.id, closed] as const] : [];
+  }));
 }
 
 /**

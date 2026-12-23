@@ -66,7 +66,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
   });
   const ev = (e: (typeof events)[number]) => ({
     id: e.id, title: e.title, category: e.category, startsAt: e.starts_at, endsAt: e.ends_at, placeId: e.place_id, venueText: e.venue_text,
-    priceFromMinor: e.price_from_minor, currency: e.currency, status: "scheduled", label: "verified", lastChecked: now.toISOString(),
+    priceFromMinor: e.price_from_minor, currency: e.currency, status: "scheduled", label: "verified", lastChecked: now.toISOString(), organiserName: "Made-up Events (fixture)",
   });
   const placeRow = (p: (typeof places)[number], flags: string[] = []) => ({
     kind: "place", id: p.id, score: 1, parts: {}, flags, reason: {}, mix: {},

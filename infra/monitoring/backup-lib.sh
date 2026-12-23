@@ -150,6 +150,11 @@ prepare_database() { # prepare_database <db>: safe to run on an empty database t
       || { head -3 "$log" | sed 's/^/      /' >&2; rm -f "$log"; echo "could not copy the managed schemas into $db" >&2; return 1; }
     rm -f "$log"
   fi
+  # Realtime keeps one partition a day; staging's database has a catch-all one (apps/api/scripts/test-db.sh). Same here.
+  if [ "$PREP" = supabase ] && [ "$(pg_admin -d "$db" -c "select 1 from pg_class where oid = to_regclass('realtime.messages') and relkind = 'p'")" = 1 ]; then
+    pg_admin -d "$db" -c "set client_min_messages = warning" -c "create table if not exists realtime.messages_default partition of realtime.messages default" >/dev/null \
+      || { echo "could not prepare realtime.messages in $db" >&2; return 1; }
+  fi
 }
 
 # ---- One backup file: decrypt it into a folder and check every part. ----

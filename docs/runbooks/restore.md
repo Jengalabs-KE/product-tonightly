@@ -1,4 +1,4 @@
-# Runbook: restore the staging database
+# Runbook: restore the staging database and photos
 
 ## You are here because
 
@@ -6,17 +6,19 @@ One of these:
 
 - A migration or a bug damaged data in `tonightly_staging` (wrong or missing rows, a failed migration).
 - The `tonightly_staging` database is gone or will not start and [outage.md](outage.md) sent you here.
+- Photos were lost from the photo store.
 - The health check says `backup` or `drill` is red, and you want to know your backups still work.
 
-Staging holds test data only. The goal is a working staging in minutes, not a perfect copy.
+Testers are real people from now on. A restore must never bring back someone who was deleted.
 
 ## First two minutes (read-only)
 
 ```bash
-ls -lt infra/staging/backups/ | head            # the deploy.sh backups, newest first
-ls -lt infra/staging/backups/nightly/           # the nightly backups, newest first
-bash infra/monitoring/healthcheck.sh            # what is red
-tail -3 infra/staging/backups/drill-log.tsv     # the last drill: time, PASS or FAIL, seconds
+ls -lt infra/staging/backups/nightly/                 # the nightly backups, newest first
+bash infra/monitoring/verify-backup.sh --all          # every backup: OK or FAIL
+bash infra/monitoring/deletion-list.sh show           # when the list was last copied, and what is on it
+bash infra/monitoring/healthcheck.sh                  # what is red
+tail -3 infra/staging/backups/drill-log.tsv           # the last drill: time, PASS or FAIL, seconds
 ```
 
 Decide:
@@ -24,56 +26,137 @@ Decide:
 | Situation | Go to |
 | --- | --- |
 | The new version is bad, the data is fine | `bash infra/staging/deploy.sh rollback --apply`, then you are done |
-| A migration broke the data, and the newest backup is from before it | Case 1 |
-| The newest `deploy.sh` backup already holds the damage, and an older one is clean | Case 2 |
-| A nightly backup is the best one (it is newer than the last `deploy.sh` backup and from before the damage) | Case 4 |
-| The database is gone | Case 3 |
+| The data is damaged, or the database is gone | "Restore" below |
+| Photos were lost, the database is fine | "Only the photos" below |
+| A bug or a migration removed accounts | "A bug removed accounts" first, then "Restore" |
 | You only want to know the backups work | "Backups and the drill" below |
 
-Backups are taken by `deploy.sh deploy` (before it applies new migrations, in `infra/staging/backups/`) and by `nightly-backup.sh` (every night, 7 kept, in its own folder `infra/staging/backups/nightly/`, so it never counts as the pre-deploy backup and never prunes it). There is no point-in-time recovery on staging: you get back the state at the time of the backup you choose, and lose what came after.
+## The rules
 
-## Fix
+- **A restore only goes into an empty database.** `restore.sh` creates it, or takes one that holds nothing at all. It refuses anything else. You never restore over the damaged one: you keep it, and swap the names at the end.
+- **The deletion list is applied after every restore.** `restore.sh` does it itself. If you ever restore any other way, run `bash infra/monitoring/deletion-list.sh apply --db <database> --apply` before anyone can reach that database.
+- **Do not use `deploy.sh rollback --restore-db`.** It writes over the running database and knows nothing about the deletion list. The same for `pg_restore --clean`.
+- **Do not restore a `deploy.sh` dump** (`infra/staging/backups/*.dump`) if it is more than 45 days old. The list no longer reaches back that far.
 
-Always dry-run first: every command below that has a script shows its plan if you leave out `--apply`.
+## Restore
 
-**Case 1. Newest backup is from before the damage.**
+Dry run first: without `--apply` the script lists its steps and touches nothing.
+
 ```bash
-bash infra/staging/deploy.sh rollback --restore-db            # read the plan
-bash infra/staging/deploy.sh rollback --restore-db --apply    # previous images + newest backup; stops api and worker first
+ls -lt infra/staging/backups/nightly/                                    # pick the newest from BEFORE the damage
+docker stop plansy-staging-api-1 plansy-staging-worker-1                 # no more writes
+bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/staging/backups/nightly/<chosen>.backup.gpg          # plan
+bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/staging/backups/nightly/<chosen>.backup.gpg --apply  # do it
 ```
-This is the same restore the drill rehearses.
 
-**Case 2. The newest backup already holds the damage.** `--restore-db` always takes the newest file, so move the bad ones out of the way (set aside, not deleted), then use Case 1.
-```bash
-mkdir -p infra/staging/backups/set-aside
-mv infra/staging/backups/<newer-bad-file>.dump infra/staging/backups/set-aside/   # one file at a time; look at the names and times first
-```
-Pick the newest backup whose time is **before** the damage. Keep the set-aside files until you know the cause; they are evidence.
+Add `--photos skip` when the photo store is fine (it usually is when only the database broke). Without it the store must be empty.
 
-**Case 3. The database is gone.**
-```bash
-bash infra/staging/deploy.sh init --apply     # builds an empty tonightly_staging from every migration
-docker stop plansy-staging-api-1 plansy-staging-worker-1
-docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging < infra/staging/backups/<chosen>.dump
-bash infra/staging/deploy.sh deploy --apply   # starts the containers again and applies any newer migrations
-```
-`init` refuses to run if the database exists, so it can never overwrite staging.
+It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count with the backup's own, puts the contact key back, deletes again everyone on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
 
-**Case 4. Restore a chosen nightly dump.** `deploy.sh rollback --restore-db` reads only `infra/staging/backups/*.dump`. It never sees `infra/staging/backups/nightly/`. So a nightly dump is restored by hand. Pick the file with `ls -lt infra/staging/backups/nightly/`; take the newest one from **before** the damage.
-```bash
-docker stop plansy-staging-api-1 plansy-staging-worker-1
-# keep a copy of the broken state first (see "Before any restore" below)
-docker exec -i supabase_db_tonightly pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging < infra/staging/backups/nightly/<chosen>.dump
-bash infra/staging/deploy.sh deploy --apply   # starts the containers again and applies any newer migrations
-```
-The dumps hold only our own schemas (`schemas.sh`), not Supabase's `auth` schema, so accounts in `auth.users` stay as they are. **This case has not been walked on staging.** The `pg_restore` line was tried on a throwaway Postgres in `test.sh` (rows deleted, nightly dump restored, rows back, exit 0). It was not tried on the Supabase image. If it prints errors, read them before you start the containers.
+### Put the restored database in use
 
-**Before any restore that overwrites a live database**, keep a copy of the broken state so nobody loses the evidence. Put it outside the folder that `--restore-db` reads:
+Only when the script ended with `Restored into ...`. The damaged database is kept, under another name.
+
 ```bash
-mkdir -p infra/staging/backups/broken
-docker exec supabase_db_tonightly pg_dump -U postgres -Fc -d tonightly_staging > infra/staging/backups/broken/broken-$(date -u +%Y%m%dT%H%M%SZ).dump
+docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "alter database tonightly_staging rename to tonightly_staging_broken"
+docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "alter database tonightly_staging_new rename to tonightly_staging"
+docker exec -i supabase_db_tonightly psql -U postgres -d tonightly_staging -c "select kind, state, count(*) from public.jobs where state not in ('done','cancelled','failed') group by 1,2 order by 1,2"
 ```
-(Do not use `nightly-backup.sh` for this: it keeps only 7 nightly dumps, so it would delete the oldest good one.)
+
+Read that last list **before you start the containers**: the restored database holds the jobs that were waiting at backup time, and the worker will run them (reminders and invites could go out again). Then:
+
+```bash
+bash infra/staging/deploy.sh deploy --apply     # starts the containers again and applies newer migrations
+```
+
+(If `tonightly_staging` is gone altogether, restore `--into tonightly_staging` and skip the two renames.)
+
+Drop `tonightly_staging_broken` once you know the cause. **It may hold people who have since been deleted**, so do not keep it longer than a week.
+
+### What a restore does not bring back or undo
+
+Everything written after the backup is lost, except the deletion list. In particular, check by hand:
+
+- Takedowns, opt-outs ("STOP") and withdrawn consents received after the backup: do them again.
+- Single things a person removed after the backup (a Take, a photo): they are back.
+- Sign-ins ended after the backup work again. To sign everyone out: `update public.api_sessions set revoked_at = now(), revoked_reason = 'account' where revoked_at is null;`
+- Guests and waitlist entries erased by hand after the backup: erase them again.
+
+## Only the photos
+
+The script puts photos back only as part of a restore into a new database. To get the files of one backup into an **empty** photo store while keeping the database, restore with photos into a spare database and then drop that database:
+
+```bash
+bash infra/monitoring/restore.sh --into tonightly_photos_tmp --apply
+docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_photos_tmp with (force)"
+```
+
+A photo of someone deleted after the backup is left out, because the deletion list is applied first.
+
+## A bug removed accounts
+
+Every account row that goes is noted on the deletion list, also when a bug did it. `restore.sh` then stops: "the list would delete N of M accounts". If nobody asked for that:
+
+```bash
+bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z            # the time the damage started (UTC); plan
+bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z --apply
+```
+
+Then restore. Anyone who really asked to be deleted after that time must be deleted again by hand.
+
+## A damaged deletion list
+
+`sync` refuses to write over a list it cannot read, and `restore.sh` refuses to restore without a good one. If the database it was copied from is healthy, move the bad file aside and copy it again (the database holds the last 45 days):
+
+```bash
+mv infra/staging/backups/deletion-list.gpg infra/staging/backups/deletion-list.bad
+bash infra/monitoring/deletion-list.sh sync --apply
+```
+
+If both are gone, do not restore. Ask Nilay: the only other record is the audit log in any copy of the newest database.
+
+## The key
+
+Backups and the deletion list are encrypted with one passphrase file on the server (`~/.config/plansy/backup.key`, or `BACKUP_KEY_FILE`). Make it once:
+
+```bash
+mkdir -p ~/.config/plansy && (umask 077; openssl rand -base64 48 | tr -d '\n' > ~/.config/plansy/backup.key; echo >> ~/.config/plansy/backup.key)
+```
+
+**Nilay keeps a second copy somewhere off the server** (a password manager). Without the key no backup can be opened. The key never goes into git, chat or a ticket.
+
+## What is in a backup, and when old ones go
+
+One file, `plansy-<database>-<UTC time>.backup.gpg`, with its checksum beside it:
+
+- the database: our own schemas (`infra/monitoring/schemas.sh`), not Supabase's `auth` schema;
+- the number of rows in every table, taken at the same moment as the dump;
+- the database's own secrets (the key that seals phone numbers);
+- every file in the photo store, when photos are switched on.
+
+**Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** entries are kept 45 days; a backup 45 days old or more is never restored.
+
+`deploy.sh` still writes its own unencrypted pre-deploy dumps (the newest 7). They are not covered by these rules.
+
+## Backups and the drill
+
+```bash
+bash infra/monitoring/nightly-backup.sh --apply            # take one now (it checks itself)
+bash infra/monitoring/verify-backup.sh --all               # every backup is whole
+bash infra/monitoring/backup-drill.sh --apply              # fresh dump -> scratch database -> every table's row count compared
+bash infra/monitoring/backup-drill.sh --apply --from-latest # really restore the newest backup, then drop it
+```
+
+A damaged or cut-short backup is caught three times: when it is written (read back in full before it is kept), every 5 minutes by the health check (the newest file against its checksum), and weekly by `verify-backup.sh --all` and the drill.
+
+The drill writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, `FAIL` or `NOTRUN` (it could not start), seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
+
+If the drill says FAIL, or the health check shows `backup` or `drill` red:
+
+1. Read the reason on the `STOP:` or `FAIL` line.
+2. `tonightly_staging_drill` left behind? Look at it, then drop it: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.
+3. Take a new backup and run the drill with `--from-latest`. Passing means the older file was the bad one.
+4. Until a drill passes, treat the backups as untrusted. Tell Nilay.
 
 ## Check it worked
 
@@ -82,38 +165,16 @@ bash infra/monitoring/healthcheck.sh
 bash infra/staging/deploy.sh status
 ```
 
-All `OK`. Then open staging through the tunnel and sign in with a fake number. Run `bash infra/monitoring/backup-drill.sh --apply` so a fresh PASS is on record.
-
-## Backups and the drill
-
-The drill proves a backup can be restored, and how long it takes. Run it after setting staging up, then weekly (cron) and after any change to how backups are made.
-
-```bash
-bash infra/monitoring/backup-drill.sh                       # dry run: 9 steps, touches nothing
-bash infra/monitoring/backup-drill.sh --apply               # fresh dump -> scratch database -> every table's row count compared
-bash infra/monitoring/backup-drill.sh --apply --from-latest # the newest real backup instead of a fresh dump
-```
-
-A fresh drill fails on any row-count difference. `--from-latest` compares against live staging, which has moved on, so a table that has rows now but none in the backup (new since the backup) is printed as a `LOST` note and the drill still passes. It fails on a `pg_restore` error outside the allow-list (this is what catches a cut-off file) and on a restore with no tables.
-
-It writes a line to `infra/staging/backups/drill-log.tsv`: time, `PASS`, `FAIL` or `NOTRUN` (it could not start: not a failed restore), seconds, mode, size, note. The seconds are the restore time to quote. The drill creates and drops only `tonightly_staging_drill`; it refuses if that exists already.
-
-Accounts: the backup holds our own schemas, not Supabase's `auth` schema. So the drill restores tables and rows first, copies the account ids (the id only, no phone or email) from the restored `public.users` into the scratch `auth.users`, and then restores indexes and foreign keys. A line `filled auth.users (id) from public.users (id): N row(s)` shows it. `STOP: could not fill ...` means a new foreign key points at a table the scratch database does not have: the drill needs a fix, the backup itself may be fine.
-
-If the drill says FAIL, or the health check shows `drill` red:
-1. Read the reason printed on the `STOP:` line and the first `pg_restore` errors.
-2. `tonightly_staging_drill` left behind? Look at it, then drop it by hand: `docker exec -i supabase_db_tonightly psql -U supabase_admin -d postgres -c "drop database tonightly_staging_drill with (force)"`.
-3. Take a new backup (`bash infra/monitoring/nightly-backup.sh --apply`) and run the drill with `--from-latest`. Passing means the older file was the bad one. Failing means the way backups are made or restored needs a fix.
-4. Until a drill passes, treat the backups as untrusted. Tell Nilay.
+All `OK`. Then open staging and sign in with a fake number. Take a new backup.
 
 ## Tell people
 
-- Say what was restored (which backup, its time) and what was lost (everything after it). On staging that is test data: one line to Nilay and one line in `STATUS.md`.
-- If real personal data was ever in staging, this is a breach, not a restore: stop and tell Nilay.
+- Say what was restored (which backup, its time) and what was lost (everything after it): one line to Nilay and one line in `STATUS.md`.
+- If data was shown to the wrong people or left the server, this is a breach, not only a restore: stop and tell Nilay at once (the Data Protection Act gives 72 hours).
 
 ## Production later
 
-Production gets managed daily backups and a drill before the beta (plan/01, plan/06). Restore time and data lost since the last backup become promises there, so write the staging drill time in `STATUS.md` as the first number.
+Production gets managed daily backups and a drill before the beta (plan/01, plan/06). Those backups must also follow the deletion list after a restore.
 
 ## Walked once
 

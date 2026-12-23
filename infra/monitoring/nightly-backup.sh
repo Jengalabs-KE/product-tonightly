@@ -43,7 +43,7 @@ need_key
 command -v gpg >/dev/null || die "gpg is not installed."
 [ "$photos" = off ] || { [ -n "$STORAGE_KEY" ] && command -v python3 >/dev/null; } || die "photos are switched on: set the service key (BACKUP_STORAGE_KEY) and install python3."
 partial=""
-cleanup() { snap_close; [ -z "$partial" ] || rm -f -- "$partial"; drop_workdir; }
+cleanup() { snap_close; [ -z "$partial" ] || rm -f -- "$partial" "$partial.sha256"; drop_workdir; }
 trap cleanup EXIT
 make_workdir
 mkdir -p "$NIGHTLY"

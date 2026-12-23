@@ -40,7 +40,8 @@ case "$INTO" in postgres|template*|_supabase) usage_die "--into may never be $IN
 case "$PHOTOS" in restore|skip) ;; *) usage_die "--photos must be restore or skip." ;; esac
 [ -n "$FROM" ] || FROM=$(newest_backup)
 
-echo "Plansy restore   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Into: $INTO   Photos: $PHOTOS   Backup: ${FROM:+${FROM##*/}}${FROM:-none found}"
+name=${FROM##*/}
+echo "Plansy restore   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Into: $INTO   Photos: $PHOTOS   Backup: ${name:-none found}"
 if [ "$APPLY" = 0 ]; then
   cat <<TXT
 [1] Check the backup in full (checksum, decrypts, every part, the dump reads to the end)

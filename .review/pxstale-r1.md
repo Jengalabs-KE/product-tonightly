@@ -13,7 +13,7 @@ In short: the fault is fixed. A plan now decides itself after "Most people", the
 
 ## Findings
 
-1. [major, new here] `apps/api/src/modules/plans/lock.ts:158`, with `packages/huddle-engine/src/v2/plan.ts:298`. **A plan made or closed shortly before its start never decides itself.** The lock comes 15 minutes after voting closes. If that is at or after the start, the new "time has started" check stops it. The plan then stays open for good, with no "It's on" and no alarm.
+1. [major, new here] `apps/api/src/modules/plans/lock.ts:158`, with `packages/huddle-engine/src/v2/plan.ts:298`. **A plan whose vote closes 15 minutes or less before its start, or after it, never decides itself.** The lock comes 15 minutes after voting closes. If that is at or after the start, the new "time has started" check stops it. The plan then stays open for good, with no "It's on" and no alarm.
    - Proved by making plans through the API and letting time pass with the worker running:
 
    | Plan | On main | On this branch |
@@ -43,6 +43,9 @@ In short: the fault is fixed. A plan now decides itself after "Most people", the
    - Why minor: the words are true, nothing locks, and the gap is seconds, or a few minutes while a job is retried. It does use one of the organiser's 5 messages for the plan.
    - Smallest fix: on the deadline job, do nothing while the plan's deadline is still ahead. Not tried.
 
+4. [minor, new here] `apps/api/test/contract/plans-version-deadline.test.ts:93`. **Two of the new tests do not prove a lock is stopped at every hour.** The two "time has started" group tests use places with opening hours. Run in the morning, those places are shut and could not win anyway. With the check taken out at that hour, the plan still did not lock, and only the job's reported word failed.
+   - Smallest fix: set the places' `hours` to null in those tests. My own checks needed the same change.
+
 ## Already on main, not counted
 
 - **"It's on" can still arrive after the start.** The lock is in time, but the message rules check the message's age (12 hours), not the plan's time. Proved on the rules alone: a plan locks at 23:20 for 8am, quiet hours hold the message to 9am, and it is then sent. The same happens if messages run late. This branch does not touch it, but the brief asks for nothing announced after the start, so that part is not true yet. Smallest fix: set `expiresAt` to the start on `plan_locked`; the rules already read it.
@@ -63,8 +66,6 @@ In short: the fault is fixed. A plan now decides itself after "Most people", the
 | The organiser's own tap after the start | Still locks and tells the others, as intended |
 | Double lock | None. 12 plans with the deadline and lock jobs on separate workers at once, half with the organiser tapping too: one result and one message per person each time. 6 older plans with a vote check and a deadline job at once: one result each |
 | The "started" check taken out | 3 of the 6 new tests fail, as they should |
-
-One weak spot in the new tests, not counted: the two "time has started" group tests use places with opening hours. Run in the morning, the places are shut and could not win anyway. With the check taken out, the plan still did not lock, and only the job's reported word failed. Setting `hours` to null in those tests makes them prove the lock is stopped at any hour.
 
 ## Tests
 

@@ -1,3 +1,4 @@
+import { isPlaceStale } from "@tonightly/contracts";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound, rateLimited, unauthorised } from "../../lib/errors";
 import {
@@ -563,8 +564,11 @@ export const takeCoreHandlers: TakeHandlers = {
       if (!target.live || target.lat === null || target.lng === null) throw notFound("That place isn't listed.");
       const cfg = (await configValue<{ radius_m?: number; max_accuracy_m?: number; valid_days?: number; unknown_hours_pass?: boolean }>(tx, "takes.location_check", target.cityId)) ?? {};
       const now = new Date();
+      // Hours older than the shared 7-day limit are not known, and unknown hours pass: nobody is turned away on old hours.
+      const [checked] = await tx<{ lastVerified: Date | null }[]>`select last_verified from public.places where id = ${body.placeId}`;
+      const hours = isPlaceStale(iso(checked?.lastVerified ?? null), now) ? null : target.hours;
       let result = checkLocation(
-        { phone: body.location, accuracyM: body.accuracyM, venue: { lat: target.lat, lng: target.lng }, hours: target.hours, at: now, timeZone: target.timeZone },
+        { phone: body.location, accuracyM: body.accuracyM, venue: { lat: target.lat, lng: target.lng }, hours, at: now, timeZone: target.timeZone },
         cfg.radius_m ?? TAKE_RULES.locationRadiusM,
         cfg.max_accuracy_m ?? TAKE_RULES.locationMaxAccuracyM,
       );

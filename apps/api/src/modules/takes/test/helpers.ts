@@ -58,7 +58,7 @@ export interface TakesEnv extends TestEnv {
   anon: TakesClient;
   person(opts?: { ageDays?: number; trust?: number; ip?: string; deviceId?: string }): Promise<Person>;
   staff(role: "moderator" | "founder" | "curator", opts?: { ageDays?: number }): Promise<Person>;
-  place(over?: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string }): Promise<string>;
+  place(over?: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string; verifiedDaysAgo?: number }): Promise<string>;
   event(placeId: string, startsInHours: number): Promise<string>;
 }
 
@@ -86,16 +86,17 @@ export async function takesEnv(): Promise<TakesEnv> {
       await env.admin.sql`insert into public.staff_roles (user_id, role) values (${p.userId}, ${role})`;
       return p;
     },
-    async place(over: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string } = {}) {
+    async place(over: { category?: string; subcategory?: string; lat?: number; lng?: number; hours?: unknown; claimedBy?: string; verifiedDaysAgo?: number } = {}) {
       const city = await nairobi(env);
       // Spread made-up places far apart so the 1 km competitor rule only applies where a test wants it.
       const lat = over.lat ?? -1.2 - Math.random() * 0.25;
       const lng = over.lng ?? 36.7 + Math.random() * 0.35;
       const [p] = await env.admin.sql<{ id: string }[]>`
-        insert into public.places (name, category, subcategory, location, city_id, listing_status, hours, claimed_by)
+        insert into public.places (name, category, subcategory, location, city_id, listing_status, hours, claimed_by, last_verified)
         values (${`Test Place ${randomUUID().slice(0, 6)}`}, ${over.category ?? "food"}, ${over.subcategory ?? null},
                 extensions.st_setsrid(extensions.st_makepoint(${lng}, ${lat}), 4326)::extensions.geography, ${city}, 'live',
-                ${over.hours === undefined ? null : env.admin.sql.json(over.hours as never)}, ${over.claimedBy ?? null})
+                ${over.hours === undefined ? null : env.admin.sql.json(over.hours as never)}, ${over.claimedBy ?? null},
+                ${over.verifiedDaysAgo === undefined ? null : new Date(Date.now() - over.verifiedDaysAgo * 86_400_000)})
         returning id`;
       return p!.id;
     },

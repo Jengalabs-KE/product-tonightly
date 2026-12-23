@@ -32,6 +32,12 @@ async function whereIs(words: string[]): Promise<string[]> {
   return (await env.admin.sql.unsafe<{ t: string }[]>(q)).map((r) => r.t).sort();
 }
 
+const PAY = "Please send it to Amani on M-Pesa: +254 700 000 001. Then tap \"I've paid\" in Plansy.";
+/** The split as the payer's app posts it in the plan chat (`splitMessage`, web and phone). */
+const billText = (total: string, owed: string[]) => `Square up for Test Kitchen: KSh ${total} in all.${owed.length ? ` ${owed.join(", ")}.` : ""} ${PAY}`;
+const billChat = async (planId: string) => (await env.admin.sql<{ body: string }[]>`
+  select body from public.plan_messages where plan_id = ${planId} and body like 'Square up%' order by created_at, id`).map((m) => m.body);
+
 async function openPlan() {
   const org = await signIn(env);
   const friend = await signIn(env);
@@ -82,6 +88,7 @@ async function fullGuest(p: Open, o: { chip?: boolean } = {}) {
             ${sql.json({ mode: "even", totalCents: 400_000, members: [p.org.userId, id] })}) returning id`;
   await sql`insert into public.square_up_shares (square_up_id, user_id, amount_minor, state) values (${bill!.id}, ${p.org.userId}, 200000, 'confirmed')`;
   await sql`insert into public.square_up_guest_shares (square_up_id, guest_id, first_name, amount_minor) values (${bill!.id}, ${id}, ${w.name}, 200000)`;
+  await p.org.client.call("postMessage", { params: p.m, body: { body: billText("4,000", [`${w.name} KSh 2,000`]) } });
   await sql`insert into public.notifications (user_id, type, payload, dedupe_key)
             values (${p.org.userId}, 'plan_running_late', ${sql.json({ planId: p.planId })}, ${`plan_running_late:${p.planId}:${id}`})`;
   const words = [id, w.name, w.diet, w.reason, token, sha256(token)];
@@ -94,7 +101,7 @@ const goingTo = async (planId: string) => (await env.admin.sql<{ n: number }[]>`
 const planRow = async (planId: string) => (await env.admin.sql<{ status: string; decided: string | null }[]>`
   select status, decided_pitch_id as decided from public.plans where id = ${planId}`)[0]!;
 const said = async (planId: string) => ({
-  messages: await env.admin.sql`select body from public.plan_messages where plan_id = ${planId} order by created_at, id`,
+  messages: await env.admin.sql`select body from public.plan_messages where plan_id = ${planId} and body not like 'Square up%' order by created_at, id`,
   changes: await env.admin.sql`select summary from public.plan_changes where plan_id = ${planId} order by created_at, id`,
   notes: await env.admin.sql`select type from public.notifications where payload ->> 'planId' = ${planId} order by created_at, id`,
 });
@@ -130,7 +137,7 @@ describe("deleting at every stage of a plan", () => {
       expect(await whereIs(f.words)).toEqual(expect.arrayContaining([
         "public.plan_guests", "public.votes", "public.plan_slot_answers", "public.plan_cants", "public.plan_rejects", "public.plan_repick_asks",
         "public.plan_album_photos", "public.plan_guest_limits", "public.plan_seat_line", "public.plan_guest_still_coming", "public.pitches",
-        "public.square_up_guest_shares", "public.square_ups", "public.notifications",
+        "public.square_up_guest_shares", "public.square_ups", "public.notifications", "public.plan_messages",
       ]));
 
       expect(await f.g.call("deleteGuestMyData", { params: p.gp, body: YES })).toEqual({ deleted: true, nameStays: false });
@@ -140,6 +147,8 @@ describe("deleting at every stage of a plan", () => {
       expect(await planRow(p.planId)).toEqual(before.row);
       expect(await goingTo(p.planId)).toBe(before.going - 1);
       expect(await said(p.planId)).toEqual(before.said);
+      // The bill in the chat no longer names them.
+      expect(await billChat(p.planId)).toEqual([billText("4,000", [])]);
       // The organiser's plan opens and the other guest is untouched.
       const { plan } = await p.org.client.call("getPlan", { params: p.m });
       expect(plan.status).toBe(status);
@@ -237,6 +246,84 @@ describe("deleting at every stage of a plan", () => {
   });
 });
 
+
+/** The organiser paid: a split through the route, then the message their app posts. Amounts in shillings, by ID. */
+async function split(p: Open, owed: Record<string, number>, total: number, memberNames: Record<string, string> = {}) {
+  const { squareUp } = await p.org.client.call("createSquareUp", { params: p.m, body: {
+    split: { mode: "custom", members: [p.org.userId, ...Object.keys(owed)], totalCents: total * 100,
+      fixed: Object.entries(owed).map(([memberId, shillings]) => ({ memberId, shillings })) },
+    payToNumber: "+254700000001", shareNumber: true, venueName: "Test Kitchen",
+  } });
+  const ksh = (n: number) => `KSh ${n.toLocaleString("en-US")}`;
+  const lines = squareUp!.lines.filter((l) => l.userId !== p.org.userId && l.due > 0).map((l) => `${l.name ?? memberNames[l.userId]} ${ksh(l.due)}`);
+  await p.org.client.call("postMessage", { params: p.m, body: { body: billText(total.toLocaleString("en-US"), lines) } });
+}
+
+describe("the bill in the plan chat", () => {
+  /** A booked plan with these guests by link. */
+  async function booked(...names: string[]) {
+    const p = await openPlan();
+    const guests = [];
+    for (const firstName of names) {
+      const { token } = await caller(env).client.call("joinGuestPlan", { params: p.gp, body: { firstName } });
+      const [row] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where token_hash = ${sha256(token)}`;
+      guests.push({ id: row!.id, remove: () => withToken(token).client.call("deleteGuestMyData", { params: p.gp, body: YES }) });
+    }
+    await env.admin.sql`update public.plans set status = 'booked', decided_pitch_id = ${p.pitches[0]!} where id = ${p.planId}`;
+    return { p, guests };
+  }
+
+  it("first, middle, last and only: their entry goes and the rest reads as before", async () => {
+    const { p, guests: [sal, al, zuri, imani] } = await booked("Sal", "Al", "Zuri", "Imani");
+    await split(p, { [sal!.id]: 2_000, [al!.id]: 2_000, [zuri!.id]: 200, [imani!.id]: 200_000 }, 210_000);
+    const total = "210,000";
+    expect(await billChat(p.planId)).toEqual([billText(total, ["Sal KSh 2,000", "Al KSh 2,000", "Zuri KSh 200", "Imani KSh 200,000"])]);
+    await al!.remove();
+    expect(await billChat(p.planId)).toEqual([billText(total, ["Sal KSh 2,000", "Zuri KSh 200", "Imani KSh 200,000"])]);
+    await imani!.remove();
+    expect(await billChat(p.planId)).toEqual([billText(total, ["Sal KSh 2,000", "Zuri KSh 200"])]);
+    await sal!.remove();
+    expect(await billChat(p.planId)).toEqual([billText(total, ["Zuri KSh 200"])]);
+    await zuri!.remove();
+    expect(await billChat(p.planId)).toEqual([billText(total, [])]);
+  });
+
+  it("\"Start over\": the old message loses the entry too; another plan's message, and what people wrote, stay", async () => {
+    const { p, guests: [zuri, sal] } = await booked("Zuri", "Sal");
+    const other = await booked("Zuri");
+    await split(other.p, { [other.guests[0]!.id]: 2_000 }, 4_000);
+    await split(p, { [zuri!.id]: 2_000, [sal!.id]: 1_000 }, 4_000);
+    await p.org.client.call("discardSquareUp", { params: p.m });
+    await split(p, { [sal!.id]: 1_000, [zuri!.id]: 1_500 }, 4_000);
+    await p.friend.client.call("postMessage", { params: p.m, body: { body: "I sent Zuri KSh 2,000, all good" } });
+    await zuri!.remove();
+    expect(await billChat(p.planId)).toEqual([billText("4,000", ["Sal KSh 1,000"]), billText("4,000", ["Sal KSh 1,000"])]);
+    expect(await billChat(other.p.planId)).toEqual([billText("4,000", ["Zuri KSh 2,000"])]);
+    expect((await said(p.planId)).messages.map((m) => m.body)).toContain("I sent Zuri KSh 2,000, all good");
+  });
+
+  it("somebody else with the same name and amount keeps their entry, also on a bill the guest was not in", async () => {
+    const { p, guests: [one, two] } = await booked("Zuri", "Zuri");
+    await split(p, { [one!.id]: 2_000, [two!.id]: 2_000 }, 6_000);
+    await p.org.client.call("discardSquareUp", { params: p.m });
+    await split(p, { [two!.id]: 2_000 }, 6_000);
+    await one!.remove();
+    expect(await billChat(p.planId)).toEqual([billText("6,000", ["Zuri KSh 2,000"]), billText("6,000", ["Zuri KSh 2,000"])]);
+    await two!.remove();
+    expect(await billChat(p.planId)).toEqual([billText("6,000", []), billText("6,000", [])]);
+  });
+
+  it("the payer or a member with the same name: the payer is not on the list, the member is", async () => {
+    const { p, guests: [zuri] } = await booked("Zuri");
+    await env.admin.sql`update public.users set first_name = 'Zuri' where id in (${p.org.userId}, ${p.friend.userId})`;
+    await split(p, { [zuri!.id]: 2_000, [p.friend.userId]: 2_000 }, 6_000, { [p.friend.userId]: "Zuri" });
+    await p.org.client.call("discardSquareUp", { params: p.m });
+    await split(p, { [zuri!.id]: 3_000 }, 6_000);
+    await zuri!.remove();
+    expect(await billChat(p.planId)).toEqual([billText("6,000", ["Zuri KSh 2,000"]), billText("6,000", [])]);
+  });
+});
+
 describe("a name the organiser added", () => {
   it("everything said under it goes, and the organiser's list has the name they typed", async () => {
     const p = await openPlan();
@@ -246,17 +333,49 @@ describe("a name the organiser added", () => {
     expect(await f.g.call("deleteGuestMyData", { params: p.gp, body: YES })).toEqual({ deleted: true, nameStays: true });
     // The row is the organiser's own entry, so its ID stays; the new name, words and token are nowhere.
     expect(await whereIs(f.words.slice(1))).toEqual([]);
-    expect((await whereIs([f.id])).filter((t) => t !== "public.plan_seat_line")).toEqual(["public.plan_guests"]);
+    // Their part of the bill is on that entry too.
+    expect((await whereIs([f.id])).filter((t) => t !== "public.plan_seat_line")).toEqual(["public.plan_guests", "public.square_up_guest_shares", "public.square_ups"]);
+    expect(await billChat(p.planId)).toEqual([billText("4,000", ["Baraka KSh 2,000"])]);
     const { guests } = await p.org.client.call("listPlanGuests", { params: p.m });
     expect(guests).toMatchObject([{ firstName: "Baraka", state: "in", claimed: false, theyKnow: true }]);
     expect(await goingTo(p.planId)).toBe(before);
     await expectApiError(f.g.call("deleteGuestMyData", { params: p.gp, body: YES }), 401, "guest_token_invalid");
-    // The next person to join with the name inherits nothing.
+    // The next person to join with the name sees its part of the bill, as after an organiser's undo, and nothing else.
     const next = await caller(env).client.call("claimGuestName", { params: p.gp, body: { chipId: f.id } });
     expect(await withToken(next.token).client.call("getGuestMyData", { params: p.gp })).toMatchObject({
-      firstName: "Baraka", votes: [], needs: null, suggestions: [], photos: 0, bills: [], cant: [], times: [], stillComing: null,
+      firstName: "Baraka", votes: [], needs: null, suggestions: [], photos: 0, cant: [], times: [], stillComing: null,
+      bills: [{ amountMinor: 200_000, currency: "KES", state: "owed" }],
     });
   });
+
+  for (const renamed of [false, true]) {
+    it(`with the link alone nobody can clear what is owed on it${renamed ? ", even after changing the name" : ""}`, async () => {
+      const p = await openPlan();
+      const { guests } = await p.org.client.call("addNamedGuest", { params: p.m, body: { firstName: "Baraka", theyKnow: true } });
+      const id = guests[0]!.guestId;
+      await env.admin.sql`update public.plans set status = 'booked', decided_pitch_id = ${p.pitches[0]!} where id = ${p.planId}`;
+      const claim = async () => withToken((await caller(env).client.call("claimGuestName", { params: p.gp, body: { chipId: id } })).token).client;
+      const typed = word("Zuri");
+      let taker: Awaited<ReturnType<typeof claim>> | null = null;
+      if (renamed) {
+        taker = await claim();
+        await taker.call("renameGuest", { params: p.gp, body: { firstName: typed } });
+      }
+      await split(p, { [id]: 2_000 }, 4_000);
+      const shown = renamed ? typed : "Baraka";
+      expect(await billChat(p.planId)).toEqual([billText("4,000", [`${shown} KSh 2,000`])]);
+      taker ??= await claim();
+
+      expect(await taker.call("deleteGuestMyData", { params: p.gp, body: YES })).toEqual({ deleted: true, nameStays: true });
+      const su = (await p.org.client.call("getSquareUp", { params: p.m })).squareUp!;
+      expect(su).toMatchObject({ status: "open", payTo: { number: "+254700000001" } });
+      expect(su.lines.find((l) => l.userId === id)).toMatchObject({ name: "Baraka", due: 2_000, state: "owed", guest: true });
+      const [draft] = await env.admin.sql<{ members: string[] }[]>`select draft -> 'members' as members from public.square_ups where id = ${su.id}`;
+      expect(draft!.members).toEqual([p.org.userId, id]);
+      expect(await billChat(p.planId)).toEqual([billText("4,000", ["Baraka KSh 2,000"])]);
+      expect(await whereIs([typed])).toEqual([]);
+    });
+  }
 
   it("on a plan that is over it stays as it was answered, and says nothing new", async () => {
     const p = await openPlan();

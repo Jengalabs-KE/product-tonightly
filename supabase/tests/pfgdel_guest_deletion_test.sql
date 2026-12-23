@@ -42,7 +42,29 @@ select is(private.delete_guest(pg_temp.id('plan'), pg_temp.g('b01')), null, 'a n
 update public.plan_guests set first_name = 'Baraka K' where id = pg_temp.g('b01');
 select is((select added_name from public.plan_guests where id = pg_temp.g('b01')), null, 'nothing is kept when nobody has joined with it');
 
--- 4. Who may run it --------------------------------------------------------------------------------------------
+-- 4. The bill in the plan chat ---------------------------------------------------------------------------------
+create function pg_temp.bill(owed text) returns text language sql immutable as
+  $$ select 'Square up for Al KSh 2,000, Bar: KSh 9,000 in all. ' || owed || 'Please send it to Al on M-Pesa: +254 700 000 001. Then tap "I''ve paid" in Plansy.' $$;
+create function pg_temp.cut(owed text, nm text, minor bigint, others integer default 0, new_name text default null) returns text language sql as
+  $$ select private.square_up_text(pg_temp.bill(owed), nm, minor, others, new_name) $$;
+select is(pg_temp.cut('Al KSh 2,000, Sal KSh 2,000, Zuri KSh 500. ', 'Al', 200000), pg_temp.bill('Sal KSh 2,000, Zuri KSh 500. '), 'the first entry');
+select is(pg_temp.cut('Sal KSh 2,000, Al KSh 2,000, Zuri KSh 500. ', 'Al', 200000), pg_temp.bill('Sal KSh 2,000, Zuri KSh 500. '), 'a middle entry');
+select is(pg_temp.cut('Sal KSh 2,000, Zuri KSh 500, Al KSh 2,000. ', 'Al', 200000), pg_temp.bill('Sal KSh 2,000, Zuri KSh 500. '), 'the last entry');
+select is(pg_temp.cut('Al KSh 2,000. ', 'Al', 200000), pg_temp.bill(''), 'the only entry');
+select is(pg_temp.cut('Sal KSh 2,000. ', 'Al', 200000), pg_temp.bill('Sal KSh 2,000. '), 'the end of another name is left');
+select is(pg_temp.cut('Mary Al KSh 2,000. ', 'Al', 200000), pg_temp.bill('Mary Al KSh 2,000. '), '...and the last word of one');
+select is(pg_temp.cut('Al KSh 200,000. ', 'Al', 20000), pg_temp.bill('Al KSh 200,000. '), 'the start of another amount is left');
+select is(pg_temp.cut('Al KSh 2,000. ', 'Al', 200), pg_temp.bill('Al KSh 2,000. '), '...at the comma too');
+select is(pg_temp.cut('A.*(l KSh 1,234,567, All KSh 5. ', 'A.*(l', 123456700), pg_temp.bill('All KSh 5. '), 'a name with signs in it is plain text');
+select is(pg_temp.cut('Al KSh 5. ', '.*', 500), pg_temp.bill('Al KSh 5. '), '...and matches nothing else');
+select is(pg_temp.cut('Al KSh 5, Bo KSh 5, Al KSh 5. ', 'Al', 500, 1), pg_temp.bill('Al KSh 5, Bo KSh 5. '), 'somebody else with the same name and amount stays');
+select is(pg_temp.cut('Al KSh 5, Al KSh 5. ', 'Al', 500), pg_temp.bill(''), 'all of them when nobody else has it');
+select is(pg_temp.cut('Bo KSh 5, Zuri KSh 5. ', 'Zuri', 500, 0, 'Baraka'), pg_temp.bill('Bo KSh 5, Baraka KSh 5. '), 'a new name takes the place of the old one');
+select is(pg_temp.cut('Al KSh 5, Bo KSh 5. ', 'Al', 500, 0, 'Al'), pg_temp.bill('Al KSh 5, Bo KSh 5. '), '...also when it is the same');
+select is(private.square_up_text('Square up: KSh 500 in all. Al KSh 5. Please send it to Bo', 'Al', 500, 0, null), 'Square up: KSh 500 in all. Please send it to Bo', 'a bill with no venue');
+select is(private.square_up_text('Square up later, Al KSh 5, ok?', 'Al', 500, 0, null), 'Square up later, Al KSh 5, ok?', 'what somebody typed themselves is left');
+
+-- 5. Who may run it --------------------------------------------------------------------------------------------
 select isnt(pg_temp.try('alice', format('select private.delete_guest(%L, %L)', pg_temp.id('plan'), pg_temp.g('a02'))), 'ok', 'a signed-in person cannot call it');
 select is(pg_temp.try('service', format('select private.delete_guest(%L, %L)', pg_temp.id('plan'), pg_temp.g('a02'))), 'ok', 'the API can');
 

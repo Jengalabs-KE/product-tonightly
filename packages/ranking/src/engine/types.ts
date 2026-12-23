@@ -94,7 +94,7 @@ export interface EngineItem {
   flags?: string[];
 }
 
-/** An admin advisory for an area and a city date (T30): `warn` keeps the area with a note, `hide` leaves it out. */
+/** An admin advisory for an area and a city date (T30): `warn` keeps the area with a note, `hide` leaves it out. An item with no area set is kept with the note either way, unless the notice is for `*`. */
 export interface Advisory {
   /** Area names; `*` for the whole city. */
   areas: string[];

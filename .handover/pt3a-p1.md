@@ -31,7 +31,7 @@ From `test-backup.sh`, made-up people, 63 passed, 0 failed:
 | Done when | Proof |
 | --- | --- |
 | A restore gives equal counts | "every table has the same count as the source" (268 tables on this branch, 271 with today's `main`) |
-| A deleted person's rows and photos stay gone | Bob: no account, sign-in row, Take or photo row; his ID in no ID column of `public` or `pseudo` (audit log aside); three photos not put back. Dave kept their Takes: the Take stays with no author, the profile photo stays gone |
+| A deleted person's rows and photos stay gone | Bob: no account, sign-in row, Take or photo row; their ID in no ID column of `public` or `pseudo` (audit log aside); three photos not put back. Dave kept their Takes: the Take stays with no author, the profile photo stays gone |
 | A restore over a database that holds anything is refused | Refused: the running database, a database with one empty table, one with a single sign-in row, and a photo store that holds files |
 | A damaged or cut-short backup is caught before it is needed | Caught: cut to 85%, 8 changed bytes, cut with a matching checksum, missing checksum, wrong key. The 5-minute health check shows FAIL for a cut file |
 

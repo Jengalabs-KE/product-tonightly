@@ -71,7 +71,7 @@ The branch's tests on `main`'s code:
 ## Known limits
 
 - The web and phone screens were not opened. What they show is read from their code and the server's answers.
-- The cases tried by hand ran on the merge with `main` at `f8a1fbb11`. `main` moved after that. Every test was run on the newer one, and it changes none of the files the fix changes.
+- The cases tried by hand ran on the merge with `main` at `f8a1fbb11`. `main` moved after that. Every test was run on the newer one, and it changes none of the code files the fix changes.
 
 ## What is left
 

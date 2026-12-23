@@ -18,7 +18,7 @@ Reviewer: a fresh session that did not write the code. Made-up data only.
 | Did the fix break anything? | **No.** Every suite was run. See "Tests run". |
 | Did any other rule change? | **No.** Only the tie fix from finding 5 of the last check. |
 | Do the new tests catch the faults? | **Yes.** On `main`'s code, 10 of 14 in the API file and 1 of 25 in the engine file fail. On the merge all pass. |
-| Which `main`? | `f58ce8595618f53070db215cbc946f4d01a6e902`. It moved during this check, so the merge was made again and every test was run on the new one. The cases tried by hand ran on the merge with the `main` before it, `f8a1fbb11`. The newer `main` changes none of the files the fix changes. |
+| Which `main`? | `f58ce8595618f53070db215cbc946f4d01a6e902`. It moved during this check, so the merge was made again and every test was run on the new one. The cases tried by hand ran on the merge with the `main` before it, `f8a1fbb11`. The newer `main` changes none of the code files the fix changes. |
 
 ## The major, tried through the server
 

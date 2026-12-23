@@ -369,7 +369,7 @@ function Steps({ place }: { place: ClaimPlace }) {
             )}
             {code && Date.parse(code.expiresAt) > now && now - pollSince < 20 * 60_000 ? (
               <div className="v-waiting" role="status" aria-live="polite">
-                <span className="tn-spinner tn-spinner-primary" aria-hidden />
+                <Icon name="clock" />
                 <Text variant="label">Waiting for your message…</Text>
               </div>
             ) : code ? (

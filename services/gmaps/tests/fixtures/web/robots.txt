@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /maps/
+Allow: /maps/place/
+Allow: /maps/search/
+Disallow: /search

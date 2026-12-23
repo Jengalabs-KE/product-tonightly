@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
+
+Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.
+
+Open: four minors in the review (two need small follow-ups: the warehouse flag and an old marketing job). Before real users: a one-time clean-up of what was left by withdrawals made before this. Decide before an AI key is set: typed questions to Tilly after a "no". Small follow-up: the latest consent answer is chosen by clock time, so a database clock that steps back can pick the older one (seen on a developer machine; the race tests fail there for that reason). One WhatsApp test now records consent before it links a number.
+
 ## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
 
 Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.
@@ -17,6 +23,12 @@ Open: the plan page is 5 bytes under its 300 KB limit and needs a weight-saving 
 Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifted only by a START sent at the same time or later, and a venue claim no longer lifts it.
 
 Open: the nine minors in the review.
+
+## 23 Dec 2026: the link limit counts each visitor (pfsecip), checked and ready to land
+
+Second check (`.review/pfsecip-c2.md`): no blockers, no majors. Must be in before pfsecm goes to the test site. The server needs the guest gateway secret set, and the first deploy needs the profile of the link in use (see the runbook and `.handover/pfsecip.md`).
+
+Open: the five small points in the review.
 
 ## 23 Dec 2026: opted-out addresses and the AI spend cap (pvai), checked and ready to land
 

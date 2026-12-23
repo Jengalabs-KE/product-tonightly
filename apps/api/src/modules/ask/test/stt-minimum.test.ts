@@ -39,7 +39,7 @@ describe("a host's minimum billed seconds is in the speech-to-text booking", () 
     rt.limits = { ...rt.limits, monthlySpendUsd };
     const path = `${m.userId}/note.m4a`;
     voice.files.set(path, { contentType: "audio/mp4", data: m4a(4) });
-    const heard = () => transcribe(rt, { user: { userId: m.userId } } as Parameters<typeof transcribe>[1], path);
+    const heard = () => transcribe(rt, { user: { userId: m.userId } } as Parameters<typeof transcribe>[1], path, env.deps);
     return { m, rt, heard, bookedDuringCall };
   }
 

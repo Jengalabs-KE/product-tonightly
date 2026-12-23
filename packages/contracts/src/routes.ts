@@ -322,8 +322,8 @@ export const routes = {
     body: Pn.PostMessageBody, response: Pn.PlanMessageResponse, status: 201, summary: "Say something in the Plan chat." }),
 
   // Saves and follows ----------------------------------------------------------------------------
-  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", response: P.SaveList, status: 200,
-    summary: "Your saved places, events and things to do." }),
+  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", query: P.SaveListQuery, response: P.SaveList, status: 200,
+    summary: "Your saved places and events, and with things=1 the things to do." }),
   createSave: r({ method: "PUT", path: "/me/saves", access: "member", limit: "write", body: P.SaveTarget,
     response: P.SaveResponse, status: 200, summary: "Save a place, event or thing to do (saving twice is fine)." }),
   deleteSave: r({ method: "DELETE", path: "/me/saves/:saveId", access: "member", limit: "write",

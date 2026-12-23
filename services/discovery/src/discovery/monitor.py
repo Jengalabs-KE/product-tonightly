@@ -68,7 +68,9 @@ class Notifier:
             with self.log_path.open("a") as f:
                 f.write(line + "\n")
         self.sent.append(alert)
-        if self.webhook:
+        # Kinds the job runner alerts itself (set by deploy/*.sh under infra/jobs/run-job.sh): one notice, not two.
+        covered = os.environ.get("PLANSY_JOB_ALERT_COVERS", "").split()
+        if self.webhook and alert.kind not in covered:
             try:
                 self._send(self.webhook, {"service": "Plansy discovery", "severity": alert.severity, "key": alert.key,
                                           "kind": alert.kind, "message": alert.message, "at": now.isoformat()})

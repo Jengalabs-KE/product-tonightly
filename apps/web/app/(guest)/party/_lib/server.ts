@@ -18,9 +18,9 @@ const noStore: typeof fetch = async (input, init) =>
   fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(await siteHeaders()) }, cache: "no-store", signal: AbortSignal.timeout(5000) });
 
 /**
- * Answers kept for 30 s per link, as for Plan links: every preview leaves this server signed out, so
- * the API counts them against one address. An ended link is kept only 5 s (the host may switch it
- * back on). Outages are never kept.
+ * Answers kept for 30 s per link, as for Plan links: the API counts each preview against the visitor's own
+ * address, or, without GUEST_GATEWAY_SECRET, all of them against this server's one address. An ended link
+ * is kept only 5 s (the host may switch it back on). Outages are never kept.
  */
 const TTL_MS = 30_000;
 const EXPIRED_TTL_MS = 5_000;

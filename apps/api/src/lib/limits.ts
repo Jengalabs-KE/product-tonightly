@@ -1,5 +1,5 @@
 import type { LimitClass } from "@tonightly/contracts";
-import { isIPv6 } from "node:net";
+import { BlockList, isIP, isIPv6 } from "node:net";
 import type { Db, Tx } from "./db";
 import { hmac } from "./crypto";
 import { type ApiError, rateLimited } from "./errors";
@@ -80,11 +80,40 @@ export const OTP = {
 /**
  * Guest links (plan/17 T9): link codes are 10 random characters (about 58 bits), so guessing one is
  * hopeless, but every miss is still counted per address. Past the limit that address gets 429 on
- * every guest-link route and link preview (lib/link-misses.ts), hits and misses alike, so it cannot keep probing. With GUEST_GATEWAY_SECRET
- * set on both sides the address is the guest's own; without it, every guest on the guest site shares
- * the site's address, which is why production refuses to start without the secret (config.ts).
+ * every guest-link route and link preview (lib/link-misses.ts), hits and misses alike, so it cannot
+ * keep probing. The address is the visitor's own when the front door passes it on and, for calls made by
+ * the guest site's server, when GUEST_GATEWAY_SECRET is set on both sides (production refuses to start
+ * without it, config.ts). When it is not known, GUEST_LINK_MISSES_SHARED applies: see `linkMissLimit`.
  */
 export const GUEST_LINK_MISSES: Limit = { name: "guest.link_miss.hour", windowSeconds: 3600, max: 60 };
+
+/**
+ * For an address many visitors stand behind. One person's wrong codes must not shut everyone out, so it
+ * is far above what a busy night of mistyped and expired links makes, and still nothing against 58 bits.
+ */
+export const GUEST_LINK_MISSES_SHARED: Limit = { name: "guest.link_miss.shared.hour", windowSeconds: 3600, max: 6000 };
+
+const INTERNAL = new BlockList();
+for (const [net, prefix] of [["127.0.0.0", 8], ["10.0.0.0", 8], ["172.16.0.0", 12], ["192.168.0.0", 16], ["169.254.0.0", 16]] as const)
+  INTERNAL.addSubnet(net, prefix, "ipv4");
+INTERNAL.addAddress("::1", "ipv6");
+INTERNAL.addSubnet("fc00::", 7, "ipv6");
+INTERNAL.addSubnet("fe80::", 10, "ipv6");
+
+/**
+ * True when `ip` is one of our own machines (or not known at all), not a visitor: the guest site's server
+ * without the shared secret, or a door that cannot see who is behind it. No visitor from the internet has
+ * such an address, and a caller cannot claim one: `callerIp` takes addresses only from our own servers.
+ */
+export function isSharedAddress(ip: string): boolean {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip)?.[1];
+  const addr = mapped ?? ip;
+  const v = isIP(addr);
+  return v === 0 || INTERNAL.check(addr, v === 6 ? "ipv6" : "ipv4");
+}
+
+/** The wrong-code limit for this address. */
+export const linkMissLimit = (ip: string): Limit => (isSharedAddress(ip) ? GUEST_LINK_MISSES_SHARED : GUEST_LINK_MISSES);
 
 /**
  * The key an IP is counted under. IPv6 is counted per /64, the block one customer usually gets, so
@@ -188,15 +217,5 @@ export class RateLimiter {
         update public.rate_limits set hits = hits - 1, updated_at = now()
          where bucket = ${bucket} and window_start = ${start!} and hits > 0`);
     };
-  }
-
-  /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */
-  async check(l: Limit, subject: string): Promise<void> {
-    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
-    const [row] = await this.db.service(null, (tx) => tx<{ over: boolean; retryAfterSeconds: number }[]>`
-      with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
-      select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
-             greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`);
-    if (row?.over) throw rateLimited(row.retryAfterSeconds);
   }
 }

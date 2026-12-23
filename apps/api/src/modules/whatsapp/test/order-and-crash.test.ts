@@ -87,6 +87,9 @@ describe("a unit of work whose save failed, then retried", () => {
 
   it("keeps the delivery and cost rows of what it sent: the spend is counted, once, also after the retry and a restart", async () => {
     const m = await signIn(e);
+    // The job links a number only for someone whose latest answers say yes, as PUT /me/whatsapp records them.
+    await e.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values
+      (${m.userId}, 'whatsapp_reminders', true, 'app-wa-v1', 'app'), (${m.userId}, 'marketing', true, 'app-wa-v1', 'app')`;
     await e.deps.db.service(null, (tx) => enqueueWhatsapp(tx, { name: "contact_on", userId: m.userId, marketing: true, noticeVersion: "app-wa-v1" }));
     await e.drain();
     const month = () => e.rt.run(async (gw) => gw.costReport().serviceThisMonth);

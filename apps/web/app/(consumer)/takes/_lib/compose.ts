@@ -161,10 +161,10 @@ type Fetch = typeof fetch;
 export type UploadLink = { bucket: string; path: string; uploadUrl: string; method: "PUT"; headers: Record<string, string>; expiresAt: string; maxBytes: number };
 
 /** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
-export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
+export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string | undefined, f: Fetch = fetch) {
   const root = base.replace(/\/$/, "");
   async function call<R>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
-    const headers: Record<string, string> = { accept: "application/json", "x-device-id": deviceId };
+    const headers: Record<string, string> = { accept: "application/json", ...(deviceId ? { "x-device-id": deviceId } : {}) };
     if (signedIn) {
       const token = await getToken();
       if (!token) throw new CallError(401, "Sign in first.");

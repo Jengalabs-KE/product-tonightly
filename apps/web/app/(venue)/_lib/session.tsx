@@ -45,8 +45,9 @@ function writeStored(s: Stored | null) {
   }
 }
 
-/** One id per browser for the API's per-device limits; a new one after sign-out. */
-export function deviceId(): string {
+/** One id per browser for the API's per-device limits; a new one after sign-out. None when the browser cannot
+ * keep one: nothing is sent then, and the API counts the address (see the consumer SessionProvider). */
+export function deviceId(): string | undefined {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
@@ -55,7 +56,7 @@ export function deviceId(): string {
     }
     return id;
   } catch {
-    return "web-venue-unknown";
+    return undefined;
   }
 }
 
@@ -91,7 +92,10 @@ export function VenueSessionProvider({ children, mockOn }: { children: ReactNode
 
   // The device id is read on every call, so a new one after sign-out applies at once.
   const withDevice = useCallback<typeof fetch>(
-    (input, init) => fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(typeof window === "undefined" ? {} : { "x-device-id": deviceId() }) } }),
+    (input, init) => {
+      const id = typeof window === "undefined" ? undefined : deviceId();
+      return fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string> | undefined), ...(id ? { "x-device-id": id } : {}) } });
+    },
     [],
   );
   const bare = useMemo(() => createLazyClient({ baseUrl: apiBase(), fetch: withDevice }), [withDevice]);

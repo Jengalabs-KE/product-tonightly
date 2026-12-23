@@ -351,7 +351,13 @@ export async function takedownDetail(staff: Staff, id: string) {
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  return { t, targets, places, events, activities, rule, optouts };
+  // Removing a venue leaves the events there listed, with its name: show them before Remove, so staff can name them too.
+  const placeIds = objs.filter((o) => o.table === "places").map((o) => o.id);
+  const atVenue = placeIds.length
+    ? await c.from("events").select(COLUMNS.events_brief).in("place_id", placeIds).eq("listing_status", "live")
+        .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"))
+    : [];
+  return { t, targets, places, events, activities, atVenue, rule, optouts };
 }
 
 export async function listingSearch(staff: Staff, q: string): Promise<{ places: Row[]; events: Row[]; activities: Row[] }> {

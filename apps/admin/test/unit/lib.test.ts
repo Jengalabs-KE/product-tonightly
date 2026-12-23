@@ -43,9 +43,16 @@ describe("evidence highlighting (F-11 step 2)", () => {
 
   it("reads quotes given as strings or as { quote } and ignores junk", () => {
     expect(parseEvidence({ text: "x", fields: { a: "one", b: { quote: "two" }, c: 3, d: { q: 1 } } })).toEqual({
-      text: "x", url: undefined, poster_url: undefined, organiser_contact: undefined, fields: { a: "one", b: "two" },
+      text: "x", url: undefined, poster_url: undefined, organiser_contact: undefined, notes: [], fields: { a: "one", b: "two" },
     });
     expect(parseEvidence(null).fields).toEqual({});
+  });
+
+  it("keeps the writer's notes, and drops what is not text", () => {
+    const note = "may be a removed listing: check before publishing";
+    expect(parseEvidence({ notes: [note, "", 3, null, "new venue"] }).notes).toEqual([note, "new venue"]);
+    expect(parseEvidence({ notes: note }).notes).toEqual([note]);
+    expect(parseEvidence({ notes: { a: 1 } }).notes).toEqual([]);
   });
 
   it("keeps the two places of a duplicate question", () => {

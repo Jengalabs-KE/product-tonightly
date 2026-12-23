@@ -14,7 +14,7 @@ import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { STALE, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
+import { STALE, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, needsRead, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
 import { changeKept, forgetIfSignedOut, keep, kept } from "../_lib/kept";
 import type { Take } from "../_lib/takes";
 import { TakeListSkeleton } from "./Skeletons";
@@ -188,9 +188,9 @@ export function TakesFeed() {
   };
 
   useEffect(() => {
-    if (seg === "near" || read.has(seg)) return undefined;
-    let gone = false;
     const v = shownData.current[seg];
+    if (!needsRead(seg, v, read)) return undefined;
+    let gone = false;
     const old = v && v !== "failed" ? v : null;
     const named = new Set(old?.rows.filter((r) => r.where).map((r) => r.take.id));
     const page = (p: number) => seen.feed(p) as Promise<SeenPage>;
@@ -217,7 +217,8 @@ export function TakesFeed() {
       () => {
         if (gone) return;
         if (!old) return setData((x) => ({ ...x, [seg]: "failed" }));
-        // What was kept stays on screen; say it could not be read again.
+        // What was kept stays on screen; say it could not be read again. No name is waited for any longer.
+        update(seg, (rows) => rows.map((x) => ({ ...x, naming: false })));
         setRead((s) => new Set(s).add(seg));
         setStale((s) => new Set(s).add(seg));
       },

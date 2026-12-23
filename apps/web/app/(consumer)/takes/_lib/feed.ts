@@ -140,6 +140,12 @@ export async function reactNow<R extends FeedRow>(
   }
 }
 
+/**
+ * Whether a tab is to be read now: not Near you, not one already read since the page opened, and not one that failed
+ * (only "Try again" reads that again, or it would call for ever).
+ */
+export const needsRead = (seg: Seg, have: unknown, read: ReadonlySet<Seg>): boolean => seg !== "near" && have !== "failed" && !read.has(seg);
+
 /** Shown over a list that came back from memory when reading it again failed. */
 export const STALE = "We couldn't refresh this. It's what was here before.";
 

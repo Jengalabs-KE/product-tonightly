@@ -117,8 +117,7 @@ export function SeenFeedPage() {
     return () => { gone = true; };
   }, [seen, attempt, before]);
   useEffect(() => {
-    if (!feed) return;
-    keep("seen", feed);
+    if (feed) keep("seen", feed);
   }, [feed]);
   useEffect(() => forgetIfSignedOut, []);
 

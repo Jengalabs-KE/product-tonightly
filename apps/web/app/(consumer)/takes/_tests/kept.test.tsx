@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SeenFeed } from "../../seen/_lib/seen-api";
 import { readFeedAgain } from "../../seen/_lib/seen-api";
-import { STALE, reactNow, readAgain, refreshed, targetKey, withName, type FeedRow, type SeenPage } from "../_lib/feed";
+import { STALE, needsRead, reactNow, readAgain, refreshed, targetKey, withName, type FeedRow, type SeenPage } from "../_lib/feed";
 import { changeKept, forgetIfSignedOut, keep, kept } from "../_lib/kept";
 import type { Take } from "../_lib/takes";
 
@@ -144,6 +144,14 @@ describe("reading again behind a kept list", () => {
     expect(out[0]).toMatchObject({ where: "Made-up Grill", naming: false });
     expect(out[0]!.take.reactions.mine).toEqual(["helpful"]);
     expect(out[1]!.naming).toBe(true);
+  });
+
+  it("a failed tab is not read again by itself", () => {
+    expect(needsRead("friends", undefined, new Set())).toBe(true);
+    expect(needsRead("friends", { rows: [], next: null }, new Set())).toBe(true);
+    expect(needsRead("friends", "failed", new Set())).toBe(false);
+    expect(needsRead("friends", { rows: [], next: null }, new Set(["friends"]))).toBe(false);
+    expect(needsRead("near", undefined, new Set())).toBe(false);
   });
 
   it("says plainly when it could not be read again", () => {

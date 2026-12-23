@@ -1,5 +1,5 @@
 import { DEFAULT_CONFIG, type EngineConfig } from "./config.js";
-import { openFor } from "./time.js";
+import { CLOSED_WORDS, closedDuring } from "./time.js";
 import { finite, normKey } from "./util.js";
 import type { Constraint, ConstraintKind, Diet, Member, Place, TimeRange } from "./types.js";
 
@@ -141,10 +141,11 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
   const unknowns: Constraint[] = [];
 
   // Opening hours.
+  const closed = place.opening === undefined ? null : closedDuring(place.opening, ctx.window);
   if (place.opening === undefined) {
     unknowns.push({ kind: "hours", status: "unknown", memberIds: [], publicText: "opening hours not confirmed" });
-  } else if (!openFor(place.opening, ctx.window)) {
-    failures.push({ kind: "hours", status: "fail", memberIds: [], publicText: "closed for part of the time" });
+  } else if (closed) {
+    failures.push({ kind: "hours", status: "fail", memberIds: [], publicText: CLOSED_WORDS[closed] });
   } else if (place.openingStale) {
     unknowns.push({ kind: "hours", status: "unknown", memberIds: [], publicText: "opening hours not confirmed" });
   }

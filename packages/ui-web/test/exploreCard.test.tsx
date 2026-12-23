@@ -96,8 +96,8 @@ describe("one tag", () => {
 
   it("a warning this build has no words for still hides the buzz", () => {
     for (const odd of ["closed-down", "constructor", "toString"]) {
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })).toBeNull();
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).toBe("Unconfirmed");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })?.kind).toBe("warning");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).not.toBe(BUZZ.pill);
     }
   });
 });
@@ -258,8 +258,8 @@ describe("social line", () => {
     expect(label(container)).toContain("Kamau and Nia going.");
   });
 
-  it("a line marked not personal shows on a shared screen", () => {
-    const { container } = draw({ social: { people: [], text: "Hosted by the venue", personal: false }, shared: true });
+  it("a line about nobody shows on a shared screen", () => {
+    const { container } = draw({ social: { publicText: "Hosted by the venue" }, shared: true });
     expect(container.querySelector(".xc-social")?.textContent).toBe("Hosted by the venue");
   });
 
@@ -281,7 +281,7 @@ describe("social line", () => {
     };
     expect(text({ rating: 4.5, source: "Google", count: 860 })).toBe("4.5 Google (860)");
     expect(text({ rating: 4.5, source: "Google", count: 1290 })).toBe("4.5 Google (1.2k)");
-    expect(text({ rating: 5, source: "Google", count: 0 })).toBe("5.0 Google");
+    expect(text({ rating: 5, source: "Google", count: 0 })).toBeNull();
     expect(text({ rating: Number.NaN, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 7, source: "Google", count: 3 })).toBeNull();
     expect(text({ rating: 4, source: " ", count: 3 })).toBeNull();
@@ -767,9 +767,14 @@ describe("contrast", () => {
     it(`${theme}: every text pair is at least 4.5:1 and every control edge at least 3:1`, () => {
       const t = tokens.theme[theme];
       const n = tokens.color.neutral;
-      // The roles v2.css derives (same formulas): fill is text at 6%, photo glass is ink at 45%.
-      const fill = withAlpha(t.text, 0.06);
-      const glass = withAlpha(n["grey-950"], 0.45);
+      // The two see-through colours, as the stylesheets give them: --fill from tokens.css (light block first,
+      // then dark), and the photo glass strength from v2.css.
+      const fills = [...read("src/v2/tokens.css").matchAll(/--fill:\s*(#[0-9a-fA-F]{8})\s*;/g)].map((m) => m[1]!);
+      const strength = /--photo-glass:\s*color-mix\(in srgb, var\(--color-neutral-grey-950\) (\d+)%, transparent\)/.exec(read("src/v2/v2.css"));
+      expect(fills.length).toBeGreaterThanOrEqual(2);
+      expect(strength).not.toBeNull();
+      const fill = fills[theme === "light" ? 0 : 1]!;
+      const glass = withAlpha(n["grey-950"], Number(strength![1]) / 100);
       const sheetRow = theme === "dark" ? n["grey-800"] : t.surface;
       // The card sits on the page or on a white surface. The collapsed row and a pressed button add the fill.
       const page = [t.bg, t.surface];
@@ -823,8 +828,8 @@ describe("parity", () => {
   it("the props list the same names, but for onClick here and onPress on the phone", () => {
     const web = propNames(read("src/v2/exploreCard.tsx"));
     expect(web).toContain("onClick");
-    // The 27 props of the brief (26 named below and onClick), and menuInline for the open-menu story.
-    expect(web).toHaveLength(29);
+    // The 27 props of the brief (26 named below and onClick), menuInline for the open-menu story, and itemId.
+    expect(web).toHaveLength(30);
     expect(web.map((p) => (p === "onClick" ? "onPress" : p))).toEqual(propNames(native("src/v2/exploreCard.tsx")));
     for (const p of ["kind", "title", "verified", "photo", "meta", "reasons", "shared", "personalised", "locationOn", "social", "warning", "unconfirmed", "buzz", "isNew", "loading", "onBook", "onTickets", "onDirections", "onPlanThis", "onSave", "saved", "onWhy", "onNotForMe", "onUndo", "onShare", "onReport", "hidden"]) expect(web).toContain(p);
   });

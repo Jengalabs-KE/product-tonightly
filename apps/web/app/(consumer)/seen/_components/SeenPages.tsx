@@ -25,11 +25,12 @@ function storedSession(): { accessToken: string; expiresAt: string } | null {
   }
 }
 
-/** Reads the session's access token; one contract call first makes the provider refresh a nearly spent one. */
-export function tokenGetter(api: ReturnType<typeof useSession>["api"]): () => Promise<string | null> {
-  return async () => {
+/** Reads the session's access token; one contract call first makes the provider refresh a nearly spent one, or look
+ * again at one the API has just refused. */
+export function tokenGetter(api: ReturnType<typeof useSession>["api"]): (refused?: string) => Promise<string | null> {
+  return async (refused) => {
     let s = storedSession();
-    if (s && Date.parse(s.expiresAt) - Date.now() < 30_000) {
+    if (s && (refused || Date.parse(s.expiresAt) - Date.now() < 30_000)) {
       await api.call("getMe").catch(() => undefined);
       s = storedSession();
     }

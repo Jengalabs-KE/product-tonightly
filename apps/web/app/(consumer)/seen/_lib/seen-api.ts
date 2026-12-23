@@ -25,7 +25,7 @@ export const INVITE_TOKEN = /^[A-Za-z0-9_-]{27}\.[A-Za-z0-9_-]{22}$/;
 
 export interface SeenApiOptions {
   baseUrl: string;
-  getToken: () => Promise<string | null>;
+  getToken: (refused?: string) => Promise<string | null>;
   deviceId?: string;
   fetch?: typeof fetch;
 }
@@ -59,6 +59,8 @@ export function makeSeenApi(o: SeenApiOptions): SeenApi {
     }
     if (!res.ok) {
       const p = ErrorBody.safeParse(json);
+      // The sign-in is over: the session clears it.
+      if (p.success && p.data.error.code === "session_ended" && token) void o.getToken(token);
       if (p.success) throw new ApiCallError(res.status, p.data.error.code, p.data.error.message, p.data.error.retryAfterSeconds);
       throw new ApiCallError(res.status, "internal", `HTTP ${res.status}`);
     }

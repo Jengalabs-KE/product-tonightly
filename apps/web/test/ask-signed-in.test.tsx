@@ -195,12 +195,20 @@ describe("a visitor", () => {
 describe("a sign-in that has ended", () => {
   // The API takes no sign-in any more, but answers a visitor.
   const visitorsOnly = (h: Headers) => (h.get("authorization") ? ENDED() : ndjson(streamLines(answerOf([GRILL]))));
+  /** Sign-in opens by itself then (SignInOver.tsx), so nothing more is asked; then they come back without signing in. */
+  async function backWithoutSigningIn(sentSoFar: (string | null)[]) {
+    expect(sent()).toEqual(sentSoFar);
+    expect(box.textContent).not.toContain("Test Grill");
+    await close();
+    await open();
+    expect(sent()).toEqual([...sentSoFar, null]);
+  }
 
-  it("ended on the server: answers as for a visitor and says saved needs were not used, after a reload too", async () => {
+  it("ended on the server: back without signing in, answers as for a visitor and says saved needs were not used, after a reload too", async () => {
     localStorage.setItem(KEY, JSON.stringify(session()));
     replyAsk = visitorsOnly;
     await open();
-    expect(sent()).toEqual(["Bearer made-up-access", null]);
+    await backWithoutSigningIn(["Bearer made-up-access"]);
     expect(asks[1]!.headers.get("x-device-id")).toMatch(/^web-/);
     expectAnswerWithoutNeeds();
     await close();
@@ -214,7 +222,7 @@ describe("a sign-in that has ended", () => {
   it("could not be renewed: the same", async () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: OLD() })));
     await open();
-    expect(sent()).toEqual([null]);
+    await backWithoutSigningIn([]);
     expectAnswerWithoutNeeds();
   });
 
@@ -249,6 +257,7 @@ describe("a sign-in that has ended", () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: OLD() })));
     replyAsk = DOWN;
     await open();
+    await backWithoutSigningIn([]);
     expect(notice()).not.toBeNull();
     expect(box.textContent).toContain("Tilly can't answer right now");
   });

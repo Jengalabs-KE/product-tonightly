@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), checked and brought onto main's code, ready to land
+
+Review (`.review/pfp8-r1.md`): no blockers, no majors, five minors, all still open. Onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Feel, haptics and frame rate still need a real phone. No database step. Details: `.handover/pfp8.md` and `.handover/pfp8-main.md`.
+
 ## 23 Dec 2026: a member who joined as a guest can open the plan again (pxthatsme), checked and ready to land
 
 Check (`.review/pxthatsme-r1.md`): no blockers, no majors, two minors. Nine tests in `apps/api/test/contract/plans-late-close.test.ts` fail in the evening (Nairobi); they fail the same on main and are not from this work (docs/OPEN-ITEMS.md).

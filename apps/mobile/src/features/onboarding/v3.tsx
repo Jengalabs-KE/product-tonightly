@@ -9,6 +9,7 @@
 import { Icon, IconButton, radius, space, TAP, Text, useTheme, type IconName } from "../me/kit";
 import { useRef, type ReactNode } from "react";
 import { Pressable, TextInput, View } from "react-native";
+import { Pressable as Tap } from "@/src/ui";
 import { Screen } from "@/src/shell/Screen";
 
 export function AuthPage({ title, lead, onBack, right, bottom, children, testID }: {
@@ -36,9 +37,9 @@ export function AuthPage({ title, lead, onBack, right, bottom, children, testID 
 /** A plain text link that is still a 44-point tap target. */
 export function TextLink({ children, onPress, testID }: { children: string; onPress: () => void; testID?: string }) {
   return (
-    <Pressable role="link" onPress={onPress} hitSlop={space[2]} testID={testID} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
+    <Tap role="link" feedback="dim" onPress={onPress} hitSlop={space[2]} testID={testID} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}>
       <Text variant="label" color="primary">{children}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 
@@ -99,9 +100,9 @@ export function ArtSlot({ icon, height = space[16] + space[4] }: { icon: IconNam
 export function TasteTile({ label, icon, selected, onPress, testID }: { label: string; icon: IconName; selected: boolean; onPress: () => void; testID?: string }) {
   const c = useTheme().colors;
   return (
-    <Pressable role="checkbox" aria-checked={selected} aria-label={label} onPress={onPress} testID={testID}
-      style={({ pressed }) => [{ flexBasis: "30%", flexGrow: 1, padding: space[1], borderRadius: radius.lg, backgroundColor: c.card,
-        borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }, pressed && { opacity: 0.9 }]}>
+    <Tap role="checkbox" aria-checked={selected} aria-label={label} haptic="selection" onPress={onPress} testID={testID}
+      style={{ flexBasis: "30%", flexGrow: 1, padding: space[1], borderRadius: radius.lg, backgroundColor: c.card,
+        borderWidth: selected ? 2 : 0.5, borderColor: selected ? c.primary : c.hair }}>
       <ArtSlot icon={icon} />
       {selected ? (
         <View style={{ position: "absolute", top: space[2], right: space[2], width: space[6], height: space[6], borderRadius: radius.pill, backgroundColor: c.primary, alignItems: "center", justifyContent: "center" }}>
@@ -109,7 +110,7 @@ export function TasteTile({ label, icon, selected, onPress, testID }: { label: s
         </View>
       ) : null}
       <Text variant="label" style={{ paddingVertical: space[2], textAlign: "center" }}>{label}</Text>
-    </Pressable>
+    </Tap>
   );
 }
 

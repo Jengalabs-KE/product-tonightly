@@ -52,13 +52,6 @@ function Bubble({ avatar, children }: { avatar: ReactNode; children: ReactNode }
   );
 }
 
-/** This browser's device number, or null when it blocks storage. No number is sent then, so the API counts the
- * address: the fixed text `deviceId` gives would put every such browser under one shared limit. */
-function realDevice(): string | null {
-  const id = browserId();
-  return id === "web-unknown-device" ? null : id;
-}
-
 export type AskWho = "visitor" | "guest" | "member";
 
 /** What the page draws for a result. `null` is "still waiting". */
@@ -122,7 +115,7 @@ type Got = { key: string; result: TillyResult; now: Date; ended: boolean };
 // Never kept for a signed-in person: they may have changed their allergies in between. A chosen sign-out
 // gives the browser a new device number, so an answer from before it is not shown after it.
 const KEEP_MS = 5 * 60_000;
-let visitorAnswer: { got: Got; device: string | null } | null = null;
+let visitorAnswer: { got: Got; device?: string } | null = null;
 export function forgetVisitorAnswer() {
   visitorAnswer = null;
 }
@@ -151,8 +144,7 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
     /** `null` when the page has moved on (signed out, or someone else signed in): the next run asks. */
     const ask = async (): Promise<Got | null> => {
       const done = (result: TillyResult, ended = false): Got => ({ key, result, now: new Date(), ended });
-      const device = realDevice();
-      const deviceId = device ?? undefined;
+      const deviceId = browserId();
       if (signedIn) {
         const token = await getToken();
         if (stop.signal.aborted || !token) return null;
@@ -169,9 +161,9 @@ export function AskAnswer({ text, avatar }: { text: string; avatar?: ReactNode }
       }
       const ended = wasSignedIn.current || signInEnded();
       const kept = visitorAnswer;
-      if (kept?.got.key === key && kept.device === device && Date.now() - kept.got.now.getTime() < KEEP_MS) return { ...kept.got, ended };
+      if (kept?.got.key === key && kept.device === deviceId && Date.now() - kept.got.now.getTime() < KEEP_MS) return { ...kept.got, ended };
       const next = done(await send({ deviceId }), ended);
-      if (next.result.status === "answer" && next.result.answer.kind !== "rate_limited") visitorAnswer = { got: next, device };
+      if (next.result.status === "answer" && next.result.answer.kind !== "rate_limited") visitorAnswer = { got: next, device: deviceId };
       return next;
     };
     // The wait lets a run that is cancelled at once (React mounts twice in development) send nothing.

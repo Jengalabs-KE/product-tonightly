@@ -167,4 +167,18 @@ describe("a question that may be a removed listing warns the curator (pf18)", ()
     await l.remove();
     expect(await seen(await askAll(l.ev, l.place))).toEqual(Array(4).fill(["open", NOTE]));
   });
+
+  it("a start the finder has day first with slashes is asked about: no guessed date, and the name is enough for the note (pxdrill)", async () => {
+    const l = await listed();
+    await l.remove();
+    const [y, m, d] = l.ev.startsAt.slice(0, 10).split("-");
+    const { queueId } = await new DbCatalog(env.deps).insert({
+      kind: "event", name: l.ev.title, fields: { start: `${d}/${m}/${y}` }, sources: [], confidence: 0.6, foundBy: randomUUID(),
+    });
+    const [c] = await env.admin.sql<{ fields: Record<string, unknown>; notes: string[]; urgent: boolean }[]>`
+      select c.fields, c.evidence -> 'notes' as notes, q.urgent from public.candidates c join public.verification_queue q on q.candidate_id = c.id where q.id = ${queueId}`;
+    expect(c!.fields).not.toHaveProperty("starts_at");
+    expect(c!.notes).toEqual([`start as written: ${d}/${m}/${y}. Check the day and the month`, NOTE]);
+    expect(c!.urgent).toBe(false);
+  });
 });

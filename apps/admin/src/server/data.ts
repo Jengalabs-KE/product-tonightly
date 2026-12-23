@@ -228,8 +228,8 @@ export async function placeDetail(staff: Staff, id: string) {
 
 // X3 Events ---------------------------------------------------------------------------------------
 
-export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean } = {}): Promise<Row[]> {
-  let r = db(staff).from("events").select(COLUMNS.events_brief).limit(200);
+export async function eventList(staff: Staff, f: { q?: string; status?: string; listing?: string; past?: boolean; venue?: boolean } = {}): Promise<Row[]> {
+  let r = db(staff).from("events").select(`${COLUMNS.events_brief}, event_venue_tags${f.venue ? "!inner" : ""}(place_id)`).limit(200);
   r = f.past ? r.lt("starts_at", new Date().toISOString()).order("starts_at", { ascending: false })
     : r.gte("starts_at", new Date(Date.now() - 12 * 3_600_000).toISOString()).order("starts_at");
   if (f.q?.trim()) r = r.ilike("title", `%${f.q.trim().replace(/[%_,()]/g, " ")}%`);
@@ -242,15 +242,18 @@ export async function eventDetail(staff: Staff, id: string) {
   const c = db(staff);
   const event = one(await c.from("events").select(COLUMNS.events).eq("id", id).maybeSingle(), "the event");
   if (!event) return null;
+  // The tag: the venue was taken down; the event stays as it is (migration pxdrill_01).
+  const tag = one(await c.from("event_venue_tags").select("place_id, created_at").eq("event_id", id).maybeSingle(), "the venue tag");
+  const placeId = (event.place_id ?? tag?.place_id) as string | undefined;
   const [sightings, history, place, series] = await Promise.all([
     c.from("event_sources").select("id, url, first_seen, last_checked, evidence, confidence, sources(key, name)").eq("event_id", id)
       .then((r) => rows(r, "sightings")),
     c.from("events_history").select("history_id, op, row_data, valid_from, valid_to, changed_by").eq("row_id", id)
       .order("valid_to", { ascending: false }).limit(20).then((r) => rows(r, "history")),
-    event.place_id ? c.from("places").select(COLUMNS.places_brief).eq("id", event.place_id as string).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
+    placeId ? c.from("places").select(COLUMNS.places_brief).eq("id", placeId).maybeSingle().then((r) => one(r, "venue")) : Promise.resolve(null),
     seriesList(staff),
   ]);
-  return { event, sightings, history, place, series };
+  return { event, tag, sightings, history, place, series };
 }
 
 export async function seriesList(staff: Staff): Promise<Row[]> {
@@ -351,12 +354,15 @@ export async function takedownDetail(staff: Staff, id: string) {
     takedownRule(staff),
     c.from("source_optouts").select("id, pattern, scope, since").eq("request_id", id).then((r) => rows(r, "opt-outs")),
   ]);
-  // Removing a venue leaves the events there listed, with its name: show them before Remove, so staff can name them too.
+  // Taking down a venue leaves the events there listed, with its name: show them, so staff can take them down too.
+  // They are linked to the place, or carry the tag (named in words only, or unlinked by the nightly job), or both.
   const placeIds = objs.filter((o) => o.table === "places").map((o) => o.id);
-  const atVenue = placeIds.length
-    ? await c.from("events").select(COLUMNS.events_brief).in("place_id", placeIds).eq("listing_status", "live")
-        .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"))
+  const upcoming = (cols: string, key: string) => c.from("events").select(cols).in(key, placeIds).eq("listing_status", "live")
+    .gte("starts_at", new Date().toISOString()).order("starts_at").limit(50).then((r) => rows(r, "events at the venue"));
+  const linked = placeIds.length
+    ? (await Promise.all([upcoming(COLUMNS.events_brief, "place_id"), upcoming(`${COLUMNS.events_brief}, event_venue_tags!inner(place_id)`, "event_venue_tags.place_id")])).flat()
     : [];
+  const atVenue = [...new Map(linked.map((e) => [e.id, e])).values()];
   return { t, targets, places, events, activities, atVenue, rule, optouts };
 }
 

@@ -248,8 +248,9 @@ class SyncReport:
 # What a curator reads on a find that may be something we took down (evidence.notes in the console).
 TWIN_NOTE = "may be a removed listing: check before publishing"
 VENUE_NOTE = "the venue may be a removed listing: check before publishing"
-
-HIDDEN_NOTE = "may be a place staff hid: check before publishing"
+# Hidden by staff, because its source was switched off or purged, or merged into another place: the list
+# (discovery_held_places) does not say which, so the note does not either.
+HIDDEN_NOTE = "may be a place that is hidden: check before publishing"
 
 SAME_NAME_M = 500  # a find this near a removed place, with the same full name, is a question for a curator
 SAME_PLACE_M = 50  # a find this near a removed place, with the same full name, is that place
@@ -384,7 +385,7 @@ class LiveWriter:
     # -------------------------------------------------------------- taken-down listings
 
     def _read_closed_places(self) -> None:
-        """The places that are removed or under a takedown, and those staff hid, read once per sync."""
+        """The places that are removed or under a takedown, and those hidden for any other reason, read once per sync."""
         if self._held_registry is None or self._hidden_registry is None:
             s, w, n, e = self.city.bbox
             rows = self.db.execute("select id, name, lat, lng, state from private.discovery_held_places(?, ?, ?, ?)",

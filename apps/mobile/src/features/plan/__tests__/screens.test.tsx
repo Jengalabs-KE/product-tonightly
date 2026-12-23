@@ -256,6 +256,15 @@ describe("F-5: booking by the organiser", () => {
     return { h, planId, a, b };
   }
 
+  it("says why it won once when the line is stored as both the summary and the only reason (journey fault F9)", async () => {
+    const { h, planId } = await lockedPlan();
+    const line = "Made-up Grill won. 2 of 3 said In, nobody passed.";
+    Object.assign(h.api.plans.get(planId)!.result!, { summary: line, reasons: [line] });
+    render(h.wrap(<PlanResultScreen />));
+    await find("reasons");
+    expect(screen.getAllByText(line)).toHaveLength(1);
+  });
+
   it("shows every detail, sends on one tap, tracks, and confirms", async () => {
     const { h, planId } = await lockedPlan();
     render(h.wrap(<PlanBookingScreen />));

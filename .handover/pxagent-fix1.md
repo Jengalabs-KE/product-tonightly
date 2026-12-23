@@ -24,9 +24,9 @@ On a plan made on the "New plan" screen, a booking request now always ends by it
 **Where:**
 - `plans/close.ts`: opening the vote again leaves the booking agent's timers alone. Calling off closes the agent's open requests with `bookingsLeftBehind`.
 - `bookings/agent/jobs.ts` and `services/agents/src/booking/state-machine.ts`: found on the way. If the venue had asked something first ("Under what name?") and then said yes to a plan that had moved, the hard stop told it nothing. Now it is told. `DESIGN.md` says so.
-- Migration `20261223180000` (this branch's own, not landed yet), new part 4: the desk's take-over puts back a hard stop that was lost, and open requests that already lost theirs get it back when the migration runs. If its time has passed, the request ends at the worker's next round.
+- Migration `20261224000000` (this branch's own, not landed yet), new part 4: the desk's take-over puts back a hard stop that was lost, and open requests that already lost theirs get it back when the migration runs. If its time has passed, the request ends at the worker's next round.
 
-**Migration number:** `20261223180000` is on no other pushed branch (checked 23 Dec 2026). No new file was added.
+**Migration number:** `20261224000000` is on no other pushed branch (checked 23 Dec 2026). No new file was added.
 
 **Deploy order:** as before. Migration, then API, worker and notify.
 

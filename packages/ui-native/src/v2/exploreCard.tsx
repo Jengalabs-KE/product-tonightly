@@ -38,16 +38,16 @@ const WARNING_WORDS: Record<ExploreCardWarning, string> = {
 
 /**
  * The ONE tag to draw, or null. First that applies wins: a warning, then Unconfirmed, then the buzz pill,
- * then New this week. A card with a warning never shows buzz, even a warning this build has no words for.
+ * then New this week. A warning this build has no words for is still a warning: the card was flagged.
  */
 export function cardTag(props: { warning?: ExploreCardWarning; unconfirmed?: boolean; buzz?: ExploreCardBuzz | null; isNew?: boolean }): ExploreCardTag | null {
   const { warning, unconfirmed, buzz, isNew } = props;
-  if (warning && Object.hasOwn(WARNING_WORDS, warning)) {
-    const text = WARNING_WORDS[warning];
+  if (warning) {
+    const text = Object.hasOwn(WARNING_WORDS, warning) ? WARNING_WORDS[warning] : "Check before you go";
     return { kind: "warning", text, spoken: text };
   }
   if (unconfirmed) return { kind: "unconfirmed", text: "Unconfirmed", spoken: "Unconfirmed" };
-  const pill = !warning && buzz && typeof buzz.pill === "string" ? buzz.pill.trim() : "";
+  const pill = buzz && typeof buzz.pill === "string" ? buzz.pill.trim() : "";
   if (pill) return { kind: "buzz", text: pill, spoken: typeof buzz?.spoken === "string" && buzz.spoken.trim() ? buzz.spoken.trim() : pill };
   if (isNew) return { kind: "new", text: "New this week", spoken: "New this week" };
   return null;

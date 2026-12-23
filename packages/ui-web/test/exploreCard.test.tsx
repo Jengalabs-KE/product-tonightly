@@ -96,8 +96,8 @@ describe("one tag", () => {
 
   it("a warning this build has no words for still hides the buzz", () => {
     for (const odd of ["closed-down", "constructor", "toString"]) {
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })).toBeNull();
-      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).toBe("Unconfirmed");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ })?.kind).toBe("warning");
+      expect(cardTag({ warning: odd as ExploreCardWarning, buzz: BUZZ, unconfirmed: true })?.text).not.toBe(BUZZ.pill);
     }
   });
 });

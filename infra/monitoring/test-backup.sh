@@ -16,9 +16,10 @@ PREFIX=${TEST_BACKUP_PREFIX:-tonightly_pt3a}
 SRC=${PREFIX}_src
 docker inspect "$CT" >/dev/null 2>&1 || { echo "SKIP: no container $CT"; exit 0; }
 
-T=$(mktemp -d); PASS=0; FAIL=0; SERVERS=()
+T=$(mktemp -d); PASS=0; FAIL=0; SKIPPED=0; SERVERS=()
 pass() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
 fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '%s\n' "$2" | tail -8 | sed 's/^/        /'; }
+skip() { SKIPPED=$((SKIPPED + 1)); printf '  SKIP  %s\n' "$1"; }
 check() { local name=$1; shift; if "$@"; then pass "$name"; else fail "$name" "${out:-}"; fi; }
 has() { grep -Fq -- "$2" <<<"$1"; }
 
@@ -74,6 +75,27 @@ TEST_DB_NAME=$SRC bash "$ROOT/apps/api/scripts/test-db.sh" >"$T/tdb.out" 2>&1 ||
   echo "update public.users set deleted_at = now() + interval '12 days' where id = '$ERIN';"
   echo "insert into public.data_requests (user_id, type, detail) values ('$ERIN', 'delete', '{\"keep_takes\": false}');"
 } | q "$SRC" >/dev/null 2>"$T/seed.err" || { fail "could not seed $SRC" "$(cat "$T/seed.err")"; exit 1; }
+# Guests with only a plan link. Guest deletion (private.delete_guest) is a later part of the app: on a tree
+# without it only the list's own rules can be tried, and the cases say SKIP.
+GUESTS=$(q "$SRC" -c "select to_regprocedure('private.delete_guest(uuid,uuid)') is not null")
+PLAN=$(id e1); PITCH=$(id e2)
+ZURI=$(id 31); BARAKA=$(id 32); FREED=$(id 33); REMOVED=$(id 34); TWICE=$(id 35); STAYS=$(id 36); EARLIER=$(id 37)
+tok() { printf %s "$1" | sha256sum | cut -d' ' -f1; }
+{
+  echo "insert into public.plans (id, organiser_id, title, status, plan_date) values ('$PLAN', '$ALICE', 'Made-up Friday', 'voting', current_date + 3);"
+  echo "insert into public.pitches (id, plan_id, place_id, pitched_by) values ('$PITCH', '$PLAN', '$(id f1)', '$ALICE');"
+  for g in "$ZURI:light:Zuri" "$BARAKA:named:Baraka" "$FREED:named:Freed" "$REMOVED:light:Removed" "$TWICE:named:Twice" "$STAYS:light:Stays" "$EARLIER:named:Earlier"; do
+    IFS=: read -r gid kind name <<<"$g"
+    echo "insert into public.plan_guests (id, plan_id, kind, first_name, token_hash, they_know, state) values ('$gid', '$PLAN', '$kind', '$name', '$(tok "$name")', $([ "$kind" = named ] && echo true || echo false), 'in');"
+    echo "insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$gid', 'love');"
+    echo "insert into public.plan_guest_limits (guest_id, plan_id, allergies) values ('$gid', '$PLAN', array['made-up nuts']);"
+  done
+  echo "insert into public.plan_album_photos (plan_id, guest_id, path, content_type, bytes, consent_at) values ('$PLAN', '$ZURI', '$PLAN/$(id 41).jpg', 'image/jpeg', 9, now()), ('$PLAN', '$STAYS', '$PLAN/$(id 42).jpg', 'image/jpeg', 9, now());"
+  # Deleted, and the name taken by the next person, both before the backup.
+  [ "$GUESTS" != t ] || echo "select private.delete_guest('$PLAN', '$EARLIER'); update public.plan_guests set token_hash = '$(tok next-earlier)' where id = '$EARLIER'; insert into public.votes (pitch_id, plan_id, guest_id, value) values ('$PITCH', '$PLAN', '$EARLIER', 'pass');"
+} | q "$SRC" >/dev/null 2>"$T/seed.err" || { fail "could not seed the guests" "$(cat "$T/seed.err")"; exit 1; }
+api -X POST -H 'content-type: application/json' -d '{"id":"plan-albums","name":"plan-albums","public":false}' "$STORE/bucket" >/dev/null
+put "$STORE" "plan-albums/$PLAN/$(id 41).jpg" "photo-of-zuri"; put "$STORE" "plan-albums/$PLAN/$(id 42).jpg" "photo-of-stays"
 api -X POST -H 'content-type: application/json' -d '{"id":"avatars","name":"avatars","public":false}' "$STORE/bucket" >/dev/null
 api -X POST -H 'content-type: application/json' -d '{"id":"takes","name":"takes","public":false}' "$STORE/bucket" >/dev/null
 api -X POST -H 'content-type: application/json' -d '{"id":"voice-notes","name":"voice-notes","public":false}' "$STORE/bucket" >/dev/null
@@ -92,7 +114,7 @@ B1=$(ls "$N"/*.backup.gpg 2>/dev/null | head -1)
 check "no plain work folder is left behind" test -z "$(find "$BK" -maxdepth 1 -name '.work-*')"
 out=$(bash "$HERE/verify-backup.sh" 2>&1); rc=$?
 check "verify: the new backup is whole" test "$rc" = 0
-has "$out" "9 photo file(s)" && pass "it holds all 9 files of the photo store" || fail "photo count" "$out"
+has "$out" "11 photo file(s)" && pass "it holds all 11 files of the photo store" || fail "photo count" "$out"
 COUNT="select table_schema || '.' || table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('public','private','pseudo','ranking','wh_export','staging_ops') order by 1"
 q "$SRC" -c "$COUNT" >"$T/counts.at-backup"
 export PHONE_ALICE; PHONE_ALICE=$(q "$SRC" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")
@@ -115,11 +137,23 @@ echo "After the backup: Bob deleted, Dave deleted keeping his Takes, Carol asks,
   echo "select private.delete_account('$DAVE', true);"
   echo "begin; update public.users set deleted_at = now() + interval '12 days' where id = '$CAROL'; insert into public.data_requests (user_id, type, detail) values ('$CAROL', 'delete', '{\"keep_takes\": false}'); commit;"
   echo "update public.users set deleted_at = null where id = '$ERIN';"
+  if [ "$GUESTS" = t ]; then
+    # Zuri and Baraka delete their own data. The organiser frees one name and removes one guest (as guests-admin.ts does).
+    # "Twice": the organiser frees the name, somebody else takes it, and THEY delete their data.
+    echo "select private.delete_guest('$PLAN', '$ZURI'); select private.delete_guest('$PLAN', '$BARAKA');"
+    echo "delete from public.votes where guest_id in ('$FREED', '$TWICE'); update public.plan_guests set token_hash = null, joined_via = 'added_by_organiser' where id in ('$FREED', '$TWICE');"
+    echo "delete from public.plan_guests where id = '$REMOVED';"
+    echo "update public.plan_guests set token_hash = '$(tok next-twice)' where id = '$TWICE'; select private.delete_guest('$PLAN', '$TWICE');"
+  fi
 } | q "$SRC" >/dev/null 2>"$T/del.err" || fail "could not delete the made-up people" "$(cat "$T/del.err")"
 out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1); rc=$?
 check "the deletion list is copied out (exit $rc)" test "$rc" = 0
 out=$(bash "$HERE/deletion-list.sh" show 2>&1)
 has "$out" "deleted 2, asked 1, taken back 1" && pass "it lists 2 deleted, 1 asked, 1 taken back" || fail "deletion list contents" "$out"
+if [ "$GUESTS" = t ]; then
+  has "$out" "guests with only a plan link: deleted 4" && pass "and the 4 guests who deleted their own data, not the 2 the organiser let go or removed" || fail "guests on the list" "$out"
+fi
+check "the guests' list holds three IDs and a date" test "$(q "$SRC" -c "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'private' and table_name = 'guest_deletion_list'")" = "guest_id,plan_id,join_id,changed_at"
 check "the deletion list is encrypted" test "$(grep -ac "$BOB" "$BK/deletion-list.gpg")" = 0
 check "the list's table holds only the ID, state, dates and the Takes choice" test "$(q "$SRC" -c "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'private' and table_name = 'deletion_list'")" = "person_id,state,changed_at,due_at,keep_takes"
 
@@ -152,6 +186,30 @@ check "Carol's waiting request is put back, with a date inside 14 days" test "$(
 check "Erin took hers back: she is not waiting to be deleted" test "$(q $R -c "select count(*) from public.users where id = '$ERIN' and deleted_at is null")" = 1
 check "Alice is whole: account, Take, both photos" test "$(q $R -c "select count(*) from public.users u join public.takes t on t.author_id = u.id where u.id = '$ALICE'")$(get_code $EMPTY_STORE "avatars/$ALICE/face.jpg")$(get_code $EMPTY_STORE "takes/$ALICE/plate.jpg")" = 1200200
 check "the put-back photo is byte for byte the same" test "$(api "$EMPTY_STORE/object/takes/$ALICE/plate.jpg")" = "plate-of-$ALICE"
+echo "Guests with only a plan link"
+if [ "$GUESTS" = t ]; then
+  guest() { q "$1" -c "select coalesce((select g.first_name || ':' || case when g.token_hash is null then 'nobody' else 'joined' end from public.plan_guests g where g.id = '$2'), 'gone') || ':' || (select count(*) from public.votes where guest_id = '$2') || ':' || (select count(*) from public.plan_guest_limits where guest_id = '$2')"; }
+  is_guest() { local got; got=$(guest "$2" "$3"); [ "$got" = "$4" ] && pass "$1" || fail "$1" "want $4, got $got"; }
+  is_guest "Zuri (joined by the link, deleted their data): name, vote and allergies stay gone" "$R" "$ZURI" gone:0:0
+  check "Zuri: the album photo is not put back, and no row names it" test "$(get_code $EMPTY_STORE "plan-albums/$PLAN/$(id 41).jpg")$(q $R -c "select count(*) from public.plan_album_photos where path = '$PLAN/$(id 41).jpg'")" = 4000
+  is_guest "Baraka (a name the organiser added): only the organiser's name is there, vote and allergies stay gone" "$R" "$BARAKA" Baraka:nobody:0:0
+  is_guest "a guest the organiser let go is NOT wiped by the replay" "$R" "$FREED" Freed:joined:1:1
+  is_guest "a guest the organiser removed is NOT wiped by the replay" "$R" "$REMOVED" Removed:joined:1:1
+  is_guest "the first person on a name is NOT wiped because the next one deleted theirs" "$R" "$TWICE" Twice:joined:1:1
+  is_guest "a person who took a name after an earlier guest deleted theirs is NOT wiped" "$R" "$EARLIER" Earlier:joined:1:0
+  is_guest "another guest on the same Plan is whole" "$R" "$STAYS" Stays:joined:1:1
+  check "...with their photo" test "$(get_code $EMPTY_STORE "plan-albums/$PLAN/$(id 42).jpg")" = 200
+  check "the restored database notes the same 4 deletions with their first dates" test "$(q $R -c "select * from private.guest_deletion_list order by 1, 3")" = "$(q "$SRC" -c "select * from private.guest_deletion_list order by 1, 3")"
+else
+  skip "guest deletion after a backup: this tree has no private.delete_guest, so no guest can delete their data here. Run this on a tree that has it (main)"
+  # What can be tried: a guest on the list, in a database that cannot delete them, stops the restore.
+  q "$SRC" -c "insert into private.guest_deletion_list (guest_id, plan_id, join_id) values ('$ZURI', '$PLAN', md5('$(tok Zuri)')::uuid)" >/dev/null
+  bash "$HERE/deletion-list.sh" sync --apply >/dev/null 2>&1; cp "$BK/deletion-list.gpg" "$T/list.guest"
+  out=$(bash "$HERE/restore.sh" --into "${PREFIX}_g" --photos skip --apply 2>&1); rc=$?
+  check "a listed guest this database cannot delete again: no restore" test "$rc" = 1 -a "$(dbs | grep -c _g)" = 0
+  has "$out" "no private.delete_guest" && pass "  and says why" || fail "refusal text (guest)" "$out"
+  q "$SRC" -c "delete from private.guest_deletion_list" >/dev/null; rm -f "$BK/deletion-list.gpg"; bash "$HERE/deletion-list.sh" sync --apply >/dev/null 2>&1
+fi
 check "the restored database keeps the list" test "$(q $R -c "select count(*) from private.deletion_list")" = 4
 # A real restore is the next thing the list is copied from: nothing may be lost.
 out=$(bash "$HERE/deletion-list.sh" sync --apply --db "$R" 2>&1; bash "$HERE/deletion-list.sh" show 2>&1)
@@ -242,5 +300,5 @@ check "no photo store set, but rows name files: refused" test "$rc" = 1
 has "$out" "is not a backup" && pass "  and says why" || fail "refusal (photos off)" "$out"
 
 echo
-echo "Result: $PASS passed, $FAIL failed"
+echo "Result: $PASS passed, $FAIL failed$([ "$SKIPPED" = 0 ] || echo ", $SKIPPED group(s) of cases SKIPPED (read the SKIP lines: not tested here)")"
 [ "$FAIL" = 0 ]

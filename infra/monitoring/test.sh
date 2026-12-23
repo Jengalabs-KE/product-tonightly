@@ -185,6 +185,7 @@ create table public.places(id serial primary key, n text); insert into public.pl
 create table ranking.scores(id serial primary key, v int); insert into ranking.scores(v) select g from generate_series(1,100) g;
 create table pseudo.pseudonym_keys(id serial primary key, k text); insert into pseudo.pseudonym_keys(k) select 'k' from generate_series(1,5);
 create schema private; create table private.deletion_list(person_id uuid primary key, state text, changed_at timestamptz, due_at timestamptz, keep_takes boolean);
+create table private.guest_deletion_list(guest_id uuid, plan_id uuid, join_id uuid, changed_at timestamptz);
 SQL
     BK="$T/backups"; export STAGING_BACKUPS="$BK" STAGING_DB=tonightly_staging BACKUP_KEY_FILE="$T/backup.key"
     ( umask 077; echo "test-key-made-up-test-key-made-up-0000" >"$BACKUP_KEY_FILE" )

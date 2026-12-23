@@ -8,10 +8,11 @@
 #                        only after a bug removed accounts nobody asked to delete: take those entries off
 #
 # The file (infra/staging/backups/deletion-list.gpg) holds, per account: the random account ID, deleted /
-# asked to be / took it back, when, and "keep my Takes" yes or no. Nothing else. Entries older than 45 days
-# are dropped, from the file and the table: no backup that old is ever restored.
-# 'apply' deletes again every account deleted since the backup, puts waiting requests back, and undoes the
-# ones taken back. It is all or nothing, and fails if a deleted account is still there at the end.
+# asked to be / took it back, when, and "keep my Takes" yes or no. Per guest with only a plan link who deleted
+# their own data: the guest, plan and join IDs, and when. Nothing else. Entries older than 45 days are
+# dropped, from the file and the tables: no backup that old is ever restored.
+# 'apply' deletes again every account and guest deleted since the backup, puts waiting requests back, and undoes
+# the ones taken back. It is all or nothing, and fails if a deleted account or guest is still there at the end.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -36,14 +37,15 @@ check_settings
 
 trap drop_workdir EXIT
 
-# Writes $1 (the entry lines) as the new encrypted list.
+# Writes $1 (the account lines) and $3 (the guest lines) as the new encrypted list.
 write_list() {
-  { echo "#plansy-deletion-list v1"; echo "#synced_at $2"; cat "$1"; echo "#end $(wc -l <"$1")"; } \
+  { echo "#plansy-deletion-list v1"; echo "#synced_at $2"; cat "$1" "$3"; echo "#end $(cat "$1" "$3" | wc -l)"; } \
     | encrypt_to "$DELETION_FILE.partial.$$" || die "encryption failed."
   mv -- "$DELETION_FILE.partial.$$" "$DELETION_FILE"
 }
 TS="'YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"'"
 TABLE_SQL="select person_id || e'\\t' || state || e'\\t' || to_char(changed_at at time zone 'utc', $TS) || e'\\t' || coalesce(to_char(due_at at time zone 'utc', $TS), '\\N') || e'\\t' || case when keep_takes then 't' else 'f' end from private.deletion_list order by person_id"
+GUEST_SQL="select concat_ws(e'\\t', 'guest', guest_id, plan_id, join_id, to_char(changed_at at time zone 'utc', $TS)) from private.guest_deletion_list"
 
 if [ "$CMD" = show ]; then
   need_key; make_workdir
@@ -51,13 +53,14 @@ if [ "$CMD" = show ]; then
   read_deletion_list || die "the deletion list is damaged."
   echo "Copied from the database: $(sed -n 's/^#synced_at //p' "$WORKDIR/list")"
   awk -F'\t' '{n[$2]++} END {printf "deleted %d, asked %d, taken back %d\n", n["deleted"], n["requested"], n["cancelled"]}' "$WORKDIR/entries"
+  echo "guests with only a plan link: deleted $(wc -l <"$WORKDIR/guests")"
   exit 0
 fi
 
 if [ "$CMD" = sync ]; then
   src=${TARGET:-$DB}
   if [ "$APPLY" = 0 ]; then
-    echo "Dry run: would read private.deletion_list from $src, merge it into ${DELETION_FILE#"$ROOT"/}, and drop entries older than $LIST_DAYS days. Nothing touched."
+    echo "Dry run: would read private.deletion_list and private.guest_deletion_list from $src, merge it into ${DELETION_FILE#"$ROOT"/}, and drop entries older than $LIST_DAYS days. Nothing touched."
     exit 0
   fi
   need_key; make_workdir
@@ -65,11 +68,12 @@ if [ "$CMD" = sync ]; then
   flock -w 60 9 || die "another copy of the deletion list is running."
   [ "$(pg_owner -d "$src" -c "select to_regclass('private.deletion_list') is not null" 2>/dev/null || true)" = t ] \
     || die "cannot read private.deletion_list in $src (database down, or the pt3a migration is not applied). The file is unchanged."
-  : >"$WORKDIR/entries"
+  : >"$WORKDIR/entries"; : >"$WORKDIR/guests"
   if [ -f "$DELETION_FILE" ]; then
     read_deletion_list || die "the deletion list file is damaged. Do not restore until it is mended (docs/runbooks/restore.md, 'A damaged deletion list')."
   fi
   pg_owner -d "$src" -c "$TABLE_SQL" >"$WORKDIR/from-db" || die "could not read the list from $src. The file is unchanged."
+  pg_owner -d "$src" -c "$GUEST_SQL" >"$WORKDIR/guests-from-db" || die "could not read the guests' list from $src. The file is unchanged."
   cutoff=$(date -u -d "$LIST_DAYS days ago" +%Y-%m-%dT%H:%M:%S)
   # One line per account: "deleted" wins over everything; otherwise the newer line wins.
   awk -F'\t' -v cutoff="$cutoff" 'BEGIN {OFS = "\t"}
@@ -84,14 +88,19 @@ if [ "$CMD" = sync ]; then
     }
     END { for (id in line) if (at[id] >= cutoff) { split(line[id], f, "\t"); print f[1], f[2], f[3], f[4], keep[id] } }' \
     "$WORKDIR/entries" "$WORKDIR/from-db" | sort >"$WORKDIR/merged"
-  write_list "$WORKDIR/merged" "$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-  pg_owner -d "$src" -c "delete from private.deletion_list where changed_at < now() - interval '$LIST_DAYS days'" >/dev/null || echo "WARNING: could not drop old entries in $src." >&2
-  echo "Deletion list copied: $(wc -l <"$WORKDIR/merged") entr(ies)."
+  # One line per guest and join, with its first date.
+  sort -t "$(printf '\t')" -k5,5 "$WORKDIR/guests" "$WORKDIR/guests-from-db" \
+    | awk -F'\t' -v cutoff="$cutoff" '$1 == "guest" && NF == 5 && !seen[$2, $4]++ && $5 >= cutoff' >"$WORKDIR/guests-merged"
+  write_list "$WORKDIR/merged" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$WORKDIR/guests-merged"
+  pg_owner -d "$src" -c "delete from private.deletion_list where changed_at < now() - interval '$LIST_DAYS days'" \
+    -c "delete from private.guest_deletion_list where changed_at < now() - interval '$LIST_DAYS days'" >/dev/null || echo "WARNING: could not drop old entries in $src." >&2
+  echo "Deletion list copied: $(wc -l <"$WORKDIR/merged") account(s), $(wc -l <"$WORKDIR/guests-merged") guest(s)."
   exit 0
 fi
 
 if [ "$CMD" = forget ]; then
   # Only for a bug or a bad migration that removed accounts nobody asked to delete: the trigger listed them.
+  # Guests stay on the list: only their own deletion puts them there.
   src=${TARGET:-$DB}
   [[ "$AFTER" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z$ ]] || usage_die "forget needs --after <UTC time of the damage>, like 2026-12-23T09:30Z."
   if [ "$APPLY" = 0 ]; then
@@ -107,7 +116,7 @@ if [ "$CMD" = forget ]; then
   if db_exists "$src" && [ "$(pg_owner -d "$src" -c "select to_regclass('private.deletion_list') is not null")" = t ]; then
     pg_owner -d "$src" -c "delete from private.deletion_list where state = 'deleted' and changed_at >= '$AFTER'" >/dev/null || die "could not remove the entries from $src. Nothing changed in the file."
   fi
-  write_list "$WORKDIR/kept" "$(sed -n 's/^#synced_at //p' "$WORKDIR/list")"
+  write_list "$WORKDIR/kept" "$(sed -n 's/^#synced_at //p' "$WORKDIR/list")" "$WORKDIR/guests"
   echo "Taken off the list: $(( $(wc -l <"$WORKDIR/entries") - $(wc -l <"$WORKDIR/kept") )) entr(ies). Anyone who really was deleted after $AFTER must now be deleted again by hand."
   exit 0
 fi
@@ -130,16 +139,23 @@ SQL
   cat "$WORKDIR/entries"
   cat <<'SQL'
 \.
-create temp table pt3a_done (deleted int, asked int, taken_back int) on commit drop;
+create temp table pt3a_guests (guest_id uuid not null, plan_id uuid not null, join_id uuid not null, changed_at timestamptz not null, primary key (guest_id, join_id)) on commit drop;
+copy pt3a_guests from stdin;
+SQL
+  cut -f2-5 "$WORKDIR/guests"
+  cat <<'SQL'
+\.
+create temp table pt3a_done (deleted int, asked int, taken_back int, guests int) on commit drop;
 do $pt3a$
 declare
   r record;
   n_deleted int := 0;
   n_asked int := 0;
   n_back int := 0;
+  n_guests int := 0;
 begin
-  if not exists (select 1 from pt3a_list) then
-    insert into pt3a_done values (0, 0, 0);
+  if not exists (select 1 from pt3a_list) and not exists (select 1 from pt3a_guests) then
+    insert into pt3a_done values (0, 0, 0, 0);
     return;
   end if;
   if to_regclass('public.users') is null then
@@ -201,9 +217,29 @@ begin
     on conflict (person_id) do update
       set state = excluded.state, changed_at = excluded.changed_at, due_at = excluded.due_at, keep_takes = excluded.keep_takes;
   end if;
-  insert into pt3a_done values (n_deleted, n_asked, n_back);
+
+  -- Guests with only a plan link. Only the very person who deleted their data (join_id): somebody else who
+  -- had joined with the same name, and was let go by the organiser, never asked for this.
+  if to_regclass('private.guest_deletion_list') is not null then
+    insert into private.guest_deletion_list (guest_id, plan_id, join_id, changed_at)
+    select guest_id, plan_id, join_id, changed_at from pt3a_guests on conflict (guest_id, join_id) do nothing;
+  end if;
+  if to_regclass('public.plan_guests') is not null then
+    for r in select l.guest_id, l.plan_id from pt3a_guests l
+               join public.plan_guests g on g.id = l.guest_id and g.plan_id = l.plan_id and md5(g.token_hash)::uuid = l.join_id loop
+      if to_regprocedure('private.delete_guest(uuid, uuid)') is null then
+        raise exception 'a guest who deleted their data is in this database, and it has no private.delete_guest to delete them again';
+      end if;
+      perform private.delete_guest(r.plan_id, r.guest_id);
+      n_guests := n_guests + 1;
+    end loop;
+    if exists (select 1 from pt3a_guests l join public.plan_guests g on g.id = l.guest_id and md5(g.token_hash)::uuid = l.join_id) then
+      raise exception 'a guest who deleted their data is still there';
+    end if;
+  end if;
+  insert into pt3a_done values (n_deleted, n_asked, n_back, n_guests);
 end $pt3a$;
-select 'Deletion list applied: ' || deleted || ' account(s) deleted again, ' || asked || ' waiting request(s) put back, ' || taken_back || ' taken back.' from pt3a_done;
+select 'Deletion list applied: ' || deleted || ' account(s) deleted again, ' || asked || ' waiting request(s) put back, ' || taken_back || ' taken back, ' || guests || ' guest(s) deleted again.' from pt3a_done;
 commit;
 SQL
 } | pg_owner -d "$TARGET" || die "the deletion list could not be applied to $TARGET. Do not use that database."

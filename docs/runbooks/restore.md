@@ -51,7 +51,7 @@ bash infra/monitoring/restore.sh --into tonightly_staging_new --from infra/stagi
 
 Add `--photos skip` when the photo store is fine (it usually is when only the database broke). Without it the store must be empty.
 
-It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count with the backup's own, puts the contact key back, deletes again everyone on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
+It checks the backup, copies the newest deletion list out of the running database, restores, compares every table's row count with the backup's own, puts the contact key back, deletes again every account and guest on the list, and puts the photos back without theirs. If a step fails it drops the database it made, so nothing half-restored is left.
 
 ### Put the restored database in use
 
@@ -81,7 +81,9 @@ Everything written after the backup is lost, except the deletion list. In partic
 - Opt-outs ("STOP") and withdrawn consents received after the backup: do them again.
 - Single things a person removed after the backup (a Take, a photo): they are back.
 - Sign-ins ended after the backup work again. To sign everyone out: `update public.api_sessions set revoked_at = now(), revoked_reason = 'account' where revoked_at is null;`
-- Guests and waitlist entries erased by hand after the backup: erase them again.
+- Waitlist entries erased by hand after the backup: erase them again.
+
+Guests with only a plan link who deleted their own data after the backup are on the deletion list, so `restore.sh` deletes them again. A name the organiser typed goes back to being only that name. A guest the organiser removed or let go after the backup is back on the plan as they were: they did not ask to be deleted, and the organiser can remove them again.
 
 ## Only the photos
 
@@ -103,7 +105,7 @@ bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z         
 bash infra/monitoring/deletion-list.sh forget --after 2026-12-23T09:30Z --apply
 ```
 
-Then restore. Anyone who really asked to be deleted after that time must be deleted again by hand.
+Then restore. Anyone with an account who really asked to be deleted after that time must be deleted again by hand. Guests stay on the list.
 
 ## A damaged deletion list
 
@@ -135,7 +137,7 @@ One file, `plansy-<database>-<UTC time>.backup.gpg`, with its checksum beside it
 - the database's own secrets (the key that seals phone numbers);
 - every file in the photo store, when photos are switched on.
 
-**Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** entries are kept 45 days; a backup 45 days old or more is never restored.
+**Old backups:** after each good new backup the newest 7 are kept, and none older than 30 days except the newest one. A backup that fails removes nothing. **Deletion list:** random IDs and dates only (accounts, and guests with only a plan link who deleted their data), kept 45 days; a backup 45 days old or more is never restored.
 
 `deploy.sh` still writes its own unencrypted pre-deploy dumps (the newest 7). They are not covered by these rules.
 

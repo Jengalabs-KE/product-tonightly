@@ -179,12 +179,13 @@ check_backup() {
   $PG_PREFIX pg_restore -f /dev/null <"$out/db.dump" >/dev/null 2>&1 || { echo "the database dump inside cannot be read to the end" >&2; return 1; }
   [ -s "$out/counts.tsv" ] || { echo "it holds no row counts" >&2; return 1; }
 }
-# The deletion list, opened into $WORKDIR/list and $WORKDIR/entries. Fails on a file that does not decrypt or lost lines.
+# The deletion list, opened into $WORKDIR/list, $WORKDIR/entries (accounts) and $WORKDIR/guests. Fails on a file that does not decrypt or lost lines.
 read_deletion_list() {
   decrypt_file "$DELETION_FILE" >"$WORKDIR/list" 2>/dev/null || return 1
   [ "$(head -1 "$WORKDIR/list")" = "#plansy-deletion-list v1" ] || return 1
-  grep -v '^#' "$WORKDIR/list" >"$WORKDIR/entries" || true
-  [ "$(tail -1 "$WORKDIR/list")" = "#end $(wc -l <"$WORKDIR/entries")" ]
+  awk -F'\t' '!/^#/ && $1 != "guest"' "$WORKDIR/list" >"$WORKDIR/entries"
+  awk -F'\t' '$1 == "guest"' "$WORKDIR/list" >"$WORKDIR/guests"
+  [ "$(tail -1 "$WORKDIR/list")" = "#end $(cat "$WORKDIR/entries" "$WORKDIR/guests" | wc -l)" ]
 }
 manifest() { awk -F'\t' -v k="$2" '$1 == k {print $2}' "$1/manifest.tsv"; }   # manifest <folder> <key>
 

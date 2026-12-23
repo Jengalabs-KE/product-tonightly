@@ -1,0 +1,430 @@
+/**
+ * pxagent: the booking agent confirms only the table the plan still wants, by the desk's own rule
+ * (`private.pf25_plan_moved`), and the small gaps left by pf25 (.review/pf25-c2.md findings 1 to 3,
+ * .review/pf25-r1.md minors 10 and 13). On the throw-away database, through the real routes, the real
+ * worker and the desk's SQL actions. Made-up places and people; demo venues only, nothing reaches anyone.
+ */
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { Worker } from "../../src/worker/worker";
+import { nairobi, signIn, testEnv, type TestEnv } from "../helpers";
+import { lockedPlan, ok, planStatus, refused, type Crew, type Person } from "../contract/bookings-self-helpers";
+
+let env: TestEnv;
+beforeAll(async () => {
+  env = await testEnv();
+});
+afterAll(async () => env.close());
+beforeEach(async () => {
+  await env.admin.sql`delete from public.rate_limits`;
+  atHour(12);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+/** The agent sends only from 09:00 to 21:00 Nairobi: move `Date` back to this hour there. */
+function atHour(h: number) {
+  vi.useRealTimers();
+  const real = new Date();
+  const hour = (real.getUTCHours() + 3) % 24;
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date(real.getTime() - ((hour - h + 24) % 24) * 3600_000) });
+}
+
+/** The demo venue's own words: the recorded reader knows them. */
+const YES = "Yes, booked!";
+const base = (planId: string) => `/plans/${planId}/tilly-booking`;
+
+async function demoVenue(script: string): Promise<string> {
+  const city = await nairobi(env);
+  const [p] = await env.admin.sql<{ id: string }[]>`
+    insert into public.places (name, category, subcategory, location, city_id, listing_status, price_per_head_minor, currency, booking_method)
+    values (${`Test Terrace ${randomUUID().slice(0, 6)} (demo)`}, 'drinks', 'Rooftop bar',
+            extensions.st_setsrid(extensions.st_makepoint(36.80, -1.26), 4326)::extensions.geography, ${city}, 'live', 180000, 'KES', 'whatsapp')
+    returning id`;
+  await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${p!.id}, ${script}, 'script')`;
+  return p!.id;
+}
+
+async function pitch(c: Crew, placeId: string): Promise<string> {
+  const [p] = await env.admin.sql<{ id: string }[]>`insert into public.pitches (plan_id, place_id) values (${c.planId}, ${placeId}) returning id`;
+  return p!.id;
+}
+/** The group's pick, locked. */
+const lockOn = (c: Crew, pitchId: string) =>
+  env.admin.sql`update public.plans set decided_pitch_id = ${pitchId}, status = 'locked' where id = ${c.planId}`;
+
+interface Night extends Crew {
+  venueId: string;
+  picked: string;
+}
+async function night(script = "silent"): Promise<Night> {
+  const c = await lockedPlan(env);
+  await c.member.client.call("updateMe", { body: { firstName: "Newlead" } });
+  const venueId = await demoVenue(script);
+  const picked = await pitch(c, venueId);
+  await lockOn(c, picked);
+  return { ...c, venueId, picked };
+}
+
+const tap = async (who: Person, action: string, id: string, details: unknown): Promise<string> =>
+  (await ok(who, "POST", "/approvals", { action, targetTable: "bookings", targetId: id, details }, 201)).approval.id;
+
+async function draft(c: Night) {
+  return (await ok(c.org, "POST", base(c.planId), { placeId: c.venueId, slot: c.slot, partySize: 4, tableName: "Oldname" }, 201)).booking;
+}
+async function sent(c: Night): Promise<string> {
+  const d = await draft(c);
+  const approvalId = await tap(c.org, "booking_send", d.id, d.approvalDetails.booking_send);
+  await ok(c.org, "POST", `${base(c.planId)}/${d.id}/send`, { approvalId });
+  return d.id;
+}
+
+const get = async (who: Person, planId: string) => (await ok(who, "GET", base(planId))).booking;
+const leave = (w: Person, planId: string) => w.client.call("removeMember", { params: { planId, userId: w.userId } });
+
+async function fireNext(id: string, kind?: string): Promise<boolean> {
+  const [t] = await env.admin.sql<{ id: string }[]>`select id from public.job_timers
+    where target_id = ${id} and fired_at is null
+      and ${kind ? env.admin.sql`payload ->> 'kind' = ${kind}` : env.admin.sql`(kind = 'demo_venue_delivery' or payload ->> 'kind' not in ('hard_stop', 'complete'))`}
+    order by due_at, created_at limit 1`;
+  if (!t) return false;
+  await env.admin.sql`update public.job_timers set due_at = now() - interval '1 second' where id = ${t.id}`;
+  await new Worker(env.deps).tick();
+  return true;
+}
+async function drain(id: string): Promise<void> {
+  for (let i = 0; i < 20; i++) if (!(await fireNext(id))) return;
+  throw new Error("timers did not run out");
+}
+async function deliver(id: string, delivery: Record<string, unknown>): Promise<void> {
+  await env.admin.sql`insert into public.job_timers (kind, target_id, due_at, payload)
+    values ('demo_venue_delivery', ${id}, now() - interval '1 second', ${env.admin.sql.json({ delivery: { at: new Date().toISOString(), ...delivery } } as never)})`;
+  await new Worker(env.deps).tick();
+  const [left] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.jobs
+    where payload ->> 'planId' = ${id} and kind = 'booking.demo_delivery' and last_error is not null`;
+  expect(left!.n).toBe(0);
+}
+const venueSays = (id: string, text: string) => deliver(id, { kind: "reply", messageId: `test:${randomUUID()}`, text });
+
+/** Asked, no answer in 45 minutes: the plan is free to change. */
+async function unanswered(): Promise<{ c: Night; id: string }> {
+  const c = await night();
+  const id = await sent(c);
+  await drain(id);
+  expect((await row(id)).state).toBe("no_reply");
+  return { c, id };
+}
+/** The message left us and came back as failed: the venue never got it. */
+async function bounced(c: Night): Promise<string> {
+  const id = await sent(c);
+  await env.admin.sql`update public.job_timers set fired_at = now() where target_id = ${id} and kind = 'demo_venue_delivery' and fired_at is null`;
+  // `Date` is moved back, so the agent's own timers are already due: they wait, only the failure arrives.
+  await env.admin.sql`update public.job_timers set due_at = now() + interval '1 day' where target_id = ${id} and fired_at is null`;
+  const [m] = await env.admin.sql<{ k: string }[]>`select dedupe_key as k from public.booking_messages where booking_id = ${id} and direction = 'outbound'`;
+  await deliver(id, { kind: "status", key: m!.k, status: "failed" });
+  expect((await row(id)).state).toBe("send_failed");
+  return id;
+}
+
+async function row(id: string) {
+  const [r] = await env.admin.sql<{ state: string; tableName: string; v: number; askedAt: Date | null; due: boolean | null }[]>`
+    select b.state, b.table_name, b.state_version as v, h.asked_at, h.name_change_due as due
+      from public.bookings b left join public.booking_handoffs h on h.booking_id = b.id where b.id = ${id}`;
+  return r!;
+}
+const notices = async (who: Person) =>
+  (await env.admin.sql<{ h: string }[]>`select payload ->> 'handoff' as h from public.notifications
+     where user_id = ${who.userId} and type = 'plan_booking_handoff' order by created_at, id`).map((r) => r.h);
+const outbound = async (id: string) =>
+  (await env.admin.sql<{ k: string }[]>`select dedupe_key as k from public.booking_messages
+     where booking_id = ${id} and direction = 'outbound' order by created_at, id`).map((r) => r.k.split(":").at(-2));
+const bookedNotices = async (planId: string) =>
+  (await env.admin.sql`select 1 from public.notifications where payload ->> 'planId' = ${planId} and payload ->> 'bookingState' = 'confirmed'`).length;
+
+async function staff(): Promise<string> {
+  const s = await signIn(env);
+  await env.admin.sql`insert into public.staff_roles (user_id, role) values (${s.userId}, 'ops')`;
+  return s.userId;
+}
+const takeOver = async (who: string, id: string) =>
+  env.admin.sql`select private.admin_booking_take_over(${who}, ${id}, ${(await row(id)).v})`;
+async function resolve(who: string, id: string, outcome: "confirm" | "decline" | "needs_info", v?: number, note = "Rang the venue (made up)") {
+  return env.admin.sql`select private.admin_booking_resolve(${who}, ${id}, ${outcome}, ${v ?? (await row(id)).v},
+    case when ${outcome} = 'confirm' then (select requested_slot from public.bookings where id = ${id}) end, ${note})`;
+}
+
+const reopen = (c: Night) => ok(c.org, "POST", `/plans/${c.planId}/reopen`, {});
+const shift = (c: Night, by: string, days: number) => env.admin.sql`update public.plans set plan_date = plan_date + ${days}::int,
+    proposed_window = tstzrange(lower(proposed_window) + ${by}::interval, upper(proposed_window) + ${by}::interval, '[)'),
+    agreed_window = case when agreed_window is null then null
+      else tstzrange(lower(agreed_window) + ${by}::interval, upper(agreed_window) + ${by}::interval, '[)') end
+    where id = ${c.planId}`;
+
+describe("a venue's late yes books nothing once the plan has moved", () => {
+  /** Kept for the desk, nothing booked, nothing said to the venue, the organiser told. */
+  async function keptOnly(c: Night, id: string, status: string) {
+    const before = await outbound(id);
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("no_reply");
+    expect((await row(id)).askedAt).not.toBeNull();
+    expect(await planStatus(env, c.planId)).toBe(status);
+    expect(await bookedNotices(c.planId)).toBe(0);
+    expect(await outbound(id)).toEqual(before);
+    expect(await notices(c.org)).toEqual(["plan_moved_yes"]);
+    const mine = await get(c.org, c.planId);
+    expect(mine.status.detail).toMatch(/said yes.*[Nn]othing is booked/);
+    expect(mine.handoff.line).toBe(mine.status.detail);
+    expect(mine.status.actions).toEqual(["withdraw"]);
+    expect(mine.status.confirmed).toBeNull();
+  }
+
+  it("while the group votes again; the desk is refused by the same rule", async () => {
+    const { c, id } = await unanswered();
+    await reopen(c);
+    await keptOnly(c, id, "voting");
+    await expect(resolve(await staff(), id, "confirm")).rejects.toThrow(/voting again/);
+  });
+
+  it("after a re-vote for another place", async () => {
+    const { c, id } = await unanswered();
+    await reopen(c);
+    await lockOn(c, await pitch(c, await demoVenue("silent")));
+    await keptOnly(c, id, "locked");
+    await expect(resolve(await staff(), id, "confirm")).rejects.toThrow(/place or time changed/);
+    // Withdrawing tells the venue the truth: the table is not needed.
+    await ok(c.org, "POST", `${base(c.planId)}/${id}/withdraw`);
+    expect((await outbound(id)).at(-1)).toBe("closing");
+    expect(await planStatus(env, c.planId)).toBe("locked");
+  });
+
+  it("after a move to another day", async () => {
+    const { c, id } = await unanswered();
+    await shift(c, "7 days", 7);
+    await keptOnly(c, id, "locked");
+  });
+
+  it("after a move to another time the same day", async () => {
+    const { c, id } = await unanswered();
+    await shift(c, "2 hours", 0);
+    await keptOnly(c, id, "locked");
+  });
+
+  it("after a cancel: the request is closed and the venue hears the table is not needed", async () => {
+    const { c, id } = await unanswered();
+    await ok(c.org, "POST", `/plans/${c.planId}/cancel`, {});
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("withdrawn");
+    expect((await outbound(id)).at(-1)).toBe("closing");
+    expect(await planStatus(env, c.planId)).toBe("cancelled");
+    expect(await bookedNotices(c.planId)).toBe(0);
+    expect(await notices(c.org)).toEqual([]);
+  });
+
+  it("the same place and time picked again: a later yes books it", async () => {
+    const { c, id } = await unanswered();
+    await reopen(c);
+    await lockOn(c, c.picked);
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("confirmed");
+    expect(await planStatus(env, c.planId)).toBe("booked");
+  });
+
+  it("the same place and time picked again after the yes: the desk can confirm it", async () => {
+    const { c, id } = await unanswered();
+    await reopen(c);
+    await venueSays(id, YES);
+    await lockOn(c, c.picked);
+    expect((await get(c.org, c.planId)).status.detail).toMatch(/said yes while your plan was changing.*[Nn]othing is booked/);
+    await resolve(await staff(), id, "confirm");
+    expect((await row(id)).state).toBe("confirmed");
+    expect(await planStatus(env, c.planId)).toBe("booked");
+  });
+
+  it("an open desk page is out of date after the kept yes, and one yes is told once", async () => {
+    const { c, id } = await unanswered();
+    await shift(c, "7 days", 7);
+    const seen = (await row(id)).v;
+    await venueSays(id, YES);
+    await venueSays(id, YES);
+    await expect(resolve(await staff(), id, "decline", seen)).rejects.toThrow(/reload/);
+    expect(await notices(c.org)).toEqual(["plan_moved_yes"]);
+  });
+
+  it("race: the vote is opened again as the yes arrives; the table and the plan never disagree", async () => {
+    for (let i = 0; i < 4; i++) {
+      const { c, id } = await unanswered();
+      const [opened] = await Promise.all([c.org.raw("POST", `/plans/${c.planId}/reopen`, {}), venueSays(id, YES)]);
+      const { state } = await row(id);
+      expect(state).toBe(opened.status === 200 ? "no_reply" : "confirmed");
+      expect(await planStatus(env, c.planId)).toBe(opened.status === 200 ? "voting" : "booked");
+    }
+  });
+
+  it("a plan with a table elsewhere keeps it, whatever the old venue says", async () => {
+    const { c, id } = await unanswered();
+    await ok(c.org, "POST", `/plans/${c.planId}/bookings/self`, { route: "call", placeId: c.placeId, slot: c.slot, partySize: 4, saidYes: true }, 201);
+    expect(await planStatus(env, c.planId)).toBe("booked");
+    await venueSays(id, YES);
+    expect((await row(id)).state).toBe("no_reply");
+    await ok(c.org, "POST", `${base(c.planId)}/${id}/withdraw`);
+    expect(await planStatus(env, c.planId)).toBe("booked");
+  });
+
+  it("no, and stop, still count", async () => {
+    const a = await unanswered();
+    await shift(a.c, "7 days", 7);
+    await venueSays(a.id, "Sorry, we are full");
+    expect((await row(a.id)).state).toBe("declined");
+    const b = await unanswered();
+    await shift(b.c, "7 days", 7);
+    await venueSays(b.id, "STOP");
+    expect((await row(b.id)).state).toBe("venue_opted_out");
+  });
+});
+
+describe("nothing untrue goes to the venue for a plan that moved", () => {
+  it("a question is not answered, and keep waiting is refused in plain words", async () => {
+    const { c, id } = await unanswered();
+    await shift(c, "7 days", 7);
+    const before = await outbound(id);
+    await venueSays(id, "Under what name?");
+    expect(await outbound(id)).toEqual(before);
+    expect(await notices(c.org)).toEqual(["plan_moved_reply"]);
+    await refused(c.org, "POST", `${base(c.planId)}/${id}/keep-waiting`, 409, "conflict");
+  });
+
+  it("no reminder goes out", async () => {
+    const c = await night();
+    const id = await sent(c);
+    await shift(c, "7 days", 7);
+    await drain(id);
+    expect(await outbound(id)).toEqual(["request"]);
+    expect((await row(id)).state).toBe("no_reply");
+  });
+
+  it("the other time: the tap is refused, and an acceptance already sent confirms nothing", async () => {
+    const c = await night("counter");
+    const id = await sent(c);
+    for (let i = 0; i < 5 && (await row(id)).state !== "counter_offered"; i++) await fireNext(id);
+    const offered = await get(c.org, c.planId);
+    const approvalId = await tap(c.org, "counter_accept", id, offered.approvalDetails.counter_accept);
+    await shift(c, "7 days", 7);
+    await refused(c.org, "POST", `${base(c.planId)}/${id}/counter`, 409, "conflict", { accept: true, approvalId });
+    expect(await outbound(id)).toEqual(["request"]);
+
+    await shift(c, "-7 days", -7);
+    await ok(c.org, "POST", `${base(c.planId)}/${id}/counter`, { accept: true, approvalId });
+    await shift(c, "7 days", 7);
+    for (let i = 0; i < 5; i++) {
+      const [t] = await env.admin.sql`select 1 from public.job_timers where target_id = ${id} and fired_at is null and kind = 'demo_venue_delivery'`;
+      if (!t) break;
+      await fireNext(id);
+    }
+    expect((await row(id)).state).toBe("counter_offered");
+    expect(await planStatus(env, c.planId)).not.toBe("booked");
+    expect(await notices(c.org)).toEqual(["plan_moved_yes"]);
+  });
+
+  it("a request waiting for 9am is not sent, and the organiser is told", async () => {
+    atHour(7);
+    const c = await night();
+    const id = await sent(c);
+    expect((await row(id)).state).toBe("approved");
+    await shift(c, "7 days", 7);
+    await fireNext(id, "queued_send");
+    expect((await row(id)).state).toBe("withdrawn");
+    expect(await outbound(id)).toEqual([]);
+    expect(await planStatus(env, c.planId)).toBe("locked");
+    expect(await notices(c.org)).toEqual(["plan_moved_unsent"]);
+    expect((await get(c.org, c.planId)).status.detail).toMatch(/never got the request/);
+  });
+
+  it("a draft is not sent while the group votes again", async () => {
+    const c = await night();
+    const d = await draft(c);
+    const approvalId = await tap(c.org, "booking_send", d.id, d.approvalDetails.booking_send);
+    await env.admin.sql`update public.plans set status = 'voting', decided_pitch_id = null where id = ${c.planId}`;
+    await refused(c.org, "POST", `${base(c.planId)}/${d.id}/send`, 409, "conflict", { approvalId });
+    expect(await outbound(d.id)).toEqual([]);
+  });
+});
+
+describe("a request that failed after sending", () => {
+  it("goes under the new organiser's name, with nothing to tell the venue; an open desk page is out of date", async () => {
+    const c = await night();
+    const id = await bounced(c);
+    const seen = (await row(id)).v;
+    await leave(c.org, c.planId);
+    expect(await row(id)).toMatchObject({ tableName: "Newlead", due: null });
+    expect((await get(c.member, c.planId)).handoff).toBeNull();
+    await expect(resolve(await staff(), id, "confirm", seen)).rejects.toThrow(/reload/);
+  });
+
+  it("a name the new organiser gave the venue also makes an open desk page out of date", async () => {
+    const { c, id } = await unanswered();
+    await leave(c.org, c.planId);
+    const seen = (await row(id)).v;
+    await ok(c.member, "POST", `/plans/${c.planId}/bookings/${id}/name-told`);
+    expect(await row(id)).toMatchObject({ tableName: "Newlead" });
+    await expect(resolve(await staff(), id, "confirm", seen)).rejects.toThrow(/reload/);
+  });
+
+  it("the venue gets no 'no longer needed' message: hard stop, or withdrawn", async () => {
+    const c = await night();
+    const id = await bounced(c);
+    await resolve(await staff(), id, "needs_info", undefined, "Is a high chair needed?");
+    await fireNext(id, "hard_stop");
+    expect((await row(id)).state).toBe("expired");
+    expect(await outbound(id)).toEqual(["request"]);
+
+    const d = await night();
+    const other = await bounced(d);
+    await ok(d.org, "POST", `${base(d.planId)}/${other}/withdraw`);
+    expect(await outbound(other)).toEqual(["request"]);
+    expect((await get(d.org, d.planId)).status.detail).toMatch(/never got the request/);
+  });
+});
+
+describe("one request at a time while the desk holds a failed one", () => {
+  it("a new draft, and an older draft's send, are refused in plain words", async () => {
+    const c = await night();
+    const failed = await bounced(c);
+    const d = await draft(c);
+    const approvalId = await tap(c.org, "booking_send", d.id, d.approvalDetails.booking_send);
+    const ops = await staff();
+    await takeOver(ops, failed);
+    const send = await c.org.raw("POST", `${base(c.planId)}/${d.id}/send`, { approvalId });
+    expect(send.status).toBe(409);
+    expect(await send.text()).toMatch(/desk/);
+    // The desk's question is refused in words, not by the database's index.
+    await expect(resolve(ops, failed, "needs_info")).rejects.toThrow(/another attempt/);
+    await ok(c.org, "POST", `${base(c.planId)}/${d.id}/withdraw`);
+    const again = await c.org.raw("POST", base(c.planId), { placeId: c.venueId, slot: c.slot, partySize: 4, tableName: "Oldname" });
+    expect(again.status).toBe(409);
+    expect(await again.text()).toMatch(/desk/);
+    await resolve(ops, failed, "needs_info");
+    await ok(c.org, "POST", `${base(c.planId)}/${failed}/withdraw`);
+    await draft(c);
+  });
+});
+
+describe("the desk's question is for the organiser", () => {
+  const readable = (who: Person, id: string) =>
+    env.deps.db.asUser(who.userId, (tx) => tx<{ detail: Record<string, unknown> }[]>`select detail from public.booking_events where booking_id = ${id}`);
+
+  it("is not in the log friends can read, old rows included", async () => {
+    const { c, id } = await unanswered();
+    await resolve(await staff(), id, "needs_info", undefined, "Is a high chair needed?");
+    expect((await get(c.org, c.planId)).handoff.line).toMatch(/high chair/);
+    const [{ n } = { n: 0 }] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.booking_events where booking_id = ${id} and detail ? 'question'`;
+    expect(n).toBe(0);
+    // A row written before this change: the log is append-only, so it is hidden instead.
+    await env.admin.sql`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
+      values (${id}, ${c.planId}, 'no_reply', 'needs_info', 'staff', '{"question": "Old question?"}')`;
+    const friend = await readable(c.member, id);
+    expect(friend.length).toBeGreaterThan(0);
+    expect(JSON.stringify(friend)).not.toMatch(/question/i);
+    expect(JSON.stringify(await readable(c.org, id))).toMatch(/Old question/);
+  });
+});

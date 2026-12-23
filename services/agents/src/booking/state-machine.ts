@@ -1670,6 +1670,7 @@ function onStatus(b: Booking, ev: { key: string; status: 'delivered' | 'read' | 
     // A failure that arrives after the follow-up still means the venue never got the request (r2 finding 15).
     if (!(b.state === 'sent' || (b.state === 'followed_up' && !b.delivered && !b.venueAnswered))) return ignore(b, 'late failed status');
     const s = new Step(b, now, cfg);
+    s.b.firstSentAt = null; // the venue never got it, so no closing note may follow (closeWithVenue)
     s.cancel('all');
     s.notify('send_failed', ['call_yourself', 'message_yourself', 'replan']);
     s.actions.push({ type: 'offer_self_route', routes: ['self_whatsapp', 'call_self'], reason: 'WhatsApp reported the request failed' });

@@ -19,7 +19,8 @@ import { isoReq } from "../../../lib/db";
 import { ApiError, notFound } from "../../../lib/errors";
 import { alertChange } from "../../plans/night";
 import type { BookingHandoff } from "@tonightly/contracts";
-import { askDeskFor, handoffView } from "../handoff";
+import { askDeskFor, handoffView, tellOrganiser } from "../handoff";
+import { asksForTable, KEPT, movedLine, planMoved, type PlanMoved } from "./plan-moved";
 import { tillyBooking as TB, providerFromEnv, withRedaction, type ModelProvider } from "../../ask/agents";
 
 type Machine = TB.Booking;
@@ -164,11 +165,78 @@ function confirmedBy(m: Machine): "venue" | "user_reported" | "human" | null {
   return m.confirmed?.by ?? null;
 }
 
+export interface RunResult {
+  row: AgentRow;
+  first: TB.StepResult;
+  steps: TB.StepRecord[];
+}
+
+/**
+ * The gate before the booking machine (`plan-moved.ts`): null lets the event through. Otherwise the plan no
+ * longer wants this table, and what happens instead is done here. The callers hold the plan row's lock.
+ */
+async function holdBack(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult | null> {
+  const m = row.agentMemory;
+  if (!asksForTable(m, event)) return null;
+  const without = (outcome: "ignored" | "refused", reason: string, r = row): RunResult =>
+    ({ row: r, first: { outcome, booking: r.agentMemory, actions: [], reason }, steps: [] });
+  if (event.type === "approve" && (await deskHasOne(tx, row.planId, row.id))) return without("refused", "desk_has_one");
+  const why = await planMoved(tx, row.id);
+  // A draft is asked for as the plan is at the tap, so only a plan with no pick, a table or an end refuses it.
+  if (!why || (event.type === "approve" && why === "changed")) return null;
+  if (event.type === "approve" || event.type === "accept_counter" || event.type === "keep_waiting") return without("refused", `plan_moved:${why}`);
+
+  const answered = event.type === "venue_reply" || event.type === "message_status";
+  // The delivered acceptance of the venue's other time is a yes too.
+  const saidYes = event.type === "message_status" || (event.type === "venue_reply" && event.answer === "YES" && !event.changesDetails);
+  if (answered) await keepAnswer(tx, row, event, why, saidYes);
+
+  // The request is over when the plan is, or when it was still waiting to go out. A deposit marked paid is never closed.
+  const unsent = !answered && !m.firstSentAt;
+  if (why === "over" || unsent) {
+    const r = await runAgentEvent(tx, (await reload(tx, row.id))!, { type: "withdraw", reason: "plan_moved_on" }, { cause: "agent", by: null, now: opts.now });
+    if (r.first.outcome === "moved") {
+      if (unsent) await tellOrganiser(tx, row.planId, row, "plan_moved_unsent");
+      return r;
+    }
+  }
+  if (answered) {
+    await askDeskFor(tx, row.id);
+    const notice = saidYes ? "plan_moved_yes" : "plan_moved_reply";
+    const [told] = await tx`select 1 from public.notifications where type = 'plan_booking_handoff'
+      and payload ->> 'bookingId' = ${row.id} and payload ->> 'handoff' = ${notice} limit 1`;
+    if (!told) await tellOrganiser(tx, row.planId, row, notice);
+  }
+  return without("ignored", `plan_moved:${why}`, (await reload(tx, row.id))!);
+}
+
+/** Logs an answer the machine did not get. An open desk page is then out of date. */
+async function keepAnswer(tx: Tx, row: AgentRow, event: TB.BookingEvent, why: PlanMoved, saidYes: boolean): Promise<void> {
+  const detail = event.type === "venue_reply" ? { messageId: event.messageId, answer: event.answer } : {};
+  await tx`insert into public.booking_events (booking_id, plan_id, from_state, to_state, cause, detail)
+           values (${row.id}, ${row.planId}, ${row.state}, ${row.state}, 'venue', ${tx.json({ what: KEPT, why, saidYes, ...detail })})`;
+  await tx`update public.bookings set state_version = state_version + 1, updated_at = now() where id = ${row.id}`;
+}
+
+async function reload(tx: Tx, bookingId: string): Promise<AgentRow | undefined> {
+  const [r] = await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id where b.id = ${bookingId}`;
+  return r;
+}
+
+/** Whether the desk still works on a request of this plan (a failed one frees the plan for a new draft). */
+export async function deskHasOne(tx: Tx, planId: string, exceptId: string | null = null): Promise<boolean> {
+  const [r] = await tx`select 1 from public.bookings b join public.booking_handoffs h on h.booking_id = b.id
+    where b.plan_id = ${planId} and h.with_desk and b.id is distinct from ${exceptId}::uuid limit 1`;
+  return Boolean(r);
+}
+
 /**
  * Runs one event and everything it sets off, in the caller's transaction. The row must have been
  * loaded `for update`. Returns the row as it now is, and the first step's outcome.
  */
-export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<{ row: AgentRow; first: TB.StepResult; steps: TB.StepRecord[] }> {
+export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEvent, opts: RunOptions): Promise<RunResult> {
+  const held = await holdBack(tx, row, event, opts);
+  if (held) return held;
   const now = opts.now ?? new Date();
   let version = row.stateVersion;
   const script = await scriptOf(tx, row.placeId);
@@ -233,6 +301,9 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
         return;
       }
       const m = s.result.booking;
+      // The last word before a table is confirmed: no path may confirm one the plan has moved away from.
+      if (m.state === "confirmed" && s.before.state !== "confirmed" && (await planMoved(tx, row.id)))
+        throw new Error("invariant: a table is confirmed only while the plan still wants it");
       const updated = await tx`
         update public.bookings set
           state = ${m.state}, state_version = state_version + 1, agent_memory = ${tx.json(m as never)},
@@ -250,8 +321,7 @@ export async function runAgentEvent(tx: Tx, row: AgentRow, event: TB.BookingEven
 
   const end = result.booking.state;
   if (end !== startState) await syncPlan(tx, row.planId, startState, end, opts.by);
-  const [fresh] = await tx<AgentRow[]>`select ${SELECT(tx)} from public.bookings b join public.places p on p.id = b.place_id where b.id = ${row.id}`;
-  return { row: fresh!, first: result.first, steps: result.steps };
+  return { row: (await reload(tx, row.id))!, first: result.first, steps: result.steps };
 }
 
 /** The plan follows its booking: booking while the venue has it, booked when confirmed, back to locked when it ends. */
@@ -261,7 +331,12 @@ async function syncPlan(tx: Tx, planId: string, from: string, to: string, by: st
   let status: string | null = null;
   if (to === "confirmed" && (p.status === "locked" || p.status === "booking")) status = "booked";
   else if (LIVE.includes(to) && p.status === "locked") status = "booking";
-  else if (ENDED.includes(to) && to !== "confirmed" && to !== "completed" && (p.status === "booking" || p.status === "booked")) status = "locked";
+  else if (ENDED.includes(to) && to !== "confirmed" && to !== "completed" && (p.status === "booking" || p.status === "booked")) {
+    // An old request that ends leaves the plan's table, or its newer request, elsewhere alone.
+    const [other] = await tx`select 1 from public.bookings where plan_id = ${planId}
+      and state <> all(${["draft", ...ENDED.filter((s) => s !== "confirmed")]}::text[]) limit 1`;
+    if (!other) status = "locked";
+  }
   if (status && status !== p.status)
     await tx`update public.plans set status = ${status}, state_version = state_version + 1, updated_at = now() where id = ${planId}`;
   // The group hears when the table is booked, and when a booked table is lost.
@@ -282,10 +357,10 @@ export function approvalDetailsFor(m: Machine): { booking_send: TB.ApprovalDetai
 
 /** The booking as one person sees it, with any hand-off (desk or new organiser). */
 export async function presentBooking(tx: Tx, row: AgentRow, isOrganiser: boolean) {
-  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser));
+  return bookingOut(row, isOrganiser, await handoffView(tx, row, isOrganiser), await movedLine(tx, row));
 }
 
-export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null) {
+export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: BookingHandoff | null = null, moved: Awaited<ReturnType<typeof movedLine>> = null) {
   // Moved by another module and not yet settled: show the row's state, not the machine's.
   const m = row.state === row.agentMemory.state ? row.agentMemory : ({ ...row.agentMemory, state: row.state, timers: [] } as Machine);
   let status = TB.bookingStatus(m);
@@ -305,19 +380,23 @@ export function bookingOut(row: AgentRow, isOrganiser: boolean, handoff: Booking
       ],
     };
   }
+  // The plan moved away from this request (or a yes came while it had): only calling it off is left.
+  const away = withDesk ? null : moved;
+  if (away) status = { ...status, tone: "action", headline: away.headline, detail: away.line, counter: null, actions: ["withdraw"] };
   return {
     id: row.id,
     planId: row.planId,
     placeId: row.placeId,
     placeName: row.placeName,
     demo: true as const,
-    // Old screens show a counter-offer as one to answer; while the desk has it there is nothing to tap.
-    state: withDesk && row.state === "counter_offered" ? ("human_review" as const) : row.state,
+    // Old screens show a counter-offer as one to answer; while the desk has it, or the plan moved, there is
+    // nothing to tap. They also say "didn't reply" for `no_reply`, which a kept yes makes untrue.
+    state: ((withDesk || away) && row.state === "counter_offered") || away?.saidYes ? ("human_review" as const) : row.state,
     code: row.code,
     slot: m.confirmed?.slot ?? m.details.slot,
     partySize: m.confirmed?.partySize ?? m.details.partySize,
     status: { ...status, actions: isOrganiser ? status.actions : [] },
-    approvalDetails: isOrganiser && !withDesk ? approvalDetailsFor(m) : null,
+    approvalDetails: isOrganiser && !withDesk && !away ? approvalDetailsFor(m) : null,
     handoff,
     updatedAt: isoReq(row.updatedAt),
   };

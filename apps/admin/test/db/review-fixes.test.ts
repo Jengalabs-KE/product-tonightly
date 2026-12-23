@@ -170,11 +170,13 @@ describe("M5: the bookings desk and the Plan", () => {
     expect(codeOf(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "confirm", expectedVersion: b.v, slot: await slotOf(b.id), note: "Late yes" }))).toBe("conflict");
   });
 
-  it("the organiser's question is on the booking event they can read; desk notes are not", async () => {
+  it("the organiser's question is kept in the hand-off, not on the booking event friends can read (pxagent)", async () => {
     const b = await booking(await plan(), "human_review");
     expectOk(await db.act("ops", "booking.resolve", { bookingId: b.id, outcome: "needs_info", expectedVersion: b.v, note: "Is a high chair needed?" }));
     const e = await db.one<{ detail: Record<string, unknown> }>(`select detail from public.booking_events where booking_id = $1`, [b.id]);
-    expect(e.detail).toEqual({ outcome: "needs_info", question: "Is a high chair needed?" });
+    expect(e.detail).toEqual({ outcome: "needs_info" });
+    const h = await db.one<{ question: string }>(`select question from public.booking_handoffs where booking_id = $1`, [b.id]);
+    expect(h.question).toBe("Is a high chair needed?");
   });
 });
 

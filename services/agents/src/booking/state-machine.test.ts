@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import type { ApprovalRecord, SendContext } from './rules.js';
+import { bookingStatus } from './status.js';
 import { PILOT_RULES } from './rules.js';
 import {
   AWAITING_VENUE,
@@ -1820,6 +1821,19 @@ describe('r2 findings 10, 11 and 15 (F4)', () => {
     const b = bookingIn('followed_up');
     const r = next(b, { type: 'message_status', key: b.requestKey!, status: 'failed' }, at(b, 32));
     expect(r.booking.state).toBe('send_failed');
+  });
+
+  it('a request that failed after sending never reached the venue: withdrawing it sends no closing note', () => {
+    const b = sent();
+    const failed = ok(next(b, { type: 'message_status', key: b.requestKey!, status: 'failed' }, at(b, 1)));
+    const r = next(failed, { type: 'withdraw', reason: 'organiser' }, at(b, 2));
+    expect(r.booking.state).toBe('withdrawn');
+    expect(sends(r)).toEqual([]);
+    expect(bookingStatus(r.booking).detail).toMatch(/never got the request/);
+    // One that did reach the venue still gets its note.
+    const told = next(b, { type: 'withdraw', reason: 'organiser' }, at(b, 2));
+    expect(sends(told).map((s) => s.step)).toEqual(['closing']);
+    expect(bookingStatus(told.booking).detail).toMatch(/was told/);
   });
 
   it('finding 15: a venue yes after an expiry with no closing note goes to the desk', () => {

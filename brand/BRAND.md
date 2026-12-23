@@ -60,7 +60,8 @@ Writing rules: sentence case everywhere (never Title Case buttons). Contractions
 - "Done. I've added it to everyone's calendar and I'll remind you at 7."
 
 **Errors**
-- Network: "We can't reach the internet. Your vote is saved and will send when you're back online."
+- Network, phone (it keeps votes while offline): "We can't reach the internet. Your vote is saved and will send when you're back online."
+- Network, web (shown when a page could not load): "We can't reach the internet. Try again."
 - Booking failed: "The venue didn't confirm the table. You haven't been charged. Try another time or let Tilly find a new spot." Buttons: **Try 8:45pm** / **Find another**
 - Payment declined: "Your card was declined, so nothing was booked. Check the card or use M-Pesa."
 - Something broke: "That didn't work on our side. Try again in a moment."

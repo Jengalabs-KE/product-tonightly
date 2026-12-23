@@ -9,11 +9,17 @@ import {
   type ListingKind, type ListingReportReason, type PageClaimRole,
 } from "@tonightly/contracts";
 import { errorText, useSession } from "../session/SessionProvider";
+import { useHere } from "../session/useHere";
 import { browserStore, keptId, saveBody, toggleBrowserSave, useBrowserSaves, type KeptTarget } from "../session/browserKept";
 import { isOpen, planTitle, windowText, type PlanSummary } from "../plan/words";
 import { ButtonLink } from "./links";
 
 type Target = KeptTarget;
+
+/** Drawn only when a save has been kept in this browser, which is known only there. */
+function CreateAccountLink() {
+  return <a href={`/sign-in?mode=create&next=${encodeURIComponent(useHere())}`}>Create an account</a>;
+}
 
 export function SaveButton({ target, name, size = "sm" }: { target: Target; name: string; size?: "sm" | "xs" }) {
   const { state, api } = useSession();
@@ -72,7 +78,7 @@ export function SaveButton({ target, name, size = "sm" }: { target: Target; name
       </Button>
       {signedOut && kept ? (
         <span className="c-muted" role="status">
-          Saved in this browser. <a href={`/sign-in?mode=create&next=${encodeURIComponent(typeof location === "undefined" ? "/" : location.pathname + location.search)}`}>Create an account</a> to keep it everywhere.
+          Saved in this browser. <CreateAccountLink /> to keep it everywhere.
         </span>
       ) : null}
       {error ? <span className="c-error" role="alert">{error}</span> : null}

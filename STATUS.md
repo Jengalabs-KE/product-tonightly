@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
+
+Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.

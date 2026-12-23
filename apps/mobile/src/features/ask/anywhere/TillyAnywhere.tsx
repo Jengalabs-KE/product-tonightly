@@ -139,7 +139,7 @@ function TillyPanel({ context, onClose }: { context: TillyContext; onClose: () =
       dispatch({ type: "event", id, event: e });
       if (e.type === "run" && UUID.test(e.runId)) analytics.track("ask_submitted", { mode: "text", run_id: e.runId });
       if (e.type === "answer" && UUID.test(e.answer.runId) && (e.answer.kind === "options" || e.answer.kind === "no_results")) {
-        const count = e.answer.kind === "options" ? e.answer.options.length : e.answer.closest.length;
+        const count = e.answer.kind === "options" ? e.answer.options.length : e.answer.closest.length + (e.answer.toCheck?.length ?? 0);
         analytics.track("ask_results_shown", { run_id: e.answer.runId, count, level: e.answer.levelReached });
       }
     };

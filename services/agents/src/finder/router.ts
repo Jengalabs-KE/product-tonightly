@@ -19,11 +19,11 @@ import { redactPII } from '../guardrails/pii.js';
 import { COPY, looksUnsafe, offTopicCopy } from '../guardrails/topic.js';
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import type { ExtractedPage, PlaceQuery, SocialPost, Tools } from '../tools/interfaces.js';
-import { isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
+import { NO_LIMITS, isNotOpenYet, type HardLimits, type Place, type SourceLink, type TonightEvent, type TrustLabel, type UserContext } from '../types.js';
 import { NAIROBI, localDayKey, localParts, startOfLocalDay, type CityTime, type Clock, DAY, HOUR } from '../util/clock.js';
 import type { IdMaker } from '../util/ids.js';
 import { formatKes, normalise } from '../util/text.js';
-import { freshnessLabel, savedNeedsLine, savedNeedsNext, trustLabel, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
+import { freshnessLabel, savedNeedsLine, savedNeedsNext, toCheckTail, trustLabel, unconfirmedLine, type FinderAnswer, type FinderEvent, type FinderOption, type OptionAction, type RunMeta } from './answer.js';
 import { TTL, TtlCache } from './cache.js';
 import { classifyKey, classifyRequest } from './classify.js';
 import { isEveryday } from './everyday.js';
@@ -332,7 +332,7 @@ export class Finder {
     // Answer cache.
     // ps30: an answer made before an advisory was raised or lifted (or before its day began) is never served.
     const advisoryVersion = await this.advisoryVersion();
-    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, savedNeeds);
+    const cacheKey = this.answerKey(user, query, limits, window, explore, advisoryVersion, [savedNeeds, [...withoutNeeds.diet].sort(), [...withoutNeeds.allergies].sort()]);
     const hit = this.answerCache.get(cacheKey);
     // ps30: whatever the answer came from (rules, model, parse cache), each saved option is checked again.
     const cachedAnswer = hit ? ({ ...hit, requestId, cached: true, cost: ledger.summary() } as FinderAnswer) : undefined;
@@ -460,13 +460,30 @@ export class Finder {
         savedNeeds.length > 0 && !advisorySentence && (stats.needsHid || (await this.foundWithout(requestId, query, withoutNeeds, window, searchAreas, user, explore)))
           ? savedNeeds
           : undefined;
+      // A food need typed or saved: if places are there without it, they are not confirmed, not missing.
+      const foodNeed = !advisorySentence && limits.diet.length + limits.allergies.length > 0;
+      const unconfirmed =
+        foodNeed && (Boolean(needsWhy) || (await this.foundWithout(requestId, query, { ...limits, diet: [], allergies: [] }, window, searchAreas, user, explore)));
+      // A need is named only to who typed it, or to its owner alone: a Plan and a WhatsApp thread can be a group.
+      const mayName =
+        savedNeeds.length > 0 || (limits.diet.every((d) => withoutNeeds.diet.includes(d)) && limits.allergies.every((x) => withoutNeeds.allergies.includes(x)));
+      const toCheck = unconfirmed ? await this.placesToCheck(requestId, query, limits, window, searchAreas, user, grounding, mayName, explore) : [];
+      let message: string;
+      if (advisorySentence) message = advisoryMessage(advisorySentence, closest, this.tz);
+      else if (toCheck.length || (unconfirmed && !needsWhy)) {
+        const what = ` for ${subjectOf(query)}${query.area ? ` in ${query.area}` : ''}${window.label ? ` ${window.label}` : ''}`;
+        const head = needsWhy ? savedNeedsLine(needsWhy, what) : unconfirmedLine(mayName ? needWords(limits) : [], what, query.venueName);
+        const tail = toCheckTail(toCheck, closest, (o) => optionName(o, this.tz), needsWhy);
+        message = `${head}${tonightInstead(window)}${tail || ' Try another area or day.'}`;
+      } else message = noResultsMessage(query, window, closest, this.tz, explore !== undefined, needsWhy);
       const answer: FinderAnswer = {
         ...base(levelReached),
         kind: 'no_results',
         intent: query.intent,
-        message: advisorySentence ? advisoryMessage(advisorySentence, closest, this.tz) : noResultsMessage(query, window, closest, this.tz, explore !== undefined, needsWhy),
+        message,
         closest,
-        ...(needsWhy ? { savedNeeds: needsWhy } : {}),
+        ...(toCheck.length ? { toCheck } : {}),
+        ...(needsWhy ? { savedNeeds: needsWhy } : unconfirmed && savedNeeds.length ? { savedNeeds } : {}),
         notes: notes.list(),
         offerAlert: true,
         feedback: COPY.feedback,
@@ -636,6 +653,38 @@ export class Finder {
     const found = new Map<string, Candidate>();
     await this.level1(q, limits, w, areas, user, found, new GroundingLedger(), undefined, run && { planId: run.planId, noSource: 0 }, requestId);
     return found.size > 0;
+  }
+
+  /**
+   * Places that meet every limit of this Ask but a diet they do not list. A menu flagged for an allergy
+   * is not unconfirmed, it is a no: allergies stay applied.
+   */
+  private async placesToCheck(
+    requestId: string,
+    q: StructuredQuery,
+    limits: HardLimits,
+    w: Window,
+    areas: string[],
+    user: UserContext,
+    grounding: GroundingLedger,
+    mayName: boolean,
+    run?: ExploreRun,
+  ): Promise<FinderOption[]> {
+    if (!limits.diet.length) return [];
+    const found = new Map<string, Candidate>();
+    await this.level1(q, { ...limits, diet: [] }, w, areas, user, found, grounding, undefined, run && { planId: run.planId, noSource: 0 }, requestId);
+    const max = user.channel === 'whatsapp' ? this.limits.maxOptions.whatsapp : 3;
+    const out: FinderOption[] = [];
+    for (const { option } of [...found.values()].sort((a, b) => b.score - a.score)) {
+      if (out.length >= max) break;
+      const place = option.kind === 'place' ? await this.d.tools.places.get(option.refId) : undefined;
+      if (!place) continue;
+      const missing = limits.diet.filter((d) => !checkPlace(place, { ...NO_LIMITS, diet: [d] }).ok);
+      if (!missing.length) continue;
+      const caution = mayName ? `${capital(missing.map((d) => d.replace('_', '-')).join(' and '))} not confirmed. Ask them first.` : 'Not confirmed for every diet. Ask them first.';
+      out.push({ ...option, cautions: [caution, ...option.cautions] });
+    }
+    return out;
   }
 
   /**
@@ -1205,14 +1254,17 @@ export class Finder {
       return keep;
     };
     if (a.kind === 'options') a.options = await recheck(a.options);
-    else a.closest = await recheck(a.closest);
+    else {
+      a.closest = await recheck(a.closest);
+      if (a.toCheck) a.toCheck = await recheck(a.toCheck);
+    }
   }
 
-  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = '', savedNeeds: string[] = []): string {
+  private answerKey(user: UserContext, q: StructuredQuery, l: HardLimits, w: Window, run?: ExploreRun, advisories = '', needs: string[][] = []): string {
     return JSON.stringify([
       advisories,
-      // An answer that may name saved needs is never served to someone who typed them, or to a Plan.
-      savedNeeds,
+      // Which needs were saved and which typed: an answer may name them only to who typed or saved them.
+      needs,
       // The Explore words, and whose picks these are: a Plan's answer is never one person's.
       run ? [q.kinds ?? [], q.thingKinds ?? [], q.filters?.kids ?? false, q.filters?.setting ?? '', q.filters?.free ?? false, q.nearMe ?? false, run.planId ?? ''] : 0,
       user.city,
@@ -1295,6 +1347,18 @@ function savedNeedsOf(user: UserContext, typed: HardLimits, opts: AskOptions): s
   ];
   if (user.limits.noAlcohol && !typed.noAlcohol) needs.push('No alcohol');
   return needs;
+}
+
+const capital = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "halal", "free of nuts": the food needs of an Ask as words after "confirmed". */
+function needWords(l: HardLimits): string[] {
+  return [...l.diet.map((d) => d.replace('_', '-')), ...l.allergies.map((a) => `free of ${a.replace(/_/g, ' ')}`)];
+}
+
+/** An option as it is named in a sentence: "Title (Area)", with its start time for an event. */
+function optionName(o: FinderOption, tz: CityTime): string {
+  return `${o.title}${o.startsAt ? ` (${fmtLocal(o.startsAt, tz)}, ${o.area})` : o.area ? ` (${o.area})` : ''}`;
 }
 
 /** Notes in the order they were added, each once. */

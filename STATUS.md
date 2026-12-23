@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: web plans and the night feel better (pfw3: PF33, PF34, group W3), built, waiting for review
+
+Four fixes: every tap on the plan pages answers; going back shows the last answer at once; locking a plan moves on as soon as the answer is in; pages no longer jump while they load. Not yet checked on a real phone. Details: `.handover/pfw3.md`.
+
 ## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
 
 Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.

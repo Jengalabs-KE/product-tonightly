@@ -10,7 +10,7 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
-import { LeaveBillNote } from "./LeaveBillNote";
+import { LeaveBillNote } from "./LeaveBillNoteLazy";
 import { IDecideHome, type IDecideInitial } from "./IDecideHome";
 import { Pitches, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";

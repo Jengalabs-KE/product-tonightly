@@ -1,4 +1,5 @@
 import { DEFAULT_CONFIG, type EngineConfig } from "./config.js";
+import { isPersonal, ownLimitText } from "./filters.js";
 import { inMemberIds, isIn } from "./plan.js";
 import { CONCIERGE, type Constraint, type MemberId, type Pitch, type PlaceId, type Plan } from "./types.js";
 
@@ -60,6 +61,23 @@ export interface AddPitchContext {
 }
 
 /**
+ * What the suggester is told, privately. One rule for every personal limit, age included:
+ * - it is named to the suggester when they are one of the people it is about;
+ * - "it doesn't fit everyone's needs" is added, once and last, when anyone else is one of them too.
+ * So another person's missing 18 or older answer reads exactly like any other limit of theirs.
+ * Facts about the place come first, as they are. The suggester's own limits are sorted by their words:
+ * the filter's order follows who has which limit, and must not show.
+ */
+function privateReasons(failures: Constraint[], by: Pitch["by"]): string[] {
+  const personal = failures.filter((f) => isPersonal(f.kind));
+  return [
+    ...failures.filter((f) => !isPersonal(f.kind)).map((f) => f.publicText),
+    ...personal.filter((f) => f.memberIds.includes(by)).map(ownLimitText).sort(),
+    ...(personal.some((f) => f.memberIds.some((id) => id !== by)) ? ["it doesn't fit everyone's needs"] : []),
+  ];
+}
+
+/**
  * Add a pitch. Rules: pitch limit per member, de-dup by place, pool cap of 12
  * (a full pool replaces the suggester's own oldest pitch), up to 3 concierge
  * picks, and no pitches from someone who can't make it.
@@ -102,9 +120,7 @@ export function addPitch(pool: Pitch[], pitch: Pitch, ctx: AddPitchContext): Add
   const result: AddPitchResult = { ok: true, pool: next, failures };
   if (replaced) result.replaced = replaced;
   if (failures.length > 0) {
-    result.warning = `This place may not work for someone in the group: ${failures
-      .map((f) => f.publicText)
-      .join("; ")}. Keep it or swap it?`;
+    result.warning = `This place may not work for someone in the group: ${privateReasons(failures, pitch.by).join("; ")}. Keep it or swap it?`;
   }
   return result;
 }

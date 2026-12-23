@@ -108,7 +108,8 @@ export function SignIn() {
   // A signed-in account with no name goes back to the name step; anyone else signed in goes on.
   const unnamed = state.status === "signed-in" && !state.me.firstName && !state.me.deleteAt;
   if (unnamed && step === "phone") {
-    setResumed({ accepted: hasTerms(state.me.id) });
+    // The box also says "I am 18 or older": with no such answer on the account, it is asked again.
+    setResumed({ accepted: hasTerms(state.me.id) && state.me.declared18Plus !== false });
     setIsNew(true);
     setStep("name");
   }
@@ -150,6 +151,9 @@ export function SignIn() {
       const s = await api.call("otpVerify", { body: { phone: phone.trim(), code: code.trim(), deviceId: deviceId(), platform: "web" } });
       signedIn(s);
       if (terms) keep(termsKey(s.user.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
+      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. If this fails, the
+      // name step sends it again, and an account that already has a name is asked on its plans.
+      if (terms && !s.user.deleteAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then(setMe, () => undefined);
       // A new account from Sign in has not accepted the terms yet, so nothing moves into it here.
       const held = !s.user.firstName && !terms;
       const names = s.user.deleteAt || held ? [] : await moveEverything(api);
@@ -181,7 +185,9 @@ export function SignIn() {
   });
 
   const saveName = () => run(async () => {
-    const me = await api.call("updateMe", { body: { firstName: name.trim() } });
+    if (!agreed) return;
+    const declare = terms && !(state.status === "signed-in" && state.me.declared18Plus);
+    const me = await api.call("updateMe", { body: { firstName: name.trim(), ...(declare ? { declared18Plus: true } : {}) } });
     setMe(me);
     if (terms && me.id) keep(termsKey(me.id), { version: TERMS_VERSION, acceptedAt: new Date().toISOString() });
     // Whatever waited for the terms, or for the name, moves now. A second run must not empty the list.

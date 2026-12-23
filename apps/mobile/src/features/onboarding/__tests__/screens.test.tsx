@@ -283,8 +283,8 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
 
 describe("your name (v3 `signup-name`)", () => {
   it("saves the first name and goes on to the taste pick", async () => {
-    const h = await harness({ newAccount: true });
-    // Create account: the box was ticked before the code, and the code screen kept that.
+    const h = await harness({ newAccount: true, declared18Plus: true });
+    // Create account: the box was ticked before the code, and the code screen kept that and saved the 18 or older answer.
     await recordTerms(h.kv, userIdOf(h), { version: TERMS_VERSION, acceptedAt: TICKED });
     render(h.wrap(<NameScreen />));
     expect(disabled(byTestId("next"))).toBe(true);

@@ -10,6 +10,10 @@ Open: four minors in the review (two need small follow-ups: the warehouse flag a
 
 Review `.review/pxbill-r1.md`: no blockers, no majors, four minors. Its migration number 20261223130000 is also used on two branches not yet landed; they need new numbers.
 
+## 23 Dec 2026: the age tick never shows another person's answer (pxage), checked and ready to land
+
+Third check (`.review/pxage-c3.md`): no blockers, no majors, three known minors.
+
 ## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
 
 Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.

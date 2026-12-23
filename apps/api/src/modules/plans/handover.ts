@@ -19,7 +19,8 @@
  *
  * `afterMemberLeaves` (plans/fork.ts) calls this, so "Can't make it" in `removeMember` and
  * "Leave the first plan?" follow one rule. The leaver's membership row is already deleted when this
- * runs. An organiser who deletes their account goes through the same rule (plans/organiser-gone.ts). This file does not import routes.ts or fork.ts.
+ * runs. An organiser who deletes their account goes through the same rule (plans/organiser-gone.ts).
+ * This file does not import routes.ts or fork.ts.
  */
 import type { Tx } from "../../lib/db";
 import { bookingsChangeHands, bookingsLeftBehind } from "../bookings/agent/handover";

@@ -6,7 +6,7 @@ Blockers: 0
 Majors: 1
 Minors: 3
 Lows: 3
-Tests: still running, not final
+Tests: fail (8 WhatsApp tests, and the same 8 fail on `main` without pt5; everything else passes)
 Verdict: fix needed
 
 Reviewed: `claude/feedback-button-screen-tracking-rlw2tu` at `576328711`, merged locally with `main` at `c9c28b49e` (`c9c28b49e65db65be3dad990d7d316f97d0535c3`). No conflict. The merge was not pushed.
@@ -36,7 +36,25 @@ Database step: `20261224000200_pt5_01_feedback.sql`.
 
 ## Tests run on the merged copy
 
-Still running. Counts follow in the next commit.
+| What | Result |
+| --- | --- |
+| API, all 143 files, in three parts on three databases | 48 + 48 + 47 files passed; 580 + 601 + 658 = 1,839 tests passed, 10 "expected fail" as marked in the repo |
+| API modules: takes, ask, seen, advisory, consents, editorial, freshness | 34 files passed, 376 tests passed |
+| API module: WhatsApp | **3 files passed, 5 failed; 65 tests passed, 8 failed** |
+| Database (pgTAP), all | `Files=68, Tests=5543`, `Result: PASS` |
+| Contracts | 25 files, 346 tests passed |
+| Admin, unit | 16 files, 127 tests passed |
+| Admin, database | 8 files, 154 tests passed |
+| Web | 153 files, 2,391 tests passed (second full run) |
+| Mobile | 129 files, 2,057 tests passed, 2 skipped |
+| Type check: contracts, API, admin, web, mobile | no errors |
+| Lint: the same five | no errors |
+| Web first-screen check | 63 pages, all under 300 KB. Plan page 296.6 KB (`main` alone 296.4). Biggest `/me` 299.2 KB (`main` alone 299.0) |
+
+- **WhatsApp:** not caused by pt5. On `main` at `c9c28b49e` with its own database and no pt5, the same 8 tests fail, and one more in `consent-race.test.ts` (9 failed, 64 passed). pt5 changes no WhatsApp file. I did not find the cause. The tests set their clock to 12:00 Nairobi and I ran them after that, so the time of day is worth checking first. `main` needs its own fix.
+- **Web:** the first full run, on a busy machine, had 1 failure of 2,391: `src/consumer/test/pf27fix.test.tsx`, "a refused refresh clears kept plans". It waits a short fixed time and uses no pt5 code. It then passed three times alone and in the second full run.
+- **Page size:** pt5 adds 0.2 KB. `/me` has 0.8 KB left, so the next change to it may go over.
+- The builder saw one phone test fail once and did not keep its name. No phone test failed here (one full run).
 
 ## Not checked
 

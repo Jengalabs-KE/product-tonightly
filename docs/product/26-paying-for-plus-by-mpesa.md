@@ -4,7 +4,7 @@ Version 4, 22 Dec 2026 (version 1, 9 Dec; versions 2 and 3, 9 and 10 Dec, fix re
 
 **Nothing here is live.** No till, no Daraja keys, no sandbox calls, no sign-ups. The upgrade button ends at "Payment is not open yet" until Nilay writes his yes in `DECISIONS.md` and the checks in section 13 are done.
 
-Marks: **[S]** from a repo document or the code, **[A]** assumed (to confirm), **[N]** Nilay decides (section 14). Every price and limit is an **example** until Nilay answers the B2 decision row (`docs/business/08-business-model.md`, section 7). Prices used below, all [A]: Plus KES 299 a month or KES 2,500 a year; Plus Group KES 799 a month; Plan pass KES 99 once (`docs/business/06-tiers-and-pricing.md`). The B2 screens are in `design/prototype-v3-data/`.
+Marks: **[S]** from a repo document or the code, **[A]** assumed (to confirm), **[N]** Nilay decides (section 14), **[open]** not settled yet, by the design or by Nilay. Every price and limit is an **example** until Nilay answers the B2 decision row (`docs/business/08-business-model.md`, section 7). Prices used below, all [A]: Plus KES 299 a month or KES 2,500 a year; Plus Group KES 799 a month; Plan pass KES 99 once (`docs/business/06-tiers-and-pricing.md`). The B2 screens are in `design/prototype-v3-data/`.
 
 ## 1. In one paragraph
 
@@ -131,7 +131,7 @@ Rules:
 
 | Way in | What ops decides | Way out |
 | --- | --- | --- |
-| A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag. A staff refund like this does not use up the user's once-a-year window |
+| A late result says "paid" for a payment we show as `failed` or `cancelled` (`paid_after_final`) | Was money taken? Check the till statement | Money taken: refund it in full (section 9; the user is told and can buy again). Not taken: clear the flag. A staff refund like this does not use up the user's once-a-year window [A, under N4] |
 | A late result says "failed" for a payment we show as `succeeded` | Did the money arrive? | Arrived: clear the flag. Not arrived: end the period (`ended_by_refund`-like, copy: "We couldn't confirm your payment for Plus, so it's off. Nothing more will be taken.") |
 | Reconciliation check 1 finds Plus on with no covering payment (section 10) | Is there a payment or comp we missed? | Found: link it and clear. Not found after 7 days [A]: back to `free` with "There was a mix-up with your Plus. It's off now. If money left your M-Pesa for it, tell us and we'll sort it out." |
 | A dispute opened by the user | Was the user charged wrongly? | As above |
@@ -184,9 +184,10 @@ No copy says "subscription will auto-renew", "free trial" or "cancel anytime": n
 ## 9. Refunds and disputes
 
 - **Refund window [N4], default:** a full refund if asked within 7 days of a Plus payment, once per account per year. Outside that, no part refunds; Plus runs to `paid_until`. "Refund after use" is allowed inside the window: Plus is light to serve, and the once-a-year limit stops abuse [A].
+- **Which staff refunds sit outside the once-a-year window:** (a) a refund for a late "paid" result on a payment we show as `failed` or `cancelled` (section 6.3) does not use up the window [A, under [N4]]. (b) A refund of a second payment for the same time (last bullet of this section) and (c) a staff-raised `plus_window` refund (the `RefundService` bullet below) are not tied to the window in the text, and the design does not say whether they use it up [open]. Until Nilay settles N4, a build should not count (b) or (c) against the user [A, under N4]. This list may not be complete: see also the wrong amount sent back (section 10, example 6), an earlier period refunded by staff (below) and money on the till with no intent (section 10, check 3) [open].
 - A refund is always the **whole** payment and ends that period at once (`ended_by_refund`; if it was an early renewal, `paid_until` steps back by that period instead).
 - **This does not fit the existing `RefundService`** [S]: its situations, reasons and bands are booking-based, refunds start only from the organiser's tap or automatically, and `whoMustAct` is `partner | venue`. Plus needs its own small refund path: a `plus_window` situation raised by the payer's tap inside the window or by staff, `whoMustAct: plansy`, no bands.
-- **How the money goes back.** With the safe default for N8 (no transaction-ID vault), refunds are **by hand**: ops reverses the payment from the Plansy till's M-Pesa business portal and records it (`recordPaidByHand`) [A: the portal reversal is to be confirmed on the real till]. If Nilay keeps a vault for the refund window, the Daraja reversal call can do it (it returns the whole amount, which fits). Sending money back is itself a money action: only staff can do it, and it is audited.
+- **How the money goes back.** With the safe default for N8 (no transaction-ID vault), refunds are **by hand**: ops reverses the payment from the Plansy till's M-Pesa business portal and records it (`recordPaidByHand`) [A: the portal reversal is to be confirmed on the real till]. [open]: `recordPaidByHand` (`services/payments/src/refunds.ts:387`) takes an existing refund and a partner reference, and was written for a refund the venue or partner paid. This design does not say which refund row ops creates for an `unknown`, `failed` or `cancelled` payment, what reference it records, or whether the 72-hour limit below applies to it. If Nilay keeps a vault for the refund window, the Daraja reversal call can do it (it returns the whole amount, which fits). Sending money back is itself a money action: only staff can do it, and it is audited.
 - In the app, only the latest paid period can be refunded; an earlier one goes to staff.
 - The money is due back within 72 hours, as for deposits [S].
 - Only the payer (inside the window) or staff can ask for a refund. Tilly can explain the rule and open the refund screen; it cannot ask for one.
@@ -281,7 +282,7 @@ Each has a safe default that holds until he answers.
 | N1 | Open payments for Plus | Not yet; open after section 13 | Not yet: finish B2 limits, then decide with real usage | Closed ("Payment is not open yet") |
 | N2 | Where Plus is sold | (a), (b) or (c) in section 12 | (a): M-Pesa on the web for most users, Android stays fee-free, iOS stays within 3.1.3(b) | No price, buy button, link or call to action in either native app |
 | N3 | How renewals work | (a) A tap and PIN each period; (b) an M-Pesa standing order (Ratiba) the user sets up in M-Pesa [A: check Daraja offers it to us]. (b) takes money with no fresh tap, so it needs Nilay to change D3 for Plus, with a reminder before each charge in place of the tap | (a): it keeps D3; revisit (b) only after 3 months of payments | (a) |
-| N4 | Refund window | 7 days full; 48 hours full; none | 7 days, once a year | 7 days |
+| N4 | Refund window. Also open: do staff refunds use up the once-a-year refund, and how is a refund by hand recorded (section 9)? | 7 days full; 48 hours full; none | 7 days, once a year | 7 days |
 | N5 | Grace after `paid_until` | 0, 3 or 7 days | 3 days | 3 days |
 | N6 | Prices and limits | From pbb1's B2 decision row | pbb1's recommendation | Shown as "example" everywhere |
 | N7 | Paybill or Buy Goods till | Paybill (carries an account reference per payment); till (simpler, no reference) | Paybill: the account reference matches a payment to its user on the statement | Paybill in the design |

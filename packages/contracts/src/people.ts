@@ -166,5 +166,7 @@ export const Save = z.object({
 });
 export const SaveResponse = z.object({ save: Save });
 export const SaveList = z.object({ saves: z.array(Save) });
+/** An app that can open a saved thing to do asks with things=1. An older one is sent places and events only. */
+export const SaveListQuery = z.object({ things: z.literal("1").optional() });
 
 export const FollowResponse = z.object({ following: z.boolean() });

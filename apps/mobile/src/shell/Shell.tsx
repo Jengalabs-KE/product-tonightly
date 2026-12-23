@@ -7,6 +7,8 @@ import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
+import { writePhoneSaves } from "@/src/features/onboarding/phoneKept";
+import { clearPhonePlans } from "@/src/features/onboarding/phonePlans";
 import { forgetAccount, makePrefs, type Prefs } from "./prefs";
 import { SessionStore, type SessionState } from "./session";
 
@@ -36,13 +38,17 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
       await prefs.markFirstOpenSeen();
-      if (isNew) await prefs.setOnboardingPending(s.user.id);
+      // No name: sign-up was left at the name step, so the rest of it is still to come.
+      if (isNew || !s.user.firstName) await prefs.setOnboardingPending(s.user.id);
       analytics?.newSession();
     },
     // Events of this account leave under its own session, before it ends.
     beforeSignOut: async () => analytics?.flush(),
     onSignedOut: async (userId) => {
       await forgetAccount(kv, userId);
+      // Anything still kept from before the account must not move into the next one that signs in here.
+      await clearPhonePlans(kv);
+      await writePhoneSaves(kv, []);
       analytics?.newSession();
     },
   });

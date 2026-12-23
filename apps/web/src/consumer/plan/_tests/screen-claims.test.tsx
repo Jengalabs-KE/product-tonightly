@@ -25,7 +25,7 @@ describe("who is coming (U17)", () => {
 
 describe("guests who are in (pf20-fix2)", () => {
   it("the table and the count take in guests, who are a number only", () => {
-    const out = draw(makeData({ planOver: { status: "locked", members: [member(ME), member(WANJIRU)], going: 5 }, result: makeResult() }), true);
+    const out = draw(makeData({ planOver: { status: "locked", members: [member(ME), member(WANJIRU)], coming: { count: 5, maybe: 0, setByHand: false, names: [] } }, result: makeResult() }), true);
     expect(out).toContain("5 coming");
     expect(out).toContain("a table for 5,");
     expect(out).toContain("and 3 more");

@@ -23,7 +23,7 @@ import { ConsentAsk, recordAnswer } from "../settings/ConsentAsk";
 import { DotsInput, StarInput } from "./inputs";
 import { useMedia, useVoice, type VoiceResult } from "./media";
 import {
-  blocker, cleanDish, createBody, EMPTY, fromTake, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, toggleDish, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
+  blocker, cleanDish, createBody, EMPTY, fromTake, markCleared, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, toggleDish, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, suggestionsFrom, toggle, updateBody,
   cleanCustomTag, quickTagSlugs, tagLabelOf, withAddedPhotos, type Photo, type TakeDraftState,
 } from "./model";
 
@@ -328,17 +328,21 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
     postingRef.current = true;
     setPosting(true);
     setError(null);
+    let sent: { path: string }[] | undefined;
     try {
       if (editId && editing.data) {
         const body = updateBody(d, editing.data.take);
         if (body) {
+          sent = body.photos;
           await b17.call("updateTake", { params: { takeId: editId }, body });
           analytics.track("review_edited", {});
         }
         router.back();
         return;
       }
-      const { take } = await b17.call("createTake", { body: createBody(d, target, planId) });
+      const body = createBody(d, target, planId);
+      sent = body.photos;
+      const { take } = await b17.call("createTake", { body });
       // v3 `take-posted`: say it is up, with Undo for 10 seconds; then the Take opens (see the effect below).
       // The keyboard goes and the fields stop taking text: words typed now would be lost when the Take opens.
       Keyboard.dismiss();
@@ -347,6 +351,7 @@ export function Composer({ target, planId, editId }: { target: TakeTarget; planI
       AccessibilityInfo.announceForAccessibility?.(POSTED_LINE);
     } catch (e) {
       setError(isNotServed(e) ? "Posting Takes opens soon. Your words are still here." : messageFor(e));
+      if (e instanceof ApiCallError) setD((x) => markCleared(x, sent, e.issues));
       if (e instanceof ApiCallError && e.code === "unauthorised") router.push("/welcome");
     } finally {
       postingRef.current = false;

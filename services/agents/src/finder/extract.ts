@@ -20,6 +20,7 @@ export const ExtractedItemSchema = z.object({
   avgSpendKes: z.number().nonnegative().max(1_000_000).optional(),
   priceMinKes: z.number().nonnegative().max(1_000_000).optional(),
   start: z.string().max(40).optional(), // ISO with offset, for events
+  startAsWritten: z.string().max(40).optional(), // set below, never by the model: a start that is not year first
   venueName: z.string().max(80).optional(),
   ageMin: z.number().int().min(0).max(25).optional(),
   evidence: z.string().max(300), // short quote from the text
@@ -83,7 +84,7 @@ export async function extractFromText(
       dropped.push({ name: it.name, reason: 'name not in source text' });
       continue;
     }
-    const kept: ExtractedItem = { ...it };
+    const kept: ExtractedItem = readableStart(it);
     if (kept.avgSpendKes !== undefined && !priceInText(kept.avgSpendKes, clean.text)) delete kept.avgSpendKes;
     if (kept.priceMinKes !== undefined && !priceInText(kept.priceMinKes, clean.text)) delete kept.priceMinKes;
     if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) delete kept.start;
@@ -131,6 +132,16 @@ export function startInText(start: string, text: string, postedAt?: string): boo
     (min === 0 && (has(`(?:from|at|@|till|doors|start(?:s|ing)?(?: at)?)\\s*0?${h12}(?![\\d:.])`) || has(`(?<!\\d)0?${h12}\\s*(?:-|–|to)\\s*\\d{1,2}(?:[:.]\\d{2})?\\s*[ap]m`))) ||
     (h === 12 && min === 0 && has('\\bnoon\\b')) || (h === 0 && min === 0 && has('\\bmidnight\\b'));
   return dayOk && timeOk;
+}
+
+/** A start is read only when it begins year-month-day: 05/03/2027 is 5 March here and 3 May to a computer. */
+export const yearFirst = (s: string): boolean => /^\s*\d{4}-\d{1,2}-\d{1,2}(?=t|\s|$)/i.test(s);
+
+/** A start in any other form is not a time: it is kept as words for the curator, who asks or looks. */
+function readableStart({ startAsWritten: _, ...it }: ExtractedItem): ExtractedItem {
+  if (!it.start || yearFirst(it.start)) return it;
+  const { start, ...rest } = it;
+  return { ...rest, startAsWritten: start };
 }
 
 function squash(s: string): string {

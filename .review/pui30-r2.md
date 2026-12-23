@@ -4,7 +4,7 @@ Blockers: 0
 Majors: 1
 
 Reviewed: `origin/oracle/pui30` at `02400807a4568d1b49fa6c3669df0dc27b2ebe67`. Fix diff read: `git diff da0cf006 origin/oracle/pui30` (4 files: `explore/layout.tsx`, `explore/layout.test.tsx`, `explore/explore.test.tsx`, `.handover/pui30-fix1.md`).
-Reviewer: a fresh session that did not write this code and is not the builder, the fixer or the round 1 reviewer. Model opus, effort high.
+Reviewer: a fresh session that did not write this code and is not the builder, the fixer or the round 1 reviewer.
 
 ## Round 1 blocker and major
 

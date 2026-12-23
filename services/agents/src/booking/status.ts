@@ -123,7 +123,7 @@ export function bookingStatus(b: Booking): BookingStatus {
       tone = 'good';
       const c = b.confirmed!;
       headline = `Booked: ${c.partySize} at ${t(c.slot)}`;
-      detail = c.by === 'user_reported' ? 'Confirmed by you.' : 'The venue confirmed. Your friends can see it on the plan.';
+      detail = c.by === 'user_reported' ? 'Confirmed by you.' : c.by === 'human' ? 'Our desk got a yes from the venue. Your friends can see it on the plan.' : 'The venue confirmed. Your friends can see it on the plan.';
       actions.push('cancel');
       break;
     }
@@ -155,7 +155,9 @@ export function bookingStatus(b: Booking): BookingStatus {
     case 'withdrawn':
       tone = 'ended';
       headline = 'Request withdrawn';
-      detail = 'The venue was told you no longer need the table.';
+      detail = b.closedToVenue
+        ? 'The venue was told you no longer need the table.'
+        : b.firstSentAt ? 'The venue has not been told. Call them if they expect you.' : 'The venue never got the request, so there is nothing to tell them.';
       actions.push('replan');
       break;
     case 'cancelled_by_user':

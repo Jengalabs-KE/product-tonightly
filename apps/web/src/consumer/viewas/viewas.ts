@@ -14,6 +14,8 @@ export const DEMO_PEOPLE = {
 
 /** Staging's seeded sign-in takes any 6 digits. */
 export const DEMO_CODE = "123456";
+/** With personal invite codes on (pt1) the demo people have no way in. */
+export const VIEW_AS_CLOSED = "The demo people can't sign in while personal invite codes are on.";
 export const TITLE_PREFIX = "Demo: ";
 
 /** True only on staging. Read on the server at request time, never in the browser. */
@@ -101,7 +103,9 @@ export async function signInAs(role: "organiser" | "friend", deps: SwitchDeps): 
   const who = DEMO_PEOPLE[role];
   await deps.signOut();
   save(null);
-  await deps.api.call("otpStart", { body: { phone: who.phone } });
+  const start = await deps.api.call("otpStart", { body: { phone: who.phone } });
+  // Never send the demo digits then: they would count as a wrong try.
+  if (start.codeKind === "invite") throw new Error(VIEW_AS_CLOSED);
   const session = await deps.api.call("otpVerify", { body: { phone: who.phone, code: DEMO_CODE, platform: "web" } });
   deps.signedIn(session);
   save({ role, userId: session.user.id });

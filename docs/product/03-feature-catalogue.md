@@ -10,6 +10,8 @@ Every feature, grouped by area. Feature IDs (A1, D12...) are used in every other
 
 **Priority key:** MVP (first Nairobi launch), V1 (about 3–6 months after), V2 (6–12 months), Later (no date), Dropped (decided against, reason given).
 
+**[open]:** Nilay decides (`docs/business/08-business-model.md`, section 7).
+
 **AI key:** None, Light (classification, extraction, ranking signals), Core (the feature is the AI).
 
 **Names in the app** (from `brand/BRAND.md`; these docs use the plain words on the left):
@@ -359,8 +361,8 @@ The core app stays free: hub, finder, plans, voting, booking, bill split and rev
 | ID | Feature | What it does | Origin | Priority | AI |
 | --- | --- | --- | --- | --- | --- |
 | R1 | Free allowances | Monthly allowances with a visible counter: 40 concierge turns (soft cap) and 10 live finder searches; past them, answers come from our database. | Business plan 06; `17` | MVP | None |
-| R2 | Plus | More concierge turns (200) and live searches (60) a month, priority booking on busy nights, early access to tickets where partners offer it, fewer promoted cards. | Business plan 06 | Later (2028) | None |
-| R3 | Plus Group tier (renamed from "Crew", founder decision #19, 30 Nov 2026) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches. | Business plan 06 | Later (2028) | None |
+| R2 | Plus | More concierge turns (200 [open]) and live searches (60 [open]) a month, priority booking on busy nights, early access to tickets where partners offer it, fewer promoted cards. | Business plan 06 | Later (2028) | None |
+| R3 | Plus Group tier (renamed from "Crew", founder decision #19, 30 Nov 2026) | For the organiser: Plus perks for up to 10 members inside their plans, partner venues' crew offers, shared 400 turns and 120 live searches [open, Plus Group limits]. | Business plan 06 | Later (2028) | None |
 
 ## Count
 

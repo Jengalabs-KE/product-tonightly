@@ -25,6 +25,10 @@ export interface FilterContext {
   config?: EngineConfig;
 }
 
+/** Limits that come from a person, not from the place. Others may only learn their effect, never which kind it is. */
+const PERSONAL: ReadonlySet<string> = new Set<ConstraintKind>(["diet", "allergy", "not_tonight", "age", "budget", "area"]);
+export const isPersonal = (kind: string): boolean => PERSONAL.has(kind);
+
 const DIET_WORDS: Record<Diet, string> = {
   vegan: "vegan",
   vegetarian: "vegetarian",
@@ -99,6 +103,30 @@ function add(list: Constraint[], kind: ConstraintKind, status: Constraint["statu
 
 function allergenWord(a: string): string {
   return a.replace(/_/g, " ");
+}
+
+/**
+ * A personal limit in words for the person it is about, and for nobody else.
+ * Built from the kind and the detail alone, so it cannot depend on who else has the same limit.
+ */
+export function ownLimitText(c: Constraint): string {
+  const word = (c.detail ?? "").replace(/_/g, " ");
+  switch (c.kind) {
+    case "diet":
+      return `it has no ${dietWord(c.detail ?? "")} options for you`;
+    case "allergy":
+      return `it's not safe for your ${word} allergy`;
+    case "not_tonight":
+      return `you said no ${word} tonight`;
+    case "area":
+      return "it's in an area you can't travel to";
+    case "budget":
+      return "it's over your budget";
+    case "age":
+      return "it's 18+ and you haven't told us you're 18 or older";
+    default:
+      return c.publicText;
+  }
 }
 
 /**

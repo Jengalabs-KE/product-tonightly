@@ -114,6 +114,8 @@ export interface Plan {
   utcOffsetMin: number;
   /** The organiser changed the cutoff. Otherwise K1 applies. */
   cutoffOverride?: EpochMs;
+  /** No cutoff at all: the organiser decides whenever they like ("I decide", plan/25). */
+  noCutoff?: boolean;
   /** Set by hand; otherwise everyone who is in. */
   headCountOverride?: number;
   lockedAt?: EpochMs;

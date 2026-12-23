@@ -11,7 +11,10 @@
  *   someone off or sends a reminder (two at most per person);
  * - the collector can start over only while nobody else has paid;
  * - the collector's M-Pesa number is shown to the Plan only while the Square up is open, and cleared
- *   once it is settled or dropped.
+ *   once it is settled or dropped;
+ * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
+ *   number cleared (migration pf37a_01), so someone else can start one. Until then everyone else still reads
+ *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -35,12 +38,17 @@ import {
   waive,
 } from "../../../../../services/payments/src/shares";
 
+/** Stands in for the ID of someone who is gone, as `private.draft_without_person` does in the saved split. */
+const NO_ONE = "00000000-0000-0000-0000-000000000000";
 const DECIDED = ["locked", "booking", "booked", "happened"];
 
 interface Row {
   id: string;
   planId: string;
-  createdBy: string;
+  /** Null once the person who paid has deleted their account. */
+  createdBy: string | null;
+  /** Cancelled because the person who paid is gone: still shown, read only. */
+  payerGone: boolean;
   mode: "even" | "custom" | "by_item";
   status: "open" | "settled" | "cancelled";
   payToNumber: string | null;
@@ -93,17 +101,20 @@ async function settleIfDone(tx: Tx, squareUpId: string): Promise<void> {
   if (left === 0) await tx`update public.square_ups set status = 'settled', pay_to_number = null, updated_at = now() where id = ${squareUpId}`;
 }
 
+/** The open one, else the newest that is settled or whose payer is gone. */
 async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row | null> {
   const [r] = await tx<Row[]>`
-    select id, plan_id, created_by, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
-      from public.square_ups where plan_id = ${planId} and status <> 'cancelled'
+    select id, plan_id, created_by, payer_gone, mode, status, pay_to_number, venue_name, total_minor, tip_minor, draft, posted_at, created_at
+      from public.square_ups where plan_id = ${planId} and (status <> 'cancelled' or payer_gone)
      order by (status = 'open') desc, created_at desc limit 1 ${forUpdate ? tx`for update` : tx``}`;
   return r ?? null;
 }
 
 async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | null }> {
   if (!r) return { squareUp: null };
-  const all = await shares(tx, r.id);
+  const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
+  // Gone from the Plan: the others cannot look them up, so their own line goes out without their ID.
+  const all = (await shares(tx, r.id)).map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : s));
   const order = r.draft?.members ?? [];
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
   const total = r.totalMinor / 100;
@@ -112,7 +123,8 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
     squareUp: {
       id: r.id,
       planId: r.planId,
-      collectorId: r.createdBy,
+      // They have no part in it if they come back.
+      collectorId: closed ? null : r.createdBy,
       mode: r.mode,
       status: r.status === "settled" ? "settled" : "open",
       currency: "KES",
@@ -127,6 +139,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       })),
       postedAt: r.postedAt ? r.postedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
+      ...(closed ? { payerGone: true } : {}),
     },
   };
 }
@@ -179,8 +192,13 @@ export const squareUpHandlers: Handlers = {
       const members = body.split.members;
       if (new Set(members).size !== members.length) throw bad("Someone is in the split twice.");
       if (members[0] !== user.userId) throw bad("The person who paid the bill comes first in the split.");
+      // The same order as an account deletion (accounts, then the Plan, then its members) and as leaving (the
+      // Plan, then its members), so none of them waits for another in a circle. Accounts in one order too.
+      await tx`select 1 from public.users where id = any (${members}::uuid[]) order by id for key share`;
+      await tx`select 1 from public.plans where id = ${params.planId} for key share`;
       const inPlan = await tx<{ userId: string }[]>`
-        select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])`;
+        select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])
+           for key share`; // nobody in the split can leave the Plan halfway through this
       // ps34 T40: guests who came by the plan link are in the split too, by their guest id.
       const guests = await tx<{ id: string; firstName: string }[]>`
         select id, first_name from public.plan_guests where plan_id = ${params.planId} and join_approved and id = any (${members}::uuid[])`;

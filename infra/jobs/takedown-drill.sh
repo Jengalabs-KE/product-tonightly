@@ -7,8 +7,8 @@
 # What it does:
 #   1. builds a throwaway database DRILL_DB_NAME (default tonightly_ps212_drill) from supabase/migrations,
 #      on the local Supabase container (apps/api/scripts/test-db.sh); never staging, never the shared database
-#   2. runs infra/jobs/drill/test_takedown_drill.py in the ingest image (tonightly-ingest:dev) with the real importers:
-#      seed every source, take down the way the admin console does, check each source and cache, import again, check again
+#   2. runs the tests in infra/jobs/drill in the ingest image (tonightly-ingest:dev) with the real importers:
+#      seed every store, take down the way the admin console does, check each store and cache, import again, check again
 #   3. drops the database (unless --keep)
 # It refuses any database whose name does not say test or drill. Made-up data only. Nothing is sent anywhere.
 # Exit: 0 the drill passed; 1 it failed (a leak: the failing line names the source); 2 bad usage; 3 refused.
@@ -46,6 +46,6 @@ drop() { docker exec -i "$CONTAINER" psql -X -q -U supabase_admin -d postgres -c
 echo "== running the drill"
 docker run --rm -u "$(id -u):$(id -g)" -e HOME=/tmp --network "$NET" -v "$ROOT:/repo:ro" -w /repo \
   -e PYTHONDONTWRITEBYTECODE=1 \
-  -e PYTHONPATH=/repo/services/ingest:/repo/services/vendor-import:/repo/services/discovery/src \
+  -e PYTHONPATH=/repo/services/ingest:/repo/services/vendor-import:/repo/services/own-import:/repo/services/discovery/src \
   -e DRILL_REPO=/repo -e DRILL_DATABASE_URL="postgresql://postgres:postgres@$CONTAINER:5432/$DB" \
   --entrypoint python "$IMAGE" -m pytest -p no:cacheprovider --rootdir /repo/infra/jobs/drill -v infra/jobs/drill

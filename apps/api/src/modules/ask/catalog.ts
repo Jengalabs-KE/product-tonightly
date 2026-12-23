@@ -64,6 +64,7 @@ import {
 } from "../../../../../services/agents/src/finder/explore";
 import type { CatalogPlace } from "../../../../../services/agents/src/finder/everyday";
 import { SOFT_TAGS } from "../../../../../services/agents/src/finder/rules";
+import { yearFirst } from "../../../../../services/agents/src/finder/extract";
 import { cityTime } from "../../../../../services/agents/src/util/clock";
 
 const DIETS: Diet[] = ["vegetarian", "vegan", "halal", "gluten_free", "kosher"];
@@ -696,11 +697,14 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       return { queueId: id };
     }
     const f = item.fields as Record<string, unknown>;
-    const start = typeof f.start === "string" ? new Date(f.start) : null;
+    // Only a start that begins with the year is stored as one; any other is shown to the curator as it was written.
+    const startText = typeof f.start === "string" && yearFirst(f.start) ? f.start : undefined;
+    const written = startText ? undefined : [f.start, f.startAsWritten].find((x): x is string => typeof x === "string" && x.trim() !== "");
+    const start = startText ? new Date(startText) : null;
     const urgent = !!start && !Number.isNaN(start.getTime()) && start.getTime() - Date.now() < 48 * 3600_000;
     const fields =
       item.kind === "event"
-        ? strip({ title: item.name, starts_at: f.start, venue_text: f.venueName, place_id: f.venueId, locality: f.area,
+        ? strip({ title: item.name, starts_at: startText, venue_text: f.venueName, place_id: f.venueId, locality: f.area,
                   price_from_minor: typeof f.priceMinKes === "number" ? f.priceMinKes * 100 : undefined, currency: typeof f.priceMinKes === "number" ? "KES" : undefined })
         : strip({ name: item.name, locality: f.area, price_per_head_minor: typeof f.avgSpendKes === "number" ? f.avgSpendKes * 100 : undefined, currency: typeof f.avgSpendKes === "number" ? "KES" : undefined });
     const id = await this.deps.db.service(null, async (tx) => {
@@ -712,7 +716,8 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       if (dupe) return dupe.id;
       const [c] = await tx<{ id: string }[]>`
         insert into public.candidates (kind, fields, evidence, source_id, confidence, decision)
-        values (${item.kind}, ${tx.json(fields as never)}, ${tx.json({ sources: item.sources, found_by_run: item.foundBy })}, ${sourceId},
+        values (${item.kind}, ${tx.json(fields as never)}, ${tx.json({ sources: item.sources, found_by_run: item.foundBy,
+                  ...(written ? { notes: [`start as written: ${written.slice(0, 40)}. Check the day and the month`] } : {}) })}, ${sourceId},
                 ${Math.min(0.79, item.confidence)}, 'queued')
         returning id`;
       const codes = item.kind === "place" ? ["finder_write_back", "new_venue"] : ["finder_write_back"];

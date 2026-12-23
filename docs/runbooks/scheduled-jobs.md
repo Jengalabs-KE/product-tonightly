@@ -18,7 +18,7 @@ Every job runs through `infra/jobs/run-job.sh`, which adds:
   the runner removes that container and starts the next try only when it is gone. If it will not stop, the job ends
   and alerts; it never runs two imports at once.
 - **Run record**: one line per run in `~/.local/state/plansy-jobs/runs.tsv` (started, job, result, tries, seconds, exit code). Logs in `~/.local/state/plansy-jobs/logs/`, kept 14 days.
-- **One alert**: after the last failed try, one FAIL alert through `infra/monitoring/alert.sh`, not again while it keeps failing, then one RECOVERED alert on the next good run.
+- **One alert**: after the last failed try, one FAIL alert through `infra/monitoring/alert.sh`, not again while it keeps failing, then one RECOVERED alert on the next good run. The health check does not send that job again while the alert is open (its line stays red), but only while the runner keeps renewing its mark (`<job>.failing`, renewed by each run that still fails): after `places` 192 h, `events` 7 h, `trends` 3 h, or a source's "Red after" time without a renewal (schedule removed, cron dead), the health check sends that job itself. Its RECOVERED alert for other problems names the jobs that are still failing. When `ALERT_ROUTES` names email, whatsapp or ntfy, the events, reddit and searchtrends jobs also stop posting that same failure to `DISCOVERY_ALERT_WEBHOOK`; their other notices still go there.
 - **Disk guard**: places and events download data. At 80% disk use or more they do not start, and they alert. Places downloads older than 21 days (`services/ingest/data/`) are deleted after each run.
 
 ## Google place IDs stay off
@@ -97,8 +97,38 @@ challenge) are deliberate stops: not retried, one alert. Nilay logs in himself w
 no script handles a password. To stop Instagram completely, pause both Instaloader routes: `ig:trends` and the
 discovery Instagram source, in `public.sources`.
 
-**Alerts, not pauses**: after 3 failed tries the runner alerts once and keeps the schedule. It does not pause the
+**Reddit and search trends** (`reddit`, `searchtrends`): a failed run (exit 1) is not tried again at once, because
+these sources never ask again after a refusal. The next hourly run is the retry. The first failed run alerts once.
+
+**Alerts, not pauses**: when a job fails the runner alerts once and keeps the schedule. It does not pause the
 source. A person decides whether to pause it in `public.sources`.
+
+## Google Maps reader: not scheduled
+
+The Google Maps public-page job (`services/gmaps`, source `google_maps_web`) has a reader but **no job
+line here**: nothing schedules it, `install-cron.sh` does not know it, and the source is paused in
+`public.sources`. It stays off until its review is clean and Nilay switches it on. On 23 Dec 2026 its
+one trial met Google's "limited view" for signed-out visitors and stopped, so switched on today it
+would stop at its first page each night. Details and commands: `services/gmaps/README.md`.
+
+By hand, for a look (it asks nothing while the source is paused):
+
+    DATABASE_URL=... GMAPS_DOCKER_NETWORK=... services/gmaps/bin/run.sh run --dry-run
+
+When a job line is added, it must treat exit code 3 (the site pushed back) like the Instagram job's
+deliberate stops: one alert, **no retry**. The job itself refuses to ask anything more on a day it has
+met a wall, so a retry would exit 0 and hide the alert.
+
+## Break a job on purpose
+
+This shows that a broken job gives one alert, not one per run, and that the next good run says so. It runs a made-up
+job, and the alert goes only to a log file and a stand-in receiver on the same machine. No settings are read, no
+real job or source runs, and no person is told.
+
+    bash infra/jobs/alert-drill.sh
+
+A pass ends with `Drill passed`. To watch a real source job's alert the same way, start
+`infra/monitoring/standin-receiver.py` and point the ntfy route at it (its first lines say how).
 
 ## Switch the jobs off
 
@@ -176,4 +206,4 @@ A job alert goes to the same routes as the health check. If a job fails two runs
 
 ## Walked once
 
-Not yet on staging.
+Not yet on staging. The alert drill passed on the server, from a work copy, on 23 Dec 2026.

@@ -251,10 +251,10 @@ export function decidePlan(input: PlanInput): PlanDecision {
 
 /**
  * The cutoff: the organiser's, or K1. With a hold, never past K7 minus 20
- * minutes (K8). Shape D has no cutoff.
+ * minutes (K8). Shape D and an "I decide" plan have no cutoff.
  */
 export function cutoffOf(plan: Plan, holdConfirmBy?: EpochMs): EpochMs | undefined {
-  if (plan.shape === "rsvp") return undefined;
+  if (plan.shape === "rsvp" || plan.noCutoff === true) return undefined;
   const base = plan.cutoffOverride ?? k1Cutoff(plan);
   return holdConfirmBy !== undefined ? Math.min(base, k8LatestCutoffWithHold(holdConfirmBy)) : base;
 }

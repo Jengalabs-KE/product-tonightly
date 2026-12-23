@@ -468,7 +468,7 @@ describe("the event page", () => {
     expect(v).toEqual({
       staleLine: null,
       name: "Benga Thursday", when: "Fri 11 Dec · 9pm · Sauti Lounge", venueName: "Sauti Lounge", placeId: "p-sauti",
-      tag: "Few left", checked: "Checked today 4pm", price: "KES 1,500", source: "From the ticket seller's page · checked 11 Dec", tickets: true,
+      tag: "Few left", checked: "Checked today 4pm", price: "KES 1,500", source: "From the ticket seller's page · checked 11 Dec", tickets: true, ticketUrl: null,
     });
   });
   it("an event from a paused source or already started is not shown", () => {

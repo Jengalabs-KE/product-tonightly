@@ -4,7 +4,8 @@ import { useCallback, useState } from "react";
 import { Pressable, View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useShell } from "@/src/shell/Shell";
-import { phoneKindName, readPhoneSaves, type PhoneSave } from "./phoneKept";
+import { phoneKindName, prunePhoneSaves, readPhoneSaves, type PhoneSave } from "./phoneKept";
+import { prunePhonePlans, readPhonePlans } from "./phonePlans";
 
 /**
  * Prototype v3 `no-account-me` (F4): no-account mode on the Me tab. What is kept on this phone,
@@ -18,16 +19,21 @@ import { phoneKindName, readPhoneSaves, type PhoneSave } from "./phoneKept";
 export function NoAccountMe() {
   const router = useRouter();
   const c = useTheme().colors;
-  const { kv } = useShell();
+  const { api, kv } = useShell();
   const [saves, setSaves] = useState<PhoneSave[] | null>(null);
+  const [plans, setPlans] = useState<number | null>(null);
   useFocusEffect(
     useCallback(() => {
       let live = true;
       void readPhoneSaves(kv).then((l) => live && setSaves(l));
+      void readPhonePlans(kv).then((l) => live && setPlans(l.length));
+      // Then drop what is no longer listed.
+      void prunePhoneSaves(api, kv).then((l) => live && setSaves(l));
+      void prunePhonePlans(api, kv);
       return () => {
         live = false;
       };
-    }, [kv]),
+    }, [api, kv]),
   );
   const n = saves?.length ?? 0;
   return (
@@ -45,6 +51,7 @@ export function NoAccountMe() {
       </View>
       <Text variant="footnote" color="muted" weight={600} style={{ marginTop: space[6], marginBottom: space[2] }}>Kept on this phone</Text>
       <View style={{ borderRadius: radius.lg, backgroundColor: c.card, overflow: "hidden" }}>
+        {plans ? <Row icon="calendar-check" title="Plans" value={String(plans)} testID="me-phone-plans" onPress={() => router.push("/plans")} /> : null}
         <Row icon="heart" title="Want to go" value={saves ? String(n) : "…"} testID="me-phone-saves" onPress={n > 0 ? () => router.push("/explore") : undefined} />
       </View>
       {saves && n > 0 ? (
@@ -64,7 +71,7 @@ export function NoAccountMe() {
   );
 }
 
-function Row({ icon, title, value, onPress, testID }: { icon: "heart" | "sliders-horizontal"; title: string; value?: string; onPress?: () => void; testID?: string }) {
+function Row({ icon, title, value, onPress, testID }: { icon: "heart" | "sliders-horizontal" | "calendar-check"; title: string; value?: string; onPress?: () => void; testID?: string }) {
   const c = useTheme().colors;
   return (
     <Pressable role={onPress ? "button" : undefined} onPress={onPress} disabled={!onPress} testID={testID} aria-label={value ? `${title}, ${value}` : title}

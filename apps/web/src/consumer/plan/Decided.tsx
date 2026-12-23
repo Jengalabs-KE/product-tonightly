@@ -4,7 +4,7 @@
 // gives the venue's own WhatsApp or phone, and says so.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, eventOffHeadline, eventStatusWord, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -146,13 +146,15 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
     );
   }
 
+  // The line that decided it is stored as the summary and again in the reasons: say it once.
+  const reasons = result.reasons.filter((r) => r !== result.summary);
   const name = winner.target?.name ?? "The winner";
   const href = winner.placeId ? placeHref({ id: winner.placeId, name }) : winner.eventId ? eventHref({ id: winner.eventId, title: name }) : null;
   const coming = plan.members.filter((m) => m.joinApproved && m.state === "in");
   const maybe = plan.members.filter((m) => m.joinApproved && m.state === "maybe").length;
-  // Members and guests who are in; only members are named. Never fewer than the person asking.
-  const going = plan.going ?? coming.length;
-  const seats = Math.max(1, going);
+  // Members and guests who are in; only members are named.
+  const going = comingOf(plan).count;
+  const seats = tableSizeOf(plan);
   const changed = eventStatusWord(winner.target?.eventStatus);
   const off = eventOffHeadline(winner.target?.eventStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
@@ -179,9 +181,9 @@ export function Decided({ data, onChange, initial }: { data: PlanData; onChange:
         </div>
         {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
         {result.summary ? <TillyBubble>{result.summary}</TillyBubble> : null}
-        {result.reasons.length ? (
+        {reasons.length ? (
           <ul className="plw-reasons" aria-label="Why it won">
-            {result.reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
+            {reasons.map((r) => <li key={r} className="t-body"><Icon name="check" size={18} /><span>{r.charAt(0).toUpperCase() + r.slice(1)}</span></li>)}
           </ul>
         ) : null}
         {result.tieMessage ? (

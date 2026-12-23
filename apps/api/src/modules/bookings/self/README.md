@@ -11,6 +11,7 @@ The organiser books the table themselves and records it here. Plan/12 section 3 
 | `POST /plans/:planId/bookings/:bookingId/approve` | Organiser | Their OK for a booking outside the standing approval. |
 | `POST /plans/:planId/bookings/:bookingId/cancel` | Organiser | Cancels a self booking and returns the text for the organiser to send. Plansy sends nothing. |
 | `POST /plans/:planId/bookings/:bookingId/check-in` | A member who is In, from 60 minutes before the table time to 4 hours after it, not on a closed plan | Marks the table arrived, once. A second check-in is refused. The plan becomes `happened` (T11). Refused: not In (403 `forbidden`), outside the time window (409 `conflict`), a closed plan (409 `plan_closed`), already checked in (409 `conflict`). |
+| `POST /plans/:planId/bookings/:bookingId/name-told` | Organiser | After a change of organiser: the new one says the venue has been told the new name. Sends nothing (`../handoff.ts`, pf25). |
 | `GET /plans/:planId/bookings` | Any approved member | The latest booking and the plan's booking log. |
 | `GET`, `PUT`, `DELETE /plans/:planId/standing-approval` | Read: members. Set and Stop: organiser | Limits for group size, spend a head and the table's time window (`modules/approvals/standing.ts`). |
 | `POST /plans/:planId/desk-requests` | Organiser | A hold or change request for the desk, with the time asked and an alarm 15 minutes later. Sends nothing; no agent acts. |

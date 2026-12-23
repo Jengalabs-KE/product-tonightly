@@ -148,3 +148,79 @@ describe("the live album port", () => {
     expect(big.steps).toContain("discard file:///cache/clean.jpg");
   });
 });
+
+describe("P6 on the album: M3-15 and M9-05", () => {
+  it("holds the photos' place while the list loads, then fades each photo in", async () => {
+    let done!: (a: AlbumView) => void;
+    const port = { ...fakePort(album()), list: () => new Promise<AlbumView>((r) => (done = r)) };
+    render(wrap(<NightAlbum planId={PLAN} port={port} />));
+    expect(id("album-skeleton").getAttribute("aria-label")).toBe("Loading the photos");
+    done(album());
+    await waitFor(() => expect(id("album-photos")).toBeTruthy());
+    expect(screen.queryByTestId("album-skeleton")).toBeNull();
+    const photo = id(`album-photo-${P1}`).querySelector("img")!;
+    expect(photo.getAttribute("data-fade")).toBe("180");
+    expect(photo.getAttribute("alt")).toBe("Photo added by Testguest");
+  });
+
+  it("the consent tick answers a touch", async () => {
+    render(wrap(<NightAlbum planId={PLAN} port={fakePort(album())} />));
+    await waitFor(() => expect(id("album-consent")).toBeTruthy());
+    const el = id("album-consent");
+    fireEvent.mouseDown(el, { button: 0 });
+    await waitFor(() => expect(Number(el.style.opacity || "1")).toBeLessThan(1));
+    fireEvent.mouseUp(el, { button: 0 });
+  });
+
+  it("the consent row is at least 44 points tall", async () => {
+    render(wrap(<NightAlbum planId={PLAN} port={fakePort(album())} />));
+    await waitFor(() => expect(id("album-consent")).toBeTruthy());
+    expect(parseFloat(getComputedStyle(id("album-consent")).minHeight)).toBeGreaterThanOrEqual(44);
+  });
+});
+
+describe("one photo added or removed does not blank the album", () => {
+  const P3 = "11111111-2222-4333-8444-777777777777";
+  /** Signs every link afresh on each answer, as the server does. */
+  function signingPort(): AlbumPort {
+    let n = 0;
+    const sign = (ids: string[]) => {
+      n++;
+      return album({ photos: ids.map((photoId) => ({ ...album().photos[0]!, photoId, canRemove: true, url: `https://storage.test/${photoId}?token=${n}` })) });
+    };
+    return {
+      list: async () => sign([P1, P2]),
+      add: async () => sign([P1, P2, P3]),
+      remove: async () => sign([P1]),
+      report: async () => undefined,
+    };
+  }
+  const src = (p: string) => id(`album-photo-${p}`).querySelector("img")!.getAttribute("src");
+
+  afterEach(() => { vi.restoreAllMocks(); });
+
+  it("keeps the links already on screen when a photo is added or removed", async () => {
+    render(wrap(<NightAlbum planId={PLAN} port={signingPort()} />));
+    await waitFor(() => expect(id("album-photos")).toBeTruthy());
+    fireEvent.click(id("album-consent"));
+    fireEvent.click(id("album-add-button"));
+    await waitFor(() => expect(id(`album-photo-${P3}`)).toBeTruthy());
+    expect(src(P1)).toBe(`https://storage.test/${P1}?token=1`);
+    expect(src(P2)).toBe(`https://storage.test/${P2}?token=1`);
+    expect(src(P3)).toBe(`https://storage.test/${P3}?token=2`);
+    fireEvent.click(id(`album-remove-${P2}`));
+    await waitFor(() => expect(screen.queryByTestId(`album-photo-${P2}`)).toBeNull());
+    expect(src(P1)).toBe(`https://storage.test/${P1}?token=1`);
+  });
+
+  it("takes the new link once the one on screen is close to its hour", async () => {
+    const start = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(start);
+    render(wrap(<NightAlbum planId={PLAN} port={signingPort()} />));
+    await waitFor(() => expect(id("album-photos")).toBeTruthy());
+    clock.mockReturnValue(start + 55 * 60_000);
+    fireEvent.click(id(`album-remove-${P2}`));
+    await waitFor(() => expect(screen.queryByTestId(`album-photo-${P2}`)).toBeNull());
+    expect(src(P1)).toBe(`https://storage.test/${P1}?token=2`);
+  });
+});

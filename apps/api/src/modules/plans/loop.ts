@@ -441,16 +441,29 @@ export async function lockOnLeader(tx: Tx, planId: string, by: string): Promise<
   // Locking on the leader keeps the vote's own "why" line (the step that decided it).
   const c = v2.confirmLeader(place, organiserName, reason);
   if (!c) throw nothingPasses();
-  await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, c, organiserName), by }, place);
+  await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, c, organiserName, place.removed), by }, place);
 }
 
 /**
  * The vote's "why" line is written before the lock: on a full tie it says the organiser picks, and
  * with no picks that the organiser is asked to confirm. Stored at the lock it says what happened:
  * `locker` is who locked, or null for the timer. Only the words change, never the place.
+ * Votes on a `removed` place are not counted, so the vote's line can say nobody voted when people
+ * did. It says so without naming who, or what ruled the place out: limits are private.
  */
-function lockedWhy(loop: Loop, c: { placeId: string; why: v2.Why }, locker: string | null): v2.Why {
-  const { why } = c;
+function lockedWhy(loop: Loop, c: { placeId: string; why: v2.Why }, locker: string | null, removed: v2.Decision["removed"]): v2.Why {
+  let { why } = c;
+  const gone = new Set(removed.map((r) => r.placeId));
+  const here = new Set(loop.input.people.filter((p) => p.in).map((p) => p.id));
+  if (loop.input.votes.some((v) => gone.has(v.placeId) && here.has(v.personId))) {
+    if (why.code === "no_votes") {
+      why = { ...why, line: why.line.replace("Nobody voted,", "No votes for a place that still fits everyone,") };
+    }
+    if (why.code === "no_picks_default") {
+      const name = loop.pitchName.get(c.placeId) ?? "the first place";
+      why = { ...why, line: why.line.replace(/^Nobody has picked yet, .+?, stands\./, () => `No picks for a place that still fits everyone, so ${name} stands.`) };
+    }
+  }
   const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
   if (why.code === "organiser_tiebreak" && locker !== null) {
     const name = loop.pitchName.get(c.placeId) ?? "one";
@@ -564,7 +577,7 @@ export async function evaluateLoop(
     const c = v2.confirmLeader(place, organiserName, step.reason);
     if (c) {
       // The vote's own line, not `c.why`: confirmLeader adds "confirmed it", and at the timer nobody did.
-      await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, { placeId: c.placeId, why: place.why }, null), by: null }, place);
+      await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, { placeId: c.placeId, why: place.why }, null, place.removed), by: null }, place);
       return { locked: true, how: c.lockReason };
     }
   }

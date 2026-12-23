@@ -175,6 +175,45 @@ describe("the line at the lock", () => {
     expect(r.lockReason).toBe("deadline");
   });
 
+  // People voted, but the place they chose stopped fitting someone's limit before the lock.
+  const rulingOut = (pitchId: string) =>
+    env.admin.sql`update public.places set age_limit = 18 where id = (select place_id from public.pitches where id = ${pitchId})`;
+  const noFitVotes = "No votes for a place that still fits everyone, so this is Plansy's best fit for the group.";
+
+  it("every vote was on a ruled-out place, locked by the organiser: it does not say nobody voted", async () => {
+    const p = await loopPlan(1);
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await lock(p.org, p.planId);
+    const r = await expectLine(p.org, p.planId, `${noFitVotes} Wanjiru confirmed it.`);
+    expect(r.winningPitchId).toBe(p.b);
+  });
+
+  it("every vote was on a ruled-out place, locked by the timer", async () => {
+    const p = await loopPlan(1);
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await runLockTimer(p.planId);
+    const r = await expectLine(p.org, p.planId, noFitVotes);
+    expect(r.winningPitchId).toBe(p.b);
+  });
+
+  it("every pick was on a ruled-out place, locked by the organiser: it does not say nobody picked", async () => {
+    const p = await loopPlan(1, "simple");
+    for (const who of [p.org, p.friends[0]!]) await vote(who, p.planId, p.a);
+    await rulingOut(p.a);
+    await lock(p.org, p.planId);
+    await expectLine(p.org, p.planId, `No picks for a place that still fits everyone, so ${p.nameB} stands. Wanjiru confirmed it.`);
+  });
+
+  it("every pick was on a ruled-out place, locked by the timer", async () => {
+    const p = await loopPlan(1, "simple");
+    await vote(p.friends[0]!, p.planId, p.a);
+    await rulingOut(p.a);
+    await runLockTimer(p.planId);
+    await expectLine(p.org, p.planId, `No picks for a place that still fits everyone, so ${p.nameB} stands.`);
+  });
+
   it("only the time was answered, locked by the timer: nobody confirmed the place", async () => {
     const places = await seedPlaces(env, 2, { priceMinor: 150000 });
     const org = await signIn(env);

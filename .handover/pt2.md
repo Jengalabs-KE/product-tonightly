@@ -17,7 +17,7 @@ Do not invite real testers yet: personal codes (PT1), an answer on registration,
 
 ## What we found that matters most
 
-- With the open test sign-in on, anyone with the link can sign in as any tester's number.
+- The test sign-in is not safe for real people. Personal codes come first.
 - After account deletion these stay: an open bill split's M-Pesa number, plan titles and notes, suggestion notes, plan history lines, report notes, messages to friends that name the person, what Tilly understood, the booking helper's memory, accepted event tips.
 - Backups are plain full copies kept by count, not by age. A rollback brings deleted people back.
 - A friend who joined by link has no way to delete themselves.

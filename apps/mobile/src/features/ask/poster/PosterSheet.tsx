@@ -1,11 +1,12 @@
 import { ageLabel, type EventFields, type Submission } from "@tonightly/contracts";
 import { useMemo, useState } from "react";
-import { ActivityIndicator, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
-import { Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space, useTheme } from "@/src/ui";
+import { Appear, Button, Chip, ChipRow, Field, Notice, Photo, Sheet, Surface, Switch, Text, TillyBubble, TrustMark, radius, space } from "@/src/ui";
 import { EAT_MS, localMidnight, whenLabel } from "../model/time";
 import { canPick, pickPoster } from "./pick";
 import { KeyboardSpace } from "../components/keyboard";
+import { PosterFormSkeleton, THUMB } from "../components/skeletons";
 import { NEEDED, splitStart, type PosterPort } from "./posterPort";
 
 /** C-POS v1 (docs/legal/07), with the app's new name. */
@@ -18,9 +19,6 @@ export const C_POS = {
 };
 
 type Step = { s: "choose" } | { s: "paste" } | { s: "reading" } | { s: "review"; sub: Submission } | { s: "sent"; sub: Submission; organiser: boolean };
-
-/** The thumbnail beside the details in the review step. */
-const THUMB = space[16] + space[2];
 
 const CATS: Array<[NonNullable<EventFields["category"]>, string]> = [["events", "Event"], ["nightlife", "Night out"], ["food", "Food"], ["drinks", "Drinks"], ["family", "Family"], ["culture", "Culture"], ["business", "Business"]];
 
@@ -41,7 +39,6 @@ export function PosterSheet(p: Props) {
 }
 
 function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
-  const c = useTheme().colors;
   const [step, setStep] = useState<Step>({ s: "choose" });
   const [error, setError] = useState<string | null>(null);
   const [paste, setPaste] = useState("");
@@ -130,12 +127,15 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
             <KeyboardSpace />
           </>
         ) : step.s === "reading" ? (
-          <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", paddingVertical: space[3] }} role="status" aria-live="polite">
-            <ActivityIndicator color={c.primary} />
-            <Text variant="body" color="text-2">Tilly is reading it…</Text>
-          </View>
-        ) : step.s === "review" ? (
           <>
+            <View role="status" aria-live="polite">
+              <Text variant="body" color="text-2">Tilly is reading it…</Text>
+            </View>
+            {/* The details land here, so nothing pushes in. */}
+            <PosterFormSkeleton thumb />
+          </>
+        ) : step.s === "review" ? (
+          <Appear rise={0} style={{ gap: space[4] }}>
             <View style={{ flexDirection: "row", gap: space[3], alignItems: "center" }}>
               <Photo quiet width={THUMB} height={THUMB} radius={radius.md} />
               <View style={{ flex: 1, gap: space[1] }}>
@@ -188,7 +188,7 @@ function PosterBody({ onClose, port, signedIn, onSignIn }: Props) {
             <Button full disabled={!canSend} loading={busy} onPress={() => void send(step.sub)} testID="poster-send">Send to our team</Button>
             {missing.length ? <Text variant="footnote" color="text-muted" style={{ textAlign: "center" }}>{`Still needed: ${missing.map((k) => ({ title: "name", startsAt: "day and time", venueName: "venue", category: "kind of event" } as Record<string, string>)[k]).join(", ")}.`}</Text> : null}
             <KeyboardSpace />
-          </>
+          </Appear>
         ) : (
           <>
             <TillyBubble>{step.organiser || !step.sub.hasPoster ? "Thanks! A person on our team checks it, and we'll tell you when it's live." : C_POS.forwarderThanks}</TillyBubble>

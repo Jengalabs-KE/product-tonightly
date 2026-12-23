@@ -219,7 +219,7 @@ export async function createAsk(
   if (!eligibility.eligible) throw refusal(eligibility.reason);
 
   if (body.placeId) {
-    const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId}`;
+    const [place] = await tx<{ id: string }[]>`select id from public.places where id = ${body.placeId} and private.place_is_live(id)`;
     if (!place) throw notFound("No such place.");
   }
 

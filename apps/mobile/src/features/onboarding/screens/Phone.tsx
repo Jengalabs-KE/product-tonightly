@@ -2,7 +2,8 @@ import { keptPlanPassed } from "@tonightly/contracts";
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { Redirect, useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Pressable } from "@/src/ui";
 import { messageFor } from "@/src/shell/api";
 import { PRIVACY_URL, TERMS_URL } from "@/src/shell/config";
 import { normalisePhone } from "@/src/shell/phone";
@@ -113,7 +114,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
             {/* Told at the moment we collect the number (Kenya Data Protection Act s.29). Not a consent. */}
             <View style={{ gap: space[1] }} testID="privacy-line">
               <Text variant="caption" color="text-2">We use your number to sign you in and so friends can add you. We never show it on your profile.</Text>
-              <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}
+              <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }}
                 onPress={() => void Linking.openURL(PRIVACY_URL).catch(() => undefined)}>
                 <Text variant="caption" color="primary" weight={700}>How we use your number and data (Privacy notice)</Text>
               </Pressable>
@@ -124,7 +125,7 @@ function PhoneForm({ flow }: { flow: Flow }) {
                 // Unticking after a code was sent takes the acceptance back: the code screen then sends you here.
                 if (!v) setTermsTickedAt(null);
               }} label={TERMS_BOX} testID="terms-agree" />
-              <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="terms-link"
+              <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} testID="terms-link"
                 onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
                 <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
               </Pressable>

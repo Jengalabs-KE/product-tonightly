@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
-import { Button, Chip, ChipRow, Icon, MyBubble, Notice, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/ui";
+import { View } from "react-native";
+import { Appear, Button, Chip, ChipRow, Icon, MyBubble, Notice, Pressable, TAP, Tag, Text, TillyBubble, space, useTheme } from "@/src/ui";
 import type { AskOption, AskQuota } from "../model/contract";
 import { plannable, type Turn } from "../model/thread";
 import { OptionRow, PickCard, type CardHandlers } from "./OptionCard";
+import { OptionSkeleton } from "./skeletons";
 
 export const EXAMPLES = ["Rooftop for 6 on Friday, halal, under 2k", "Live music tonight under 1,500", "Sunday brunch with kids in Karen", "Comedy tomorrow"];
 /** Tilly chat opens with these (docs/product/11, F-6). */
@@ -11,6 +12,9 @@ export const CHAT_STARTERS = ["Plan Friday with my crew", "Something new this we
 
 /** Chat content sits to the right of Tilly's avatar: avatar width plus the gap beside it. */
 export const INDENT = space[8] + space[2];
+
+/** The status line's height, the same for "thinking" and for a step with its detail, so what is under it stays put. */
+export const STATUS_HEIGHT = space[10];
 
 export interface TurnHandlers extends Omit<CardHandlers, "saved"> {
   saved: Set<string>;
@@ -26,8 +30,8 @@ export interface TurnHandlers extends Omit<CardHandlers, "saved"> {
 function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) {
   const c = useTheme().colors;
   return (
-    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginLeft: INDENT }} role="status" aria-live="polite" testID={`searching-${step}`}>
-      <ActivityIndicator size="small" color={c.primary} />
+    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginLeft: INDENT, minHeight: STATUS_HEIGHT }} role="status" aria-live="polite" testID={`searching-${step}`}>
+      <Icon name={step === "web" ? "globe-hemisphere-east" : "magnifying-glass"} size={18} color={c.primary} />
       <View style={{ flex: 1 }}>
         <Text variant="footnote" weight={600} color={step === "web" ? "primary-text" : "text-2"}>{step === "web" ? "Searching the web…" : "Searching our places and events…"}</Text>
         {detail ? <Text variant="footnote" color="text-muted">{detail}</Text> : null}
@@ -40,8 +44,8 @@ function Searching({ step, detail }: { step: "ours" | "web"; detail?: string }) 
 function Thinking() {
   const c = useTheme().colors;
   return (
-    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginLeft: INDENT }} role="status" aria-live="polite" testID="thinking">
-      <ActivityIndicator size="small" color={c.primary} />
+    <View style={{ flexDirection: "row", gap: space[3], alignItems: "center", marginLeft: INDENT, minHeight: STATUS_HEIGHT }} role="status" aria-live="polite" testID="thinking">
+      <Icon name="sparkle" fill size={18} color={c.primary} />
       <Text variant="footnote" weight={600} color="text-2">Tilly is thinking…</Text>
     </View>
   );
@@ -49,7 +53,7 @@ function Thinking() {
 
 function Link({ children, onPress, testID }: { children: string; onPress: () => void; testID?: string }) {
   return (
-    <Pressable role="link" onPress={onPress} hitSlop={space[3]} testID={testID} style={{ minHeight: TAP, justifyContent: "center" }}>
+    <Pressable role="link" feedback="dim" onPress={onPress} hitSlop={space[3]} testID={testID} style={{ minHeight: TAP, justifyContent: "center" }}>
       <Text variant="footnote" color="primary-text" weight={600}>{children}</Text>
     </Pressable>
   );
@@ -95,6 +99,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
 
       {turn.status === "streaming" && !turn.searching && !turn.options.length ? <Thinking /> : null}
       {turn.searching ? <Searching step={turn.searching.step} detail={turn.searching.detail} /> : null}
+      {/* Holds the place of the first card until it lands. */}
+      {turn.status === "streaming" && !turn.options.length ? <View style={{ marginLeft: indent }}><OptionSkeleton big={results} /></View> : null}
 
       {a?.kind === "options" ? <TillyBubble showName={!results}>{a.intro}</TillyBubble> : null}
       {a && a.kind !== "options" ? (
@@ -113,7 +119,8 @@ export function TurnView({ turn, first, chat, now, quota, latest, h }: { turn: T
       {a?.kind === "options" && a.followUp ? <Notice tone="info" icon="timer">{a.followUp.notice}</Notice> : null}
 
       {a?.kind === "no_results" && shown.length ? <View style={{ marginLeft: indent }} testID="closest-label"><Text variant="footnote" weight={600} color="text-muted">Closest we have</Text></View> : null}
-      {shown.length ? <View style={{ gap: space[3], marginLeft: indent }}>{shown.map(card)}</View> : null}
+      {/* The cards fade in over the skeleton; nothing moves. */}
+      {shown.length ? <Appear rise={0} style={{ gap: space[3], marginLeft: indent }}>{shown.map(card)}</Appear> : null}
       {!results && !all && turn.options.length > 3 ? (
         <View style={{ marginLeft: INDENT }}><Link onPress={() => setAll(true)}>{`Show ${turn.options.length - 3} more`}</Link></View>
       ) : null}

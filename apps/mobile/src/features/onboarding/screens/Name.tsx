@@ -1,7 +1,8 @@
 import { Button, Notice, space, TAP, Text, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
+import { Pressable } from "@/src/ui";
 import { messageFor } from "@/src/shell/api";
 import { TERMS_URL, TERMS_VERSION } from "@/src/shell/config";
 import { useSession, useShell } from "@/src/shell/Shell";
@@ -126,7 +127,7 @@ export function NameScreen() {
           <View style={{ gap: space[1] }} testID="terms-line">
             <Text variant="footnote" color="text-2">This number is new to Plansy, so this makes your account.</Text>
             <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label={TERMS_BOX} testID="terms-agree" />
-            <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
+            <Pressable role="link" feedback="dim" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
               <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
             </Pressable>
           </View>

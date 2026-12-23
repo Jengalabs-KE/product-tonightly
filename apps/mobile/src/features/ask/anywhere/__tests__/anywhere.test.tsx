@@ -404,6 +404,9 @@ describe("states", () => {
     const loading = await screen.findByTestId("tilly-loading");
     expect(loading.textContent).toBe("Tilly is looking");
     expect(loading.getAttribute("role")).toBe("status");
+    // M9-08: a card-shaped skeleton holds the answer's place; no spinner.
+    expect(screen.getByTestId("option-skeleton-pick")).toBeTruthy();
+    expect(screen.queryByRole("progressbar")).toBeNull();
     await act(async () => finish());
     await screen.findByText("What are you in the mood for?");
     expect(screen.queryByTestId("tilly-loading")).toBeNull();

@@ -11,8 +11,7 @@ import { NewPlan } from "../NewPlan";
 import { PlanHome, preloadPlanParts, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
 import { SelfBookingScreen, type SelfBookingInitial } from "../SelfBooking";
-import { SquareUp } from "../SquareUp";
-import { ME, PITCH_A, PITCH_B, PITCH_C, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
+import { ME, PITCH_A, PITCH_B, PITCH_C, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeSummaries, member, NJERI, OTIENO, world } from "./world";
 
 type View = { as?: string; search?: string; el: () => ReactElement };
 
@@ -127,11 +126,6 @@ export const VIEWS: Record<string, View> = {
   "plan-loading": { el: () => <PlanHome planId={PLAN} /> },
   "plan-missing": { el: () => home({ error: new ApiCallError(404, "not_found", "No such Plan.") }) },
   "plan-error": { el: () => home({ error: new ApiCallError(0, "network", "Network request failed") }) },
-  "square-up": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000" }} /> },
-  "square-up-custom": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", mode: "custom" }} /> },
-  "square-up-shares": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: makeShares() }} /> },
-  "square-up-problem": { el: () => <SquareUp planId={PLAN} initial={{ plan: makePlan(locked), total: "3,000", reply: { ok: false, message: "Enter the bill total in shillings." } }} /> },
-  "square-up-loading": { el: () => <SquareUp planId={PLAN} /> },
   // F19: invites nobody answered. Last in the list, so earlier snapshots keep their ids.
   "plan-unanswered": { el: () => home({ data: makeData({ planOver: { members: [member(ME), member(NJERI, { answered: false, state: "invited" })] } }) }) },
   "plan-unanswered-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", members: [member(ME), member(NJERI, { answered: false, state: "invited" })], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },

@@ -13,7 +13,6 @@ export const SHOTS: Record<string, string> = {
   "new-plan": "new-plan",
   "plan-voting": "plan-voting",
   "plan-itson": "plan-itson",
-  "square-up": "square-up-shares",
   // More states, shot only with --all (kept out of git).
   "x-plan-voting-member": "plan-voting-member",
   "x-plan-no-pitches": "plan-no-pitches",
@@ -26,7 +25,6 @@ export const SHOTS: Record<string, string> = {
   "x-plan-call-off": "plan-call-off",
   "x-plan-missing": "plan-missing",
   "x-plan-error": "plan-error",
-  "x-square-up-before": "square-up-custom",
   "x-booking-start": "booking-start",
   "x-booking-opened": "booking-opened",
   "x-booking-no-number": "booking-no-number",

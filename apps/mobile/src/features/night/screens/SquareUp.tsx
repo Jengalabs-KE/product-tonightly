@@ -174,6 +174,8 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
   const guestsIn = guests.some((g) => members.includes(g.id));
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
+  // A custom split keeps its rows, and so its amount boxes, while the sums are wrong: the box to correct is one of them.
+  const rows: Array<{ memberId: string; share: number | null }> = answer.ok ? answer.result.lines : mode === "custom" ? members.map((memberId) => ({ memberId, share: null })) : [];
   const payTo: PayTo | null = (() => {
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
@@ -306,23 +308,25 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
         {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
 
         <SectionLabel>Who pays what</SectionLabel>
-        {answer.ok ? (
+        {rows.length ? (
           <View testID="split-lines">
-            {answer.result.lines.map((l) => (
+            {rows.map((l) => (
               <View key={l.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line }}>
                 <Text variant="label" style={{ flex: 1 }}>{l.memberId === paidBy ? `${names[l.memberId]} (paid the bill)` : names[l.memberId] ?? "Friend"}</Text>
                 {mode === "custom" && l.memberId !== paidBy ? (
                   <View style={{ width: 120 }}>
-                    <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={String(l.share)} keyboardType="number-pad"
+                    <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={l.share === null ? "Amount" : String(l.share)} keyboardType="number-pad"
                       onChangeText={(t) => setFixed((f) => ({ ...f, [l.memberId]: t }))} testID={`fixed-${l.memberId}`} />
                   </View>
                 ) : null}
-                <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text>
+                {l.share !== null ? <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text> : null}
               </View>
             ))}
-            <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
-              {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
-            </Text>
+            {answer.ok ? (
+              <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
+                {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
+              </Text>
+            ) : null}
             {mode === "custom" ? <Text variant="caption" color="muted">Leave an amount blank and that person shares what's left evenly.</Text> : null}
             {!iPaid && myLine ? (
               <Card style={{ padding: 16, marginTop: 14 }}>
@@ -333,9 +337,8 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
               </Card>
             ) : null}
           </View>
-        ) : (
-          <Text variant="body" color={answer.empty ? "muted" : "error"} testID="split-problem">{answer.message}</Text>
-        )}
+        ) : null}
+        {answer.ok ? null : <Text variant="body" color={answer.empty ? "muted" : "error"} style={rows.length ? { marginTop: 12 } : undefined} testID="split-problem">{answer.message}</Text>}
 
         {iPaid ? (
           <>

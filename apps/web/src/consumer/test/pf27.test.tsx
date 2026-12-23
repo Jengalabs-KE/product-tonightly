@@ -241,7 +241,9 @@ describe("web Activity has the phone's content and states", () => {
   it("opens only pages the web has", () => {
     const id = "11111111-1111-4111-8111-111111111111";
     expect(webHref(`tonightly://plan/${id}`)).toBe(`/plans/${id}`);
-    expect(webHref(`tonightly://plan/${id}/square-up`)).toBe(`/plans/${id}/square-up`);
+    // The Square up that knows the shared split: your own part and who to pay (M1, pwalk4).
+    expect(webHref(`tonightly://plan/${id}/square-up`)).toBe(`/night/${id}/square-up`);
+    expect(webHref(`tonightly://plan/${id}/booking`)).toBe(`/plans/${id}/booking`);
     expect(webHref(`plansy://take/${id}/comments`)).toBe(`/takes/${id}`);
     expect(webHref(`tonightly://crew/${id}/new-plan`)).toBe("/plans/new");
     expect(webHref("tonightly://plan/abc")).toBeNull();

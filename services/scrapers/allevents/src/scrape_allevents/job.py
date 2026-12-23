@@ -24,6 +24,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Callable
 
+from discovery.optout_link import domain_covers
+
 SOURCE_ID = "scrape:allevents"
 SITE = "allevents.in"
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
@@ -139,10 +141,8 @@ def kill_switch_reasons(store: Any, source_id: str = SOURCE_ID, site: str = SITE
                    where d.id = ? and (s.paused or s.opted_out)""", (source_id,)).fetchone()
             if row:
                 out.append(PAUSED)
-        site_l = site.lower()
         for r in db.execute("select value from discovery_optouts where kind = 'domains'").fetchall():
-            v = str(r[0]).lower().removeprefix("www.")
-            if v == site_l or site_l.endswith("." + v):
+            if domain_covers(str(r[0]), site):
                 out.append(DOMAIN_DOWN)
                 break
     except Exception as e:  # noqa: BLE001 - any failure here must stop the job, never open it

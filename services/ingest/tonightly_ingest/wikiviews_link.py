@@ -21,6 +21,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 
+from ._optout_link import url_key
 from .match import NAME_NEAR, NAME_STRONG, name_similarity, normalise
 
 LINK_MAX_M = 250  # article pin to place pin; a venue's article is pinned on the venue
@@ -138,11 +139,12 @@ def parse_article_url(url: str) -> tuple[str, str]:
 def url_optout_ids(links: Iterable[tuple[str, str, str]], patterns: Iterable[str]) -> list[str]:
     """Ids of the (id, lang, title) links whose article URL is in `public.source_optouts` (scope url).
     The stored pattern is lower-cased and trimmed, and may be the plain or the percent-encoded form,
-    the desktop or the mobile host: both sides are decoded and lower-cased before they are compared."""
+    the desktop or the mobile host, and any other form the shared rule knows (discovery/optout_link.py):
+    both sides are decoded and lower-cased before they are compared."""
     out: set[tuple[str, str]] = set()
     for pat in patterns:
         try:
-            lang, title = parse_article_url(pat)
+            lang, title = parse_article_url(f"https://{url_key(pat)}")
         except ValueError:
             continue
         out.add((lang, title.strip().lower()))

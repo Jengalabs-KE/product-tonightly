@@ -38,6 +38,7 @@ from .store import (
     Store,
     Tx,
     google_key_vars,
+    link_opted_out,
     market_on,
     opted_out,
 )
@@ -324,12 +325,7 @@ def _events(tx: Tx, src: SourceInfo, d: dlv.Delivery, run_id: str | None) -> Cou
         if e.external_id in blocks.external_ids:
             n["skipped_blocked"] += 1
             continue
-        if any(
-            u and pattern.lower() in u.lower()
-            for u in (e.page_url, e.ticket_url)
-            for pattern, scope in optouts
-            if scope in ("domain", "url")
-        ):
+        if link_opted_out(e.page_url, optouts) or link_opted_out(e.ticket_url, optouts):
             n["skipped_opted_out"] += 1
             continue
         pid = venues.get(e.venue_external_id or "")

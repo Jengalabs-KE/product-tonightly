@@ -18,6 +18,7 @@ import { stream } from "hono/streaming";
 import { randomUUID } from "node:crypto";
 import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
+import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
 import { guardAnswer } from "../../lib/venue-guard";
@@ -191,6 +192,9 @@ export function mountAskStream(app: Hono, deps: Deps): void {
     if (body.mode === "voice" && !asker.user.signedIn) throw unauthorised("Sign in to ask by voice.");
     if (body.voicePath && !body.voicePath.startsWith(`${asker.user.userId}/`)) throw forbidden("That voice note is not yours.");
     const rt = await askRuntime(deps);
+    // Staff paused Tilly (console, Agents): nothing is read, searched, counted or recorded.
+    const off = await agentOff(deps, "finder", ASK_CITY);
+    if (off && body.voicePath) await rt.voice?.remove(body.voicePath).catch(() => undefined);
     const previous = body.followUpOf && asker.user.signedIn ? await previousQuery(deps, asker.user.userId, body.followUpOf) : undefined;
     const runId = randomUUID();
     const signal = c.req.raw.signal;
@@ -208,6 +212,10 @@ export function mountAskStream(app: Hono, deps: Deps): void {
       };
       try {
         await send({ type: "run", runId, quota: await quotaOf(rt, asker) });
+        if (off) {
+          await send({ type: "error", message: OFF.ask });
+          return;
+        }
         let text = body.text ?? "";
         let sttCost = 0;
         if (body.mode === "voice") {
@@ -226,6 +234,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
           requestId: runId,
           previous,
           signal,
+          // Reading web pages is the extraction agent's work, with its own switch.
+          webOff: await agentOff(deps, "extraction", ASK_CITY),
           onEvent: (e: FinderEvent) => {
             events = events
               .then(async () => send((await showableEvent(deps, e)) as AskStreamEvent))

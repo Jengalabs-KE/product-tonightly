@@ -109,6 +109,8 @@ export interface AskOptions {
    * used, and no card carries a personal reason.
    */
   planId?: string;
+  /** Staff paused the reading of web pages: level 2 does not run, and the answer says so. */
+  webOff?: boolean;
 }
 
 /** One run of `find_things` inside an Ask: the request sent, the reply, and what was dropped. */
@@ -374,7 +376,8 @@ export class Finder {
 
     // 4. Escalate only if needed, and only if the person is still there.
     if (goodCount() < need && !advisoryStop && !opts.signal?.aborted && this.d.liveWeb !== false && !opts.rulesOnly) {
-      if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
+      if (opts.webOff) notes.add(COPY.webOff);
+      else if (user.liveWebAllowed === false) notes.add(COPY.signInForLive);
       else if ((await this.quota.used(user.userId, 'live_asks')) >= this.limits.liveWebPerDay) notes.add(COPY.liveLimitReached);
       else {
         const q = query;

@@ -19,7 +19,7 @@ export default async function Agents() {
           Everything is paused: {show(everything.reason)} (by {who(everything.set_by)}, {formatTime(everything.created_at as string)}).
         </p>
       ) : null}
-      <p className="muted">Tilly&apos;s runs in the last 24 hours, every logged step that messaged a venue, changed a booking or touched a payment, and the pause switches. The worker checks the switches before every tool call.</p>
+      <p className="muted">Tilly&apos;s runs in the last 24 hours, every logged step that messaged a venue, changed a booking or touched a payment, and the pause switches. An agent checks the switches each time it starts work and before each message to a venue. While Tilly is paused, people read that it is off for now. Pausing moderation changes nothing yet: the automatic holds on Takes are safety rules and stay on.</p>
       <h2>Last 24 hours</h2>
       <table>
         <thead>

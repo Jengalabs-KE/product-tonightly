@@ -36,6 +36,7 @@ export const COPY = {
   feedback: 'Wrong or missing? Tell us',
   vague: 'What are you in the mood for?',
   rulesOnly: 'Tilly is answering from our listings only right now, so this may be less exact than usual.',
+  webOff: 'Searching the web is off for now. These come from what we already know.',
   signInForLive: 'Sign in to let Tilly search the web too. These come from what we already know.',
 };
 

@@ -16,6 +16,7 @@ import { GUEST, type Limit } from "../../lib/limits";
 import { countingLinkMisses } from "../../lib/link-misses";
 import type { Deps } from "../../deps";
 import { askLimitChecks } from "../plans/list";
+import { agentOff, ASK_CITY, OFF } from "../../lib/agent-pause";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
@@ -748,6 +749,8 @@ const linkHandlers = {
       if (!g.joinApproved) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
       return { g, setting: await settingOf(tx, p) };
     });
+    // Staff paused Tilly (console, Agents): said before any of today's questions is used up.
+    if (await agentOff(deps, "finder", ASK_CITY)) return { kind: "nothing" as const, message: OFF.guestAsk, picks: [] };
     // The guest's own count first, so someone over it does not use up the plan's.
     await allow(deps, GUEST.askPerGuest, `guest:${g.id}`, "That's your questions for Tilly today. Ask again tomorrow.");
     await allow(deps, GUEST.askPerPlan, `plan:${setting.planId}`, "This plan has used today's questions for Tilly. Ask again tomorrow.");

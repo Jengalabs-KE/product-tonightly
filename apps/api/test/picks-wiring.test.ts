@@ -14,10 +14,11 @@ vi.mock("../src/modules/pitches/candidates", () => ({ explorePicksPort }));
 vi.mock("../src/modules/ask/runtime", () => ({
   askRuntime: async () => ({ catalog: { marker: "catalog" }, tilly: { audit: { marker: "audit" } } }),
 }));
+vi.mock("../src/lib/agent-pause", async (real) => ({ ...(await real<typeof import("../src/lib/agent-pause")>()), agentOff: async () => false }));
 vi.mock("../src/modules/ask/suggest", () => ({
   CapReached: class CapReached extends Error {},
   PlanNotOpen: class PlanNotOpen extends Error {},
-  planForPicks: async () => ({ open: true, groupSize: 2, tillyPicksOn: true }),
+  planForPicks: async () => ({ open: true, citySlug: "nairobi", groupSize: 2, tillyPicksOn: true }),
   suggestPorts: () => ({ marker: "old-ports" }),
 }));
 vi.mock("../src/modules/ask/agents", () => ({

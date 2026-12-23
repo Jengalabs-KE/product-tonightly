@@ -42,7 +42,7 @@ from zoneinfo import ZoneInfo
 from .budget import LOCAL_MAX_PAGE_SECONDS, LocalReaderBudget, local_reader_budget, night_count_start
 from .config import (LOCAL_ENDPOINT_ENV, LOCAL_MODEL_ENV, LOCAL_PAGE_CAP_ENV, LOCAL_PAGE_TIMEOUT_ENV, PACKAGE_ROOT,
                      CityConfig, load_city, local_reader_override)
-from .extract import LOCAL_NO_ANSWERS_IN_A_ROW, Extractor, check_local_endpoint, is_free_own_server, local_provider
+from .extract import LOCAL_NO_ANSWERS_IN_A_ROW, PAUSED, Extractor, check_local_endpoint, is_free_own_server, local_provider
 from .fetch import PostTransport
 from .schedule import ScheduleConfig, tick_lock
 
@@ -164,7 +164,7 @@ class NightBatchBudget(LocalReaderBudget):
 class Step:
     """What one `step()` did. `kind` is `sent` when a page went out; otherwise why nothing did:
     off, address, outside (outside the window, or no time left to finish a page), empty, cap, load, lock, tick
-    (a page would still run when the next tick comes: left for the tick), error."""
+    (a page would still run when the next tick comes: left for the tick), paused (by staff), error."""
 
     kind: str
     why: str = ""
@@ -194,7 +194,8 @@ class NightBatch:
                  clock: Callable[[], datetime] | None = None, sleep: Callable[[float], None] = _time.sleep,
                  read_load: Callable[[], Any] = system_load_per_cpu, max_load: float = DEFAULT_MAX_LOAD_PER_CPU,
                  wait_seconds: float = DEFAULT_WAIT_SECONDS, rest_seconds: float = DEFAULT_REST_SECONDS,
-                 off_reason: str = "", tick_window_start: time | None = None, log: Callable[[str], None] = lambda message: None):
+                 off_reason: str = "", tick_window_start: time | None = None, city_id: str | None = None,
+                 log: Callable[[str], None] = lambda message: None):
         if isinstance(max_load, bool) or not isinstance(max_load, (int, float)) or not (0 < max_load < math.inf):
             raise ValueError("the load limit must be a number above 0")
         self.store = store
@@ -212,7 +213,7 @@ class NightBatch:
         self.log = log
         self.tick_window_start = tick_window_start   # the tick's window start: its pages share this night's cap
         # No company budget is given: this worker has no way to pay for anything.
-        self.extractor = Extractor(store, provider)
+        self.extractor = Extractor(store, provider, city=city_id)
 
     @classmethod
     def from_city(cls, city: CityConfig, store, var_dir: Path, post: PostTransport | None = None, **kwargs) -> "NightBatch":
@@ -221,7 +222,7 @@ class NightBatch:
         provider, why = local_provider(city.local_reader, post=post)
         sched = ScheduleConfig.from_city(city)
         return cls(store, provider, Path(var_dir) / f"tick-{city.id}.lock", tz=sched.tz, city_tz=city.tz, off_reason=why,
-                   tick_window_start=sched.window_start, **kwargs)
+                   tick_window_start=sched.window_start, city_id=city.id, **kwargs)
 
     def _now(self) -> datetime:
         return self.sched.local(self._clock())
@@ -277,6 +278,8 @@ class NightBatch:
             except Exception as e:  # noqa: BLE001 (a database hiccup must not end the night: the marks keep it safe)
                 self.store.db.rollback()
                 return Step("error", f"{type(e).__name__}: {str(e).splitlines()[0][:160] if str(e) else ''}")
+        if out.get("paused") and not out.get("submitted"):
+            return Step("paused", PAUSED)
         if out.get("submitted"):
             return Step("sent", "", int(out.get("answered", 0)), int(out.get("no_answer", 0)), budget.load_seen)
         if budget.refused_kind in (None, "one_page"):

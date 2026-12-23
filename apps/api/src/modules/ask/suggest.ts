@@ -194,13 +194,13 @@ async function countRuns(tx: Parameters<Parameters<Deps["db"]["service"]>[1]>[0]
 }
 
 /** The Plan exists, the caller is an approved member, and how many are in. */
-export async function planForPicks(deps: Deps, planId: string, userId: string): Promise<{ groupSize: number; tillyPicksOn: boolean; open: boolean }> {
-  const [row] = await deps.db.service(userId, (tx) => tx<{ status: string; settings: Record<string, unknown>; member: boolean; inCount: number }[]>`
-    select p.status, p.settings,
+export async function planForPicks(deps: Deps, planId: string, userId: string): Promise<{ groupSize: number; tillyPicksOn: boolean; open: boolean; citySlug: string }> {
+  const [row] = await deps.db.service(userId, (tx) => tx<{ status: string; settings: Record<string, unknown>; member: boolean; inCount: number; citySlug: string }[]>`
+    select p.status, p.settings, coalesce((select c.slug from public.cities c where c.id = p.city_id), 'nairobi') as city_slug,
            exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${userId} and m.join_approved and m.state <> 'out') as member,
            (select count(*) from public.plan_members m where m.plan_id = p.id and m.join_approved and m.state <> 'out')::int as in_count
       from public.plans p where p.id = ${planId} and p.kind = 'plan'`);
   // Not a member looks the same as no Plan at all (parties are not Plans for Tilly: B31 request).
   if (!row || !row.member) throw notFound("No such Plan.");
-  return { groupSize: Math.max(1, row.inCount), tillyPicksOn: row.settings?.tilly_picks !== false, open: isOpen(row.status) };
+  return { groupSize: Math.max(1, row.inCount), tillyPicksOn: row.settings?.tilly_picks !== false, open: isOpen(row.status), citySlug: row.citySlug };
 }

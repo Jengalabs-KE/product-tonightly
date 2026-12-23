@@ -10,6 +10,7 @@
  * - A new tap (send, the other time, cancel) is checked by the booking machine and spent with
  *   `useApproval`, in the same transaction as the send it allowed.
  */
+import { anyPause, bookingOffLine, OFF, pausesOn } from "../../../lib/agent-pause";
 import { ApiError, bad, notFound } from "../../../lib/errors";
 import { useApproval as spendApproval, type ApprovalAction } from "../../approvals/gate";
 import { lockPlanRow } from "../../plans/engine";
@@ -76,6 +77,10 @@ function refusalMessage(reason: string | undefined): string {
   if (r === "plan_moved:booked") return "This plan already has a table. Cancel it first.";
   if (r === "plan_moved:voting") return "The group is choosing again. Pick the place first, then ask for the table.";
   if (r === "plan_moved:changed") return "Your plan's place or time changed since we asked this venue. Withdraw this request, then ask again.";
+  // Before "used" below, which "paused" ends with.
+  if (/agent_paused/.test(r)) return OFF.booking;
+  if (/venue_paused_by_ops/.test(r)) return OFF.bookingVenue;
+  if (/city_paused/.test(r)) return OFF.bookingCity;
   if (/expired/.test(r)) return "That tap has expired. Check the details and tap again.";
   if (/used/.test(r)) return "That tap was already used. Tap again.";
   if (/details_mismatch|wrong_/.test(r) || /no_approval/.test(r)) return "The details changed since you tapped. Check them and tap again.";
@@ -131,12 +136,16 @@ export const tillyBookingHandlers: AgentHandlers = {
   tillyBookingSuggest: agentHandler("tillyBookingSuggest", async ({ deps, user, body }) => {
     return deps.db.service(user.userId, async (tx) => {
       let defaults: { partySize?: number; slot?: string } | undefined;
+      let city = "nairobi";
       if (body.planId) {
         await requireMember(tx, body.planId, user.userId);
         const plan = await lockPlanRow(tx, body.planId, false);
+        city = plan.citySlug ?? city;
         // Members and guests who are in, as on every booking screen.
         defaults = { partySize: Math.min(Math.max((await headCountOf(tx, plan)).total, 1), 40), ...(plan.wStart ? { slot: plan.wStart.toISOString() } : {}) };
       }
+      const paused = await pausesOn(tx, "booking", { city });
+      if (anyPause(paused)) return { reply: bookingOffLine(paused), picks: [], draft: null, missing: [], needsTap: true as const };
       const venues = (await demoPlaces(deps, tx)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
       const s = TB.suggestBooking({ text: body.text, venues, now: new Date(), defaults });
       return {
@@ -170,6 +179,8 @@ export const tillyBookingHandlers: AgentHandlers = {
         where d.place_id = ${body.placeId} and p.listing_status <> 'removed'`;
       if (!demo) throw notFound("Tilly can't book that place yet. Book it yourself.");
       await requireMadeUp(deps, tx, body.placeId); // pt4: a listed venue with a contact outside the reserved range
+      const paused = await pausesOn(tx, "booking", { placeId: body.placeId });
+      if (anyPause(paused)) throw new ApiError(409, "conflict", bookingOffLine(paused));
       const slot = new Date(body.slot);
       if (slot.getTime() < Date.now() + 2 * HOUR) throw bad("The table must be at least 2 hours away for Tilly to ask the venue.");
       if (slot.getTime() > Date.now() + 90 * 24 * HOUR) throw bad("The table must be within 90 days.");
@@ -221,8 +232,10 @@ export const tillyBookingHandlers: AgentHandlers = {
 
   answerTillyCounter: agentHandler("answerTillyCounter", async ({ deps, user, params, body }) => {
     return afterCommit(await deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row) => {
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row, ctx) => {
         if (!body.accept) return { event: { type: "decline_counter" } };
+        // Paused: the yes could not reach the venue, so it is not taken. Declining and withdrawing still work.
+        if (anyPause(ctx.pauses)) throw new ApiError(409, "conflict", bookingOffLine(ctx.pauses));
         const details = approvalDetailsFor(row.agentMemory).counter_accept;
         if (!details) throw new ApiError(409, "conflict", "There's no other time to take.");
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);

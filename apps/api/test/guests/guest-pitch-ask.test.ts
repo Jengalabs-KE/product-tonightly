@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { GUEST } from "../../src/lib/limits";
 import { whenOf } from "../../src/modules/ask/guest";
+import { lift, pause } from "../pause";
 import { askEnv, seedTagged, type AskEnv } from "../../src/modules/ask/test/helpers";
 import { caller, expectApiError, seedEvent, seedPlaces, signIn, tomorrowEvening, type TestEnv } from "../helpers";
 
@@ -277,6 +278,21 @@ const inWestlands = (planId: string) =>
   env.admin.sql`update public.plans set area_id = (select id from public.areas where name = 'Westlands' limit 1) where id = ${planId}`;
 
 describe("a guest asks Tilly", () => {
+  it.each([["all", null], ["agent", "finder"]] as const)("pwfix-pause: %s %s paused: Tilly says it is off, and none of today's questions is used", async (scope, target) => {
+    const p = await plan();
+    const g = await join(p.code);
+    await pause(env, scope, target);
+    try {
+      // One more than a guest has in a day: a counted question would be refused.
+      for (let i = 0; i <= GUEST.askPerGuest[0].max; i++) {
+        expect(await askAs(g, p.params, "rooftop drinks")).toMatchObject({ kind: "nothing", message: expect.stringMatching(/off for now/), picks: [] });
+      }
+    } finally {
+      await lift(env);
+    }
+    expect((await askAs(g, p.params, "rooftop drinks")).picks.length).toBeGreaterThan(0);
+  });
+
   it("answers from the plan's own area and time, calls no model and writes nothing", async () => {
     const p = await plan();
     await inWestlands(p.id);

@@ -68,6 +68,13 @@ our data; web search and the page reader stay off. Settings (`services/agents/sr
 | `EMBEDDINGS_URL`, `EMBEDDINGS_API_KEY`, `EMBEDDINGS_MODEL` | tier EMB, B25's embedder |
 | `TILLY_FIXTURE_WEB=1` | tests and local runs only: made-up web pages |
 
+## Pause switches
+
+Staff can pause an agent, a city or everything (console, Agents). `src/lib/agent-pause.ts` asks the database
+each time, before the work starts: `finder` stops Ask, `suggest` stops Tilly's picks, `take_helper` stops Take
+drafts, `extraction` stops reading submissions and web pages. People read "off for now", never the reason, and
+nothing is counted against their day.
+
 ## Mounting (B09)
 
 `src/app.ts` needs one line: `mountAsk(app, deps)` from `./modules/ask`. The submission reader for B31:

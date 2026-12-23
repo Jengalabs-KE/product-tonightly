@@ -5,6 +5,7 @@ import { AuditLog } from '../src/audit/log.js';
 import { PLACES } from '../src/fixtures/places.js';
 import { classifyKey } from '../src/finder/classify.js';
 import { BudgetBreaker, MVP_LIMITS, UserQuota } from '../src/finder/limits.js';
+import { COPY } from '../src/guardrails/topic.js';
 import { resolveWindow } from '../src/finder/query.js';
 import { Finder, placeOpenIn } from '../src/finder/router.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
@@ -73,6 +74,14 @@ describe('finder routing and guardrails', () => {
     const a = await finder.ask(user(), 'best biryani near Parklands');
     expect(a.levelReached).toBe(1);
     expect(tools.web.calls).toHaveLength(0);
+  });
+
+  it('pwfix-pause: with web reading paused it stays with what we know, and says so', async () => {
+    const { finder, tools } = setup();
+    const a = await finder.ask(user(), 'sushi in Westlands', { webOff: true });
+    expect(a.levelReached).toBe(1);
+    expect(tools.web.calls).toHaveLength(0);
+    expect(JSON.stringify(a)).toContain(COPY.webOff);
   });
 
   it('escalates to the web, sends new finds to the queue with source and confidence', async () => {

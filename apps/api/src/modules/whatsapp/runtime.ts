@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { TESTER_CODES_AND_SENDER } from "../../config";
 import type { Deps } from "../../deps";
+import { agentOff } from "../../lib/agent-pause";
 import type { Tx } from "../../lib/db";
 import { AgentOutbox, DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
 import type { WhatsappConfig } from "./config";
@@ -61,6 +62,8 @@ export class WhatsappRuntime {
   private readonly outbox = new AgentOutbox();
   private approved = new Set<string>();
   private approvedAt = 0;
+  /** Staff paused Tilly's plans (console, Agents), as read at the start of this unit of work. */
+  private tillyPaused = false;
   private readonly clock: Clock;
 
   constructor(
@@ -100,6 +103,7 @@ export class WhatsappRuntime {
     try {
       if (got === "new" || !this.gw) await this.load();
       await this.refreshTemplates();
+      this.tillyPaused = await agentOff(this.deps, "plan_manager");
       const result = await fn(this.gw!);
       await this.save(result, after);
       return result;
@@ -136,7 +140,7 @@ export class WhatsappRuntime {
       // in-memory fake the suggestions are the fixture ones. On a real site, and over any transport that can reach a phone,
       // Tilly offers no place (the gateway drops made-up ones itself) until the real list is joined.
       // "Book" hands over through one agent-event row and never reaches a venue.
-      people: { enabled: this.cfg.peopleFlow, booking: new DbBookingPort(this.outbox), ...(deps.config.env === "local" || deps.config.env === "test" ? {} : { suggestions: new NoSuggestions() }) },
+      people: { enabled: this.cfg.peopleFlow, paused: () => this.tillyPaused, booking: new DbBookingPort(this.outbox), ...(deps.config.env === "local" || deps.config.env === "test" ? {} : { suggestions: new NoSuggestions() }) },
     });
   }
 

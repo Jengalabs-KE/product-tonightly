@@ -3,7 +3,7 @@ import { activeWindow, defaultDeadline, lastClose, timeOptions, v2 } from "@toni
 import type { Deps } from "../../deps";
 import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
-import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
+import { ApiError, bad, EndedLink, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
 import { enqueue } from "../../worker/queue";
@@ -380,9 +380,9 @@ export const planHandlers: Handlers = {
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
     // A link stops working when the Plan ends (docs/product/04 step 2).
     // A switched-off link shows nothing, like an expired one.
-    if (p?.status === "cancelled" && p.settings.anyone_with_link !== false) throw notFound("This plan was called off.");
-    if (!p || ["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false)
-      throw notFound("This link has expired.");
+    if (!p) throw notFound("This link has expired.");
+    if (p.status === "cancelled" && p.settings.anyone_with_link !== false) throw new EndedLink(404, "not_found", "This plan was called off.");
+    if (["expired", "happened"].includes(p.status) || p.settings.anyone_with_link === false) throw new EndedLink(404, "not_found", "This link has expired.");
     const linkOn = true;
     return {
       title: p.title,

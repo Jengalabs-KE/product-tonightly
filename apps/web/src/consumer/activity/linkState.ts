@@ -21,6 +21,8 @@ export function cardLine(card: Pick<GuestCard, "status" | "cutoff" | "winner">, 
       return ["It's on", card.winner?.name].filter(Boolean).join(" · ");
     case "happened":
       return ["Done", card.winner?.name].filter(Boolean).join(" · ");
+    case "cancelled":
+      return "This plan was called off";
     default:
       return LINK_GONE_LINE;
   }

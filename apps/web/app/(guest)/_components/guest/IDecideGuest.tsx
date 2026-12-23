@@ -7,7 +7,7 @@
  * the state and makes the calls.
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { clockIn, dayIn, hourIn, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
+import { clockIn, dayIn, hourIn, iDecideClosedLine, iDecideHeadline, inWords, whenIn, type GuestIDecide, type IDecideWhen } from "@tonightly/contracts";
 import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
@@ -60,6 +60,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
   const count = d.inCount === 0 ? "No one is in yet" : inWords(d.inCount);
   const mine = suggestionLine(d);
   const names = whoLine(card);
+  const closed = iDecideClosedLine(d);
   const isEvent = d.place.kind === "event";
   return (
     <Frame bar="wide">
@@ -76,6 +77,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
           <p className="pg-note" role="status" data-testid="is-over">{children ? "This one is over. Answers are closed." : "This one is over, so there's nothing left to answer."}</p>
         ) : (
           <>
+            {closed ? <p className="pg-note" role="status" data-testid="closed">{closed} {who} decides.</p> : null}
             <div className="pg-panel" data-testid="answer">
               <p className="pg-label" role="status" aria-live="polite">
                 {d.askAgain

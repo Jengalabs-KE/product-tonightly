@@ -4,7 +4,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { clockIn, dayIn, iDecideHeadline, inWords, whenIn, type IDecideView, type ResponseOf } from "@tonightly/contracts";
+import { clockIn, dayIn, iDecideClosedLine, iDecideHeadline, inWords, whenIn, type IDecideView, type ResponseOf } from "@tonightly/contracts";
 import { Button, Tag, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -42,6 +42,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
   const params = { planId: plan.id };
   const what = view.changed === "place" ? "place" : "time";
   const comeBack = canBringBack(plan);
+  const closed = going ? iDecideClosedLine(view) : null;
 
   /** One change at a time; then the page is read again and the sheet opens with what happened. */
   const act = async (key: string, work: () => Promise<unknown>, then?: SendHow) => {
@@ -111,6 +112,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
       {error ? <Notice tone="error">{error}</Notice> : null}
       {view.phase === "over" ? <Notice tone="plain">This one is over. No more answers can come in.</Notice> : null}
       {going && view.place.name === null ? <Notice tone="warning">This place isn&apos;t listed any more. {host ? "Take a suggestion, or call it off and ask about another place." : "The organiser can pick another."}</Notice> : null}
+      {closed && !host ? <Notice tone="warning">{closed} The organiser decides.</Notice> : null}
       {booking && view.phase === "on" ? <Notice tone="warning">The venue booking stays cancelled. Book again if you still want the table.</Notice> : null}
 
       <section className="plw-card plw-stack" aria-labelledby="in-h">
@@ -162,6 +164,7 @@ export function IDecideHome({ data, view, meId, reload, initial, sendFirst = fal
               <Text variant="body" color="2" as="p" className="plw-card-note">You don&apos;t need everyone&apos;s answer. People can still say yes or no after you say it&apos;s on.</Text>
             </div>
           ) : <Heading id="decide-h">Keep your group up to date</Heading>}
+          {closed ? <Notice tone="warning">{closed} Check with the place before you {view.phase === "asking" ? "say it's on" : "go"}{organiser && !view.timeFixed ? ", or change the time" : ""}.</Notice> : null}
           {view.phase === "asking" ? <ActionButton full icon="check" loading={busy === "on"} disabled={!!busy || view.place.name === null} onClick={itsOn}>It&apos;s on</ActionButton> : null}
           <div className="plw-row">
             {plan.linkCode ? <ActionButton kind={view.phase === "asking" ? "tinted" : "filled"} icon="export" disabled={!!busy} onClick={() => setSend(sendNow(view))}>{view.phase === "asking" ? "Send the link again" : "Send the update"}</ActionButton> : null}

@@ -173,10 +173,26 @@ describe("which plans a link opens", () => {
     expect((await card(g.who, code)).you!.firstName).toBe("Chui");
   });
 
-  it("a cancelled plan is gone: every route is 404", async () => {
+  it("a cancelled plan says it was called off, with nothing else in it; every change is 409", async () => {
     const { plan, code, pitchIds } = await newPlan();
     const g = await join(code);
     await env.admin.sql`update public.plans set status = 'cancelled' where id = ${plan.id}`;
+    const base = `/guest/plans/${code}`;
+    for (const who of [caller(env), g.who]) {
+      const res = await who.raw("GET", base);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ status: "cancelled", options: [], winner: null, organiser: null, names: null, inCount: 0 });
+    }
+    await expectRaw(await caller(env).raw("POST", `${base}/join`, {}), 409, "plan_closed");
+    await expectRaw(await g.who.raw("PUT", `${base}/vote`, { pitchId: pitchIds[0]!, value: "in" }), 409, "plan_closed");
+    await expectRaw(await g.who.raw("PUT", `${base}/answer`, { state: "out" }), 409, "plan_closed");
+    await expectRaw(await g.who.raw("PUT", `${base}/name`, { firstName: "Late" }), 409, "plan_closed");
+  });
+
+  it("an expired plan is gone: every route is 404", async () => {
+    const { plan, code, pitchIds } = await newPlan();
+    const g = await join(code);
+    await env.admin.sql`update public.plans set status = 'expired' where id = ${plan.id}`;
     await expectGoneEverywhere(code, g.who, pitchIds[0]!);
   });
 });

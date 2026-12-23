@@ -51,6 +51,18 @@ export function openFor(opening: TimeRange[], range: TimeRange): boolean {
   return mergeRanges(opening).some((o) => covers(o, range));
 }
 
+/**
+ * How much of the range the place is closed for: all of it, a part, or none (null). The words for the
+ * group are in `CLOSED_WORDS`.
+ */
+export function closedDuring(opening: TimeRange[], range: TimeRange): Closed | null {
+  if (openFor(opening, range)) return null;
+  return mergeRanges(opening).some((o) => intersect(o, range)) ? "part" : "all";
+}
+
+export type Closed = "all" | "part";
+export const CLOSED_WORDS: Record<Closed, string> = { all: "closed at the plan's time", part: "closed for part of the time" };
+
 function lengthMin(r: TimeRange): number {
   return (r.end - r.start) / MINUTE_MS;
 }

@@ -68,10 +68,12 @@ import type { RouteDef } from "./routes";
  *    nothing stored but the daily count. It searches the plan's own area and time; no member's
  *    needs, budget, place or history is read. A fair daily limit per guest and per plan (429
  *    rate_limited, nothing runs);
+ *  - a cancelled vote plan can be read until two days after its end: `status` is "cancelled", with no places,
+ *    counts or names;
  *  - every change locks the plan row first, so it cannot slip in beside a lock;
- *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, cancelled
- *    or expired plan), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
- *    change on a happened plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
+ *  - errors: 404 link_gone (no such link, link switched off, a party, an old-style plan, an
+ *    expired plan, or a cancelled one two days after its end), 401 guest_token_invalid, 409 plan_closed (a vote after the lock, or any
+ *    change on a happened or cancelled plan), 409 plan_full, 409 join_needs_approval, 409 conflict,
  *    429 rate_limited.
  */
 export const GuestLinkParams = z.strictObject({ linkCode: z.string().regex(/^[A-Za-z0-9_-]{6,16}$/) });

@@ -64,7 +64,7 @@ export function TakesPage() {
       <Section title="Takes about you" aside={takes?.length ? <div className="v-seg"><SegmentedControl label="Which Takes" value={filter} onChange={(v) => setFilter(v as Filter)} options={[{ value: "all", label: `All ${takes.length}` }, { value: "open", label: `No reply ${open}` }]} /></div> : null}
         intro="Reply once to each Take, in public. Be polite, never share a guest's details, and never offer anything for a changed review.">
         {error ? <Notice tone="error">{error}</Notice> : null}
-        {takes === null && !error ? <Loading label="Loading Takes" /> : null}
+        {takes === null && !error ? <Loading shape="rows" label="Loading Takes" /> : null}
         {takes && takes.length === 0 ? <Text variant="body" color="text-2" as="p">No Takes yet. They appear here when guests review you on Plansy.</Text> : null}
       </Section>
       {shown.map((t) => <TakeItem key={t.id} take={t} onChange={setOne} />)}

@@ -7,6 +7,9 @@ dependencies = ["psycopg[binary]==3.3.9"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0", "ruff==0.17.6"]
+# Only the live reader needs a browser: `uv sync --group live`, then `playwright install chromium`.
+# Playwright for Python is Apache-2.0. Tests use fakes and need neither.
+live = ["playwright==1.66.1"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

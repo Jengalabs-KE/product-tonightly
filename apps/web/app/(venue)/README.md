@@ -55,7 +55,7 @@ sidebar as in the prototype. Light and dark follow the device.
   lives here: `_components/`, `_lib/`, `_mock/`, `_styles/venue.css`, `_tests/`, `_e2e/`.
 - **Components:** all from `@tonightly/ui-web` (Button, TextField, Chip, Toggle, Badge,
   TrustLabel, CredentialMark, Freshness, Notice, SegmentedControl, TabBar, TrackerSteps,
-  TakeCard, Illustration, Wordmark, Icon, Text). The kit has no select, text area, checkbox or
+  TakeCard, Illustration, Wordmark, Icon, Text, Skeleton, RowSkeleton). The kit has no select, text area, checkbox or
   file picker: those are native elements styled with kit tokens (`v-select`, `v-textarea`,
   `v-check`, `v-file`). Links that look like buttons reuse the kit's classes, as B18 does.
 - **API calls:** the shared client from `@tonightly/contracts` for sign-in, places and `updateMe`;

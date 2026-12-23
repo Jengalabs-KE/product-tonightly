@@ -2,6 +2,7 @@
  * The deciding moment (screen 29) and It's on (screen 30): the winner, the top reasons in words, the
  * time, runners-up (folded), booking status, and "Can't make it". No vote buttons here (2020 notes).
  */
+import { comingGuests, comingOf, tableSizeOf } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, GradientFill, Icon, IconButton, Illustration, Mark, Notice, Text, TillyBubble, tokens, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useState } from "react";
@@ -116,7 +117,8 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const h = reopened ? { over: "Voting is open again", title: "Back to the Huddle." } : headline(result, winner);
   const day = plan.planDate;
   const window = plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.state === "in" || m.state === "maybe");
+  const going = plan.members.filter((m) => m.joinApproved && (m.state === "in" || m.state === "maybe"));
+  const coming = comingOf(plan);
 
   const act = async (what: "confirm" | "other" | "reopen") => {
     setBusy(what);
@@ -141,7 +143,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
   const bookingLine = booking
     ? booking.state === "confirmed" ? "You're booked." : ["declined", "no_reply"].includes(booking.state) ? "The venue couldn't take it. Let's re-plan." : ["withdrawn", "cancelled_by_user"].includes(booking.state) ? null : "Booking in progress."
     : plan.status === "booked" ? "You're booked." : plan.status === "booking" ? "Booking in progress." : null;
-  const people = going.length || 1;
+  const people = tableSizeOf(plan);
   const timeText = day && window ? windowText(window, day) : "";
   const session = useSession();
   // "Book it, Tilly" and "I'll book myself" open the booking sheet filled in with the winner and its two reasons.
@@ -153,7 +155,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
       reasons: (result?.reasons ?? []).slice(0, 2).map((r) => r.charAt(0).toUpperCase() + r.slice(1)),
       plan: {
         id: plan.id, pitchId: winner.id, decision: result?.lockedAt ?? null, organiser: iOrganise, day: plan.planDate ?? "", window,
-        size: Math.max(1, going.length), name: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "",
+        size: people, name: me?.firstName ?? going.find((m) => m.userId === q.myId)?.firstName ?? "",
       },
       self,
     };
@@ -182,7 +184,7 @@ function ItsOn({ q, d, deciding }: { q: UsePlan; d: PlanBundle; deciding: boolea
                 <Text variant="title-2" testID="winner">{winner.target?.name ?? "No longer listed"}</Text>
                 <Text variant="body" color="text-2">{[day ? dayText(day) : null, timeText, pitchMeta(winner)].filter(Boolean).join(" · ")}</Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 12 }}>
-                  <AvatarStack people={going.map((m) => ({ name: nameOf(m) }))} size={28} />
+                  <AvatarStack people={[...going.map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={28} />
                   {winVotes ? <Text variant="caption" color="muted" testID="win-tally">{tallyText(winVotes)}</Text> : null}
                 </View>
                 {result?.reasons.length ? (

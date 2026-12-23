@@ -177,7 +177,11 @@ function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo:
     setAt({ item, phase: "shown" });
     b.onUndo?.();
   };
-  return { state, hide, undo };
+  /** The page or the app is going away: the choice stands, so the app is told now. */
+  const flush = () => {
+    if (tellNow(box.current)) setAt({ item, phase: "told" });
+  };
+  return { state, hide, undo, flush };
 }
 
 /* ---- rules: the same text in both kits (end) ---- */
@@ -261,6 +265,13 @@ export function ExploreCard(props: ExploreCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const notForMe = useNotForMe(props.itemId ?? `${kind}\n${title}`, onNotForMe, onUndo);
   const collapsed = !!hidden || notForMe.state !== "shown";
+  // A closed or reloaded tab and a full-page link out do not unmount the card. Listens only while Undo is offered.
+  useEffect(() => {
+    if (notForMe.state !== "undo") return;
+    const leave = () => notForMe.flush();
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, [notForMe.state]);
   const { ref, failed: photoFailed } = usePhotoFailed(loading || collapsed ? null : photo);
   const moreRef = useRef<HTMLButtonElement>(null);
   const undoRef = useRef<HTMLButtonElement>(null);

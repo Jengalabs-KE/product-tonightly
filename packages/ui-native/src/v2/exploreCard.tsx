@@ -4,7 +4,7 @@
 // Built from v2 kit parts and the v2 theme only. packages/ui-web has the same part with the same props
 // (onClick there, onPress here). The block between the two "rules" markers is the same text in both kits.
 import { useEffect, useRef, useState } from "react";
-import { View } from "react-native";
+import { AppState, View } from "react-native";
 import { MAX_CARD_REASONS, shownReasons, type ExploreReason } from "../explore/model";
 import { AvatarStack, Icon, Photo, Skeleton, Tag, Text, type IconName } from "./base";
 import { Pressable } from "./press";
@@ -180,7 +180,11 @@ function useNotForMe(item: string, onNotForMe: (() => void) | undefined, onUndo:
     setAt({ item, phase: "shown" });
     b.onUndo?.();
   };
-  return { state, hide, undo };
+  /** The page or the app is going away: the choice stands, so the app is told now. */
+  const flush = () => {
+    if (tellNow(box.current)) setAt({ item, phase: "told" });
+  };
+  return { state, hide, undo, flush };
 }
 
 /* ---- rules: the same text in both kits (end) ---- */
@@ -270,6 +274,14 @@ export function ExploreCard(props: ExploreCardProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const notForMe = useNotForMe(props.itemId ?? `${props.kind}\n${title}`, onNotForMe, onUndo);
   const [photoFailed, onPhotoError] = usePhotoFailed(loading ? null : photo);
+  // An app in the background may be killed without unmounting the card. Listens only while Undo is offered.
+  useEffect(() => {
+    if (notForMe.state !== "undo") return;
+    const sub = AppState.addEventListener("change", (s) => {
+      if (s === "background") notForMe.flush();
+    });
+    return () => sub.remove();
+  }, [notForMe.state]);
 
   if (loading) {
     return (

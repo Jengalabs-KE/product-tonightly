@@ -20,7 +20,7 @@ export const ExtractedItemSchema = z.object({
   avgSpendKes: z.number().nonnegative().max(1_000_000).optional(),
   priceMinKes: z.number().nonnegative().max(1_000_000).optional(),
   start: z.string().max(40).optional(), // ISO with offset, for events
-  startAsWritten: z.string().max(40).optional(), // set below, never by the model: a start that is not year first
+  startAsWritten: z.string().max(40).optional(), // set below, never by the model: a start not used as a time
   venueName: z.string().max(80).optional(),
   ageMin: z.number().int().min(0).max(25).optional(),
   evidence: z.string().max(300), // short quote from the text
@@ -87,7 +87,11 @@ export async function extractFromText(
     const kept: ExtractedItem = readableStart(it);
     if (kept.avgSpendKes !== undefined && !priceInText(kept.avgSpendKes, clean.text)) delete kept.avgSpendKes;
     if (kept.priceMinKes !== undefined && !priceInText(kept.priceMinKes, clean.text)) delete kept.priceMinKes;
-    if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) delete kept.start;
+    // A start the page does not back up is no time: the curator gets it as words.
+    if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) {
+      kept.startAsWritten = kept.start;
+      delete kept.start;
+    }
     items.push(kept);
   }
   return { items, cleanedText: clean.text, injectionFlagged: clean.flagged, dropped, response };

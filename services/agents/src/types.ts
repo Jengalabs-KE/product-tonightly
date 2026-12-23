@@ -89,9 +89,14 @@ export interface Place {
   sources: SourceLink[];
   /** Plain notices the card must show ("Opening soon: check the date before you go."). */
   notices?: string[];
+  /** The listing's status, when the catalog knows it ("open", "opening_soon"). */
+  status?: string;
   /** Approximate point for travel time; area centroid is enough. */
   location?: { lat: number; lng: number };
 }
+
+/** The place has not opened: never suggested or picked. Asked for by name, it is shown with its notice. */
+export const isNotOpenYet = (p: Pick<Place, 'status'>): boolean => p.status === 'opening_soon';
 
 export type EventStatus = 'scheduled' | 'sold_out' | 'cancelled' | 'postponed' | 'moved';
 

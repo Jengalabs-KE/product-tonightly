@@ -5,10 +5,10 @@
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { Screen } from "@/src/shell/Screen";
-import { Button, Field, Notice, Text, radius, space, useTheme } from "@/src/ui";
+import { Button, Field, Notice, Pressable, Text, radius, space, useTheme } from "@/src/ui";
 import { NOTE, NOTHING_FOUND, PASTE_LABEL, PASTE_PLACEHOLDER, PICK_HEAD, SAVED_LINE, SAVE_FAILED, SAVE_LABEL, SIGN_IN_LINE, SUBTITLE, TITLE, placeQuery, readPasted, saveBody, sharedText } from "./model";
 
 export type FoundPlace = ResponseOf<"searchPlaces">["places"][number];
@@ -120,6 +120,7 @@ export function SaveLinkView({ initial = "", search, save, signedIn, onSignIn, o
             {(places ?? []).map((p) => (
               <Pressable
                 key={p.id}
+                feedback="dim"
                 role="radio"
                 aria-checked={pick?.id === p.id}
                 aria-label={p.name}

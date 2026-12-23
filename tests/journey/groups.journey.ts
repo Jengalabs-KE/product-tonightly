@@ -190,19 +190,18 @@ for (const group of GROUPS) {
     await test.step("book by the self-booking message", async () => {
       const { page, context } = organiser;
       await page.goto(`/plans/${plan.id}`);
+      await page.getByRole("link", { name: "Book the table" }).click();
+      await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/booking$`));
+      await expect(page.getByLabel("How many")).toHaveValue(String(going));
       const whatsapp = context.waitForEvent("page");
-      await page.getByRole("link", { name: "Message on WhatsApp" }).click();
+      await page.getByRole("link", { name: "Message them on your WhatsApp" }).click();
       const popup = await whatsapp;
       await popup.waitForURL(/wa\.me/);
       expect(popup.url()).toContain("wa.me/25400091000");
-      // Before typing over it: the message and the form count everyone who is in, browser guests too.
+      // The message and the form count everyone who is in, browser guests too.
       expect(decodeURIComponent(popup.url())).toContain(`could we book a table for ${going},`);
       await popup.close();
-      await page.getByRole("link", { name: "Booked it? Save it here" }).click();
-      await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/booking$`));
-      await expect(page.getByLabel("How many")).toHaveValue(String(going));
-      // known fault F4: this records the booking but opens no message.
-      await page.getByRole("button", { name: "Message the venue" }).click();
+      await page.getByRole("button", { name: "I sent the message" }).click();
       await page.getByRole("button", { name: "Yes", exact: true }).click();
       await expect(page.getByText("Confirmed by you").first()).toBeVisible();
       expect(bookingRow(plan.id)).toBe(`confirmed,${going}`);

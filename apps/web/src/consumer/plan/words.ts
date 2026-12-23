@@ -31,6 +31,9 @@ export function planTitle(p: { title: string | null; occasion: Occasion | string
   return `${dayName} ${occasionLabel(p.occasion).toLowerCase()}`.trim();
 }
 
+/** A place we know is shut takes no table. One we have not checked, or could not read, is not called shut. */
+export const isShut = (place: { status?: string } | null | undefined): boolean => !!place?.status && place.status !== "open" && place.status !== "unverified";
+
 /** "Fri 5 Dec · 7:30pm – 10pm". */
 export function windowText(p: { planDate: string | null; proposedWindow: { start: string; end: string } | null; agreedWindow?: { start: string; end: string } | null }): string {
   const w = p.agreedWindow ?? p.proposedWindow;

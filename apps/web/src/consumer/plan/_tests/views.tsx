@@ -10,6 +10,7 @@ import { AskGroup } from "../AskGroup";
 import { NewPlan } from "../NewPlan";
 import { PlanHome, preloadPlanParts, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
+import { SelfBookingScreen, type SelfBookingInitial } from "../SelfBooking";
 import { SquareUp } from "../SquareUp";
 import { ME, PITCH_A, PITCH_B, PITCH_C, PLAN, WANJIRU, makeAvailability, makeData, makeHits, makeMessages, makePlace, makePlan, makeResult, makeShares, makeSummaries, member, NJERI, OTIENO, world } from "./world";
 
@@ -43,6 +44,16 @@ export const TYPED: IDecideWords[] = [
   .concat({ id: "99999999-9999-4999-8999-999999999889", by: "Baraka", text: "Hidden words", hidden: true });
 const hidden = { people: null, suggestions: null };
 
+// pf35b: the booking page, before the venue is asked, after WhatsApp opened, and after the organiser said they asked.
+const asks = (over: Partial<SelfBookingInitial> = {}) => {
+  const { id, name, phone, whatsapp } = makePlace();
+  return <SelfBookingScreen planId={PLAN} initial={{ plan: makePlan(locked), placeId: id, placeName: name, booking: null, contact: { phone, whatsapp }, ...over }} />;
+};
+const askedBooking = {
+  id: "77777777-7777-4777-8777-777777777771", planId: PLAN, placeId: makePlace().id, route: "message" as const, state: "handed_off" as const, label: "Not confirmed yet" as const, code: "TNL-4F2K",
+  slot: "2026-12-05T16:00:00.000Z", confirmedSlot: null, partySize: 1, spendPerHeadMinor: null, approvalNeeded: null, insideStandingApproval: false, arrivedAt: null, createdAt: "2026-12-04T12:00:00.000Z",
+};
+
 export const VIEWS: Record<string, View> = {
   "ask-from-place": { search: `placeId=${makePlace().id}`, el: () => <AskGroup initial={{ target: { kind: "place", id: makePlace().id, name: "Mlima Rooftop", startsAt: null, days: false } }} /> },
   "ask-event": { search: "eventId=e", el: () => <AskGroup initial={{ target: { kind: "event", id: "e", name: "Taarab Live", startsAt: "2026-12-05T18:00:00.000Z", days: false } }} /> },
@@ -51,6 +62,9 @@ export const VIEWS: Record<string, View> = {
   "ask-sheet": { search: "send=ask", el: () => asked({ inCount: 1, suggestions: [] }) },
   "ask-changed": { el: () => asked({ changed: "time", inCount: 1, inBeforeChange: 2, people: makeAsk().people!.map((p) => ({ ...p, beforeChange: !p.you })) }, {}, { editTime: true }) },
   "ask-on-sheet": { el: () => asked({ phase: "on" }, locked, { send: "on", place: makePlace() }) },
+  "ask-closed": { el: () => asked({ closed: "all" }) },
+  "ask-closed-on": { el: () => asked({ closed: "part", phase: "on" }, locked, { place: makePlace() }) },
+  "ask-closed-member": { as: WANJIRU, el: () => asked({ ...hidden, closed: "all" }, {}, {}, WANJIRU) },
   "ask-on": { el: () => asked({ phase: "on" }, locked, { place: makePlace() }) },
   "ask-off": { el: () => asked({ phase: "off" }, { status: "cancelled" }) },
   "ask-off-sheet": { el: () => asked({ phase: "off" }, { status: "cancelled" }, { send: "off", venue: ["Hi, we have to cancel our table. Thank you."] }) },
@@ -126,6 +140,11 @@ export const VIEWS: Record<string, View> = {
   "plan-simple-made": { search: "invite=1", el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-simple-member-no-places": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", pitchAllowance: { limit: 0, used: 0, left: 0 } } }) }) },
   "plan-simple-alone-time-up": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], extended: true, deadline: "2026-01-01T00:00:00.000Z", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "booking-start": { el: () => asks() },
+  "booking-opened": { el: () => asks({ opened: { how: "whatsapp", size: 2, slot: "2026-12-05T16:00:00.000Z", words: "", placeId: makePlace().id } }) },
+  "booking-no-number": { el: () => asks({ contact: { phone: "+254000000111", whatsapp: null } }) },
+  "booking-made-up": { el: () => asks({ placeName: "Demo Rooftop (demo)" }) },
+  "booking-asked": { el: () => asks({ plan: makePlan({ ...locked, status: "booking" }), booking: askedBooking }) },
 };
 
 export type ViewName = keyof typeof VIEWS;

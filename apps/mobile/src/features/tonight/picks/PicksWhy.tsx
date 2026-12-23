@@ -4,9 +4,9 @@
  * here: turning it on records a consent, and that is asked with its words in Settings, so this sheet links there.
  * `pex40` / `pui30` own the shared Why sheet; this one is replaced when they land.
  */
-import { Button, GroupedList, Icon, Sheet, Text, shownReasons, tokens, useTheme } from "@tonightly/ui-native/v2";
+import { Button, GroupedList, Icon, Pressable, Sheet, Text, shownReasons, tokens, useTheme } from "@tonightly/ui-native/v2";
 import { sourceText, safeHref } from "@/src/ui";
-import { Linking, Pressable, View } from "react-native";
+import { Linking, View } from "react-native";
 import type { PicksAudience } from "./model";
 import type { PicksCard } from "./port";
 
@@ -47,7 +47,7 @@ export function PicksWhy({ card, audience, open, onClose, onSettings, onNotForMe
               const href = safeHref(s.href);
               const line = sourceText(s.name, s.checked);
               return href ? (
-                <Pressable key={`${s.name}-${i}`} role="link" aria-label={line} onPress={() => void Linking.openURL(href)} style={{ minHeight: 44, justifyContent: "center" }}>
+                <Pressable key={`${s.name}-${i}`} feedback="dim" role="link" aria-label={line} onPress={() => void Linking.openURL(href)} style={{ minHeight: 44, justifyContent: "center" }}>
                   <Text variant="body" color="primary-text">{line}</Text>
                 </Pressable>
               ) : (
@@ -64,7 +64,7 @@ export function PicksWhy({ card, audience, open, onClose, onSettings, onNotForMe
           <Button kind="plain" onPress={onSettings}>{audience.personalised ? "Change in Settings" : "Turn on in Settings"}</Button>
         </View>
         {onNotForMe ? (
-          <Pressable role="button" aria-label="Not for me" onPress={() => { onNotForMe(); onClose(); }} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: tokens.space.gutter }}>
+          <Pressable role="button" feedback="dim" aria-label="Not for me" onPress={() => { onNotForMe(); onClose(); }} style={{ minHeight: 44, justifyContent: "center", paddingHorizontal: tokens.space.gutter }}>
             <Text variant="body-lg" style={{ color: c.error }}>Not for me</Text>
           </Pressable>
         ) : null}

@@ -1,5 +1,5 @@
 import type { Deps } from "../deps";
-import { jobHandlers, TIMER_JOBS, type JobHandler } from "./handlers";
+import { DEADLINE_JOBS, jobHandlers, TIMER_JOBS, type JobHandler } from "./handlers";
 import { enqueue, type Job } from "./queue";
 
 /** `lost`: the job went to another worker while this one ran it, so nothing was written about it here. */
@@ -12,6 +12,11 @@ export interface TickReport {
 }
 
 const STALE_LOCK = "10 minutes";
+
+/** A deadline job past its tries runs again this often, so a Plan locks soon after the cause is gone. */
+const DEADLINE_RETRY_SECONDS = 300;
+/** After this long the night is over and a deadline job stops, without a second alarm. */
+const DEADLINE_GIVE_UP = "7 days";
 
 /**
  * The worker: recurring schedules, the job_timers sweep and the job queue, all in Postgres.
@@ -71,18 +76,19 @@ export class Worker {
   }
 
   /**
-   * Jobs whose worker died: back in the queue, or failed if out of tries. If a fresh job with the
+   * Jobs whose worker died: back in the queue, or failed if out of tries (a deadline job is never out of tries). If a fresh job with the
    * same dedupe key is already waiting, the stale one is closed as superseded instead (the waiting
    * one does the same work), so the unique key can never jam the worker.
    */
   async releaseStale(): Promise<void> {
+    const keep = [...DEADLINE_JOBS];
     await this.deps.db.service(null, (tx) => tx`
       update public.jobs j set
-        state = case when j.attempts >= j.max_attempts then 'failed'
+        state = case when j.attempts >= j.max_attempts and j.kind <> all(${keep}) then 'failed'
                      when j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
                                                                 and t.state = 'queued' and t.id <> j.id) then 'cancelled'
                      else 'queued' end,
-        finished_at = case when j.attempts >= j.max_attempts
+        finished_at = case when (j.attempts >= j.max_attempts and j.kind <> all(${keep}))
                              or (j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
                                                                        and t.state = 'queued' and t.id <> j.id)) then now() end,
         last_error = coalesce(j.last_error, 'worker stopped while running'),
@@ -116,6 +122,10 @@ export class Worker {
   /**
    * Runs a claimed job, then finishes or requeues it only while it is still this worker's: running, and
    * on the same try (every claim adds one). A job released meanwhile is left for whoever takes it next.
+   *
+   * A deadline job out of tries is not dropped, or its Plan would stay open for good. It raises one
+   * alarm (an error in the log and a row in the audit log), and goes back in the queue. The server's
+   * health check counts it as failed until it works, and sends the alert.
    */
   async runJob(job: Job): Promise<JobOutcome> {
     const fn = this.handlers[job.kind]!;
@@ -129,6 +139,7 @@ export class Worker {
     } catch (e) {
       const msg = (e instanceof Error ? `${e.name}: ${e.message}` : "unknown error").slice(0, 500);
       const last = job.attempts >= job.maxAttempts;
+      if (last && DEADLINE_JOBS.has(job.kind)) return await this.retryDeadline(job, msg);
       const backoffSeconds = Math.min(3600, 5 * 2 ** job.attempts);
       // A retry gives way to a fresh job with the same key that is already waiting.
       const mine = await this.deps.db.service(null, (tx) => tx`
@@ -147,6 +158,39 @@ export class Worker {
       this.deps.log[last ? "error" : "warn"]("job failed", { jobId: job.id, kind: job.kind, attempt: job.attempts, error: msg });
       return last ? "failed" : "retry";
     }
+  }
+
+  /** A deadline job out of tries: back in the queue, with one alarm per Plan however long it goes on. */
+  private async retryDeadline(job: Job, msg: string): Promise<JobOutcome> {
+    const planId = typeof job.payload.planId === "string" ? job.payload.planId : null;
+    const r = await this.deps.db.service(null, async (tx) => {
+      // Two timers of one Plan can fail together: the lock makes them one alarm.
+      await tx`select pg_advisory_xact_lock(hashtextextended(${`deadline_alarm:${planId ?? job.id}`}, 0))`;
+      const [mine] = await tx<{ state: string }[]>`
+        update public.jobs set
+          state = case when created_at < now() - ${DEADLINE_GIVE_UP}::interval then 'cancelled' else 'queued' end,
+          finished_at = case when created_at < now() - ${DEADLINE_GIVE_UP}::interval then now() end,
+          last_error = ${msg}, locked_by = null, locked_at = null,
+          run_at = now() + make_interval(secs => ${DEADLINE_RETRY_SECONDS}), updated_at = now()
+         where id = ${job.id} and state = 'running' and attempts = ${job.attempts} returning state`;
+      if (!mine) return null;
+      const [told] = await tx`
+        select 1 from public.jobs
+         where kind = any(${[...DEADLINE_JOBS]}) and result ->> 'alarm' = 'true'
+           and (id = ${job.id} or (payload ->> 'planId' = ${planId} and state in ('queued', 'running'))) limit 1`;
+      const alarm = !told && mine.state === "queued";
+      if (alarm) {
+        await tx`update public.jobs set result = '{"alarm": true}'::jsonb where id = ${job.id}`;
+        await tx`select private.log('plan_deadline_failing', 'plans', ${planId}, ${tx.json({ jobId: job.id, kind: job.kind })})`;
+      }
+      return { alarm, gaveUp: mine.state === "cancelled" };
+    });
+    if (!r) return await this.notMine(job);
+    this.deps.log[r.alarm ? "error" : "warn"](
+      r.alarm ? "a plan's deadline keeps failing; it is tried again until it works" : r.gaveUp ? "gave up on a plan's deadline" : "job failed",
+      { jobId: job.id, kind: job.kind, attempt: job.attempts, planId, error: msg },
+    );
+    return r.gaveUp ? "failed" : "retry";
   }
 
   /** One pass: schedules, timers, then up to `maxJobs` jobs. Tests call this directly. */

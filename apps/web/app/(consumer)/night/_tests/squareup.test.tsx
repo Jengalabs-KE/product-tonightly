@@ -6,7 +6,7 @@ import { squareUp as b23 } from "../../../../../../services/payments/src/squareu
 import { loadLinkGuests, loadNight, loadSquareUp, createSquareUp, sendShareAction, notePosted, discardSquareUp, postToChat, toContractSplit } from "../_night/load";
 import { NoAccess, ProblemBlock } from "../_night/parts";
 import { squareUp as copySquareUp } from "../_night/b23/squareup";
-import { anyonePaid, canRemind, computeSplit, formatKsh, normalisePhone, outstanding, parseAmount, shareLine, splitMessage, type DraftItem, type SplitDraft } from "../_night/split";
+import { anyonePaid, canRemind, computeSplit, formatKsh, leftNote, normalisePhone, outstanding, parseAmount, shareLine, splitMessage, type DraftItem, type SplitDraft } from "../_night/split";
 import { CollectorView, PayerGoneView, PayerView, SetupView, messageFromView } from "../_night/SquareUpView";
 import { ACHIENG, ME, OTIENO, PLAN, STRANGER, WANJIRU, makeWorld } from "./world";
 import type { NightCard } from "../_night/card";
@@ -220,6 +220,41 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     const su = ((await loadSquareUp(world.api(WANJIRU), PLAN)) as { squareUp: SquareUpView }).squareUp;
     const out = text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error="That didn't work on our side. Try again in a moment." onCopy={async () => true} onMarkPaid={() => undefined} onPaidCash={() => undefined} />));
     expect(out).toContain("That didn't work on our side");
+  });
+
+  it("someone who owed deleted their account: their part stays with the amount, and the payer is told (pxleftshare)", async () => {
+    const { world, card } = await squared();
+    const now = ((await loadSquareUp(world.api(ME), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const part = "77777777-0000-4000-8000-000000000001";
+    const su = SquareUpViewShape.parse({ ...now, lines: now.lines.map((l) => (l.userId === OTIENO ? { ...l, userId: part, left: true } : l)) });
+    const out = collectorHtml(card, su);
+    const t = text(out);
+    expect(t).toContain(`split evenly by ${now.lines.length}`);
+    expect(t).toContain("Someone in this split deleted their account. Their KSh 2,920 is still in the bill. Ask them for it yourself, or let them off.");
+    expect(text(out.slice(out.indexOf(`share-${part}`) - 1))).toContain("Someone who left Not paid yet KSh 2,920");
+    expect(outstanding(su)).toBe(outstanding(now));
+    expect(messageFromView(su, NAMES)).toContain("Someone who left KSh 2,920");
+    // Once they are let off there is nothing left to say about it.
+    expect(text(collectorHtml(card, { ...su, lines: su.lines.map((l) => (l.left ? { ...l, state: "waived" as const } : l)) }))).not.toContain("deleted their account");
+    expect(leftNote([{ left: true, state: "owed", due: 100 }, { left: true, state: "marked_paid", due: 50 }, { left: false, state: "owed", due: 9 }]))
+      .toBe("2 people in this split deleted their accounts. Their parts, KSh 150 in all, are still in the bill. Ask them yourself, or let them off.");
+    // The others see the line too, without the note.
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    const payer = text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} onPaidCash={() => undefined} />));
+    expect(payer).toContain("Someone who left Not paid yet KSh 2,920");
+    expect(payer).not.toContain("deleted their account");
+  });
+
+  it("the person who paid deleted their account after everyone paid: their own line says they paid the bill (pxleftshare)", async () => {
+    const { world } = await squared();
+    const now = ((await loadSquareUp(world.api(ME), PLAN)) as { squareUp: SquareUpView }).squareUp;
+    const su = SquareUpViewShape.parse({ ...now, collectorId: null, status: "settled", payTo: null,
+      lines: now.lines.map((l) => ({ ...l, state: "confirmed", ...(l.userId === ME ? { userId: "00000000-0000-0000-0000-000000000000", left: true } : {}) })) });
+    const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);
+    if (n.kind !== "ready") throw new Error("card");
+    const t = text(html(<PayerView card={n.card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} onPaidCash={() => undefined} />));
+    expect(t).toContain("A former member Paid the bill KSh 2,920");
   });
 
   it("the settled Square up shows everyone as paid and no number", async () => {

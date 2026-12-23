@@ -25,6 +25,8 @@ interface Su {
   id: string; collectorId: string; mode: "even" | "custom" | "by_item"; status: "open" | "settled"; payTo: string | null;
   venueName: string | null; total: number; tip: number; order: string[]; shares: Share[]; paidIn: Record<string, "mpesa" | "cash">; postedAt: string | null; createdAt: string;
   payerGone?: boolean;
+  /** Parts of members who deleted their account (pxleftshare). */
+  left?: string[];
 }
 
 const err = (status: number, code: string, message: string) => new ApiCallError(status, code as never, message);
@@ -77,7 +79,7 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
         lines: su.order.map((id) => {
           const s = su!.shares.find((x) => x.memberId === id)!;
           const g = o.linkGuests?.find((x) => x.guestId === id);
-          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null };
+          return { userId: id, share: s.amount, due: s.amount, state: s.state, remindersSent: s.remindersSent, paidIn: su!.paidIn[id] ?? null, guest: !!g, name: g?.firstName ?? null, ...(su!.left?.includes(id) ? { left: true } : {}) };
         }),
         postedAt: su.postedAt, createdAt: su.createdAt, ...(su.payerGone ? { payerGone: true } : {}),
       },
@@ -213,6 +215,10 @@ export function fakeNightApi(o: { members: string[]; now?: () => number; states?
     /** The person who paid leaves the plan with the Square up still open (pf37a). */
     payerGoes() {
       if (su) su = { ...su, payerGone: true };
+    },
+    /** Someone in the split deletes their account (pxleftshare): their part stays under an id of its own. */
+    deletesAccount(userId: string, partId: string) {
+      if (su) su = { ...su, left: [...(su.left ?? []), partId], order: su.order.map((x) => (x === userId ? partId : x)), shares: su.shares.map((s) => (s.memberId === userId ? { ...s, memberId: partId } : s)) };
     },
     /** Who got a "Home safe?" notification, once per ask. */
     notified,

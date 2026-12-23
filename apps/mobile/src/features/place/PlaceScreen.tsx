@@ -38,6 +38,8 @@ import { useTabFade } from "./tabFade";
 import { PlaceVibes } from "./Vibes";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
+import { askOn } from "@/src/shell/config";
+import { ASK_PATH } from "../plan/screens/AskGroup";
 import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
 import { Appear, List, ListRowSkeleton, Photo, PlacePageSkeleton, Pressable, SharedPhoto } from "@/src/ui";
 
@@ -358,7 +360,9 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           maintainVisibleContentPosition={{ disabled: true }}
         />
       </View>
-      <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+      <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        {askOn() && !notTrading ? <View style={{ alignItems: "center" }}><Button kind="plain" icon="paper-plane-tilt" onPress={() => router.push(`${ASK_PATH}?placeId=${place.id}` as never)} testID="ask-group">Ask the group</Button></View> : null}
+        <View style={{ flexDirection: "row", gap: space[3] }}>
         {notTrading ? (
           <View style={{ flex: 1 }}><Notice tone="plain" icon="info">{place.status === "closed_permanently" ? "This place has closed for good." : place.status === "opening_soon" ? `Not open yet${place.opensOn ? `: opens ${shortDate(place.opensOn)} (date may change)` : ""}. Save it to hear when it opens.` : "This place is closed for now. Save it to hear when it opens again."}</Notice></View>
         ) : open.length ? (
@@ -369,6 +373,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
         {notTrading || place.bookingNote ? null : (
           <View style={{ flex: 1 }}><Button full icon="check-circle" onPress={book} testID="book">Book</Button></View>
         )}
+        </View>
       </View>
       <BookingSheetHost />
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />

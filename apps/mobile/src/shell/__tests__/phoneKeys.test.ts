@@ -67,6 +67,7 @@ const WRITERS = [
   "src/features/onboarding/phonePlans.ts: key",
   "src/features/onboarding/save.ts: accountKeys.localAnswers(d.userId)",
   "src/features/onboarding/terms.ts: termsKey(userId)",
+  "src/features/plan/data/guestLink.ts: linkKey(who)",
   "src/features/plan/data/outbox.ts: indexKey(userId)",
   "src/features/plan/data/outbox.ts: key(userId, planId)",
   "src/features/plan/data/remindSheet.ts: remindSheetKey(userId)",

@@ -33,6 +33,8 @@ const SCREEN_PATHS: Array<[RegExp, Screen]> = [
   [new RegExp(`^/place/${ID}$`), "place"],
   [new RegExp(`^/event/${ID}$`), "event"],
   [new RegExp(`^/crew/${ID}/new-plan$`), "plan/new"],
+  [/^\/plan\/ask$/, "plan/new"],
+  [/^\/p\/[A-Za-z0-9_-]+$/, "plan"],
   [new RegExp(`^/plan/${ID}$`), "plan"],
   [new RegExp(`^/plan/${ID}/members$`), "plan"],
   [new RegExp(`^/plan/${ID}/vote$`), "plan/vote"],

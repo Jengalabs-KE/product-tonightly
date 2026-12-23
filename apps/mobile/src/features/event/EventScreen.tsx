@@ -11,6 +11,8 @@ import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { askOn } from "@/src/shell/config";
+import { ASK_PATH } from "../plan/screens/AskGroup";
 import { Appear, Button, IconButton, List, Notice, Photo, Pressable, ProofLine, Segmented, SharedPhoto, Skeleton, Surface, TAP, Tag, Text, TrustMark, radius, space, typeStyle, useTheme } from "@/src/ui";
 import { LoadError } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
@@ -148,6 +150,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   // Nothing to plan around an event that is off, moved or over.
   const plannable = !ended && !["cancelled", "postponed", "moved"].includes(event.status);
   // With no real ticket link there is no ticket button, and with nothing to plan either, no bar.
+  const asks = askOn() && plannable; // "Ask the group" (plan/25)
   const hasBar = plannable || !!ticket;
   const getTickets = async () => {
     if (!ticket) return;
@@ -285,7 +288,9 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
         />
       </View>
       {hasBar ? (
-        <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+        <View style={{ paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
+          {asks ? <View style={{ alignItems: "center" }}><Button kind="plain" icon="paper-plane-tilt" onPress={() => router.push(`${ASK_PATH}?eventId=${event.id}` as never)} testID="ask-group">Ask the group</Button></View> : null}
+          <View style={{ flexDirection: "row", gap: space[3] }}>
           {plannable ? (
             <View style={ticket ? undefined : { flex: 1 }}>
               {open.length ? (
@@ -302,6 +307,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               </Button>
             </View>
           ) : null}
+          </View>
         </View>
       ) : null}
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={target} name={event.title} source={from === "search" ? "search" : from === "link" ? "link_paste" : "feed"} />

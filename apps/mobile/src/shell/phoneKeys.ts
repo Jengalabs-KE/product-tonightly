@@ -14,6 +14,7 @@ import { NOT_TOLD_KEY } from "@/src/features/night/data/notTold";
 import { PHONE_SAVES_KEY } from "@/src/features/onboarding/phoneKept";
 import { PHONE_PLAN_KEYS } from "@/src/features/onboarding/phonePlans";
 import { termsKey } from "@/src/features/onboarding/terms";
+import { linkKey } from "@/src/features/plan/data/guestLink";
 import { forgetPlanData, outboxKeys } from "@/src/features/plan/data/outbox";
 import { remindSheetKey } from "@/src/features/plan/data/remindSheet";
 import { REDUCE_MOTION_KEY, THEME_KEY } from "@/src/features/settings/appearance";
@@ -67,6 +68,7 @@ export function phoneKeys(): PhoneKey[] {
     k("account", "plans whose reminder limit was shown", (u) => remindSheetKey(u)),
     k("account", "trusted contact: name and number", (u) => nightKeys.contact(u)),
     k("account", "list of plans with night data", (u) => nightKeys.index(u)),
+    k("account", "places on plans from a link, held while signed in", (u) => linkKey(u)),
     k("account", "list of plans with waiting votes", (u) => outboxKeys.index(u)),
     k("plan", "night card", (u, p) => nightKeys.card(u, p)),
     k("plan", "home-safe check", (u, p) => nightKeys.homeSafe(u, p)),
@@ -79,6 +81,7 @@ export function phoneKeys(): PhoneKey[] {
     k("shared", "when the tray last showed, signed out", () => afterSaveKeys.lastTray(DEVICE)),
     k("shared", "microphone answer, signed out", () => askKeys.mic(DEVICE)),
     k("shared", "AI helper answer, signed out", () => aiKey(DEVICE)),
+    k("shared", "places on plans from a link, signed out", () => linkKey(OUT)),
     k("shared", "picked area, signed out", () => areaKey(OUT)),
     k("phone", "questions today, signed out: a count, so signing out gives no new ones", () => askKeys.caps(DEVICE)),
     k("phone", "the first-open page was shown", () => FIRST_OPEN_KEY),

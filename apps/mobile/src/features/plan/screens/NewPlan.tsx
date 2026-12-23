@@ -8,6 +8,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
+import { askOn } from "@/src/shell/config";
 import { Screen } from "@/src/shell/Screen";
 import { useApi, useSession, useShell } from "@/src/shell/Shell";
 import { keepPhonePlan } from "../../onboarding/phonePlans";
@@ -16,6 +17,7 @@ import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, ra
 import type { Crew, CrewSummary } from "../logic/types";
 import { candidates, type Candidate } from "../data/people";
 import { PlanHeader, Row, SectionLabel, useBack, IconTile } from "../ui/parts";
+import { ASK_PATH } from "./AskGroup";
 import { thingWindow } from "../../thing/words";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -272,6 +274,12 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
       <PlanHeader title="New plan" onBack={back} close />
       {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       {!one && cards.length ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${cards.length} ${cards.length === 1 ? "pitch" : "pitches"} from your Ask. Your crew can add more.`}</Notice></View> : null}
+      {askOn() && !activityId && !params.cards ? (
+        <View style={{ marginBottom: 12 }}>
+          <Row left={<IconTile icon="hand-palm" />} title="Ask the group" detail="One place. Friends say yes, no, or suggest something. You decide." testID="ask-group" right={<Icon name="caret-right" size={18} />}
+            onPress={() => router.replace(`${ASK_PATH}${placeId ? `?placeId=${placeId}` : eventId ? `?eventId=${eventId}` : ""}` as never)} />
+        </View>
+      ) : null}
       {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}

@@ -3,7 +3,7 @@ import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { makeAnalytics } from "./analytics";
 import { ErrorScreen } from "./ErrorBoundary";
-import { makeClient, sessionClient } from "./api";
+import { makeClient, sessionClient, type ClientDeps } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
@@ -23,6 +23,8 @@ export interface ShellDeps {
   prefs: Prefs;
   kv: Kv;
   deviceId: string;
+  /** How to reach the API, for a screen that makes its own client (a guest's plan link). Left out: as the app does. */
+  net?: Pick<ClientDeps, "fetch" | "baseUrl" | "validate">;
 }
 
 const Ctx = createContext<ShellDeps | null>(null);
@@ -86,7 +88,7 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
   settle();
   analytics = makeAnalytics(() => session.getAccessToken());
   analytics.newSession();
-  return { api, session, analytics, prefs, kv, deviceId: id };
+  return { api, session, analytics, prefs, kv, deviceId: id, net: { fetch: opts.fetch, baseUrl: opts.baseUrl } };
 }
 
 /**

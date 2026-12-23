@@ -39,6 +39,14 @@ describe("deep links (B24's list)", () => {
     expect(PLAN_SECTIONS).toEqual(["vote", "pitch", "members", "result", "directions", "booking", "square-up", "home-safe", "take"]);
   });
 
+  it("opens a plan's own link, and a sent update, from our site alone (plan/25)", () => {
+    const site = "http://127.0.0.1:5180";
+    expect(pathFromLink(`${site}/p/Abc_-123xy`)).toBe("/p/Abc_-123xy");
+    expect(pathFromLink(`${site}/p/Abc_-123xy/u/12`)).toBe("/p/Abc_-123xy");
+    expect(pathFromLink("tonightly://p/Abc_-123xy")).toBe("/p/Abc_-123xy");
+    for (const bad of ["https://elsewhere.example/p/Abc_-123xy", `${site}.example/p/Abc_-123xy`, `${site}/p/short`, `${site}/p/Abc_-123xy/u/x`, `${site}/p/Abc_-123xy/more`, `${site}/admin`]) expect(pathFromLink(bad), bad).toBeNull();
+  });
+
   it("opens crews, places, events, Explore, Tonight and sign-in", () => {
     expect(pathFromLink(`tonightly://crew/${ID}/new-plan`)).toBe(`/crew/${ID}/new-plan`);
     expect(pathFromLink(`tonightly://place/${ID}`)).toBe(`/place/${ID}`);

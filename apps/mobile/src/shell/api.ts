@@ -9,6 +9,8 @@ export interface ClientDeps {
   deviceId: string;
   fetch?: typeof fetch;
   validate?: boolean;
+  /** Sent with every call, besides the device id (a guest's token for one plan link). */
+  headers?: Record<string, string>;
 }
 
 /** A typed client for apps/api (packages/contracts). Sends x-device-id with every call. */
@@ -17,7 +19,7 @@ export function makeClient(getToken: () => string | null | Promise<string | null
     baseUrl: d.baseUrl ?? API_URL,
     getToken,
     fetch: d.fetch,
-    headers: { "x-device-id": d.deviceId },
+    headers: { "x-device-id": d.deviceId, ...d.headers },
     // Dev builds check every answer against the contract, so a changed shape shows up at once.
     validate: d.validate ?? (typeof __DEV__ !== "undefined" && __DEV__),
   });

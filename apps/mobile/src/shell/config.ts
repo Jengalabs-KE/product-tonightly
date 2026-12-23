@@ -1,3 +1,4 @@
+import { iDecideOn } from "@tonightly/contracts";
 import Constants from "expo-constants";
 import { Platform } from "react-native";
 
@@ -36,6 +37,15 @@ export function privacyUrlFrom(value: string | undefined): string {
   return value?.trim() || LOCAL_PRIVACY_URL;
 }
 export const PRIVACY_URL = privacyUrlFrom(process.env.EXPO_PUBLIC_PRIVACY_URL);
+
+/**
+ * "Ask the group" (plan/25), the app's side of the API's switch `I_DECIDE`, with the same rule: on or off, and off in
+ * a release build that does not say. It hides the buttons; a link already sent always opens.
+ */
+export const askOn = (): boolean => iDecideOn({ I_DECIDE: process.env.EXPO_PUBLIC_I_DECIDE, NODE_ENV: process.env.NODE_ENV });
+
+/** This build opens the site's plan links itself (app.config.ts). Then the phone may hand such a link back to the app. */
+export const APP_LINKS_ON = process.env.EXPO_PUBLIC_APP_LINKS?.trim() === "on";
 
 /** The version of the terms of use people accept (docs/legal/02 carries `[TOU-1]`). Change it with the terms. */
 export const TERMS_VERSION = "TOU-1";

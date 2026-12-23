@@ -10,6 +10,7 @@ import { isOpen, occasionLabel, statusBadge, ENDED } from "../logic/rules";
 import { dayText } from "../logic/time";
 import type { CrewSummary, PlanSummary } from "../logic/types";
 import { KeptPlanList, usePhonePlans } from "../ui/kept";
+import { OpenLink } from "../ui/OpenLink";
 import { IconTile, Row, SectionLabel, StatusBadge } from "../ui/parts";
 import { movePhonePlans } from "../../onboarding/phonePlans";
 
@@ -22,7 +23,8 @@ export function planTitle(p: { title: string | null; occasion: PlanSummary["occa
 
 function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
   const c = useTheme().colors;
-  const b = statusBadge(p.status);
+  const asking = !!p.iDecide && isOpen(p.status);
+  const b = asking ? { text: "Asking", tone: "dusk" as const } : statusBadge(p.status);
   const open = isOpen(p.status);
   return (
     <Pressable role="button" aria-label={`${planTitle(p)}. ${b.text}. ${p.memberCount} people`} onPress={onPress} testID={`plan-row-${p.id}`}>
@@ -71,7 +73,7 @@ export function PlansScreen() {
   }, [api, signedIn]);
   useFocusEffect(load);
 
-  const open = (p: PlanSummary) => router.push(`/plan/${p.id}${p.status === "locked" || p.status === "booking" || p.status === "booked" ? "/result" : ""}` as never);
+  const open = (p: PlanSummary) => router.push(`/plan/${p.id}${!p.iDecide && (p.status === "locked" || p.status === "booking" || p.status === "booked") ? "/result" : ""}` as never);
 
   const join = async () => {
     setJoining(true);
@@ -108,6 +110,8 @@ export function PlansScreen() {
           </Card>
         </View>
         <KeptPlanList plans={here} header="Kept here" onChange={kept.reload} />
+        <SectionLabel>Got a link?</SectionLabel>
+        <OpenLink />
         {kept.plans && here.length === 0 ? (
           <View style={{ marginTop: 18 }}>
             <EmptyState kind="no-plans" title="No plans on this phone" body="Start one now. You can keep it here without an account." action="Start a plan" onAction={() => router.push(NEW_PLAN_PATH as never)} />
@@ -167,6 +171,7 @@ export function PlansScreen() {
             <SectionLabel>Got a code?</SectionLabel>
             <Row left={<IconTile icon="hand-fist" />} title="Join with a code" detail="6 letters, from a friend's plan" onPress={() => setJoinOpen(true)} testID="join-code"
               right={<Icon name="caret-right" size={18} />} />
+            <OpenLink />
             {past.length ? (
               <>
                 <SectionLabel>Past</SectionLabel>

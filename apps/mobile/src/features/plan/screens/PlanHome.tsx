@@ -12,6 +12,7 @@ import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { bestOption, histogram } from "../logic/availability";
+import { iDecideOf } from "../logic/iDecide";
 import { openingMessage } from "../logic/invite";
 import { BUDGET_CAPS, canBringBack, isDecided, isOpen, money, NOT_TONIGHT, nobodyAnswered, organiserAlone, planSteps, sliderFor, UNDO_CALL_OFF_MS } from "../logic/rules";
 import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/time";
@@ -21,6 +22,7 @@ import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionL
 import { AgeAsk } from "../ui/AgeAsk";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
+import { IDecideHome } from "./IDecideHome";
 import { planTitle } from "./Plans";
 
 export function PlanScreen() {
@@ -28,7 +30,10 @@ export function PlanScreen() {
   const q = usePlan(planId);
   return (
     <PlanFrame q={q} back="/plans" title="Plan" testID="plan-home">
-      {(d) => <PlanHome q={q} d={d} joined={joined === "1"} />}
+      {(d) => {
+        const asks = iDecideOf(d.plan); // plan/25: one place, no vote
+        return asks ? <IDecideHome q={q} d={d} view={asks} /> : <PlanHome q={q} d={d} joined={joined === "1"} />;
+      }}
     </PlanFrame>
   );
 }
@@ -357,7 +362,7 @@ function NeedsForm({ planId, initial, onDone }: { planId: string; initial: Needs
   );
 }
 
-function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
+export function Chat({ q, d }: { q: UsePlan; d: PlanBundle }) {
   const api = useApi();
   const [msgs, setMsgs] = useState<PlanMessage[] | null>(null);
   const [text, setText] = useState("");

@@ -23,7 +23,12 @@ const PATTERNS: Array<[RegExp, (m: RegExpExecArray) => string]> = [
   [/^parties$/, () => "/parties"],
   [/^(tonight|explore)$/, (m) => `/${m[1]}`],
   [/^sign-in$/, () => "/sign-in"],
+  // A plan's own link (plan/25). An update's link (/u/<version>) opens the same page.
+  [/^p\/([A-Za-z0-9_-]{6,16})(?:\/u\/\d{1,9})?$/, (m) => `/p/${m[1]!}`],
 ];
+
+/** Our own site, as invites write it. Only its plan links open the app; every other web address is refused. */
+const SITE = (process.env.EXPO_PUBLIC_WEB_URL?.trim() || "http://127.0.0.1:5180").replace(/\/+$/, "");
 
 export const HOME_PATH = "/tonight";
 
@@ -35,6 +40,7 @@ export function pathFromLink(link: unknown): string | null {
   if (typeof link !== "string" || link.length > 300) return null;
   let rest: string;
   if (link.startsWith(`${SCHEME}://`)) rest = link.slice(SCHEME.length + 3);
+  else if (link.toLowerCase().startsWith(`${SITE.toLowerCase()}/p/`)) rest = link.slice(SITE.length);
   else if (link.startsWith("/")) rest = link;
   else return null;
   // "tonightly:///plan/…" (an empty host) and "/plan/…" are the same link.

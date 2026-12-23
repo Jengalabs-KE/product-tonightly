@@ -1,11 +1,12 @@
 import { Avatar, Badge, Button, EmptyState, ErrorState, Icon, IconButton, Notice, Sheet, Text, useTheme, type IconName } from "@tonightly/ui-native";
 import { VOTE_TOTALS_NOTE, voteTotalsVisible } from "@tonightly/contracts";
-import { useRouter } from "expo-router";
+import { Redirect, useRouter } from "expo-router";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
+import { iDecideOf } from "../logic/iDecide";
 import { isDecided, memberLine, tallyText, type Step } from "../logic/rules";
 import type { Availability, PitchTotals, Plan, PlanMember, PlanStatus } from "../logic/types";
 import type { UsePlan, PlanBundle } from "../data/usePlan";
@@ -190,6 +191,8 @@ export function PlanFrame({ q, back, children, title, testID }: { q: UsePlan; ba
       </Screen>
     );
   }
+  // An "I decide" plan has one page (plan/25): no vote, no pitches, no list of results. An alert or an old link may ask for them.
+  if (q.data && testID !== "plan-home" && iDecideOf(q.data.plan)) return <Redirect href={`/plan/${q.data.plan.id}` as never} />;
   if (q.data) return <>{children(q.data)}</>;
   if (q.notFound) {
     return (

@@ -10,8 +10,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Badge, Button, Chip, CredentialMark, Freshness, Icon, Illustration, Notice, Text, TextField, TrackerSteps, TrustLabel, type TrackerStep } from "@tonightly/ui-web";
 import { SUPPORT_EMAIL, landingPage } from "@/src/legal-links";
 import { VENUE_TERMS_VERSION } from "../../_lib/config";
+import { readDraft, writeDraft } from "../../_lib/draft";
 import { errorText, isNotOpen } from "../../_lib/errors";
 import { CATEGORY_LABEL, ago, maskPhone, phoneText, words } from "../../_lib/format";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 import { useVenueSession } from "../../_lib/session";
 import { OPTIN, PROMISES, TERMS_SUMMARY } from "../../_lib/terms";
 import type { ClaimMethod, ClaimRole, VenueClaim, WhatsappCode } from "../../_lib/types";
@@ -102,16 +104,25 @@ function NotYours() {
 function Steps({ place }: { place: ClaimPlace }) {
   const { venue, api, state, mockOn } = useVenueSession();
   const me = state.status === "signed-in" ? state.me : null;
-  const [phase, setPhase] = useState<Phase>("start");
+  // What was picked before a reload. Steps draws only in the browser, once signed in.
+  const userId = me?.id ?? "";
+  const [draft] = useState(() => readDraft(userId, place.id));
+  const allowed = (m: ClaimMethod) => (m === "code" ? !!place.whatsapp : m === "documents" ? mockOn : true);
+  const [method, setMethod] = useState<ClaimMethod>(() => (draft.method && allowed(draft.method) ? draft.method : place.whatsapp ? "code" : "site_link"));
+  const [role, setRole] = useState<ClaimRole>(draft.role ?? "owner");
+  const [firstName, setFirstName] = useState(draft.firstName ?? "");
+  const [siteLink, setSiteLink] = useState(draft.siteLink ?? "");
+  const [files, setFiles] = useState<File[]>([]);
+  const [terms, setTerms] = useState(draft.terms ?? false);
+  // Chosen files do not survive a reload, so a claim by documents goes back to choose them again.
+  const [phase, setPhase] = useState<Phase>(() => {
+    const p = draft.phase ?? "start";
+    if (p !== "start" && method === "documents") return "method";
+    return p === "optin" && method !== "code" ? "terms" : p;
+  });
   const [loaded, setLoaded] = useState(false);
   const [claim, setClaim] = useState<VenueClaim | null>(null);
   const [code, setCode] = useState<WhatsappCode | null>(null);
-  const [method, setMethod] = useState<ClaimMethod>(place.whatsapp ? "code" : "site_link");
-  const [role, setRole] = useState<ClaimRole>("owner");
-  const [firstName, setFirstName] = useState("");
-  const [siteLink, setSiteLink] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [terms, setTerms] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [rejected, setRejected] = useState<VenueClaim | null>(null);
@@ -162,6 +173,11 @@ function Steps({ place }: { place: ClaimPlace }) {
     return () => clearInterval(t);
     // A new code starts the 20 minutes of asking again.
   }, [phase, claim?.method, code?.code, refresh]);
+
+  useEffect(() => {
+    if (phase === "waiting" || phase === "done") writeDraft(userId, place.id, null);
+    else writeDraft(userId, place.id, { phase, method, role, firstName, siteLink, terms });
+  }, [userId, place.id, phase, method, role, firstName, siteLink, terms]);
 
   // The success card takes focus, so screen readers hear that the claim went through.
   const doneRef = useRef<HTMLHeadingElement | null>(null);
@@ -274,7 +290,7 @@ function Steps({ place }: { place: ClaimPlace }) {
       {phase === "method" ? (
         <section className="v-card" aria-labelledby="v-method">
           <Text variant="title-2" as="h1" id="v-method">How will you prove it&apos;s yours?</Text>
-          <div className="v-options" role="radiogroup" aria-label="Way to prove it">
+          <div className="v-options" role="radiogroup" aria-label="Way to prove it" onKeyDown={onRadioKeys}>
             <Option on={method === "code"} disabled={!place.whatsapp} onPick={() => setMethod("code")} icon="whatsapp-logo" title="A code by WhatsApp (fastest)"
               body={place.whatsapp ? `Send one message from the venue's WhatsApp, ${maskPhone(place.whatsapp)}. Done in a minute.` : "There is no WhatsApp number on this listing. Use a link or documents."} />
             <Option on={method === "site_link"} onPick={() => setMethod("site_link")} icon="link" title="A link from your website or Instagram"
@@ -432,7 +448,7 @@ function WithdrawButton({ busy, onWithdraw }: { busy: boolean; onWithdraw: () =>
 
 function Option({ on, onPick, icon, title, body, disabled }: { on: boolean; onPick: () => void; icon: "whatsapp-logo" | "link" | "storefront"; title: string; body: string; disabled?: boolean }) {
   return (
-    <button type="button" role="radio" aria-checked={on} disabled={disabled} className={`v-option${on ? " v-option-on" : ""}`} onClick={onPick}>
+    <button type="button" role="radio" aria-checked={on} tabIndex={radioTab(on, false, false)} disabled={disabled} className={`v-option${on ? " v-option-on" : ""}`} onClick={onPick}>
       <span className="v-option-icon" aria-hidden><Icon name={icon} weight={on ? "fill" : "regular"} size={22} /></span>
       <span className="tn-grow">
         <Text variant="label" as="span" className="v-block">{title}</Text>

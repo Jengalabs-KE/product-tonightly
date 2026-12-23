@@ -10,6 +10,7 @@ import type { RequestKind, VenueRequest } from "../../_lib/types";
 import { RemovalContact } from "../RemovalContact";
 import { useVenueArea } from "../VenueArea";
 import { Loading, OpensSoon, Section, Status, TextArea } from "../ui";
+import { onRadioKeys, radioTab } from "../../_lib/radios";
 
 export function HelpPage() {
   const { venue } = useVenueSession();
@@ -73,9 +74,9 @@ export function HelpPage() {
       <Section title="Remove or correct" intro="For things you can't change yourself. A person on our team acts on each request within 24 hours.">
         {canEdit ? (
           <>
-            <div className="v-options" role="radiogroup" aria-label="What do you need?">
-              {REQUEST_KINDS.map((k) => (
-                <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} className={`v-option v-option-sm${kind === k.kind ? " v-option-on" : ""}`} onClick={() => setKind(k.kind)}>
+            <div className="v-options" role="radiogroup" aria-label="What do you need?" onKeyDown={onRadioKeys}>
+              {REQUEST_KINDS.map((k, i) => (
+                <button key={k.kind} type="button" role="radio" aria-checked={kind === k.kind} tabIndex={radioTab(kind === k.kind, !kind, i === 0)} className={`v-option v-option-sm${kind === k.kind ? " v-option-on" : ""}`} onClick={() => setKind(k.kind)}>
                   <span className="tn-grow"><Text variant="label" as="span" className="v-block">{k.label}</Text><Text variant="caption" color="muted" as="span">{k.hint}</Text></span>
                   <span className="v-radio" aria-hidden />
                 </button>

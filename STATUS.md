@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: venue pages: claim by keyboard, and a session that survives a reload (pvven), checked and ready to land
+
+Review `.review/pvven-r1.md`: no blockers, no majors, seven minors (finding 1 is worth doing soon).
+
 ## 23 Dec 2026: the terms of use page and the legal links (pxterms), checked and ready to land
 
 Second check (`.review/pxterms-c2.md`): no blockers, no majors, eight minors. The wording is a draft an advocate has not approved, and the page says so.

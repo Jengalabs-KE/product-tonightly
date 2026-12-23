@@ -274,6 +274,119 @@ describe("a deadline that keeps failing", () => {
     expect(await s.status()).toBe("locked");
   });
 
+  /** The Plan's time started an hour ago, with the deadline two hours before that. */
+  const nightStarted = (planId: string) => env.admin.sql`
+    update public.plans set proposed_window = tstzrange(now() - interval '1 hour', now() + interval '2 hours', '[)'),
+           deadline = now() - interval '3 hours', created_at = now() - interval '1 day' where id = ${planId}`;
+  const queue = (kind: string, planId: string) => env.deps.db.service(null, (tx) => enqueue(tx, kind, { planId }));
+  /** Places with no known hours, so a time made up around now never rules them out. */
+  const anyHourPlaces = async (n: number) => {
+    const places = await seedPlaces(env, n);
+    await env.admin.sql`update public.places set hours = null where id = any(${places})`;
+    return places;
+  };
+  const itsOn = (planId: string) => env.admin.sql`
+    select 1 from public.notifications where type = 'plan_locked' and payload ->> 'planId' = ${planId}`;
+  const resultOf = async (kind: string) => (await env.admin.sql<{ state: string; result: { action?: string } }[]>`
+    select state, result from public.jobs where kind = ${kind} order by id desc limit 1`)[0]!;
+
+  it("a late try does not lock a Plan whose time has started, and announces nothing", async () => {
+    const s = await stuckPlan();
+    await s.run(5);
+    await nightStarted(s.plan.id);
+    const said = async () => (await env.admin.sql<{ kind: string }[]>`select kind from public.plan_messages where plan_id = ${s.plan.id} order by created_at, id`).map((m) => m.kind);
+    const before = await said();
+    s.cause.on = false;
+    await s.run(1);
+    expect(await resultOf("plan.deadline")).toMatchObject({ state: "done", result: { locked: false, action: "started" } });
+    expect(await s.status()).not.toBe("locked");
+    expect(await itsOn(s.plan.id)).toHaveLength(0);
+    // The Plan's own chat says once that its time came (loop.ts, `sayStarted`). Nobody is messaged.
+    expect((await said()).sort()).toEqual([...before, "started_undecided"].sort());
+    expect(await healthCheckSees()).toEqual({ failed: 0, kinds: "" });
+    // A vote cast afterwards does not lock it either. The organiser still can.
+    await queue("plan.check_lock", s.plan.id);
+    await s.w.tick();
+    expect(await s.status()).not.toBe("locked");
+    expect(await itsOn(s.plan.id)).toHaveLength(0);
+    await s.a.client.call("lockPlan", { params: { planId: s.plan.id } });
+    expect(await s.status()).toBe("locked");
+  });
+
+  it("without enough votes, a late try does not ask for votes on a night that has started", async () => {
+    const s = await stuckPlan();
+    await env.admin.sql`delete from public.votes where plan_id = ${s.plan.id}`;
+    await nightStarted(s.plan.id);
+    s.cause.on = false;
+    await s.run(1);
+    expect(await resultOf("plan.deadline")).toMatchObject({ state: "done", result: { action: "started" } });
+    expect(await env.admin.sql`select 1 from public.notifications where type = 'plan_extended' and payload ->> 'planId' = ${s.plan.id}`).toHaveLength(0);
+  });
+
+  it("a Plan whose deadline fell after its start is not locked either, on time or hours later", async () => {
+    for (const ago of ["10 seconds", "2 hours"]) {
+      const s = await stuckPlan();
+      await env.admin.sql`update public.plans set proposed_window = tstzrange(now() - interval '3 hours', now() + interval '1 hour', '[)'),
+                                 deadline = now() - ${ago}::interval where id = ${s.plan.id}`;
+      s.cause.on = false;
+      await s.run(1);
+      expect(await s.status(), ago).toBe("voting");
+      expect(await itsOn(s.plan.id), ago).toHaveLength(0);
+      await env.admin.sql`delete from public.jobs`;
+    }
+  });
+
+  it("a group-loop Plan: the late lock at K2 does nothing once its time has started, and locks before it", async () => {
+    for (const started of [true, false]) {
+      const places = await anyHourPlaces(2);
+      const a = await signIn(env);
+      const b = await signIn(env);
+      const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: places } });
+      await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+      const { pitches } = await a.client.call("listPitches", { params: { planId: plan.id } });
+      await b.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in" } });
+      await env.admin.sql`delete from public.jobs`;
+      await env.admin.sql`update public.plans set deadline = now() - interval '3 hours', created_at = now() - interval '1 day',
+                                 settings = settings || '{"custom_deadline": true}'::jsonb,
+                                 proposed_window = tstzrange(now() + ${started ? "-1 hour" : "1 hour"}::interval, now() + interval '3 hours', '[)')
+                           where id = ${plan.id}`;
+      const before = await env.admin.sql`select 1 from public.notifications where payload ->> 'planId' = ${plan.id}`;
+      await queue("plan.lock_confirm", plan.id);
+      await env.worker.tick();
+      const { plan: after } = await a.client.call("getPlan", { params: { planId: plan.id } });
+      if (started) {
+        expect(await resultOf("plan.lock_confirm")).toMatchObject({ state: "done", result: { action: "started" } });
+        expect(after.status).not.toBe("locked");
+        expect(await env.admin.sql`select 1 from public.notifications where payload ->> 'planId' = ${plan.id}`).toHaveLength(before.length);
+      } else {
+        expect(after.status).toBe("locked");
+        expect((await itsOn(plan.id)).length).toBeGreaterThan(0);
+      }
+    }
+  });
+
+  it("a \"when?\" Plan is late only when the slot that won has started", async () => {
+    for (const winner of [0, 1]) {
+      const [place] = await anyHourPlaces(1);
+      const a = await signIn(env);
+      const t = tomorrowEvening();
+      const at = (h: number) => new Date(Date.parse(t.proposedWindow.start) + h * 3_600_000).toISOString();
+      const { plan } = await a.client.call("createPlan", {
+        body: { occasion: "dinner", ...t, mode: "open", shape: "pick_time", options: [place!], slots: [at(0), at(1)] } });
+      const slots = plan.loop!.slots;
+      await env.admin.sql`insert into public.plan_slot_answers (plan_id, slot_id, user_id, works) values (${plan.id}, ${slots[winner]!.id}, ${a.userId}, true)`;
+      // The first slot was an hour ago; the second is tomorrow.
+      await env.admin.sql`update public.plan_slots set starts_at = now() - interval '1 hour' where id = ${slots[0]!.id}`;
+      await env.admin.sql`update public.plans set deadline = now() - interval '3 hours', created_at = now() - interval '1 day',
+                                 settings = settings || '{"custom_deadline": true}'::jsonb,
+                                 proposed_window = tstzrange(now() - interval '1 hour', now() + interval '2 hours', '[)') where id = ${plan.id}`;
+      await env.admin.sql`delete from public.jobs`;
+      await queue("plan.lock_confirm", plan.id);
+      await env.worker.tick();
+      expect((await resultOf("plan.lock_confirm")).result, `slot ${winner} won`).toMatchObject(winner === 0 ? { locked: false, action: "started" } : { locked: true });
+    }
+  });
+
   it("a worker that dies on a late try does not end it", async () => {
     const s = await stuckPlan();
     await s.run(5);

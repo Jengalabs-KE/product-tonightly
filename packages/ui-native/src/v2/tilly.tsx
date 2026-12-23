@@ -41,7 +41,7 @@ export function TillyButton({ onPress }: TillyButtonProps) {
 
 /* ---------------- links: the kit only reports them ---------------- */
 
-const SCHEME = /\bhttps?:\/\//i;
+const STARTS_WITH_SCHEME = /^https?:\/\//i;
 const WEB_LINKS = /\bhttps?:\/\/\S+/gi;
 
 /** A closing bracket and what opens it. It belongs to the address only when it was opened inside it. */
@@ -78,6 +78,26 @@ function webLinks(text: string): Found[] {
 /** The first web address (http:// or https://) in the text, or null. It is read from the text only; nothing is fetched. */
 export function findWebLink(text: string): string | null {
   return webLinks(text)[0]?.url ?? null;
+}
+
+/** What one change put into the text: next.slice(from, to), between what both texts start and end with. */
+function changed(prev: string, next: string): { from: number; to: number } {
+  const most = Math.min(prev.length, next.length);
+  let from = 0;
+  while (from < most && prev[from] === next[from]) from++;
+  let tail = 0;
+  while (tail < most - from && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++;
+  return { from, to: next.length - tail };
+}
+
+/**
+ * True when this change brought the address whole, as a paste does: it put in more than one character there, and the
+ * address did not just grow out of the one that stood in the same place (typing, a keyboard suggestion).
+ */
+function pasted(prev: string, link: Found, { from, to }: { from: number; to: number }): boolean {
+  if (to - from < 2 || from >= link.end || to <= link.start) return false;
+  const before = /^\S*/.exec(prev.slice(link.start))![0];
+  return !(STARTS_WITH_SCHEME.test(before) && link.url.startsWith(before));
 }
 
 /* ---------------- the Tilly sheet ---------------- */
@@ -192,9 +212,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     // Also what the app took out of the field since the last change.
     keepOnly(webLinks(text));
     keepOnly(links);
-    // A paste brings the whole address in one change; typing builds it a letter at a time.
-    const arrivedWhole = !SCHEME.test(text) || next.length - text.length > 1;
-    for (const link of links) if (arrivedWhole || link.end < next.length) report(link.url);
+    const edit = changed(text, next);
+    for (const link of links) if (pasted(text, link, edit) || link.end < next.length) report(link.url);
   };
 
   const send = () => {

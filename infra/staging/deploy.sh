@@ -71,6 +71,16 @@ for v in SUPABASE_JWT_SECRET API_HASH_KEY; do
   if [ -n "$val" ] && [ ${#val} -lt 32 ]; then die "$v must be 32+ characters"; fi
 done
 
+# ---- Any public link (docs/ops/STAGING.md steps 7 and 8). "*" turns on every profile. ----
+# Without the guest secret all guests behind the link share one set of limits, so one can use them up for all.
+if [[ ",${COMPOSE_PROFILES:-}," =~ ,(public|fixed-link|\*), ]]; then
+  guest_secret=${GUEST_GATEWAY_SECRET:-}
+  if [ ${#guest_secret} -lt 32 ]; then
+    echo "Public link not ready: GUEST_GATEWAY_SECRET must be set, 32+ characters (openssl rand -hex 32, typed on the server), so each guest is counted by their own address"
+    if [ "$APPLY" = 1 ] && { [ "$CMD" = deploy ] || [ "$CMD" = rollback ]; }; then die "set GUEST_GATEWAY_SECRET in $ENV_FILE (docs/ops/STAGING.md step 3)."; fi
+  fi
+fi
+
 # ---- Fixed test link (docs/ops/STAGING.md step 8). Without the profile nothing here runs. ----
 # "*" turns on every profile, so it counts as fixed-link too.
 if [[ ",${COMPOSE_PROFILES:-}," == *,fixed-link,* || ",${COMPOSE_PROFILES:-}," == *,'*',* ]]; then

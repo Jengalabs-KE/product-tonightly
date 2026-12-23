@@ -218,14 +218,4 @@ export class RateLimiter {
          where bucket = ${bucket} and window_start = ${start!} and hits > 0`);
     };
   }
-
-  /** Throws 429 if this subject has already used up the limit in its current window. Counts nothing. */
-  async check(l: Limit, subject: string): Promise<void> {
-    const bucket = hmac(this.key, `${l.name}:${subject}`).slice(0, 40);
-    const [row] = await this.db.service(null, (tx) => tx<{ over: boolean; retryAfterSeconds: number }[]>`
-      with w as (select to_timestamp(floor(extract(epoch from now()) / ${l.windowSeconds}) * ${l.windowSeconds}) as start)
-      select coalesce((select r.hits from public.rate_limits r, w where r.bucket = ${bucket} and r.window_start = w.start), 0) >= ${l.max} as over,
-             greatest(1, ceil(extract(epoch from ((select start from w) + make_interval(secs => ${l.windowSeconds}) - now())))::integer) as retry_after_seconds`);
-    if (row?.over) throw rateLimited(row.retryAfterSeconds);
-  }
 }

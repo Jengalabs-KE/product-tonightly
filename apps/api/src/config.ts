@@ -34,7 +34,10 @@ export interface Config {
   staffGatewaySecret: string | null;
   /** Shared with the guest web site so the API can tell guests apart (GUEST_GATEWAY_SECRET). Optional. */
   guestGatewaySecret: string | null;
-  /** Use the first X-Forwarded-For address as the caller's IP (only behind our own proxy). */
+  /**
+   * Use the last X-Forwarded-For address as the caller's IP. Only behind our own front door, which writes
+   * the visitor's address last: anything to its left came from the caller (`callerIp`, lib/http.ts).
+   */
   trustProxy: boolean;
   storage: { url: string | null; serviceKey: string | null };
   version: string;

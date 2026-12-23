@@ -329,6 +329,30 @@ describe("guest link guessing", () => {
     expect(statuses.filter((s) => s === 429)).toHaveLength(25);
   });
 
+  it("wrong codes sent all at once on the guest routes get no more answers than are left either", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 5);
+    const statuses = await Promise.all(
+      Array.from({ length: 30 }, (_, i) => c.raw("GET", `/guest/plans/${bogus()}${i % 2 ? "" : "/album"}`).then((r) => r.status)),
+    );
+    expect(statuses.filter((s) => s === 404)).toHaveLength(5);
+    expect(statuses.filter((s) => s === 429)).toHaveLength(25);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
+  it("opening a real link on a guest route, or failing for another reason, uses up nothing", async () => {
+    const code = await liveLink();
+    const c = caller(env, { ip: visitorIp() });
+    await miss(c, GUEST_LINK_MISSES.max - 1);
+    for (let i = 0; i < 5; i++) {
+      expect((await c.client.call("getGuestPlan", { params: { linkCode: code } })).status).toBeDefined();
+      await expectApiError(c.client.call("getGuestAlbum", { params: { linkCode: code } }), 401);
+    }
+    await miss(c, 1);
+    await expectApiError(c.client.call("getGuestPlan", { params: { linkCode: code } }), 429, "rate_limited");
+  });
+
   it("a forged forwarded address, left of the one our front door wrote, buys no more tries", async () => {
     const ip = visitorIp();
     for (let i = 0; i < GUEST_LINK_MISSES.max; i++) await miss(caller(env, { ip: `203.0.113.${i + 1}, ${ip}` }), 1);

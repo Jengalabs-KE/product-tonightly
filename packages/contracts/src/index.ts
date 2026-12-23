@@ -23,6 +23,7 @@ export * from "./night";
 export * from "./editorial"; // ps29
 export * from "./alerts"; // pt28
 export * from "./listings"; // pf22
+export * from "./feedback"; // pt5
 export * from "./album";
 export * from "./image-meta";
 export * from "./tiers"; // pb2b free and paid limits

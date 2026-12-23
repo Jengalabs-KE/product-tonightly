@@ -178,6 +178,9 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
+  // Custom keeps every amount box while something needs fixing, so the wrong amount can be corrected.
+  const rows: { memberId: string; share: number | null }[] | null = answer.ok ? answer.result.lines
+    : mode === "custom" && !answer.empty ? members.map((memberId) => ({ memberId, share: null })) : null;
   const leftOut = guestsLeftOut(card, paidBy);
   const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
@@ -306,23 +309,27 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
         {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
 
         <SectionLabel>Who pays what</SectionLabel>
-        {answer.ok ? (
+        {rows ? (
           <View testID="split-lines">
-            {answer.result.lines.map((l) => (
+            {rows.map((l) => (
               <View key={l.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line }}>
                 <Text variant="label" style={{ flex: 1 }}>{l.memberId === paidBy ? `${names[l.memberId]} (paid the bill)` : names[l.memberId] ?? "Friend"}</Text>
                 {mode === "custom" && l.memberId !== paidBy ? (
                   <View style={{ width: 120 }}>
-                    <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={String(l.share)} keyboardType="number-pad"
+                    <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={l.share === null ? undefined : String(l.share)} keyboardType="number-pad"
                       onChangeText={(t) => setFixed((f) => ({ ...f, [l.memberId]: t }))} testID={`fixed-${l.memberId}`} />
                   </View>
                 ) : null}
-                <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text>
+                {l.share === null ? null : <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text>}
               </View>
             ))}
-            <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
-              {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
-            </Text>
+            {!answer.ok ? (
+              <Text variant="body" color="error" style={{ marginTop: 8 }} testID="split-problem">{answer.message}</Text>
+            ) : (
+              <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
+                {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
+              </Text>
+            )}
             {mode === "custom" ? <Text variant="caption" color="muted">Leave an amount blank and that person shares what's left evenly.</Text> : null}
             {!iPaid && myLine ? (
               <Card style={{ padding: 16, marginTop: 14 }}>
@@ -333,7 +340,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
               </Card>
             ) : null}
           </View>
-        ) : (
+        ) : answer.ok ? null : (
           <Text variant="body" color={answer.empty ? "muted" : "error"} testID="split-problem">{answer.message}</Text>
         )}
 

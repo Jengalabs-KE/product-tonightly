@@ -289,6 +289,26 @@ describe("Square up", () => {
     expect(id(`line-${OTIENO}`).textContent).toBe("KSh 3,000");
   });
 
+  it("custom: fixed amounts over the bill show the message and keep every amount box, so the wrong one can be corrected", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "4000" } });
+    fireEvent.click(screen.getByText("Custom"));
+    const box = await find(`fixed-${WANJIRU}`);
+    fireEvent.change(box, { target: { value: "4500" } });
+    expect((await find("split-problem")).textContent).toBe("The fixed amounts add up to more than the bill.");
+    // The same box, still holding what was typed, not a fresh one (the keyboard stays up).
+    expect(id(`fixed-${WANJIRU}`)).toBe(box);
+    expect((box as HTMLInputElement).value).toBe("4500");
+    expect(id(`fixed-${OTIENO}`)).toBeTruthy();
+    expect(screen.queryByTestId(`line-${WANJIRU}`)).toBeNull();
+    fireEvent.change(box, { target: { value: "1500" } });
+    await waitFor(() => expect(id(`line-${WANJIRU}`).textContent).toBe("KSh 1,500"));
+    expect(screen.queryByTestId("split-problem")).toBeNull();
+  });
+
   it("someone else paid: work out my share, nothing saved", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv });

@@ -136,7 +136,7 @@ export const SquareUpLine = z.object({
    * is the share's own id: the collector can still confirm it or let it off, not remind. Left out otherwise.
    */
   left: z.boolean().optional(),
-  /** The guest's first name; null for members (the app has their profile). */
+  /** The guest's first name; null for members (the app has their profile), except one who has left the Plan. */
   name: z.string().nullable().optional(),
   /** How it was paid, once it was. */
   paidIn: PaidIn.nullable().optional(),

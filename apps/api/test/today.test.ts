@@ -37,7 +37,7 @@ const feeds = (by: Record<string, unknown[]>) =>
 beforeEach(() => {
   vi.clearAllMocks();
   switches.mockResolvedValue({ location: true });
-  asUser.mockResolvedValue([{ personalisation: true }]);
+  asUser.mockResolvedValue({ granted: true });
   trendingFeed.mockResolvedValue([]);
   trendState.mockResolvedValue({ countedAt: "2026-12-10T14:00:00.000Z", paused: false });
   feeds({});
@@ -151,7 +151,7 @@ describe("GET /today", () => {
   });
 
   it("with personalisation off, the person's own rows are not read and personal is false", async () => {
-    asUser.mockResolvedValue([{ personalisation: false }]);
+    asUser.mockResolvedValue({ granted: false });
     const r = await run({ at: "2026-12-10T15:00:00Z" }, "u1");
     expect(r.personal).toBe(false);
     expect(asUser).toHaveBeenCalledTimes(1); // only the switch itself; no saves or visits read
@@ -164,8 +164,8 @@ describe("GET /today", () => {
 
   it("with personalisation on, the person's own rows are read", async () => {
     asUser.mockImplementation(async (_u: string, fn: (tx: unknown) => unknown) => {
-      const tx = (strings: TemplateStringsArray) => String(strings[0]).includes("taste_profiles")
-        ? [{ personalisation: true }]
+      const tx = (strings: TemplateStringsArray) => String(strings[0]).includes("public.consents")
+        ? [{ type: "personalisation", granted: true, wordingVersion: "v1", surface: "test", at: new Date() }]
         : [{ id: "00000000-0000-4000-8000-0000000000aa", name: "Saved Bar", category: "bar", area: "Kilimani", price: 150000 }];
       return fn(tx);
     });

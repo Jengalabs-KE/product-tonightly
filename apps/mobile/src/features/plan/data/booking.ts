@@ -47,6 +47,8 @@ export interface Booking {
   /** The decision (result lockedAt) this booking was made under, when known. */
   decision: string | null;
   updatedAt: number;
+  /** After a hand-off (a person on the desk, or a new organiser): the server's own words. */
+  handoff?: { withDesk: boolean; line: string; nameChange: { name: string; messageToSend: string } | null } | null;
 }
 
 /** The exact details shown on the sheet; the approval stores these and the sender must match them. */
@@ -70,6 +72,8 @@ export interface BookingPort {
   recordOwn(planId: string, pitchId: string, details: BookingDetails, route: "self_whatsapp" | "call_self", outcome: "yes" | "no", decision?: string | null): Promise<Booking>;
   acceptCounter(planId: string): Promise<Booking>;
   cancel(planId: string): Promise<Booking>;
+  /** A new organiser says the venue has their name now. Only bookings the server holds have this. */
+  tellNameChange?(planId: string): Promise<Booking>;
   subscribe(planId: string, cb: (b: Booking | null) => void): () => void;
 }
 

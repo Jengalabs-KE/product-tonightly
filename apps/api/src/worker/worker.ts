@@ -2,10 +2,13 @@ import type { Deps } from "../deps";
 import { jobHandlers, TIMER_JOBS, type JobHandler } from "./handlers";
 import { enqueue, type Job } from "./queue";
 
+/** `lost`: the job went to another worker while this one ran it, so nothing was written about it here. */
+export type JobOutcome = "done" | "retry" | "failed" | "lost";
+
 export interface TickReport {
   schedules: number;
   timers: number;
-  jobs: { id: number; kind: string; outcome: "done" | "retry" | "failed" }[];
+  jobs: { id: number; kind: string; outcome: JobOutcome }[];
 }
 
 const STALE_LOCK = "10 minutes";
@@ -98,20 +101,37 @@ export class Worker {
     return j ?? null;
   }
 
-  async runJob(job: Job): Promise<"done" | "retry" | "failed"> {
+  /**
+   * Is a job this worker can no longer finish already closed by its own handler (a hand-back), or was
+   * it released to someone else because this worker took longer than the stale lock allows?
+   */
+  private async notMine(job: Job): Promise<"done" | "lost"> {
+    const [j] = await this.deps.db.service(null, (tx) => tx<{ state: string }[]>`
+      select state from public.jobs where id = ${job.id} and attempts = ${job.attempts}`);
+    if (j?.state === "done") return "done";
+    this.deps.log.warn("job no longer held by this worker", { jobId: job.id, kind: job.kind, attempt: job.attempts });
+    return "lost";
+  }
+
+  /**
+   * Runs a claimed job, then finishes or requeues it only while it is still this worker's: running, and
+   * on the same try (every claim adds one). A job released meanwhile is left for whoever takes it next.
+   */
+  async runJob(job: Job): Promise<JobOutcome> {
     const fn = this.handlers[job.kind]!;
     try {
       const result = await fn(this.deps, job);
-      await this.deps.db.service(null, (tx) => tx`
+      const mine = await this.deps.db.service(null, (tx) => tx`
         update public.jobs set state = 'done', result = ${tx.json(result as never)}, finished_at = now(),
-          locked_by = null, updated_at = now() where id = ${job.id}`);
-      return "done";
+          locked_by = null, updated_at = now()
+         where id = ${job.id} and state = 'running' and attempts = ${job.attempts} returning id`);
+      return mine.length ? "done" : await this.notMine(job);
     } catch (e) {
       const msg = (e instanceof Error ? `${e.name}: ${e.message}` : "unknown error").slice(0, 500);
       const last = job.attempts >= job.maxAttempts;
       const backoffSeconds = Math.min(3600, 5 * 2 ** job.attempts);
       // A retry gives way to a fresh job with the same key that is already waiting.
-      await this.deps.db.service(null, (tx) => tx`
+      const mine = await this.deps.db.service(null, (tx) => tx`
         update public.jobs j set
           state = case when ${last} then 'failed'
                        when j.dedupe_key is not null and exists (select 1 from public.jobs t where t.dedupe_key = j.dedupe_key
@@ -122,7 +142,8 @@ export class Worker {
           finished_at = case when ${last} or (j.dedupe_key is not null and exists (select 1 from public.jobs t
                                where t.dedupe_key = j.dedupe_key and t.state = 'queued' and t.id <> j.id)) then now() end,
           updated_at = now()
-         where j.id = ${job.id}`);
+         where j.id = ${job.id} and j.state = 'running' and j.attempts = ${job.attempts} returning j.id`);
+      if (!mine.length) return await this.notMine(job);
       this.deps.log[last ? "error" : "warn"]("job failed", { jobId: job.id, kind: job.kind, attempt: job.attempts, error: msg });
       return last ? "failed" : "retry";
     }

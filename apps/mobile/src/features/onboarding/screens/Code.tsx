@@ -3,13 +3,15 @@ import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
 import { ApiCallError } from "@tonightly/contracts";
-import { saveStore } from "@/src/features/explore/hub/saves";
+import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
-import { movePhoneSaves } from "../phoneKept";
+import { moveIn } from "../moveIn";
+import { readPhoneSaves } from "../phoneKept";
+import { readPhonePlans } from "../phonePlans";
 import { recordTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
@@ -20,12 +22,13 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
  * - a new account goes on to the name (then the taste pick);
  * - an account that existed goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
- * In both cases the saves kept on this phone move into the account first.
+ * In both cases the plans and saves kept on this phone move into the account first. A new account from Sign in has
+ * not accepted the terms yet, so nothing moves here: the name screen asks, then moves them.
  */
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved, setMovedPlans } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -54,14 +57,26 @@ export function CodeScreen() {
       const s = await session.verifyPhone(phone, value);
       // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
       if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
-      // No-account saves move in now, then the hearts show the account's list.
-      const moved = await movePhoneSaves(api, kv).catch(() => []);
+      // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
+      // account". Saves kept on the phone stay there until a sign-in that can take them.
+      if (s.user.deleteAt) {
+        if (router.canDismiss()) router.dismissAll();
+        router.replace(nav.settings("delete") as never);
+        return;
+      }
+      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. A failed save never
+      // blocks sign-in: the name screen asks again, and an account that has a name is asked on its plans.
+      if (termsTickedAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then((me) => session.setUser(me)).catch(() => undefined);
+      // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
+      const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
+      const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);
+      setMovedPlans(plans);
       setMoved(moved);
-      if (moved.length > 0) void saveStore.reload(api, s.user.id);
+      const waiting = held && !s.isNewAccount && (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0;
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
-      if (s.isNewAccount) router.replace(termsTickedAt ? "/name" : "/name?terms=1");
-      else if (moved.length > 0) router.replace("/moved?back=1");
+      if (s.isNewAccount || waiting) router.replace("/name");
+      else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
       else router.replace("/tonight");
     } catch (e) {
       setError(messageFor(e));

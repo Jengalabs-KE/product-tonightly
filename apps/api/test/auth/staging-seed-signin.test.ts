@@ -126,11 +126,11 @@ describe("staging seeded sign-in (API)", () => {
     expect(off.sms.lastCode(phone)).toMatch(/^\d{6}$/);
     const wrong = off.sms.lastCode(phone) === "000000" ? "111111" : "000000";
     await expectApiError(c.client.call("otpVerify", { body: { phone, code: wrong } }), 400, "code_wrong");
-    await expectApiError(caller(off).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_expired");
+    await expectApiError(caller(off).client.call("otpVerify", { body: { phone: fakePhone(), code: "000000" } }), 400, "code_wrong");
   });
 
   it("does nothing outside staging even when set to 'on'", async () => {
     const phone = fakePhone();
-    await expectApiError(caller(onButTest).client.call("otpVerify", { body: { phone, code: "000000" } }), 400, "code_expired");
+    await expectApiError(caller(onButTest).client.call("otpVerify", { body: { phone, code: "000000" } }), 400, "code_wrong");
   });
 });

@@ -112,6 +112,23 @@ describe("phone sign-in and the session", () => {
     expect(store.getState().status).toBe("signedIn");
   });
 
+  it.each([
+    [401, "unavailable", "signedIn"], // a proxy's page: the client could not read it
+    [403, "unavailable", "signedIn"],
+    [403, "internal", "signedIn"], // another service's JSON
+    [404, "internal", "signedIn"],
+    [401, "session_ended", "signedOut"],
+    [400, "bad_request", "signedOut"],
+  ])("a refresh answered %i %s leaves the phone %s", async (status, code, after) => {
+    const { api, store } = setup();
+    await store.restore();
+    await store.startPhone(api.phone);
+    await store.verifyPhone(api.phone, "123456");
+    api.failNext(status, code, "Made-up answer.");
+    expect(await store.refresh()).toBe(false);
+    expect(store.getState().status).toBe(after);
+  });
+
   it("signs out on the API and on the phone", async () => {
     const { api, kv, store } = setup();
     await store.restore();
@@ -245,6 +262,8 @@ describe("where the app opens", () => {
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1" })).toBe("/name");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", hasName: true })).toBe("/taste");
     expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u2", pendingFor: "u1" })).toBe("/tonight");
+    // A pending deletion comes first: nothing else works for that account.
+    expect(await decideStart({ firstOpenSeen: true, signedInUserId: "u1", pendingFor: "u1", deletionPending: true })).toBe("/settings?page=delete");
   });
 
   it("keeps a stable device ID and the flags", async () => {

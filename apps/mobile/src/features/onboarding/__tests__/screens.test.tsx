@@ -11,7 +11,7 @@ import { C_PER, C_SEN } from "@/src/shell/consents";
 import { router, searchParams } from "@/src/shell/__tests__/setup";
 import { useOnboarding, type Flow } from "../Onboarding";
 import { readPhoneSaves, togglePhoneSave } from "../phoneKept";
-import { readTerms, termsKey } from "../terms";
+import { readTerms, termsKey, recordTerms } from "../terms";
 import { CodeScreen } from "../screens/Code";
 import { FirstOpenScreen } from "../screens/FirstOpen";
 import { FoodConsentScreen } from "../screens/FoodConsent";
@@ -53,6 +53,21 @@ const disabled = (el: HTMLElement) => el.getAttribute("aria-disabled") === "true
 const termsKeys = (h: H) => Object.keys(h.kv.data).filter((k) => k.includes("terms"));
 const typeNumber = (h: H) => fireEvent.change(byTestId("phone-input"), { target: { value: h.api.phone.slice(4) } });
 const userIdOf = (h: H) => (h.deps.session.getState() as { user: { id: string } }).user.id;
+
+describe("signing in while deletion is pending", () => {
+  it("goes to Keep my account, not the start screen, and leaves the phone's saves where they are", async () => {
+    const h = await harness({ signedIn: false, newAccount: false, deleteAt: "2026-12-29T09:00:00.000Z" });
+    await togglePhoneSave(h.kv, { placeId: PLACE }, "Somewhere");
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h, { flow: "signin" });
+    render(h.wrap(<Seed />));
+    fireEvent.change(await screen.findByTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/settings?page=delete"));
+    expect(router.replace).not.toHaveBeenCalledWith("/tonight");
+    expect(h.api.callsTo("/me/saves")).toHaveLength(0);
+    expect(await readPhoneSaves(h.kv)).toHaveLength(1);
+  });
+});
 
 describe("Welcome (v3 `welcome` and `account-ask`)", () => {
   it("first open: Create account, Sign in, and look around with no account", async () => {
@@ -189,7 +204,7 @@ describe("Sign in (v3 `signin`)", () => {
   });
 
   it("with saves on this phone, they move in and 'Welcome back' lists them", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await togglePhoneSave(h.kv, { placeId: PLACE }, "Leaf Garden");
     await h.deps.session.startPhone(h.api.phone);
     const Seed = seedCode(h, { flow: "signin" });
@@ -206,7 +221,7 @@ describe("Sign in (v3 `signin`)", () => {
     const Seed = seedCode(h, { flow: "signin" });
     render(h.wrap(<Seed />));
     fireEvent.change(byTestId("code-input"), { target: { value: "123456" } });
-    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name?terms=1"));
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/name"));
   });
 });
 
@@ -268,23 +283,26 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
 
 describe("your name (v3 `signup-name`)", () => {
   it("saves the first name and goes on to the taste pick", async () => {
-    const h = await harness({ newAccount: true });
+    const h = await harness({ newAccount: true, declared18Plus: true });
+    // Create account: the box was ticked before the code, and the code screen kept that and saved the 18 or older answer.
+    await recordTerms(h.kv, userIdOf(h), { version: TERMS_VERSION, acceptedAt: TICKED });
     render(h.wrap(<NameScreen />));
     expect(disabled(byTestId("next"))).toBe(true);
     fireEvent.change(byTestId("name-input"), { target: { value: "  Amani " } });
+    await waitFor(() => expect(disabled(byTestId("next"))).toBe(false));
+    expect(screen.queryByTestId("terms-line")).toBeNull();
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
     expect(h.api.calls.find((c) => c.path === "/me" && c.method === "PATCH")!.body).toEqual({ firstName: "Amani" });
     expect((h.deps.session.getState() as { user: { firstName: string } }).user.firstName).toBe("Amani");
   });
 
-  it("terms=1: the unticked terms box must be ticked first, then the acceptance is kept", async () => {
-    searchParams.terms = "1";
+  it("with no acceptance kept, the unticked terms box must be ticked first, then the acceptance is kept", async () => {
     const h = await harness({ newAccount: true });
     render(h.wrap(<NameScreen />));
     fireEvent.change(byTestId("name-input"), { target: { value: "Amani" } });
     expect(disabled(byTestId("next"))).toBe(true);
-    fireEvent.click(byTestId("terms-agree"));
+    fireEvent.click(await screen.findByTestId("terms-agree"));
     fireEvent.click(byTestId("next"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith("/taste"));
     expect(JSON.parse(h.kv.data[termsKey(userIdOf(h))]!).version).toBe(TERMS_VERSION);

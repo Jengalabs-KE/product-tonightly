@@ -50,6 +50,9 @@ export const STATUS_TEXT: Record<Plan["status"], string> = {
   expired: "Expired",
 };
 
+/** plan/25: nobody votes on an "I decide" plan, so its open state is "Asking". */
+export const statusText = (p: { status: Plan["status"]; iDecide?: boolean }) => (p.iDecide && isOpen(p.status) ? "Asking" : STATUS_TEXT[p.status]);
+
 export const isActive = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting" || s === "locked" || s === "booking" || s === "booked";
 export const isOpen = (s: Plan["status"]) => s === "draft" || s === "gathering" || s === "voting";
 /** A decision was made. A cancelled or expired plan is closed, not decided. */

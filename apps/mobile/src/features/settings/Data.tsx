@@ -101,6 +101,9 @@ export function DeletePage() {
     setError(null);
     try {
       const r = await b17.call("cancelAccountDeletion");
+      // The saved account still says "waiting to be deleted": the next start would come back here.
+      const state = session.getState();
+      if (state.status === "signedIn" && state.user.deleteAt) await session.setUser({ ...state.user, deleteAt: null });
       status.setData(() => r);
     } catch (e) {
       setError(messageFor(e));

@@ -5,10 +5,10 @@ import { AvatarStack, Button, Illustration, Mark, Notice, Text, TrustLabel } fro
 import { call } from "../../_lib/api";
 import { formatRange, formatTime, formatWhen, planTitle } from "../../_lib/format";
 import { icsFile } from "../../_lib/ics";
-import { directionsUrl, pitchMeta, safeHttpUrl } from "../../_lib/places";
+import { directionsUrl, pitchMeta } from "../../_lib/places";
 import { art } from "./VoteCard";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
-import { eventOffHeadline, eventStatusWord, type ResponseOf } from "@tonightly/contracts";
+import { eventOffHeadline, eventStatusWord, webLink, type ResponseOf } from "@tonightly/contracts";
 import type { Place } from "../../_lib/types";
 
 type Event = ResponseOf<"getEvent">["event"];
@@ -148,8 +148,8 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
               <a className="tn-btn tn-btn-sm" href={directionsUrl(place.location.lat, place.location.lng)} target="_blank" rel="noopener noreferrer">Directions</a>
             ) : null}
             {win ? <Button size="sm" variant="secondary" onClick={addToCalendar}>Add to calendar</Button> : null}
-            {safeHttpUrl(event?.ticketUrl) ? (
-              <a className="tn-btn tn-btn-sm tn-btn-secondary" href={safeHttpUrl(event?.ticketUrl)!} target="_blank" rel="noopener noreferrer">Get tickets</a>
+            {webLink(event?.ticketUrl) ? (
+              <a className="tn-btn tn-btn-sm tn-btn-secondary" href={webLink(event?.ticketUrl)!} target="_blank" rel="noopener noreferrer">Get tickets</a>
             ) : null}
           </div>
           {plan.status === "locked" && !waitingConfirm ? (

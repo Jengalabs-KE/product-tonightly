@@ -125,8 +125,10 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
 
   const things = first.status === "ready" ? (first.data.things ?? []) : [];
   const openThing = (id: string) => (onOpenThing ? onOpenThing(id) : router.push(`/thing/${id}` as never));
-  // Words that only things to do matched: they come first, above the stand-in places and events (as on the web).
-  const wordsNotMatched = first.status === "ready" && !!first.data.wordsNotMatched && things.length > 0;
+  // Words no place or event matched are said, whether or not a thing to do did (as on the web).
+  const wordsNotMatched = first.status === "ready" && !!first.data.wordsNotMatched;
+  // Words that only things to do matched: they come first, above the stand-in places and events.
+  const thingsFirst = wordsNotMatched && things.length > 0;
 
   const count = filterCount(state);
   const understood = first.status === "ready" ? understoodWords(first.data.understood ?? undefined) : [];
@@ -190,12 +192,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
       ) : (
         <View style={{ gap: 10 }}>
           <Text variant="caption" color="muted" testID="search-count">{`${items.length + things.length}${hasMore ? "+" : ""} results`}</Text>
-          {wordsNotMatched ? (
-            <>
-              <Things things={things} onOpen={openThing} />
-              {items.length ? <Text variant="caption" color="muted" testID="words-not-matched">Your words didn't match any place or event, so these fit your chips and filters.</Text> : null}
-            </>
-          ) : null}
+          {thingsFirst ? <Things things={things} onOpen={openThing} /> : null}
+          {wordsNotMatched && items.length ? <Text variant="caption" color="muted" testID="words-not-matched">Your words didn't match any place or event, so these fit your chips and filters.</Text> : null}
           {!items.length ? null : view === "map" ? <ResultsMap items={items} onOpen={open} /> : (
             <View testID="results-list" style={{ gap: 8 }}>
               {items.map((it, i) => <ItemRow key={it.key} item={it} onPress={() => open(it, i)} testID={`result-${it.id}`} />)}
@@ -206,7 +204,7 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
               {more === "error" ? "That didn't load. Try again" : "Show more"}
             </Button>
           ) : null}
-          {things.length && !wordsNotMatched ? <Things things={things} onOpen={openThing} /> : null}
+          {things.length && !thingsFirst ?<Things things={things} onOpen={openThing} /> : null}
         </View>
       )}
 

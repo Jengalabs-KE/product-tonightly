@@ -11,6 +11,7 @@ import { View } from "react-native";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useShell } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
+import { Appear, useHaptics } from "@/src/ui";
 import { NotifyAsk } from "../../plan/ui/NotifyAsk";
 import { whatsappToUrl } from "../../plan/logic/invite";
 import { phaseOf, type NightCard } from "../logic/card";
@@ -23,13 +24,14 @@ import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/st
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
+import { HomeSafeSkeleton } from "../ui/skeletons";
 
 export function HomeSafeScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
   return (
-    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe">
+    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />}>
       {(card) => <HomeSafe card={card} n={n} />}
     </NightFrame>
   );
@@ -39,6 +41,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const c = useTheme().colors;
   const api = useApi();
   const analytics = useAnalytics();
+  const play = useHaptics();
   const { kv, session } = useShell();
   const { device, now: nowFn } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
@@ -94,19 +97,25 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     const base = s ?? HOME_SAFE_OFF;
     // Saved first, so the checks stop even if the chat can't be reached right now.
     const home = { ...base, on: true, at: base.at ?? now, homeAt: base.homeAt ?? now, told: base.told };
-    await store(home);
-    analytics.track("home_safe_confirmed", {}, { planId: card.planId });
-    const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
-    setS(await loadHomeSafe(kv, card.myId, card.planId));
-    // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
-    if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
-    setRefusal(refusalOf(outcome));
-    setNote(outcome === "told"
-      ? { text: "Your crew knows you're home.", tone: "success" }
-      : refusedText(outcome) !== null
-        ? { text: refusedText(outcome)!, tone: "error" }
-        : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
-    setBusy(false);
+    // Whatever goes wrong here, "Sending" must not stay on screen.
+    try {
+      await store(home).catch(() => undefined);
+      analytics.track("home_safe_confirmed", {}, { planId: card.planId });
+      const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
+      setS(await loadHomeSafe(kv, card.myId, card.planId));
+      // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
+      if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+      // The success tap comes only once the server has it.
+      if (outcome === "told") play("success");
+      setRefusal(refusalOf(outcome));
+      setNote(outcome === "told"
+        ? { text: "Your crew knows you're home.", tone: "success" }
+        : refusedText(outcome) !== null
+          ? { text: refusedText(outcome)!, tone: "error" }
+          : { text: "Saved, but your crew hasn't been told yet: we couldn't reach Plansy. We'll keep trying while Plansy is open. You can also message them yourself.", tone: "error" });
+    } finally {
+      setBusy(false);
+    }
   };
 
   // A retry got through (here or from another screen): show it.
@@ -125,16 +134,21 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
    */
   const tellAgain = async () => {
     setBusy(true);
-    const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
-    setS(await loadHomeSafe(kv, card.myId, card.planId));
-    if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
-    setRefusal(refusalOf(outcome));
-    setNote(outcome === "told"
-      ? { text: "Your crew knows you're home.", tone: "success" }
-      : refusedText(outcome) !== null
-        ? { text: refusedText(outcome)!, tone: "error" }
-        : { text: "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", tone: "error" });
-    setBusy(false);
+    setNote(null);
+    try {
+      const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
+      setS(await loadHomeSafe(kv, card.myId, card.planId));
+      if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
+      if (outcome === "told") play("success");
+      setRefusal(refusalOf(outcome));
+      setNote(outcome === "told"
+        ? { text: "Your crew knows you're home.", tone: "success" }
+        : refusedText(outcome) !== null
+          ? { text: refusedText(outcome)!, tone: "error" }
+          : { text: "Still couldn't reach Plansy. We'll keep trying while Plansy is open.", tone: "error" });
+    } finally {
+      setBusy(false);
+    }
   };
 
   const notYet = async () => {
@@ -166,105 +180,113 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const crewAsked = crewAskedMe(marks.view);
   const asking = state === "due" || state === "second" || state === "missed" || (phase === "after" && state === "off") || (crewAsked && state !== "done");
 
+  // What the phone keeps is read before anything below the header is drawn, so nothing jumps (M9-05).
+  const ready = s !== null && contact !== undefined;
+
   return (
     <Screen testID="home-safe">
       <PlanHeader title="Home safe?" sub={card.venue?.name ?? card.title} onBack={goBack} />
       <SavedCopyNotice n={n} now={now} />
-
-      {state === "done" ? (
-        <Card style={{ padding: 18 }}>
-          <View style={{ gap: 6 }} testID="home-done">
-            <Text variant="title-2" heading>You're home.</Text>
-            <Text variant="body" color="text-2">{s?.told
-              ? "Your crew can see it on the night card. Sleep well."
-              : refusal
-                ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
-                : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
-            {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. */}
-            {s?.told ? null : refusal
-              ? <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="check-again">Check again</Button>
-              : <Button variant="secondary" size="sm" loading={busy} onPress={() => void tellAgain()} testID="tell-again">Try again now</Button>}
-          </View>
-        </Card>
-      ) : asking ? (
-        <Card style={{ padding: 18 }}>
-          <View style={{ gap: 12 }} testID="home-check">
-            <Text variant="title-2" heading>Did you get home?</Text>
-            <Text variant="body" color="text-2">{crewAsked ? "Someone in your crew asked. Tap once and they see you're home safe on the night card." : "Tap once and your crew sees you're home safe on the night card."}</Text>
-            <Button full loading={busy} onPress={() => void imHome()} testID="im-home">I'm home</Button>
-            <Button full variant="secondary" onPress={() => void notYet()} testID="not-yet">Not yet</Button>
-            {state === "missed" ? <Notice tone="warning">You didn't answer the check. If you're OK, tap I'm home.</Notice> : null}
-          </View>
-        </Card>
-      ) : null}
-      {note ? <View style={{ marginTop: 10 }} testID="home-note"><Notice tone={note.tone === "plain" ? "plain" : note.tone}>{note.text}</Notice></View> : null}
-
-      {state !== "done" ? (
-        <>
-          <SectionLabel>The check</SectionLabel>
-          <Toggle label="Ask if I got home" description={checkTime(card, 0) === null ? "The plan has no time yet, so there's nothing to set the check by." : "We ask once, then once more 30 minutes later. Your crew sees only that you're home."}
-            disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
-          {s?.on && s.at !== null ? (
-            <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
-              <Text variant="caption" color="muted">{`First check at ${whenText(s.at, card.planDate, card.tz)}.`}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                {CHECK_OFFSETS.map((o) => {
-                  const at = checkTime(card, o);
-                  return at === null ? null : (
-                    <Chip key={o} selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
-                  );
-                })}
-              </View>
-              {alertsOn === false ? <Notice tone="plain">Notifications are off on this phone, so the check waits here in Plansy. Turn on plan updates to get it on your lock screen.</Notice> : null}
-              <NotifyAsk surface="home_safe" />
+      {!ready ? <HomeSafeSkeleton /> : (
+      <Appear>
+        {state === "done" ? (
+          <Card style={{ padding: 18 }}>
+            <View style={{ gap: 6 }} testID="home-done">
+              <Text variant="title-2" heading>You're home.</Text>
+              <Text variant="body" color="text-2" testID="home-done-line" aria-live="polite">{s?.told
+                ? "Your crew can see it on the night card. Sleep well."
+                : busy
+                  ? "Sending to your crew…"
+                : refusal
+                  ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
+                  : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
+              {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. */}
+              {s?.told || busy ? null : refusal
+                ? <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID="check-again">Check again</Button>
+                : <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID="tell-again">Try again now</Button>}
             </View>
-          ) : null}
-          <Text variant="caption" color="muted" style={{ marginTop: 8 }}>
-            If you don't answer either check, Plansy can't tell your trusted contact by itself yet. Send them your plan before you go, so they know where you are.
-          </Text>
-        </>
-      ) : null}
+          </Card>
+        ) : asking ? (
+          <Card style={{ padding: 18 }}>
+            <View style={{ gap: 12 }} testID="home-check">
+              <Text variant="title-2" heading>Did you get home?</Text>
+              <Text variant="body" color="text-2">{crewAsked ? "Someone in your crew asked. Tap once and they see you're home safe on the night card." : "Tap once and your crew sees you're home safe on the night card."}</Text>
+              <Button full loading={busy} onPress={() => void imHome()} testID="im-home">I'm home</Button>
+              <Button full variant="secondary" onPress={() => void notYet()} testID="not-yet">Not yet</Button>
+              {state === "missed" ? <Notice tone="warning">You didn't answer the check. If you're OK, tap I'm home.</Notice> : null}
+            </View>
+          </Card>
+        ) : null}
+        {note ? <View style={{ marginTop: 10 }} testID="home-note"><Notice tone={note.tone === "plain" ? "plain" : note.tone}>{note.text}</Notice></View> : null}
 
-      <SectionLabel>Trusted contact</SectionLabel>
-      {contact && !editing ? (
-        <View style={{ gap: 8 }} testID="contact">
-          <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-whatsapp">
-              {state === "done" ? "Tell them I'm home" : "Send my plan"}
-            </Button>
-            <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-sms">Text instead</Button>
+        {state !== "done" ? (
+          <>
+            <SectionLabel>The check</SectionLabel>
+            <Toggle label="Ask if I got home" description={checkTime(card, 0) === null ? "The plan has no time yet, so there's nothing to set the check by." : "We ask once, then once more 30 minutes later. Your crew sees only that you're home."}
+              disabled={checkTime(card, 0) === null} checked={!!s?.on} onChange={(v) => void (v ? turnOn(0) : store(HOME_SAFE_OFF))} />
+            {s?.on && s.at !== null ? (
+              <View style={{ gap: 8, marginTop: 6 }} testID="check-times">
+                <Text variant="caption" color="muted">{`First check at ${whenText(s.at, card.planDate, card.tz)}.`}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                  {CHECK_OFFSETS.map((o) => {
+                    const at = checkTime(card, o);
+                    return at === null ? null : (
+                      <Chip key={o} selected={s.at === at} onPress={() => void turnOn(o)}>{o === 0 ? `When it ends (${whenText(at, card.planDate, card.tz)})` : `${o / 60} h later`}</Chip>
+                    );
+                  })}
+                </View>
+                {alertsOn === false ? <Notice tone="plain">Notifications are off on this phone, so the check waits here in Plansy. Turn on plan updates to get it on your lock screen.</Notice> : null}
+                <NotifyAsk surface="home_safe" />
+              </View>
+            ) : null}
+            <Text variant="caption" color="muted" style={{ marginTop: 8 }}>
+              If you don't answer either check, Plansy can't tell your trusted contact by itself yet. Send them your plan before you go, so they know where you are.
+            </Text>
+          </>
+        ) : null}
+
+        <SectionLabel>Trusted contact</SectionLabel>
+        {contact && !editing ? (
+          <View style={{ gap: 8 }} testID="contact">
+            <Text variant="label">{`${contact.name || "Your contact"} · ${formatPhone(contact.phone)}`}</Text>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" variant="whatsapp" icon="whatsapp-logo" onPress={() => void device.open(whatsappToUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-whatsapp">
+                {state === "done" ? "Tell them I'm home" : "Send my plan"}
+              </Button>
+              <Button style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => void device.open(smsUrl(contact.phone, state === "done" ? homeSafeText(myName) : sharePlanMessage(card, myName)))} testID="contact-sms">Text instead</Button>
+            </View>
+            <Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
           </View>
-          <Button size="sm" variant="ghost" onPress={() => { setName(contact.name); setPhone(contact.phone); setEditing(true); }} testID="contact-edit">Change</Button>
-        </View>
-      ) : contact === undefined ? null : (
-        <View style={{ gap: 10 }} testID="contact-form">
-          <Text variant="caption" color="muted">Someone you'd want to know where you are. Kept on this phone only: Plansy never sees or messages them.</Text>
-          <TextField label="Their name" value={name} onChangeText={setName} maxLength={40} outline testID="contact-name" />
-          <TextField label="Their phone number" value={phone} onChangeText={(t) => { setPhone(t); setPhoneErr(null); }} keyboardType="phone-pad" outline error={phoneErr ?? undefined} testID="contact-phone" />
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Button style={{ flex: 1 }} size="sm" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
-            {contact ? <Button style={{ flex: 1 }} size="sm" variant="ghost" onPress={() => void removeTrusted()} testID="contact-remove">Remove</Button> : null}
+        ) : contact === undefined ? null : (
+          <View style={{ gap: 10 }} testID="contact-form">
+            <Text variant="caption" color="muted">Someone you'd want to know where you are. Kept on this phone only: Plansy never sees or messages them.</Text>
+            <TextField label="Their name" value={name} onChangeText={setName} maxLength={40} outline testID="contact-name" />
+            <TextField label="Their phone number" value={phone} onChangeText={(t) => { setPhone(t); setPhoneErr(null); }} keyboardType="phone-pad" outline error={phoneErr ?? undefined} testID="contact-phone" />
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <Button style={{ flex: 1 }} size="sm" onPress={() => void saveTrusted()} testID="contact-save">Save</Button>
+              {contact ? <Button style={{ flex: 1 }} size="sm" variant="ghost" onPress={() => void removeTrusted()} testID="contact-remove">Remove</Button> : null}
+            </View>
           </View>
-        </View>
-      )}
+        )}
 
-      <SectionLabel>Ride home</SectionLabel>
-      <View style={{ flexDirection: "row", gap: 8 }}>
-        {rideLinks(card.venue, { home: true }).map((r) => (
-          <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => { analytics.track("ride_link_tapped", {}, { planId: card.planId }); void device.open(r.url); }} testID={`home-ride-${r.key}`}>{r.label}</Button>
-        ))}
-      </View>
-      <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
-
-      <View style={{ marginTop: 22, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
-        <Text variant="label">In danger? Call for help.</Text>
+        <SectionLabel>Ride home</SectionLabel>
         <View style={{ flexDirection: "row", gap: 8 }}>
-          {EMERGENCY_NUMBERS.map((num) => (
-            <Button key={num} style={{ flex: 1 }} size="sm" variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
+          {rideLinks(card.venue, { home: true }).map((r) => (
+            <Button key={r.key} style={{ flex: 1 }} size="sm" variant="secondary" onPress={() => { analytics.track("ride_link_tapped", {}, { planId: card.planId }); void device.open(r.url); }} testID={`home-ride-${r.key}`}>{r.label}</Button>
           ))}
         </View>
-      </View>
+        <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
+
+        <View style={{ marginTop: 22, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+          <Text variant="label">In danger? Call for help.</Text>
+          <View style={{ flexDirection: "row", gap: 8 }}>
+            {EMERGENCY_NUMBERS.map((num) => (
+              <Button key={num} style={{ flex: 1 }} size="sm" variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
+            ))}
+          </View>
+        </View>
+      </Appear>
+      )}
     </Screen>
   );
 }

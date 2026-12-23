@@ -177,3 +177,59 @@ describe("tillyCaller", () => {
     expect((e as ApiCallError).message).toBe("Only the organiser can book.");
   });
 });
+
+describe("booking hand-offs on the phone (pf25)", () => {
+  const desk = { withDesk: true, line: "Our desk is handling this booking. Nothing is booked until the venue says yes.", nameChange: null };
+  const rename = { withDesk: false, line: "You run this plan now.", nameChange: { name: "Newlead", messageToSend: "Hi, please put it under Newlead now." } };
+
+  it("keeps a request the desk holds as waiting, whatever the agent last saw, with the server's words", async () => {
+    for (const state of ["counter_offered", "no_reply", "send_failed", "human_review"] as const) {
+      const f = fakeApi({ getTillyBooking: () => ({ booking: booking({ state, handoff: desk }) }) });
+      const b = await tillyBookings({ call: f.call, api: f.api, fallback: localBookings() }).get(PLAN);
+      expect(b).toMatchObject({ state: "waiting", code: null, handoff: desk });
+    }
+  });
+
+  it("never shows a cancelled plan's withdrawn request as booked", async () => {
+    const f = fakeApi({ getTillyBooking: () => ({ booking: booking({ state: "withdrawn", handoff: null }) }) });
+    const b = await tillyBookings({ call: f.call, api: f.api, fallback: localBookings() }).get(PLAN);
+    expect(b).toMatchObject({ state: "withdrawn", code: null, handoff: null });
+  });
+
+  it("tells the server the new organiser gave the venue their name, with no tap record and nothing sent", async () => {
+    let told = false;
+    const f = fakeApi({
+      getTillyBooking: () => ({ booking: booking({ state: "confirmed", handoff: told ? null : rename }) }),
+      tellNameChange: () => {
+        told = true;
+        return { ok: true };
+      },
+    });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    expect((await port.get(PLAN))!.handoff).toEqual(rename);
+    expect((await port.tellNameChange!(PLAN)).handoff).toBeNull();
+    expect(f.calls.find((c) => c.name === "tellNameChange")!.req).toEqual({ params: { planId: PLAN, bookingId: BOOKING } });
+    expect(f.approvals).toEqual([]);
+  });
+
+  it("race: a second tap on the name change gets the server's refusal", async () => {
+    const f = fakeApi({
+      getTillyBooking: () => ({ booking: booking({ state: "confirmed", handoff: rename }) }),
+      tellNameChange: () => {
+        throw new ApiCallError(409, "conflict", "The venue already has the right name.");
+      },
+    });
+    const port = tillyBookings({ call: f.call, api: f.api, fallback: localBookings() });
+    await expect(port.tellNameChange!(PLAN)).rejects.toThrow(/right name/);
+  });
+
+  it("calls the shared name-change route with the app's token", async () => {
+    const seen: string[] = [];
+    const fetch = (async (url: string, init: RequestInit) => {
+      seen.push(`${init.method} ${url} ${(init.headers as Record<string, string>).authorization}`);
+      return new Response(JSON.stringify({ ok: true }), { status: 200 });
+    }) as never;
+    await tillyCaller({ baseUrl: "http://api.test/", getToken: () => "t", deviceId: "d", fetch })("tellNameChange", { params: { planId: PLAN, bookingId: BOOKING } });
+    expect(seen).toEqual([`POST http://api.test/plans/${PLAN}/bookings/${BOOKING}/name-told Bearer t`]);
+  });
+});

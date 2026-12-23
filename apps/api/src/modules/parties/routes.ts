@@ -9,6 +9,7 @@ import { linkCode } from "../../lib/crypto";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { countingLinkMisses } from "../../lib/link-misses";
 import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
   approvalNeeded,
@@ -167,8 +168,8 @@ export const partyHandlers: Handlers = {
     };
   }),
 
-  partyPreview: handler("partyPreview", async ({ deps, auth, params }) =>
-    deps.db.service(null, async (tx) => {
+  partyPreview: handler("partyPreview", async ({ deps, auth, params, ip }) =>
+    countingLinkMisses(deps.limiter, ip, () => deps.db.service(null, async (tx) => {
       const id = await partyIdByLink(tx, params.linkCode);
       if (!id) throw notFound("This link has expired.");
       const p = await loadParty(tx, id);
@@ -176,7 +177,7 @@ export const partyHandlers: Handlers = {
       if (!linkOn(p) || partyStatus(p) !== "open") throw notFound("This link has expired.");
       if (auth && (await blockedWithHost(tx, p, auth.userId))) throw notFound("This link has expired.");
       return preview(p);
-    })),
+    }))),
 
   getMyParty: handler("getMyParty", ({ deps, user, params, query }) =>
     deps.db.service(user.userId, (tx) => partyView(tx, params.planId, user.userId, { linkCode: query.linkCode }))),

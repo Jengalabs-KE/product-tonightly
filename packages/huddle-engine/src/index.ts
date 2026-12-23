@@ -40,6 +40,7 @@ export {
   checkPlace,
   dietSupport,
   explainBlockers,
+  isPersonal,
   hasUnconfirmedNeeds,
   type FilterResult,
   type FilterContext,

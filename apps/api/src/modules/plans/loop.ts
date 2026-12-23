@@ -17,6 +17,7 @@ import { ApiError } from "../../lib/errors";
 import { planCard } from "./card";
 import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
 import { organiserLimitLine } from "./list";
+import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
 import { agreeSlot, worksBySlot } from "./slots";
 import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
 import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
@@ -32,6 +33,8 @@ export interface Loop {
   row: PlanRow;
   plan: v2.Plan;
   input: v2.PlanInput;
+  /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone. */
+  ageMissing: Map<string, string[]>;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
   /** K16 as stored at the lock (`plans.repick_close_at`); null before the lock and on shape D. */
@@ -114,7 +117,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
 
   // Fit and the profile limits come from the v1 scorer with v2's config (no stand-in votes). Votes
   // are left out on purpose: the count decides, the fit only orders and breaks ties.
-  const fitOf = new Map<string, { fit: number; eligible: boolean; name: string }>();
+  const fitOf = new Map<string, { fit: number; eligible: boolean; name: string; ageMissing: string[] }>();
   if (state.places && state.profiles && state.pool.length > 0) {
     const scored = scoreAll({
       plan: state.plan,
@@ -126,7 +129,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       now: state.now,
       config: v2.V2_FIT_CONFIG,
     });
-    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name });
+    for (const s of scored.scores) fitOf.set(s.placeId, { fit: s.score, eligible: s.eligible, name: s.name, ageMissing: s.failures.find((f) => f.kind === "age")?.memberIds ?? [] });
   }
   const targetNames = await tx<{ id: string; name: string | null }[]>`
     select x.id, coalesce(p.name, e.title, a.title) as name from public.pitches x
@@ -134,8 +137,10 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
       left join public.activities a on a.id = x.activity_id and private.activity_is_listed(a.id)
      where x.plan_id = ${planId} and x.status = 'active'`;
   const pitchName = new Map(targetNames.map((t) => [t.id, t.name ?? "This place"]));
+  const ageMissing = new Map<string, string[]>();
   const options: v2.Option[] = state.poolRows.map((p) => {
     const f = fitOf.get(p.targetId);
+    if (f?.ageMissing.length) ageMissing.set(p.id, f.ageMissing);
     const o: v2.Option = {
       placeId: p.id,
       name: pitchName.get(p.id) ?? f?.name ?? "This place",
@@ -186,6 +191,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     repickAsksOn: lockInfo?.asksOn !== false,
     suggestAnotherOn: row.settings.suggest_another === true,
   };
+  if (isIDecide(row)) plan.noCutoff = true;
   if (row.coOrganiserId) plan.coOrganiserId = row.coOrganiserId;
   if (row.settings.custom_deadline === true && row.deadline) plan.cutoffOverride = row.deadline.getTime();
   if (row.headCount != null) plan.headCountOverride = row.headCount;
@@ -209,7 +215,7 @@ export async function loadLoop(tx: Tx, planId: string, opts: { forUpdate?: boole
     slotAnswers: answerRows,
     now: state.now,
   };
-  return { state, row, plan, input, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil };
+  return { state, row, plan, input, ageMissing, pitchName, repickCloseAt: lockInfo?.closeAt ? lockInfo.closeAt.getTime() : null, rejects, pitchUntil };
 }
 
 /** The organiser's "join and pitch until" time, from `plans.settings.pitch_until` (open vote only). */
@@ -270,6 +276,11 @@ export async function scheduleLoopTimers(tx: Tx, loop: Loop): Promise<void> {
   if (row.shape === "rsvp" && !["cancelled", "expired", "happened"].includes(row.status)) await add("plan_rsvp_by", t.rsvpBy);
   // K13 and K22 only exist once the plan is decided (and not closed); they follow the table time.
   await scheduleNightTimers(tx, row.id, row.status, tableTime(row), state.now, row.stateVersion);
+  // plan/25: an "I decide" plan has no cutoff to end it, so one that nobody confirmed ends as a decided one does.
+  if (isIDecide(row) && isOpen(row.status)) {
+    await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
+             values ('plan_expire', ${row.id}, ${new Date(Math.max(tableTime(row) + v2.K.K22.afterTableMs, state.now))}, ${row.stateVersion})`;
+  }
 }
 
 /**
@@ -448,7 +459,7 @@ export async function lockOnPlace(tx: Tx, planId: string, by: string, pitchId: s
   }
   requireHost(loop, by);
   const r = v2.justPick(loop.input, by, pitchId, place);
-  if (!r.ok) throw refusal(r.reason);
+  if (!r.ok) throw refusal(r.reason, ageMissingFor(loop, pitchId, by));
   await lockLoop(tx, loop, { pitchId, reason: r.lockReason, why: r.why, by }, place);
 }
 
@@ -464,6 +475,7 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
     throw new ApiError(409, "plan_closed", loop.row.status === "booking" || loop.row.status === "booked"
       ? "A booking is under way. Changing the place goes through the booking sheet."
       : "Only a decided Plan can change its place.");
+  noVoteHere(loop.row);
   if (loop.row.shape === "rsvp") throw new ApiError(409, "conflict", "An RSVP plan has one place. Cancel it or start a new one.");
   const current = loop.row.decidedPitchId;
   // Ranked as the vote stands now (the locked place included), so "the runner-up" is the best other place.
@@ -473,7 +485,7 @@ export async function repickLoop(tx: Tx, planId: string, by: string, pitchId?: s
   if (target === current) throw new ApiError(409, "conflict", "The Plan is already on that place.");
   const option = loop.input.options.find((o) => o.placeId === target);
   if (!option) throw new ApiError(404, "not_found", "No such place in this Plan.");
-  if (option.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs, so it can't be picked.");
+  if (option.breaksLimit) throw refusal("breaks_limit", ageMissingFor(loop, target, by));
   const s = v2.swapWhy(target);
   const why = { ...s.why, line: `Changed to ${option.name}. ${s.why.line}`.replace(/\s+$/, "") };
   await lockLoop(tx, loop, { pitchId: target, reason: s.lockReason, why, by }, place);
@@ -499,6 +511,7 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (by !== loop.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can open the vote.");
   requireLoopOpen(loop.row);
+  noVoteHere(loop.row);
   if (loop.row.mode === "open") return;
   await tx`update public.votes set kind = 'vote', updated_at = now() where plan_id = ${planId} and kind = 'pick'`;
   await tx`update public.plans set mode = 'open', state_version = state_version + 1, updated_at = now() where id = ${planId}`;
@@ -519,6 +532,8 @@ export async function evaluateLoop(
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
   if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
+  // plan/25: only the organiser's own "It's on" decides an "I decide" plan.
+  if (isIDecide(loop.row)) return { locked: false, action: "open" };
   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
   if (opts.trigger === "vote") return { locked: false, action: "open" };
   const { place } = decideLoop(loop);
@@ -548,12 +563,18 @@ export function requireLoopOpen(row: PlanRow): void {
   if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. Votes and changes are off.");
 }
 
-function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place"): ApiError {
+/** Whether this person's own missing 18 or older answer is one of the things ruling the place out. */
+export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
+
+/** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
+export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
+
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", ownAge = false): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      return new ApiError(409, "conflict", "That place doesn't fit everyone's needs, so it can't be picked.");
+      return new ApiError(409, "conflict", ownAge ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs, so it can't be picked.");
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");
     case "unknown_place":
@@ -577,6 +598,7 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
   // T39: while votes are hidden, nobody but the organiser sees the slot counts or the standing result.
   const hidden = loop.row.settings.hide_votes === true && isOpen(loop.row.status) && callerId !== loop.row.organiserId;
   const result = resultOf(loop);
+  const iDecide = isIDecide(loop.row) ? await iDecideView(tx, planId, callerId) : null;
   return {
     thenNote: note?.thenNote ?? null,
     mode: loop.row.mode,
@@ -597,5 +619,6 @@ export async function loopView(tx: Tx, planId: string, callerId: string) {
     nudgeable: callerId === loop.row.organiserId || callerId === loop.row.coOrganiserId ? await nudgeCount(tx, loop) : null,
     // T35: "Still coming?" for the caller, on a decided plan only.
     ...(["locked", "booking", "booked"].includes(loop.row.status) ? { stillComing: await memberStillComing(tx, planId, callerId) } : {}),
+    ...(iDecide ? { iDecide } : {}),
   };
 }

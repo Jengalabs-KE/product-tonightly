@@ -2,7 +2,7 @@ import type { TodayCard, TodayRow, TodayResponse } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
-import { gateWhere, viewerSwitches } from "../consents/switch";
+import { gateWhere, readConsent, viewerSwitches } from "../consents/switch";
 import { feedFor } from "./discovery";
 import { trendingFeed, trendState } from "./trending";
 import { TODAY_ROW_TITLES, isReliable, todayPlan, type TodayChip, type TodayRowKey } from "../../../../../packages/ranking/src/index";
@@ -115,11 +115,10 @@ async function mine(deps: Deps, viewer: string, kind: "visited" | "want_to_go"):
   }));
 }
 
-/** The viewer's personalisation switch (a copy of their latest consent answer). A read that fails counts as off. */
+/** The viewer's personalisation switch: their latest answer, also when they have no taste profile (yet). A read that fails counts as off. */
 async function personalisationOn(deps: Deps, viewer: string): Promise<boolean> {
   try {
-    const [r] = await deps.db.asUser(viewer, (tx) => tx<{ personalisation: boolean }[]>`select personalisation from public.taste_profiles where user_id = ${viewer}`);
-    return r?.personalisation === true;
+    return (await deps.db.asUser(viewer, (tx) => readConsent(tx, viewer, "personalisation")))?.granted === true;
   } catch {
     return false;
   }

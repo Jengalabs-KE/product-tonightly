@@ -24,6 +24,8 @@ setAccessSink((token, expiresAt) => {
 const headers = () => ({ "x-device-id": deviceId() });
 /** A stalled request on a bad connection gives up after 15 s, so it never holds the refresh lock. */
 const timedFetch: typeof fetch = (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(15_000) });
+/** A vote already sent still arrives if the page is reloaded or closed. Never the renewal: its new token must be stored. */
+const keptFetch: typeof fetch = (input, init) => timedFetch(input, { ...init, keepalive: true });
 const bare = (): Client =>
   createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, validate: process.env.NODE_ENV !== "production" });
 
@@ -85,7 +87,7 @@ export async function refreshAccess(): Promise<string | null> {
  * fails too, the session is cleared and the error is thrown (the page goes back to sign-in).
  */
 export async function call<N extends RouteName>(name: N, req?: RequestOf<N>): Promise<ResponseOf<N>> {
-  const client = createClient({ baseUrl: apiBase(), headers: headers(), fetch: timedFetch, getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
+  const client = createClient({ baseUrl: apiBase(), headers: headers(), fetch: name === "castVote" ? keptFetch : timedFetch, getToken: () => getToken(), validate: process.env.NODE_ENV !== "production" });
   try {
     return await client.call(name, req);
   } catch (e) {

@@ -57,6 +57,8 @@ export interface TakeDraft {
   createdAt: string;
   /** What the draft call cost (tier S); 0 when the model was not used. */
   costUsd: number;
+  /** The draft call was sent but failed with no usable answer. It may have been billed: count its worst case, not 0. */
+  maybeBilled?: boolean;
 }
 
 export interface PostedTake {
@@ -149,6 +151,8 @@ export class ReviewHelper {
     let scores: ScoreSuggestion[] = [];
     let tags: string[] = [];
     let costUsd = 0;
+    let answered = false;
+    let maybeBilled = false;
 
     const allowed = this.d.cap ? this.d.cap.take(q.authorId, 'review.draft') : true;
     if (!allowed) checks.push('Draft help is used up for today; this is your note with filler words removed.');
@@ -165,6 +169,7 @@ export class ReviewHelper {
         recordKey: `review.draft:${normalise(transcript)}`,
       });
       costUsd = res.costUsd;
+      answered = true;
       const parsed = DraftReplySchema.parse(parseJsonReply(res.text));
       const issues = meaningIssues(transcript, parsed.text);
       if (REDACTION_MARK.test(parsed.text)) checks.push('Kept closer to your words: the draft left out something you said.');
@@ -191,6 +196,12 @@ export class ReviewHelper {
       }
     } catch (e) {
       if (!(e instanceof ModelError) && !(e instanceof z.ZodError)) throw e;
+      // The same rule as the finder's `billFailed`: an answer that came back has its own cost; a call that
+      // was sent and failed may have been billed. "config", "budget" and "missing_fixture" send nothing.
+      if (e instanceof ModelError && !answered) {
+        if (e.response) costUsd = e.response.costUsd;
+        else maybeBilled = e.code === 'http' || e.code === 'bad_json';
+      }
       checks.push('Draft help is unavailable right now; this is your note with filler words removed.');
       scores = [];
     }
@@ -214,6 +225,7 @@ export class ReviewHelper {
       voiceNoteDeleteBy: new Date(now.getTime() + 7 * DAY).toISOString(),
       createdAt: now.toISOString(),
       costUsd,
+      ...(maybeBilled ? { maybeBilled } : {}),
     };
     this.drafts.set(draft.id, draft);
     this.d.audit.write({ subjectId: draft.id, userId: q.authorId, actor: 'agent', action: 'review.drafted', detail: { scores: scores.length, warnings: privacyWarnings.length } });

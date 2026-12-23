@@ -5,6 +5,7 @@ import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { countingLinkMisses } from "../../lib/link-misses";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
@@ -19,7 +20,9 @@ import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from ".
 import { guestAdminHandlers } from "./guests-admin";
 import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
-import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
+import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
+import { ageMissingFor, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_AGE_MISSING, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
@@ -188,15 +191,16 @@ export const planHandlers: Handlers = {
 
   listPlans: handler("listPlans", async ({ deps, user, query }) => {
     const rows = await deps.db.asUser(user.userId, (tx) => tx<
-      { id: string; title: string | null; occasion: string; status: string; planDate: string | null; deadline: Date | null; myRole: string; myState: string; memberCount: number }[]
+      { id: string; title: string | null; occasion: string; status: string; planDate: string | null; deadline: Date | null; myRole: string; myState: string; memberCount: number; iDecide: boolean }[]
     >`select p.id, p.title, coalesce(p.occasion, 'dinner') as occasion, p.status, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
              p.deadline + case when p.extended then interval '30 minutes' else interval '0' end as deadline,
              m.role as my_role, m.state as my_state,
-             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved) as member_count
+             (select count(*)::int from public.plan_members x where x.plan_id = p.id and x.join_approved) as member_count,
+             p.settings -> 'i_decide' is not null as i_decide
         from public.plans p join public.plan_members m on m.plan_id = p.id and m.user_id = ${user.userId}
        where m.join_approved ${query.status ? tx`and p.status = ${query.status}` : tx``}
        order by p.plan_date desc nulls last, p.created_at desc limit 100`);
-    return { plans: rows.map((r) => ({ ...r, deadline: iso(r.deadline) })) as never };
+    return { plans: rows.map(({ iDecide, ...r }) => ({ ...r, deadline: iso(r.deadline), ...(iDecide ? { iDecide } : {}) })) as never };
   }),
 
   getPlan: handler("getPlan", ({ deps, user, params }) => readPlanView(deps, params.planId, user.userId)),
@@ -216,6 +220,8 @@ export const planHandlers: Handlers = {
       // Lock and re-pick are for the organiser or co-organiser (checked by the engine's rules).
       if (body.lock) {
         await requireMember(tx, row.id, user.userId);
+        // plan/25: the app's lock buttons are "It's on" here. There is one place to lock on.
+        if (isIDecide(row)) return sayItsOn(tx, row.id, user.userId);
         await lockOnPlace(tx, row.id, user.userId, body.lock.pitchId, body.lock.how);
         return;
       }
@@ -225,6 +231,15 @@ export const planHandlers: Handlers = {
         return;
       }
       await requireOrganiser(tx, row, user.userId);
+      if (isIDecide(row)) {
+        if (body.mode !== undefined || body.slots !== undefined || body.deadline !== undefined || body.pitchUntil !== undefined) noVoteHere(row);
+        if (body.proposedWindow) {
+          // The rest of this handler would write back the row it read before the change.
+          if (Object.keys(body).length > 1) throw bad("Change the time on its own.");
+          checkWindow(body.proposedWindow, await dbNow(tx));
+          return changeWindow(tx, row, user.userId, body.proposedWindow);
+        }
+      }
       if (body.thenNote !== undefined) {
         // R9: the "then:" line can be set or cleared after the lock too, so it is handled before the open check.
         await setThenNote(tx, row, body.thenNote);
@@ -309,6 +324,7 @@ export const planHandlers: Handlers = {
       requireOpen(row);
       requireSameTime(row, body);
       checkWindow(body, await dbNow(tx));
+      if (isIDecide(row)) return changeWindow(tx, row, user.userId, body);
       await tx`update public.plans set agreed_window = tstzrange(${body.start}::timestamptz, ${body.end}::timestamptz, '[)'), updated_at = now()
                 where id = ${row.id}`;
       await bumpVersion(tx, row.id);
@@ -332,7 +348,7 @@ export const planHandlers: Handlers = {
 
   // Share link ------------------------------------------------------------------------------------
 
-  planPreview: handler("planPreview", async ({ deps, params }) => {
+  planPreview: handler("planPreview", ({ deps, params, ip }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
     >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
@@ -350,14 +366,15 @@ export const planHandlers: Handlers = {
       occasion: (p.occasion ?? "dinner") as never,
       planDate: p.planDate,
       proposedWindow: p.wStart && p.wEnd ? { start: isoReq(p.wStart), end: isoReq(p.wEnd) } : null,
-      organiserFirstName: p.organiserFirstName,
+      // plan/25: on an "I decide" link only when the organiser agreed.
+      organiserFirstName: iDecideOf(p)?.show_name === false ? null : p.organiserFirstName,
       memberCount: p.memberCount,
       status: p.status as never,
       joinable: linkOn && (isOpen(p.status) || (isLoop(p) && ["locked", "booking", "booked"].includes(p.status))) &&
         p.memberCount < p.maxMembers,
       approvalNeeded: p.settings.approval_needed === true,
     };
-  }),
+  })),
 
   joinPlan: handler("joinPlan", async ({ deps, user, body }) => {
     // A keycode has 6 letters, so guesses are limited on their own.
@@ -371,6 +388,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
       if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+      requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
       const joinable = isOpen(row.status) || (isLoop(row) && ["locked", "booking", "booked"].includes(row.status));
@@ -475,10 +493,13 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      requireTime(row, row.aEnd ?? row.wEnd);
+      // plan/25: a tap on a page that still shows the old time or place is not an answer to the new one.
+      if (isIDecide(row)) requireSeen(row, body.rev);
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
       if (body.state === "out" && was.state !== "out" && isLoop(row)) await offerResizeAfterOut(tx, row, user.userId);
       // T36: "I'm in" on a plan with its most people going puts you in line instead; you keep your answer.
-      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = coalesce(answered_at, now()), updated_at = now()
+      const seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = ${body.state}, answered_at = ${isIDecide(row) ? sp`clock_timestamp()` : sp`coalesce(answered_at, now())`}, updated_at = now()
                 where plan_id = ${row.id} and user_id = ${user.userId}`);
       if (!seated) {
         // Waiting in line for "I'm in": an old "No" to "Still coming?" no longer holds.
@@ -511,6 +532,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
+      requireTime(row, row.aEnd ?? row.wEnd);
       await takeOfferedSeat(tx, row.id, { userId: user.userId });
       await bumpVersion(tx, row.id);
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
@@ -537,6 +559,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
+      requireTime(row, row.aEnd ?? row.wEnd);
       // Shapes B and C: the slots that work. Any other shape has none to answer.
       const slotPlan = isLoop(row) && hasSlots(row.shape);
       if (body.slotIds !== undefined && !slotPlan) throw noSlots();
@@ -622,34 +645,37 @@ export const planHandlers: Handlers = {
         if (!consent?.granted)
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
       }
-      const [cur] = await tx<{ budgetCapMinor: number | null; budgetCapSet: boolean; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
-                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]>`
-        select budget_cap_minor, budget_cap_set, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
-               extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
-          from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
-      const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
-      // Each limit is its own answer. A field that was never sent stays null ("use my profile", read when the Plan is
-      // checked), so one edit never wipes the others and a profile allergy added later still applies. Only a field sent
+      // Each limit is its own answer, and only the fields that were sent are written. A field that was never sent stays
+      // null ("use my profile", read when the Plan is checked), so one edit never wipes the others, a profile allergy
+      // added later still applies, and a value a withdrawal just cleared is never written back. Only a field sent
       // explicitly, even empty, overrides.
-      const next = {
-        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
-        budgetCapSet: Boolean(cur?.budgetCapSet) || body.budgetCapMinor !== undefined,
-        currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
-        notTonight: body.notTonight ?? cur?.notTonight ?? [],
-        startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
-        diet: body.diet ?? cur?.diet ?? null,
-        allergies: body.allergies ?? cur?.allergies ?? null,
-        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? null,
+      const sent = {
+        cap: body.budgetCapMinor !== undefined,
+        currency: body.currency !== undefined,
+        notTonight: body.notTonight != null,
+        startArea: body.startAreaId !== undefined,
+        startPoint: body.startPoint !== undefined,
+        diet: body.diet != null,
+        allergies: body.allergies != null,
+        cantTravel: body.cantTravelAreaIds != null,
       };
-      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
-                                                      diet, allergies, cant_travel_areas, budget_cap_set)
-               values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
+      const point = body.startPoint ?? null;
+      await tx`insert into public.plan_private_needs as n (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
+                                                           diet, allergies, cant_travel_areas, budget_cap_set)
+               values (${params.planId}, ${user.userId}, ${body.budgetCapMinor ?? null}, ${body.currency ?? null}, ${body.notTonight ?? []}, ${body.startAreaId ?? null},
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
-                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.budgetCapSet})
-               on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
-                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
-                 diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
-                 budget_cap_set = excluded.budget_cap_set, updated_at = now()`;
+                       ${body.diet ?? null}, ${body.allergies ?? null}, ${body.cantTravelAreaIds ?? null}, ${sent.cap})
+               on conflict (plan_id, user_id) do update set
+                 budget_cap_minor = case when ${sent.cap} then excluded.budget_cap_minor else n.budget_cap_minor end,
+                 budget_cap_set = n.budget_cap_set or excluded.budget_cap_set,
+                 currency = case when ${sent.currency} then excluded.currency else n.currency end,
+                 not_tonight = case when ${sent.notTonight} then excluded.not_tonight else n.not_tonight end,
+                 start_area_id = case when ${sent.startArea} then excluded.start_area_id else n.start_area_id end,
+                 start_point = case when ${sent.startPoint} then excluded.start_point else n.start_point end,
+                 diet = case when ${sent.diet} then excluded.diet else n.diet end,
+                 allergies = case when ${sent.allergies} then excluded.allergies else n.allergies end,
+                 cant_travel_areas = case when ${sent.cantTravel} then excluded.cant_travel_areas else n.cant_travel_areas end,
+                 updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;
@@ -681,7 +707,8 @@ type CreateBody = Parameters<NonNullable<typeof planHandlers.createPlan>>[0]["bo
  *
  * `concierge` (plg3d, only from the "Let Tilly pick" confirm tap, after its token was checked): the
  * one place is Tilly's pitch, the plan gets the token's id, and the lock reason is `concierge_pick`
- * with the line "Plansy's pick, confirmed by <first name>." The place is checked against everyone's
+ * with the line "Plansy's pick, confirmed by <first name>." `iDecide` (plan/25): the organiser asks about
+ * this one place and decides alone; see i-decide.ts. The place is checked against everyone's
  * limits here, at the tap, exactly as a place the organiser picked is.
  */
 export async function createLoopPlan(
@@ -690,6 +717,7 @@ export async function createLoopPlan(
   input: CreateBody,
   concierge?: ConciergeClaim,
   request?: PlanRequestInput,
+  iDecide?: { showName: boolean },
 ): Promise<string> {
   // The preset fills mode, shape and (Dinner, Drinks) the occasion; then "same as last time" fills
   // what is still left out from the old Plan (T15). Whatever the caller sent wins over both.
@@ -738,7 +766,8 @@ export async function createLoopPlan(
   const [me] = await tx<{ cityId: string | null }[]>`select city_id from public.users where id = ${userId}`;
   const settings = settingsIn({ anonymous_pitches: false, open_voting: false, show_pitched_by: false, tilly_picks: true,
     anyone_with_link: true, approval_needed: false, custom_deadline: !!body.deadline, loop: "v2",
-    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}) }, body.settings ?? {});
+    ...(fromEvent ? { time_from_event: fromEvent.eventId } : {}),
+    ...(iDecide ? { i_decide: { show_name: iDecide.showName, suggestions: [] } } : {}) }, body.settings ?? {});
   const [p] = await tx<{ id: string }[]>`
     insert into public.plans (id, title, crew_id, organiser_id, occasion, city_id, area_id, plan_date, proposed_window,
                               deadline, settings, link_code, keycode, status, mode, shape, head_count, repeat_of_plan_id)
@@ -763,7 +792,9 @@ export async function createLoopPlan(
     const pitch = await addLoopPitch(tx, planId, userId, { [kind]: target, source: "search" });
     if (request && card) kept.push(keptCard(card, facts[i]!, pitch.id, now));
   }
-  if (request) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
+  // plan/25: one place the organiser chose is not an Ask, so no request is kept; nobody asks for another place after "It's on".
+  if (iDecide) await tx`update public.plans set repick_asks_on = false where id = ${planId}`;
+  if (request && !iDecide) await saveRequest(tx, planId, keptRequest({ ...request, planDate, window: proposedWindow }, kept));
   if (slots.length > 0) await setSlots(tx, row, slots, now);
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary)
            values (${planId}, 'mode', ${userId}, ${mode === "simple" ? "Started in Simple mode." : "Started with the open vote."})`;
@@ -773,7 +804,8 @@ export async function createLoopPlan(
     const { place } = decideLoop(loop);
     const at = v2.stateAtShare(shape);
     if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
-    if (loop.input.options[0]?.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs.");
+    const only = loop.input.options[0];
+    if (only?.breaksLimit) throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs.");
     if (concierge) {
       // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."
       const name = loop.input.people.find((p) => p.id === userId)?.name ?? "The organiser";

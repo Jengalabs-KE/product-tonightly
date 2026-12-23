@@ -3,6 +3,8 @@
  * Local and test runs work with no variables set (the local stack's demo values); staging and
  * production refuse to start with a demo secret or the mock SMS provider.
  */
+import { iDecideOn } from "@tonightly/contracts";
+
 export type Env = "local" | "test" | "staging" | "production";
 
 export interface Config {
@@ -32,7 +34,10 @@ export interface Config {
   staffGatewaySecret: string | null;
   /** Shared with the guest web site so the API can tell guests apart (GUEST_GATEWAY_SECRET). Optional. */
   guestGatewaySecret: string | null;
-  /** Use the first X-Forwarded-For address as the caller's IP (only behind our own proxy). */
+  /**
+   * Use the last X-Forwarded-For address as the caller's IP. Only behind our own front door, which writes
+   * the visitor's address last: anything to its left came from the caller (`callerIp`, lib/http.ts).
+   */
   trustProxy: boolean;
   storage: { url: string | null; serviceKey: string | null };
   version: string;
@@ -54,6 +59,8 @@ export interface Config {
    * with them) switches it off at the end of that day (UTC), so a forgotten setting does not stay open.
    */
   storeReview: { phone: string; code: string; until: Date } | null;
+  /** I_DECIDE (plan/25): "Ask the group" can be started. On outside production unless set; links already sent always work. */
+  iDecide: boolean;
 }
 
 const LOCAL_JWT_SECRET = "super-secret-jwt-token-with-at-least-32-characters-long";
@@ -136,6 +143,7 @@ export function loadConfig(e: NodeJS.ProcessEnv = process.env): Config {
     workerPollMs: int(e.WORKER_POLL_MS, 1000),
     stagingSeedSignIn: e.STAGING_SEED_SIGNIN === "on",
     storeReview: storeReviewFrom(e),
+    iDecide: iDecideOn(e),
   };
   checkConfig(cfg);
   return cfg;
@@ -150,7 +158,7 @@ export function isStoreReviewPhone(cfg: Config, e164: string, now: Date = new Da
 export function configWarnings(cfg: Config): string[] {
   const out: string[] = [];
   if (cfg.env === "staging" && !cfg.guestGatewaySecret)
-    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one rate-limit bucket");
+    out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one set of rate limits");
   return out;
 }
 

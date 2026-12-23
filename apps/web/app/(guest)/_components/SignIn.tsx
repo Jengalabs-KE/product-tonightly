@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, Text, TextField } from "@tonightly/ui-web";
+import { privacyHref } from "@/src/legal-links";
 import { deviceId, saveSession } from "../_lib/store";
 import { errorCode, errorText } from "../_lib/errors";
 import { looksLikePhone, maskPhone, phoneForApi } from "../_lib/format";
@@ -16,9 +17,6 @@ export function reminderAnswer(r: SignInResult): boolean | null {
   if (r.remindersConsent) return true;
   return r.isNewAccount ? false : null;
 }
-
-/** The privacy notice on the landing site (docs/legal/01). Set per environment. */
-const PRIVACY_URL = `${process.env.NEXT_PUBLIC_LANDING_URL || "http://127.0.0.1:5184"}/privacy`;
 
 /**
  * C-WAR v1 from docs/legal/07-consent-wording.md, word for word, stored with its ID and version.
@@ -133,7 +131,7 @@ export function SignIn({
         <Text variant="caption" color="muted" as="p" className="g-fine">
           We use your number to sign you in and, if you ask, to send reminders. You stay signed in on this browser until 7
           days after the plan. Under the Kenya Data Protection Act you can see what we hold, fix it or delete it, any
-          time. <a className="g-inline-link" href={PRIVACY_URL} target="_blank" rel="noopener noreferrer">Privacy notice</a>
+          time. <a className="g-inline-link" href={privacyHref()} target="_blank" rel="noopener noreferrer">Privacy notice</a>
         </Text>
       </form>
     </section>
@@ -185,10 +183,8 @@ function CodeStep({
       const c = errorCode(e);
       sentRef.current = "";
       setError(
-        c === "code_wrong" ? "That code isn't right. Check the SMS and try again."
-          : c === "code_expired" ? "That code has expired. Send a new one."
-          : c === "code_used_up" ? "Too many tries with that code. Send a new one."
-          : errorText(e),
+        // One answer for a wrong, expired or used-up code: the API does not say which.
+        c === "code_wrong" ? "That code isn't right or has run out. Check the SMS, or send a new one." : errorText(e),
       );
       setCode("");
       input.current?.focus();

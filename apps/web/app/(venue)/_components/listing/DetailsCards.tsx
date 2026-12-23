@@ -2,7 +2,7 @@
 /** Contact, about and prices, tags, and parking and security notes. One save per card. */
 import { useMemo, useState } from "react";
 import { Button, Chip, Text, TextField } from "@tonightly/ui-web";
-import { minorToShillings, parseShillings } from "../../_lib/format";
+import { minorToShillings, parseShillings, tagLabel } from "../../_lib/format";
 import { PRICE_BANDS } from "../../_lib/labels";
 import { LIMITS, blankToNull, checkListing, normHandle, type FieldErrors } from "../../_lib/rules";
 import { cityDate } from "../../_lib/format";
@@ -132,7 +132,7 @@ export function TagsCard({ listing, canEdit }: { listing: Listing; canEdit: bool
             <Text variant="overline" color="muted" as="p">{g.replace(/_/g, " ")}</Text>
             <div className="tn-chips">
               {opts.map((t) => (
-                <Chip key={t.slug} size="sm" selected={tags.includes(t.slug)} aria-pressed={tags.includes(t.slug)} onClick={() => toggle(t.slug)}>{t.label}</Chip>
+                <Chip key={t.slug} size="sm" selected={tags.includes(t.slug)} aria-pressed={tags.includes(t.slug)} onClick={() => toggle(t.slug)}>{tagLabel(t.slug, t.label)}</Chip>
               ))}
             </div>
           </div>

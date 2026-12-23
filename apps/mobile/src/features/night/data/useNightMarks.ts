@@ -18,7 +18,8 @@ export interface UseNightMarks {
   error: boolean;
   hereBusy: boolean;
   hereError: string | null;
-  imHere(): Promise<boolean>;
+  /** True when the server has it, false when it failed (see `hereError`), null when one is already on its way. */
+  imHere(): Promise<boolean | null>;
   /** "Home safe?" to the crew (T42). Null when it failed (see `askError`) or one is already on its way. */
   askCrew(): Promise<NightAskResult | null>;
   askBusy: boolean;
@@ -62,7 +63,7 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
   }, [api, planId, enabled, n]);
 
   const imHere = useCallback(async () => {
-    if (sending.current) return false;
+    if (sending.current) return null;
     sending.current = true;
     setHereBusy(true);
     setHereError(null);

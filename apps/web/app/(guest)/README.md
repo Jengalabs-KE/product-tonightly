@@ -32,6 +32,8 @@ PW_CHROMIUM=/opt/pw-browsers/chromium node "app/(guest)/_e2e/shoot-v2.mjs" --web
 ```
 `PW_CHROMIUM` is only for machines where the Playwright browser for the pinned version is not installed.
 
+**Found again without an account.** The page keeps the link's code, the plan's title and day, and when it was opened in `localStorage` (`_lib/linkPlans.ts`, at most 20). The consumer site's Plans and Activity list them for someone with no account, and each can be removed there. No names and no answers are kept, and the list is never shown on `/p/<code>`, so one link never shows another.
+
 **Files.** `_lib/guest/` (contract, outcome, backend, mock, session cookie, http helpers, browser client, words), `_components/guest/` (GuestApp, Parts, Message, Frame, Logo, Icons), `guest-api/[code]/` (this site's routes), `_styles/guest-v2.css` (Plansy Cobalt, light and dark, scoped to `.pg`), tests `_tests/guest-*.test.ts` and `_e2e/guest-v2.spec.ts`, screenshots `_e2e/shots/v2-*.png`. The party pages and the earlier plan components are untouched.
 
 **Known limits.** No place photos until the API sends `photoUrl` (a calm "No photo yet" tile and the night gradient stand in). Time slots (shapes B and C), "Add a place", the Can't button and the re-pick ask are not on this page yet; the contract has no routes for them. "Get updates on WhatsApp" waits for WG2's number. The link card image still says the earlier name. First load is about 312 KB on the wire, of which about 70 KB is two fonts the root layout loads and this page does not use.
@@ -140,7 +142,7 @@ shared `postgres` database.
 | `NEXT_PUBLIC_GET_APP_URL` | build | Where "Get the app" goes. Default `/` until store links exist. |
 | `GUEST_PARTY_MOCK` | server | `1` turns on the local party mock, and only when `TONIGHTLY_ENV` is `local` or `test` (unset means off). |
 | `TONIGHTLY_ENV` | server | `local`, `test`, `staging` or `production`. |
-| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Default `http://127.0.0.1:5184`. |
+| `NEXT_PUBLIC_LANDING_URL` | build | The landing site, for the privacy notice link (`/privacy`). Not set: the link opens this app's own `/privacy`. |
 
 ## Not done here (needs someone else)
 

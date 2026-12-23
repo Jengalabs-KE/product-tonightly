@@ -17,6 +17,7 @@ import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
 import { useB17 } from "./data/client";
 import { useLoad } from "./data/load";
+import { saveStore } from "../explore/hub/saves";
 import { targetOf, useTargetNames, type TargetRef } from "./data/names";
 import { NoAccountMe } from "@/src/features/onboarding/NoAccountMe";
 import { nav } from "./nav";
@@ -47,7 +48,7 @@ export function MeProfile() {
   const [view, setView] = useState<"takes" | "spots" | "lists" | null>(null);
 
   // Real counts only: one that fails shows "–", never a made-up number (pb6).
-  const saveCount = countOf(useLoad(() => api.call("listSaves"), "saves", !!me), (d) => [d.saves.length, false]);
+  const saveCount = countOf(useLoad(() => api.call("listSaves", { query: { things: "1" } }),"saves", !!me), (d) => [d.saves.length, false]);
   const crewCount = countOf(useLoad(() => api.call("listCrews"), "crews", !!me), (d) => [d.crews.length, false]);
   const takeCount = countOf(useLoad(() => b17.call("listMyTakes", { query: { limit: 30 } }), "my-takes", !!me), (d) => [d.takes.length, d.nextBefore !== null]);
 
@@ -191,7 +192,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const router = useRouter();
   const api = useApi();
   const analytics = useAnalytics();
-  const saves = useLoad(() => api.call("listSaves"), "saves", true, { onFocus: true });
+  const saves = useLoad(() => api.call("listSaves", { query: { things: "1" } }), "saves", true, { onFocus: true });
   const all = saves.data?.saves ?? [];
   const refs: TargetRef[] = all.map(savedRef);
   const names = useTargetNames(refs);
@@ -199,9 +200,10 @@ function Spots({ asLists }: { asLists?: boolean }) {
   const [folder, setFolder] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const unsave = async (id: string) => {
+  const unsave = async (id: string, ref: TargetRef) => {
     try {
       await api.call("deleteSave", { params: { saveId: id } });
+      saveStore.forget(ref.kind === "place" ? { placeId: ref.id } : ref.kind === "event" ? { eventId: ref.id } : { activityId: ref.id });
       saves.setData((d) => (d ? { saves: d.saves.filter((s) => s.id !== id) } : d));
     } catch (e) {
       setError(messageFor(e));
@@ -249,7 +251,7 @@ function Spots({ asLists }: { asLists?: boolean }) {
                 right={
                   <View style={{ flexDirection: "row", gap: space[2] }}>
                     <IconButton icon="list-bullets" size={36} label="Move to a list" onPress={() => { setMoving(s); setFolder(s.folder ?? ""); }} />
-                    <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id)} />
+                    <IconButton icon="bookmark-simple" iconWeight="fill" size={36} label="Remove from saved" onPress={() => void unsave(s.id, ref)} />
                   </View>
                 } />
             );

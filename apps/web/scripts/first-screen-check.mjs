@@ -44,7 +44,7 @@ const DATA_BYTES = {
 };
 
 /** The value used for each dynamic part of an address. A new one must be added here. */
-const PARAMS = { activityId: ACTIVITY, code: CODE, eventId: EVENT, placeId: PLACE, planId: ID, takeId: ID, token: CODE, id: ID };
+const PARAMS = { activityId: ACTIVITY, code: CODE, eventId: EVENT, placeId: PLACE, planId: ID, takeId: ID, token: CODE, id: ID, rev: "1" };
 
 /** Pages that send a bare id on to the address with the name in it: measure the real address. */
 const CANONICAL = { [`/places/${PLACE}`]: `/places/${PLACE}/acacia-coffee-room`, [`/events/${EVENT}`]: `/events/${EVENT}/quiz-night` };
@@ -99,6 +99,8 @@ const env = {
   TONIGHTLY_U1: "fixtures",
   TONIGHTLY_ENV: "staging",
   TONIGHTLY_EXPLORE: "",
+  // plan/25: on, so /plans/ask and the "Ask the group" buttons are measured as people will get them.
+  I_DECIDE: "on",
 };
 
 // Not spawnSync: the stand-in API runs in this process and must answer while the build asks it.

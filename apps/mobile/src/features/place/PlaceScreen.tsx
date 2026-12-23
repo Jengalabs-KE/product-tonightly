@@ -1,7 +1,7 @@
 /**
  * The place page (screen 16, flow F-3): photo, name, badges, category, area, price, open now;
  * ratings by source and the freshness line; the action row (Book, Pitch to a plan, Save, Review,
- * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" at the bottom.
+ * Directions); tabs Overview, Menu, Reviews, Events; "Report a problem" and "Claim this page" at the bottom.
  */
 import type { ResponseOf } from "@tonightly/contracts";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -36,7 +36,7 @@ import { outsideOf, outsideTile, ratingsLinkOf, ReviewsTab } from "./ReviewsTab"
 import { PlaceVibes } from "./Vibes";
 import { BookingSheetHost, openBookingSheet } from "../plan/booking";
 import { placeReasons } from "../plan/booking/logic";
-import { directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
+import { ClaimSheet, directionsUrl, openOut, pitchablePlans, PitchSheet, ReportSheet } from "./sheets";
 
 type Place = ResponseOf<"getPlace">["place"];
 type Tab = "overview" | "menu" | "reviews" | "events";
@@ -144,7 +144,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
   // Each "See safe dishes" tap opens the menu filtered, even when the Menu tab is already open.
   const [safeOnly, setSafeOnly] = useState(0);
   const notTrading = place.status === "closed_temporarily" || place.status === "closed_permanently" || place.status === "opening_soon";
-  const [sheet, setSheet] = useState<"pitch" | "report" | null>(null);
+  const [sheet, setSheet] = useState<"pitch" | "report" | "claim" | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const now = new Date();
   const signedIn = session.status === "signedIn";
@@ -274,7 +274,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
 
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: space[2], marginTop: space[1] }} role="group" aria-label="Actions">
             <Button size="sm" kind="tinted" icon="map-pin" onPress={() => void directions()}>Directions</Button>
-            <Button size="sm" kind="tinted" icon="heart" onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
+            <Button size="sm" kind="tinted" icon="heart" selected={saved} onPress={toggleSave}>{saved ? "Saved" : "Save"}</Button>
             <Button size="sm" kind="tinted" icon="pencil-simple-line" onPress={() => setNotice("Write a Take after you go: Plansy asks you the morning after a plan. Writing one from here comes soon.")}>Write a Take</Button>
           </View>
           {notice ? <Notice tone="plain" icon="info">{notice}</Notice> : null}
@@ -294,6 +294,11 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
           <Pressable role="button" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
             <Text variant="headline" color="primary-text">Report a problem</Text>
           </Pressable>
+          {place.isClaimed ? null : (
+            <Pressable role="button" onPress={() => setSheet("claim")} hitSlop={space[2]} style={{ alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="claim-page">
+              <Text variant="headline" color="primary-text">Is this your venue? Claim this page</Text>
+            </Pressable>
+          )}
         </View>
       </ScrollView>
       <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
@@ -311,6 +316,7 @@ function PlaceBody({ place, initialTab, offer, pitchSource }: { place: Place; in
       <BookingSheetHost />
       <PitchSheet open={sheet === "pitch"} onClose={() => setSheet(null)} plans={open} target={{ placeId: place.id }} name={place.name} source={pitchSource} />
       <ReportSheet open={sheet === "report"} onClose={() => setSheet(null)} target={{ kind: "place", id: place.id }} name={place.name} />
+      <ClaimSheet open={sheet === "claim"} onClose={() => setSheet(null)} placeId={place.id} name={place.name} />
     </View>
   );
 }

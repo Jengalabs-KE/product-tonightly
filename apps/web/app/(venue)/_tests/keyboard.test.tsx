@@ -1,0 +1,72 @@
+// The venue page with a keyboard alone.
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { calls, PLACE, world } from "./claim";
+import { button, click, mount, press, until } from "./dom";
+
+const push = vi.fn();
+vi.mock("next/navigation", () => ({ usePathname: () => "/venues/p1", useRouter: () => ({ push }) }));
+
+const { VenueShell } = await import("../_components/Shell");
+const { ClaimFlow } = await import("../_components/claim/ClaimFlow");
+const radios = () => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')];
+const checked = () => radios().filter((r) => r.getAttribute("aria-checked") === "true").map((r) => r.textContent);
+
+describe("the choice cards", () => {
+  beforeEach(() => { world.claims = []; calls.length = 0; });
+
+  async function atMethod() {
+    await mount(<ClaimFlow place={PLACE} />);
+    await until(() => document.body.textContent?.includes("Yes, it's mine"));
+    await click(button("Yes, it's mine"));
+  }
+
+  it("arrows move between the cards, pick them and skip one that is closed", async () => {
+    await atMethod();
+    const [code, link, docs] = radios() as [HTMLButtonElement, HTMLButtonElement, HTMLButtonElement];
+    expect(docs.disabled).toBe(true);
+    code.focus();
+    expect((await press(code, "ArrowDown")).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(link);
+    expect(checked()[0]).toContain("A link from your website");
+    await press(link, "ArrowDown"); // past the closed Documents card, round to the first
+    expect(document.activeElement).toBe(code);
+    await press(code, "ArrowUp");
+    expect(document.activeElement).toBe(link);
+    await press(link, "ArrowLeft");
+    expect(document.activeElement).toBe(code);
+    await press(code, "ArrowRight");
+    expect(document.activeElement).toBe(link);
+  });
+
+  it("Tab reaches the group once, at the picked card", async () => {
+    await atMethod();
+    expect(radios().map((r) => r.tabIndex)).toEqual([0, -1, -1]);
+  });
+});
+
+describe("the sidebar", () => {
+  const tab = (name: string) => document.querySelector<HTMLButtonElement>(`[role="tab"][aria-label="${name}"]`)!;
+  async function shell(wide: boolean) {
+    push.mockClear();
+    await mount(<VenueShell placeId="p1" name="Saffron Yard" role="owner">x</VenueShell>);
+    window.matchMedia = ((q: string) => ({ matches: wide && q === "(min-width: 1024px)" })) as typeof window.matchMedia;
+    tab("Listing").focus();
+  }
+
+  it("Down and Up move through the sections, round both ends", async () => {
+    await shell(true);
+    expect((await press(tab("Listing"), "ArrowDown")).defaultPrevented).toBe(true);
+    expect(push).toHaveBeenLastCalledWith("/venues/p1/menu");
+    expect(document.activeElement).toBe(tab("Menu"));
+    tab("Listing").focus();
+    await press(tab("Listing"), "ArrowUp");
+    expect(push).toHaveBeenLastCalledWith("/venues/p1/help");
+    expect(document.activeElement).toBe(tab("Help"));
+  });
+
+  it("on a phone, where the tabs lie flat, Up and Down still scroll the page", async () => {
+    await shell(false);
+    expect((await press(tab("Listing"), "ArrowDown")).defaultPrevented).toBe(false);
+    expect(push).not.toHaveBeenCalled();
+  });
+});

@@ -1,7 +1,8 @@
 /**
  * C-NOT, asked when someone creates or joins a Plan (docs/legal/07; B12 left it to B14). Our ask
  * comes first; the phone's own pop-up only after a yes. Asked once per account: if an answer is
- * already recorded, nothing shows.
+ * already recorded, nothing shows. If that answer is yes, the phone registers its push token again
+ * without asking: turning notifications off deletes the token, and they can be turned on again on the web.
  */
 import { useEffect, useState } from "react";
 import { Platform, View } from "react-native";
@@ -54,12 +55,19 @@ export function NotifyAsk({ push = phonePush, surface }: { push?: PushPermission
     let live = true;
     api
       .call("listConsents")
-      .then((r) => live && setShow(!r.consents.some((c) => c.type === "notifications")))
+      .then(async (r) => {
+        // One row per type: the latest answer.
+        const answered = r.consents.find((c) => c.type === "notifications");
+        if (live) setShow(!answered);
+        if (!live || !answered?.granted) return;
+        const token = await push.request();
+        if (token) await api.call("registerDevice", { body: { pushToken: token, platform: PLATFORM, appVersion: APP_VERSION } });
+      })
       .catch(() => undefined);
     return () => {
       live = false;
     };
-  }, [api]);
+  }, [api, push]);
   if (!show) return null;
   const onAnswer = async (yes: boolean) => {
     setBusy(true);

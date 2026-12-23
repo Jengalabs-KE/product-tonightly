@@ -19,9 +19,10 @@ import { tillyBooking as TB } from "../../ask/agents";
 import { enforceMayBook } from "../self/trust";
 import { agentHandler, type AgentHandlers } from "./binder";
 import {
-  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, bookingOut, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, runAgentEvent,
-  type AgentRow,
+  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, presentBooking, runAgentEvent,
+  type AgentRow, type bookingOut,
 } from "./store";
+import { holdOf } from "../handoff";
 import type { Tx } from "../../../lib/db";
 
 const HOUR = 3600_000;
@@ -78,10 +79,14 @@ function refusalMessage(reason: string | undefined): string {
 async function organiserEvent(
   tx: Tx, planId: string, bookingId: string, userId: string,
   build: (row: AgentRow, ctx: TB.SendContext) => Promise<{ event: TB.BookingEvent; tap?: { id: string; action: ApprovalAction; details: TB.ApprovalDetails } }>,
+  { withdrawing = false }: { withdrawing?: boolean } = {},
 ) {
   const plan = await lockPlanRow(tx, planId, true);
   await requireOrganiser(tx, plan, userId);
   const row = await loadAgentBooking(tx, planId, bookingId, true);
+  // pf25: two people never act on one booking. While the desk has it, the organiser can only call it off.
+  if ((await holdOf(tx, row.id)).withDesk && !withdrawing)
+    throw new ApiError(409, "conflict", "Our desk is handling this booking. We'll tell you what the venue says.");
   const ctx = await contextFor(tx, row);
   const { event, tap } = await build(row, ctx);
   const r = await runAgentEvent(tx, row, event, { cause: "user", by: userId, freshApprovalId: tap?.id });
@@ -96,7 +101,7 @@ async function organiserEvent(
       if (!gate.ok) throw new ApiError(409, "conflict", refusalMessage("details_mismatch"));
     }
   }
-  return { booking: bookingOut(r.row, true) };
+  return { booking: await presentBooking(tx, r.row, true) };
 }
 
 /** The route's answer once the transaction has committed: the booking, or the refusal as a 409. */
@@ -137,7 +142,7 @@ export const tillyBookingHandlers: AgentHandlers = {
       await requireMember(tx, params.planId, user.userId);
       const plan = await lockPlanRow(tx, params.planId, false);
       const row = await latestAgentBooking(tx, params.planId);
-      return { booking: row ? bookingOut(row, plan.organiserId === user.userId) : null };
+      return { booking: row ? await presentBooking(tx, row, plan.organiserId === user.userId) : null };
     });
   }),
 
@@ -185,7 +190,7 @@ export const tillyBookingHandlers: AgentHandlers = {
           partySize: body.partySize, tableName: body.tableName, notes: body.notes?.length ? body.notes : null,
         },
       });
-      return { booking: bookingOut(row, true) };
+      return { booking: await presentBooking(tx, row, true) };
     });
   }),
 
@@ -218,7 +223,8 @@ export const tillyBookingHandlers: AgentHandlers = {
 
   withdrawTillyBooking: agentHandler("withdrawTillyBooking", async ({ deps, user, params }) => {
     return afterCommit(await deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }))));
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }),
+        { withdrawing: true })));
   }),
 
   cancelTillyBooking: agentHandler("cancelTillyBooking", async ({ deps, user, params, body }) => {

@@ -7,6 +7,8 @@ const PENDING = "tonightly.onboarding-pending";
 export const accountKeys = {
   onboardingDraft: (userId: string) => `tonightly.onboarding.draft.${userId}`,
   localAnswers: (userId: string) => `tonightly.onboarding.local.${userId}`,
+  /** When they said "Not now" to the 18 or older question. */
+  ageLater: (userId: string) => `tonightly.age-later.${userId}`,
 };
 
 /** Small flags kept on the phone. */
@@ -41,6 +43,7 @@ export async function forgetAccount(store: Kv, userId: string): Promise<void> {
   await Promise.all([
     store.remove(accountKeys.onboardingDraft(userId)).catch(() => undefined),
     store.remove(accountKeys.localAnswers(userId)).catch(() => undefined),
+    store.remove(accountKeys.ageLater(userId)).catch(() => undefined),
   ]);
   if ((await store.get(PENDING).catch(() => null)) === userId) await store.remove(PENDING).catch(() => undefined);
 }

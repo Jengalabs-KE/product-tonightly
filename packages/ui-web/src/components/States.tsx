@@ -20,6 +20,42 @@ export function EmptyState({ kind, onAction, title, body, action }: EmptyStatePr
   );
 }
 
+/** One grey block in the shape of what is coming. Still on purpose: nothing pulses or shimmers. */
+export function Skeleton({ width = "100%", height, radius = 8 }: { width?: number | string; height: number | string; radius?: number | string }) {
+  return <span className="tn-skel" aria-hidden style={{ width, height, borderRadius: radius }} />;
+}
+
+/** A list row on its way: a picture and two lines. */
+export function RowSkeleton() {
+  return (
+    <div className="tn-row tn-skel-row" aria-hidden>
+      <Skeleton width={48} height={48} radius={12} />
+      <div className="tn-col tn-grow" style={{ gap: 8 }}><Skeleton width="70%" height={14} /><Skeleton width="45%" height={12} /></div>
+    </div>
+  );
+}
+
+/** A card on its way: a picture, a name and one line. */
+export function CardSkeleton({ height = 120 }: { height?: number }) {
+  return (
+    <div className="tn-card tn-card-flat" aria-hidden>
+      <Skeleton height={height} radius={0} />
+      <div className="tn-card-body tn-col" style={{ gap: 8 }}><Skeleton width="60%" height={16} /><Skeleton width="80%" height={12} /></div>
+    </div>
+  );
+}
+
+/** A whole page on its way: its title, one card and a few rows. Announced once as loading. */
+export function PageSkeleton({ label = "Loading", rows = 3 }: { label?: string; rows?: number }) {
+  return (
+    <div className="tn-col" role="progressbar" aria-label={label} aria-busy="true" style={{ gap: 20 }}>
+      <div className="tn-col" style={{ gap: 10 }} aria-hidden><Skeleton width="50%" height={32} /><Skeleton width="75%" height={16} /></div>
+      <CardSkeleton />
+      {Array.from({ length: rows }, (_, i) => <RowSkeleton key={i} />)}
+    </div>
+  );
+}
+
 const errorIcon: Record<ErrorKind, IconName> = { network: "wifi-slash", "booking-failed": "calendar-x", "payment-declined": "warning-circle", broke: "warning-circle" };
 
 export type ErrorStateProps = { kind: ErrorKind; onAction?: (index: number) => void; actions?: string[] };

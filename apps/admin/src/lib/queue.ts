@@ -8,6 +8,7 @@
  *   { text?: string,          what the source said, as read (page excerpt, poster text, feed item)
  *     url?: string,           the page or post it came from
  *     poster_url?: string,    a link to the poster (never re-hosted without consent)
+ *     notes?: string[],       what the writer wants the curator to know before deciding (a takedown note is a warning)
  *     organiser_contact?: string, a public business contact for "Ask the organiser"
  *     fields?: { [field]: { quote: string } | string } }   the words each field was read from
  */
@@ -90,8 +91,13 @@ export interface Evidence {
   keep_id?: string;
   hide_id?: string;
   next_step?: string;
+  /** Shown at the top. Only the takedown notes are a red warning (isTakedownNote). */
+  notes: string[];
   fields: Record<string, string>;
 }
+
+/** "may be a removed listing: ..." and "the venue may be a removed listing: ..." (discovery's writer.py, migration pf18_01). */
+export const isTakedownNote = (note: string): boolean => note.includes("may be a removed listing");
 
 export function parseEvidence(raw: unknown): Evidence {
   const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
@@ -104,7 +110,8 @@ export function parseEvidence(raw: unknown): Evidence {
   const str = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
   return {
     text: str(o.text), url: str(o.url), poster_url: str(o.poster_url), organiser_contact: str(o.organiser_contact),
-    keep_id: str(o.keep_id), hide_id: str(o.hide_id), next_step: str(o.next_step), fields,
+    keep_id: str(o.keep_id), hide_id: str(o.hide_id), next_step: str(o.next_step),
+    notes: (Array.isArray(o.notes) ? o.notes : [o.notes]).flatMap((n) => str(n) ?? []), fields,
   };
 }
 

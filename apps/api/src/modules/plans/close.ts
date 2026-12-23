@@ -12,6 +12,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad } from "../../lib/errors";
 import { cancelText, changeBooking, COLUMNS, FINAL_STATES, isSelfRoute, type BookingRow } from "../bookings/self/routes";
 import { isLoop, loadPlanState, lockPlanRow, OPEN_STATUSES, type PlanRow } from "./engine";
+import { isIDecide, noVoteHere } from "./i-decide-state";
 import { scheduleTimers } from "./lock";
 import { loadLoop, repickCloseAtFor, scheduleLoopTimers, settleLoop } from "./loop";
 import { requireOrganiser } from "./read";
@@ -32,7 +33,7 @@ export interface ToSend {
 }
 
 /** The Plan's bookings that still hold something with a venue: any live attempt, or a confirmed table. */
-async function liveBookings(tx: Tx, planId: string): Promise<BookingRow[]> {
+export async function liveBookings(tx: Tx, planId: string): Promise<BookingRow[]> {
   return tx<BookingRow[]>`
     select ${COLUMNS(tx)} from public.bookings
      where plan_id = ${planId} and (state = 'confirmed' or state not in ${tx(FINAL_STATES as unknown as string[])})
@@ -114,6 +115,7 @@ export async function closePlan(tx: Tx, planId: string, userId: string): Promise
  * cutoff is one hour from now, never after the table time.
  */
 export async function reopenLoop(tx: Tx, row: PlanRow, userId: string, askedDeadline?: string): Promise<ToSend[]> {
+  noVoteHere(row);
   if (row.shape === "rsvp") throw new ApiError(409, "conflict", "This plan has one place and no vote. Cancel it or start a new one.");
   const booked = () =>
     new ApiError(409, "plan_closed", "There is a booking on this Plan. Cancel the booking first, then open the vote again.");
@@ -315,7 +317,7 @@ async function freshCutoff(tx: Tx, row: PlanRow, now: number, table: number): Pr
     current = effectiveDeadline((await loadPlanState(tx, row.id, { forUpdate: true })).plan);
   }
   if (current !== undefined && current >= now + MIN_RESTORE_CUTOFF_MS && current <= table) return;
-  if (isLoop(row) && row.shape === "rsvp") return;
+  if (isLoop(row) && (row.shape === "rsvp" || isIDecide(row))) return;
   const cutoff = Math.min(now + 3600_000, table);
   await tx`update public.plans set deadline = ${new Date(cutoff)}, extended = false,
              settings = settings || '{"custom_deadline": true}'::jsonb, updated_at = now()

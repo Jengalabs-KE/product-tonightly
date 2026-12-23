@@ -1,6 +1,6 @@
 # idecide-suggest-fix1: hand-over
 
-Status: started (fixes done; the whole API run is still going)
+Status: finished
 
 Task: fix both majors of the first review of typed suggestions on an "I decide" plan (`.review/idecide-suggest-r1.md`, copied here). 23 Dec 2026.
 Model and effort: as set in the launch brief, effort medium. The model's name is left out of this file and given in the session's reply.
@@ -47,7 +47,7 @@ The brief asks for all tests of each changed package, so those were run whole.
 
 - Contracts, whole package: `Test Files 25 passed (25)`, `Tests 354 passed (354)`.
 - API, the two changed files: `Test Files 2 passed (2)`, `Tests 49 passed (49)`.
-- API, whole package in three parts, each on its own database: still running
+- API, whole package in three parts, each on its own database: `Test Files 47 passed (47)`, `Tests 569 passed | 1 expected fail (570)`; `Test Files 46 passed (46)`, `Tests 541 passed | 9 expected fail (550)`; `Test Files 46 passed (46)`, `Tests 656 passed (656)`. The 10 "expected fail" are marked so in tests this branch did not touch.
 - Database, all 69 files: 5623 ok, none failed. Among them `idecide_suggest_words` 56, `pfgdel_guest_deletion` 29, `001_coverage` 1901.
 - Web, pages that show typed words and the guest's data: `Test Files 3 passed (3)`, `Tests 68 passed (68)`. No web code changed.
 - Types: contracts, api, web clean. Lint of the changed api and contracts files: clean. All 140 database steps build from zero.

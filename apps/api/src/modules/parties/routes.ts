@@ -10,7 +10,7 @@ import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { countingLinkMisses } from "../../lib/link-misses";
-import { joinNotes } from "../../lib/report-note";
+import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
 import { notifyAll, partyAudience, scheduleReminders } from "./jobs";
 import {
@@ -406,8 +406,9 @@ export const partyHandlers: Handlers = {
       if (open) {
         const up = URGENT.has(category) && !URGENT.has(open.category ?? "other");
         const added = up ? open.reason : reason;
-        const known = up ? "" : `${open.reason}\n${open.note ?? ""}`;
-        const note = known.includes(added) ? open.note : joinNotes(open.note, `Also: ${added}`, { moveUp: up });
+        // Said before only as a whole message: a word inside earlier words is not this report.
+        const known = !up && (added === open.reason || hasLines(open.note, `Also: ${added}`));
+        const note = known ? open.note : joinNotes(open.note, `Also: ${added}`, { moveUp: up, harm: category === "harm" });
         // Due times only get earlier, and new words about harm get their first look within the hour.
         if (up) {
           await tx`update public.reports set reason = ${reason}, category = ${category}, note = ${note},

@@ -456,13 +456,13 @@ describe("pf20-fix2: an event that is off, and guests in the count", () => {
     expect(text(html(<NightView {...props({ ...c, eventStatus: "scheduled" }, at)} />))).toContain("Leave now");
   });
 
-  it("the card takes the event's status from the winning pitch, and the going count from the plan", async () => {
+  it("the card takes the event's status from the winning pitch, and the coming count from the plan", async () => {
     const world = makeWorld();
     const api = world.api(ME);
     const plan = (await api.call("getPlan", { params: { planId: PLAN } })).plan;
     const [pitch] = (await api.call("listPitches", { params: { planId: PLAN } })).pitches;
     const winner = { ...pitch!, eventId: "77777777-7777-4777-8777-777777777777", placeId: null, target: { ...pitch!.target!, eventStatus: "cancelled" } };
-    const c = buildCard({ plan: { ...plan, going: 9 }, winner, place: null, myId: ME });
+    const c = buildCard({ plan: { ...plan, coming: { count: 9, maybe: 0, setByHand: false, names: [] } }, winner, place: null, myId: ME });
     expect(c.eventStatus).toBe("cancelled");
     expect(whoLine(c)).toContain("9 going");
   });

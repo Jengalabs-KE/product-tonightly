@@ -62,7 +62,7 @@ describe("the night card", () => {
     expect(cardTimes(c)).toEqual({ start: at("2026-12-05T17:00:00Z"), end: at("2026-12-05T19:00:00Z") });
     expect(whoLine(c)).toBe("2 going · 1 maybe · 1 can't make it");
     // pf20-fix2: the plan's own count takes in guests who are not members.
-    expect(whoLine(card({ plan: { going: 6 } }))).toBe("6 going · 1 maybe · 1 can't make it");
+    expect(whoLine(card({ plan: { coming: { count: 6, maybe: 1, setByHand: false, names: [] } } }))).toBe("6 going · 1 maybe · 1 can't make it");
     expect(c.title).toBe("Dinner");
   });
 

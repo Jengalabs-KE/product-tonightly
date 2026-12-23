@@ -668,7 +668,7 @@ describe("the plan screens say only what they know (screen claims U2, U17, U19)"
     h.api.lock(planId);
     patch(h, "getPlan", async (real) => {
       const r = (await real()) as { plan: object };
-      return { ...r, plan: { ...r.plan, going: 7 } };
+      return { ...r, plan: { ...r.plan, coming: { count: 7, maybe: 0, setByHand: false, names: [] } } };
     });
     env.params = { planId };
     render(h.wrap(<PlanResultScreen />));

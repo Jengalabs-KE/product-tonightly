@@ -9,7 +9,7 @@ import { signAccessToken, verifyAccessToken } from "./tokens";
 
 export type SignInMethod = "phone" | "google" | "apple";
 
-/** For this long after a renewal, the same device gets the same new token again, whether or not that token was seen in use. */
+/** For this long after a renewal, the token before it is only refused; after that its reuse ends the session. */
 const REUSE_GRACE_SECONDS = 10;
 
 /**
@@ -100,7 +100,8 @@ export async function startSession(
  * Every refresh token is swapped once. The answer can get lost on the way, so the device that asked may
  * send the old token again and gets the same new one, but only while no call has used what the renewal gave
  * out (`markRotationSeen`). Any other use of the last token is refused for 10 seconds (two tabs renewing at
- * once), and after that it means there is a copy and ends the whole session.
+ * once), and after that it means there is a copy and ends the whole session. A token that was answered twice
+ * is remembered: used again after a further renewal, it ends the session at once.
  */
 export async function refreshSession(deps: Deps, refreshToken: string, deviceId: string | null): Promise<Session> {
   const h = sha256(refreshToken);
@@ -127,24 +128,28 @@ export async function refreshSession(deps: Deps, refreshToken: string, deviceId:
       await tx`select set_config('tonightly.actor', ${cur.userId}, true)`;
       return { kind: "session", session: await issue(tx, deps, cur.userId, cur.id, next, false) };
     }
-    const [old] = await tx<{ id: string; userId: string; recent: boolean; seen: boolean; live: boolean; refreshHash: string; salt: string | null; deviceHash: string | null }[]>`
-      select s.id, s.user_id, s.rotated_at > now() - make_interval(secs => ${REUSE_GRACE_SECONDS}) as recent,
+    // `last`: the token just before the current one. Otherwise it is an older one that was answered twice.
+    const [old] = await tx<{ id: string; userId: string; last: boolean; recent: boolean; seen: boolean; live: boolean; refreshHash: string; salt: string | null; deviceHash: string | null }[]>`
+      select s.id, s.user_id, s.prev_refresh_hash = ${h} as last, s.rotated_at > now() - make_interval(secs => ${REUSE_GRACE_SECONDS}) as recent,
              s.rotation_seen_at is not null as seen, (${live}) as live, s.refresh_hash, s.rotation_salt as salt, s.device_hash
         from public.api_sessions s join public.users u on u.id = s.user_id
-       where s.prev_refresh_hash = ${h} and s.revoked_at is null for update of s`;
+       where (s.prev_refresh_hash = ${h} or s.resent_refresh_hashes @> array[${h}::text]) and s.revoked_at is null for update of s`;
     if (!old) return { kind: "ended" };
     const sameDevice = device !== null && old.deviceHash !== null && safeEqual(device, old.deviceHash);
-    if (sameDevice && old.salt && !old.seen) {
+    if (old.last && sameDevice && old.salt && !old.seen) {
       const again = nextToken(deps, refreshToken, old.salt);
       // Not equal only if the API's secret key changed in between: then it cannot be sent again.
       if (safeEqual(sha256(again), old.refreshHash)) {
         if (!old.live) return { kind: "ended" };
         if (!old.recent) deps.log.info("lost refresh answer sent again", { sessionId: old.id });
+        // Two callers may now hold the new token. Remember the old one for the life of the session.
+        await tx`update public.api_sessions set resent_refresh_hashes = array_append(resent_refresh_hashes, ${h}::text), updated_at = now()
+                  where id = ${old.id} and not coalesce(resent_refresh_hashes @> array[${h}::text], false)`;
         await tx`select set_config('tonightly.actor', ${old.userId}, true)`;
         return { kind: "session", session: await issue(tx, deps, old.userId, old.id, again, false) };
       }
     }
-    if (old.recent) return { kind: "retry" };
+    if (old.last && old.recent) return { kind: "retry" };
     await tx`update public.api_sessions set revoked_at = now(), revoked_reason = 'reuse', updated_at = now() where id = ${old.id}`;
     await tx`select private.log('session.reuse_detected', 'api_sessions', ${old.id}, '{}'::jsonb)`;
     deps.log.warn("refresh token reused; session ended", { sessionId: old.id });

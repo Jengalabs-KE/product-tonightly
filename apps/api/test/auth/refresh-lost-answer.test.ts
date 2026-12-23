@@ -137,17 +137,16 @@ describe("an old token that is not a lost answer", () => {
     await expectApiError(renew(thief.refreshToken, OTHER), 401, "session_ended");
   });
 
-  it("a copier who also fakes the device ID is caught as soon as both have used the session", async () => {
+  it("two holders of one and the same token: the session ends once both have used it", async () => {
     const { s } = await phone();
-    const owner = await renew(s.refreshToken);
+    const one = await renew(s.refreshToken);
     await later(s.sessionId, "11 seconds");
-    // The gap this change opens: until the owner's next call, the copy gets the owner's new token.
-    const thief = await renew(s.refreshToken);
-    expect(thief.refreshToken).toBe(owner.refreshToken);
-    const next = await renew(owner.refreshToken);
+    const two = await renew(s.refreshToken);
+    expect(two.refreshToken).toBe(one.refreshToken);
+    const next = await renew(one.refreshToken);
     await me(next.accessToken);
     await later(s.sessionId, "11 seconds");
-    await expectApiError(renew(thief.refreshToken), 401, "session_ended");
+    await expectApiError(renew(two.refreshToken), 401, "session_ended");
     await expectApiError(me(next.accessToken), 401, "session_ended");
   });
 
@@ -158,6 +157,34 @@ describe("an old token that is not a lost answer", () => {
     await expectApiError(renew(s.refreshToken), 409, "conflict");
     await me(next.accessToken);
     await renew(next.refreshToken);
+  });
+
+  it.each(["1 second", "1 hour"])("one that was answered twice, back again %s after a further renewal: the session ends and it is recorded", async (ago) => {
+    const { s } = await phone();
+    await renew(s.refreshToken);
+    const again = await renew(s.refreshToken);
+    const next = await renew(again.refreshToken);
+    await me(next.accessToken);
+    await later(s.sessionId, ago);
+    await expectApiError(renew(s.refreshToken), 401, "session_ended");
+    expect((await row(s.sessionId)).revokedReason).toBe("reuse");
+    const [log] = await env.admin.sql`select count(*)::int as n from public.audit_log where action = 'session.reuse_detected' and target_id = ${s.sessionId}`;
+    expect(log!.n).toBe(1);
+    await expectApiError(me(next.accessToken), 401, "session_ended");
+    await expectApiError(renew(next.refreshToken), 401, "session_ended");
+  });
+
+  it("every one that was answered twice is remembered, not only the last", async () => {
+    const { s } = await phone();
+    let t = s.refreshToken;
+    for (let i = 0; i < 3; i++) {
+      await renew(t);
+      t = (await renew(t)).refreshToken;
+    }
+    const last = await renew(t);
+    await me(last.accessToken);
+    await expectApiError(renew(s.refreshToken), 401, "session_ended");
+    expect((await row(s.sessionId)).revokedReason).toBe("reuse");
   });
 
   it("two renewals back: refused", async () => {

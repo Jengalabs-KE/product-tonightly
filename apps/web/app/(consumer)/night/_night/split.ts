@@ -186,10 +186,18 @@ export const leftName = (lineId: string): string => (paidTheBill(lineId, null) ?
 export function leftNote(parts: readonly { left: boolean; state: ShareState; due: number }[]): string | null {
   const open = parts.filter((p) => p.left && p.due > 0 && (p.state === "owed" || p.state === "marked_paid"));
   if (open.length === 0) return null;
-  const sum = formatKsh(open.reduce((n, p) => n + p.due, 0));
-  return open.length === 1
-    ? `Someone in this split deleted their account. Their ${sum} is still in the bill. Ask them for it yourself, or let them off.`
-    : `${open.length} people in this split deleted their accounts. Their parts, ${sum} in all, are still in the bill. Ask them yourself, or let them off.`;
+  const sum = (list: typeof open) => formatKsh(list.reduce((n, p) => n + p.due, 0));
+  const said = open.filter((p) => p.state === "marked_paid");
+  const one = open.length === 1;
+  const start = one
+    ? `Someone in this split deleted their account. Their ${sum(open)} is still in the bill.`
+    : `${open.length} people in this split deleted their accounts. Their parts, ${sum(open)} in all, are still in the bill.`;
+  if (said.length === 0) return `${start} Ask ${one ? "them for it" : "them"} yourself, or let them off.`;
+  if (said.length === open.length)
+    return one
+      ? `${start} They said they paid it. Check if it arrived, then confirm it or let them off.`
+      : `${start} They said they paid. Check if it arrived, then confirm each part or let them off.`;
+  return `${start} ${sum(said)} of it was marked as paid: check if it arrived, then confirm it. Ask for the rest yourself, or let them off.`;
 }
 
 // Phone numbers ---------------------------------------------------------------------------------------

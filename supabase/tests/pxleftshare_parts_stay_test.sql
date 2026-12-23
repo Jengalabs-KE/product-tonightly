@@ -56,5 +56,40 @@ select throws_ok($$ update public.square_up_guest_shares set first_name = 'Sal' 
 select isnt(pg_temp.try('carol', $$select private.keep_parts_of_bills('00000000-0000-4000-8000-0000000ca201')$$), 'ok', 'the apps cannot run it');
 select isnt(pg_temp.try('service', $$select private.keep_parts_of_bills('00000000-0000-4000-8000-0000000ca201')$$), 'ok', '...nor the API on its own');
 
+-- The names a part went by. d11 was "Kip" when it was posted and is "Kit" now; d12 was "Kit" once too, but was posted as "Lee".
+insert into auth.users (id) values (pg_temp.g('d10')), (pg_temp.g('d11')), (pg_temp.g('d12')) on conflict do nothing;
+select pg_temp.person('d10', 'Payer'), pg_temp.person('d11', 'Kip'), pg_temp.person('d12', 'Kit');
+insert into public.square_ups (id, plan_id, created_by, total_minor, currency, mode, pay_to, status, created_at)
+values (pg_temp.g('902'), pg_temp.id('plan'), pg_temp.g('d10'), 600000, 'KES', 'even', 'organiser', 'settled', now() - interval '30 minutes');
+insert into public.square_up_shares (square_up_id, user_id, amount_minor) values
+  (pg_temp.g('902'), pg_temp.g('d10'), 200000), (pg_temp.g('902'), pg_temp.g('d11'), 200000), (pg_temp.g('902'), pg_temp.g('d12'), 200000);
+update public.users set first_name = 'Lee' where id = pg_temp.g('d12');
+insert into public.plan_messages (id, plan_id, author_id, body) values
+  (pg_temp.g('703'), pg_temp.id('plan'), pg_temp.g('d10'), 'Square up: KSh 6,000 in all. Kip KSh 2,000, Lee KSh 2,000. Please send it to Payer on M-Pesa: +254 700 000 001.');
+update public.users set first_name = 'Kit' where id = pg_temp.g('d11');
+create function pg_temp.names(n text) returns text[] language sql as $$ select names from public.square_up_shares where square_up_id = pg_temp.g('902') and user_id = pg_temp.g(n) $$;
+select is(pg_temp.names('d11'), array['Kip', 'Kit'], 'a part keeps the names it went by');
+select isnt(pg_temp.try('carol', 'select names from public.square_up_shares'), 'ok', '...which the apps cannot read');
+select is(pg_temp.try('carol', 'select amount_minor, paid_in from public.square_up_shares'), 'ok', '...while the rest reads as before');
+select private.delete_account(pg_temp.g('d11'));
+create function pg_temp.chat3() returns text language sql as $$ select body from public.plan_messages where id = pg_temp.g('703') $$;
+select is(pg_temp.chat3(), 'Square up: KSh 6,000 in all. Someone who left KSh 2,000, Lee KSh 2,000. Please send it to Payer on M-Pesa: +254 700 000 001.', 'the name they were posted under goes');
+
+-- Somebody else once had the name this person was posted under: it goes all the same.
+select pg_temp.person('d13', 'Mo'), pg_temp.person('d14', 'Ann');
+insert into public.square_up_shares (square_up_id, user_id, amount_minor) values (pg_temp.g('902'), pg_temp.g('d13'), 90000), (pg_temp.g('902'), pg_temp.g('d14'), 90000);
+insert into public.plan_messages (id, plan_id, author_id, body) values
+  (pg_temp.g('704'), pg_temp.id('plan'), pg_temp.g('d10'), 'Square up: KSh 6,000 in all. Mo KSh 900, Ann KSh 900. Please send it to Payer on M-Pesa: +254 700 000 001.');
+update public.users set first_name = 'Mo' where id = pg_temp.g('d14');
+select private.delete_account(pg_temp.g('d13'));
+select is((select body from public.plan_messages where id = pg_temp.g('704')),
+  'Square up: KSh 6,000 in all. Someone who left KSh 900, Ann KSh 900. Please send it to Payer on M-Pesa: +254 700 000 001.', 'a name somebody else has had since does not keep it there');
+
+-- The Plan goes, and its chat with it: the names have no use.
+update public.square_ups set plan_id = null where id = pg_temp.g('902');
+select is(pg_temp.names('d12'), '{}'::text[], 'the Plan is gone: no names are kept');
+update public.users set first_name = 'Leo' where id = pg_temp.g('d12');
+select is(pg_temp.names('d12'), '{}'::text[], '...and none are added');
+
 select * from finish();
 rollback;

@@ -248,6 +248,8 @@ export const squareUpHandlers: Handlers = {
   squareUpShare: handler("squareUpShare", ({ deps, user, params, body }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireMember(tx, params.planId, user.userId);
+      // A reminder writes to the person's account, so that comes before the bill: the order of an account deletion.
+      if (body.action === "remind") await tx`select 1 from public.users where id = ${params.userId} for key share`;
       const r = await current(tx, params.planId, true);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       const [s] = await shares(tx, r.id, params.userId, true);

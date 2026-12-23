@@ -237,6 +237,13 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     // Once they are let off there is nothing left to say about it.
     expect(text(collectorHtml(card, { ...su, lines: su.lines.map((l) => (l.left ? { ...l, state: "waived" as const } : l)) }))).not.toContain("deleted their account");
     expect(leftNote([{ left: true, state: "owed", due: 100 }, { left: true, state: "marked_paid", due: 50 }, { left: false, state: "owed", due: 9 }]))
+      .toBe("2 people in this split deleted their accounts. Their parts, KSh 150 in all, are still in the bill. KSh 50 of it was marked as paid: check if it arrived, then confirm it. Ask for the rest yourself, or let them off.");
+    // Somebody who said they paid is not to be asked for it again.
+    expect(leftNote([{ left: true, state: "marked_paid", due: 1800 }]))
+      .toBe("Someone in this split deleted their account. Their KSh 1,800 is still in the bill. They said they paid it. Check if it arrived, then confirm it or let them off.");
+    expect(leftNote([{ left: true, state: "marked_paid", due: 100 }, { left: true, state: "marked_paid", due: 50 }]))
+      .toBe("2 people in this split deleted their accounts. Their parts, KSh 150 in all, are still in the bill. They said they paid. Check if it arrived, then confirm each part or let them off.");
+    expect(leftNote([{ left: true, state: "owed", due: 100 }, { left: true, state: "owed", due: 50 }]))
       .toBe("2 people in this split deleted their accounts. Their parts, KSh 150 in all, are still in the bill. Ask them yourself, or let them off.");
     // The others see the line too, without the note.
     const n = await loadNight(world.api(WANJIRU), PLAN, WANJIRU);

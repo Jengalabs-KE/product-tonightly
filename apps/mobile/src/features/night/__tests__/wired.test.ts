@@ -7,7 +7,7 @@ import { SquareUpRefused } from "../data/squareUp";
 import { forgetNightData, loadTravel, nightKeys, saveTravel } from "../data/store";
 import { CARD_VERSION, type NightCard } from "../logic/card";
 import { DEFAULT_TRAVEL_MIN, cleanTravelMin, leaveAt, leaveState } from "../logic/leave";
-import { computeSplit, type SplitDraft } from "../logic/split";
+import { computeSplit, leftNote, type SplitDraft } from "../logic/split";
 import { fakeNightApi } from "./fakeNightApi";
 
 const A = "aaaaaaaa-0000-4000-8000-000000000001";
@@ -172,6 +172,14 @@ describe("the live Square up port", () => {
     const su = (await port.get(PLAN, B, input.names))!;
     expect(su).toMatchObject({ collectorId: null, collectorName: "A former member", settled: true });
     expect(su.payTo.number).toBe("");
+  });
+
+  it("the note about somebody who left does not ask for money they said they paid (pxleftshare)", () => {
+    const start = "Someone in this split deleted their account. Their KSh 1,800 is still in the bill.";
+    expect(leftNote([{ left: true, state: "owed", due: 1800 }])).toBe(`${start} Ask them for it yourself, or let them off.`);
+    expect(leftNote([{ left: true, state: "marked_paid", due: 1800 }])).toBe(`${start} They said they paid it. Check if it arrived, then confirm it or let them off.`);
+    expect(leftNote([{ left: true, state: "owed", due: 100 }, { left: true, state: "marked_paid", due: 50 }]))
+      .toBe("2 people in this split deleted their accounts. Their parts, KSh 150 in all, are still in the bill. KSh 50 of it was marked as paid: check if it arrived, then confirm it. Ask for the rest yourself, or let them off.");
   });
 
   it("a member who deleted their account keeps a line, also the one who paid (pxleftshare)", async () => {

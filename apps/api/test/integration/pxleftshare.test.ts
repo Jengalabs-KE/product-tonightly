@@ -35,7 +35,7 @@ async function table() {
   const [g] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${plan.id}`;
   await env.admin.sql`update public.plans set status = 'happened' where id = ${plan.id}`;
   const [b, c, d] = others as [Who, Who, Who];
-  return { org, b, c, d, guest, guestId: g!.id, planId: plan.id, linkCode: plan.linkCode! };
+  return { org, b, c, d, guest, guestToken: j.token, guestId: g!.id, planId: plan.id, linkCode: plan.linkCode! };
 }
 type Table = Awaited<ReturnType<typeof table>>;
 
@@ -143,5 +143,79 @@ describe("someone who owes part of a bill deletes their account", () => {
     expect(seen).toMatchObject({ payerGone: true, collectorId: null, payTo: null });
     expect(sum(seen.lines)).toBe(6000);
     expect(seen.lines.find((l) => l.userId === NO_ONE)).toMatchObject({ left: true, state: "confirmed" });
+  });
+
+  const post = (t: Table, entries: string) => t.org.client.call("postMessage", { params: { planId: t.planId }, body: { body:
+    `Square up for Made-up Grill: KSh 6,000 in all. ${entries}. Please send it to Wanjiru on M-Pesa: +254 700 000 002. Then tap "I've paid" in Plansy.` } });
+  const chat = async (t: Table) => (await env.admin.sql<{ body: string }[]>`select body from public.plan_messages where plan_id = ${t.planId}`).map((m) => m.body).join("\n");
+  /** The plan is decided and still on, so somebody with a guest place can say it is theirs. */
+  const stillOn = (t: Table) => env.admin.sql`
+    update public.plans set status = 'locked', decided_pitch_id = (select id from public.pitches where plan_id = ${t.planId} limit 1) where id = ${t.planId}`;
+  const claims = async (t: Table, who: Who) => {
+    const res = await who.raw("POST", "/plans/join", { linkCode: t.linkCode, guestPlace: "mine" }, { "x-guest-tokens": t.guestToken });
+    expect(((await res.json()) as { guestPlace?: object }).guestPlace).toBeDefined();
+  };
+
+  it("they were in the split by the link, then made an account under another name: the name they had as a guest goes too", async () => {
+    const t = await table();
+    await stillOn(t);
+    const su = await start(t, t.org, [t.org.userId, t.b.userId, t.guestId], 600_000);
+    await post(t, "Brian KSh 2,000, Guest1 KSh 2,000");
+    const brenda = await person(env, "Brenda");
+    await claims(t, brenda);
+    expect((await read(t, t.org)).lines.map((l) => l.userId)).toContain(brenda.userId);
+    // Their old name is not something the others are shown.
+    expect(JSON.stringify(await read(t, t.org))).not.toContain("Guest1");
+    await deletesAccount(brenda);
+    expect(await chat(t)).toContain("in all. Brian KSh 2,000, Someone who left KSh 2,000. Please");
+    const kept = JSON.stringify(await env.admin.sql`
+      select (select jsonb_agg(to_jsonb(h)) from public.square_up_shares h where h.square_up_id = s.id) as members,
+             (select jsonb_agg(to_jsonb(g)) from public.square_up_guest_shares g where g.square_up_id = s.id) as others, s.draft
+        from public.square_ups s where s.id = ${su.id}`);
+    for (const gone of ["Guest1", "Brenda", brenda.userId, t.guestId]) expect(kept).not.toContain(gone);
+    expect(sum((await read(t, t.org)).lines)).toBe(6000);
+  });
+
+  it("they were in the split twice, as a guest and as a member: both parts stay, and both names go", async () => {
+    const t = await table();
+    await stillOn(t);
+    await start(t, t.org, [t.org.userId, t.b.userId, t.guestId], 600_000);
+    await post(t, "Brian KSh 2,000, Guest1 KSh 2,000");
+    await claims(t, t.b);
+    await deletesAccount(t.b);
+    expect(await chat(t)).toContain("in all. Someone who left KSh 2,000, Someone who left KSh 2,000. Please");
+    const seen = await read(t, t.org);
+    expect(sum(seen.lines)).toBe(6000);
+    expect(seen.lines.filter((l) => l.left).map((l) => l.name)).toEqual([null, null]);
+  });
+
+  it("they changed their name, before and after the message was posted: whichever name it has goes", async () => {
+    const t = await table();
+    await start(t, t.org, [t.org.userId, t.b.userId, t.c.userId], 600_000);
+    const rename = (firstName: string) => t.b.client.call("updateMe", { body: { firstName } });
+    await rename("Bryan");
+    await post(t, "Bryan KSh 2,000, Akinyi KSh 2,000");
+    await rename("Bee");
+    await deletesAccount(t.b);
+    expect(await chat(t)).toContain("in all. Someone who left KSh 2,000, Akinyi KSh 2,000. Please");
+  });
+
+  it("a reminder sent at the same moment never stops the deletion", async () => {
+    // The reminder takes the bill's row and the person's account. Held apart by hand, so the order is certain:
+    // the deletion has the account and has not reached the bill when the reminder arrives.
+    const t = await table();
+    await start(t, t.org, [t.org.userId, t.b.userId, t.c.userId], 600_000);
+    let reminder: Promise<unknown> | undefined;
+    await env.admin.sql.begin(async (tx) => {
+      await tx`select 1 from public.users where id = ${t.b.userId} for update`;
+      reminder = act(t, t.org, t.b.userId, "remind").then(() => "sent", (e: { status?: number }) => e.status);
+      for (let i = 0, waiting = 0; i < 100 && !waiting; i++) {
+        await new Promise((r) => setTimeout(r, 50));
+        waiting = (await env.admin.sql`select 1 from pg_stat_activity where datname = current_database() and wait_event_type = 'Lock'`).length;
+      }
+      await tx`select private.delete_account(${t.b.userId}::uuid)`;
+    });
+    expect(await reminder).toBe(404);
+    expect(sum((await read(t, t.org)).lines)).toBe(6000);
   });
 });

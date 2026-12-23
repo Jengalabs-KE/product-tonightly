@@ -94,7 +94,7 @@ describe("join limit and approval", () => {
     expect((await c.raw("POST", `/guest/plans/${B.code}/join`, {})).status).toBe(201);
     expect(await guestRows(A.plan.id)).toBe(20);
     // Joins older than an hour do not count.
-    await env.admin.sql`update public.plan_guests set created_at = now() - interval '2 hours' where plan_id = ${A.plan.id}`;
+    await env.admin.sql`update public.plan_guest_counts set joined_at = array(select t - interval '2 hours' from unnest(joined_at) t) where plan_id = ${A.plan.id}`;
     expect((await c.raw("POST", `/guest/plans/${A.code}/join`, {})).status).toBe(201);
   });
 

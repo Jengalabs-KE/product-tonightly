@@ -79,6 +79,11 @@ export type IDecideView = z.infer<typeof IDecideView>;
 export const GUEST_WORDS_MAX = 140;
 /** Typed suggestions per guest per plan, replaced and deleted ones included. The database checks the same. */
 export const GUEST_WORDS_PER_PLAN = 5;
+/**
+ * Typed suggestions on one plan by all its guests together, those of guests who have gone included. It
+ * holds when someone deletes their data and joins again. The one place it is set.
+ */
+export const GUEST_WORDS_ALL_GUESTS = 40;
 /** Days after the plan's date on which a typed suggestion is deleted (private.retention_sweep). */
 export const GUEST_WORDS_KEEP_DAYS = 30;
 /** Years a report is kept, with its copy of the words: the rule for every report (private.retention_sweep). */
@@ -138,9 +143,9 @@ export const GuestIDecide = IDecideFacts.extend({
   /** "In your own words". Left out by an API without it. Only ever this guest's own text. */
   words: z
     .strictObject({
-      /** This plan takes a typed suggestion now. */
+      /** This plan takes a typed suggestion now: it is asking, someone decides it, and its guests have not typed all it takes. */
       open: z.boolean(),
-      /** How many more this guest may type on this plan. */
+      /** How many more this guest may type on this plan: what is left of their own, or of the plan's if that is less. */
       left: z.number().int().min(0).max(GUEST_WORDS_PER_PLAN),
       mine: z.string().nullable(),
     })

@@ -100,6 +100,8 @@ select set_eq(
         'plan_guest_limits',
         -- idecide-suggest: what a guest types is API-only.
         'plan_guest_words',
+        -- idecide-suggest: what the limits on a plan's link count, nothing about who; API-only.
+        'plan_guest_counts',
         -- pt28: "tell me if a table or ticket frees up" alerts are API-only.
         'freed_alerts',
         -- pb5: the made-up places the booking agent may book are API-only.

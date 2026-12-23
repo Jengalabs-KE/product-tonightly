@@ -4,9 +4,12 @@
 --  * plan_guest_words: one row per guest, in a table of its own, because a plan's settings can be read by
 --    others on the plan. No policy and no grant: only the API reads it, for the organiser or for the
 --    guest whose token it checked. It goes with the guest and with the plan (foreign keys), when the
---    guest gives up their link, when the organiser's account goes, and 30 days after the plan date.
+--    guest gives up their link, when the plan's organiser changes or goes, and 30 days after the plan date.
 --  * plan_guests.words_typed: how many this guest has typed on this plan, at most 5. It outlives a
 --    deleted suggestion, so deleting does not give another try.
+--  * plan_guest_counts: what a limit counts per plan, texts typed and joins by the link. It outlives the
+--    guests: one who deletes their data takes their row with them, and the limit must still hold. Numbers
+--    and times only, nothing about who.
 --  * plan_guest_word_reports: the copy a report keeps. Desk staff only. It has no link to the guest or
 --    the plan (bare ids), so deleting them leaves it; it goes with its report, so the one retention
 --    rule for reports (3 years, private.retention_sweep) covers it.
@@ -52,19 +55,37 @@ drop trigger if exists plan_guests_words_unclaim on public.plan_guests;
 create trigger plan_guests_words_unclaim before update of token_hash on public.plan_guests
   for each row execute function private.plan_guest_words_unclaim();
 
--- The words were for the organiser. When their account goes and the plan stays for its members, the words go.
-create or replace function private.plan_words_organiser_gone() returns trigger
+-- The words were for the organiser the guest was told about. When someone else takes the plan over, or the
+-- organiser's account goes and the plan stays for its members, the words go. The next organiser reads none.
+create or replace function private.plan_words_organiser_changed() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   delete from public.plan_guest_words where plan_id = new.id;
   return null;
 end $$;
-drop trigger if exists plans_words_organiser_gone on public.plans;
-create trigger plans_words_organiser_gone after update of organiser_id on public.plans
-  for each row when (old.organiser_id is not null and new.organiser_id is null)
-  execute function private.plan_words_organiser_gone();
-revoke execute on function private.plan_guest_words_unclaim(), private.plan_words_organiser_gone()
+drop trigger if exists plans_words_organiser_changed on public.plans;
+create trigger plans_words_organiser_changed after update of organiser_id on public.plans
+  for each row when (new.organiser_id is distinct from old.organiser_id)
+  execute function private.plan_words_organiser_changed();
+revoke execute on function private.plan_guest_words_unclaim(), private.plan_words_organiser_changed()
   from public, anon, authenticated;
+
+create table if not exists public.plan_guest_counts (
+  plan_id      uuid primary key references public.plans (id) on delete cascade,
+  words_typed  integer not null default 0 check (words_typed >= 0),
+  joined_at    timestamptz[] not null default '{}'
+);
+alter table public.plan_guest_counts enable row level security;
+revoke all on public.plan_guest_counts from public, anon, authenticated;
+comment on table public.plan_guest_counts is
+  'What the limits on a plan''s link count, kept when a guest goes. Service role only. Nothing about who.';
+comment on column public.plan_guest_counts.words_typed is 'Suggestions typed on this plan by all guests together, those of deleted guests included.';
+comment on column public.plan_guest_counts.joined_at is 'When people joined by the link in the last hour. Older times go at the next join, or that night.';
+-- People who joined in the hour before this step still count.
+insert into public.plan_guest_counts (plan_id, joined_at)
+select plan_id, array_agg(created_at order by created_at) from public.plan_guests
+ where joined_via = 'link' and created_at > now() - interval '1 hour' group by plan_id
+on conflict (plan_id) do nothing;
 
 -- 2. A reported one ----------------------------------------------------------------------------------
 alter table public.reports drop constraint if exists reports_target_table_check;
@@ -90,7 +111,7 @@ comment on table public.plan_guest_word_reports is
   'The reported words of a guest, for desk staff only (moderator, founder). No phone, link or name. Deleted with its report, 3 years after it.';
 
 -- 3. Retention ---------------------------------------------------------------------------------------
--- The sweep is replaced as built in pt38_limits with one step more (plan_guest_words).
+-- The sweep is replaced as built in pt38_limits with two steps more (plan_guest_words, plan_guest_counts.joined_at).
 create or replace function private.retention_sweep()
  returns jsonb
  language plpgsql
@@ -148,6 +169,9 @@ begin
     -- the shortest period written for what a guest answers). A reported copy goes with its report, below.
     ('plan_guest_words', $q$delete from public.plan_guest_words w using public.plans p
         where p.id = w.plan_id and coalesce(p.plan_date, p.created_at::date) <= current_date - 30$q$),
+    -- The times of joins by a plan's link, once the hour they count for is over.
+    ('plan_guest_counts.joined_at', $q$update public.plan_guest_counts set joined_at = '{}'
+        where joined_at <> '{}' and not (now() - interval '1 hour' < any (joined_at))$q$),
     ('party_rsvps', $q$delete from public.party_rsvps r using public.plans p
         where p.id = r.plan_id and not p.saved_as_memory and coalesce(p.plan_date, p.created_at::date) < current_date - 90$q$),
     ('party_details.answers_and_address', $q$update public.party_details d set questions = '[]'::jsonb, private_address_enc = null

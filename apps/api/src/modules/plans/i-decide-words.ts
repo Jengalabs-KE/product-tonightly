@@ -7,7 +7,7 @@
  * This file is the only one that reads or writes them, apart from the nightly deletion and the desk's
  * copy of a reported one. Never log them, and never pass them to a model, a venue or a message.
  */
-import { GUEST_WORDS_MAX, GUEST_WORDS_PER_PLAN, tidyWords, wordCount, type GuestIDecide, type IDecideWords } from "@tonightly/contracts";
+import { GUEST_WORDS_ALL_GUESTS, GUEST_WORDS_MAX, GUEST_WORDS_PER_PLAN, tidyWords, wordCount, type GuestIDecide, type IDecideWords } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -24,11 +24,17 @@ export const typedBy = async (tx: Tx, guestId: string): Promise<string | null> =
   (await tx<{ text: string }[]>`select text from public.plan_guest_words where guest_id = ${guestId}`)[0]?.text ?? null;
 
 /** The typed part of the guest card: this guest's own words, and whether the plan takes any. */
-export async function guestWords(tx: Tx, s: IDecideRow, guestId: string | null, switchOn: boolean): Promise<NonNullable<GuestIDecide["words"]>> {
+export async function guestWords(tx: Tx, planId: string, s: IDecideRow, guestId: string | null, switchOn: boolean): Promise<NonNullable<GuestIDecide["words"]>> {
   const [g] = guestId === null ? [] : await tx<{ typed: number; mine: string | null }[]>`
     select g.words_typed as typed, w.text as mine
       from public.plan_guests g left join public.plan_guest_words w on w.guest_id = g.id where g.id = ${guestId}`;
-  return { open: switchOn && s.facts.phase === "asking", left: GUEST_WORDS_PER_PLAN - (g?.typed ?? 0), mine: g?.mine ?? null };
+  const [all] = await tx<{ typed: number }[]>`select words_typed as typed from public.plan_guest_counts where plan_id = ${planId}`;
+  const planLeft = Math.max(0, GUEST_WORDS_ALL_GUESTS - (all?.typed ?? 0));
+  return {
+    open: switchOn && s.facts.phase === "asking" && s.organiserId !== null && planLeft > 0,
+    left: Math.min(planLeft, GUEST_WORDS_PER_PLAN - (g?.typed ?? 0)),
+    mine: g?.mine ?? null,
+  };
 }
 
 /** The caller holds the plan and guest rows and has checked the token, so two sent together are taken one by one. */
@@ -38,6 +44,7 @@ export async function sayWords(tx: Tx, planId: string, guestId: string, raw: str
   if (!switchOn) throw new ApiError(409, "conflict", "You can't type a suggestion right now. The other ways to suggest still work.");
   if (s.facts.phase === "over" || s.facts.phase === "off") throw iDecideOver();
   if (s.facts.phase === "on") throw new ApiError(409, "plan_closed", "It's on, so suggestions are closed.");
+  if (s.organiserId === null) throw new ApiError(409, "conflict", "This plan has no organiser now, so nobody would read it.");
   const text = tidyWords(raw);
   if (text === "") throw bad("Type something first.");
   if (wordCount(text) > GUEST_WORDS_MAX) throw bad(`Keep it to ${GUEST_WORDS_MAX} characters.`);
@@ -47,6 +54,11 @@ export async function sayWords(tx: Tx, planId: string, guestId: string, raw: str
   if (others!.n >= MAX_WAITING) throw new ApiError(409, "conflict", "This plan has all the suggestions it can take.");
   const [counted] = await tx`update public.plan_guests set words_typed = words_typed + 1 where id = ${guestId} and words_typed < ${GUEST_WORDS_PER_PLAN} returning 1 as ok`;
   if (!counted) throw new ApiError(409, "conflict", `You have typed ${GUEST_WORDS_PER_PLAN} suggestions on this plan, and that is the most.`);
+  // The plan's own count: a guest who deletes their data and joins again starts at none, the plan does not.
+  const [room] = await tx`
+    insert into public.plan_guest_counts as c (plan_id, words_typed) values (${planId}, 1)
+    on conflict (plan_id) do update set words_typed = c.words_typed + 1 where c.words_typed < ${GUEST_WORDS_ALL_GUESTS} returning 1 as ok`;
+  if (!room) throw new ApiError(409, "conflict", "This plan has taken all the typed suggestions it can. The other ways to suggest still work.");
   // One suggestion at a time: a new one replaces the last, typed or picked. A new id, so a report or a
   // hide on the old text never lands on the new one.
   await deleteWords(tx, guestId);

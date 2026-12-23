@@ -46,13 +46,23 @@ const LATE_JOIN = true;
  * At most GUEST_JOINS_PER_HOUR (contracts) link joins per plan per hour, counted under the plan row lock.
  * Every guest reaches the API through the page's own server, so an address limit would be one bucket for
  * the whole site. Refused in words that say when the oldest of them is an hour old and the next can join.
+ *
+ * Each join is counted as it happens, in the caller's transaction, so one that fails later counts for
+ * nothing. The count is the plan's, not the guests' rows: a guest who deletes their data takes the row away.
  */
-async function requireJoinRoom(tx: Tx, planId: string): Promise<void> {
+async function takeJoinRoom(tx: Tx, planId: string): Promise<void> {
   const [oldest] = await tx<{ wait: number }[]>`
-    select ceil(extract(epoch from created_at + interval '1 hour' - now()))::int as wait from public.plan_guests
-     where plan_id = ${planId} and joined_via = 'link' and created_at > now() - interval '1 hour'
-     order by created_at desc offset ${GUEST_JOINS_PER_HOUR - 1} limit 1`;
-  if (!oldest) return;
+    select ceil(extract(epoch from t + interval '1 hour' - now()))::int as wait
+      from public.plan_guest_counts c cross join lateral unnest(c.joined_at) t
+     where c.plan_id = ${planId} and t > now() - interval '1 hour'
+     order by t desc offset ${GUEST_JOINS_PER_HOUR - 1} limit 1`;
+  if (!oldest) {
+    await tx`
+      insert into public.plan_guest_counts as c (plan_id, joined_at) values (${planId}, array[now()])
+      on conflict (plan_id) do update
+        set joined_at = array(select t from unnest(c.joined_at) t where t > now() - interval '1 hour' order by t) || now()`;
+    return;
+  }
   const wait = Math.max(1, oldest.wait);
   const minutes = Math.ceil(wait / 60);
   throw new ApiError(429, "rate_limited", `Many people joined this plan in the last hour. Try again in ${minutes} ${minutes === 1 ? "minute" : "minutes"}.`, wait);
@@ -273,7 +283,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     ...(g && g.joinApproved && DECIDED.includes(p.status) ? { stillComing: await guestStillComing(tx, p.id, g.id, g.state) } : {}),
     ...(votesHidden ? { votesHidden: true } : {}),
     ...(seats ? { seats } : {}),
-    ...(asked ? { iDecide: { ...guestIDecide(asked, g?.id ?? null), words: await guestWords(tx, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
+    ...(asked ? { iDecide: { ...guestIDecide(asked, g?.id ?? null), words: await guestWords(tx, p.id, asked, g?.id ?? null, deps.config.iDecideWords) } } : {}),
   };
 }
 
@@ -461,7 +471,7 @@ const linkHandlers = {
       if (asked) requireSeen(p, body?.rev);
       // Nothing tells the organiser a guest is waiting yet, so a held guest could stay held: refuse first.
       if (p.settings.approval_needed === true) throw new ApiError(409, "join_needs_approval", "Ask the organiser to add you.");
-      await requireJoinRoom(tx, p.id);
+      await takeJoinRoom(tx, p.id);
       const [c] = await tx<{ n: number }[]>`
         select (select count(*) from public.plan_members where plan_id = ${p.id})::int
              + (select count(*) from public.plan_guests where plan_id = ${p.id})::int as n`;

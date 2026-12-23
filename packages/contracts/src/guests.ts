@@ -5,7 +5,8 @@ import type { RouteDef } from "./routes";
 
 /**
  * People who can join one plan from its link in an hour, whoever they are. The one place it is set
- * (Nilay, 22 Dec 2026: "we can do 20"). People already on the plan are not counted against it.
+ * (Nilay, 22 Dec 2026: "we can do 20"). Each join counts for its hour, also when that guest has since
+ * deleted their data or was removed. A new link starts a new count.
  */
 export const GUEST_JOINS_PER_HOUR = 20;
 

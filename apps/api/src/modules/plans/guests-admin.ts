@@ -155,6 +155,7 @@ export const guestAdminHandlers: Handlers = {
       // limit. On a plan that is over the rows stay as the record of who came.
       if (!over) {
         await tx`delete from public.plan_guests where plan_id = ${row.id} and kind = 'light'`;
+        await tx`update public.plan_guest_counts set joined_at = '{}' where plan_id = ${row.id}`;
         // On a decided plan the head count just dropped: the card's "What changed" and the venue step
         // must learn of it. A head count set by hand does not move, so nothing is logged then.
         // TODO(booking): on a booked plan, tell the venue of the drop (plan/12 1.4: a change of 2 or

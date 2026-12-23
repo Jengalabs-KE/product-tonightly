@@ -98,15 +98,42 @@ select is(pg_temp.words(6), 1, 'the leaver''s plan has words');
 select private.delete_account(pg_temp.uid('dave'), false);
 select is(pg_temp.words(6), 0, 'deleting the organiser''s account deletes them, also when the plan stays for its members');
 
+
+-- The organiser changes --------------------------------------------------------------------------
+insert into public.plans (id, organiser_id, title, plan_date) values (pg_temp.p(6), pg_temp.uid('alice'), 'Words plan handed over', current_date + 3);
+insert into public.plan_members (plan_id, user_id, role, state) values (pg_temp.p(6), pg_temp.uid('bob'), 'member', 'in') on conflict do nothing;
+insert into public.plan_guests (id, plan_id, kind, first_name, token_hash) values (pg_temp.g(7), pg_temp.p(6), 'light', 'Test Guest 7', repeat('7', 64));
+insert into public.plan_guest_words (plan_id, guest_id, text) values (pg_temp.p(6), pg_temp.g(7), 'for alice');
+update public.plans set title = 'Words plan renamed', organiser_id = organiser_id where id = pg_temp.p(6);
+select is(pg_temp.words(7), 1, 'a change that leaves the organiser as they are keeps the words');
+update public.plans set organiser_id = pg_temp.uid('bob') where id = pg_temp.p(6);
+select is(pg_temp.words(7), 0, 'the next organiser gets none of the words typed for the last one');
+select is(pg_temp.words(4), 1, '...and other plans keep theirs');
+
+-- What the limits count --------------------------------------------------------------------------
+select is((select relrowsecurity from pg_class where oid = 'public.plan_guest_counts'::regclass), true, 'RLS is on for plan_guest_counts');
+select is(pg_temp.try(who, 'select * from public.plan_guest_counts'), '42501', who || ' cannot read the counts')
+  from unnest(array['anon', 'alice', 'bob', 'mo', 'fran']) who;
+insert into public.plan_guest_counts (plan_id, words_typed, joined_at) values
+  (pg_temp.p(6), 4, array[now() - interval '3 hours', now() - interval '10 minutes']),
+  (pg_temp.p(3), 2, array[now() - interval '3 hours', now() - interval '61 minutes']);
+select private.delete_guest(pg_temp.p(6), pg_temp.g(7));
+select is((select words_typed || ':' || cardinality(joined_at) from public.plan_guest_counts where plan_id = pg_temp.p(6)), '4:2',
+  'a guest who deletes their data leaves the plan''s counts as they were');
+
 -- The clock --------------------------------------------------------------------------------------
 create temp table sweep as select private.retention_sweep() as r;
 select is(pg_temp.words(4), 1, '29 days after the plan date the words are still there');
 select is(pg_temp.words(5), 0, 'on the 30th day they are deleted');
 select is(pg_temp.copies(), 2, 'a reported copy stays');
+select is((select cardinality(joined_at) || ':' || words_typed from public.plan_guest_counts where plan_id = pg_temp.p(3)), '0:2', 'the times of joins go once their hour is over; the number typed stays');
+select is((select cardinality(joined_at) from public.plan_guest_counts where plan_id = pg_temp.p(6)), 2, '...and stay while one of them still counts');
 select is((select count(*)::int from jsonb_each_text((select r from sweep)) e where e.value like 'failed:%'), 0, 'no sweep step failed');
 update public.reports set created_at = now() - interval '3 years' + interval '1 day' where id = '00000000-0000-4000-8000-0000000077c1';
 update public.reports set created_at = now() - interval '3 years' - interval '1 day' where id = '00000000-0000-4000-8000-0000000077c2';
 select private.retention_sweep();
+delete from public.plans where id = pg_temp.p(6);
+select is((select count(*)::int from public.plan_guest_counts where plan_id = pg_temp.p(6)), 0, 'the counts go with the plan');
 select results_eq('select report_id from public.plan_guest_word_reports', $$ values ('00000000-0000-4000-8000-0000000077c1'::uuid) $$,
   'the copy goes with its report 3 years after it, and not a day before');
 select ok(has_function_privilege('service_role', 'private.retention_sweep()', 'EXECUTE')

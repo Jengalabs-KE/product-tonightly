@@ -2,7 +2,7 @@
  * "I decide" (plan/25), in your own words: rules 1 to 9 of idecide-suggest, and the joins-per-hour limit.
  * Needs the database: run with `TEST_DB_REUSE=1` after `pnpm --filter api test:db`. Made-up people and words.
  */
-import { GUEST_JOINS_PER_HOUR, GUEST_WORDS_PER_PLAN, WORDS_REPORT_REASONS } from "@tonightly/contracts";
+import { GUEST_JOINS_PER_HOUR, GUEST_WORDS_ALL_GUESTS, GUEST_WORDS_PER_PLAN, WORDS_REPORT_REASONS } from "@tonightly/contracts";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -48,6 +48,8 @@ async function guest(s: Asked, body: { firstName?: string; state?: "in" | "out" 
     read: () => g.client.call("getGuestPlan", { params: s.link }),
   };
 }
+/** The guest deletes everything kept about them, on their own data page. */
+const deleteMyData = (s: Asked, g: Awaited<ReturnType<typeof guest>>) => g.client.call("deleteGuestMyData", { params: s.link, body: { confirm: "DELETE" } });
 const stored = async (planId: string) => (await env.admin.sql<{ text: string }[]>`select text from public.plan_guest_words where plan_id = ${planId}`).map((r) => r.text);
 const HOSTILE = [
   "<script>alert(1)</script>", "<img src=x onerror=alert(1)>", "https://evil.example/?a=1&b=<b>", "+254 700 000 000", "[tap](javascript:alert(1))",
@@ -108,6 +110,59 @@ describe("rule 2: one at a time, five in all", () => {
   });
 });
 
+describe("rule 2: the plan's own cap", () => {
+  it("holds after guests delete their data and join again: a lawful deletion gives the plan no more texts", async () => {
+    const s = await ask();
+    let sent = 0;
+    // Each of these guests types all they may, deletes their data and is gone from the plan.
+    while (sent + GUEST_WORDS_PER_PLAN <= GUEST_WORDS_ALL_GUESTS) {
+      const g = await guest(s);
+      for (let i = 0; i < GUEST_WORDS_PER_PLAN; i++) await g.say(`Idea ${++sent}`);
+      await deleteMyData(s, g);
+    }
+    expect(sent).toBe(GUEST_WORDS_ALL_GUESTS);
+    expect(await env.admin.sql`select 1 from public.plan_guests where plan_id = ${s.plan.id}`).toHaveLength(0);
+    const next = await guest(s);
+    await expectApiError(next.say("One more"), 409, "conflict");
+    // The page does not offer what the plan will refuse, and the other two kinds still work.
+    expect((await next.read()).iDecide!.words).toEqual({ open: false, left: 0, mine: null });
+    await next.client.call("suggestGuestPlan", { params: s.link, body: { when: EIGHT } });
+    // Another plan has its own cap.
+    const t = await ask();
+    expect((await (await guest(t)).say("Mine")).iDecide!.words!.left).toBe(4);
+  });
+
+  it("near the cap a guest is told how many the plan still takes, and a name the organiser added starts no new count", async () => {
+    const s = await ask();
+    const { guests } = await s.a.client.call("addNamedGuest", { params: s.params, body: { firstName: "Neema", theyKnow: true } });
+    const claim = async () => {
+      const { token } = await caller(env).client.call("claimGuestName", { params: s.link, body: { chipId: guests[0]!.guestId } });
+      return caller(env, { headers: { "x-guest-token": token } });
+    };
+    const one = await claim();
+    for (const text of ["A", "B"]) await one.client.call("sayGuestWords", { params: s.link, body: { text } });
+    await one.client.call("deleteGuestMyData", { params: s.link, body: { confirm: "DELETE" } });
+    const [n] = await env.admin.sql<{ n: number }[]>`select words_typed as n from public.plan_guest_counts where plan_id = ${s.plan.id}`;
+    expect(n!.n).toBe(2);
+    await env.admin.sql`update public.plan_guest_counts set words_typed = ${GUEST_WORDS_ALL_GUESTS - 1} where plan_id = ${s.plan.id}`;
+    const two = await claim();
+    expect((await two.client.call("getGuestPlan", { params: s.link })).iDecide!.words).toMatchObject({ open: true, left: 1 });
+    const card = await two.client.call("sayGuestWords", { params: s.link, body: { text: "C" } });
+    expect(card.iDecide!.words).toEqual({ open: false, left: 0, mine: "C" });
+    // The same text again is not a new one, so it is not refused; their own can still be deleted.
+    await two.client.call("sayGuestWords", { params: s.link, body: { text: "C" } });
+    expect((await two.client.call("deleteGuestWords", { params: s.link })).iDecide!.words!.mine).toBeNull();
+  });
+
+  it("what is counted says nothing about who", async () => {
+    const s = await ask();
+    const g = await guest(s, { firstName: "Baraka", state: "in" });
+    await g.say("Marker mango");
+    const [row] = await env.admin.sql`select * from public.plan_guest_counts where plan_id = ${s.plan.id}`;
+    expect(Object.keys(row!).sort()).toEqual(["joinedAt", "planId", "wordsTyped"]);
+  });
+});
+
 describe("rule 3: plain text", () => {
   it("gives back hostile text as the letters typed, and fetches nothing", async () => {
     const s = await ask();
@@ -156,6 +211,43 @@ describe("rule 4: who sees it", () => {
     await expectApiError(m.client.call("listIDecideWords", { params: s.params }), 403, "forbidden");
     await expectApiError((await signIn(env)).client.call("listIDecideWords", { params: s.params }), 404);
     await expectApiError(caller(env).client.call("listIDecideWords", { params: s.params }), 401);
+  });
+});
+
+describe("rule 4: when the organiser changes", () => {
+  for (const role of ["co_organiser", "member"] as const)
+    it(`the next organiser (a ${role} before) reads nothing typed for the last one, and new texts go to them`, async () => {
+      const s = await ask();
+      const g = await guest(s, { firstName: "Baraka", state: "in" });
+      await g.say("For Zawadi only");
+      const hidden = await guest(s);
+      await hidden.say("Hidden, for Zawadi only");
+      const all = await s.words();
+      await s.a.client.call("hideIDecideWords", { params: { ...s.params, wordsId: all[1]!.id }, body: { hidden: true } });
+      const m = await signIn(env);
+      await m.client.call("joinPlan", { body: { linkCode: s.link.linkCode } });
+      if (role === "co_organiser") await env.admin.sql`update public.plans set co_organiser_id = ${m.userId} where id = ${s.plan.id}`;
+      await expectApiError(m.client.call("listIDecideWords", { params: s.params }), 403, "forbidden");
+      await s.a.client.call("removeMember", { params: { ...s.params, userId: s.a.userId } });
+      const [now] = await env.admin.sql<{ id: string }[]>`select organiser_id as id from public.plans where id = ${s.plan.id}`;
+      expect(now!.id).toBe(m.userId);
+
+      expect((await m.client.call("listIDecideWords", { params: s.params })).words).toEqual([]);
+      expect(await stored(s.plan.id)).toEqual([]);
+      // The writer sees that theirs is gone, and may type one for the person who decides now.
+      expect((await g.read()).iDecide!.words).toEqual({ open: true, left: 4, mine: null });
+      await g.say("For the new one");
+      expect((await m.client.call("listIDecideWords", { params: s.params })).words.map((w) => w.text)).toEqual(["For the new one"]);
+    });
+
+  it("a plan with no organiser takes no texts: nobody would read them", async () => {
+    const s = await ask();
+    const g = await guest(s);
+    await g.say("Before");
+    await env.admin.sql`update public.plans set organiser_id = null where id = ${s.plan.id}`;
+    expect(await stored(s.plan.id)).toEqual([]);
+    expect((await g.read()).iDecide!.words).toMatchObject({ open: false, mine: null });
+    await expectApiError(g.say("To nobody"), 409, "conflict");
   });
 });
 
@@ -412,7 +504,7 @@ describe("joins per hour: one setting, 20", () => {
     const s = await ask();
     const first = await guest(s, { firstName: "Baraka", state: "in" });
     for (let i = 2; i <= 20; i++) await guest(s, { state: "out" });
-    await env.admin.sql`update public.plan_guests set created_at = now() - interval '48 minutes' where plan_id = ${s.plan.id} and first_name = 'Baraka'`;
+    await env.admin.sql`update public.plan_guest_counts set joined_at[1] = now() - interval '48 minutes' where plan_id = ${s.plan.id}`;
     const e = await guest(s, { state: "in" }).then(() => null, (x: unknown) => x as { status: number; message: string; retryAfterSeconds?: number });
     expect(e).toMatchObject({ status: 429, message: "Many people joined this plan in the last hour. Try again in 12 minutes." });
     // On the plan already: reads, answers and suggestions go on.
@@ -423,8 +515,40 @@ describe("joins per hour: one setting, 20", () => {
     await s.a.client.call("addNamedGuest", { params: s.params, body: { firstName: "Neema" } });
     await (await signIn(env)).client.call("joinPlan", { body: { linkCode: s.link.linkCode } });
     // When it says so, the next one can.
-    await env.admin.sql`update public.plan_guests set created_at = now() - interval '61 minutes' where plan_id = ${s.plan.id} and first_name = 'Baraka'`;
+    await env.admin.sql`update public.plan_guest_counts set joined_at[1] = now() - interval '61 minutes' where plan_id = ${s.plan.id}`;
     await guest(s, { state: "out" });
     await expectApiError(guest(s, { state: "out" }), 429, "rate_limited");
+  });
+
+  it("a join still counts after the guest deleted their data or the organiser removed them", async () => {
+    const s = await ask();
+    for (let i = 1; i < GUEST_JOINS_PER_HOUR; i++) await deleteMyData(s, await guest(s));
+    await guest(s, { firstName: "Removed", state: "in" });
+    const { guestId } = (await s.a.client.call("listPlanGuests", { params: s.params })).guests[0]!;
+    await s.a.client.call("removeGuest", { params: { ...s.params, guestId } });
+    expect(await env.admin.sql`select 1 from public.plan_guests where plan_id = ${s.plan.id}`).toHaveLength(0);
+    await expectApiError(guest(s), 429, "rate_limited");
+    // Another plan is not affected.
+    await guest(await ask());
+  });
+
+  it("many at once: exactly 20 join; a refused try is not counted", async () => {
+    const s = await ask();
+    const all = await Promise.allSettled(Array.from({ length: 26 }, () => guest(s, { state: "out" })));
+    expect(all.filter((r) => r.status === "fulfilled")).toHaveLength(GUEST_JOINS_PER_HOUR);
+    const [n] = await env.admin.sql<{ n: number }[]>`select cardinality(joined_at) as n from public.plan_guest_counts where plan_id = ${s.plan.id}`;
+    expect(n!.n).toBe(GUEST_JOINS_PER_HOUR);
+  });
+
+  it("a new link starts a new count of joins, as before, and not of typed texts", async () => {
+    const s = await ask();
+    const g = await guest(s);
+    await g.say("One");
+    for (let i = 1; i < GUEST_JOINS_PER_HOUR; i++) await guest(s, { state: "out" });
+    const { linkCode } = await s.a.client.call("resetPlanLink", { params: s.params, query: {} });
+    s.link.linkCode = linkCode;
+    await guest(s);
+    const [n] = await env.admin.sql<{ n: number }[]>`select words_typed as n from public.plan_guest_counts where plan_id = ${s.plan.id}`;
+    expect(n!.n).toBe(1);
   });
 });

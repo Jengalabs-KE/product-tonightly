@@ -205,7 +205,6 @@ for (const group of GROUPS) {
       await page.getByRole("link", { name: "Booked it? Save it here" }).click();
       await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/booking$`));
       await expect(page.getByLabel("How many")).toHaveValue(String(going));
-      await page.getByLabel("How many").fill(String(going));
       // known fault F4: this records the booking but opens no message.
       await page.getByRole("button", { name: "Message the venue" }).click();
       await page.getByRole("button", { name: "Yes", exact: true }).click();

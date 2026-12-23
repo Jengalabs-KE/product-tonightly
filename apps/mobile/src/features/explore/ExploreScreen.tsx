@@ -177,7 +177,7 @@ const sectionKey = (s: Section) => s.key;
 /** The feeds list: one carousel per feed, each with See all. A list (M5-04), so a section loads when it nears the screen. */
 function Browse() {
   const router = useRouter();
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(space[2]);
   const section = useCallback((s: Section) => {
     if (s.row) return <FeedRow link={s.row} />;
     if (s.key === "trending") return <TrendingNow />;
@@ -185,11 +185,14 @@ function Browse() {
     return <RightNowLink onPress={() => router.push(feedHref({ feed: "right_now" }) as never)} />;
   }, [router]);
   return (
-    <List data={SECTIONS} keyOf={sectionKey} renderItem={section}
-      // One kind per section: a section keeps its own data and place, and is never reused for another.
-      getItemType={sectionKey}
-      maintainVisibleContentPosition={{ disabled: true }}
-      contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16} />
+    <View style={{ flex: 1 }}>
+      {pull.ring}
+      <List data={SECTIONS} keyOf={sectionKey} renderItem={section}
+        // One kind per section: a section keeps its own data and place, and is never reused for another.
+        getItemType={sectionKey}
+        maintainVisibleContentPosition={{ disabled: true }}
+        contentContainerStyle={{ paddingBottom: space[8] }} testID="explore-browse" refreshControl={pull.control} onScroll={(e) => { pull.onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }} scrollEventThrottle={16} />
+    </View>
   );
 }
 

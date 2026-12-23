@@ -70,7 +70,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
   const c = useTheme().colors;
   const ready = !meta.usesLocation || loc.state.kind !== "loading";
   const who = useWho();
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[2]);
   // A pull starts the later pages again: only page 0 is reloaded in place.
   const epoch = useRefresh()?.epoch ?? 0;
   const key = ready ? `${who}:${feed}:${occasion ?? ""}:${collectionId ?? ""}:${loc.where.lat},${loc.where.lng}` : null;
@@ -189,6 +189,7 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
 
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID={`feed-${feed}`}>
+      {pull.ring}
       <List
         data={items}
         keyOf={itemKey}
@@ -197,8 +198,8 @@ export function FeedScreen({ feed, occasion, collectionId, title, onBack }: { fe
         maintainVisibleContentPosition={{ disabled: true }}
         extraData={saves.version}
         ListHeaderComponent={header}
-        refreshControl={pull}
-        onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+        refreshControl={pull.control}
+        onScroll={(e) => { pull.onScroll(e); notifyAfterSaveScroll(e.nativeEvent.contentOffset.y); }}
         scrollEventThrottle={16}
         ListEmptyComponent={empty}
         ListFooterComponent={items.length ? (loading ? <Loading height={60} /> : mine.error ? <LoadError error={mine.error} onRetry={() => void more()} /> : <ModeNote mode={mode} />) : undefined}

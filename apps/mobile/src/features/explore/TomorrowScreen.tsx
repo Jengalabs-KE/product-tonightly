@@ -25,7 +25,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   const lowData = useLowData();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[2]);
   const now = src.now?.() ?? new Date();
   const { from, to } = tomorrowWindow(now);
   const data = useAsync(`tomorrow:${from.toISOString()}`, async () => {
@@ -35,12 +35,15 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   });
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tomorrow">
+      {pull.ring}
       <List
         data={data.data ?? []}
         keyOf={itemKey}
         maintainVisibleContentPosition={{ disabled: true }}
         extraData={saves.version}
-        refreshControl={pull}
+        refreshControl={pull.control}
+        onScroll={pull.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: space[8] }}
         ListHeaderComponent={
           <View style={{ paddingTop: insets.top + space[2], paddingBottom: space[3], paddingHorizontal: space.gutter, gap: space[2] }}>

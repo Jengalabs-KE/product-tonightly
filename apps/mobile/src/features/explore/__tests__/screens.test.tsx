@@ -1,7 +1,7 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "@/src/shell/AppTheme";
@@ -225,6 +225,32 @@ describe("Feeds are lists (M5-04)", () => {
     expect(rows().length).toBeGreaterThan(0);
     fireEvent.click(pins[0]!);
     expect(scrolledTo).toHaveLength(1);
+  });
+});
+
+// M5-05: the screens pass their scroll to the pull ring, so it follows the finger on an iPhone.
+describe("Pull ring on the screens (M5-05)", () => {
+  const was = Platform.OS;
+  const on = (os: string) => Object.defineProperty(Platform, "OS", { value: os, configurable: true, writable: true });
+  afterEach(() => on(was));
+  it.each([
+    ["Today", {}, () => <TonightScreen />, "tonight"],
+    ["Explore's home", {}, () => <ExploreScreen />, "explore-browse"],
+    ["a feed's page", { feed: "events_tonight" }, () => <ExploreScreen />, "feed-events_tonight"],
+    ["Tomorrow", { when: "tomorrow" }, () => <ExploreScreen />, "tomorrow"],
+  ])("%s", async (_what, q, ui, testID) => {
+    on("ios");
+    const s = await setup();
+    restore = s.restore;
+    params.value = q as Record<string, string>;
+    render(s.wrap(ui()));
+    const ring = await screen.findByTestId("pull-ring");
+    const page = screen.getByTestId(testID);
+    // The page's own scroller: the first box that scrolls up and down, past the refresh control's wrapper.
+    const scroller = [page, ...page.querySelectorAll<HTMLElement>("div")].find((e) => e.dataset.testid !== "pull-refresh" && getComputedStyle(e).overflowY === "auto")!;
+    Object.defineProperty(scroller, "scrollTop", { value: -64, configurable: true });
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(Number(ring.style.opacity)).toBe(1));
   });
 });
 

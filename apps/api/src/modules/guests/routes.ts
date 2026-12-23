@@ -19,7 +19,8 @@ import { askLimitChecks } from "../plans/list";
 import { askForPlan, type PlanSetting } from "../ask/guest";
 import { addGuestPitch, guestSuggestState } from "../pitches/guest";
 import { requireVoteOpen } from "../plans/flow";
-import { isOpen, lockPlanRow } from "../plans/engine";
+import { closedIn, isOpen, lockPlanRow } from "../plans/engine";
+import { CLOSED_WORDS } from "@tonightly/huddle-engine";
 import { answerGuestStillComing, guestStillComing, keepMatchingStillComing, offerResizeAfterOut } from "../plans/night";
 import { markHappened, nightHasOpened } from "../plans/happened";
 import { suggest, requireSeen } from "../plans/i-decide";
@@ -103,13 +104,16 @@ const takesIn = (p: Pick<PlanRow, "status" | "shape">): boolean =>
   takesAnswers(p) || (LATE_JOIN && DECIDED.includes(p.status));
 
 /**
- * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, cancelled
- * or expired, or the link switched off: all the same 404, for token holders too. `forUpdate`
+ * The plan a link names. No such plan, a party, a plan not on the group loop, a draft, an expired
+ * one, or the link switched off: all the same 404, for token holders too. `forUpdate`
  * locks the plan row, so a change cannot slip in beside a lock.
  *
- * An "I decide" plan (plan/25): `reading` also opens a called-off one, so everyone who opened the link
- * sees that it is off. The link ends two days after the start time, when the plan expires. A called-off
- * plan keeps its page until two days after its end. A plan that happened keeps its page.
+ * `reading` also opens a called-off plan, so everyone who opened the link sees that it is off, until two
+ * days after its end. A change on it is 409 with the same words; anything else that reads (the album,
+ * the bill) is gone, as before.
+ *
+ * An "I decide" plan (plan/25) ends its link two days after the start time, when the plan expires. A plan
+ * that happened keeps its page.
  */
 export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading = false): Promise<PlanRow> {
   const [p] = await tx<PlanRow[]>`
@@ -119,9 +123,10 @@ export async function loadPlan(tx: Tx, code: string, forUpdate = false, reading 
       from public.plans p left join public.users u on u.id = p.organiser_id
      where p.link_code = ${code} and p.kind = 'plan' ${forUpdate ? tx`for update of p` : tx``}`;
   const asked = p !== undefined && isIDecide(p);
-  if (!p || p.status === ("draft" as string) || (p.status === "cancelled" && !asked) || p.status === "expired") throw gone();
-  if (asked && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
+  if (!p || p.status === ("draft" as string) || p.status === "expired") throw gone();
+  if ((asked || p.status === "cancelled") && p.status !== "happened" && endOf(p) + READABLE_AFTER_END_MS <= Date.now()) throw gone();
   if (p.settings.loop !== "v2" || p.settings.anyone_with_link !== true) throw gone();
+  if (p.status === "cancelled" && !reading && !asked && !forUpdate) throw gone();
   if (p.status === "cancelled" && !reading) throw new ApiError(409, "plan_closed", "This plan was called off.");
   return p;
 }
@@ -178,11 +183,20 @@ export function windowOf(w: string | null): GuestCard["window"] {
 
 const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase()) : null);
 
+/** A vote plan that was called off, for whoever still holds its link. */
+const offCard = (p: PlanRow, g: GuestRow | null): GuestCard => ({
+  planId: p.id, status: p.status, mode: p.mode, shape: p.shape, title: words(p.occasion) ?? p.title, area: null, date: p.planDate,
+  window: windowOf(p.window), cutoff: null, organiser: null, inCount: 0, options: [], winner: null,
+  you: g ? { firstName: g.firstName, state: g.state } : null, names: null, plusGuests: 0,
+});
+
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
+  // A called-off vote says so and nothing else: no places, no counts, no names.
+  if (p.status === "cancelled" && !isIDecide(p)) return offCard(p, g);
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
-    select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
+  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+    select pi.id as pitch_id, coalesce(pi.place_id, pi.event_id, pi.activity_id) as target_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
            ev.status as event_status
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
@@ -237,14 +251,18 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   const votesHidden = p.settings.hide_votes === true && OPEN.includes(p.status);
   const showTotals = g !== null && voteTotalsVisible({ voted: mineRows.length > 0, decided, hidden: votesHidden });
   const out = g?.state === "out";
+  // The same fact the members' cards show, while the plan is still ahead.
+  const at = takesAnswers(p) ? windowOf(p.window) : null;
+  const closed = at ? await closedIn(tx, opts.flatMap((o) => (o.name === null ? [] : [o.targetId])), { start: Date.parse(at.start), end: Date.parse(at.end) }) : null;
+  const closedWord = (id: string) => { const c = closed?.get(id); return c ? words(CLOSED_WORDS[c]) : null; };
   const cardOpts = opts.map((o) => {
     const mine = out ? undefined : mineRows.find((m) => m.pitchId === o.pitchId);
     const c = (v: string) => tally.find((t) => t.pitchId === o.pitchId && t.value === v)?.n ?? 0;
     return {
       pitchId: o.pitchId,
       name: o.name ?? "No longer listed",
-      // U2: "Cancelled", "Postponed" or "Sold out" comes first.
-      meta: [eventStatusWord(o.eventStatus), words(o.category)].filter(Boolean).join(" · ") || null,
+      // U2: "Cancelled", "Postponed" or "Sold out" comes first, then "Closed at the plan's time".
+      meta: [eventStatusWord(o.eventStatus) ?? closedWord(o.targetId), words(o.category)].filter(Boolean).join(" · ") || null,
       photoUrl: null,
       counts: showTotals ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,

@@ -13,6 +13,7 @@ import {
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { closedIn } from "./engine";
 
 export interface StoredSuggestion {
   id: string;
@@ -72,16 +73,23 @@ export interface IDecideRow {
 
 const DECIDED = ["locked", "booking", "booked"];
 
+/** Closed at the plan's time by the hours we hold, or marked closed. An event sets its own time, so only a place is checked. */
+async function closedNow(tx: Tx, p: { placeId: string | null; placeStatus: string | null; start: Date; end: Date }): Promise<IDecideFacts["closed"]> {
+  if (!p.placeId) return undefined;
+  if (p.placeStatus === "closed_permanently" || p.placeStatus === "closed_temporarily") return "all";
+  return (await closedIn(tx, [p.placeId], { start: p.start.getTime(), end: p.end.getTime() })).get(p.placeId);
+}
+
 /** Null on any other plan. Times are read against the server's clock. */
 export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | null> {
   const [p] = await tx<{
     status: string; stateVersion: number; settings: Record<string, unknown>; organiserId: string | null; coOrganiserId: string | null; maxMembers: number;
     start: Date | null; end: Date | null; now: Date; timeZone: string | null; cityId: string | null;
-    pitchId: string | null; placeId: string | null; eventId: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
+    pitchId: string | null; placeId: string | null; placeStatus: string | null; eventId: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
   }[]>`
     select p.status, p.state_version, p.settings, p.organiser_id, p.co_organiser_id, p.max_members, p.city_id, c.time_zone, now() as now,
            lower(coalesce(p.agreed_window, p.proposed_window)) as start, upper(coalesce(p.agreed_window, p.proposed_window)) as "end",
-           x.id as pitch_id, x.place_id, x.event_id, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
+           x.id as pitch_id, x.place_id, pl.status as place_status, x.event_id, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
            pl.subcategory, coalesce(pl.locality, evp.locality) as area
       from public.plans p
       left join public.cities c on c.id = p.city_id
@@ -126,6 +134,8 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
     .map((s) => ({ id: s.id, by: byGuest.get(s.guest_id)!, guestId: s.guest_id, start: s.start ?? null, placeId: s.place_id ?? null, placeName: s.place_id ? placeNames.get(s.place_id) ?? null : null }))
     .filter((s) => (s.start !== null ? Date.parse(s.start) > now && s.start !== start : s.placeName !== null && s.placeId !== p.placeId));
 
+  const closed = (phase === "asking" || phase === "on") && p.name !== null ? await closedNow(tx, { ...p, start: p.start, end: p.end }) : undefined;
+
   return {
     mark,
     organiserId: p.organiserId,
@@ -148,6 +158,7 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
       inCount: people.filter((x) => x.state === "in" && !x.beforeChange).length,
       inBeforeChange: people.filter((x) => x.state === "in" && x.beforeChange).length,
       changed: mark.changed?.what ?? null,
+      ...(closed ? { closed } : {}),
     },
   };
 }

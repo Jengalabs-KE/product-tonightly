@@ -21,6 +21,9 @@ export {
   covers,
   mergeRanges,
   openFor,
+  closedDuring,
+  CLOSED_WORDS,
+  type Closed,
   type TimeBand,
 } from "./time.js";
 export {

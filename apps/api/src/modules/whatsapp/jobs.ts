@@ -3,6 +3,7 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
+import { readConsent } from "../consents/switch";
 import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId } from "./lib";
 import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
@@ -194,7 +195,14 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
       const [r] = await db.service(null, (tx) => tx<{ phone: string | null }[]>`select private.wa_user_phone(${cmd.userId}) as phone`);
       if (!r?.phone) return { skipped: "no number on the account" };
       return rt.run(async (gw) => {
-        const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
+        // The answer now, not the one this job was made for: it may run again after a withdrawal.
+        // DELETE /me/whatsapp from here on brings its own contact_off job, which runs after this unit.
+        const now = await db.service(null, async (tx) => ({
+          updates: (await readConsent(tx, cmd.userId, "whatsapp_reminders"))?.granted === true,
+          marketing: (await readConsent(tx, cmd.userId, "marketing"))?.granted === true,
+        }));
+        if (!now.updates) return { skipped: "the person withdrew" };
+        const { waRef } = gw.registerContact({ memberRef: cmd.userId, phone: r.phone!, consent: cmd.marketing && now.marketing ? ["wa_plan_updates", "wa_marketing"] : ["wa_plan_updates"], noticeVersion: cmd.noticeVersion });
         await db.service(null, (tx) => tx`
           insert into public.whatsapp_contacts (phone_hash, user_id, opted_out)
           values (${waRef.slice(3)}, ${cmd.userId}, exists (select 1 from public.whatsapp_optouts where phone_hash = ${waRef.slice(3)}))

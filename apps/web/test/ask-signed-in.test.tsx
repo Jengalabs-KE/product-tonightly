@@ -14,7 +14,8 @@ vi.mock("next/navigation", () => {
 });
 vi.mock("@/src/consumer/components/PlaceActions", () => ({ SaveButton: () => null, ReportProblem: () => null }));
 
-const { SessionProvider } = await import("../src/consumer/session/SessionProvider");
+const { signInEnded } = await import("../src/consumer/session/ended");
+const { SessionProvider, useSession } = await import("../src/consumer/session/SessionProvider");
 const { default: AskPage } = await import("../app/(consumer)/ask/page");
 const { forgetVisitorAnswer } = await import("../app/(consumer)/ask/AskAnswer");
 
@@ -33,10 +34,43 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
 const LIMIT = { runId: RUN_ID, kind: "rate_limited", message: "That's today's Asks used." };
 
 let asks: { url: string; headers: Headers; body: Record<string, unknown> }[] = [];
-let replyAsk: () => Response;
-let replyRefresh: () => Response;
+let replyAsk: (h: Headers) => Response | Promise<Response>;
+let replyRefresh: () => Response | Promise<Response>;
 let root: Root | null = null;
 let box: HTMLElement;
+
+const OLD = () => new Date(Date.now() - 1000).toISOString();
+const DOWN = () => json(503, { error: { code: "unavailable", message: "Try later." } });
+const ENDED = () => json(401, { error: { code: "session_ended", message: "You were signed out." } });
+const sent = () => asks.map((a) => a.headers.get("authorization"));
+const notice = () => box.querySelector('[data-testid="needs-not-used"]');
+/** The answer is there, and it says plainly that the saved needs were not used, with a way to sign in. */
+function expectAnswerWithoutNeeds() {
+  expect(box.textContent).toContain("Test Grill");
+  expect(notice()?.textContent).toContain("Your sign-in has ended. Your saved allergies and diet were not used here.");
+  expect(notice()?.querySelector("button")?.textContent).toBe("Sign in again");
+}
+/** Another tab changed the stored sign-in. */
+const otherTab = (s: unknown) => act(async () => {
+  if (s) localStorage.setItem(KEY, JSON.stringify(s));
+  else localStorage.removeItem(KEY);
+  window.dispatchEvent(new StorageEvent("storage", { key: KEY }));
+});
+/** Some other page of the app, which hands back what its session provider gives. */
+async function otherPage() {
+  const seen = vi.fn<(c: ReturnType<typeof useSession>) => void>();
+  const Grab = () => { seen(useSession()); return null; };
+  root = createRoot(box);
+  await act(async () => root!.render(<SessionProvider><Grab /></SessionProvider>));
+  return () => seen.mock.lastCall![0];
+}
+const PERSON_B = () => session({ accessToken: "made-up-b", refreshToken: "made-up-b-refresh", user: { ...session().user, id: "u-made-up-b", firstName: "Baraka" } });
+/** A reply the test lets go when it wants. */
+function held() {
+  let go!: (r: Response) => void;
+  const wait = new Promise<Response>((r) => { go = r; });
+  return { wait, go };
+}
 
 const settle = () => act(async () => { for (let i = 0; i < 8; i++) await new Promise((r) => setTimeout(r, 0)); });
 async function open(q = "grill tonight") {
@@ -61,7 +95,7 @@ beforeEach(() => {
     const path = new URL(url).pathname;
     if (path === "/ask") {
       asks.push({ url, headers: new Headers(init?.headers), body: JSON.parse(String(init?.body)) });
-      return replyAsk();
+      return replyAsk(asks.at(-1)!.headers);
     }
     return path === "/auth/refresh" ? replyRefresh() : json(404, { error: { code: "not_found", message: "No." } });
   }));
@@ -112,28 +146,6 @@ describe("signed in", () => {
     expect(asks).toHaveLength(2);
   });
 
-  it("says so when the API no longer takes the sign-in, and never asks again as a visitor", async () => {
-    replyAsk = () => json(401, { error: { code: "session_ended", message: "You were signed out." } });
-    await open();
-    expect(asks).toHaveLength(1);
-    expect(box.textContent).toContain("Your sign-in has ended");
-    expect(box.querySelectorAll("article")).toHaveLength(0);
-    const again = [...box.querySelectorAll("button")].find((b) => b.textContent === "Sign in again")!;
-    await act(async () => again.click());
-    await settle();
-    // The dead session is dropped first, or the sign-in page would send them straight back here.
-    expect(localStorage.getItem(KEY)).toBeNull();
-    expect(push).toHaveBeenCalledWith("/sign-in?next=%2Fask%3Fq%3Dgrill%2520tonight");
-    expect(asks).toHaveLength(1);
-  });
-
-  it("does the same when an old sign-in cannot be renewed", async () => {
-    localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
-    await open();
-    expect(asks).toHaveLength(0);
-    expect(box.textContent).toContain("Your sign-in has ended");
-  });
-
   it("renews an old sign-in first, then asks once with the new one", async () => {
     localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: new Date(Date.now() - 1000).toISOString() })));
     replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
@@ -158,6 +170,14 @@ describe("a visitor", () => {
     expect(box.querySelector('[data-testid="limit-sign-in"]')).not.toBeNull();
   });
 
+  it("forgets the kept answer once this browser's sign-in is signed out", async () => {
+    await open();
+    await close();
+    localStorage.removeItem("tn.device.v1"); // what a chosen sign-out does
+    await open();
+    expect(asks).toHaveLength(2);
+  });
+
   it("keeps the answer when they come back to the page, but not once they sign in", async () => {
     await open();
     await close();
@@ -169,5 +189,187 @@ describe("a visitor", () => {
     await open();
     expect(asks).toHaveLength(2);
     expect(asks[1]!.headers.get("authorization")).toBe("Bearer made-up-access");
+  });
+});
+
+describe("a sign-in that has ended", () => {
+  // The API takes no sign-in any more, but answers a visitor.
+  const visitorsOnly = (h: Headers) => (h.get("authorization") ? ENDED() : ndjson(streamLines(answerOf([GRILL]))));
+
+  it("ended on the server: answers as for a visitor and says saved needs were not used, after a reload too", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    replyAsk = visitorsOnly;
+    await open();
+    expect(sent()).toEqual(["Bearer made-up-access", null]);
+    expect(asks[1]!.headers.get("x-device-id")).toMatch(/^web-/);
+    expectAnswerWithoutNeeds();
+    await close();
+    await open();
+    expectAnswerWithoutNeeds();
+    await close();
+    await open("something else");
+    expectAnswerWithoutNeeds();
+  });
+
+  it("could not be renewed: the same", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: OLD() })));
+    await open();
+    expect(sent()).toEqual([null]);
+    expectAnswerWithoutNeeds();
+  });
+
+  it("was past its own end before the page opened: the same", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session({ sessionEndsAt: OLD() })));
+    await open();
+    expect(sent()).toEqual([null]);
+    expectAnswerWithoutNeeds();
+  });
+
+  it("renewed but still refused: the same, and no Plus or new account at the visitor limit", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
+    replyAsk = (h) => (h.get("authorization") ? ENDED() : ndjson(streamLines(LIMIT)));
+    await open();
+    expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-new", null]);
+    expect(notice()).not.toBeNull();
+    expect(box.querySelector('[data-testid="tilly-limit"]')).not.toBeNull();
+    expect(box.querySelector('[data-testid="limit-get-plus"]')).toBeNull();
+    expect(box.querySelector('[data-testid="limit-sign-in"]')).toBeNull();
+    // Sign in again drops the dead session first, or the sign-in page would send them straight back here.
+    await act(async () => notice()!.querySelector("button")!.click());
+    await settle();
+    expect(localStorage.getItem(KEY)).toBeNull();
+    expect(push).toHaveBeenCalledWith("/sign-in?next=%2Fask%3Fq%3Dgrill%2520tonight");
+    expect(asks).toHaveLength(3);
+    // Back without signing in: still said.
+    expect(signInEnded()).toBe(true);
+  });
+
+  it("is still said when the visitor's answer fails", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session({ expiresAt: OLD() })));
+    replyAsk = DOWN;
+    await open();
+    expect(notice()).not.toBeNull();
+    expect(box.textContent).toContain("Tilly can't answer right now");
+  });
+
+  it("is said no more once they signed in again and chose to sign out", async () => {
+    const ctx = await otherPage();
+    localStorage.setItem("tn.had.v1", "1"); // an earlier one ended by itself
+    expect(signInEnded()).toBe(true);
+    await act(async () => ctx().signedIn(session() as never));
+    await act(async () => ctx().signOut());
+    expect(signInEnded()).toBe(false);
+    await close();
+    await open();
+    expect(box.textContent).toContain("Test Grill");
+    expect(notice()).toBeNull();
+  });
+});
+
+describe("a passing fault is not an ended sign-in", () => {
+  it.each([["looked fresh", {}], ["was old", { expiresAt: OLD() }]])("the token %s and the renewal fails: try again, sign-in kept", async (_n, over) => {
+    localStorage.setItem(KEY, JSON.stringify(session(over)));
+    replyAsk = ENDED;
+    replyRefresh = DOWN;
+    await open();
+    expect(sent()).toEqual(["Bearer made-up-access"]);
+    expect(box.textContent).toContain("Tilly can't answer right now. Try again in a moment.");
+    expect(notice()).toBeNull();
+    expect(localStorage.getItem(KEY)).not.toBeNull();
+  });
+
+  it("a refused token is renewed once, and the answer is the person's own", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    replyRefresh = () => json(200, session({ accessToken: "made-up-new", refreshToken: "made-up-new-refresh" }));
+    replyAsk = (h) => (h.get("authorization") === "Bearer made-up-new" ? ndjson(streamLines(answerOf([GRILL]))) : ENDED());
+    await open();
+    expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-new"]);
+    expect(box.textContent).toContain("Test Grill");
+    expect(notice()).toBeNull();
+  });
+
+  it("a suspended account sees the API's own words", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    replyAsk = () => json(403, { error: { code: "forbidden", message: "This account is paused. Write to us." } });
+    await open();
+    expect(asks).toHaveLength(1);
+    expect(box.textContent).toContain("This account is paused. Write to us.");
+    expect(box.textContent).not.toContain("Try again in a moment");
+  });
+});
+
+describe("no one is treated as another person", () => {
+  it("someone else signs in while an Ask is on its way: only their own answer shows", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    const a = held();
+    replyAsk = (h) => (h.get("authorization") === "Bearer made-up-b" ? ndjson(streamLines(answerOf([GRILL], { intro: "For B." }))) : a.wait);
+    await open();
+    await otherTab(PERSON_B());
+    a.go(ndjson(streamLines(answerOf([GRILL], { intro: "For A." }))));
+    await settle();
+    expect(sent()).toEqual(["Bearer made-up-access", "Bearer made-up-b"]);
+    expect(box.textContent).toContain("For B.");
+    expect(box.textContent).not.toContain("For A.");
+  });
+
+  it.each([["an old token", { expiresAt: OLD() }], ["a refused token", {}]])("someone else signs in while %s is renewed: they are asked for once, as themselves", async (_n, over) => {
+    localStorage.setItem(KEY, JSON.stringify(session(over)));
+    const r = held();
+    replyRefresh = () => r.wait;
+    replyAsk = (h) => (h.get("authorization") === "Bearer made-up-b" ? ndjson(streamLines(answerOf([GRILL], { intro: "For B." }))) : ENDED());
+    await open();
+    await otherTab(PERSON_B());
+    r.go(ENDED());
+    await settle();
+    expect(sent().filter((t) => t !== "Bearer made-up-access")).toEqual(["Bearer made-up-b"]);
+    expect(box.textContent).toContain("For B.");
+    expect(notice()).toBeNull();
+  });
+
+  it("signed out in another tab while an Ask is on its way: the late answer is not shown", async () => {
+    localStorage.setItem(KEY, JSON.stringify(session()));
+    const a = held();
+    replyAsk = (h) => (h.get("authorization") ? a.wait : ndjson(streamLines(answerOf([GRILL], { intro: "For a visitor." }))));
+    await open();
+    await otherTab(null);
+    a.go(ndjson(streamLines(answerOf([GRILL], { intro: "For A." }))));
+    await settle();
+    expect(box.textContent).toContain("For a visitor.");
+    expect(box.textContent).not.toContain("For A.");
+    expectAnswerWithoutNeeds(); // this page was theirs a moment ago, so it still says so
+  });
+});
+
+describe("a browser that blocks storage", () => {
+  beforeEach(() => {
+    const blocked = () => { throw new DOMException("blocked", "SecurityError"); };
+    vi.stubGlobal("localStorage", { getItem: blocked, setItem: blocked, removeItem: blocked, clear: blocked, key: blocked, length: 0 });
+  });
+
+  it("sends no device number, so the API counts the address and not one number for everyone", async () => {
+    await open();
+    expect(asks).toHaveLength(1);
+    expect(asks[0]!.headers.has("x-device-id")).toBe(false);
+    expect(box.textContent).toContain("Test Grill");
+    expect(notice()).toBeNull();
+  });
+
+  it("says so when a sign-in made here ran out, but not after a chosen sign-out", async () => {
+    const ctx = await otherPage();
+    await act(async () => ctx().signedIn(session({ expiresAt: OLD() }) as never));
+    await act(async () => { await ctx().getToken(); });
+    expect(ctx().state.status).toBe("signed-out");
+    await close();
+    await open();
+    expectAnswerWithoutNeeds();
+    await close();
+    const again = await otherPage();
+    await act(async () => again().signedIn(session() as never));
+    await act(async () => again().signOut());
+    await close();
+    await open("something else");
+    expect(box.textContent).toContain("Test Grill");
+    expect(notice()).toBeNull();
   });
 });

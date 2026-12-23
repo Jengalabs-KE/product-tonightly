@@ -141,11 +141,11 @@ export type AskStreamLine =
   | { type: "error"; message: string }
   | { type: "run" | "heard" | "understood" | "searching" | "options" };
 
-/** What the page gets back. It never throws: the page shows a plain notice for "failed", and asks for a
- * new sign-in for "signed_out" (the API no longer takes the one that was sent). */
+/** What the page gets back. It never throws: the page shows a plain notice for "failed". "signed_out" means
+ * the API did not take the sign-in that was sent; AskAnswer.tsx renews it, or asks again as a visitor. */
 export type TillyResult = { status: "answer"; answer: AskAnswer } | { status: "failed"; message: string } | { status: "signed_out" };
 
-const FAILED = "Tilly can't answer right now. Try again in a moment.";
+export const FAILED = "Tilly can't answer right now. Try again in a moment.";
 
 export interface AskDeps {
   /** Where the API is, as the browser reaches it. */
@@ -276,6 +276,11 @@ export async function askTilly(text: string, deps: AskDeps): Promise<TillyResult
     });
     if (res.status === 401 && deps.token) return { status: "signed_out" };
     if (res.status === 429) return { status: "failed", message: "You have asked a lot today. Try again tomorrow, or explore by kind of place." };
+    if (res.status === 403) {
+      // A suspended account, for one: trying again will not help, so the API's own words are shown.
+      const said = ((await res.json().catch(() => null)) as { error?: { message?: unknown } } | null)?.error?.message;
+      return { status: "failed", message: isStr(said) && said ? said : FAILED };
+    }
     if (!res.ok || !res.body) return { status: "failed", message: FAILED };
     let answer: AskAnswer | null = null;
     for await (const line of readNdjson(res.body)) {

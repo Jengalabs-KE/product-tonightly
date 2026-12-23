@@ -15,6 +15,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => undefined })
 vi.mock("@/src/consumer/session/SessionProvider", () => ({
   useSession: () => ({ state: { status: "loading", me: null }, getToken: async () => null, signOut: async () => undefined }),
   deviceId: () => "web-made-up",
+  hadSession: false,
 }));
 // Save and Report use the sign-in session in the browser; here they are markers.
 vi.mock("@/src/consumer/components/PlaceActions", () => ({

@@ -61,7 +61,8 @@ def next_check_at(item: Item, now: datetime) -> datetime:
 
 
 def weekend_prewarm_due(item: Item, now: datetime) -> bool:
-    """Thursday and Friday afternoon: re-check every weekend event once."""
+    """Thursday and Friday afternoon: re-check every weekend event once, never within an hour of the last
+    look (it then happens at the first tick after that hour)."""
     if not isinstance(item, Event) or item.start is None:
         return False
     if now.weekday() not in (3, 4) or now.hour < 12:
@@ -70,7 +71,7 @@ def weekend_prewarm_due(item: Item, now: datetime) -> bool:
     if start.weekday() not in (5, 6) or start - now > timedelta(days=3) or start < now:
         return False
     noon = datetime.combine(now.date(), time(12), tzinfo=now.tzinfo)
-    return item.last_checked is None or item.last_checked < noon
+    return item.last_checked is None or (item.last_checked < noon and now - item.last_checked >= HOUR)
 
 
 def is_stale(item: Item, now: datetime) -> bool:

@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 from discovery.dedupe import dedupe
 from discovery.fetch import FetchError, PoliteFetcher, Response
-from discovery.freshness import run_rechecks
+from discovery.freshness import run_rechecks, weekend_prewarm_due
 from discovery.models import Decision, Event, SourceLink, SourceType
 from discovery.optout import OptOutList
 from discovery.scoring import Verdict
@@ -80,6 +80,14 @@ def test_a_failing_site_is_asked_at_most_hourly_for_a_week(make_store):
     # and it is still asked: an hour after a failure, not dropped for a day
     ts = web.times("https://down.test/a")
     assert ts[1] - ts[0] == HOUR
+
+
+def test_the_weekend_check_waits_until_an_hour_after_the_last_look(now):
+    thursday = now.replace(hour=12)  # NOW is a Thursday
+    ev = Event(id="e", title="x", start=thursday + timedelta(days=2), end=None, timezone="Africa/Nairobi",
+               category="events", last_checked=thursday - TICK)
+    assert not weekend_prewarm_due(ev, thursday)
+    assert weekend_prewarm_due(ev, thursday - TICK + HOUR)  # put off, not dropped
 
 
 def test_two_events_on_a_failing_page_do_not_add_up(make_store):

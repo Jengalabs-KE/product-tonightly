@@ -50,7 +50,8 @@ def test_the_words_that_name_no_account_are_the_shared_ones():
 HOSTS = ["pages.example", "https://WWW.Pages.example:8443", "*.pages.example", "m.caf\u00e911.example", "https:\\\\xn--caf11-dsa.example",
          "facebook.com", "https://m.instagram.com."]
 PATHS = ["", "/", "/bar", "//Bar/*", "\\b%61r\\menu", "/x/../bar", "/caf%C3%A9%20bar", "/caf\u00e9 bar/", "/caf%E9 bar", "/profile.php", "/p/Ab1", "/barn"]
-QUERIES = ["", "?id=1", "?b=2&id=1&utm_source=x", "?id=12", "?ref=1", "?id=*", "?q=%C3%89+a%26b", "#top"]
+QUERIES = ["", "?id=1", "?b=2&id=1&utm_source=x", "?id=12", "?ref=1", "?id=*", "?q=%C3%89+a%26b", "#top",
+           "?id=1&mibextid=x", "?_rdc=1&_rdr", "?gad_source=1&site=2", "?aff=x", "?affiliate=x", "?s%69=1"]
 LINKS = [h + p + q for h in HOSTS for p in PATHS for q in QUERIES]
 
 

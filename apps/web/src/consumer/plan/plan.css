@@ -396,4 +396,5 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-ask-hero .plw-hero-top { margin-bottom: auto; }
 .p2 .plw-ask-hero h1 { overflow-wrap: anywhere; }
 .p2 .plw-message { margin: 0; padding: var(--space-4); border-radius: var(--radius-md); background: var(--fill); color: var(--text); overflow-wrap: anywhere; user-select: all; }
+.p2 .plw-typed { overflow-wrap: anywhere; }
 .p2 .plw-asklink { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 44px; color: var(--primary-text); }

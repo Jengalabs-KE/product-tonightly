@@ -86,7 +86,7 @@ export const REPORT_KEEP_YEARS = 3;
 
 const LINE_BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;
 /** Control, format (direction marks, zero-width) and other characters that show nothing. The emoji selector U+FE0F stays. */
-const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\u034F\u115F\u1160\u17B4\u17B5\u2800\u3164\uFFA0\uFE00-\uFE0E\u{E0100}-\u{E01EF}]/gu;
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}]|\u034F|\u115F|\u1160|\u17B4|\u17B5|\u2800|\u3164|\uFFA0|[\uFE00-\uFE0E]|[\u{E0100}-\u{E01EF}]/gu;
 /** Marks piled on one letter, which would run over the lines around it. */
 const PILED = /(\p{M}{4})\p{M}+/gu;
 

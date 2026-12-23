@@ -310,7 +310,18 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
       targets[`${t}:${String(row.id ?? row.plan_id)}`] = row;
     }
   };
+  // A reported guest suggestion has left its plan: what is shown is the report's own copy.
+  const loadWords = async () => {
+    const mine = all.filter((r) => r.target_table === "plan_guest_words");
+    if (mine.length === 0) return;
+    const copies = rows(await c.from("plan_guest_word_reports").select(COLUMNS.plan_guest_word_reports).in("report_id", mine.map((r) => r.id as string)), "reported words");
+    for (const r of mine) {
+      const copy = copies.find((x) => x.report_id === r.id);
+      if (copy) targets[`plan_guest_words:${String(r.target_id)}`] = copy;
+    }
+  };
   await Promise.all([
+    loadWords(),
     load("takes", "id, body, overall, status, place_id, event_id, author_id, is_safety_report, created_at"),
     load("take_comments", "id, body, status, take_id, author_id, created_at"),
     load("users", COLUMNS.users),

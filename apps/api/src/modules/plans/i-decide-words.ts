@@ -31,7 +31,7 @@ export async function guestWords(tx: Tx, s: IDecideRow, guestId: string | null, 
 export async function sayWords(tx: Tx, planId: string, guestId: string, raw: string, switchOn: boolean): Promise<void> {
   const s = await readIDecide(tx, planId);
   if (!s) throw new ApiError(409, "conflict", "This plan takes no suggestions here.");
-  if (!switchOn) throw new ApiError(409, "conflict", "You can't type a suggestion right now. You can still suggest a time or a place.");
+  if (!switchOn) throw new ApiError(409, "conflict", "You can't type a suggestion right now. The other ways to suggest still work.");
   if (s.facts.phase === "over" || s.facts.phase === "off") throw iDecideOver();
   if (s.facts.phase === "on") throw new ApiError(409, "plan_closed", "It's on, so suggestions are closed.");
   const text = tidyWords(raw);
@@ -42,7 +42,7 @@ export async function sayWords(tx: Tx, planId: string, guestId: string, raw: str
   const [others] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_guest_words where plan_id = ${planId} and guest_id <> ${guestId}`;
   if (others!.n >= MAX_WAITING) throw new ApiError(409, "conflict", "This plan has all the suggestions it can take.");
   const [counted] = await tx`update public.plan_guests set words_typed = words_typed + 1 where id = ${guestId} and words_typed < ${GUEST_WORDS_PER_PLAN} returning 1 as ok`;
-  if (!counted) throw new ApiError(409, "conflict", `You have typed ${GUEST_WORDS_PER_PLAN} suggestions on this plan, and that is the most. You can still suggest a time or a place.`);
+  if (!counted) throw new ApiError(409, "conflict", `You have typed ${GUEST_WORDS_PER_PLAN} suggestions on this plan, and that is the most.`);
   // One suggestion at a time: a new one replaces the last, typed or picked. A new id, so a report or a
   // hide on the old text never lands on the new one.
   await deleteWords(tx, guestId);

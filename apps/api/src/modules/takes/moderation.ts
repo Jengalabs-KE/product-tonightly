@@ -202,7 +202,7 @@ async function addToReport(
               where id = ${open.id}`;
     return;
   }
-  const note = joinNotes(open.note, sameReason && !open.note ? add.words! : line);
+  const note = joinNotes(open.note, sameReason && !open.note ? add.words! : line, { harm: add.category === "harm" });
   // New words about harm get their first look within the hour, also on a report of another kind.
   await tx`update public.reports set note = ${note}, decided_by = null, decision = null, first_look_by = least(first_look_by, ${add.firstLookBy}::timestamptz)
             where id = ${open.id}`;

@@ -29,7 +29,9 @@ import {
   closedLine,
   computeSplit,
   formatKsh,
+  leftNote,
   modeLine,
+  paidTheBill,
   reminderMessage,
   shareLine,
   splitMessage,
@@ -435,6 +437,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
     setPosting(false);
   };
   const owed = outstanding(su);
+  const leftOpen = su.settled ? null : leftNote(su.shares.map((s) => ({ left: su.leftIds?.includes(s.memberId) === true, state: s.state, due: s.amount })));
   const people = su.result.lines.length;
   const selected = su.shares.find((s) => s.memberId === row) ?? null;
   const name = (id: string) => (id === card.myId ? "You" : su.names[id] ?? "Friend");
@@ -460,6 +463,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
         </View>
 
         <SectionLabel>Who pays what</SectionLabel>
+        {leftOpen ? <View style={{ marginBottom: 8 }} testID="left-note"><Notice tone="warning">{leftOpen}</Notice></View> : null}
         <View testID="shares">
           {su.shares.map((s) => {
             const isCollector = s.memberId === su.collectorId;
@@ -519,7 +523,7 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
             {selected.state === "marked_paid" ? (
               <Button full variant="secondary" onPress={() => void act(selected.memberId, "not_received").then((ok) => ok && setRow(null))} testID="not-received">It hasn't arrived</Button>
             ) : null}
-            {selected.state === "owed" && !su.guestIds?.includes(selected.memberId) ? (
+            {selected.state === "owed" && !su.guestIds?.includes(selected.memberId) && !su.leftIds?.includes(selected.memberId) ? (
               <Button full variant="secondary" icon="whatsapp-logo" disabled={!canRemind(selected)} onPress={() => void remind(selected.memberId).then(() => setRow(null))} testID="remind">
                 {canRemind(selected) ? `Send a reminder (${MAX_REMINDERS - selected.remindersSent} left)` : "Two reminders sent"}
               </Button>
@@ -604,7 +608,7 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
         <SectionLabel>Who pays what</SectionLabel>
         <View testID="shares">
           {su.shares.map((s) => {
-            const line = shareLine(s, { collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName, paidIn: su.paidIn?.[s.memberId] });
+            const line = shareLine(s, { collector: paidTheBill(s.memberId, su.collectorId) && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName, paidIn: su.paidIn?.[s.memberId] });
             return (
               <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
                 <View style={{ flex: 1 }}>

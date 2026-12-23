@@ -54,3 +54,23 @@ test("open vote: a lost can't says nothing once a later In has saved", async ({ 
   await expect(page.getByTestId("coming")).toContainText("You're coming");
   await expect(page.locator("p.pg-error")).toHaveCount(0);
 });
+
+test("open vote: can't, In, then Pass tapped fast sends the In first, so the guest is not left out", async ({ page }) => {
+  await page.goto(OPEN);
+  let release = () => {};
+  const held = new Promise<void>((r) => { release = r; });
+  const sent: string[] = [];
+  await page.route("**/guest-api/**/{answer,vote}", async (route) => {
+    sent.push(route.request().postDataJSON().state ?? route.request().postDataJSON().value);
+    if (sent.length === 1) await held;
+    await route.continue();
+  });
+  await page.getByRole("button", { name: "I can't make it" }).click();
+  await page.getByRole("button", { name: "In on Saffron Yard" }).click();
+  await page.getByRole("button", { name: "Pass on Saffron Yard" }).click();
+  release();
+  await saved(page);
+  expect(sent).toEqual(["out", "in", "pass"]);
+  await expect(page.getByTestId("coming")).toContainText("You're coming");
+  await expect(page.locator("p.pg-error")).toHaveCount(0);
+});

@@ -44,6 +44,17 @@ function wanted(taps: Choice[]): Guest {
   return g;
 }
 
+/** True when a Maybe or Pass comes while the guest is out: the API refuses it, at any speed. */
+function refusedAtAnySpeed(taps: Choice[]): boolean {
+  let out = false;
+  for (const c of taps) {
+    if (c.kind === "answer") out = c.state === "out";
+    else if (c.value === "in") out = false;
+    else if (out) return true;
+  }
+  return false;
+}
+
 const turn = () => new Promise<void>((r) => setImmediate(r));
 
 /** How many saves to answer between two taps: none (slow), one, or all (fast). */
@@ -150,6 +161,21 @@ const sameAsWanted = (mode: Mode, server: Guest | null, taps: Choice[]): boolean
 const words = (taps: Choice[]) => taps.map((c) => (c.kind === "answer" ? c.state : `${c.value}:${c.pitchId}`)).join(" ");
 
 describe.each(["simple", "open"] as const)("every order of quick taps, %s plan", (mode) => {
+  it("with saves that work, fast or slow: the plan holds what was asked, with no error", async () => {
+    const wrong = new Set<string>();
+    for (const length of [2, 3, 4]) {
+      for (const taps of sequences(TAPS[mode], length)) {
+        for (const gaps of sequences<Gap>([0, 1, "all"], length - 1)) {
+          const run = await play(mode, taps, gaps, 0);
+          expect(run.waiting).toBe(0);
+          if (!run.made.length || refusedAtAnySpeed(run.made)) continue;
+          if (run.error || !sameAsWanted(mode, run.server, run.made)) wrong.add(`${words(run.made)} | gaps ${gaps}`);
+        }
+      }
+    }
+    expect([...wrong].slice(0, 10)).toEqual([]);
+  }, 120_000);
+
   it("with saves that fail: no old failure stays over a page that holds what was asked", async () => {
     const stale = new Set<string>();
     for (const length of [2, 3]) {

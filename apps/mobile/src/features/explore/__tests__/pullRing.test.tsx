@@ -1,6 +1,7 @@
 // M5-05: one calm ring follows the pull on an iPhone; Android keeps its own puller in the theme's colours.
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
 import { HapticsProvider, ReduceMotionProvider, ThemeProvider, type HapticKind } from "@tonightly/ui-native/v2";
+import { useEffect } from "react";
 import { Platform } from "react-native";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { PULL_POINT, RefreshProvider, useRefresh, usePullRefresh, type PullRefresh } from "../hub/refresh";
@@ -17,11 +18,14 @@ const on = (os: string) => Object.defineProperty(Platform, "OS", { value: os, co
 afterEach(() => { cleanup(); on(was); control.props = null; });
 
 const felt: HapticKind[] = [];
-let pull: PullRefresh;
-let refreshing = false;
+/** What the hook last gave the screen, for the test to read and to call. */
+const seen = { pull: null as null | PullRefresh, refreshing: false };
 function Probe() {
-  pull = usePullRefresh(10);
-  refreshing = useRefresh()!.refreshing;
+  const pull = usePullRefresh(10);
+  const refreshing = useRefresh()!.refreshing;
+  useEffect(() => {
+    Object.assign(seen, { pull, refreshing });
+  });
   return <>{pull.control}{pull.ring}</>;
 }
 function draw(os: string, reduced = false) {
@@ -33,7 +37,7 @@ function draw(os: string, reduced = false) {
     </ReduceMotionProvider></HapticsProvider></ThemeProvider>,
   );
 }
-const scrollTo = (y: number) => act(() => pull.onScroll({ nativeEvent: { contentOffset: { x: 0, y } } } as never));
+const scrollTo = (y: number) => act(() => seen.pull!.onScroll({ nativeEvent: { contentOffset: { x: 0, y } } } as never));
 const ring = () => screen.getByTestId("pull-ring");
 const opacity = () => Number(ring().style.opacity);
 
@@ -55,7 +59,7 @@ describe("the pull ring (M5-05)", () => {
     await act(async () => (control.props!.onRefresh as () => void)());
     expect(felt).toEqual(["light"]);
     // Nothing was loading, so the pull ends at once.
-    expect(refreshing).toBe(false);
+    expect(seen.refreshing).toBe(false);
   });
   it("shows and keeps turning while the lists load", async () => {
     function Loader() {
@@ -65,7 +69,7 @@ describe("the pull ring (M5-05)", () => {
     on("ios");
     render(<ThemeProvider theme="light"><RefreshProvider><Probe /><Loader /></RefreshProvider></ThemeProvider>);
     await act(async () => (control.props!.onRefresh as () => void)());
-    expect(refreshing).toBe(true);
+    expect(seen.refreshing).toBe(true);
     await waitFor(() => expect(opacity()).toBeCloseTo(1, 2));
     const first = ring().style.transform;
     await waitFor(() => expect(ring().style.transform).not.toBe(first));

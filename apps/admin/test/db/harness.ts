@@ -80,6 +80,14 @@ export function pf25Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** optout-p1 redefines optout_violations after pex20, so it goes back on top. The file is safe to run again. */
+export function optoutP1Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_optout_p1_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 /** pxrep (reports): deciding a report needs the version staff read. Applied after B21; safe to run again. */
 export function pxrepMigrations(): string[] {
   return readdirSync(MIGRATIONS)
@@ -131,6 +139,9 @@ export class Db {
     for (const sql of pf25Migrations()) await this.client.query(sql);
     for (const sql of pxrepMigrations()) await this.client.query(sql);
     for (const sql of idecidePhoneMigrations()) await this.client.query(sql);
+    if ((await this.client.query(`select to_regprocedure('private.optout_url_key(text)') as f`)).rows[0].f) {
+      for (const sql of optoutP1Migrations()) await this.client.query(sql);
+    }
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

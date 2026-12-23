@@ -25,7 +25,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 from . import clearance, match, parse
-from ._reuse import categories
+from ._reuse import categories, link_hits
 from ._reuse import match as loader
 from .load import Source, StoppedByDatabase, Store, load_rows, scan_rows
 from .reader import USER_AGENT, PlaceReader, ReaderStopped, ReadFailed, may_open
@@ -421,9 +421,10 @@ def _ids(target: match.Target, page: dict) -> list[str]:
 def opted_out(target: match.Target, optouts: list[tuple[str, str]], page: dict | None = None) -> bool:
     """The vendor importer's test (`_opted_out` there): an opt-out names a venue (by name, our ID or an
     outside ID), or a domain, address or handle in its website or Instagram. Both our place and the page
-    found for it are looked at. A handle may be written with or without its "@"."""
+    found for it are looked at. Links are compared by the one shared rule (discovery/optout_link.py).
+    A handle may be written with or without its "@"."""
     page = page or {}
-    texts = [t.lower() for t in (target.website, target.instagram, page.get("website")) if t]
+    texts = (target.website, target.instagram, page.get("website"))
     ids = {i.lower() for i in (target.place_id, *_ids(target, page)) if i}
     names = {name_key(target.name), name_key(page.get("name"))} - {""}
     for pattern, scope in optouts:
@@ -434,6 +435,6 @@ def opted_out(target: match.Target, optouts: list[tuple[str, str]], page: dict |
             continue
         if scope == "handle":
             pattern = pattern.lstrip("@")
-        if pattern and any(pattern in t for t in texts):
+        if any(link_hits(scope, pattern, t) for t in texts):
             return True
     return False

@@ -329,6 +329,24 @@ describe("round 1 review: money and data rules", () => {
     expect(await isOptedOut(env.deps, "fine.example")).toBe(false);
   });
 
+  it("an opt-out given as a link stops the page however the link is typed", async () => {
+    const { isOptedOut } = await import("../runtime");
+    const sql = env.admin.sql;
+    await sql`insert into public.source_optouts (pattern, scope) values ('https://m.typed-p1.example/venue/42/?igsh=1', 'url'), ('https://m.host-p1.example/', 'domain') on conflict do nothing`;
+    await sql`insert into public.discovery_optouts (kind, value) values ('urls', 'http://www.found-p1.example/Page/?utm_source=qr'), ('domains', 'm.site-p1.example') on conflict do nothing`;
+    const page = (host: string, path: string) => isOptedOut(env.deps, host, `https://${host}${path}`);
+    expect(await page("typed-p1.example", "/venue/42")).toBe(true);
+    expect(await page("www.typed-p1.example", "/Venue/42/?fbclid=2#x")).toBe(true);
+    expect(await page("m.typed-p1.example", "/venue/42/menu")).toBe(true);
+    expect(await page("typed-p1.example", "/venue/420")).toBe(false);
+    expect(await page("typed-p1.example", "/venue/7")).toBe(false);
+    expect(await page("typed-p1.example", "/")).toBe(false);
+    expect(await page("found-p1.example", "/page")).toBe(true);
+    expect(await page("host-p1.example", "/any")).toBe(true);
+    expect(await page("www.site-p1.example", "/any")).toBe(true);
+    expect(await page("nothost-p1.example", "/any")).toBe(false);
+  });
+
   it("the phone's feedback body (with runId) is accepted; a different runId is not", async () => {
     const m = await member(env);
     const r = await ask(env, { token: m.token }, { text: ROOFTOP });

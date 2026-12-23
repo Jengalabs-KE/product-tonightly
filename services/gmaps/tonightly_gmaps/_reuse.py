@@ -13,8 +13,9 @@ for _p in (_SERVICES / "discovery" / "src", _SERVICES / "vendor-import", _SERVIC
         sys.path.append(str(_p))
 
 from discovery import pii, privacy  # noqa: E402
+from discovery.optout_link import link_hits  # noqa: E402
 from discovery.robots import Robots  # noqa: E402
 from tonightly_ingest.match import SHARED_HOSTS  # noqa: E402
 from tonightly_vendor import categories, clean, hours, match, price  # noqa: E402
 
-__all__ = ["SHARED_HOSTS", "Robots", "categories", "clean", "hours", "match", "pii", "price", "privacy"]
+__all__ = ["SHARED_HOSTS", "Robots", "categories", "clean", "hours", "link_hits", "match", "pii", "price", "privacy"]

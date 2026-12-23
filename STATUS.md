@@ -56,6 +56,10 @@ Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. S
 
 Review (`.review/pxstale3-r1.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: venue opt-out links are matched however they are written (optout), checked and ready to land
+
+Last check (`.review/optout-lastchk.md`): no blockers, no majors, nine minors.
+
 ## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
 
 Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).

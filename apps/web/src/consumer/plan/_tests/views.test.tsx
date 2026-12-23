@@ -122,8 +122,8 @@ describe("each state says the right thing", () => {
   });
   it("New plan", () => {
     const t = words("new-plan");
-    for (const w of ["New plan", "Pick a time, invite your crew, then everyone pitches and votes.", "What for?", "Dinner", "Which day?", "Tonight", "Tomorrow", "Another day", "Name it (optional)", "Friday crew (6)", "Ask me before someone joins", "When voting closes", "Start the plan"]) expect(t).toContain(w);
-    expect(words("new-plan-from-place")).toContain("Starting with Saffron Yard as the first pitch. Your crew can add more.");
+    for (const w of ["New plan", "Pick a time, add your places, then your crew picks one.", "What for?", "Dinner", "Which day?", "Tonight", "Tomorrow", "Another day", "Name it (optional)", "Friday crew (6)", "Ask me before someone joins", "When voting closes", "How do we decide?", "Simply decide", "More options", "Vote together", "Start the plan"]) expect(t).toContain(w);
+    expect(words("new-plan-from-place")).toContain("Starting with Saffron Yard as the first pitch. You can add 2 more.");
   });
   it("the plan page, voting", () => {
     const t = words("plan-voting");

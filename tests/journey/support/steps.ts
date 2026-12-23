@@ -93,9 +93,14 @@ export async function readShare(page: Page): Promise<Plan> {
 }
 
 /** "New plan" for tomorrow, then the share panel. */
-export async function startPlan(page: Page, title: string): Promise<Plan> {
+export async function startPlan(page: Page, title: string, mode: "simple" | "open" = "simple"): Promise<Plan> {
   await page.getByRole("group", { name: "Day" }).getByRole("button", { name: "Tomorrow" }).click();
   await page.getByLabel("Name it (optional)").fill(title);
+  // A new plan is "Simply decide" as it stands; the full vote is under "More options".
+  if (mode === "open") {
+    await page.getByText("More options").click();
+    await page.getByRole("button", { name: "Vote together" }).click();
+  }
   await page.getByRole("button", { name: "Start the plan" }).click();
   await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
   return readShare(page);
@@ -137,16 +142,6 @@ export async function makePlan(person: Person, title: string, mode: "simple" | "
   });
   expect(made.plan.loop.mode).toBe(mode);
   return made.plan.id;
-}
-
-/**
- * A "Simply decide" plan. The web's "New plan" always opens a full vote (known fault F8; the phone
- * app has the choice), so this makes it with the call and then opens it on the web.
- */
-export async function startSimplePlan(person: Person, title: string, places: PlaceKey[]): Promise<Plan> {
-  const id = await makePlan(person, title, "simple", places);
-  await person.page.goto(`/plans/${id}?invite=1`);
-  return readShare(person.page);
 }
 
 export async function pitch(page: Page, place: PlaceKey): Promise<void> {

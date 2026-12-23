@@ -253,7 +253,7 @@ Set environment variables. Keys are never committed. Code asks for a tier, never
 | `TILLY_FIXTURES_PATH` | Optional recordings file for the fixture provider |
 | `TILLY_RECORD` | `1` saves every answer by its record key |
 
-The adapter also removes `<think>` blocks from reasoning models, joins replies that come back in parts, retries 429 and 5xx errors with backoff (honouring Retry-After), and prices each call from its tier. Its tests replay recorded HTTP responses (`test/fixtures/openai-compat/`, `test/openai-compat.test.ts`). `recordingFetch` in `src/model/http-cassette.ts` captures live responses without the key, so the hand-written ones can be replaced.
+The adapter also removes `<think>` blocks from reasoning models, joins replies that come back in parts, and prices each call from its tier. It sends one request per call: a 429 or 5xx is not retried unless `retries` is set, because the caller books one call against the budgets. The one exception is a host that refuses JSON mode with a 400: that call is sent once more without it. Its tests replay recorded HTTP responses (`test/fixtures/openai-compat/`, `test/openai-compat.test.ts`). `recordingFetch` in `src/model/http-cassette.ts` captures live responses without the key, so the hand-written ones can be replaced.
 
 Example: tier S on DeepInfra, tier L on DeepSeek V4 Flash at the same host, posters on Gemma 4 31B.
 

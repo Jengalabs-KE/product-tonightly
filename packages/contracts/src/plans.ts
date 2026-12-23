@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PlanComing } from "./coming";
 import { CurrencyCode, IsoDate, IsoTime, LatLng, TimeRange, Uuid } from "./common";
 import { IDecideView } from "./i-decide";
 
@@ -325,6 +326,8 @@ export const Plan = z.object({
   myRole: MemberRole,
   myState: MemberState,
   members: z.array(PlanMember),
+  /** Who is coming, link guests and plus-ones included. Left out by older servers: read it with `comingOf`. */
+  coming: PlanComing.optional(),
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,

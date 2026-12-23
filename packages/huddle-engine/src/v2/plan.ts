@@ -5,7 +5,7 @@
 
 import type { EpochMs, PlaceId } from "../types.js";
 import { decideOpen, decideSimple, latestPicks, voters, votesWithPicks } from "./decide.js";
-import { K, LIMITS, localParts, k1Cutoff, k2LockAt, k4RsvpBy, k5EarlyAgreement, k8LatestCutoffWithHold } from "./ktable.js";
+import { K, LIMITS, localParts, k1Cutoff, k4RsvpBy, k5EarlyAgreement, k8LatestCutoffWithHold, lastCutoff, lockAtFor } from "./ktable.js";
 import type {
   Cant,
   CantOverride,
@@ -250,12 +250,12 @@ export function decidePlan(input: PlanInput): PlanDecision {
 // ---------------------------------------------------------------------------
 
 /**
- * The cutoff: the organiser's, or K1. With a hold, never past K7 minus 20
+ * The cutoff: the organiser's, or K1 (always before the table time). With a hold, never past K7 minus 20
  * minutes (K8). Shape D and an "I decide" plan have no cutoff.
  */
 export function cutoffOf(plan: Plan, holdConfirmBy?: EpochMs): EpochMs | undefined {
   if (plan.shape === "rsvp" || plan.noCutoff === true) return undefined;
-  const base = plan.cutoffOverride ?? k1Cutoff(plan);
+  const base = plan.cutoffOverride ?? Math.min(k1Cutoff(plan), lastCutoff(plan.createdAt, plan.tableTime) ?? Infinity);
   return holdConfirmBy !== undefined ? Math.min(base, k8LatestCutoffWithHold(holdConfirmBy)) : base;
 }
 
@@ -264,10 +264,16 @@ export function rsvpByOf(plan: Plan): EpochMs | undefined {
   return plan.shape === "rsvp" ? k4RsvpBy(plan) : undefined;
 }
 
-/** K2 has passed: the plan locks on the leader, and a full tie goes to the coin. */
-export function isAtLockConfirm(plan: Plan, now: EpochMs): boolean {
+/** When the plan locks by itself: K2, or the cutoff when K2 comes too close to the table time. */
+export function lockAtOf(plan: Plan): EpochMs | undefined {
   const cutoff = cutoffOf(plan);
-  return cutoff !== undefined && now >= k2LockAt(cutoff);
+  return cutoff === undefined ? undefined : lockAtFor(cutoff, plan.tableTime);
+}
+
+/** The lock time has passed: the plan locks on the leader, and a full tie goes to the coin. */
+export function isAtLockConfirm(plan: Plan, now: EpochMs): boolean {
+  const lockAt = lockAtOf(plan);
+  return lockAt !== undefined && now >= lockAt;
 }
 
 export function headCount(plan: Plan, people: Person[]): number {
@@ -281,7 +287,7 @@ export type LockStep =
 
 /**
  * What the timer does now. K1: the organiser sees "Lock on X? Yes / Pick
- * another". K2: it locks on the leader, reason `deadline`, or `default_pick`
+ * another". K2 (or K1, when K2 is too close to the table time): it locks on the leader, reason `deadline`, or `default_pick`
  * when nobody but the organiser replied. K5, or everyone who is in voted on
  * everything and the number in equals the head count: a prompt (T3). There is
  * no automatic "everyone voted" lock.
@@ -295,7 +301,7 @@ export function lockStep(input: PlanInput, decision: Decision = decidePlan(input
   const leader = placeId !== undefined ? { placeId } : {};
   // Nothing passes (everyone passed, or no place left): never lock on its own.
   if (decision.status === "nothing_passes") return now >= cutoff ? { action: "prompt", prompt: "cutoff" } : { action: "none" };
-  if (now >= k2LockAt(cutoff)) {
+  if (isAtLockConfirm(plan, now)) {
     const replied = new Set(
       [...input.votes.map((v) => v.personId), ...(input.slotAnswers ?? []).map((a) => a.personId)].filter(
         (id) => id !== plan.organiserId,

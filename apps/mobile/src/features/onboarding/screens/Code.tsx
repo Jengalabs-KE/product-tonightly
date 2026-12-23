@@ -1,16 +1,15 @@
-import { Button, Notice, space, Text } from "../../me/kit";
+import { Button, Notice, space, Text, TextField } from "../../me/kit";
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { View } from "react-native";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, inviteCodeComplete, tidyInviteCode } from "@tonightly/contracts";
+import { nav } from "@/src/features/me/nav";
 import { messageFor } from "@/src/shell/api";
 import { STAGING_SIGN_IN, TERMS_VERSION } from "@/src/shell/config";
 import { formatPhone } from "@/src/shell/phone";
 import { useShell } from "@/src/shell/Shell";
 import { useOnboarding } from "../Onboarding";
 import { moveIn } from "../moveIn";
-import { readPhoneSaves } from "../phoneKept";
-import { readPhonePlans } from "../phonePlans";
 import { recordTerms } from "../terms";
 import { AuthPage, CodeCells, TextLink } from "../v3";
 
@@ -18,16 +17,17 @@ import { AuthPage, CodeCells, TextLink } from "../v3";
  * Prototype v3 `signup-code`, `signin-code` and `code-error`: six cells, checked by itself at the sixth
  * digit (B09: POST /auth/otp/verify). One screen for both doors; where it goes next depends on the
  * door and on whether the number already had an account:
- * - a new account goes on to the name (then the taste pick);
- * - an account that existed goes to Tonight, through "Moved to your account" when this phone had
+ * - an account with no name, new or left at the name step before, goes on to the name (then the taste pick);
+ * - an account that has its name goes to Tonight, through "Moved to your account" when this phone had
  *   saves waiting (v3 `today-back` names them; that note lives on Today, which pb3 owns).
+ * The test group (pt1) types a personal invite code here instead: nothing was texted, so nothing is sent again.
  * In both cases the plans and saves kept on this phone move into the account first. A new account from Sign in has
  * not accepted the terms yet, so nothing moves here: the name screen asks, then moves them.
  */
 export function CodeScreen() {
   const router = useRouter();
   const { session, kv, api } = useShell();
-  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, setMoved, setMovedPlans } = useOnboarding();
+  const { phone, flow, termsTickedAt, resendAt, setResendAt, codeSeconds, setCodeSeconds, invite, setInvite, setMoved, setMovedPlans } = useOnboarding();
   const [code, setCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -56,20 +56,29 @@ export function CodeScreen() {
       const s = await session.verifyPhone(phone, value);
       // Keep the accepted terms version on this phone for this account. A failed write never blocks sign-in.
       if (termsTickedAt) await recordTerms(kv, s.user.id, { version: TERMS_VERSION, acceptedAt: termsTickedAt });
+      // Waiting to be deleted: every other screen and call refuses this account, so go to "Keep my
+      // account". Saves kept on the phone stay there until a sign-in that can take them.
+      if (s.user.deleteAt) {
+        if (router.canDismiss()) router.dismissAll();
+        router.replace(nav.settings("delete") as never);
+        return;
+      }
+      // The same tick says "I am 18 or older", so it goes on the account; only a tick does. A failed save never
+      // blocks sign-in: the name screen asks again, and an account that has a name is asked on its plans.
+      if (termsTickedAt && !s.user.declared18Plus) await api.call("updateMe", { body: { declared18Plus: true } }).then((me) => session.setUser(me)).catch(() => undefined);
       // No name and no tick: the account is new (or was left at the name), so what is kept waits for the terms.
       const held = !termsTickedAt && (s.isNewAccount || !s.user.firstName);
       const { plans, saves: moved } = held ? { plans: [], saves: [] } : await moveIn(api, kv, s.user.id);
       setMovedPlans(plans);
       setMoved(moved);
-      const waiting = held && !s.isNewAccount && (await readPhonePlans(kv)).length + (await readPhoneSaves(kv)).length > 0;
       // Sign-in screens leave the history, so Back on the next step never returns to them.
       if (router.canDismiss()) router.dismissAll();
-      if (s.isNewAccount || waiting) router.replace("/name");
+      if (s.isNewAccount || !s.user.firstName) router.replace("/name");
       else if (moved.length + plans.length > 0) router.replace("/moved?back=1");
       else router.replace("/tonight");
     } catch (e) {
       setError(messageFor(e));
-      setCode("");
+      if (!invite) setCode(""); // an invite code is long: keep it, to fix one letter
       sent.current = null;
       // Too many tries: the wait the API asked for is the earliest a new code helps.
       if (e instanceof ApiCallError && e.status === 429 && e.retryAfterSeconds) setResendAt(Date.now() + e.retryAfterSeconds * 1000);
@@ -87,6 +96,7 @@ export function CodeScreen() {
       const r = await session.startPhone(phone);
       setResendAt(Date.now() + r.resendAfterSeconds * 1000);
       setCodeSeconds(r.expiresInSeconds);
+      setInvite(r.codeKind === "invite");
     } catch (e) {
       setError(messageFor(e));
     } finally {
@@ -97,6 +107,40 @@ export function CodeScreen() {
   const wait = Math.max(0, Math.ceil((resendAt - now) / 1000));
   const mins = Math.max(1, Math.round(codeSeconds / 60));
   const back = () => (router.canGoBack() ? router.back() : router.replace(flow === "signin" ? "/sign-in" : "/phone"));
+  if (invite) {
+    const ready = inviteCodeComplete(code);
+    return (
+      <AuthPage
+        testID="code"
+        title="Enter your invite code"
+        lead={
+          <View style={{ gap: space[1], marginTop: space[2] }}>
+            <Text variant="body" color="text-2">{`Plansy is open to a small test group. Your code came from the person who invited you, and works only with your own number (${phone ? formatPhone(phone) : ""}). We don't text you one.`}</Text>
+            <TextLink onPress={back} testID="change-number">Change number</TextLink>
+          </View>
+        }
+        onBack={back}
+        bottom={<Button full loading={busy} disabled={busy || !ready} onPress={() => void verify(code)} testID="check-invite">Continue</Button>}
+      >
+        <TextField
+          label="Invite code"
+          placeholder="ABCDE-23456"
+          autoCapitalize="characters"
+          autoCorrect={false}
+          autoComplete="off"
+          autoFocus
+          value={code}
+          onChangeText={(t) => {
+            setCode(tidyInviteCode(t));
+            if (error) setError(null);
+          }}
+          onSubmitEditing={() => { if (ready) void verify(code); }}
+          error={error ?? undefined}
+          testID="invite-input"
+        />
+      </AuthPage>
+    );
+  }
   return (
     <AuthPage
       testID="code"

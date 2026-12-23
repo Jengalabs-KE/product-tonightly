@@ -13,7 +13,9 @@ export * from "./advisory";
 export * from "./approvals";
 export * from "./system";
 export * from "./guests";
+export * from "./guest-data"; // pfgdel
 export * from "./i-decide"; // plan/25
+export * from "./coming"; // pf35a
 export * from "./parties";
 export * from "./submissions";
 export * from "./notify";
@@ -27,6 +29,7 @@ export * from "./tiers"; // pb2b free and paid limits
 export * from "./fill-path";
 export * from "./routes";
 export * from "./client";
+export * from "./invite";
 export * from "./phone";
 export * from "./bookings";
 export * from "./shareLink";

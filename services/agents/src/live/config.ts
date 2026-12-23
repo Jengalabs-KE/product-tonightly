@@ -19,6 +19,7 @@ import { chainFromEnv, chainNames, providerFromEnv, providerName } from '../mode
 import { ModelError, type ModelProvider } from '../model/provider.js';
 import { withRedaction } from '../model/redact.js';
 import type { PageExtract, WebSearch } from '../tools/interfaces.js';
+import { optedOut } from './opt-out.js';
 import { PoliteReader } from './page-reader.js';
 import { CompatSpeechToText, FixtureSpeechToText, type SpeechToText } from './stt.js';
 import { BraveWebSearch } from './web-search.js';
@@ -65,13 +66,13 @@ export function liveFromEnv(
 
   let pages: PageExtract | undefined;
   if (pagesMode === 'live') {
-    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').map((d) => d.trim().toLowerCase()).filter(Boolean);
+    const optOut = (env.TILLY_READER_OPT_OUT ?? '').split(',').filter((d) => d.trim()).map((value) => ({ scope: 'domain' as const, value }));
     // The reader always says who it is: a different name would disguise it (hard rule 1).
     const ua = env.TILLY_READER_USER_AGENT;
     if (ua !== undefined && !/^PlansyReader\/\S+ \(/.test(ua)) throw new ModelError('TILLY_READER_USER_AGENT must start with "PlansyReader/<version> (" and give a contact', 'config');
     pages = new PoliteReader({
       userAgent: ua,
-      isOptedOut: async (host, url) => optOut.some((d) => host === d || host.endsWith(`.${d}`)) || Boolean(await opts.isOptedOut?.(host, url)),
+      isOptedOut: async (host, url) => optedOut(optOut, host, url) || Boolean(await opts.isOptedOut?.(host, url)),
     });
   }
 

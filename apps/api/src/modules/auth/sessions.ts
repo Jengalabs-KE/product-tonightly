@@ -42,11 +42,19 @@ async function capAtDeletion(tx: Tx, userId: string, end: Date, current?: Date):
   return out;
 }
 
+/** A tester's session never outlives their invite code. */
+async function capAtTesterCode(tx: Tx, testerCodeId: string | null, end: Date): Promise<Date> {
+  if (!testerCodeId) return end;
+  const [t] = await tx<{ endsAt: Date }[]>`select ends_at from public.tester_codes where id = ${testerCodeId}`;
+  return t && t.endsAt < end ? t.endsAt : end;
+}
+
 async function issue(tx: Tx, deps: Deps, userId: string, sessionId: string, refreshToken: string, isNew: boolean): Promise<Session> {
   // Signing in (or refreshing) while deletion is pending is allowed, so the person can keep the account.
   const me = await loadMeTx(tx, userId, { pendingDeletionOk: true });
-  const [s] = await tx<{ expiresAt: Date }[]>`select expires_at from public.api_sessions where id = ${sessionId}`;
-  const access = await signAccessToken(deps.config, { sub: userId, sid: sessionId, kind: me.kind });
+  const [s] = await tx<{ expiresAt: Date; testerCodeId: string | null }[]>`
+    select expires_at, tester_code_id from public.api_sessions where id = ${sessionId}`;
+  const access = await signAccessToken(deps.config, { sub: userId, sid: sessionId, kind: me.kind, tester: s!.testerCodeId !== null });
   const sessionEndsAt = s!.expiresAt;
   const expiresAt = access.expiresAt < sessionEndsAt ? access.expiresAt : sessionEndsAt;
   return {
@@ -63,15 +71,16 @@ async function issue(tx: Tx, deps: Deps, userId: string, sessionId: string, refr
 export async function startSession(
   tx: Tx,
   deps: Deps,
-  a: { userId: string; method: SignInMethod; deviceId: string | null; platform: string | null; isNew: boolean },
+  a: { userId: string; method: SignInMethod; deviceId: string | null; platform: string | null; isNew: boolean; testerCodeId?: string },
 ): Promise<Session> {
   const [u] = await tx<{ kind: "member" | "guest" }[]>`select kind from public.users where id = ${a.userId}`;
   const refresh = token("rt");
-  const end = await capAtDeletion(tx, a.userId, await sessionEnd(tx, deps, a.userId, u!.kind));
+  const testerCodeId = a.testerCodeId ?? null;
+  const end = await capAtTesterCode(tx, testerCodeId, await capAtDeletion(tx, a.userId, await sessionEnd(tx, deps, a.userId, u!.kind)));
   const deviceHash = a.deviceId ? hmac(deps.config.hashKey, `device:${a.deviceId}`) : null;
   const [s] = await tx<{ id: string }[]>`
-    insert into public.api_sessions (user_id, method, refresh_hash, device_hash, platform, expires_at)
-    values (${a.userId}, ${a.method}, ${sha256(refresh)}, ${deviceHash}, ${a.platform}, ${end})
+    insert into public.api_sessions (user_id, method, refresh_hash, device_hash, platform, expires_at, tester_code_id)
+    values (${a.userId}, ${a.method}, ${sha256(refresh)}, ${deviceHash}, ${a.platform}, ${end}, ${testerCodeId})
     returning id`;
   return issue(tx, deps, a.userId, s!.id, refresh, a.isNew);
 }
@@ -81,14 +90,16 @@ export async function refreshSession(deps: Deps, refreshToken: string): Promise<
   const h = sha256(refreshToken);
   type Outcome = { kind: "session"; session: Session } | { kind: "retry" } | { kind: "ended" };
   const outcome = await deps.db.service(null, async (tx): Promise<Outcome> => {
-    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest"; expiresAt: Date }[]>`
-      select s.id, s.user_id, u.kind, s.expires_at from public.api_sessions s join public.users u on u.id = s.user_id
+    const [cur] = await tx<{ id: string; userId: string; kind: "member" | "guest"; expiresAt: Date; testerCodeId: string | null }[]>`
+      select s.id, s.user_id, u.kind, s.expires_at, s.tester_code_id from public.api_sessions s join public.users u on u.id = s.user_id
        where s.refresh_hash = ${h} and s.revoked_at is null and s.expires_at > now()
          and (u.deleted_at is null or u.deleted_at > now()) and u.status <> 'suspended'
+         and (not ${deps.config.testerCodes} or exists (
+           select 1 from public.tester_codes t where t.id = s.tester_code_id and t.cancelled_at is null and t.ends_at > now()))
        for update of s`;
     if (cur) {
       const next = token("rt");
-      const end = await capAtDeletion(tx, cur.userId, await sessionEnd(tx, deps, cur.userId, cur.kind), cur.expiresAt);
+      const end = await capAtTesterCode(tx, cur.testerCodeId, await capAtDeletion(tx, cur.userId, await sessionEnd(tx, deps, cur.userId, cur.kind), cur.expiresAt));
       await tx`update public.api_sessions
                   set prev_refresh_hash = refresh_hash, refresh_hash = ${sha256(next)}, rotated_at = now(),
                       last_used_at = now(), expires_at = ${end}, updated_at = now()
@@ -128,6 +139,8 @@ export async function endSessions(
 /** Web guests: a session lives as long as their latest Plan plus 7 days. Called when they join one. */
 export async function extendGuestSessions(tx: Tx, deps: Deps, userId: string): Promise<void> {
   const end = await sessionEnd(tx, deps, userId, "guest");
-  await tx`update public.api_sessions set expires_at = greatest(expires_at, ${end}), updated_at = now()
+  await tx`update public.api_sessions s
+              set expires_at = least(greatest(s.expires_at, ${end}), (select t.ends_at from public.tester_codes t where t.id = s.tester_code_id)),
+                  updated_at = now()
             where user_id = ${userId} and revoked_at is null`;
 }

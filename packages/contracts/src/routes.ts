@@ -16,6 +16,7 @@ import { nightRoutes, plannedWithRoutes, squareUpRoutes, uploadRoutes } from "./
 import { notifyRoutes } from "./notify";
 import { tierRoutes } from "./tiers";
 import { guestAdminRoutes, guestRoutes } from "./guests";
+import { guestDataRoutes } from "./guest-data";
 import * as Id from "./i-decide";
 import { albumRoutes, guestAlbumRoutes } from "./album";
 import { partyRoutes } from "./parties";
@@ -322,8 +323,8 @@ export const routes = {
     body: Pn.PostMessageBody, response: Pn.PlanMessageResponse, status: 201, summary: "Say something in the Plan chat." }),
 
   // Saves and follows ----------------------------------------------------------------------------
-  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", response: P.SaveList, status: 200,
-    summary: "Your saved places, events and things to do." }),
+  listSaves: r({ method: "GET", path: "/me/saves", access: "member", limit: "read", query: P.SaveListQuery, response: P.SaveList, status: 200,
+    summary: "Your saved places and events, and with things=1 the things to do." }),
   createSave: r({ method: "PUT", path: "/me/saves", access: "member", limit: "write", body: P.SaveTarget,
     response: P.SaveResponse, status: 200, summary: "Save a place, event or thing to do (saving twice is fine)." }),
   deleteSave: r({ method: "DELETE", path: "/me/saves/:saveId", access: "member", limit: "write",
@@ -433,6 +434,8 @@ export const routes = {
   ...freedAlertRoutes,
   // pf22: "Report a problem" and "Claim this page" (packages/contracts/src/listings.ts)
   ...listingRoutes,
+  // pfgdel: a guest with only a link sees and deletes what we keep about them (packages/contracts/src/guest-data.ts)
+  ...guestDataRoutes,
 } as const;
 
 export type Routes = typeof routes;

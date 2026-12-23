@@ -193,7 +193,8 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
               {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
               <Text variant="footnote" color="text-muted">{`Category: ${humanise(event.category)}`}</Text>
-              {event.placeId ? (
+              {/* No button to a page that is not there: null is a venue we could not read (removed, say). */}
+              {event.placeId && venue.data !== null ? (
                 <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
               ) : null}
             </View>

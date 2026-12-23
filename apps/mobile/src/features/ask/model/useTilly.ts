@@ -47,8 +47,11 @@ export function useTilly(): TillyPort {
   return useMemo(() => makeTilly({ mode: tillyMode(), kv, who: () => who, getToken: () => session.getAccessToken(),
     // The same one retry after a 401 that every other call gets (sessionClient).
     refreshToken: async (stale) => {
+      // Someone else signed in since: the question is not theirs to ask.
+      if (session.accountId() !== who) return null;
       session.invalidateAccess(stale);
-      return session.getState().status === "signedIn" ? session.getAccessToken() : null;
+      const fresh = await session.getAccessToken();
+      return session.accountId() === who ? fresh : null;
     },
     deviceId }), [kv, session, deviceId, who]);
 }

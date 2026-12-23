@@ -34,12 +34,13 @@ async function errorOf(res: Response): Promise<ApiCallError> {
 
 async function send(method: "GET" | "POST" | "DELETE", path: string, token: string, body?: unknown): Promise<Response> {
   let res: Response;
+  const device = deviceId();
   try {
     res = await fetch(`${API_URL}${path}`, {
       method,
       headers: {
         authorization: `Bearer ${token}`,
-        "x-device-id": deviceId(),
+        ...(device ? { "x-device-id": device } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
       },
       body: body === undefined ? undefined : JSON.stringify(body),

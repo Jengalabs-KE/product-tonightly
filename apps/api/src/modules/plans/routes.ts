@@ -1,10 +1,11 @@
 import type { PlanRequest, PlanRequestInput } from "@tonightly/contracts";
-import { defaultDeadline, timeOptions, v2 } from "@tonightly/huddle-engine";
+import { activeWindow, defaultDeadline, lastClose, timeOptions, v2 } from "@tonightly/huddle-engine";
 import type { Deps } from "../../deps";
 import { keycode, linkCode } from "../../lib/crypto";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { countingLinkMisses } from "../../lib/link-misses";
 import { enqueue } from "../../worker/queue";
 import { extendGuestSessions } from "../auth/sessions";
 import { latestConsent } from "../consents/routes";
@@ -21,7 +22,7 @@ import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAft
 import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
 import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
-import { decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, repickLoop, settleLoop } from "./loop";
+import { ageMissingFor, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_AGE_MISSING, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
 import { repickAskHandlers } from "./repick";
@@ -70,6 +71,11 @@ async function settleDeadline(tx: Tx, planId: string): Promise<void> {
   if (state.row.settings.custom_deadline !== true) {
     const d = defaultDeadline({ ...state.plan, deadline: undefined } as typeof state.plan);
     await tx`update public.plans set deadline = ${new Date(d)}, updated_at = now() where id = ${planId}`;
+  } else if (state.row.deadline) {
+    // The organiser's own deadline still leaves the Plan time to decide before it starts.
+    const last = lastClose(state.now, activeWindow(state.plan).start);
+    if (last !== undefined && state.row.deadline.getTime() > last)
+      await tx`update public.plans set deadline = ${new Date(last)}, updated_at = now() where id = ${planId}`;
   }
   await scheduleTimers(tx, await loadPlanState(tx, planId, { forUpdate: true }));
 }
@@ -347,7 +353,7 @@ export const planHandlers: Handlers = {
 
   // Share link ------------------------------------------------------------------------------------
 
-  planPreview: handler("planPreview", async ({ deps, params }) => {
+  planPreview: handler("planPreview", ({ deps, params, ip }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
     >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
@@ -373,7 +379,7 @@ export const planHandlers: Handlers = {
         p.memberCount < p.maxMembers,
       approvalNeeded: p.settings.approval_needed === true,
     };
-  }),
+  })),
 
   joinPlan: handler("joinPlan", async ({ deps, user, body }) => {
     // A keycode has 6 letters, so guesses are limited on their own.
@@ -644,34 +650,37 @@ export const planHandlers: Handlers = {
         if (!consent?.granted)
           throw new ApiError(403, "consent_needed", "Say yes to keeping your allergies and diet first (sensitive_profile).");
       }
-      const [cur] = await tx<{ budgetCapMinor: number | null; budgetCapSet: boolean; currency: string | null; notTonight: string[]; startAreaId: string | null; lat: number | null; lng: number | null;
-                               diet: string[] | null; allergies: string[] | null; cantTravelAreas: string[] | null }[]>`
-        select budget_cap_minor, budget_cap_set, currency, not_tonight, start_area_id, diet, allergies, cant_travel_areas,
-               extensions.st_y(start_point::extensions.geometry) as lat, extensions.st_x(start_point::extensions.geometry) as lng
-          from public.plan_private_needs where plan_id = ${params.planId} and user_id = ${user.userId}`;
-      const point = body.startPoint !== undefined ? body.startPoint : cur?.lat != null && cur.lng != null ? { lat: cur.lat, lng: cur.lng } : null;
-      // Each limit is its own answer. A field that was never sent stays null ("use my profile", read when the Plan is
-      // checked), so one edit never wipes the others and a profile allergy added later still applies. Only a field sent
+      // Each limit is its own answer, and only the fields that were sent are written. A field that was never sent stays
+      // null ("use my profile", read when the Plan is checked), so one edit never wipes the others, a profile allergy
+      // added later still applies, and a value a withdrawal just cleared is never written back. Only a field sent
       // explicitly, even empty, overrides.
-      const next = {
-        budgetCapMinor: body.budgetCapMinor !== undefined ? body.budgetCapMinor : (cur?.budgetCapMinor ?? null),
-        budgetCapSet: Boolean(cur?.budgetCapSet) || body.budgetCapMinor !== undefined,
-        currency: body.currency !== undefined ? body.currency : (cur?.currency ?? null),
-        notTonight: body.notTonight ?? cur?.notTonight ?? [],
-        startAreaId: body.startAreaId !== undefined ? body.startAreaId : (cur?.startAreaId ?? null),
-        diet: body.diet ?? cur?.diet ?? null,
-        allergies: body.allergies ?? cur?.allergies ?? null,
-        cantTravelAreas: body.cantTravelAreaIds ?? cur?.cantTravelAreas ?? null,
+      const sent = {
+        cap: body.budgetCapMinor !== undefined,
+        currency: body.currency !== undefined,
+        notTonight: body.notTonight != null,
+        startArea: body.startAreaId !== undefined,
+        startPoint: body.startPoint !== undefined,
+        diet: body.diet != null,
+        allergies: body.allergies != null,
+        cantTravel: body.cantTravelAreaIds != null,
       };
-      await tx`insert into public.plan_private_needs (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
-                                                      diet, allergies, cant_travel_areas, budget_cap_set)
-               values (${params.planId}, ${user.userId}, ${next.budgetCapMinor}, ${next.currency}, ${next.notTonight}, ${next.startAreaId},
+      const point = body.startPoint ?? null;
+      await tx`insert into public.plan_private_needs as n (plan_id, user_id, budget_cap_minor, currency, not_tonight, start_area_id, start_point,
+                                                           diet, allergies, cant_travel_areas, budget_cap_set)
+               values (${params.planId}, ${user.userId}, ${body.budgetCapMinor ?? null}, ${body.currency ?? null}, ${body.notTonight ?? []}, ${body.startAreaId ?? null},
                        ${point ? tx`extensions.st_setsrid(extensions.st_makepoint(${point.lng}, ${point.lat}), 4326)::extensions.geography` : null},
-                       ${next.diet}, ${next.allergies}, ${next.cantTravelAreas}, ${next.budgetCapSet})
-               on conflict (plan_id, user_id) do update set budget_cap_minor = excluded.budget_cap_minor, currency = excluded.currency,
-                 not_tonight = excluded.not_tonight, start_area_id = excluded.start_area_id, start_point = excluded.start_point,
-                 diet = excluded.diet, allergies = excluded.allergies, cant_travel_areas = excluded.cant_travel_areas,
-                 budget_cap_set = excluded.budget_cap_set, updated_at = now()`;
+                       ${body.diet ?? null}, ${body.allergies ?? null}, ${body.cantTravelAreaIds ?? null}, ${sent.cap})
+               on conflict (plan_id, user_id) do update set
+                 budget_cap_minor = case when ${sent.cap} then excluded.budget_cap_minor else n.budget_cap_minor end,
+                 budget_cap_set = n.budget_cap_set or excluded.budget_cap_set,
+                 currency = case when ${sent.currency} then excluded.currency else n.currency end,
+                 not_tonight = case when ${sent.notTonight} then excluded.not_tonight else n.not_tonight end,
+                 start_area_id = case when ${sent.startArea} then excluded.start_area_id else n.start_area_id end,
+                 start_point = case when ${sent.startPoint} then excluded.start_point else n.start_point end,
+                 diet = case when ${sent.diet} then excluded.diet else n.diet end,
+                 allergies = case when ${sent.allergies} then excluded.allergies else n.allergies end,
+                 cant_travel_areas = case when ${sent.cantTravel} then excluded.cant_travel_areas else n.cant_travel_areas end,
+                 updated_at = now()`;
       // A cap set on a list that is already full of places it hides: ask that person, privately (plan/12 1.5).
       await askLimitChecks(tx, params.planId);
       return true;
@@ -800,7 +809,8 @@ export async function createLoopPlan(
     const { place } = decideLoop(loop);
     const at = v2.stateAtShare(shape);
     if (place.placeId === undefined || !at.lockReason) throw bad("An RSVP plan needs its one place.");
-    if (loop.input.options[0]?.breaksLimit) throw new ApiError(409, "conflict", "That place doesn't fit everyone's needs.");
+    const only = loop.input.options[0];
+    if (only?.breaksLimit) throw new ApiError(409, "conflict", ageMissingFor(loop, only.placeId, userId) ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs.");
     if (concierge) {
       // T1 with `concierge_pick`: "Plansy's pick, confirmed by <first name>."
       const name = loop.input.people.find((p) => p.id === userId)?.name ?? "The organiser";

@@ -64,13 +64,14 @@ test("KNOWN FAULT F3: the table size offered leaves out browser guests (apps/web
   await expect(howMany).toHaveValue("3", SOON);
 });
 
-test("KNOWN FAULT F3: the night page does not list browser guests (apps/web/app/(consumer)/night/_night/card.ts:124)", async ({ crowd }) => {
+test("F3, fixed: the plan header and the night page count browser guests", async ({ crowd }) => {
   const { organiser, plan } = await decidedPlan(crowd);
+  await organiser.page.goto(`/plans/${plan.id}`);
+  await expect(organiser.page.locator(".plw-hero-people")).toContainText("3 coming", SOON);
   await organiser.page.goto(`/night/${plan.id}`);
   const who = organiser.page.locator("section", { has: organiser.page.getByRole("heading", { name: "Who's coming" }) }).last();
   await expect(who).toContainText("Wanjiru");
-  test.fail(true, "F3: \"Who's coming\" lists account holders only");
-  await expect(who).toContainText("Akinyi", SOON);
+  await expect(who).toContainText("3 going, with Akinyi and Baraka", SOON);
 });
 
 test("KNOWN FAULT F4: \"Message the venue\" opens no message (apps/web/src/consumer/plan/SelfBooking.tsx:135)", async ({ crowd }) => {
@@ -92,18 +93,30 @@ test("KNOWN FAULT F5: a booking for one says \"1 people\" (apps/web/src/consumer
   await expect(organiser.page.getByText(/\b1 people\b/)).toHaveCount(0, SOON);
 });
 
-test("KNOWN FAULT F6: \"Simply decide\" offers Maybe and Pass, which are always refused (apps/web/src/consumer/plan/Pitches.tsx:176)", async ({ crowd }) => {
+test("F6: \"Simply decide\" offers one pick per place, which can be changed and taken back", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   const id = await makePlan(organiser, "One tap night", "simple", ["acacia", "baobab"]);
   await organiser.page.goto(`/plans/${id}`);
-  const row = organiser.page.locator("li.c-pitch").filter({ hasText: PLACES.acacia.name });
-  await row.getByRole("radio", { name: "Pass" }).click();
-  await expect(organiser.page.getByText("In Simple mode you pick the place that works for you.")).toBeVisible();
-  test.fail(true, "F6: plan/12 1.0 leaves Maybe and Pass out of Simple mode");
-  await expect(row.getByRole("radio", { name: "Pass" })).toHaveCount(0, SOON);
+  const places = organiser.page.getByRole("group", { name: "Which works for you?" });
+  const picked = places.getByRole("button", { name: /^Your pick:/ });
+  await memberVote(organiser.page, "acacia", "In");
+  await expect(places.getByRole("radio")).toHaveCount(0);
+  // Changed with the keyboard: one press moves the mark, also after a reload.
+  await places.getByRole("button", { name: `I'm in, ${PLACES.baobab.name}` }).press("Enter");
+  await expect(picked).toHaveAccessibleName(`Your pick: ${PLACES.baobab.name}`);
+  await organiser.page.waitForLoadState("networkidle");
+  await organiser.page.reload();
+  await expect(picked).toHaveAccessibleName(`Your pick: ${PLACES.baobab.name}`, SOON);
+  await picked.press("Space");
+  await expect(picked).toHaveCount(0);
+  await organiser.page.waitForLoadState("networkidle");
+  await organiser.page.reload();
+  await expect(places.getByRole("button", { name: `I'm in, ${PLACES.baobab.name}` })).toBeVisible();
+  await expect(picked).toHaveCount(0);
+  await expect(organiser.page.getByText("In Simple mode you pick the place that works for you.")).toHaveCount(0);
 });
 
-test("KNOWN FAULT F7: locking a full tie says the organiser \"picks\", and never asks them (apps/api/src/modules/plans/loop.ts:431)", async ({ crowd }) => {
+test("F7, fixed: a full tie the organiser locks does not still say they pick", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   const id = await makePlan(organiser, "Dead heat", "open", ["acacia", "baobab"]);
   await organiser.page.goto(`/plans/${id}`);
@@ -112,7 +125,6 @@ test("KNOWN FAULT F7: locking a full tie says the organiser \"picks\", and never
   await lockNow(organiser.page, id);
   const decided = organiser.page.locator(".plw-itson");
   await expect(decided).toContainText(FULL_TIE);
-  test.fail(true, "F7: the plan is already locked on the first place while the line still says \"Wanjiru picks.\"");
   await expect(decided).not.toContainText("Wanjiru picks.", SOON);
 });
 
@@ -124,10 +136,9 @@ test("KNOWN FAULT F8: the web's New plan has no \"Simply decide\" (apps/web/src/
   await expect(organiser.page.getByText(/Simply decide|More options/).first()).toBeVisible(SOON);
 });
 
-test("KNOWN FAULT F9: the decided card says why it won twice (apps/api/src/modules/plans/loop.ts:381)", async ({ crowd }) => {
+test("F9, fixed: the decided card says why it won once", async ({ crowd }) => {
   const { organiser } = await decidedPlan(crowd);
   const line = organiser.page.locator(".plw-itson").getByText("Journey Acacia won. 3 of 3 picked it.");
   await expect(line.first()).toBeVisible();
-  test.fail(true, "F9: the same line is stored as the summary and as the only reason, and the card shows both");
   await expect(line).toHaveCount(1, SOON);
 });

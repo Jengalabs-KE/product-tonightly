@@ -33,7 +33,7 @@ export function Activity({ initial }: { initial?: { status?: Status; feed?: Feed
   const [sending, setSending] = useState(false);
   const [appealError, setAppealError] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
-  const calls = useMemo(() => noticeCalls(API_URL, getToken, typeof window === "undefined" ? "web" : deviceId()), [getToken]);
+  const calls = useMemo(() => noticeCalls(API_URL, getToken, typeof window === "undefined" ? undefined : deviceId()), [getToken]);
 
   useEffect(() => {
     let gone = false;

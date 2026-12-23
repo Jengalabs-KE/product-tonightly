@@ -10,6 +10,7 @@ What to do when something breaks, in plain steps. Written for staging on jenga-c
 | The server is almost out of disk, or builds fail with "no space left" | [full-disk.md](full-disk.md) |
 | A places, events or trends job failed; switch the jobs on or off; run the takedown drill on the real importers | [scheduled-jobs.md](scheduled-jobs.md) |
 | A takedown drill is due, or you changed how data is loaded, cached or removed | [takedown-drill.md](takedown-drill.md) |
+| Walk a takedown on staging: web, phone and API | [takedown-drill-staging.md](takedown-drill-staging.md) |
 
 ## How every runbook is laid out
 

@@ -11,6 +11,7 @@ import type { FlowContext } from './context.js';
 import { notifyBookingConfirmed, notifyBookingDeclined, notifyCounterOffer } from './notify.js';
 import { decodePayload, encodePayload, type Payload } from './payloads.js';
 import { classifyText } from './scope-guard.js';
+import { sentNoEarlier } from '../privacy/optout.js';
 import { CONFIRM_THRESHOLD, parseVenueReply } from './venue-reply.js';
 import type { BookingRequest, OptInMethod, VenueRecord } from '../store/state.js';
 
@@ -86,9 +87,10 @@ export interface VenueOptInInput {
 export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
   const now = ctx.clock.now();
   const phoneHash = ctx.hasher.hash(input.phone);
-  // A venue's own STOP can only be undone by the venue (START, or its own claim flow), never by staff.
-  if (ctx.optOut.has(phoneHash) && input.method !== 'whatsapp_reply' && input.method !== 'venue_claim_flow') {
-    throw new RefusedError('this venue sent STOP; only the venue can turn booking requests back on (reply START or the claim flow)');
+  // An opt-in never lifts a STOP, whoever records it. Only a START does, and its handler lifts the STOP
+  // (when the START was not sent before it) and then calls this.
+  if (ctx.optOut.has(phoneHash)) {
+    throw new RefusedError('this number sent STOP; only the venue can turn booking requests back on (START from its WhatsApp)');
   }
   ctx.vault.put(phoneHash, normalisePhone(input.phone), now);
   // An ops pause stays: only ops lift it (the venue's START or claim does not).
@@ -105,7 +107,6 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     ...(paused ? { paused: true } : {}),
   };
   ctx.venues.upsert(rec);
-  ctx.optOut.remove(phoneHash);
   ctx.consent.record({
     subject: phoneHash,
     kind: 'venue_booking_requests',
@@ -116,6 +117,38 @@ export function registerVenueOptIn(ctx: FlowContext, input: VenueOptInInput): Ve
     recordedBy: input.recordedBy,
     ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
   });
+  return rec;
+}
+
+/** When a STOP switched requests off: when it was sent, and never later than our own clock. */
+function offSince(stopSentAt: Date | undefined, now: Date): Date {
+  return stopSentAt && stopSentAt < now ? stopSentAt : now;
+}
+
+/**
+ * The venue's booking number is one that sent STOP (a claim or booking-number code came from it, or
+ * the venue page named it). The STOP stands, for booking
+ * requests and plan messages alike, and no consent is recorded. The venue is kept as one that said
+ * STOP, so its START turns booking requests on.
+ */
+export function registerStoppedVenue(ctx: FlowContext, input: VenueOptInInput): VenueRecord {
+  const now = ctx.clock.now();
+  const paused = ctx.venues.get(input.venueId)?.paused;
+  const phoneHash = ctx.hasher.hash(input.phone);
+  const rec: VenueRecord = {
+    venueId: input.venueId,
+    name: input.name,
+    phoneHash,
+    optedIn: false,
+    revokedAt: offSince(ctx.optOut.since(phoneHash), now),
+    revokedBy: 'stop',
+    method: input.method,
+    recordedAt: now,
+    recordedBy: input.recordedBy,
+    ...(input.evidenceRef ? { evidenceRef: input.evidenceRef } : {}),
+    ...(paused ? { paused: true } : {}),
+  };
+  ctx.venues.upsert(rec);
   return rec;
 }
 
@@ -416,13 +449,18 @@ export async function handleVenueMessage(ctx: FlowContext, ev: Extract<InboundEv
 
   if (ev.content.type === 'text') {
     const intent = classifyText(ev.content.text, { venue: true });
-    if (intent.kind === 'stop') return venueStop(ctx, venue, reply);
+    if (intent.kind === 'stop') return venueStop(ctx, venue, ev.at, reply);
     if (intent.kind === 'start') {
       // START undoes the venue's own STOP. Booking requests switched off on the venue page stay off
       // until they are switched on there (the page is where the venue's owner decides).
-      if (!venue.optedIn && (venue.revokedBy === 'page' || !ctx.optOut.has(venue.phoneHash))) {
+      // A START that was sent before the STOP and delivered after it changes nothing, also when a later
+      // START on the people number has lifted the STOP but not switched requests on.
+      const stopped = !venue.optedIn && venue.revokedBy === 'stop';
+      if (stopped && venue.revokedAt && !sentNoEarlier(ev.at, venue.revokedAt)) return;
+      const offOnPage = !venue.optedIn && !stopped && (venue.revokedBy === 'page' || !ctx.optOut.has(venue.phoneHash));
+      if (!ctx.optOut.lift(venue.phoneHash, ev.at)) return;
+      if (offOnPage) {
         // The number's own STOP is lifted, but booking requests stay off until the page turns them on.
-        ctx.optOut.remove(venue.phoneHash);
         await reply(copy.venueOffOnPage);
         return;
       }
@@ -564,16 +602,21 @@ async function askOnce(ctx: FlowContext, b: BookingRequest): Promise<void> {
   await sendToVenue(ctx, b, bookingButtonMessage(copy.venueTapToConfirm(b.partySize, formatDay(at, tz), formatTime(at, tz), b.guestFirstName), b.bookingId), 'booking_clarify', false, at);
 }
 
-async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: string) => Promise<SendResult>): Promise<void> {
+/** The latest STOP counts: one delivered late never moves the time back. */
+function laterStop(venue: VenueRecord, at: Date): Date {
+  return venue.revokedBy === 'stop' && venue.revokedAt && venue.revokedAt > at ? venue.revokedAt : at;
+}
+
+async function venueStop(ctx: FlowContext, venue: VenueRecord, sentAt: Date, reply: (body: string) => Promise<SendResult>): Promise<void> {
   const now = ctx.clock.now();
   venue.optedIn = false;
   // A STOP after the page switched requests off leaves the page's word in charge.
   if (!venue.revokedAt || venue.revokedBy !== 'page') {
-    venue.revokedAt = now;
+    venue.revokedAt = laterStop(venue, offSince(sentAt, now));
     venue.revokedBy = 'stop';
   }
   ctx.venues.upsert(venue);
-  ctx.optOut.add(venue.phoneHash, now);
+  ctx.optOut.add(venue.phoneHash, sentAt);
   ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.stop, at: now });
   const closed: string[] = [];
   for (const b of ctx.bookings.open().filter((x) => x.venueHash === venue.phoneHash)) {
@@ -589,15 +632,16 @@ async function venueStop(ctx: FlowContext, venue: VenueRecord, reply: (body: str
  * The venue turned booking requests off on the venue page (not a WhatsApp STOP: other messages to
  * the number are not blocked). Its open requests close and Tilly is told, as for a STOP.
  */
-export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page'): Promise<void> {
+export async function venueOptOut(ctx: FlowContext, venue: VenueRecord, how: 'venue_page' | 'whatsapp_stop' = 'venue_page', sentAt?: Date): Promise<void> {
   const now = ctx.clock.now();
   const by = how === 'venue_page' ? 'page' : 'stop';
   if (!venue.optedIn && venue.revokedAt) {
     // Already off: the page's word still replaces a STOP's, so the venue's START cannot undo it.
     if (by === 'page' && venue.revokedBy !== 'page') ctx.venues.upsert({ ...venue, revokedBy: 'page' });
+    if (by === 'stop' && venue.revokedBy === 'stop') ctx.venues.upsert({ ...venue, revokedAt: laterStop(venue, offSince(sentAt, now)) });
     return;
   }
-  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: now, revokedBy: by });
+  ctx.venues.upsert({ ...venue, optedIn: false, revokedAt: offSince(sentAt, now), revokedBy: by });
   if (how === 'venue_page' || ctx.consent.has(venue.phoneHash, 'venue_booking_requests')) {
     ctx.consent.record({ subject: venue.phoneHash, kind: 'venue_booking_requests', granted: false, source: how === 'venue_page' ? 'venue_claim_flow' : 'whatsapp_reply', noticeVersion: how === 'venue_page' ? NOTICE_VERSIONS.venueOptIn : NOTICE_VERSIONS.stop, at: now });
   }

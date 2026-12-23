@@ -40,6 +40,7 @@ export {
   checkPlace,
   dietSupport,
   explainBlockers,
+  isPersonal,
   hasUnconfirmedNeeds,
   type FilterResult,
   type FilterContext,
@@ -50,6 +51,7 @@ export { breakTie, updateCredits } from "./fairness.js";
 export {
   defaultDeadline,
   effectiveDeadline,
+  lastClose,
   turnout,
   lockStatus,
   extendDeadline,

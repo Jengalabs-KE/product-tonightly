@@ -116,10 +116,22 @@ describe('OpenAI-compatible provider', () => {
     expect(calls).toBe(3);
   });
 
+  it('sends one request unless retries are asked for: the caller books one call, so a retry would pass its budget', async () => {
+    let calls = 0;
+    const failsTwice = (async () => {
+      calls++;
+      if (calls <= 2) return new Response(`busy, request ${calls}`, { status: 503 });
+      return new Response(JSON.stringify({ choices: [{ message: { content: '{}' } }] }), { status: 200 });
+    }) as typeof fetch;
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm' }), fetchImpl: failsTwice, sleep: noSleep });
+    await expect(p.complete(req())).rejects.toThrow('request 1');
+    expect(calls).toBe(1);
+  });
+
   it('retries 429 (honouring Retry-After) and 5xx, then succeeds', async () => {
     waits.length = 0;
     const { fetch, seen } = replayFetch(cassette('rate-limited-then-ok'));
-    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'k' }), fetchImpl: fetch, sleep: recSleep });
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'k' }), fetchImpl: fetch, sleep: recSleep, retries: 2 });
     const r = await p.complete(req({ task: 'finder.extract' }));
     expect(r.text).toBe('{"items":[]}');
     expect(seen).toHaveLength(3);
@@ -128,7 +140,7 @@ describe('OpenAI-compatible provider', () => {
 
   it('gives up after the retry limit with an http ModelError (callers fall back safely)', async () => {
     const { fetch, seen } = replayFetch(cassette('always-500'));
-    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'k' }), fetchImpl: fetch, sleep: noSleep });
+    const p = new OpenAICompatProvider({ tiers: same({ baseUrl: DI, model: 'm', apiKey: 'k' }), fetchImpl: fetch, sleep: noSleep, retries: 2 });
     await expect(p.complete(req())).rejects.toMatchObject({ code: 'http' });
     expect(seen).toHaveLength(3);
   });

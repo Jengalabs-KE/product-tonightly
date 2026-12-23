@@ -41,7 +41,7 @@ grep -c '^SUPABASE_JWT_SECRET=.\+' infra/staging/.env.staging  # 1 = set, 0 = em
 2. **Restart what reads it.** `deploy.sh` reads the settings file itself; a hand-run `docker compose` does not. Use a subshell so the values never stay in your shell:
    ```bash
    ( set -a; . infra/staging/.env.staging; set +a; \
-     docker compose -f infra/staging/compose.yaml --project-directory infra/staging up -d --force-recreate api worker )
+     docker compose -p plansy-staging -f infra/staging/compose.yaml --project-directory infra/staging up -d --force-recreate api worker )
    ```
    Keys read only at build time do not exist here: the web image holds public addresses only, no secrets.
 3. **Alert keys:** edit `infra/monitoring/monitoring.env`, then test the route alone:

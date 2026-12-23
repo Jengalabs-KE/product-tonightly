@@ -16,6 +16,8 @@
  *   - "Your say counted" is about the caller's own votes and picks. It carries no one else's.
  *   - The line says "Booked for" only when the Plan's status is `booked`.
  */
+import type { PlanComing, PlanMember } from "@tonightly/contracts";
+import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 
 export interface CardChange {
@@ -80,6 +82,66 @@ const CHANGE_FALLBACK: Record<string, string> = {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+interface GuestRow {
+  kind: "light" | "named";
+  state: string;
+  addedBy: string | null;
+  claimed: boolean;
+  firstName: string;
+  theyKnow: boolean;
+}
+
+/** The one rule for how many are coming: the head count set by hand, else everyone who is in and approved. */
+export async function headCountOf(tx: Tx, plan: Pick<CardPlan, "id" | "headCount">) {
+  const [m] = await tx<{ inCount: number; maybe: number; pending: number }[]>`
+    select count(*) filter (where state = 'in')::int as in_count,
+           count(*) filter (where state = 'maybe')::int as maybe,
+           count(*) filter (where state = 'invited')::int as pending
+      from public.plan_members where plan_id = ${plan.id} and join_approved`;
+  const guestRows = await tx<GuestRow[]>`
+    select kind, state, added_by, (token_hash is not null or joined_via = 'name_chip') as claimed, first_name, they_know
+      from public.plan_guests where plan_id = ${plan.id} and join_approved order by created_at, id`;
+  const members = m?.inCount ?? 0;
+  const guestsIn = guestRows.filter((g) => g.state === "in");
+  return {
+    members,
+    maybe: m?.maybe ?? 0,
+    guestsIn,
+    pending: (m?.pending ?? 0) + guestRows.filter((g) => g.state === "invited").length,
+    total: plan.headCount ?? members + guestsIn.length,
+  };
+}
+
+type SeenMember = Pick<z.infer<typeof PlanMember>, "userId" | "firstName" | "state" | "joinApproved">;
+
+/** A guest types their own name: one that holds a phone number or a link is counted, never shown. */
+const holdsContact = (name: string) => name.replace(/\D/g, "").length >= 7 || /:\/\/|www\.|@/i.test(name);
+
+/**
+ * Who is coming, for the plan view: the card's own count, and the first names this caller may see.
+ * Names are for the organiser and people who are in; a plus-one shows only once "they know"
+ * (plan/12 1.4). No guest id, phone or token leaves here. `seen` is the member list as the caller
+ * reads it under row security, so a member's name hidden from them there is hidden here too.
+ */
+export async function planComing(tx: Tx, plan: Pick<CardPlan, "id" | "headCount" | "organiserId">, callerId: string, seen: readonly SeenMember[]): Promise<PlanComing> {
+  const n = await headCountOf(tx, plan);
+  const going = seen.filter((m) => m.joinApproved && m.state === "in");
+  const seesNames = plan.organiserId === callerId || going.some((m) => m.userId === callerId);
+  return {
+    count: n.total,
+    maybe: n.maybe,
+    setByHand: plan.headCount != null,
+    names: seesNames
+      ? [
+          ...going.map((m) => ({ firstName: m.firstName?.trim() || "Friend", guest: false })),
+          ...n.guestsIn
+            .filter((g) => (g.kind === "light" || g.theyKnow) && !holdsContact(g.firstName))
+            .map((g) => ({ firstName: g.firstName.trim(), guest: true })),
+        ]
+      : [],
+  };
+}
+
 export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promise<PlanCard> {
   const [me] = await tx<{ state: string; joinApproved: boolean }[]>`
     select state, join_approved from public.plan_members where plan_id = ${plan.id} and user_id = ${callerId}`;
@@ -90,23 +152,14 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
     select what, summary, created_at from public.plan_changes
      where plan_id = ${plan.id} order by created_at desc, id desc limit 1`;
 
-  const [m] = await tx<{ inCount: number; pending: number }[]>`
-    select count(*) filter (where state = 'in')::int as in_count,
-           count(*) filter (where state = 'invited')::int as pending
-      from public.plan_members where plan_id = ${plan.id} and join_approved`;
-  const guestRows = await tx<{ kind: "light" | "named"; state: string; addedBy: string | null; claimed: boolean }[]>`
-    select kind, state, added_by, (token_hash is not null or joined_via = 'name_chip') as claimed
-      from public.plan_guests where plan_id = ${plan.id} and join_approved`;
-
-  const members = m?.inCount ?? 0;
-  const lightGuests = guestRows.filter((g) => g.kind === "light" && g.state === "in").length;
-  const namedIn = guestRows.filter((g) => g.kind === "named" && g.state === "in");
+  const { members, guestsIn, pending, total } = await headCountOf(tx, plan);
+  const lightGuests = guestsIn.filter((g) => g.kind === "light").length;
+  const namedIn = guestsIn.filter((g) => g.kind === "named");
   const namedGuests = namedIn.length;
   // A claimed name is a person who joined from the link (as a light guest does), not one the
   // organiser is still holding a place for: the line counts it under "joined here".
   const namedClaimed = namedIn.filter((g) => g.claimed).length;
   const namedAdded = namedIn.filter((g) => !g.claimed);
-  const pending = (m?.pending ?? 0) + guestRows.filter((g) => g.state === "invited").length;
 
   // The only first names the card can use: the organiser and the people who added a named guest.
   const nameIds = new Set<string>();
@@ -131,7 +184,6 @@ export async function planCard(tx: Tx, plan: CardPlan, callerId: string): Promis
   };
 
   // The head count line.
-  const total = plan.headCount ?? members + lightGuests + namedGuests;
   const joinedHere = members + lightGuests + namedClaimed;
   const parts: string[] = [];
   if (joinedHere > 0 || namedAdded.length === 0) parts.push(`${joinedHere} joined here`);

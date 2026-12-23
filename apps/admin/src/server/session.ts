@@ -43,13 +43,14 @@ export const currentSession = cache(async (): Promise<SessionState> => {
   const aal = String(jwtClaims(tokens.accessToken).aal ?? "aal1");
 
   const db = staffClient(tokens.accessToken);
-  // Own rows only (staff_roles policy). Suspended accounts lose the console at once.
+  // Own rows only (staff_roles policy). Suspended accounts and accounts waiting to be deleted lose the
+  // console at once.
   const [{ data: roleRows }, { data: me }] = await Promise.all([
     db.from("staff_roles").select("role").eq("user_id", userId),
-    db.from("users").select("first_name, status").eq("id", userId).maybeSingle(),
+    db.from("users").select("first_name, status, deleted_at").eq("id", userId).maybeSingle(),
   ]);
   const roles = (roleRows ?? []).map((r) => r.role).filter(isStaffRole);
-  if (roles.length === 0 || !me || me.status !== "active") return { kind: "not_staff", userId };
+  if (roles.length === 0 || !me || me.status !== "active" || me.deleted_at) return { kind: "not_staff", userId };
   if (e.requireMfa && aal !== "aal2") return { kind: "needs_mfa", userId, accessToken: tokens.accessToken };
   return { kind: "staff", staff: { userId, firstName: me.first_name ?? "Staff", roles, accessToken: tokens.accessToken, aal } };
 });

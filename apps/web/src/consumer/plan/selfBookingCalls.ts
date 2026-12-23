@@ -6,11 +6,12 @@ import { ApiCallError, type selfBookingRoutes } from "@tonightly/contracts";
 
 export type SelfCaller = { getToken: () => Promise<string | null>; baseUrl: string; fetch?: typeof fetch; headers?: Record<string, string> };
 
-type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking";
+type Name = "planBooking" | "recordSelfBooking" | "answerSelfBooking" | "tellNameChange";
 type Out<T extends { parse: (v: unknown) => unknown }> = ReturnType<T["parse"]>;
 type Routes = typeof selfBookingRoutes;
 type Params = { planId: string; bookingId?: string };
-type Req<N extends Name> = N extends "planBooking" ? { params: Params } : { params: Params; body: Out<Routes[Exclude<N, "planBooking">]["body"]> };
+type NoBody = "planBooking" | "tellNameChange";
+type Req<N extends Name> = N extends NoBody ? { params: Params } : { params: Params; body: Out<Routes[Exclude<N, NoBody>]["body"]> };
 type Res<N extends Name> = Out<Routes[N]["response"]>;
 
 export async function callSelf<N extends Name>(c: SelfCaller, name: N, req: Req<N>): Promise<Res<N>> {

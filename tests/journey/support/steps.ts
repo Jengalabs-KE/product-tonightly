@@ -8,7 +8,8 @@ export type Choice = "In" | "Maybe" | "Pass";
 /** From the account ask (shown when something needs an account) through a new account. */
 export async function createAccount(person: Person): Promise<void> {
   const { page, phone, name } = person;
-  await page.getByTestId("account-ask").getByRole("link", { name: "Create account" }).click();
+  // /plans signed out has its own box (plan/24 PF27); every other page that needs an account has the ask.
+  await page.getByTestId("account-ask").or(page.getByTestId("no-account-plans")).getByRole("link", { name: "Create account" }).click();
   await page.getByLabel("Mobile number").fill(phone!);
   await page.getByTestId("terms").locator("input").check();
   await page.getByRole("button", { name: "Send code" }).click();
@@ -160,14 +161,20 @@ export async function pitch(page: Page, place: PlaceKey): Promise<void> {
   await expect(page.locator("li.c-pitch").filter({ hasText: name })).toBeVisible();
 }
 
-/** A signed-in friend answers on the plan page. */
+/** A signed-in friend answers on the plan page. In "Simply decide" the only answer is the pick. */
 export async function memberVote(page: Page, place: PlaceKey, choice: Choice): Promise<void> {
-  const row = page.locator("li.c-pitch").filter({ hasText: PLACES[place].name });
+  const name = PLACES[place].name;
+  const row = page.locator("li.c-pitch").filter({ hasText: name });
   const radio = row.getByRole("radio", { name: choice });
+  const pick = row.getByRole("button", { name: `I'm in, ${name}` });
+  await expect(radio.or(pick)).toBeVisible();
+  const simple = await pick.isVisible();
+  if (simple) expect(choice, "\"Simply decide\" has no Maybe or Pass").toBe("In");
   const saved = page.waitForResponse((r) => r.url().includes("/vote") && r.request().method() !== "OPTIONS");
-  await radio.click();
+  await (simple ? pick : radio).click();
   expect((await saved).ok()).toBeTruthy();
-  await expect(radio).toBeChecked();
+  if (simple) await expect(row.getByRole("button", { name: `Your pick: ${name}`, pressed: true })).toBeVisible();
+  else await expect(radio).toBeChecked();
 }
 
 /** A new friend makes an account from the plans page and joins with the six-letter code. */

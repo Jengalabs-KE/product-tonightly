@@ -1,5 +1,153 @@
 # Status
 
+## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
+
+Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
+
+## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
+
+Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.
+
+## 23 Dec 2026: the line shown when a plan locks says what happened (pf35f), checked and ready to land
+
+Second check (`.review/pf35f-c2.md`): the branch's major is closed. Two other lock lines, older than the branch, are still untrue and have their own task (pf35fm).
+
+## 23 Dec 2026: splitting a bill when someone joined by link (pxsplit), checked and ready to land
+
+Second check (`.review/pxsplit-c2.md`): no blockers, no majors, three minors.
+
+## 23 Dec 2026: takedowns and source purges (pxdrill), checked and ready to land
+
+Second check (`.review/pxdrill-c2.md`): no blockers, no majors, six minors. Database step renumbered to 20261224000100.
+
+## 23 Dec 2026: invite codes for testers (pt1), checked and ready to land
+
+Second check (`.review/pt1-c2.md`): no blockers, no majors, six minors. Switched on only where `TESTER_CODES` is set; see docs/ops/TESTER-CODES.md before switching.
+
+## 23 Dec 2026: browsers that block storage no longer share one sign-in limit (pxdevtext), checked and ready to land
+
+Review `.review/pxdevtext-r1.md`: no blockers, no majors, one minor.
+
+## 23 Dec 2026: a venue's late yes no longer books a table the plan moved away from (pxagent), checked and ready to land
+
+Second check (`.review/pxagent-c2.md`): no blockers, no majors. Fix its minors 1, 2 and 4 before any real venue is switched on. Migration renumbered to 20261224000000. Deploy order: migration, then API, worker and notify.
+
+## 23 Dec 2026: safety reports keep what was added (pxrep), checked and ready to land
+
+Second check (`.review/pxrep-c2.md`): no blockers, no majors, six minors. Migrations renumbered to 20261223160000 and 20261223170000. After the new API is up, run 20261223160000_pxrep_01_reports.sql once more.
+
+## 23 Dec 2026: safer night screens (pxnight), checked and ready to land
+
+Review `.review/pxnight-r1.md`: the branch adds no blocker or major. Three majors in it are older than the branch (safety messages, and what stays on a shared phone) and have their own task.
+
+## 23 Dec 2026: venue pages: claim by keyboard, and a session that survives a reload (pvven), checked and ready to land
+
+Review `.review/pvven-r1.md`: no blockers, no majors, seven minors (finding 1 is worth doing soon).
+
+## 23 Dec 2026: the terms of use page and the legal links (pxterms), checked and ready to land
+
+Second check (`.review/pxterms-c2.md`): no blockers, no majors, eight minors. The wording is a draft an advocate has not approved, and the page says so.
+
+## 23 Dec 2026: terms of use pages and legal links (pxterms, first fix), ready for its second review
+
+- **Terms:** the web's `/terms` and the site's `/terms/` both show the words of `docs/legal/02-terms-of-use.md`, marked Draft and [TOU-1]. Tests fail when either differs from the document.
+- **Legal links on the web:** a build with no landing site address no longer links to the visitor's own machine. Privacy opens the web app's `/privacy`; removal shows the support email. `STAGING_LANDING_URL` turns on the site's pages later.
+- **Next:** second review. Still open: no page shows the community rules or the takedown policy.
+
+## 23 Dec 2026: a way out of the name step (pxname), checked and ready to land
+
+Second check (`.review/pxname-c2.md`): no blockers, no majors, eight minors.
+
+## 23 Dec 2026: safety reports are read before they are closed (pxrep, first fix), ready for its second review
+
+Staff cannot close a report that changed after they opened it, and party safety reports come first. A second report about a Take by the same person is now never dropped: a safety concern moves the report up however old it is, and every word is kept. Review: `.review/pxrep-r1.md`; hand-over: `.handover/pxrep-fix1.md`. Deploy: both migrations, then API and console, then discovery.
+
+Open: one minor (another person's report saved in the same few milliseconds as the queue is read).
+
+## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
+
+Third check (`.review/pvcons-c3.md`): no blockers, no majors. After a withdrawal nothing more is saved, also when both arrive together.
+
+Open: four minors in the review (two need small follow-ups: the warehouse flag and an old marketing job). Before real users: a one-time clean-up of what was left by withdrawals made before this. Decide before an AI key is set: typed questions to Tilly after a "no". Small follow-up: the latest consent answer is chosen by clock time, so a database clock that steps back can pick the older one (seen on a developer machine; the race tests fail there for that reason). One WhatsApp test now records consent before it links a number.
+
+## 23 Dec 2026: money owed after an account is deleted (pxbill), checked and ready to land
+
+Review `.review/pxbill-r1.md`: no blockers, no majors, four minors. Its migration number 20261223130000 is also used on two branches not yet landed; they need new numbers.
+
+## 23 Dec 2026: the age tick never shows another person's answer (pxage), checked and ready to land
+
+Third check (`.review/pxage-c3.md`): no blockers, no majors, three known minors.
+
+## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
+
+Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.
+
+Open: three minors in the review. The plan page is at its 300 KB limit, so the next shared web change must save weight first. Older: visitors on one address share 20 Asks a day, not the 200 the README says.
+
+## 23 Dec 2026: Ask on the web as the signed-in person (pxasksignin, first fix), ready for its second review
+
+A signed-in Ask uses the person's own limit and saved needs. If the sign-in has ended, Tilly still answers and the page says saved allergies and diet were not used. Review: `.review/pxasksignin-r1.md`; hand-over: `.handover/pxasksignin-fix1.md`.
+
+Open: the plan page is 5 bytes under its 300 KB limit and needs a weight-saving task.
+
+## 23 Dec 2026: WhatsApp service, order, retries and STOP (pvwa), checked and ready to land
+
+Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifted only by a START sent at the same time or later, and a venue claim no longer lifts it.
+
+Open: the nine minors in the review.
+
+## 23 Dec 2026: the link limit counts each visitor (pfsecip), checked and ready to land
+
+Second check (`.review/pfsecip-c2.md`): no blockers, no majors. Must be in before pfsecm goes to the test site. The server needs the guest gateway secret set, and the first deploy needs the profile of the link in use (see the runbook and `.handover/pfsecip.md`).
+
+Open: the five small points in the review.
+
+## 23 Dec 2026: opted-out addresses and the AI spend cap (pvai), checked and ready to land
+
+Second check (`.review/pvai-c2.md`): no blockers, no majors. A model call that fails after it was sent now keeps its estimate, and an opted-out address is matched in its standard form in the Ask and in discovery.
+
+Open: the eight minors in the review (first: an opt-out that cannot be read blocks nothing and nobody is told).
+
+## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
+
+Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.
+
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
+## 23 Dec 2026: one count of who is coming (pf35a), checked and ready to land
+
+Review `.review/pf35a-r1.md`: no blockers, no majors, nine minors. Guests in the browser now count in the header, the night page and the phone's table size.
+
+Open until pf20 lands: the plan page's decided card and the booking sheet still count account holders only, so one page can show two numbers. The plan page is within 0.2 KB of its 300 KB limit: pf20 must save weight before it lands.
+
+## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
+
+`docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.
+
+Open: the yes or no questions in the document are for the founder; the questions for an advocate are unanswered; a fluent Swahili speaker must read the notices.
+
+## 23 Dec 2026: booking hand-offs to the desk (pf25), checked and ready to land
+
+Third check (`.review/pf25-c2.md`): no blockers, no majors. The migration was renumbered to `20261223110000`. Deploy order: migration, then API, then console. Demo venues only.
+
+Open: the three one-line minors in the review. Own task before any real venue: the booking agent can still confirm a table the plan has moved away from (older than this work).
+
+## 23 Dec 2026: premium feel, phone night and party screens (pfp6), checked and ready to land
+
+Review `.review/pfp6-r1.md`: no blockers, no majors, six minors. Not yet tried on a real phone: see the list in the review.
+
+## 23 Dec 2026: takedown drill and deletion in every store (pf18), checked and ready to land
+
+Fourth check (`.review/pf18-c3.md`): no blockers, no majors. Migration `20261222180000` is older than ones already on main: the deploy must allow it to be applied after them.
+
+Open: five minors in the review, as one later row. Still to build: the tag on events at a removed venue. Whoever lands the source-switch table later must add it to `infra/jobs/drill/test_registry.py`.
+
 ## 23 Dec 2026: plans kept without an account (pf27), checked and ready to land
 
 Fourth check (`.review/pf27-c3.md`): no blockers, no majors. `/plans/[id]` has 0.6 KB left of its 300 KB.
@@ -11,6 +159,14 @@ Open: the four minors in the review. Next, as their own tasks: the phone's name 
 Second check (`.review/pf37a-c1.md`): no blockers, no majors. Account deletion now also clears the pay-to number, open Square ups and unposted review photos. Apply migration `20261223100000` before the new API.
 
 Open minors: see the review, findings 1 to 6.
+
+## 23 Dec 2026: booking hand-offs (pf25), second fix, on its branch, not landed
+
+Both majors and minors 3 to 6 in `.review/pf25-c1.md` are fixed. Next: a check of these changes, then landing.
+
+Deploy order: apply migration `20261223110000` first, then the API, then the console. Do not use "Take over" until the new API is live.
+
+Open minors: a second request can start while the desk holds a failed one; a suspended member can become the new organiser; friends can read the desk's question. Waiting on Nilay: a yes or no answer to the desk's question.
 
 ## 23 Dec 2026: sign-in attempt limits (pf37b), checked and ready to land
 

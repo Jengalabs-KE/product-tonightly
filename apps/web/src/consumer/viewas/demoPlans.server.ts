@@ -4,7 +4,7 @@
 // the browser.
 import { createClient, type Client } from "@tonightly/contracts";
 import { API_URL_SERVER } from "../lib/config";
-import { DEMO_CODE, DEMO_PEOPLE, TITLE_PREFIX, type DemoPlan } from "./viewas";
+import { DEMO_CODE, DEMO_PEOPLE, TITLE_PREFIX, VIEW_AS_CLOSED, type DemoPlan } from "./viewas";
 
 const STAGE_ORDER = ["draft", "gathering", "voting", "locked", "booking", "booked", "happened", "cancelled", "expired"];
 
@@ -13,7 +13,8 @@ let held: { token: string; until: number } | null = null;
 async function organiserToken(api: Client): Promise<string> {
   if (held && held.until > Date.now()) return held.token;
   const phone = DEMO_PEOPLE.organiser.phone;
-  await api.call("otpStart", { body: { phone, deviceId: "demo-view-as-page" } });
+  const start = await api.call("otpStart", { body: { phone, deviceId: "demo-view-as-page" } });
+  if (start.codeKind === "invite") throw new Error(VIEW_AS_CLOSED);
   const s = await api.call("otpVerify", { body: { phone, code: DEMO_CODE, deviceId: "demo-view-as-page", platform: "web" } });
   held = { token: s.accessToken, until: Date.parse(s.expiresAt) - 60_000 };
   return s.accessToken;

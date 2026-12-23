@@ -79,11 +79,32 @@ describe("limits", () => {
     const edited = await me.api.call("updateTake", { params: { takeId: take.id }, body: { overall: 5, text: "Better the second time." } });
     expect(edited.take).toMatchObject({ overall: 5, text: "Better the second time." });
     expect(edited.take.editedAt).not.toBeNull();
-    // Deleting does not reset the clock.
-    await me.api.call("deleteTake", { params: { takeId: take.id } });
-    await expectError(me.api.call("createTake", quick(place, 5)), 409);
+    // An older Take no longer counts.
     await env.admin.sql`update public.takes set created_at = now() - interval '31 days' where id = ${take.id}`;
     await me.api.call("createTake", quick(place, 5));
+  });
+
+  it("lets the person post again after Undo or Delete, and still stops a second live one", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 3));
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    await me.api.call("createTake", quick(place, 5));
+    const e = await expectError(me.api.call("createTake", quick(place, 4)), 409, "conflict");
+    expect(e.message).toMatch(/Edit that one/);
+  });
+
+  it("does not let delete-and-post get round a hidden Take", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const { take } = await me.api.call("createTake", quick(place, 1, { text: "Ring 0712 000 222 for tables" }));
+    expect(take.status).toBe("hidden_pending");
+    await me.api.call("deleteTake", { params: { takeId: take.id } });
+    const e = await expectError(me.api.call("createTake", quick(place, 1)), 409, "conflict");
+    expect(e.message).toMatch(/was hidden/);
+    expect(e.message).not.toMatch(/Edit that one/);
+    await env.admin.sql`update public.takes set created_at = now() - interval '31 days' where id = ${take.id}`;
+    await me.api.call("createTake", quick(place, 1));
   });
 
   it("counts an event the same way, and only once it has started", async () => {

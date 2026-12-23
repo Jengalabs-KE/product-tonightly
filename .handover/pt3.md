@@ -2,7 +2,7 @@
 
 Status: finished. Not checked by a reviewer yet.
 Ran as: the model the brief set, effort medium.
-Branch: `claude/tester-mark-demo-reset-hb32zt`, from main at `43482c62a`.
+Branch: the one this session was given (ends `tester-mark-demo-reset-hb32zt`), from main at `43482c62a`.
 Migration: one, `20261224070000_pt3_01_account_marks.sql`. New setting: none. Staging was not touched.
 
 The backup and restore lines are left out: they are task pt3a, already on main.

@@ -340,7 +340,7 @@ class _Watch:
         self.original = fetcher.transport
         self.answers: dict[str, Response | None] = {}  # robots.txt URL -> its answer (None: no answer at all)
         self.refused: list[str] = []                   # URLs stopped here before any request
-        self.hops: set[str] = set()                    # where a robots.txt redirect points: also a robots.txt answer
+        self.hop: str | None = None  # where the robots.txt redirect being followed points: the next request only
         self.depth = 0
 
     def __enter__(self) -> "_Watch":
@@ -356,12 +356,14 @@ class _Watch:
         return False
 
     def _transport(self, url: str, headers: dict[str, str], timeout: float) -> Response:
+        # The fetcher asks a robots.txt redirect target straight after the redirect, so a hop counts once.
+        hop, self.hop = self.hop, None
         kind = refused_host(_host(url))
         if kind:
             self.refused.append(url)
             raise Blocked(f"{url}: {REFUSED_WHY[kind]}")
         key = _key(url)
-        is_robots = key in self.hops or urlsplit(url).path == "/robots.txt"
+        is_robots = key == hop or urlsplit(url).path == "/robots.txt"
         try:
             resp = self.original(url, headers, timeout)
         except Exception:
@@ -372,7 +374,7 @@ class _Watch:
             self.answers[key] = resp
             if resp.status in REDIRECTS and resp.location:
                 try:
-                    self.hops.add(_key(urljoin(url, resp.location)))
+                    self.hop = _key(urljoin(url, resp.location))
                 except ValueError:
                     pass
             if resp.status == 200 and robots_state(resp) == "unreadable":
@@ -449,10 +451,13 @@ def _probe(res: SiteResult, start: str, fetcher: PoliteFetcher, watch: _Watch | 
             if len(watch.refused) > before:
                 kind = refused_host(_host(watch.refused[-1])) or "blocked"
                 return _skip(res, kind, f"leads to {REFUSED_WHY.get(kind, 'a host that is never fetched')}")
-            unreadable = [u for u, r in watch.answers.items()
-                          if (u not in known or host_of(u) == res.host) and (r is None or (r.status not in REDIRECTS and robots_state(r) == "unreadable"))]
+            unreadable = [r for u, r in watch.answers.items()
+                          if u not in known and (r is None or (r.status not in REDIRECTS and robots_state(r) == "unreadable"))]
+            # A host's robots.txt is asked for once a run: for an earlier read, follow its own redirects.
+            own = [watch.robots(_origin(u)) for u in known if u.endswith("/robots.txt") and host_of(u) == res.host]
+            unreadable += [r for state, r in own if state == "unreadable"]
             if unreadable:
-                last = watch.answers[unreadable[-1]]
+                last = unreadable[-1]
                 res.robots = {"state": "unreadable", "http_status": last.status if last else None}
                 return _skip(res, "robots-unreadable", f"robots.txt could not be read ({e})")
             return _skip(res, _kind_of(str(e)), str(e))

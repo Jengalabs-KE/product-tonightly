@@ -584,3 +584,29 @@ def test_a_robots_txt_redirect_that_ends_at_a_web_page_is_unreadable_and_the_pag
              "https://v.example/welcome": "<!doctype html><title>Welcome</title>", "https://v.example/": FEED}
     report, calls = run(table, ["https://v.example/"])
     assert report.sites[0].reason_kind == "robots-unreadable" and "https://v.example/" not in calls
+
+
+def test_a_robots_txt_redirect_is_not_remembered_against_a_later_page_request():
+    table = {"https://old.example/robots.txt": {"status": 301, "location": "https://new.example/"},
+             "https://new.example/": FEED}
+    report, calls = run(table, ["https://old.example/", "https://new.example/"])
+    old, new = report.sites
+    assert (old.status, old.reason_kind) == ("skipped", "robots-unreadable") and "https://old.example/" not in calls
+    assert new.status == "proposed", new.skipped_because
+    assert [f["url"] for f in new.feeds] == ["https://new.example/feed"]
+
+
+def test_a_later_page_that_fails_is_not_blamed_on_an_old_robots_txt_redirect():
+    table = {"https://old.example/robots.txt": {"status": 301, "location": "https://new.example/"},
+             "https://new.example/": {"text": "<title>x</title>"},
+             "https://new.example/gone": {"status": 404}}
+    report, _ = run(table, ["https://old.example/", "https://new.example/gone"])
+    assert report.sites[1].reason_kind == "unreachable", report.sites[1].skipped_because
+
+
+def test_a_second_venue_on_a_host_whose_redirected_robots_txt_is_unreadable_is_told_so():
+    table = {"https://v.example/robots.txt": {"status": 302, "location": "/welcome"},
+             "https://v.example/welcome": "<!doctype html><title>Welcome</title>"}
+    report, calls = run(table, ["https://v.example/one", "https://v.example/two"])
+    assert [s.reason_kind for s in report.sites] == ["robots-unreadable"] * 2
+    assert calls == ["https://v.example/robots.txt", "https://v.example/welcome"]

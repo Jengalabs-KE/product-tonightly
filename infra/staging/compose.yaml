@@ -103,6 +103,9 @@ services:
       TONIGHTLY_API_URL: http://api:5185
       # The guest pages tell the API each guest's own address with this (same value as the API's).
       GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}
+      # The web reads no such setting. It is here so that switching it replaces this container: the web
+      # keeps copies of place pages, and an old copy still has a real venue's number and buttons.
+      TESTER_CODES: ${TESTER_CODES:-}
     restart: unless-stopped
     networks: [staging]
     mem_limit: 768m

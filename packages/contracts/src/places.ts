@@ -60,6 +60,8 @@ export const Place = PlaceCard.extend({
    * older API) means "No photo yet": the apps show the art, never a stock picture.
    */
   photos: z.array(PlacePhoto).optional(),
+  /** pt4: set only during the friends' test, on a real venue: show it and offer no booking. */
+  bookingNote: z.string().nullable().optional(),
 });
 export const PlaceResponse = z.object({ place: Place });
 
@@ -158,6 +160,8 @@ export const Event = EventCard.extend({
   timeZone: z.string(),
   /** The social buzz label (pui41); `null` or missing when the event has none. */
   buzz: BuzzField.nullable().optional(),
+  /** pt4: set only during the friends' test, on a real venue: show it and offer no booking. */
+  bookingNote: z.string().nullable().optional(),
 });
 export const EventResponse = z.object({ event: Event });
 export const EventListQuery = z.strictObject({

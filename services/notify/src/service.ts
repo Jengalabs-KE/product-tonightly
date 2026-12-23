@@ -83,6 +83,8 @@ export interface NotifierOptions {
    * so a simulation never holds up or claims a real message.
    */
   simulation?: boolean;
+  /** Asked just before each message is decided. False: it is dropped as no longer fitting (apps/api's venue guard). */
+  mayGo?: (tx: Tx, row: Pick<Row, "type" | "payload">) => Promise<boolean>;
 }
 
 type Claimed = { row: Row; decision: Extract<Decision, { action: "send" }>; content: Content; devices: Device[]; claimedAt: Date };
@@ -221,6 +223,7 @@ export class Notifier {
         return { id, result: "failed", why: "unknown type" };
       }
       const loaded = await loadFacts(tx, row, def, now);
+      if (this.opts.mayGo && !(await this.opts.mayGo(tx, row))) loaded.facts.targetGone = true;
       const d = decide(loaded.facts, cfg);
       if (d.action === "suppress") {
         // Held back, but still worth a line in Activity (in the app, not on the lock screen),

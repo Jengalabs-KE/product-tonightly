@@ -114,7 +114,7 @@ WhatsApp (`whatsapp_messages`, `whatsapp_contacts`), payments (`payment_intents`
 >
 > **Other services that get some data:** OpenFreeMap draws the web map, so it gets your internet address and the area you look at. [If push is on: Expo, and Apple or Google, carry our notifications.] [If the test link uses it: Cloudflare carries all traffic to the test site.] They may be outside Kenya, where privacy rules can differ. If you tap a link to another service, such as WhatsApp or Google Maps, that service gets what you send it.
 >
-> **Please don't add** allergies, health or faith details, a trusted contact's number, or anything secret. Tilly's bookings are pretend. If you call or message a place yourself, that is real.
+> **Please don't add** allergies, health or faith details, a trusted contact's number, or anything secret. Bookings in this test are pretend, and only at made-up places. We hide real places' numbers and booking links. Please don't look a real place up and call or message it for this test: that would be real.
 >
 > **How it is protected:** you need your own code to get in, and your phone number is stored locked. But this is a test, so things can go wrong. If your data leaks, we will tell you.
 >
@@ -207,7 +207,7 @@ This friend gives no phone number, needs no code of their own and has no delete 
 | Photo and voice uploads | Off while storage settings are empty | `apps/api/src/modules/system/uploads.ts` answers "not switched on here yet" **[check on server]** |
 | WhatsApp messages | Off: its worker is not in the staging set-up | `infra/staging/compose.yaml` |
 | Bookings by Tilly | Must stay on made-up venues | Row PT4. The booking helper refuses any venue not on the demo list (`demo_venues`) **[tested]** |
-| **Booking a place yourself** | **On, and real** | A decided plan offers the organiser "Message on WhatsApp" and "Call them", with the venue's listed number (`apps/web/src/consumer/plan/Decided.tsx`, `IDecideHome.tsx`; phone: `apps/mobile/src/features/plan/booking/Sheet.tsx`). Place pages have the same kind of buttons. Staging holds real Nairobi places, so a tester can hold a real table. **PT4's check, "no message can reach a real venue", must cover these buttons too**, or the notice must say they are real, as it does now |
+| **Booking a place yourself** | **Made-up venues only, while `TESTER_CODES` is on** | The API takes a real venue's number, site, social pages, ticket links and ready-to-send texts out of every answer, and refuses the booking (`apps/api/src/lib/venue-guard.ts`). The page says "Booking isn't available in this test" **[tested]**. The switch must also replace the web container, which keeps pages for a while: `docs/ops/TESTER-CODES.md`, steps 4 and 6 **[check on server]**. A tester can still look a place up elsewhere and call it, so the notice asks them not to |
 | Web map | On | The browser asks OpenFreeMap for the map (row 42) |
 | Public test link | **[check on server]** | If it uses the tunnel in `infra/staging/compose.yaml`, Cloudflare carries all traffic (row 42) |
 | Payments | Off: nothing takes money | Bill split only does sums |
@@ -309,7 +309,7 @@ We found no rule in the texts we read that says an advocate must approve a test 
 | 9 | Notice: Takes and profile. It says the profile is hidden during the 7 days | The name goes, but the Take stays public until the account is deleted | Hide Takes of leaving accounts in `apps/api/src/modules/takes/views.ts`, or say so |
 | 10 | Phone, food needs: "we never suggest a place that won't work for you" | Places with unknown allergy facts are still suggested (U1) | Change the words in `apps/mobile/src/features/onboarding/screens/Needs.tsx`. This is a safety risk |
 | 23 | The phone code's own notes say the trusted contact and night cards are removed at sign-out (`apps/mobile/src/features/night/data/store.ts`) | Done on the phone: every sign-out clears them (row 41). Done in the browser too: the night card, and the usual spend and areas given at sign-up, go when a sign-in ends (`apps/web/src/consumer/session/browserKeys.ts`) | Nothing |
-| 24 | Row PT4: "No message can reach a real venue" | The self-booking buttons open WhatsApp or a call to the venue's listed number (section 3) | Hide the buttons for testers in `apps/web/src/consumer/plan/Decided.tsx`, `IDecideHome.tsx`, the place page and the phone's booking and place sheets, or keep the notice line that says they are real |
+| 24 | Row PT4: "No message can reach a real venue" | Done: with `TESTER_CODES` on, a real venue's Call, WhatsApp, site and ticket buttons are gone on web and phone, and bookings there are refused (section 3) | Nothing in the code. Check it on the server after the switch |
 
 **Fix before the beta**
 
@@ -354,4 +354,4 @@ Official copies on the Data Commissioner's site, read 22 Dec 2026. Sections 29 t
 8. Delete all tester data 30 days after the test ends, except the few records the notice names? **We suggest yes.** Yes / No
 9. Hold the first tester until the advocate says whether the 60-day wait in section 31(5) applies? **We suggest yes.** Yes / No
 10. Keep the first testers on the web until the phone app clears what it keeps (section 6, line 23)? **We suggest yes.** Yes / No
-11. Hide the "Message on WhatsApp" and "Call them" buttons for venues during the test? If no, the notice tells testers they are real. Yes / No
+11. Hide the "Message on WhatsApp" and "Call them" buttons for real venues during the test? **Built that way (row PT4), and the notice now says so.** If you want them back, the notice must say they are real. Yes / No

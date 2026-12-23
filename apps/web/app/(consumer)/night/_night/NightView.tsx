@@ -96,7 +96,7 @@ export function NightView(p: NightViewProps) {
               <div data-testid="booking-block">
                 <Text variant="label" as="p">Booking</Text>
                 <Text variant="caption" color="muted" as="p">
-                  Bookings made in the Plansy app show their code there. To book from here, message or call the venue yourself.
+                  Bookings made in the Plansy app show their code there. {v?.bookingNote ?? "To book from here, message or call the venue yourself."}
                 </Text>
               </div>
             </section>

@@ -5,6 +5,7 @@ import { configWarnings } from "./config";
 import type { Deps } from "./deps";
 import { ApiError } from "./lib/errors";
 import { errorResponse, mountRoutes, type Handlers } from "./lib/http";
+import { venueOutlet } from "./lib/venue-guard";
 import { adminActionRoutes, mountAdmin } from "./modules/admin";
 import { advisoryHandlers } from "./modules/advisory/routes";
 import { approvalHandlers } from "./modules/approvals/routes";
@@ -142,6 +143,7 @@ export function buildApp(deps: Deps, opts: AppOptions = {}): Hono {
     }),
   );
   app.use("*", bodyLimit({ maxSize: 64 * 1024, onError: (c) => errorResponse(deps, c, new ApiError(413 as 400, "bad_request", "That request is too big.")) }));
+  app.use("*", venueOutlet(deps)); // pt4: with testers on, no answer or redirect carries a real venue's contact
   mountLinkouts(app, deps); // LO link-outs (extraRouteTables.linkouts); before mountRoutes, as the module asks
   mountRoutes(app, deps, allHandlers);
   mountTakes(app, deps); // B30's table (extraRouteTables.takes)

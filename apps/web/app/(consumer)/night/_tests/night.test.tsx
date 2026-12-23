@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, TEST_NO_BOOKING } from "@tonightly/contracts";
 import { buildCard, leaveState, morningAfter, phaseLine, phaseOf, whoLine, type NightCard, type NightPhase } from "../_night/card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, telUrl, whatsappToUrl } from "../_night/links";
 import { loadMarks, loadNight, loadTravel, readSavedCard, saveCard, saveTravel, savedAgo, sendHere, sendHomeSafe } from "../_night/load";
@@ -40,6 +40,27 @@ describe("the night page shows the plan from the real route", () => {
     expect(c.people.map((p) => p.name)).toEqual(["Amani", "Wanjiru", "Otieno", "Achieng"]);
     expect(c.people.find((p) => p.me)?.id).toBe(ME);
     expect(c.organiserName).toBe("Amani");
+  });
+
+  it("a real venue in the friends' test says it can't be booked, in place of asking you to call it", async () => {
+    const { card: c, world } = await card();
+    expect(text(html(<NightView {...props(c, START - 3 * 3600_000)} />))).toContain("message or call the venue yourself");
+    // The API sends the note with the place or the event, and no number.
+    const base = world.api(ME);
+    for (const kind of ["place", "event"]) {
+      const api = { ...base, call: async (name: string, req: unknown) => {
+        if (name === "getEvent") return { event: { bookingNote: TEST_NO_BOOKING } };
+        const r = (await base.call(name as "getPlace", req as never)) as unknown as { place: object; pitches: object[] };
+        if (name === "getPlace") return { place: { ...r.place, phone: null, whatsapp: null, bookingNote: TEST_NO_BOOKING } };
+        if (name === "listPitches" && kind === "event") return { pitches: r.pitches.map((p) => ({ ...p, placeId: null, eventId: "e1" })) };
+        return r;
+      } } as unknown as typeof base;
+      const r = await loadNight(api, PLAN, ME);
+      if (r.kind !== "ready") throw new Error(r.kind);
+      const t = text(html(<NightView {...props(r.card, START - 3 * 3600_000)} />));
+      expect(t, kind).toContain(TEST_NO_BOOKING);
+      expect(t, kind).not.toMatch(/call the venue|message the venue/i);
+    }
   });
 
   it("draws where, when and who, with directions, ride links and Square up as plain links", async () => {

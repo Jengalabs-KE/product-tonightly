@@ -2,7 +2,7 @@
  * The event page (screen 19): details, where it came from and when we checked, Get tickets (the
  * organiser's own link) and Plan this. Tickets are never sold here (docs/product/09).
  */
-import { ApiCallError, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
+import { ApiCallError, isMadeUpVenueName, MADE_UP_VENUE, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useState } from "react";
@@ -201,6 +201,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           {/* Below the date tile, so it never sits over the hero (U1 low-data). */}
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <Text variant="title-1" heading>{event.title}</Text>
+          {isMadeUpVenueName(venue.data?.name) ? <Tag>{MADE_UP_VENUE}</Tag> : null}
           {event.placeId ? (
             <View style={{ gap: space[1] }}>
               <View testID="event-venue" style={{ minHeight: venueHeight }}>
@@ -218,10 +219,10 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               <Text variant="headline">Tickets</Text>
               <Text variant="headline">{eventPrice(event.priceFromMinor, event.currency)}</Text>
             </View>
-            <Text variant="footnote" color="text-muted">{ticket ? "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee." : "No ticket link yet. Check with the organiser."}</Text>
+            <Text variant="footnote" color="text-muted">{event.bookingNote ?? (ticket ? "Sold by the organiser on their own page. Plansy doesn't sell tickets or take a fee." : "No ticket link yet. Check with the organiser.")}</Text>
           </Surface>
           {/* pt28: only on sold-out events that have not started (DECISIONS #50). */}
-          {!ended && ticketAlertOffered(event, now) ? <FreedAlertRow target={{ kind: "ticket", eventId: event.id }} name={event.title} /> : null}
+          {!ended && !event.bookingNote && ticketAlertOffered(event, now) ? <FreedAlertRow target={{ kind: "ticket", eventId: event.id }} name={event.title} /> : null}
           <View style={{ gap: space[2] }}>
             <TrustMark kind={event.label} />
             <Text variant="body" color="text-2">{LABEL_WORDS[event.label]}</Text>

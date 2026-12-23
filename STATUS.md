@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: made-up venues for testers carry their label (pt4), checked and ready to land
+
+Check of the fix (`.review/pt4-chk1.md`): no blockers, no majors, three minors. No server setting changed.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

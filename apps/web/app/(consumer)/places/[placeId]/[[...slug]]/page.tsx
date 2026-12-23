@@ -8,7 +8,7 @@ import { EventTile, PlaceCheckedLine, placeChecked } from "@/src/consumer/compon
 import { ButtonLink } from "@/src/consumer/components/links";
 import { ClaimThisPage, DirectionsLink, ReportProblem, SaveButton, ShareButton, SuggestToPlan } from "@/src/consumer/components/PlaceActions";
 import { FreedAlertButton } from "@/src/consumer/components/FreedAlert";
-import { iDecideOn, isPlaceStale, takesPlansyBookings } from "@tonightly/contracts";
+import { iDecideOn, isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, takesPlansyBookings } from "@tonightly/contracts";
 import { Tabs } from "@/src/consumer/components/Tabs";
 import { areaNameAt } from "@/src/consumer/lib/areas";
 import { SITE_URL } from "@/src/consumer/lib/config";
@@ -90,6 +90,8 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
   const askOn = iDecideOn(process.env); // plan/25
   const bookable = place.status === "open" || place.status === "unverified";
 
+  const callAhead = place.bookingNote ? "" : " Call ahead.";
+
   const overview = (
     <div className="c-stack">
       {place.description ? <Text variant="body-lg" color="text-2" as="p">{place.description}</Text> : null}
@@ -115,10 +117,10 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             </tbody>
           </table>
         ) : (
-          <Text variant="body" color="muted" as="p" style={{ marginTop: "0.5rem" }}>We don&apos;t have checked hours yet. Call ahead.</Text>
+          <Text variant="body" color="muted" as="p" style={{ marginTop: "0.5rem" }}>We don&apos;t have checked hours yet.{callAhead}</Text>
         )}
         {week && !hoursChecked ? (
-          <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{place.lastVerified ? `Last ${placeChecked(place, now).text.replace("Checked", "checked")}. They may have changed: call ahead.` : "We haven't checked these hours. Call ahead."}</Text>
+          <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>{place.lastVerified ? `Last ${placeChecked(place, now).text.replace("Checked", "checked")}. They may have changed${place.bookingNote ? "." : ": call ahead."}` : `We haven't checked these hours.${callAhead}`}</Text>
         ) : null}
       </section>
       <section aria-labelledby="contact-h">
@@ -127,7 +129,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
           {telHref ? <ButtonLink href={telHref} variant="ghost" size="sm" icon="device-mobile">Call</ButtonLink> : null}
           {website ? <ButtonLink href={website} variant="ghost" size="sm" icon="link" external>Website</ButtonLink> : null}
           {place.instagram ? <ButtonLink href={`https://www.instagram.com/${encodeURIComponent(place.instagram.replace(/^@/, ""))}/`} variant="ghost" size="sm" icon="link" external>Instagram</ButtonLink> : null}
-          {!telHref && !website && !place.instagram ? <Text variant="body" color="muted">No contact details yet.</Text> : null}
+          {!telHref && !website && !place.instagram ? <Text variant="body" color="muted">{place.bookingNote ? "Hidden in this test." : "No contact details yet."}</Text> : null}
         </div>
       </section>
     </div>
@@ -183,8 +185,12 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
             {place.isClaimed ? <CredentialMark pill>Claimed by the venue</CredentialMark> : <TrustLabel kind="not-claimed" />}
             <TrustLabel kind={placeTrust(place)} />
             <PlaceCheckedLine place={place} now={now} />
+            {isMadeUpVenueName(place.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
             {open ? <Badge tone={open.open ? "success" : "promo"} icon="clock">{open.text}</Badge> : null}
           </div>
+
+          {/* pt4: a real place in the friends' test. The server has already taken its number and links out. */}
+          {place.bookingNote ? <Notice tone="dusk">{place.bookingNote}</Notice> : null}
 
           <div className="c-mini-actions">
             {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" size="sm" icon="users-three" className="c-phone-only">Start a plan</ButtonLink> : null}
@@ -237,7 +243,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
         <aside className="c-aside" aria-labelledby="book-h">
           <div className="c-panel" style={{ padding: "1.375rem" }}>
             <Text variant="title-3" as="h2" id="book-h">Go with friends</Text>
-            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet"}</Text>
+            <Text variant="caption" color="muted" as="p" style={{ marginTop: 2 }}>{place.bookingNote ?? (place.bookingMethod ? BOOKING[place.bookingMethod] : "Booking method not known yet")}</Text>
             <div className="c-stack" style={{ marginTop: "1rem", gap: "0.5rem" }}>
               {takesPlans ? <ButtonLink href={`/plans/new?placeId=${place.id}`} variant="glow" icon="users-three" full>Start a plan with friends</ButtonLink> : <Text variant="body" color="muted" as="p">Not taking plans while it&apos;s closed.</Text>}
               {takesPlans && askOn ? <ButtonLink href={`/plans/ask?placeId=${place.id}`} prefetch={false} variant="secondary" full>Ask the group</ButtonLink> : null}
@@ -252,7 +258,7 @@ export default async function PlacePage({ params }: { params: Promise<Params> })
               ) : null}
             </div>
             <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem", textAlign: "center" }}>
-              Your crew votes on the web, no app needed. Book with the venue directly; Plansy never charges you.
+              Your crew votes on the web, no app needed.{place.bookingNote ? "" : " Book with the venue directly; Plansy never charges you."}
             </Text>
           </div>
         </aside>

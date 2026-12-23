@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { TESTER_CODES_AND_SENDER } from "../../config";
 import type { Deps } from "../../deps";
 import type { Tx } from "../../lib/db";
 import { AgentOutbox, DbClaimClient, DbDiscoveryQueue, DbHuddleClient, DbMediaStore, DbTillyClient, MemoryBlobStore, SupabaseBlobStore, type BlobStore } from "./adapters";
@@ -73,6 +74,8 @@ export class WhatsappRuntime {
     this.transport =
       opts.transport ??
       (cfg.liveTransport ? new FetchTransport(g.graphBaseUrl, g.accessToken) : new FakeGraph(g.venuePhoneNumberId ? [g.phoneNumberId, g.venuePhoneNumberId] : g.phoneNumberId));
+    // pt4: every WhatsApp message leaves through this transport. With testers on it must be the stand-in.
+    if (deps.config.testerCodes && this.transport.simulated !== true) throw new Error(`${TESTER_CODES_AND_SENDER}the WhatsApp transport`);
     this.blobs =
       opts.blobs ??
       (deps.config.storage.url && deps.config.storage.serviceKey && cfg.liveTransport ? new SupabaseBlobStore(deps.config.storage.url, deps.config.storage.serviceKey) : new MemoryBlobStore());

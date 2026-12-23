@@ -8,7 +8,7 @@ import { icsFile } from "../../_lib/ics";
 import { directionsUrl, pitchMeta } from "../../_lib/places";
 import { art } from "./VoteCard";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
-import { comingOf, eventOffHeadline, eventStatusWord, webLink, type ResponseOf } from "@tonightly/contracts";
+import { comingOf, eventOffHeadline, eventStatusWord, placeShutHeadline, placeShutNotice, webLink, type ResponseOf } from "@tonightly/contracts";
 import type { Place } from "../../_lib/types";
 
 type Event = ResponseOf<"getEvent">["event"];
@@ -76,7 +76,9 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
 
   const name = winner.target?.name ?? "The winning spot";
   const changed = eventStatusWord(event?.status ?? winner.target?.eventStatus);
-  const off = eventOffHeadline(event?.status ?? winner.target?.eventStatus);
+  const placeStatus = !winner.placeId || plan.status === "happened" ? null : winner.target?.placeStatus;
+  const closed = placeShutNotice(name, placeStatus, organiser);
+  const off = eventOffHeadline(event?.status ?? winner.target?.eventStatus) ?? placeShutHeadline(placeStatus);
   const goingCount = comingOf(plan).count;
   const runnerUps = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)?.target?.name).filter(Boolean) as string[];
   const loop = loopResultOf(plan);
@@ -117,6 +119,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
       </section>
 
       {changed ? <Notice tone="warning" icon="warning">{changed}. The event page says so now. Check with {organiser} before you go.</Notice> : null}
+      {closed ? <Notice tone="warning" icon="warning">{closed}</Notice> : null}
       {plan.status === "booking" ? (
         <Notice tone="dusk" icon="clock">The booking at {name} is being sorted. Ask {organiser} if you need to know more.</Notice>
       ) : plan.status === "booked" ? (

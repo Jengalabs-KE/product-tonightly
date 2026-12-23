@@ -13,6 +13,7 @@ import {
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
+import { toldWindow } from "./booked-time";
 import { closedIn } from "./engine";
 
 export interface StoredSuggestion {
@@ -88,7 +89,7 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
     pitchId: string | null; placeId: string | null; placeStatus: string | null; eventId: string | null; name: string | null; category: string | null; subcategory: string | null; area: string | null;
   }[]>`
     select p.status, p.state_version, p.settings, p.organiser_id, p.co_organiser_id, p.max_members, p.city_id, c.time_zone, now() as now,
-           lower(coalesce(p.agreed_window, p.proposed_window)) as start, upper(coalesce(p.agreed_window, p.proposed_window)) as "end",
+           lower(${toldWindow(tx, "p")}) as start, upper(${toldWindow(tx, "p")}) as "end",
            x.id as pitch_id, x.place_id, pl.status as place_status, x.event_id, coalesce(pl.name, ev.title) as name, coalesce(pl.category, ev.category) as category,
            pl.subcategory, coalesce(pl.locality, evp.locality) as area
       from public.plans p

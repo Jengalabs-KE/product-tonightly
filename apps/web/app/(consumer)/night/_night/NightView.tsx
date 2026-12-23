@@ -1,12 +1,12 @@
 // The night page (docs/product/11 screen 33), the same as the phone's: where, when, who, directions,
 // ride links, "We're here", the home-safe tap, share my plan, and the way into Square up.
 // Pure: it draws what it is given. NightPage.tsx loads the data and passes it in.
-import { eventStatusWord, type NightView as Marks } from "@tonightly/contracts";
+import { eventStatusWord, placeShutNotice, type NightView as Marks } from "@tonightly/contracts";
 import type { ReactNode } from "react";
 import { Button, Chip, ChipRow, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
-import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, eventIsOff, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
+import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, isOff, isOver, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
 import { askOffer } from "./load";
 import { Section } from "./parts";
@@ -39,6 +39,14 @@ export interface NightViewProps {
   album?: ReactNode;
 }
 
+/** What is true about the table. Nothing here says that Plansy booked it. */
+function bookingWords(card: NightCard): string {
+  if (card.status === "booked") return card.timeFrom === "booking" && card.startMs !== null ? `The table is booked for ${clock(card.startMs, card.tz)}.` : "The table is booked.";
+  if (card.status === "booking") return "The venue has been asked. No table is confirmed yet.";
+  if (card.status === "happened") return "Bookings are on the plan's page.";
+  return "No table is booked. To book one, message or call the venue yourself.";
+}
+
 export function NightView(p: NightViewProps) {
   const { card, phase } = p;
   const v = card.venue;
@@ -46,7 +54,9 @@ export function NightView(p: NightViewProps) {
   const calledOff = phase === "called_off";
   const changed = calledOff ? null : eventStatusWord(card.eventStatus);
   const decided = phase !== "not_decided";
-  const afterNight = phase === "after" || phase === "morning" || phase === "past";
+  const afterNight = isOver(phase);
+  const organiser = card.people.find((x) => x.organiser);
+  const closed = calledOff || afterNight || !v ? null : placeShutNotice(v.name, card.placeStatus, organiser?.me ? undefined : organiser?.name ?? "the organiser");
   const onTheNight = !calledOff && (phase === "soon" || phase === "on" || afterNight);
   // Going home (T42): once the night is under way or just over. Ride apps open with no drop-off.
   const goingHome = !calledOff && (phase === "on" || phase === "after");
@@ -80,25 +90,29 @@ export function NightView(p: NightViewProps) {
           <div className="nt-col">
             <section className="c-panel-flat c-stack" aria-labelledby="nv-h" data-testid="night-card">
               <div>
-                <Text variant="overline" color="muted" as="p">{card.timeFrom === "window" ? "Planned for" : "Starts"}{card.startMs !== null ? ` ${dayLabel(card.startMs, card.tz)}` : ""}</Text>
+                <Text variant="overline" color="muted" as="p">{card.timeFrom === "booking" ? "Booked for" : card.timeFrom === "window" ? "Planned for" : "Starts"}{card.startMs !== null ? ` ${dayLabel(card.startMs, card.tz)}` : ""}</Text>
                 <Text variant="title-1" as="h2" id="nv-h" className="nt-venue">{v?.name ?? "Place to be confirmed"}</Text>
                 <Text variant="body" color="text-2" as="p">
                   {[card.startMs !== null ? `${card.timeFrom === "window" ? "From " : ""}${clock(card.startMs, card.tz)}` : null, whoLine(card)].filter(Boolean).join(" · ")}
                 </Text>
               </div>
               {changed ? <div data-testid="event-changed"><Notice tone="warning">{changed}. The event page says so now. Check before you go.</Notice></div> : null}
+              {closed ? <div data-testid="place-closed"><Notice tone="warning">{closed}</Notice></div> : null}
               {line ? (
                 <div className="nt-phase" data-testid="phase-line">
                   <Text variant="label" as="p">{line.text}</Text>
                 </div>
               ) : null}
               {line?.leaveNow && v ? <ButtonLink href={directionsUrl(v)} external icon="navigation-arrow" full>Leave now: directions</ButtonLink> : null}
-              <div data-testid="booking-block">
-                <Text variant="label" as="p">Booking</Text>
-                <Text variant="caption" color="muted" as="p">
-                  Bookings made in the Plansy app show their code there. To book from here, message or call the venue yourself.
-                </Text>
-              </div>
+              {calledOff ? null : (
+                <div className="c-stack" style={{ gap: "0.375rem" }} data-testid="booking-block">
+                  <Text variant="label" as="p">Booking</Text>
+                  <Text variant="caption" color="muted" as="p">{bookingWords(card)}</Text>
+                  {card.status === "booked" || card.status === "booking" ? (
+                    <div><ButtonLink href={`/plans/${card.planId}/booking`} variant="secondary" size="xs">See the booking</ButtonLink></div>
+                  ) : null}
+                </div>
+              )}
             </section>
 
             {v && !calledOff ? (
@@ -106,7 +120,7 @@ export function NightView(p: NightViewProps) {
                 <div className="nt-actions" data-testid="actions">
                   <ButtonLink href={directionsUrl(v)} external variant="secondary" size="sm" icon="navigation-arrow">Google Maps</ButtonLink>
                   <ButtonLink href={directionsUrl(v, "apple")} external variant="secondary" size="sm" icon="map-pin">Apple Maps</ButtonLink>
-                  {rideLinks(v).map((r) => (
+                  {(closed ? [] : rideLinks(v)).map((r) => (
                     <ButtonLink key={r.key} href={r.url} external variant={r.key === "uber" ? "primary" : "secondary"} size="sm" icon="car-simple" className={r.key === "uber" ? "nt-wide" : undefined}>
                       {r.fillsDropOff ? `${r.label} to ${v.name}` : `Open ${r.label}`}
                     </ButtonLink>
@@ -115,9 +129,9 @@ export function NightView(p: NightViewProps) {
                   {v.whatsapp ? <ButtonLink href={whatsappToUrl(v.whatsapp, `Hi ${v.name}, we have a plan with you tonight. Could you confirm?`)} external variant="whatsapp" size="sm" icon="whatsapp-logo">Message the venue</ButtonLink> : null}
                   {cal ? <ButtonLink href={cal} external variant="ghost" size="sm" icon="clock">Add to calendar</ButtonLink> : null}
                 </div>
-                <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
+                {closed ? null : <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.75rem" }}>
                   Bolt and Little open without the drop-off, so type {v.address ? `"${v.address}"` : `"${v.name}"`}. These are plain links to other apps: Plansy books nothing and takes nothing.
-                </Text>
+                </Text>}
                 {v.credits.length ? <Text variant="caption" color="muted" as="p" style={{ marginTop: "0.5rem" }}>Place details: {v.credits.join(", ")}</Text> : null}
               </Section>
             ) : null}
@@ -144,7 +158,7 @@ export function NightView(p: NightViewProps) {
               </Section>
             ) : null}
 
-            {card.startMs !== null && !afterNight && phase !== "on" && !calledOff && !eventIsOff(card.eventStatus) ? (
+            {card.startMs !== null && !afterNight && phase !== "on" && !calledOff && !isOff(card) ? (
               <Section id="travel" title="How long to get there?" note={`We use it for "leave now". Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.`}>
                 <ChipRow label="Trip time">
                   {TRAVEL_CHOICES.map((m) => (

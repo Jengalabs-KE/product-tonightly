@@ -485,6 +485,19 @@ describe("Settings and privacy", () => {
     expect(await screen.findByTestId("perm-location-on")).toBeTruthy();
   });
 
+  it("the 18 or older switch is off until the person turns it on, saves at once, and can be turned off", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="account" />));
+    const sw = () => screen.getByRole("switch", { name: "I'm 18 or older" });
+    await screen.findByText("First name");
+    expect(sw().getAttribute("aria-checked")).toBe("false");
+    press(sw());
+    await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("true"));
+    press(sw());
+    await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("false"));
+    expect(h.api.callsTo("/me").map((c) => c.body)).toEqual([{ declared18Plus: true }, { declared18Plus: false }]);
+  });
+
   it("turning a consent back on shows its full words first", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="permissions" />));

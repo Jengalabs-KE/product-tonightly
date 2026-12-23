@@ -103,7 +103,8 @@ export function addPitch(pool: Pitch[], pitch: Pitch, ctx: AddPitchContext): Add
   if (replaced) result.replaced = replaced;
   if (failures.length > 0) {
     result.warning = `This place may not work for someone in the group: ${failures
-      .map((f) => f.publicText)
+      // Whether someone said they are 18 is theirs alone: it is named only to the suggester it is about.
+      .map((f) => (f.kind !== "age" ? f.publicText : f.memberIds.includes(pitch.by) ? "it's 18+ and you haven't told us you're 18 or older" : "it doesn't fit everyone's needs"))
       .join("; ")}. Keep it or swap it?`;
   }
   return result;

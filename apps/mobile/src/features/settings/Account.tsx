@@ -3,7 +3,7 @@
  * (persona, taste picks, start areas and budget from onboarding) and Language.
  */
 import { ApiCallError } from "@tonightly/contracts";
-import { Button, Chip, Notice, space, Text, TextField } from "../me/kit";
+import { Button, Chip, Notice, space, Text, TextField, Toggle } from "../me/kit";
 import { useState } from "react";
 import { View } from "react-native";
 import { sayError as messageFor } from "@/src/features/me/data/say";
@@ -61,6 +61,16 @@ export function AccountPage() {
     }
   };
 
+  // Saved at once, like the same switch on the web: nobody's plan should wait for the Save button.
+  const set18 = async (v: boolean) => {
+    setNote(null);
+    try {
+      await store.setUser(await api.call("updateMe", { body: { declared18Plus: v } }));
+    } catch (e) {
+      setNote({ tone: "error", text: messageFor(e) });
+    }
+  };
+
   return (
     <Screen testID="settings-account-page" bottom={<Button full loading={busy} disabled={!nameOk || !handleOk} onPress={() => void save()} testID="account-save">Save</Button>}>
       <PageHeader title="Name and profile" />
@@ -72,6 +82,7 @@ export function AccountPage() {
         <TextField label="About me" value={form.bio} onChangeText={(v) => setForm({ ...form, bio: v })} maxLength={300} multiline placeholder="Weekend brunch hunter, Westlands" testID="bio" />
         <TextField label="Favourite food" value={form.food} onChangeText={(v) => setForm({ ...form, food: v })} maxLength={60} placeholder="Nyama choma" />
         <Text variant="caption" color="muted">Your name, username, about and favourite food are on your profile. Your phone number never is.</Text>
+        <Toggle checked={me.declared18Plus} onChange={(v) => void set18(v)} label="I'm 18 or older" description="18+ bars and clubs can be picked for your plans only when everyone in them has said so." />
         {!nameOk ? <Notice tone="warning">Your first name can be changed, not removed: friends see it in plans.</Notice> : null}
         {note ? <Notice tone={note.tone}>{note.text}</Notice> : null}
       </View>

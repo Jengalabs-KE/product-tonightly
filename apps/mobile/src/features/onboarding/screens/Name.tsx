@@ -8,13 +8,13 @@ import { useSession, useShell } from "@/src/shell/Shell";
 import { moveIn } from "../moveIn";
 import { useOnboarding } from "../Onboarding";
 import { Checkbox } from "../parts";
-import { readTerms, recordTerms } from "../terms";
+import { readTerms, recordTerms, TERMS_BOX } from "../terms";
 import { AuthPage } from "../v3";
 import { useSignedInGuard } from "./useStep";
 
 /**
  * Prototype v3 `signup-name`: first name only, shown on plans and Takes. Then the taste pick.
- * With no acceptance kept for this account (the number was new but came in through Sign in), the same
+ * With no acceptance kept for this account (the number was new but came in through Sign in), or no 18 or older answer on it, the same
  * unticked box is asked here before going on (docs/legal/07). Read from the phone, so a restart asks too.
  */
 export function NameScreen() {
@@ -24,7 +24,8 @@ export function NameScreen() {
   const me = s.status === "signedIn" ? s.user : null;
   // Null until read: Next waits for it.
   const [accepted, setAccepted] = useState<boolean | null>(null);
-  const needsTerms = accepted === false;
+  // Asked too when the account has no 18 or older answer: the box says both.
+  const needsTerms = accepted === false || (accepted !== null && me?.declared18Plus === false);
   const userId = me?.id;
   useEffect(() => {
     if (!userId) return;
@@ -50,7 +51,7 @@ export function NameScreen() {
     setError(null);
     try {
       if (needsTerms && agreedAt) await recordTerms(kv, me.id, { version: TERMS_VERSION, acceptedAt: agreedAt });
-      const updated = await api.call("updateMe", { body: { firstName: name.trim() } });
+      const updated = await api.call("updateMe", { body: { firstName: name.trim(), ...(needsTerms && agreedAt ? { declared18Plus: true } : {}) } });
       await session.setUser(updated);
       // The terms are accepted: whatever still waits on this phone moves into the account. Only a move that
       // brought something sets a list, so coming back here (Back from the taste pick) empties nothing.
@@ -75,7 +76,7 @@ export function NameScreen() {
         {needsTerms ? (
           <View style={{ gap: space[1] }} testID="terms-line">
             <Text variant="footnote" color="text-2">This number is new to Plansy, so this makes your account.</Text>
-            <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label="I agree to the Terms of use and Community rules" testID="terms-agree" />
+            <Checkbox checked={agreedAt !== null} onChange={(v) => setAgreedAt(v ? new Date().toISOString() : null)} label={TERMS_BOX} testID="terms-agree" />
             <Pressable role="link" hitSlop={8} style={{ minHeight: TAP, justifyContent: "center", alignSelf: "flex-start" }} onPress={() => void Linking.openURL(TERMS_URL).catch(() => undefined)}>
               <Text variant="caption" color="primary" weight={700}>Read the Terms of use</Text>
             </Pressable>

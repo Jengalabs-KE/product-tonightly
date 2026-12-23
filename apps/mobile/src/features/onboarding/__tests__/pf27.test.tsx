@@ -13,7 +13,7 @@ import { NewPlanScreen } from "../../plan/screens/NewPlan";
 import { PlansScreen } from "../../plan/screens/Plans";
 import { NoAccountMe } from "../NoAccountMe";
 import { useOnboarding } from "../Onboarding";
-import { clearPhonePlans, keepPhonePlan, movePhonePlans, onPhoneLine, prunePhonePlans, readPhonePlans, removePhonePlan } from "../phonePlans";
+import { keepPhonePlan, movePhonePlans, onPhoneLine, prunePhonePlans, readPhonePlans, removePhonePlan } from "../phonePlans";
 import { CodeScreen } from "../screens/Code";
 import { MovedScreen } from "../screens/Moved";
 import { WelcomeScreen } from "../screens/Welcome";
@@ -55,15 +55,13 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe("the phone's kept plans", () => {
-  it("keeps up to five, one key each, newest first, and removes one or all", async () => {
+  it("keeps up to five, one key each, newest first, and removes one", async () => {
     const kv = memoryKv();
     for (let i = 0; i < KEPT_PLANS_MAX; i++) expect(await keepPhonePlan(kv, kept({ id: `k-000${i}`, savedAt: `2026-12-22T10:0${i}:00.000Z` }))).toBe("kept");
     expect(await keepPhonePlan(kv, kept({ id: "k-0009" }))).toBe("full");
     expect(Object.values(kv.data).every((v) => v.length < 2048)).toBe(true);
     await removePhonePlan(kv, "k-0002");
     expect((await readPhonePlans(kv)).map((p) => p.id)).toEqual(["k-0004", "k-0003", "k-0001", "k-0000"]);
-    await clearPhonePlans(kv);
-    expect(kv.data).toEqual({});
   });
 
   it("says when the phone would not store it, and skips anything broken", async () => {

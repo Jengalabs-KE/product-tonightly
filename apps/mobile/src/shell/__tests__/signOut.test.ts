@@ -48,7 +48,7 @@ function sharedApi() {
       if (hold?.path.test(path)) await hold.wait;
       const id = refresh.get(body.refreshToken!);
       refresh.delete(body.refreshToken!);
-      return id ? json(200, session(id)) : refuse();
+      return id ? json(200, session(id)) : json(401, { error: { code: "session_ended", message: "You were signed out. Sign in again." } });
     }
     if (path.startsWith("/auth/") || path.startsWith("/events")) return json(200, { ok: true });
     got.push({ path, as: token ? live.get(token) : undefined });

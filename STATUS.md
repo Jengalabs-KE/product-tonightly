@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel on phone Ask and onboarding (pfp8, PF33 and PF34, group P8), built, not yet reviewed
+
+**Lands only after pf20 is on main.** All five items are done: onboarding fades under Reduce Motion, taps show on every choice and link, first open holds 0.6 s in place of 1.6 s, new Ask turns fade and rise, and a card-shaped skeleton replaces the spinner. Phone tests for these screens pass (560). Feel, haptics and frame rate still need a real phone. Details: `.handover/pfp8.md`.
+
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 
 Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.

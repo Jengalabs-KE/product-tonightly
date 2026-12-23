@@ -95,14 +95,14 @@ function Web({ url, reader, onOpenPage, now }: { url: string; reader: LinkReader
       {reading ? null : <LinkAnswerSkeleton />}
       {reading?.status === "read" ? (
         <Appear rise={0}>
-        <View testID="link-answer" role="status" aria-live="polite" style={{ gap: 8 }}>
-          <Notice tone="tilly" title={reading.title}>
-            <Text variant="footnote" color="text-2">{LINK_WORDS.answerLead}</Text>
-            <Text variant="footnote" color="text-2">{LINK_WORDS.source(reading.source)}</Text>
-            <Text variant="footnote" color="text-2">{checkedLabel(reading.checkedAt, now())}</Text>
-          </Notice>
-          {onOpenPage ? <Button kind="tinted" size="sm" onPress={() => onOpenPage(url)}>{LINK_WORDS.openPage}</Button> : null}
-        </View>
+          <View testID="link-answer" role="status" aria-live="polite" style={{ gap: 8 }}>
+            <Notice tone="tilly" title={reading.title}>
+              <Text variant="footnote" color="text-2">{LINK_WORDS.answerLead}</Text>
+              <Text variant="footnote" color="text-2">{LINK_WORDS.source(reading.source)}</Text>
+              <Text variant="footnote" color="text-2">{checkedLabel(reading.checkedAt, now())}</Text>
+            </Notice>
+            {onOpenPage ? <Button kind="tinted" size="sm" onPress={() => onOpenPage(url)}>{LINK_WORDS.openPage}</Button> : null}
+          </View>
         </Appear>
       ) : null}
     </View>

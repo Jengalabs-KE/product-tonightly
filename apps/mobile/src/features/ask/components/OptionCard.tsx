@@ -49,8 +49,6 @@ export function sourceWords(label: string): string {
   return /^their /i.test(label) ? label.replace(/^Their/, "their") : `the ${label.charAt(0).toLowerCase()}${label.slice(1)}`;
 }
 
-// The thumbnail beside a row (THUMB, THUMB_COMPACT): no photo in the data yet, so a quiet plain square (never a stock picture).
-
 function Proof({ o, now }: { o: AskOption; now: number }) {
   const src = o.sources[0];
   if (o.origin === "live" || o.trust !== "verified") {
@@ -122,7 +120,7 @@ export function PickCard({ o, now, h }: { o: AskOption; now: number; h: CardHand
   );
 }
 
-/** The other results: a flat row (prototype "Ask results", cards two and three). */
+/** The other results: a flat row (prototype "Ask results", cards two and three). No photo in the data yet: a quiet plain square, never a stock picture. */
 export function OptionRow({ o, now, h, compact }: { o: AskOption; now: number; h: CardHandlers; compact?: boolean }) {
   const size = compact ? THUMB_COMPACT : THUMB;
   const pad = space[3];

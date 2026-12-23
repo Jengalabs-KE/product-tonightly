@@ -138,7 +138,7 @@ describe("what is kept", () => {
 
   it("takes no picture from a screen about messages, contacts or where someone is", async () => {
     const t = await tester();
-    for (const screen of ["map", "people", "plan/night", "home_safe"]) expect((await raw(t, { screen, picture: jpeg })).status).toBe(400);
+    for (const screen of ["plan", "ask", "map", "people", "plan/night", "home_safe"]) expect((await raw(t, { screen, picture: jpeg })).status).toBe(400);
     expect(await rowsOf(t.userId)).toHaveLength(0);
   });
 

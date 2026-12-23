@@ -44,7 +44,7 @@ export type FeedbackScreen = keyof typeof FEEDBACK_SCREENS;
 const SCREEN_KEYS = Object.keys(FEEDBACK_SCREENS) as [FeedbackScreen, ...FeedbackScreen[]];
 
 /** Screens that are about messages, contacts or where someone is: no picture can be added on these. */
-export const FEEDBACK_NO_PICTURE: readonly FeedbackScreen[] = ["map", "people", "plan/night", "home_safe"];
+export const FEEDBACK_NO_PICTURE: readonly FeedbackScreen[] = ["plan", "ask", "map", "people", "plan/night", "home_safe"];
 export const feedbackPictureAllowed = (screen: FeedbackScreen) => !FEEDBACK_NO_PICTURE.includes(screen);
 
 export const FEEDBACK_MOODS = [

@@ -53,7 +53,7 @@ describe("the form", () => {
   });
 
   it("offers no picture on a screen about messages, contacts or where someone is", () => {
-    for (const screen of ["map", "people", "plan/night", "home_safe"] as const) expect(form(screen), screen).not.toContain("Add a picture");
+    for (const screen of ["plan", "ask", "map", "people", "plan/night", "home_safe"] as const) expect(form(screen), screen).not.toContain("Add a picture");
   });
 });
 

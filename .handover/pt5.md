@@ -20,8 +20,8 @@ the day, mood, platform, version and any picture. No names, ids or times. It is 
 
 **Safety.**
 - Email addresses, links and long numbers are taken out of the words before saving.
-- Pictures: JPEG only, camera and place data removed. None from the map, people, night or home safe
-  screens.
+- Pictures: JPEG only, camera and place data removed. None from the plan screen (it holds the chat),
+  Ask Tilly, map, people, night or home safe screens.
 - The same words and picture from the same screen within 10 minutes are filed once.
 - At most 5 in 10 minutes and 20 a day for each person.
 - Deleting the account deletes that person's feedback (a database trigger).
@@ -73,8 +73,10 @@ Only the changed files and those beside them. No full suite, no GitHub Actions.
 ## Known limits
 
 - The app does not take the screenshot. The tester takes it with the phone's buttons and picks it.
-- A plan screen with chat on it still allows a picture, with only a warning not to include names or
-  numbers. Nilay may want pictures off there too.
+- No picture on the plan screen, because of its chat. On the web the vote and the result are on that
+  same screen, so they get no picture either.
+- The server trusts the screen name sent with a picture. A tester can pick any image on another
+  screen, including one that shows messages.
 - A person can still type someone's name. Code cannot spot names.
 - No button on guest link pages (`/p/...`) or venue pages. The web one also shows on the first-name
   step after sign-in; the phone one does not.

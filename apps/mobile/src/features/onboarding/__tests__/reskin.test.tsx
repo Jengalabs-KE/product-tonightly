@@ -17,6 +17,7 @@ import { NameScreen } from "../screens/Name";
 import { NeedsScreen } from "../screens/Needs";
 import { PhoneScreen, SignInScreen } from "../screens/Phone";
 import { TasteScreen } from "../screens/Taste";
+import { recordTerms } from "../terms";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
@@ -61,6 +62,8 @@ describe("each onboarding screen renders in light and dark", () => {
       for (const theme of THEMES) {
         const h = await harness({ signedIn: s.signedIn, newAccount: s.newAccount, theme });
         if (s.signedIn === false && s.name === "Code") await h.deps.session.startPhone(h.api.phone);
+        // The name screen as Create account shows it: the terms were accepted before the code.
+        if (s.name === "Name") await recordTerms(h.kv, (h.deps.session.getState() as { user: { id: string } }).user.id, { version: "made-up", acceptedAt: "2026-12-08T09:00:00.000Z" });
         const { container } = render(h.wrap(s.element(h)));
         await s.ready();
         await waitFor(() => expect(container.querySelector('[role="progressbar"][aria-busy]')).toBeNull());

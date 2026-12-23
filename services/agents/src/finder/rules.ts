@@ -122,6 +122,8 @@ const BUDGET_HAVE = new RegExp(String.raw`\b(?:niko na|tuko na|nina|tuna)\s+(ksh
 const BUDGET_CUED = new RegExp(String.raw`\b(?:up to|max(?:imum)?|within|at most|tops)\s*(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}${NOT_MONEY}(\s*(?:each|per person|a head|pp|kila mtu))?`, 'i');
 const BUDGET_TRAILING = new RegExp(String.raw`(ksh\.?|kes|sh\.?)?\s*${NUM}${SUFFIX}\s*(?:max(?:imum)?|tops|at most)\b${NOT_MONEY}`, 'i');
 
+const globally = (re: RegExp) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
+
 function money(n: string, suffix: string | undefined): number | undefined {
   let v = Number(n.replace(/[,\s]/g, ''));
   if (suffix && /^(k|thao|thou)$/i.test(suffix)) v *= 1000;
@@ -129,24 +131,25 @@ function money(n: string, suffix: string | undefined): number | undefined {
   return Math.round(v);
 }
 
-/** The budget phrase that was read as a budget, and its value; nothing when no phrase gave a budget. */
+/**
+ * Every phrase that reads as a budget is looked at, and the lowest value wins: "niko na 5k, max 1k
+ * each" is 1,000. `phrase` is the first cap phrase; `have` says money on hand was named without one.
+ */
 function budgetMatch(text: string): { kes: number; phrase: string; have?: true } | undefined {
-  const found = (m: RegExpExecArray, n: string, suffix: string | undefined) => {
-    const kes = money(n, suffix);
-    return kes === undefined ? undefined : { kes, phrase: m[0] };
-  };
-  const sure = BUDGET_SURE.exec(text);
-  if (sure) return found(sure, sure[1]!, sure[2]);
-  const have = BUDGET_HAVE.exec(text);
-  if (have && (have[1] || have[3])) {
-    const b = found(have, have[2]!, have[3]);
-    return b && { ...b, have: true };
-  }
-  const cued = BUDGET_CUED.exec(text);
-  if (cued && (cued[1] || cued[3] || cued[4])) return found(cued, cued[2]!, cued[3]);
-  const trailing = BUDGET_TRAILING.exec(text);
-  if (trailing && (trailing[1] || trailing[3] || /\b(?:each|per person|a head|budget|bob|ksh|kes)\b/i.test(text))) return found(trailing, trailing[2]!, trailing[3]);
-  return undefined;
+  const read = (re: RegExp, n: number, suffix: number, isMoney: (m: RegExpMatchArray) => unknown) =>
+    [...text.matchAll(globally(re))].flatMap((m) => {
+      const kes = isMoney(m) ? money(m[n]!, m[suffix]) : undefined;
+      return kes === undefined ? [] : [{ kes, phrase: m[0] }];
+    });
+  const sure = read(BUDGET_SURE, 1, 2, () => true);
+  const have = read(BUDGET_HAVE, 2, 3, (m) => m[1] || m[3]);
+  const cued = read(BUDGET_CUED, 2, 3, (m) => m[1] || m[3] || m[4]);
+  const trailing = read(BUDGET_TRAILING, 2, 3, (m) => m[1] || m[3] || /\b(?:each|per person|a head|budget|bob|ksh|kes)\b/i.test(text));
+  const all = [...sure, ...have, ...cued, ...trailing];
+  if (!all.length) return undefined;
+  const kes = Math.min(...all.map((b) => b.kes));
+  const phrase = (sure[0] ?? have[0] ?? all[0]!).phrase;
+  return !sure.length && have.length ? { kes, phrase, have: true } : { kes, phrase };
 }
 
 export function budgetFromText(text: string): number | undefined {
@@ -726,7 +729,6 @@ function vocabularyWords(vocab: RuleVocabulary): RegExp {
   return re;
 }
 
-const globally = (re: RegExp) => new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`);
 // Budget phrases are not here: one counts as understood only when it was read as a budget (`budgetMatch`).
 const UNDERSTOOD_PHRASES: RegExp[] = [
   ...DIET_WORDS.map(([, re]) => re),

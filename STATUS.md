@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: hours and ratings page (pf44), checked and ready to land
+
+Last check (`.review/pf44-lastchk.md`): clean.
+
 ## 23 Dec 2026: the model that reads a venue's booking reply (pf30), checked and ready to land
 
 Last check (`.review/pf30-lastchk.md`): clean.

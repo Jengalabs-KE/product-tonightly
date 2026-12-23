@@ -14,7 +14,9 @@
  *   once it is settled or dropped;
  * - when the collector leaves the Plan or deletes their account, their open Square up is cancelled and the
  *   number cleared (migration pf37a_01), so someone else can start one. Until then everyone else still reads
- *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown.
+ *   it (`payerGone`), and nobody can change it. One the collector dropped by hand is not shown;
+ * - when anyone in it deletes their account, their part stays, with no name or ID (`left`, migration
+ *   pxleftshare_01). The collector can still confirm it or let it off; there is nobody to remind.
  *
  * B23's code is imported by path until apps/api lists "@tonightly/payments" in its package.json.
  */
@@ -61,11 +63,15 @@ interface Row {
 }
 /**
  * One share: a member's (user id) or, ps34 T40, a guest's who came by link (guest id). A guest removed since
- * the split (or dropped by a link reset) still owes: their share stays, named by its own id.
+ * the split (or dropped by a link reset) still owes: their share stays, named by its own id. So does a member's
+ * who deleted their account (`left`), kept with the guests' shares and with no name.
  */
 interface ShareRow {
   id: string;
+  /** Kept in the guests' table. */
   guest: boolean;
+  /** Deleted their account since the split. */
+  left: boolean;
   name: string | null;
   amountMinor: number;
   state: Share["state"];
@@ -77,10 +83,10 @@ async function shares(tx: Tx, squareUpId: string, only?: string, forUpdate = fal
   const one = (col: string) => (only ? tx`and ${tx(col)} = ${only}` : tx``);
   const lock = forUpdate ? tx`for update` : tx``;
   const members = await tx<ShareRow[]>`
-    select user_id as id, false as guest, null::text as name, amount_minor, state, reminders_sent, paid_in
+    select user_id as id, false as guest, false as left, null::text as name, amount_minor, state, reminders_sent, paid_in
       from public.square_up_shares where square_up_id = ${squareUpId} ${one("user_id")} ${lock}`;
   const guests = await tx<ShareRow[]>`
-    select coalesce(guest_id, id) as id, true as guest, first_name as name, amount_minor, state, reminders_sent, paid_in
+    select case when paid_bill then ${NO_ONE}::uuid else coalesce(guest_id, id) end as id, true as guest, left_account as left, first_name as name, amount_minor, state, reminders_sent, paid_in
       from public.square_up_guest_shares
      where square_up_id = ${squareUpId} ${only ? tx`and coalesce(guest_id, id) = ${only}` : tx``} ${lock}`;
   return [...members, ...guests];
@@ -135,7 +141,7 @@ async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | n
       totalShillings: total,
       lines: all.map((s) => ({
         userId: s.id, share: s.amountMinor / 100, due: s.amountMinor / 100, state: s.state, remindersSent: s.remindersSent,
-        guest: s.guest, name: s.name, paidIn: s.paidIn,
+        guest: s.guest && !s.left, name: s.name, paidIn: s.paidIn, ...(s.left ? { left: true } : {}),
       })),
       postedAt: r.postedAt ? r.postedAt.toISOString() : null,
       createdAt: r.createdAt.toISOString(),
@@ -155,6 +161,7 @@ async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squa
       ...rest,
       lines: lines.map((l) => ({
         you: l.guest === true && l.userId === guestId, guest: l.guest, name: l.name, share: l.share, due: l.due, state: l.state, paidIn: l.paidIn,
+        ...(l.left ? { left: true } : {}),
       })),
     },
   };
@@ -241,6 +248,8 @@ export const squareUpHandlers: Handlers = {
   squareUpShare: handler("squareUpShare", ({ deps, user, params, body }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireMember(tx, params.planId, user.userId);
+      // A reminder writes to the person's account, so that comes before the bill: the order of an account deletion.
+      if (body.action === "remind") await tx`select 1 from public.users where id = ${params.userId} for key share`;
       const r = await current(tx, params.planId, true);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       const [s] = await shares(tx, r.id, params.userId, true);
@@ -255,6 +264,7 @@ export const squareUpHandlers: Handlers = {
       } else if (!isCollector) {
         throw forbidden("Only the person who paid the bill can do that.");
       }
+      if (body.action === "remind" && s.left) throw new ApiError(409, "conflict", "They deleted their account, so there is nobody to remind.");
       if (body.action === "remind" && s.guest) throw new ApiError(409, "conflict", "A guest has no app to remind: send them the plan link.");
       let next: Share;
       let paidIn = s.paidIn;

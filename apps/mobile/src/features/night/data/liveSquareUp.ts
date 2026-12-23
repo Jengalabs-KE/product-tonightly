@@ -11,7 +11,7 @@
  */
 import { ApiCallError, type Client, type SquareUpSplit, type SquareUpView } from "@tonightly/contracts";
 import { messageFor } from "@/src/shell/api";
-import { computeSplit, type Share, type SquareUpResult } from "../logic/split";
+import { computeSplit, leftName, type Share, type SquareUpResult } from "../logic/split";
 import type { SquareUpInput } from "../logic/b23/squareup";
 import { SquareUpRefused, type NewSquareUp, type ShareAction, type SquareUp, type SquareUpPort } from "./squareUp";
 
@@ -49,7 +49,11 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
   const created = Date.parse(v.createdAt);
   // Guests by link aren't on the plan's member list; their first names come on their own lines.
   const all = { ...names };
-  for (const l of v.lines) if (l.name && !all[l.userId]) all[l.userId] = l.name;
+  for (const l of v.lines) {
+    // Someone who deleted their account has no name anywhere any more.
+    if (l.left) all[l.userId] = leftName(l.userId);
+    else if (l.name && !all[l.userId]) all[l.userId] = l.name;
+  }
   return {
     id: v.id,
     planId: v.planId,
@@ -57,6 +61,7 @@ export function fromView(v: SquareUpView, names: Record<string, string>): Square
     collectorName: v.collectorId === null ? "A former member" : all[v.collectorId] ?? "The organiser",
     names: all,
     paidIn: Object.fromEntries(v.lines.map((l) => [l.userId, l.paidIn ?? null])),
+    leftIds: v.lines.filter((l) => l.left).map((l) => l.userId),
     guestIds: v.lines.filter((l) => l.guest).map((l) => l.userId),
     venue: v.venueName,
     // Shown only while it is open; once settled the number is gone and no screen asks for it.

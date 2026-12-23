@@ -8,6 +8,10 @@ Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no maj
 
 Check of the merge onto main (`.review/pfrankm-main-chk.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: a deleted person's part of a bill stays, without their name (pxleftshare), checked and ready to land
+
+Second check (`.review/pxleftshare-chk2.md`): no blockers, no majors, four minors.
+
 ## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
 
 One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.

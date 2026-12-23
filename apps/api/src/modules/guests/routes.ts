@@ -196,9 +196,9 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   // A called-off vote says so and nothing else: no places, no counts, no names.
   if (p.status === "cancelled" && !isIDecide(p)) return offCard(p, g);
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+  const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null; placeStatus: string | null }[]>`
     select pi.id as pitch_id, coalesce(pi.place_id, pi.event_id, pi.activity_id) as target_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
-           ev.status as event_status
+           ev.status as event_status, pl.status as place_status
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
       left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
@@ -297,7 +297,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
     organiser: hideOrganiser ? null : p.organiser,
     inCount: n!.n,
     options: cardOpts,
-    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null } : null,
+    winner: win ? { pitchId: win.pitchId, name: win.name, meta: win.meta, photoUrl: null, why: null, eventStatus: opts.find((o) => o.pitchId === win.pitchId)?.eventStatus ?? null, placeStatus: opts.find((o) => o.pitchId === win.pitchId)?.placeStatus ?? null } : null,
     you: g ? { firstName: g.firstName, state: g.state } : null,
     names,
     plusGuests: plus,

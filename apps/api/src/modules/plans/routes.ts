@@ -22,7 +22,8 @@ import { guestAdminHandlers } from "./guests-admin";
 import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
 import { changeWindow, requireSeen, sayItsOn } from "./i-decide";
-import { iDecideOf, isIDecide, noVoteHere, requireTime } from "./i-decide-state";
+import { iDecideOf, isIDecide, noVoteHere, requireToldTime } from "./i-decide-state";
+import { toldWindow } from "./booked-time";
 import { ageMissingFor, cantPick, decideLoop, loadLoop, lockLoop, lockOnPlace, openVote, OWN_AGE_MISSING, repickLoop, settleLoop } from "./loop";
 import { moveHandlers } from "./move";
 import { bumpVersion, scheduleTimers } from "./lock";
@@ -373,8 +374,8 @@ export const planHandlers: Handlers = {
   planPreview: handler("planPreview", ({ deps, params, ip }) => countingLinkMisses(deps.limiter, ip, async () => {
     const [p] = await deps.db.service(null, (tx) => tx<
       { title: string | null; occasion: string | null; planDate: string | null; wStart: Date | null; wEnd: Date | null; status: string; settings: Record<string, unknown>; maxMembers: number; organiserFirstName: string | null; memberCount: number }[]
-    >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date, lower(p.proposed_window) as w_start,
-             upper(p.proposed_window) as w_end, p.status, p.settings, p.max_members, u.first_name as organiser_first_name,
+    >`select p.title, p.occasion, to_char(p.plan_date, 'YYYY-MM-DD') as plan_date,
+             lower(${toldWindow(tx, "p")}) as w_start, upper(${toldWindow(tx, "p")}) as w_end, p.status, p.settings, p.max_members, u.first_name as organiser_first_name,
              (select count(*)::int from public.plan_members m where m.plan_id = p.id) as member_count
         from public.plans p left join public.users u on u.id = p.organiser_id
        where p.link_code = ${params.linkCode} and p.kind = 'plan'`);
@@ -449,7 +450,7 @@ export const planHandlers: Handlers = {
         return { planId: row.id, joinApproved: true, state: now.state, ...(line ? { waitingPosition: line.position } : {}),
           guestPlace: { sentAt: own.sentAt, foodNeedsMoved } };
       }
-      requireTime(row, row.aEnd ?? row.wEnd);
+      await requireToldTime(tx, row);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
       if (row.status === "cancelled") throw new ApiError(409, "plan_closed", "This plan was called off.");
@@ -599,7 +600,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       const was = await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
-      requireTime(row, row.aEnd ?? row.wEnd);
+      await requireToldTime(tx, row);
       // plan/25: a tap on a page that still shows the old time or place is not an answer to the new one.
       if (isIDecide(row)) requireSeen(row, body.rev);
       // ps34 (T35): Can't after the lock drops the head count and offers the organiser a resize.
@@ -638,7 +639,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       if (["cancelled", "expired", "happened"].includes(row.status)) throw new ApiError(409, "plan_closed", "This Plan is closed.");
-      requireTime(row, row.aEnd ?? row.wEnd);
+      await requireToldTime(tx, row);
       await takeOfferedSeat(tx, row.id, { userId: user.userId });
       await bumpVersion(tx, row.id);
       if (isOpen(row.status)) await queueLockCheck(tx, row.id);
@@ -665,7 +666,7 @@ export const planHandlers: Handlers = {
       const row = await lockPlanRow(tx, params.planId, true);
       await requireMember(tx, row.id, user.userId);
       requireOpen(row);
-      requireTime(row, row.aEnd ?? row.wEnd);
+      await requireToldTime(tx, row);
       // Shapes B and C: the slots that work. Any other shape has none to answer.
       const slotPlan = isLoop(row) && hasSlots(row.shape);
       if (body.slotIds !== undefined && !slotPlan) throw noSlots();

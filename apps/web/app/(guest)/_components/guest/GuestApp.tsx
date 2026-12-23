@@ -1,6 +1,6 @@
 "use client";
 
-import { VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord } from "@tonightly/contracts";
+import { VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord, placeShutHeadline, placeShutNotice } from "@tonightly/contracts";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
@@ -359,14 +359,17 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
   const rsvp = card.shape === "rsvp";
   const open = takesAnswers(card);
   const changed = card.status === "happened" ? null : eventStatusWord(w?.eventStatus);
-  const off = card.status === "happened" ? null : eventOffHeadline(w?.eventStatus);
+  // The place closed after the decision. A guest gets no message, so this page is where they learn it.
+  const placeStatus = card.status === "happened" ? null : w?.placeStatus;
+  const shut = w ? placeShutNotice(w.name, placeStatus, card.organiser ?? "the organiser") : null;
+  const off = eventOffHeadline(w?.eventStatus) ?? placeShutHeadline(placeStatus);
   const when = card.window ? heroTitle({ ...card, title: null }) : card.date ? formatPlanDate(card.date) : null;
   return (
     <Frame>
       <section className="pg-done" data-testid="its-on" aria-live="polite">
         {off ? null : <span className="pg-tick"><CheckIcon size={30} /></span>}
         <h1 className="pg-display">{off ?? (card.status === "happened" ? "That was the night." : rsvp ? "You're invited." : "It's on.")}</h1>
-        <p className="pg-lead">{off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
+        <p className="pg-lead">{shut ? shut : off ? `Check with ${card.organiser ?? "the organiser"} before you go.` : card.status === "happened" ? (card.you ? "Add your photos to the album below." : `${card.organiser ?? "The organiser"}'s plan has happened.`) : rsvp ? `${card.organiser ?? "A friend"} has it sorted.` : `${card.organiser ?? "The organiser"}'s plan is decided.`}</p>
       </section>
       <div className="pg-section pg-pad">
         {changed ? <p className="pg-note" role="alert" data-testid="event-changed" style={{ marginBottom: 12 }}>{changed}. The event page says so now. Check with {card.organiser ?? "the organiser"} before you go.</p> : null}

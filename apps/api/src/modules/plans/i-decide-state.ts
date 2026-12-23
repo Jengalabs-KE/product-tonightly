@@ -13,7 +13,7 @@ import {
 import type { z } from "zod";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
-import { toldWindow } from "./booked-time";
+import { bookedWindow, toldWindow } from "./booked-time";
 import { closedIn } from "./engine";
 
 export interface StoredSuggestion {
@@ -56,6 +56,12 @@ export const iDecideOver = () => new ApiError(409, "plan_closed", "This plan is 
 /** An "I decide" plan takes no answer once its time has passed; nothing else closes it then. */
 export function requireTime(row: WithSettings, end: Date | number | null): void {
   if (isIDecide(row) && end !== null && Number(end) <= Date.now()) throw iDecideOver();
+}
+
+/** The same for a signed-in person's answer: a confirmed table can run past the plan's own end. Service key only. */
+export async function requireToldTime(tx: Tx, row: WithSettings & { id: string; aEnd: Date | null; wEnd: Date | null }): Promise<void> {
+  if (!isIDecide(row)) return;
+  requireTime(row, (await bookedWindow(tx, row.id))?.end ?? row.aEnd ?? row.wEnd);
 }
 
 export interface IDecideRow {

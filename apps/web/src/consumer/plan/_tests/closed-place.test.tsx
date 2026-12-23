@@ -24,6 +24,17 @@ describe("a place that closed after the decision", () => {
     expect(out).not.toContain("Book the table");
   });
 
+  it("the headline is not in the colour of good news", () => {
+    const kicker = (status: string) => {
+      world.me = ME;
+      const data = makeData({ planOver: { status: "locked", agreedWindow: makePlan().proposedWindow, deadline: null }, result: makeResult() });
+      data.pitches = data.pitches.map((p) => ({ ...p, target: p.target && { ...p.target, placeStatus: status } }));
+      return renderToStaticMarkup(<PlanHome planId={PLAN} initial={{ data, decided: { place: makePlace() } }} />).match(/class="([^"]*plw-itson-kicker[^"]*)"/)![1]!;
+    };
+    expect(kicker("closed_permanently")).toContain("plw-itson-off");
+    expect(kicker("open")).not.toContain("plw-itson-off");
+  });
+
   it("a friend is told to check with the organiser; the organiser to check with the place", () => {
     expect(draw("closed_permanently", { as: OTIENO })).toMatch(/Check with \w+ before you go/);
     expect(draw("closed_permanently")).toContain("Check with them, then tell your friends.");

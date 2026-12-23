@@ -28,6 +28,17 @@ describe("the venue gives another time", () => {
     return { c, base, id: r.booking.id as string, window };
   }
 
+  it("\"I decide\": a member can still answer before a late table, after the plan's own end", async () => {
+    const { c, base, id } = await asked();
+    await ok(c.org, "POST", `${base}/${id}/answer`, { answer: "another_time", slot: new Date(Date.now() + HOUR / 3).toISOString() });
+    const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+    // The plan's own time is over; the table is still ahead.
+    await env.admin.sql`update public.plans set settings = settings || ${env.admin.sql.json({ i_decide: { rev: 1, show_name: true } })},
+        proposed_window = tstzrange(${ago(4 * HOUR)}, ${ago(HOUR)}, '[)'), agreed_window = null where id = ${c.planId}`;
+    const r = await c.member.client.call("setMyState", { params: { planId: c.planId }, body: { state: "out", rev: 1 } });
+    expect(r.member.state).toBe("out");
+  });
+
   it("a friend's plan shows the table's time, and the friends are told once, not the organiser", async () => {
     const { c, base, id, window } = await asked();
     const later = plus(c.slot, 1.5 * HOUR);
@@ -89,5 +100,8 @@ describe("the venue gives another time", () => {
     const slot = plus(t.proposedWindow.start, 1.5 * HOUR);
     await ok(org, "POST", `/plans/${plan.id}/bookings/self`, { route: "call", placeId, slot, partySize: 2, saidYes: true }, 201);
     expect((await guest.client.call("getGuestPlan", { params: link })).window?.start).toBe(slot);
+    // The picture under the link in a chat reads the preview.
+    expect((await caller(env).client.call("planPreview", { params: link })).proposedWindow?.start).toBe(slot);
   });
+
 });

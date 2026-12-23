@@ -175,7 +175,7 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
       <section className={settle ? "plw-itson plw-settle" : "plw-itson"} aria-labelledby="itson-h">
         <div className="plw-itson-head">
           {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
-          <p className="plw-itson-kicker t-overline">{off ?? "It's on"}</p>
+          <p className={off ? "plw-itson-kicker plw-itson-off t-overline" : "plw-itson-kicker t-overline"}>{off ?? "It's on"}</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
           <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>

@@ -1,5 +1,5 @@
 /**
- * `POST /admin/actions/{name}`: the admin console's staff actions (collections and tester codes so far), and
+ * `POST /admin/actions/{name}`: every staff action of the admin console, and
  * `GET /admin/weekly-summary`, the weekly summary of the test groups (pt5a), which takes steps 1 to
  * 4 below and then asks for the ops or founder role.
  *
@@ -11,7 +11,7 @@
  *   5. an action from the fixed table, the role it needs, and input that fits its contract;
  *   6. `private.admin_<action>(staff ID, …)` in one transaction as service_role. The database
  *      checks the role again and writes the audit row. Tester codes are the API's own work
- *      (auth/testers.ts), with its own audit row.
+ *      (auth/testers.ts), with its own audit row, and so is Trending's "Run now" (the hourly job).
  * Every answer is an AdminResponse: `{ ok: true, result }` or `{ ok: false, error }`.
  */
 import { Hono, type Context } from "hono";
@@ -28,11 +28,14 @@ import {
   type AdminErrorCode,
   type AdminResponse,
   testerActions,
+  type ActionSpec,
   type CollectionActionName,
   type TesterActionName,
   WEEKLY_SUMMARY_ROLES,
 } from "./contract";
+import { consoleActions, trendingRunAction } from "./console";
 import { cancelTesterCode, createTesterCode, listTesterCodes } from "../auth/testers";
+import { runTrendingNow } from "../places/trending";
 import { weekOf, weeklyReport } from "../weekly";
 
 export { adminActionRoutes } from "./contract";
@@ -71,20 +74,27 @@ class Refusal extends Error {
   }
 }
 
+/** Every action a database function runs. */
+const sqlActions = { ...collectionActions, ...consoleActions } as const satisfies Record<string, ActionSpec>;
+export type SqlActionName = CollectionActionName | keyof typeof consoleActions;
+
+type SqlValue = string | number | boolean | null;
+
 /** The SQL call for an action: the staff ID first, then the inputs in the function's order. */
-export function buildAdminCall(name: CollectionActionName, actorId: string, input: Record<string, unknown>): { text: string; values: (string | number | null)[] } {
-  const spec = collectionActions[name].sql;
-  const values: (string | number | null)[] = [actorId];
+export function buildAdminCall(name: SqlActionName, actorId: string, input: Record<string, unknown>): { text: string; values: SqlValue[] } {
+  const spec: ActionSpec["sql"] = sqlActions[name].sql;
+  const values: SqlValue[] = [actorId];
   const params = ["$1::uuid"];
   for (const arg of spec.args) {
     const [key, cast] = arg.split(":") as [string, string | undefined];
     const v = input[key];
     const at = `$${values.length + 1}`;
-    // Lists and objects travel as JSON text: the driver would otherwise encode them a second time.
-    if (cast === "jsonb") params.push(`${at}::text::jsonb`);
-    else if (cast === "text[]") params.push(`array(select jsonb_array_elements_text(${at}::text::jsonb))`);
-    else params.push(at);
-    values.push(v === undefined ? null : cast ? JSON.stringify(v) : (v as string | number));
+    const json = cast === "jsonb" || cast === "text[]";
+    // A cast value travels as text, so the driver leaves it alone: it would encode a list or an object a
+    // second time, and cut a time to the millisecond (a report's `seen` must match to the microsecond).
+    if (cast === "text[]") params.push(`array(select jsonb_array_elements_text(${at}::text::jsonb))`);
+    else params.push(cast ? `${at}::text::${cast}` : at);
+    values.push(v === undefined || v === null ? null : json ? JSON.stringify(v) : cast ? String(v) : (v as SqlValue));
   }
   // The function name comes from the fixed table, never from the request.
   return { text: `select private.${spec.fn}(${params.join(", ")}) as result`, values };
@@ -137,8 +147,9 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   const who = await staffCaller(deps, c, auth, fetchFn);
   const name = c.req.param("name") ?? "";
   const tester = Object.hasOwn(testerActions, name);
-  if (!tester && !Object.hasOwn(collectionActions, name)) throw new Refusal("invalid", "Unknown action.");
-  const spec = tester ? testerActions[name as TesterActionName] : collectionActions[name as CollectionActionName];
+  const trendingRun = name === "trending.refresh";
+  if (!tester && !trendingRun && !Object.hasOwn(sqlActions, name)) throw new Refusal("invalid", "Unknown action.");
+  const spec = tester ? testerActions[name as TesterActionName] : trendingRun ? trendingRunAction : sqlActions[name as SqlActionName];
   const allowed: readonly string[] = spec.roles;
   if (!who.roles.some((r) => allowed.includes(r))) throw new Refusal("forbidden", "Your role cannot do that.");
 
@@ -152,7 +163,8 @@ async function runAction(deps: Deps, c: Context, auth: AdminAuth | null, fetchFn
   if (!parsed.success) throw new Refusal("invalid", parsed.error.issues[0]?.message ?? "Check the form.");
 
   if (tester) return runTesterAction(deps, name as TesterActionName, who.userId, parsed.data);
-  const call = buildAdminCall(name as CollectionActionName, who.userId, parsed.data as Record<string, unknown>);
+  if (trendingRun) return runTrendingNow(deps);
+  const call = buildAdminCall(name as SqlActionName, who.userId, parsed.data as Record<string, unknown>);
   const [row] = await deps.db.service(who.userId, (tx) => tx.unsafe(call.text, call.values));
   return (row as { result?: unknown } | undefined)?.result ?? null;
 }

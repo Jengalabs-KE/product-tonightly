@@ -141,6 +141,9 @@ export async function trendState(deps: Deps, cityId: string): Promise<{ countedA
 /** Where Plansy starts (the launch city): the city when a request names none. */
 const LAUNCH_CITY = "nairobi";
 
+/** "Run now" for ops and the founder: this hour's Trending job at once. Callers check the role. Safe to repeat. */
+export const runTrendingNow = (deps: Deps) => runTrendingHourly(rankingDb(deps));
+
 export const trendingHandlers = {
   getTrending: handler("getTrending", async ({ deps, auth, query }) => {
     const [c] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<{ id: string }[]>`
@@ -173,7 +176,7 @@ export const trendingHandlers = {
     }
   }),
 
-  staffTrendingRefresh: handler("staffTrendingRefresh", async ({ deps }) => runTrendingHourly(rankingDb(deps))),
+  staffTrendingRefresh: handler("staffTrendingRefresh", async ({ deps }) => runTrendingNow(deps)),
 };
 
 /** The job kind of the hourly run. The public.job_schedules row `trending_hourly` names the same kind. */

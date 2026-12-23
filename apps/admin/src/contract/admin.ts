@@ -1,10 +1,7 @@
 /**
- * The admin contract: every staff action the console can ask the API to do.
- *
- * `packages/contracts` is not on `main` yet (B09 is building it). This file is written against the
- * contract shape in plan/01 (one typed request and response per action, staff bearer token, the
- * API holds the service key) and is the proposal for `packages/contracts/admin`. When B09 lands,
- * this file moves there unchanged and the console imports it from `@tonightly/contracts`.
+ * The admin contract: every staff action the console can ask the API to do. The API keeps its own copy
+ * (apps/api/src/modules/admin/console.ts), and apps/api/test/admin/parity.test.ts fails when an action is
+ * missing there or the two drift apart: add or change an action in both.
  *
  * Transport: `POST {ADMIN_API_URL}/admin/actions/{name}` with the input as JSON and the staff
  * member's access token as `Authorization: Bearer …`. The API checks the token, takes the staff
@@ -41,6 +38,7 @@ export const PLACE_KINDS = ["restaurant", "bar", "club", "lounge", "cafe", "roof
 export const PLACE_KIND_DECISIONS = [...PLACE_KINDS, "outside"] as const;
 export type PlaceKind = (typeof PLACE_KINDS)[number];
 export type PlaceKindDecision = (typeof PLACE_KIND_DECISIONS)[number];
+export const TRENDING_STATUSES = ["waiting", "published", "rejected", "ended", "withdrawn"] as const;
 export const OWN_ITEM_KINDS = ["place", "event", "trend"] as const;
 
 /** One entry per action: who may call it, its input, and the SQL function the API calls. */
@@ -124,7 +122,7 @@ export const adminActions = {
     roles: ["moderator", "founder"],
     // seen: the report's updated_at as the page loaded it. Refused if the report has changed since.
     input: z.object({ reportId: uuid, action: z.enum(REPORT_ACTIONS), reason, seen: isoTime }),
-    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason", "seen"] },
+    sql: { fn: "admin_report_decide", args: ["reportId", "action", "reason", "seen:timestamptz"] },
   },
   // Closed reports on a guest's typed suggestion only: the words leave the desk's copy, the rest stays.
   "report.removeWords": {
@@ -286,6 +284,19 @@ export const adminActions = {
     roles: ["founder"],
     input: z.object({ userId: uuid, role: z.enum(STAFF_ROLES), grant: z.boolean() }),
     sql: { fn: "admin_staff_set", args: ["userId", "role", "grant"] },
+  },
+  // Trending now (pltrend): the list is an action too, so it is read with the same staff sign-in.
+  "trending.list": {
+    roles: ["curator", "ops", "founder"],
+    input: z.object({ status: z.enum(TRENDING_STATUSES), cityId: uuid.optional() }),
+    sql: { fn: "admin_trending_list", args: ["status", "cityId"] },
+  },
+  "trending.decide": {
+    roles: ["curator", "ops", "founder"],
+    input: z
+      .object({ entryId: uuid, decision: z.enum(["publish", "reject", "withdraw"]), reason: optionalReason })
+      .refine((v) => v.decision === "publish" || v.reason !== undefined, { message: "A reject or take-down needs a reason.", path: ["reason"] }),
+    sql: { fn: "admin_trending_decide", args: ["entryId", "decision", "reason"] },
   },
   ...advisoryActions, // ps30 area advisories (ops and founder)
 

@@ -1,11 +1,11 @@
 /**
- * Stand-in for the API's admin module (B09) on a developer machine, until B09 serves
- * `/admin/actions/*`. It does what that module must do, and nothing more:
+ * Stand-in for the API's admin module (apps/api/src/modules/admin) on a developer machine without the
+ * API. It does what that module does, and nothing more:
  *   1. checks the staff member's access token with the auth server and takes their ID from it;
  *   2. opens one transaction with only the service role's rights (`set local role service_role`);
  *   3. calls `private.admin_<action>(staff id, …)`, which checks the role again and writes the
  *      audit row in the same transaction.
- * It is refused when NODE_ENV=production. B09 can lift `runSqlAction` as it is.
+ * It is refused when NODE_ENV=production.
  */
 import pg from "pg";
 import { adminActions, errorCodeFromSqlState, type AdminActionName, type AdminResponse } from "../../contract/admin.ts";

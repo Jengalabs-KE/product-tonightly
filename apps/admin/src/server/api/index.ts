@@ -5,9 +5,32 @@ import type { Staff } from "../session.ts";
 import { authClient } from "../supabase.ts";
 import { runLocal } from "./local.ts";
 
+/** One `POST /admin/actions/{name}` as this staff member, through the staff gateway when there is one. */
+export async function callApi(apiUrl: string, staff: Staff, name: string, input: unknown): Promise<AdminResponse> {
+  const gateway = env().staffGatewaySecret;
+  try {
+    const res = await fetch(`${apiUrl.replace(/\/$/, "")}/admin/actions/${name}`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${staff.accessToken}`,
+        ...(gateway ? { "x-staff-gateway": gateway } : {}),
+      },
+      body: JSON.stringify(input),
+      cache: "no-store",
+      signal: AbortSignal.timeout(30_000),
+    });
+    const body = adminResponse.safeParse(await res.json().catch(() => null));
+    if (body.success) return body.data;
+    return { ok: false, error: { code: "unavailable", message: `The API answered ${res.status} without a usable body.` } };
+  } catch {
+    return { ok: false, error: { code: "unavailable", message: "The API could not be reached." } };
+  }
+}
+
 /**
  * Every staff action goes through here: the input is checked against the contract, then sent to
- * the API (B09) or, on a developer machine without the API, to the local stand-in.
+ * the API or, on a developer machine without the API, to the local stand-in.
  */
 export async function runAction<N extends AdminActionName>(staff: Staff, name: N, rawInput: unknown): Promise<AdminResponse> {
   const spec = adminActions[name];
@@ -25,22 +48,7 @@ export async function runAction<N extends AdminActionName>(staff: Staff, name: N
     return { ok: false, error: { code: "unauthenticated", message: "Confirm your second factor first." } };
   }
 
-  if (e.apiUrl) {
-    try {
-      const res = await fetch(`${e.apiUrl.replace(/\/$/, "")}/admin/actions/${name}`, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${staff.accessToken}` },
-        body: JSON.stringify(input),
-        cache: "no-store",
-        signal: AbortSignal.timeout(30_000),
-      });
-      const body = adminResponse.safeParse(await res.json().catch(() => null));
-      if (body.success) return body.data;
-      return { ok: false, error: { code: "unavailable", message: `The API answered ${res.status} without a usable body.` } };
-    } catch {
-      return { ok: false, error: { code: "unavailable", message: "The API could not be reached." } };
-    }
-  }
+  if (e.apiUrl) return callApi(e.apiUrl, staff, name, input);
 
   if (e.localDbUrl) {
     // The stand-in does what the API must: take the actor from a token the auth server accepts.

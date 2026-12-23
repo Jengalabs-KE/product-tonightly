@@ -46,7 +46,7 @@ export function screensFor(roles: readonly StaffRole[]): ScreenId[] {
   return (Object.keys(SCREENS) as ScreenId[]).filter((s) => canOpen(s, roles));
 }
 
-/** Who may run the hourly Trending job by hand ("Run now"): the API's rule for POST /staff/trending/refresh. */
+/** Who may run the hourly Trending job by hand ("Run now"): the API's rule for `trending.refresh`. */
 export const TRENDING_RUN_ROLES: readonly StaffRole[] = ["ops", "founder"];
 
 export function canRunTrendingNow(roles: readonly StaffRole[]): boolean {

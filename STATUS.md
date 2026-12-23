@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: place sources and purge behaviour (pl2-pu2), checked and ready to land
+
+One check of the last fix (`.review/pl2-pu2-onechk.md`): no blockers, no majors, three minors. No source is switched off or purged.
+
 ## 23 Dec 2026: phone Ask and onboarding feel (pfp8), checked and ready to land
 
 Review (`.review/pfp8-r1.md`): no blockers, no majors; brought onto main with no behaviour change beyond keeping both.

@@ -74,6 +74,13 @@ async function notificationsOf(userId: string, type: string, planId: string) {
 }
 
 describe("who may ask (T18)", () => {
+  it("cannot name a place a source switch hid", async () => {
+    const { plan, d } = await lockedSimple();
+    const [gone] = await seedPlaces(env, 1);
+    await env.admin.sql`update public.places set listing_status = 'hidden' where id = ${gone!}`;
+    await expectApiError(ask(d, plan.id, "too_far", gone!), 404);
+  });
+
   it("in Simple mode someone who picked a loser may ask; the organiser may not; someone with no ground may not", async () => {
     const { org, plan, d, g, places } = await lockedSimple();
     const made = await ask(d, plan.id, "too_pricey", places[2]);

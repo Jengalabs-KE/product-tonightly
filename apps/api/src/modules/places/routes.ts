@@ -84,7 +84,7 @@ export const placeHandlers: Handlers = {
                p.currency, p.status, p.is_claimed,
                ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
           from public.places p
-         where true
+         where p.listing_status = 'live' -- a place the source switch hid is not searchable, even for a plan that keeps it
            ${
              // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own.
              query.scope === "all"

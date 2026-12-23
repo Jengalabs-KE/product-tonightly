@@ -402,6 +402,8 @@ class Store:
                  old.get("listing_hidden_at"), old.get("listing_status_written"), canonical_id))
         elif role == "created" and table in ("events", "places"):
             self.db.execute(f"update {table} set listing_status = 'hidden' where id = ? and listing_status = 'live'", (lid,))
+            if self.db.is_pg:
+                self.db.execute("select private.pu2_decided(?, ?)", (table, lid))
         self.history(old["id"], datetime.now(timezone.utc), "listing_handed_over",
                      {"listing_table": table, "listing_id": str(lid), "to": canonical_id})
 

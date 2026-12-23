@@ -63,7 +63,7 @@ describe("evidence highlighting (F-11 step 2)", () => {
 
 describe("edits typed by a curator", () => {
   it("turns numbers and Nairobi times into stored values", () => {
-    expect(coerceEdit("price_from_minor", "1,500")).toBe(1500);
+    expect(coerceEdit("price_from_minor", "1,500")).toBe(150_000);
     expect(coerceEdit("starts_at", "2027-02-12T21:00")).toBe("2027-02-12T18:00:00.000Z");
     expect(coerceEdit("title", "  Taarab night ")).toBe("Taarab night");
     expect(coerceEdit("title", "  ")).toBeNull();

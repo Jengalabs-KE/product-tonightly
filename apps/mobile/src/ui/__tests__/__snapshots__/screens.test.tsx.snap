@@ -279,7 +279,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     bg=rgba(243,244,246,0.09)
       ink=rgb(211,214,220) "Ended"
     role=heading ink=rgb(243,244,246) "Stand-up night"
-    ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    id=event-venue
+      ink=rgb(211,214,220) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
+    ink=rgb(211,214,220) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(32,34,39)
       ink=rgb(243,244,246) "Tickets"
       ink=rgb(243,244,246) "From KSh 800"
@@ -333,7 +335,9 @@ exports[`each screen renders in light and dark > Event: a snapshot in each theme
     bg=rgba(23,24,28,0.07)
       ink=rgb(71,74,81) "Ended"
     role=heading ink=rgb(23,24,28) "Stand-up night"
-    ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi · Fri 27 Nov · 8pm – 2am"
+    id=event-venue
+      ink=rgb(71,74,81) "Night Heron Lounge, 158 Mvuli Walk, Kilimani, Nairobi"
+    ink=rgb(71,74,81) "Fri 27 Nov · 8pm – 2am"
     bg=rgb(255,255,255)
       ink=rgb(23,24,28) "Tickets"
       ink=rgb(23,24,28) "From KSh 800"

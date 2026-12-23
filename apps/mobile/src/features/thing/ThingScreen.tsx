@@ -24,7 +24,7 @@ export function ThingScreen() {
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const data = useAsync(`thing:${activityId}`, () => api.call("getActivity", { params: { activityId } }));
-  if (data.data && data.status !== "error") return <ThingBody thing={data.data.activity} />;
+  if (data.data && data.status !== "error") return <Appear rise={0} style={{ flex: 1 }}><ThingBody thing={data.data.activity} /></Appear>;
   const gone = data.status === "error" && data.error instanceof ApiCallError && data.error.status === 404;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
@@ -74,29 +74,27 @@ function ThingBody({ thing }: { thing: Activity }) {
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="thing">
       <ScrollView contentContainerStyle={{ paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, paddingBottom: space[6], gap: space[3] }}>
         <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-        <Appear rise={0} style={{ gap: space[3] }}>
-          <Text variant="footnote" color="accent-text" weight={600}>{thing.kindName}</Text>
-          <Text variant="title-1" heading>{thing.title}</Text>
-          {thing.placeName || thing.areaName ? <Text variant="body" color="text-2">{[thing.placeName, thing.areaName].filter(Boolean).join(" · ")}</Text> : null}
-          <View style={{ flexDirection: "row" }}>
-            <Button size="sm" kind="tinted" icon="heart" testID="save-thing" selected={saved} label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
-              onPress={() => (saves.canSave ? void saves.toggle(target, thing.title) : router.push("/welcome"))}>{saved ? "Saved" : "Save"}</Button>
-          </View>
-          {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
-          <Surface flat style={{ padding: space[4], gap: space[2] }}>
-            {facts.map(([label, value]) => (
-              <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: space[3] }}>
-                <Text variant="headline">{label}</Text>
-                <Text variant="body" style={{ flexShrink: 1, textAlign: "right" }}>{value}</Text>
-              </View>
-            ))}
-          </Surface>
-          {thing.sources.length ? <Text variant="footnote" color="text-muted">{`Found on ${thing.sources.map((s) => s.name).join(", ")}. Check details before you go.`}</Text> : null}
-          {checked ? <Text variant="footnote" color="text-muted">{checked}</Text> : null}
-          {thing.placeId ? <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${thing.placeId}?from=link` as never)}>{`About the venue${thing.placeName ? `: ${thing.placeName}` : ""}`}</Button> : null}
-          {booking ? <Button kind="tinted" icon="ticket" onPress={() => void openOut(booking, "ticket", () => {}).then((ok) => setFailed(!ok))}>Book on their page</Button> : null}
-          {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
-        </Appear>
+        <Text variant="footnote" color="accent-text" weight={600}>{thing.kindName}</Text>
+        <Text variant="title-1" heading>{thing.title}</Text>
+        {thing.placeName || thing.areaName ? <Text variant="body" color="text-2">{[thing.placeName, thing.areaName].filter(Boolean).join(" · ")}</Text> : null}
+        <View style={{ flexDirection: "row" }}>
+          <Button size="sm" kind="tinted" icon="heart" testID="save-thing" selected={saved} label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
+            onPress={() => (saves.canSave ? void saves.toggle(target, thing.title) : router.push("/welcome"))}>{saved ? "Saved" : "Save"}</Button>
+        </View>
+        {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
+        <Surface flat style={{ padding: space[4], gap: space[2] }}>
+          {facts.map(([label, value]) => (
+            <View key={label} style={{ flexDirection: "row", justifyContent: "space-between", gap: space[3] }}>
+              <Text variant="headline">{label}</Text>
+              <Text variant="body" style={{ flexShrink: 1, textAlign: "right" }}>{value}</Text>
+            </View>
+          ))}
+        </Surface>
+        {thing.sources.length ? <Text variant="footnote" color="text-muted">{`Found on ${thing.sources.map((s) => s.name).join(", ")}. Check details before you go.`}</Text> : null}
+        {checked ? <Text variant="footnote" color="text-muted">{checked}</Text> : null}
+        {thing.placeId ? <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${thing.placeId}?from=link` as never)}>{`About the venue${thing.placeName ? `: ${thing.placeName}` : ""}`}</Button> : null}
+        {booking ? <Button kind="tinted" icon="ticket" onPress={() => void openOut(booking, "ticket", () => {}).then((ok) => setFailed(!ok))}>Book on their page</Button> : null}
+        {failed ? <Notice tone="error" icon="warning-circle">That link didn't open on this phone.</Notice> : null}
       </ScrollView>
       <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], borderTopWidth: 0.5, borderTopColor: c.hair }}>
         {open.length ? <Button kind="plain" icon="paper-plane-tilt" label={`Pitch ${thing.title} to a plan, or start a new plan`} onPress={() => setPitching(true)} testID="pitch">Pitch</Button> : null}

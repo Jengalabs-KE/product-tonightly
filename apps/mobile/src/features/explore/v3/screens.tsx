@@ -1,12 +1,12 @@
 // The Explore screens of pb3b on the v3 kit (phone). Presentational: data and the clock come in as props, every tap is a plain callback.
 import { QUICK_CHIPS, VIBE_CHIPS, countLabel, eventWhen, liveEvents, rowLines, type AreaCount, type ExploreArea as AreaInfo, type ExplorePlace, type SavedPlace, searchExplore } from "@tonightly/contracts";
 import {
-  ArtCard, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, NavBar, SearchField, Skeleton, Text, tokens, typeStyle, useTheme,
+  ArtCard, Button, Callout, Chip, ChipRow, GlassButton, IconTile, LargeTitleHeader, ListGroup, ListRow, NavBar, Pressable, SearchField, Skeleton, Text, tokens, typeStyle, useTheme,
   Art, MatchScore,
 } from "@tonightly/ui-native/v2";
 import { useState } from "react";
 import { C_LOC } from "@/src/shell/consents";
-import { Pressable, ScrollView, TextInput, View, useWindowDimensions } from "react-native";
+import { ScrollView, TextInput, View, useWindowDimensions } from "react-native";
 import { AreaChips, Foot, MapCanvas, Page, PlaceRow, PlaceStatus, RemovableChip, SavedRow, artFor, pointerFor } from "./parts";
 
 const { space } = tokens;
@@ -162,7 +162,7 @@ export function ExploreMapPin({ place, now, located, lowData, onBack, onOpen }: 
     <View testID="explore-map-pin" style={{ flex: 1 }}>
       <NavBar onBack={onBack} />
       <MapGate lowData={lowData}><MapCanvas pins={[{ id: place.id, label: place.name }]} selected={place.id} height={360} decorative /></MapGate>
-      <Pressable role="button" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onOpen?.(place.id)} style={{ padding: pad, gap: space[2] }}>
+      <Pressable role="button" feedback="dim" aria-label={[place.name, l.meta, l.status.text, l.checked].join(", ")} onPress={() => onOpen?.(place.id)} style={{ padding: pad, gap: space[2] }}>
         <Art name={artFor(place.kind)} height={120} topRight={<MatchScore value={place.match} />} />
         <Text variant="headline" lines={1}>{place.name}</Text>
         <Text variant="footnote" color="text-muted" lines={1}>{l.meta}</Text>

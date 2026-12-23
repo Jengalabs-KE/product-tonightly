@@ -6,11 +6,12 @@
  */
 import { AREA_ATTRIBUTION, AREAS_GEOJSON } from "@tonightly/geo";
 import { memo, useMemo } from "react";
-import { Pressable, View } from "react-native";
+import { View } from "react-native";
 import Svg, { Circle, Path, Text as SvgText } from "react-native-svg";
-import { Icon, Text, radius, space, tokens, useTheme } from "@/src/ui";
+import { Icon, Pressable, Text, radius, space, tokens, useTheme } from "@/src/ui";
 import type { HubItem } from "../hub/cards";
 import { brandWords } from "../hub/words";
+import { PinSize } from "./PinSize";
 
 export type Pin = { item: HubItem; lat: number; lng: number; label: string };
 
@@ -118,18 +119,23 @@ export const AreaMap = memo(function AreaMap({ pins, me, selected, onSelect, wid
         const a11y = { role: "button" as const, "aria-label": `${name}, ${p.label}${on ? ", selected" : ""}`, "aria-selected": on, onPress: () => onSelect(p) };
         if (!placed.has(p.item.key)) {
           return (
-            <Pressable key={p.item.key} {...a11y} hitSlop={15}
-              style={{ position: "absolute", left: x(p.lng) - 7, top: y(p.lat) - 7, width: 14, height: 14, borderRadius: ev ? radius.xs / 2 : radius.pill, backgroundColor: ev ? c.accent : c.primary, borderWidth: 2, borderColor: edge }} />
+            <Pressable key={p.item.key} {...a11y} hitSlop={15} style={{ position: "absolute", left: x(p.lng) - 7, top: y(p.lat) - 7 }}>
+              <PinSize size={14}>
+                <View style={{ width: 14, height: 14, borderRadius: ev ? radius.xs / 2 : radius.pill, backgroundColor: ev ? c.accent : c.primary, borderWidth: 2, borderColor: edge }} />
+              </PinSize>
+            </Pressable>
           );
         }
         return (
           <Pressable key={p.item.key} {...a11y} hitSlop={8}
             style={{ position: "absolute", left: x(p.lng) - 4, top: y(p.lat) - 36, zIndex: on ? 3 : 1, alignItems: "flex-start" }}>
+            <PinSize size={28}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: space[1], minHeight: 28, paddingHorizontal: 9, borderRadius: radius.pill, backgroundColor: bg, borderWidth: 1, borderColor: on ? bg : c.line }}>
               <Icon name={ev ? "ticket" : "fork-knife"} size={13} fill color={fg} />
               <Text variant="caption" weight={600} color="inherit" style={{ color: fg }}>{p.label}</Text>
             </View>
             <View style={{ width: 8, height: 8, borderRadius: radius.pill, backgroundColor: on ? c.primary : ev ? c.accent : c["text-muted"], borderWidth: 2, borderColor: edge, marginTop: 2 }} />
+            </PinSize>
           </Pressable>
         );
       })}

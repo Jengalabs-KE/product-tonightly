@@ -19,8 +19,8 @@ Principles behind every tier:
 | Who it is for | Everyone | People who go out every week | The friend who always organises (birthdays, Friday crew, chama nights, office socials) |
 | Tonight hub, map, events, openings, hospitality, business events | Yes | Yes | Yes |
 | Group plans, voting, swipe | Yes, unlimited | Yes | Yes, plus up to 10 members get Plus perks inside the organiser's plans |
-| AI concierge turns from our database | Up to 40 a month (soft cap) | Up to 200 | Up to 400, shared across the crew's plans |
-| Live "find me anything" searches (finder levels 2 and 3, `docs/product/17`) | 5 a day at beta (founder decision #18; cost reviewed after 4 weeks) | 60 a month | 120 a month |
+| AI concierge turns from our database | Up to 40 a month (soft cap) | Up to 200 [open] | Up to 400 [open], shared across the crew's plans |
+| Live "find me anything" searches (finder levels 2 and 3, `docs/product/17`) | 5 a day at beta (founder decision #18; cost reviewed after 4 weeks) | 60 a month [open] | 120 a month [open] |
 | Bookings by WhatsApp, deposits, bill split | Yes | Yes | Yes |
 | Tilly runs a plan in 1:1 WhatsApp chats (free mode, founder decision #36) | Up to 4 plans a month; friends get at most 4 messages a plan | Up to 4 plans a month | Unlimited; Tilly may nudge quiet friends once each |
 | **Plan groups**: Tilly runs the plan in a Plansy-made WhatsApp group of up to 8 (V1, only if the hand-run test passes, the badge comes and the advocate agrees) | No; or a **KES 99 Plan pass** for one plan | No; or a KES 99 Plan pass | **4 a month included** |

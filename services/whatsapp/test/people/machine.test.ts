@@ -268,6 +268,71 @@ describe('the cutoff time (plan/12 K1, K2, K3 and its worked table)', () => {
   });
 });
 
+describe('the vote closes near the start: decided straight away (DECISIONS #58, plan/12 K2)', () => {
+  // Friday 8pm in Nairobi is 17:00Z.
+  const sends = (r: ReturnType<typeof step>) => r.effects.filter((e) => e.type === 'send').map((e) => [e.to, e.kind]);
+
+  /** The organiser wrote at 7:15pm for 8pm and said yes to the notice at `yes`. */
+  function lateYes(yes: string): Session {
+    const s = startSession({ id: 's1', code: 'ABC234', organiser: ORG, name: 'Wanjiru', occasion: 'dinner', startsAt: '2026-12-04T17:00:00.000Z', takeSuggestions: true, letTillyPick: false, hasChatConsent: false }, mk('2026-12-04T16:15:00Z')).session;
+    return step(s, { type: 'consent', from: ORG, answer: 'yes' }, yes).session;
+  }
+
+  it('closes 10 minutes before: everyone hears once, nobody is asked, and there is no reminder', () => {
+    let s = join(lateYes('2026-12-04T16:30:00Z'), F1, '2026-12-04T16:31:00Z');
+    expect(s.cutoffAt).toBe('2026-12-04T16:50:00.000Z');
+    expect(s.lockAt).toBe(s.cutoffAt);
+    expect(step(s, { type: 'tick' }, '2026-12-04T16:49:00Z').effects).toEqual([]);
+    const r = step(s, { type: 'tick' }, '2026-12-04T16:50:00Z');
+    expect(sends(r)).toEqual([[ORG, 'its_on'], [F1, 'its_on']]);
+    expect(r.session).toMatchObject({ status: 'on', lockedBy: 'time', lockedAt: '2026-12-04T16:50:00.000Z' });
+    expect(r.session.reminderAt).toBeUndefined();
+    s = r.session;
+    for (const t of ['2026-12-04T16:51:00Z', '2026-12-04T17:05:00Z']) expect(step(s, { type: 'tick' }, t).effects).toEqual([]);
+  });
+
+  it('a very late yes: the vote closes half-way to the start, and it still locks before it', () => {
+    const s = lateYes('2026-12-04T16:52:00Z');
+    expect(s.cutoffAt).toBe('2026-12-04T16:56:00.000Z');
+    expect(step(s, { type: 'tick' }, '2026-12-04T16:56:00Z').session.status).toBe('on');
+  });
+
+  it('exactly 20 minutes before, the organiser is still asked and gets 15 minutes', () => {
+    const s = { ...openPlan(), cutoffAt: '2026-12-04T16:40:00.000Z' };
+    const r = step(s, { type: 'tick' }, '2026-12-04T16:40:00Z');
+    expect(sends(r)).toEqual([[ORG, 'decide']]);
+    expect(r.session.lockAt).toBe('2026-12-04T16:55:00.000Z');
+    expect(step(s, { type: 'tick' }, '2026-12-04T16:41:00Z').session.status).toBe('on');
+  });
+
+  it('the organiser types "lock now" close to the start: locked on their word', () => {
+    const r = step(join(openPlan(), F1), { type: 'organiser', from: ORG, action: { kind: 'lock_now' } }, '2026-12-04T16:45:00Z');
+    expect(r.session).toMatchObject({ status: 'on', lockedBy: 'organiser' });
+    expect(sends(r)).toEqual([[ORG, 'its_on'], [F1, 'its_on']]);
+  });
+
+  it('switching or adding a place close to the start locks that place at once, not after the start', () => {
+    const deciding = step({ ...join(openPlan(), F1), cutoffAt: '2026-12-04T16:40:00.000Z' }, { type: 'tick' }, '2026-12-04T16:40:00Z').session;
+    const other = deciding.options.find((o) => o.id !== deciding.winnerId)!.id;
+    const chose = step(deciding, { type: 'organiser', from: ORG, action: { kind: 'choose', optionId: other } }, '2026-12-04T16:50:00Z');
+    expect(chose.session).toMatchObject({ status: 'on', winnerId: other, lockedBy: 'organiser' });
+    const added = step(deciding, { type: 'idea', from: ORG, name: 'Mama Rocks' }, '2026-12-04T16:50:00Z');
+    expect(added.session).toMatchObject({ status: 'on', winnerId: 'mama-rocks', lockedBy: 'organiser' });
+    for (const r of [chose, added]) expect(sends(r)).toEqual([[ORG, 'its_on'], [F1, 'its_on']]);
+  });
+
+  it('no place named: nothing is decided, and the organiser is asked', () => {
+    const r = step({ ...lateYes('2026-12-04T16:30:00Z'), options: [] }, { type: 'tick' }, '2026-12-04T16:50:00Z');
+    expect(r.session.status).toBe('deciding');
+    expect(r.effects).toMatchObject([{ type: 'send', to: ORG, kind: 'decide', vars: { none: 1 } }]);
+  });
+
+  it('nothing is announced straight away once the start has passed', () => {
+    const r = step(lateYes('2026-12-04T16:30:00Z'), { type: 'tick' }, '2026-12-04T17:01:00Z');
+    expect(sends(r)).toEqual([[ORG, 'decide']]);
+  });
+});
+
 describe('who can be sent what (the budget, as the second line of defence)', () => {
   const base = openPlan();
   const mkp = (over: Partial<Participant>): Participant => ({ hash: F1, role: 'friend', consent: 'yes', rsvp: 'in', ideas: 0, sent: 0, sentKinds: [], joinedAt: '', ...over });

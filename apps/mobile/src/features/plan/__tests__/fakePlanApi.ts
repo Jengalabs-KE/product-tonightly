@@ -4,6 +4,7 @@
  * account from B12's fakeApi) plus two made-up friends from packages/fixtures, who can pitch and
  * vote from the test ("as" helpers), so flows F-4 and F-5 run with three simulated members.
  */
+import { decidesAtClose } from "@tonightly/contracts";
 import { buildWorld, personId, PEOPLE } from "@tonightly/fixtures";
 import type { PlanComing } from "@tonightly/contracts";
 import { fakeApi } from "@/src/shell/__tests__/fakeApi";
@@ -111,6 +112,9 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
     void me;
     return { ready, because: ready ? ("all_voted" as const) : ("waiting" as const), phase: decided ? ("decided" as const) : ("vote" as const), winner: ready ? w : null, reason: ready && w ? `${w.name} has the most people in.` : null, runnerUp: ready ? ru : null, turnedDown: [...(p.rejects ?? [])], next };
   };
+  /** As the API (plan/12 K2): 15 minutes after the vote closes, or as it closes when the start is near. */
+  const lockAtOf = (p: PlanRow) =>
+    !p.deadline ? null : decidesAtClose(p.deadline, (p.agreedWindow ?? p.proposedWindow)!.start) ? p.deadline : new Date(Date.parse(p.deadline) + 15 * 60_000).toISOString();
   const planOut = (p: PlanRow, me: string) => {
     const mine = p.members.find((m) => m.userId === me)!;
     return {
@@ -121,7 +125,7 @@ export function fakePlanApi(opts: { now?: () => number } = {}) {
       members: p.members.map((m) => memberOut(m, p)), ...(p.coming ? { coming: p.coming } : {}), pitchAllowance: allowance(p, me), version: p.version, createdAt: p.createdAt,
       loop: p.mode
         ? {
-            thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: null, rsvpBy: null,
+            thenNote: null, mode: p.mode, shape: "pick_place", headCount: null, cutoff: p.deadline, lockAt: lockAtOf(p), rsvpBy: null,
             lockReason: p.result ? "organiser_pick" : null, decidedPitchId: (p.result?.winningPitchId as string | null) ?? null,
             slots: [], limitHiding: null, pinnedNote: p.note ?? null,
             pitchUntil: p.pitchUntil ? new Date(p.pitchUntil).toISOString() : null,

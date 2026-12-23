@@ -5,6 +5,8 @@
  *
  * Time passes by moving the plan and its open timers back, so no test waits.
  */
+import { decidesAtClose, skipsConfirm } from "@tonightly/contracts";
+import { v2 } from "@tonightly/huddle-engine";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
@@ -125,6 +127,32 @@ describe("a group plan for soon locks before it starts", () => {
     ["no closing time chosen, table in 4 minutes", 4, undefined, 2],
   ])("%s", async (_name, starts, closes, before) => {
     around(await locksInTime(await groupPlan(starts, closes)), before);
+  });
+
+  // Nilay, 23 Dec 2026 (DECISIONS #58). The web and the phone read `loop` to say so beforehand.
+  it.each([
+    ["19 minutes before the start: decided as it closes", 60, 41, true],
+    ["21 minutes before the start: the organiser is asked first", 60, 39, false],
+  ])("voting closes %s", async (_name, starts, closes, straightAway) => {
+    const p = await groupPlan(starts, closes);
+    const { plan } = await p.org.client.call("getPlan", { params: { planId: p.planId } });
+    const start = plan.proposedWindow!.start;
+    expect(skipsConfirm(plan.loop)).toBe(straightAway);
+    expect(decidesAtClose(plan.loop!.cutoff!, start)).toBe(straightAway);
+    await pass(p.planId, closes);
+    await env.worker.tick();
+    expect((await row(p.planId)).status === "locked").toBe(straightAway);
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(straightAway ? 0 : 1);
+    const told = (await notes(p.planId, "plan_locked")).map((n) => n.userId);
+    expect(told.sort()).toEqual(straightAway ? [p.org.userId, p.friend.userId].sort() : []);
+  });
+
+  it("the words' rule is the engine's rule, at every minute", () => {
+    const start = Date.UTC(2026, 11, 4, 17);
+    for (let before = 0; before <= 60; before++) {
+      const closes = start - before * MIN;
+      expect(decidesAtClose(closes, start), `${before} minutes before`).toBe(v2.lockAtFor(closes, start) === closes);
+    }
   });
 
   it("called off, then brought back 50 minutes before", async () => {
@@ -355,6 +383,8 @@ describe("no place could win when the vote closed, with hours to spare", () => {
 
   it("a vote that lands before the worker's lock look does not put it off", async () => {
     const p = await groupPlan(480);
+    // Just after midnight, 121 minutes back is yesterday, and a plan made yesterday closes at another time.
+    await nineInTheMorning(p.planId);
     await tick(p.planId, 121);
     await pass(p.planId, 15);
     await say(p, p.friend, p.pitchId, "in");

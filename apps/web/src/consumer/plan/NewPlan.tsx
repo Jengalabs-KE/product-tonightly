@@ -6,7 +6,7 @@
 // join approval or voting time to choose yet.
 import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, DECIDES_AT_CLOSE_LINE, decidesAtClose } from "@tonightly/contracts";
 import { Text } from "@tonightly/ui-web/v2";
 import { cityParts, dayLabel } from "../lib/format";
 import { planWhen, thingWindow } from "../lib/things";
@@ -217,7 +217,7 @@ export function NewPlan({ initial, askOn = false, keep }: { initial?: { target?:
             <option value="">We&apos;ll pick a fair time (recommended)</option>
             {choices.map((c) => <option key={c.label} value={c.label}>{c.text}</option>)}
           </select>
-          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.</Text>
+          <Text variant="footnote" color="muted" as="p" className="plw-intro">You can change it later, or lock it early.{picked && decidesAtClose(picked.iso, startIso) ? ` ${DECIDES_AT_CLOSE_LINE}` : ""}</Text>
         </div>}
         <fieldset className="plw-fieldset">
           <legend className="plw-label t-overline">How do we decide?</legend>

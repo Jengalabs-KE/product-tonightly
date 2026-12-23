@@ -1,6 +1,6 @@
 import type { PhoneHash } from '../privacy/hash.js';
 import { canSend } from './budget.js';
-import { deadlinesFor } from './deadlines.js';
+import { deadlinesFor, lockTimeFor } from './deadlines.js';
 import { countedParticipants, pickWinner } from './huddle.js';
 import { normalise } from './time.js';
 import type { Effect, Env, Input, MessageKind, OrganiserAction, Participant, PeopleConfig, PlanOption, Result, Session } from './types.js';
@@ -268,6 +268,10 @@ export function transition(session: Session, input: Input, env: MachineEnv): Res
         s.winnerId = opt.id;
         s.winnerReason = 'organiser_chose';
         s.pickingAnother = false;
+        if (nearStart(s, env)) {
+          lock(s, env, out, 'organiser', { soon: true });
+          return done();
+        }
         extendLock(s, env);
         out.send(s.organiser, 'decide');
         return done();
@@ -308,6 +312,13 @@ export function transition(session: Session, input: Input, env: MachineEnv): Res
 
 function passed(now: Date, v: string | undefined): boolean {
   return v !== undefined && now.getTime() >= new Date(v).getTime();
+}
+
+/** The start is ahead, but too near for the organiser's 15 minutes to confirm (plan/12 K2): decide straight away. */
+function nearStart(s: Session, env: MachineEnv): boolean {
+  const now = env.now.getTime();
+  const start = s.startsAt ? new Date(s.startsAt).getTime() : NaN;
+  return now < start && lockTimeFor(now, start, env.cfg) === now;
 }
 
 function extendLock(s: Session, env: MachineEnv): void {
@@ -398,13 +409,18 @@ function cancelPlan(s: Session, env: MachineEnv, out: Out, except?: PhoneHash): 
   }
 }
 
-function decide(s: Session, env: MachineEnv, out: Out): void {
+function decide(s: Session, env: MachineEnv, out: Out, by: 'organiser' | 'time'): void {
   const pick = pickWinner(s.options, s.participants, s.organiser, s.letTillyPick);
   s.status = 'deciding';
   s.lockAt = iso(new Date(env.now.getTime() + env.cfg.lockGraceMin * 60_000));
   if (pick) {
     s.winnerId = pick.winner.id;
     s.winnerReason = pick.reason;
+    if (nearStart(s, env)) {
+      s.lockAt = iso(env.now);
+      lock(s, env, out, by, { soon: true });
+      return;
+    }
     out.send(s.organiser, 'decide', { runnersUp: pick.runnersUp.length });
   } else {
     delete s.winnerId;
@@ -412,15 +428,18 @@ function decide(s: Session, env: MachineEnv, out: Out): void {
   }
 }
 
-function lock(s: Session, env: MachineEnv, out: Out, by: 'organiser' | 'time', skipOrganiserCopy = false): void {
+function lock(s: Session, env: MachineEnv, out: Out, by: 'organiser' | 'time', opts: { skipOrganiserCopy?: boolean; soon?: boolean } = {}): void {
   s.status = 'on';
   s.lockedAt = iso(env.now);
   s.lockedBy = by;
   s.pickingAnother = false;
   s.itsOnSent = true;
+  // Decided straight away because the start is near: no room for a reminder, "It's on" is the reminder.
+  if (opts.soon) delete s.reminderAt;
   for (const h of audience(s)) {
-    if (skipOrganiserCopy && h === s.organiser) continue;
-    out.send(h, 'its_on');
+    if (opts.skipOrganiserCopy && h === s.organiser) continue;
+    if (opts.soon && h === s.organiser) out.send(h, 'its_on', { soon: 1 });
+    else out.send(h, 'its_on');
   }
 }
 
@@ -438,7 +457,7 @@ function organiserAction(s: Session, p: Participant, a: OrganiserAction, env: Ma
     }
     case 'lock_now': {
       if (s.status === 'collecting') {
-        decide(s, env, out);
+        decide(s, env, out, 'organiser');
         return { session: s, effects: out.effects };
       }
       if (s.status === 'deciding' && s.winnerId) {
@@ -469,6 +488,10 @@ function organiserAction(s: Session, p: Participant, a: OrganiserAction, env: Ma
       s.winnerId = opt.id;
       s.winnerReason = 'organiser_chose';
       s.pickingAnother = false;
+      if (nearStart(s, env)) {
+        lock(s, env, out, 'organiser', { soon: true });
+        return { session: s, effects: out.effects };
+      }
       extendLock(s, env);
       out.send(p.hash, 'decide', { changed: 1 });
       return { session: s, effects: out.effects };
@@ -484,7 +507,7 @@ function organiserAction(s: Session, p: Participant, a: OrganiserAction, env: Ma
       const opt = s.options.find((o) => o.id === s.winnerId)!;
       const n = inCount(s);
       const record = { kind: a.kind === 'book' ? ('book' as const) : ('walk_in' as const), at: iso(env.now), placeName: opt.name, partySize: n };
-      if (s.status === 'deciding') lock(s, env, out, 'organiser', true);
+      if (s.status === 'deciding') lock(s, env, out, 'organiser', { skipOrganiserCopy: true });
       s.handoff = record;
       if (a.kind === 'book') {
         out.push({ type: 'handoff', handoff: record, organiser: s.organiser, sessionId: s.id, slot: s.startsAt!, optionName: opt.name });
@@ -528,7 +551,7 @@ function tick(s: Session, env: MachineEnv, out: Out): Result {
     return result();
   }
   if (s.status === 'collecting') {
-    if (passed(now, s.cutoffAt)) decide(s, env, out);
+    if (passed(now, s.cutoffAt)) decide(s, env, out, 'time');
     else if (!s.ideasClosed && s.takeSuggestions && !s.letTillyPick && passed(now, s.ideasCloseAt)) {
       s.ideasClosed = true;
       // "Ideas are in": the list goes to friends who have not picked yet (those who did need nothing more).

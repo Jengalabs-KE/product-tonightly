@@ -4,7 +4,7 @@
 // this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, DECIDES_AT_CLOSE_LINE, eventOffHeadline, eventStatusWord, skipsConfirm, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -82,7 +82,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
           <Text variant="body" color="2" as="p" className="plw-card-note">
             {plan.loop
               // The group loop: no quorum and no "everyone voted" lock; the organiser decides, or time does.
-              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. If you don't, it locks on its own after the voting time ends.`
+              ? `${totals?.voters ? `${totals.voters} ${totals.voters === 1 ? "person has" : "people have"} voted. ` : ""}Lock it now on the leading place whenever you're ready. ${skipsConfirm(plan.loop) ? DECIDES_AT_CLOSE_LINE : "If you don't, it locks on its own after the voting time ends."}`
               : alone
               ? "It's just you so far, so you can lock it whenever you're ready. Invite friends any time: once someone joins, half the group needs to vote first."
               : unheard

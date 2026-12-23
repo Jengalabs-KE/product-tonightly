@@ -94,6 +94,8 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
   const isOrg = to.role === 'organiser';
   const time = s.startsAt ? formatTime(new Date(s.startsAt), tz) : '';
   const cutoff = s.cutoffAt ? formatTime(new Date(s.cutoffAt), tz) : '';
+  // The start is near when the vote closes: nobody is asked, the pick is locked then (plan/12 K2).
+  const atClose = s.cutoffAt && s.lockAt === s.cutoffAt ? 'lock the pick straight away, because it starts soon after' : 'ask you to confirm';
   const vars = v.vars ?? {};
 
   switch (kind) {
@@ -127,7 +129,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
       return {
         type: 'buttons',
         body:
-          `${cap(occ)}, ${when}. I'll send you the next message to forward to your crew. ${ideas}I'll count the votes at ${cutoff} and ask you to confirm.\n\n` +
+          `${cap(occ)}, ${when}. I'll send you the next message to forward to your crew. ${ideas}I'll count the votes at ${cutoff} and ${atClose}.\n\n` +
           "You can type 'who's in', 'lock now', 'change time to 9pm' or 'cancel' any time.",
         buttons: s.letTillyPick || !s.options.length ? [btn('cancel', s, 'Cancel plan')] : [btn('tilly', s, 'Let Tilly pick'), btn('cancel', s, 'Cancel plan')],
       };
@@ -171,7 +173,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
         case 'cancelled':
           return { type: 'text', body: "Cancelled. I've told everyone who was in." };
         case 'tilly_pick':
-          return { type: 'text', body: "OK. I'll pick the best fit at the cutoff and ask you to confirm." };
+          return { type: 'text', body: `OK. I'll pick the best fit at the cutoff and ${atClose}.` };
         case 'not_ready':
           return { type: 'text', body: `I'll ask you to book once the vote closes at ${cutoff}. Type 'lock now' to close it early.` };
         case 'time_changed':
@@ -206,7 +208,7 @@ export function render(kind: MessageKind, v: View): OutboundMessage {
       const lead = vars.changed ? 'Change of plan: ' : vars.late ? "You're in. It's on: " : "It's on: ";
       const body = `${lead}${w?.name ?? 'the place'}, ${when}, ${n} going.\nMap: ${mapLink(w?.name ?? occ)}`;
       if (isOrg && !s.handoff) {
-        return { type: 'buttons', body: `${body}\nI locked it because the time passed. Book a table?`, buttons: [btn('book', s, 'Book'), btn('walk', s, "We'll walk in")] };
+        return { type: 'buttons', body: `${body}\n${vars.soon ? "It starts soon, so I locked it straight away." : 'I locked it because the time passed.'} Book a table?`, buttons: [btn('book', s, 'Book'), btn('walk', s, "We'll walk in")] };
       }
       return { type: 'buttons', body, buttons: [btn('out', s, "Can't make it")] };
     }

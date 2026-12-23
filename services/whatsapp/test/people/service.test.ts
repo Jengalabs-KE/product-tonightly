@@ -120,6 +120,21 @@ describe('time', () => {
     expect(d.sentTo(B.phone).filter(isReminder)).toHaveLength(1);
   });
 
+  it('a plan that closes near its start says so to the organiser, then goes on without asking them', async () => {
+    const d = createPeopleDemo({ start: '2026-12-04T16:10:00Z' }); // Friday 7:10pm
+    await d.say(W.phone, 'start planning dinner today at 8', W.name);
+    await d.advanceTo('2026-12-04T16:30:00Z');
+    const s = d.session();
+    await tapAs(d, W.phone, { action: 'cy', sessionId: s.id });
+    expect(d.texts(W.phone).join('\n')).toContain("I'll count the votes at 7:50pm and lock the pick straight away, because it starts soon after.");
+    await friendJoins(d, B.phone, B.name, s.code, s.id);
+    await d.advanceTo('2026-12-04T16:50:00Z');
+    expect(d.texts(W.phone).at(-1)).toMatch(/^It's on: .*\n.*\nIt starts soon, so I locked it straight away\. Book a table\?/);
+    expect(d.texts(B.phone).at(-1)).toMatch(/^It's on: /);
+    expect(d.texts(B.phone).at(-1)).not.toContain('Book a table');
+    expect(d.texts(W.phone).join('\n')).not.toMatch(/ask you to confirm|If I don't hear from you/);
+  });
+
   it('a late joiner after the lock is asked the notice, then told it is on: two messages', async () => {
     const d = createPeopleDemo();
     await openPlan(d);

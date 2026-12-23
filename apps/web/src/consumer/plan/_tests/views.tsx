@@ -23,7 +23,7 @@ const home = (initial: PlanHomeInitial) => <PlanHome planId={PLAN} initial={{ ti
 const locked = { status: "locked" as const, agreedWindow: makePlan().proposedWindow, deadline: null };
 // T37: a group-loop plan with the organiser's pinned note.
 const NOTE = { text: "Budget around 1,500 each. We start at 8 so everyone can make it.", at: "2026-12-04T09:00:00.000Z" };
-const noted = (pinnedNote: typeof NOTE | null) => ({
+export const noted = (pinnedNote: typeof NOTE | null) => ({
   loop: { mode: "simple" as const, shape: "pick_place" as const, headCount: null, cutoff: null, lockAt: null, rsvpBy: null, lockReason: null, decidedPitchId: null, slots: [], pinnedNote },
 });
 

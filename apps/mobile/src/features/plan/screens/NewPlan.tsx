@@ -3,6 +3,7 @@
  * the plan is kept on this phone instead (plan/24 row PF27): nothing is sent, so there is nobody to invite and no
  * closing time yet.
  */
+import { DECIDES_AT_CLOSE_LINE, decidesAtClose } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
@@ -340,7 +341,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
               <Chip size="sm" selected={deadlineChoice === "before1h"} onPress={() => setDeadlineChoice("before1h")}>1 hour before</Chip>
             </ChipRow>
           </View>
-          {deadlineBad ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>That's too soon for votes. Pick another closing time.</Text> : null}
+          {deadlineBad ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>That's too soon for votes. Pick another closing time.</Text>
+            : decidesAtClose(deadline.getTime(), startIso) ? <Text variant="caption" color="muted" style={{ marginTop: 6 }} testID="decides-at-close">{DECIDES_AT_CLOSE_LINE}</Text> : null}
         </View></>}
         <View style={{ borderTopWidth: keep ? 0 : 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
           <Text variant="label">How do we decide?</Text>

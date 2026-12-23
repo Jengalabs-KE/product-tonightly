@@ -9,6 +9,7 @@ import { formatClock } from "../lib/format";
 import { useHaptics } from "../v2/haptics";
 import { useReducedMotion } from "../v2/motion";
 import { spring } from "../v2/move";
+import { SCROLLS_PAGE } from "../v2/webTouch";
 import { Text } from "./Text";
 
 export type TimeRangeSliderProps = {
@@ -57,6 +58,7 @@ function Handle({ at, other, held, first, track, gap, reduced, onStep, value, on
   const start = useSharedValue(0);
   const step = useSharedValue(-1);
   const pan = usePanGesture({
+    ...SCROLLS_PAGE,
     activeOffsetX: [-3, 3],
     failOffsetY: [-14, 14],
     // The whole track is short: the finger may leave the handle and keep it.

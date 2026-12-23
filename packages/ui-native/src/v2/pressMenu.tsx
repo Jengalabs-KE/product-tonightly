@@ -11,6 +11,7 @@ import { Pressable, RowActionsProvider, TouchTakenProvider, useTouchTaken } from
 import { GroupedList, Sheet } from "./structure";
 import { tokens } from "./tokens";
 import { useTheme } from "./theme";
+import { SCROLLS_PAGE } from "./webTouch";
 
 export type PressMenuItem = { key: string; label: string; icon: IconName; danger?: boolean; onPress: () => void };
 export type PressMenuProps = {
@@ -40,6 +41,7 @@ export function PressMenu({ title, items, children, reduceMotion }: PressMenuPro
   const show = () => { play("medium"); setOpen(true); };
   const held = () => { take(); show(); };
   const hold = useLongPressGesture({
+    ...SCROLLS_PAGE,
     enabled: items.length > 0,
     minDuration: HOLD_MS,
     onActivate: () => { "worklet"; up.set(spring(1, "snappy")); scheduleOnRN(held); },

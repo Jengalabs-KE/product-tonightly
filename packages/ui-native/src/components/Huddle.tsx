@@ -12,6 +12,7 @@ import { useReducedMotion } from "../v2/motion";
 import { fade, spring } from "../v2/move";
 import { Pressable } from "../v2/press";
 import { voteOnRelease, voteSide } from "../v2/settle";
+import { SCROLLS_PAGE } from "../v2/webTouch";
 import { Illustration } from "./Art";
 import { a11yText } from "../lib/a11yText";
 import { Card } from "./Cards";
@@ -135,7 +136,11 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     setStamp(s > 0 ? "in" : s < 0 ? "pass" : null);
     if (s) play("medium");
   };
+  /** The card has been taken down. */
+  const gone = useRef(false);
   const leaving = (s: number) => {
+    // Taken down between the release and this note of it: nothing is left to fly or to send it later.
+    if (gone.current) { live.current.onVote?.(s > 0 ? "in" : "pass"); return; }
     pending.current = s;
     flying.add(place.current);
   };
@@ -158,7 +163,10 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
   // Taken down on the way (the list, another screen): the swipe still counts.
   const last = useRef(send);
   last.current = send;
-  useEffect(() => () => last.current(), []);
+  useEffect(() => {
+    gone.current = false;
+    return () => { gone.current = true; last.current(); };
+  }, []);
   useAnimatedReaction(
     () => going.value !== 0 && Math.abs(x.value) >= edge,
     (gone) => { "worklet"; if (gone) { going.set(0); scheduleOnRN(flown); } },
@@ -189,6 +197,7 @@ export function SwipeCard({ name, meta, rating, art, artVariant, badge, reasons,
     x.set(reduced ? 0 : spring(0, "smooth", velocity));
   };
   const pan = usePanGesture({
+    ...SCROLLS_PAGE,
     activeOffsetX: [-8, 8],
     failOffsetY: [-12, 12],
     onBegin: () => {

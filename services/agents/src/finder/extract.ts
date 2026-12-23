@@ -87,7 +87,7 @@ export async function extractFromText(
     const kept: ExtractedItem = readableStart(it);
     if (kept.avgSpendKes !== undefined && !priceInText(kept.avgSpendKes, clean.text)) delete kept.avgSpendKes;
     if (kept.priceMinKes !== undefined && !priceInText(kept.priceMinKes, clean.text)) delete kept.priceMinKes;
-    // A start the page does not back up (a date with no time, say) is no time: the curator gets it as words.
+    // A start the page does not back up is no time: the curator gets it as words.
     if (kept.start !== undefined && !startInText(kept.start, clean.text, ctx.postedAt)) {
       kept.startAsWritten = kept.start;
       delete kept.start;

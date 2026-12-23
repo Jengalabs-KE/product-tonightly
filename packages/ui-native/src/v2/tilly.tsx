@@ -222,9 +222,12 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     if (onPasteLink?.(url) !== false) reported.current.push(url);
   };
 
-  /** Forgets every address the text no longer holds. */
-  const keepOnly = (links: Found[]) => {
-    reported.current = reported.current.filter((url) => links.some((l) => l.url === url));
+  /**
+   * Forgets what was reported once the text holds no address at all (sent, deleted, or taken out by the app). While
+   * it holds one, that may be an edit still going on, which can end where it started.
+   */
+  const forgetIfNone = (links: Found[]) => {
+    if (links.length === 0) reported.current = [];
   };
 
   const change = (next: string) => {
@@ -233,8 +236,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     onChangeText?.(next);
     const links = webLinks(next);
     // Also what the app took out of the field since the last change.
-    keepOnly(webLinks(text));
-    keepOnly(links);
+    forgetIfNone(webLinks(text));
+    forgetIfNone(links);
     const edit = changed(text, next);
     for (const link of links) if (pasted(text, link, edit) || finished(next, link, edit)) report(link.url);
   };
@@ -243,7 +246,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     const trimmed = text.trim();
     if (!trimmed || sent.current === text) return;
     const links = webLinks(trimmed);
-    keepOnly(links);
+    forgetIfNone(links);
     for (const link of links) report(link.url);
     sent.current = text;
     if (onSend?.(trimmed) === false) sent.current = null;

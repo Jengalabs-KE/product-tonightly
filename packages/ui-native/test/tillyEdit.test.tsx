@@ -27,6 +27,16 @@ describe("#4 editing an address with words after it", () => {
     expect(onPasteLink.mock.calls).toEqual([[A], [`${BASE}map`]]);
   });
 
+  it("an edit that ends where it started reports nothing new", () => {
+    const onPasteLink = vi.fn();
+    render(<Owner onPasteLink={onPasteLink} />);
+    type(`see ${A} tonight`);
+    type(`see ${A.slice(0, -1)} tonight`);
+    type(`see ${A} tonight`);
+    pressSend();
+    expect(onPasteLink.mock.calls).toEqual([[A]]);
+  });
+
   it("an address typed in front of other words waits for its space", () => {
     const onPasteLink = vi.fn();
     render(<Owner onPasteLink={onPasteLink} />);

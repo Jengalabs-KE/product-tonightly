@@ -5,7 +5,7 @@ import { normalisePhone } from '../privacy/redact.js';
 import type { InboundEvent } from '../webhook/parse.js';
 import { type BookingPort, MemoryBookingPort } from './booking.js';
 import { PeopleService, type PeopleOptions } from './service.js';
-import { FixtureSuggestions, type SuggestionProvider } from './suggest.js';
+import { FixtureSuggestions, NoSuggestions, reachesPeople, realSuggestionsOnly, type SuggestionProvider, withoutMadeUp } from './suggest.js';
 
 export interface PeopleGatewayDeps extends GatewayDeps {
   people?: Partial<Omit<PeopleOptions, 'booking' | 'suggestions'>> & {
@@ -31,16 +31,26 @@ export class PeopleGateway extends Gateway {
   readonly booking: BookingPort;
   /** Off: the gateway behaves as it did before this flow existed. */
   readonly peopleEnabled: boolean;
+  /** Messages can reach a real phone: made-up places are never offered, whatever the settings say. */
+  private readonly live: boolean;
 
   constructor(cfg: GatewayConfig, deps: PeopleGatewayDeps = {}) {
     const { people: opts, ...rest } = deps;
     super(cfg, rest);
     this.peopleEnabled = opts?.enabled ?? true;
     this.booking = opts?.booking ?? new MemoryBookingPort();
-    this.people = new PeopleService(this.ctx, { ...opts, booking: this.booking, suggestions: opts?.suggestions ?? new FixtureSuggestions() });
+    this.live = reachesPeople(this.ctx.graph);
+    const given = opts?.suggestions ?? (this.live ? new NoSuggestions() : new FixtureSuggestions());
+    this.people = new PeopleService(this.ctx, { ...opts, booking: this.booking, suggestions: this.live ? realSuggestionsOnly(given) : given });
+  }
+
+  /** Plans saved by an earlier test run may hold invented places: they go before any message does. */
+  private dropMadeUp(): void {
+    if (this.live) for (const s of this.people.store.all()) withoutMadeUp(s);
   }
 
   override async handleEvent(ev: InboundEvent): Promise<boolean> {
+    this.dropMadeUp();
     if (!this.peopleEnabled || ev.kind !== 'message' || this.lineOf(ev.phoneNumberId) !== 'people' || Number.isNaN(ev.at.getTime())) return super.handleEvent(ev);
     const c = this.ctx;
     const who = c.hasher.hash(ev.from);
@@ -60,6 +70,7 @@ export class PeopleGateway extends Gateway {
 
   /** Run every minute with the gateway's own tick. With the flow off, the plans already open still finish. */
   override async tick(): Promise<void> {
+    this.dropMadeUp();
     await super.tick();
     await this.people.tick();
   }

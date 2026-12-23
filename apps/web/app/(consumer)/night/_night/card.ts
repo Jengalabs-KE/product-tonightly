@@ -56,6 +56,8 @@ export interface NightCard {
   timeFrom: "event" | "window" | null;
   venue: CardVenue | null;
   people: CardPerson[];
+  /** The winning event's status, when the winner is an event. */
+  eventStatus?: string | null;
   /**
    * The server's count of who is coming, and the first names of guests who joined from the link. They
    * are kept out of `people`: they have no account, so no home-safe ask, and Square up adds them itself.
@@ -139,6 +141,7 @@ export function buildCard(input: { plan: Plan; winner: Pitch | null; place: Plac
     myRole: plan.myRole,
     organiserName: organiser ? nameOf(organiser) : null,
     organiserId: plan.organiserId ?? organiser?.userId ?? null,
+    eventStatus: winner?.eventId ? winner.target?.eventStatus ?? null : null,
   };
 }
 
@@ -254,8 +257,12 @@ export function whenText(ms: number, tz = CITY_TZ): string {
   return `${dayLabel(ms, tz)} · ${clock(ms, tz)}`;
 }
 
+/** An event that is off: telling someone to leave for it would send them out for nothing. */
+export const eventIsOff = (status: string | null | undefined) => status === "cancelled" || status === "postponed";
+
 /** The one line that changes with the clock. */
 export function phaseLine(card: NightCard, phase: NightPhase, now: number, travelMin: number | null): { text: string; leaveNow?: boolean } | null {
+  if (phase !== "called_off" && eventIsOff(card.eventStatus)) return null;
   switch (phase) {
     case "called_off":
       return { text: "This plan was called off." };

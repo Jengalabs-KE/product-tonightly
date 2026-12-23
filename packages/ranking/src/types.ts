@@ -85,6 +85,8 @@ export type Flag = string;
 
 export interface PlaceDisplay {
   name: string;
+  /** The last check by a person or the venue; left out when there was none. */
+  verified_at?: string;
   category: string;
   subcategory?: string;
   area?: string;

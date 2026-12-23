@@ -47,20 +47,18 @@ test("KNOWN FAULT F1: after sign-up the chosen place is lost (apps/web/src/consu
   await expect(person.page).toHaveURL(/\/plans\/new\?placeId=/, SOON);
 });
 
-test("KNOWN FAULT F3: the decided plan does not count browser guests (apps/web/src/consumer/plan/Decided.tsx:144)", async ({ crowd }) => {
+test("F3, fixed: the decided plan counts browser guests", async ({ crowd }) => {
   const { organiser } = await decidedPlan(crowd);
   const decided = organiser.page.locator(".plw-itson");
   await expect(decided).toContainText("coming");
-  test.fail(true, "F3: two guests are coming and the plan says \"1 coming\" and \"a table for 1\"");
   await expect(decided).toContainText("3 coming", SOON);
 });
 
-test("KNOWN FAULT F3: the table size offered leaves out browser guests (apps/web/src/consumer/plan/SelfBooking.tsx:67)", async ({ crowd }) => {
+test("F3, fixed: the table size offered counts browser guests", async ({ crowd }) => {
   const { organiser, plan } = await decidedPlan(crowd);
   await organiser.page.goto(`/plans/${plan.id}/booking`);
   const howMany = organiser.page.getByLabel("How many");
   await expect(howMany).not.toHaveValue("");
-  test.fail(true, "F3: the venue would be asked for a table for 1 when 3 are coming");
   await expect(howMany).toHaveValue("3", SOON);
 });
 

@@ -105,6 +105,9 @@ function round3(n: number): number {
   return Math.round(n * 1000) / 1000;
 }
 
+/** A check of a place counts for 7 days: the shared rule (STALE_LIMITS.placeMs in packages/contracts), kept equal by a test in apps/api. */
+export const HOURS_CHECK_MS = 7 * 86_400_000;
+
 /** The city night ends at 05:00: a time before it belongs to the date the night started. */
 const NIGHT_END_MS = 5 * 3_600_000;
 
@@ -303,8 +306,10 @@ function reasonOf(item: EngineItem, s: EngineSignals, c: Ctx): string {
     // The first time it is open in the window: "open at 20:00" from the window's start, "open from
     // 10:00" when it opens later. Never a time it is closed.
     const first = firstOpen(item, c);
-    if (first === c.start.getTime()) bits.push(c.isNow ? "open now" : `open at ${clock(first, c.tz)}`);
-    else if (first !== null) bits.push(`open from ${clock(first, c.tz)}`);
+    const checked = toMs(item.verifiedAt);
+    const open = !Number.isNaN(checked) && c.ask.at.getTime() - checked <= HOURS_CHECK_MS ? "open" : "usually open";
+    if (first === c.start.getTime()) bits.push(c.isNow ? `${open} now` : `${open} at ${clock(first, c.tz)}`);
+    else if (first !== null) bits.push(`${open} from ${clock(first, c.tz)}`);
   }
   const matched = (item.tags ?? []).filter((t) => c.tags.includes(t)).slice(0, 2).map(tagWord);
   if (matched.length > 0) bits.push(matched.join(", "));

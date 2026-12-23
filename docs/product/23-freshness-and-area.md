@@ -53,7 +53,7 @@ The numbers live in code in two places, kept equal by a unit test:
 - **Checked 5 Dec 2026**: a person on our team or the venue last checked the details on that date (`lastVerified`), shown in the city's time zone.
 - **Not checked yet · seen in a source 5 Dec 2026**: no person has checked it; a data source last listed it on that date (`lastSeen`). We never call this a check.
 - **Not checked yet**: neither.
-- The line shows as out of date when the last check is more than 30 days old, or when there is no check.
+- The line shows as out of date when the last check is more than 7 days old (the shared rule, `STALE_LIMITS.placeMs`; pf20, 22 Dec 2026), or when there is no check.
 
 Web: `PlaceCheckedLine` in `apps/web/src/consumer/components/cards.tsx`. Mobile: `freshnessLine` in `apps/mobile/src/features/place/PlaceScreen.tsx`.
 

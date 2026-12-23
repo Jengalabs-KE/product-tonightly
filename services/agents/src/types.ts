@@ -43,6 +43,10 @@ export interface OpeningHours {
   days: number[];
   open: string; // "HH:MM"
   close: string; // "HH:MM"; earlier than open means past midnight
+  /** One city date, "YYYY-MM-DD": a special day (a holiday, a closure) that replaces the weekly hours. `days` is empty. */
+  date?: string;
+  /** With `date`: closed all that day. */
+  closed?: boolean;
 }
 
 export type BookingMethod =
@@ -80,6 +84,8 @@ export interface Place {
   trust: TrustLabel;
   confidence: number; // 0-1
   checkedAt: string; // ISO
+  /** The last check by a person or the venue; null: never. Left out: `checkedAt` counts as one. Old: its hours are said as "usually". */
+  verifiedAt?: string | null;
   sources: SourceLink[];
   /** Plain notices the card must show ("Opening soon: check the date before you go."). */
   notices?: string[];

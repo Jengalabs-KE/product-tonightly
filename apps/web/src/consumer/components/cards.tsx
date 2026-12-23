@@ -1,6 +1,6 @@
 // Place and event cards from the API's card shapes, drawn with the kit's cards.
 // Every card carries its trust label and a freshness line (docs/product/11 design notes).
-import type { ResponseOf } from "@tonightly/contracts";
+import { isPlaceStale, type ResponseOf } from "@tonightly/contracts";
 import { Badge, EventCard, Freshness, PlaceCard, TrustLabel } from "@tonightly/ui-web";
 import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel, money, placeHref, priceLine, whenLabel } from "../lib/format";
 
@@ -79,14 +79,14 @@ function dateIn(at: string, timeZone: string): string {
 /**
  * The place page's check line (ps25, docs/product/23). "Checked <date>" only for a check by a person
  * or the venue (`lastVerified`); a date a source last listed the place (`lastSeen`) is not a check.
- * Stale after 30 days, or when never checked.
+ * Stale after 7 days (the shared rule), or when never checked.
  */
 export function placeChecked(
   p: { lastVerified: string | null; lastSeen: string | null },
   now: Date,
   timeZone = "Africa/Nairobi",
 ): { text: string; stale: boolean } {
-  if (p.lastVerified) return { text: `Checked ${dateIn(p.lastVerified, timeZone)}`, stale: now.getTime() - Date.parse(p.lastVerified) > 30 * 86_400_000 };
+  if (p.lastVerified) return { text: `Checked ${dateIn(p.lastVerified, timeZone)}`, stale: isPlaceStale(p.lastVerified, now) };
   if (p.lastSeen) return { text: `Not checked yet · seen in a source ${dateIn(p.lastSeen, timeZone)}`, stale: true };
   return { text: "Not checked yet", stale: true };
 }

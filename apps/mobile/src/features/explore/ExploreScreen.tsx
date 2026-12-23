@@ -16,6 +16,7 @@ import { WhereChip } from "./components/LocationParts";
 import { Carousel, Empty, LoadError, Loading, ModeNote, RowEmpty, SectionHead, tileRenderer } from "./components/Parts";
 import { FEED_META, FeedScreen } from "./FeedScreen";
 import { TomorrowScreen } from "./TomorrowScreen";
+import { ExampleData } from "./v3/ExampleData";
 import { ExploreV3 } from "./v3/ExploreV3";
 import { isExploreV3 } from "./v3/flag";
 import type { HubItem } from "./hub/cards";
@@ -34,8 +35,15 @@ import { TrendingNow } from "./components/TrendingNow";
 const CHIP_ICONS: Record<string, IconName> = { food: "fork-knife", drinks: "moon-stars", nightlife: "music-notes", events: "ticket", hospitality: "sun-horizon", business: "buildings", family: "users-three", culture: "star" };
 
 export function ExploreScreen() {
-  // `EXPO_PUBLIC_EXPLORE_V3=1`: the v3 screens (fixture data). Off, everything below is as before.
-  if (isExploreV3()) return <ExploreV3 />;
+  // `EXPO_PUBLIC_EXPLORE_V3=1`: the v3 screens (made-up data, never in the store build). Off, everything below is as before.
+  if (isExploreV3()) {
+    return (
+      <View style={{ flex: 1 }}>
+        <ExampleData />
+        <View style={{ flex: 1 }}><ExploreV3 /></View>
+      </View>
+    );
+  }
   return (
     <HubLocationProvider>
       <RefreshProvider>

@@ -138,8 +138,8 @@ describe("the alert reaches the person", () => {
     const [sent] = await env.admin.sql<{ state: string; class: string; content: { title: string; body: string; url: string } }[]>`
       select state, class, content from public.notifications where user_id = ${me.userId} and type = 'freed_up'`;
     expect(sent).toMatchObject({ state: "sent", class: "alert" });
-    expect(sent!.content.title).toBe("A table freed up");
-    expect(sent!.content.body).toMatch(/has a table for 4, .* at 8pm\. It isn't held for you\.$/);
+    expect(sent!.content.title).toBe("A booking was cancelled");
+    expect(sent!.content.body).toMatch(/^A booking for 4 at .* was cancelled, .* at 8pm\. Ask them if the table is free\.$/);
     expect(sent!.content.url).toBe(`tonightly://place/${placeId}`);
   });
 

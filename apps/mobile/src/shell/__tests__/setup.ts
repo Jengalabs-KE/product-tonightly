@@ -2,6 +2,9 @@
 // about one (the router, permissions) override it with vi.mocked(...).
 import { vi } from "vitest";
 
+// Tests run as a marked preview build (__DEV__ is false in vitest); gate tests clear this with vi.stubEnv.
+process.env.EXPO_PUBLIC_PREVIEW_BUILD = "1";
+
 // jsdom has no matchMedia, and Reanimated asks it once about Reduce Motion as it loads: motion on, light.
 if (typeof window !== "undefined") window.matchMedia ??= ((media: string) => ({ media, matches: false, onchange: null, addListener: () => undefined, removeListener: () => undefined, addEventListener: () => undefined, removeEventListener: () => undefined, dispatchEvent: () => false })) as typeof window.matchMedia;
 

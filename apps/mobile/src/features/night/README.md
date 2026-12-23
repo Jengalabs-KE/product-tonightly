@@ -18,7 +18,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 
 | Screen | Route | File |
 | --- | --- | --- |
-| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "leave now" and "2 hours to go" links) | `screens/Night.tsx` |
+| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "nearly time" link) | `screens/Night.tsx` |
 | 34 Square up | `/plan/<id>/square-up` (B24's `squareup_request` and `squareup_reminder`) | `screens/SquareUp.tsx` |
 | 35 Home safe | `/plan/<id>/home-safe` (B24's `home_safe`) | `screens/HomeSafe.tsx` |
 
@@ -147,7 +147,7 @@ pnpm --filter @tonightly/mobile typecheck
 
 ```bash
 cd apps/web && WEB_TEST_DB=tonightly_b16 npx tsx src/consumer/e2e/setup/build-db.ts
-pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
+pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
 cd apps/mobile && PREVIEW_PORT=5182 PREVIEW_DB=tonightly_b16 pnpm preview &
 NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/features/night/e2e/walk.mjs <outDir>
 ```

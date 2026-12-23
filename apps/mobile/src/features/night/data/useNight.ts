@@ -85,7 +85,7 @@ export function useNight(planId: string, opts: { now?: () => number } = {}): Use
     let live = true;
     api
       .call("getEvent", { params: { eventId } })
-      .then(({ event: e }) => live && setEvent({ key: eventId, value: { title: e.title, startsAt: e.startsAt, endsAt: e.endsAt, placeId: e.placeId, venueText: e.venueText, timeZone: e.timeZone } }))
+      .then(({ event: e }) => live && setEvent({ key: eventId, value: { title: e.title, status: e.status, startsAt: e.startsAt, endsAt: e.endsAt, placeId: e.placeId, venueText: e.venueText, timeZone: e.timeZone } }))
       .catch(() => live && setEvent({ key: eventId, value: null }));
     return () => {
       live = false;

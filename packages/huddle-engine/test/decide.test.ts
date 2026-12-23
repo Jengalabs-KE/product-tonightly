@@ -22,14 +22,26 @@ describe("decide: basics", () => {
     expect(r.status).toBe("decided");
     expect(r.winner?.placeId).toBe("x");
     expect(r.reasons).toEqual(["Most liked", "nobody said no"]);
-    expect(r.summary).toBe("Kilimani Rooftop won. 2 of 3 said yes, nobody said no, and everyone can get there in under 35 minutes.");
+    expect(r.summary).toBe("Kilimani Rooftop won. 2 of 3 said yes, nobody said no, and everyone can get there in about 35 minutes, our estimate.");
     expect(r.reasons.join(" ")).not.toMatch(/\d/);
   });
 
   it("one member: their own vote decides", () => {
     const r = decide(input([member("a")], [place("x"), place("y")], [vote("a", "y", "love"), vote("a", "x", "fine")]));
     expect(r.winner?.placeId).toBe("y");
-    expect(r.summary).toContain("you can get there");
+    expect(r.summary).toBe("Place Y won. 1 of 1 said yes, and nobody said no.");
+    const known = decide(input([member("a")], [place("y", { travelMinutes: { a: 10 } })], [vote("a", "y", "love")]));
+    expect(known.summary).toContain("you can get there in about 15 minutes, our estimate");
+  });
+
+  it("says nothing about travel unless every person's start is known (U9)", () => {
+    for (const travelMinutes of [undefined, {}, { a: 10, b: 20 }]) {
+      const r = decide(input(three(), [place("x", travelMinutes ? { travelMinutes } : {})], [vote("a", "x", "yes")]));
+      expect(r.winner?.travel.known).toBe(false);
+      expect(`${r.summary} ${r.reasons.join(" ")}`).not.toMatch(/get there|travel|minutes/);
+    }
+    const none = decide(input(three(), [place("x")], []));
+    expect(none.summary).toBe("Place X won.");
   });
 
   it("everyone passes: nothing can win", () => {
@@ -174,7 +186,7 @@ describe("ties", () => {
     const nos = breakTie({ ...x, votes: { ...x.votes, no: 1 } }, y, {}, "s");
     expect(nos).toMatchObject({ step: "fewer_nos" });
     expect(nos.first.placeId).toBe("y");
-    const far = breakTie({ ...x, travel: { average: 10, longest: 50 } }, y, {}, "s");
+    const far = breakTie({ ...x, travel: { average: 10, longest: 50, known: true } }, y, {}, "s");
     expect(far.step).toBe("shorter_longest_travel");
     expect(far.first.placeId).toBe("y");
     const book = breakTie(x, { ...y, parts: { ...y.parts, bookability: 0.4 } }, {}, "s");

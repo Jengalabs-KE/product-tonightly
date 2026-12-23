@@ -781,6 +781,8 @@ export const Pitch = z.object({
       label: z.enum(["verified", "found", "unconfirmed"]).nullable(),
       /** Sent for a thing to do only: its highest price, `pricePerHeadMinor` being its lowest. */
       priceMaxMinor: z.number().int().nullable().optional(),
+      /** An event's own status now ("cancelled", "sold_out"…). Null for a place or a thing to do. */
+      eventStatus: z.string().nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

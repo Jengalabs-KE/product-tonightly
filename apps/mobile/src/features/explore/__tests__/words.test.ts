@@ -102,6 +102,9 @@ describe("times in Nairobi", () => {
   });
 });
 
+/** A real check, inside 7 days of every time below. */
+const CHECKED = "2026-11-29T09:00:00Z";
+
 describe("opening hours", () => {
   it("reads the schema's shape and B09's shape", () => {
     expect(parseHours({ mon: [["08:00", "22:00"]] })?.[0]?.ranges).toEqual([[480, 1320]]);
@@ -110,29 +113,38 @@ describe("opening hours", () => {
   it("is unknown rather than guessed when the shape is odd", () => {
     expect(parseHours(null)).toBeNull();
     expect(parseHours({ mon: "all day" })).toBeNull();
-    expect(openState({ special: [] }, NOW)).toBeNull();
+    expect(openState({ special: [] }, NOW, CHECKED)).toBeNull();
   });
   it("handles a night that runs past midnight", () => {
     const h = { mon: [["16:00", "02:00"]], tue: [["16:00", "02:00"]] };
-    expect(openState(h, NOW)).toMatchObject({ open: true, text: "Open now · until 2am" });
-    expect(openState(h, new Date("2026-11-30T22:30:00Z"))?.open).toBe(true); // 1:30am Tuesday, Monday's night
-    expect(openState(h, new Date("2026-12-01T06:00:00Z"))).toMatchObject({ open: false, text: "Closed now · opens 4pm" });
+    expect(openState(h, NOW, CHECKED)).toMatchObject({ open: true, text: "Open now · until 2am" });
+    expect(openState(h, new Date("2026-11-30T22:30:00Z"), CHECKED)?.open).toBe(true); // 1:30am Tuesday, Monday's night
+    expect(openState(h, new Date("2026-12-01T06:00:00Z"), CHECKED)).toMatchObject({ open: false, text: "Closed now · opens 4pm" });
   });
   it("a closed-today special wins over the weekly hours", () => {
     const h = { mon: [["08:00", "23:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Closed for renovation" }] };
-    expect(openState(h, NOW)).toEqual({ open: false, text: "Closed today · Closed for renovation" });
-    expect(openState({ mon: [["08:00", "12:00"]], special: [{ date: "2026-11-30", ranges: [["17:00", "22:00"]], note: "" }] }, NOW)?.open).toBe(true);
+    expect(openState(h, NOW, CHECKED)).toEqual({ open: false, text: "Closed today · Closed for renovation" });
+    expect(openState({ mon: [["08:00", "12:00"]], special: [{ date: "2026-11-30", ranges: [["17:00", "22:00"]], note: "" }] }, NOW, CHECKED)?.open).toBe(true);
   });
   it("last night's late hours count before today's special, and a special last night replaces them", () => {
     const h = { sun: [["16:00", "02:00"]], mon: [["16:00", "02:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Closed" }] };
     // 00:30 Monday (Sunday night still open) although Monday is a closed day.
-    expect(openState(h, new Date("2026-11-29T21:30:00Z"))?.open).toBe(true);
+    expect(openState(h, new Date("2026-11-29T21:30:00Z"), CHECKED)?.open).toBe(true);
     // 00:30 Tuesday after a closed Monday: Monday's weekly late hours don't apply.
-    expect(openState(h, new Date("2026-11-30T21:30:00Z"))?.open).toBe(false);
+    expect(openState(h, new Date("2026-11-30T21:30:00Z"), CHECKED)?.open).toBe(false);
   });
   it("lists the week, Monday first", () => {
-    expect(weekLines({ mon: [["08:00", "22:00"]] })?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });
-    expect(weekLines({ mon: [["08:00", "22:00"]] })?.[6]?.text).toBe("Closed");
+    expect(weekLines({ mon: [["08:00", "22:00"]] }, NOW)?.[0]).toMatchObject({ day: "Monday", text: "8am – 10pm" });
+    expect(weekLines({ mon: [["08:00", "22:00"]] }, NOW)?.[6]?.text).toBe("Closed");
+  });
+  it("never says 'Open now' from hours nobody checked in 7 days (U4)", () => {
+    const h = { mon: [["16:00", "02:00"]] };
+    expect(openState(h, NOW, null)).toMatchObject({ text: "Usually open till 2am" });
+    expect(openState(h, NOW, "2026-11-01T09:00:00Z")).toMatchObject({ text: "Usually open till 2am" });
+    expect(openState(h, new Date("2026-12-01T06:00:00Z"), null)?.text).not.toMatch(/now/i);
+  });
+  it("shows a special day in the week's list (U6)", () => {
+    expect(weekLines({ mon: [["08:00", "22:00"]], special: [{ date: "2026-11-30", ranges: [], note: "Holiday" }] }, NOW)?.[0]?.text).toMatch(/Closed/);
   });
 });
 

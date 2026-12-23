@@ -18,7 +18,7 @@ function stepIndex(p: Plan, pitches: number): number {
   return p.agreedWindow ? 1 : 0;
 }
 
-export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCount: number; onChange: () => void }) {
+export function PlanHeader({ plan, pitchCount, offTag, onChange }: { plan: Plan; pitchCount: number; offTag?: string | null; onChange: () => void }) {
   const { api } = useSession();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +26,8 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
   const members = plan.members.filter((m) => m.joinApproved);
   const coming = comingOf(plan);
   const guests = comingGuests(coming);
+  const invited = members.filter((m) => m.state !== "in" && m.state !== "maybe" && m.state !== "out").length;
+  const counts = `${comingText(coming)}${invited ? ` · ${invited} invited` : ""}`;
   const answered = members.filter((m) => m.answered).length;
   const step = stepIndex(plan, pitchCount);
   const open = isOpen(plan.status);
@@ -54,11 +56,11 @@ export function PlanHeader({ plan, pitchCount, onChange }: { plan: Plan; pitchCo
             <Heading level={1} variant="title-1">{planTitle(plan)}</Heading>
             <Text variant="body" color="on-photo-2" as="p">{windowText(plan)}</Text>
           </div>
-          {open && plan.deadline ? <Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /> : <Tag kind="glass">{STATUS_TEXT[plan.status]}</Tag>}
+          {open && plan.deadline ? <Countdown to={Date.parse(plan.deadline)} prefix="Votes close in" /> : <Tag kind="glass">{(plan.status === "locked" || plan.status === "booking" || plan.status === "booked") && offTag ? offTag : STATUS_TEXT[plan.status]}</Tag>}
         </div>
         <div className="plw-hero-people">
           <AvatarStack people={[...members.map((m) => ({ name: m.firstName ?? "Guest", out: m.state === "out" })), ...guests.map((name) => ({ name, out: false }))]} size={30} ring="transparent" label={[comingText(coming), coming.names.map((n) => n.firstName).join(", ")].filter(Boolean).join(": ")} />
-          <Text variant="footnote" color="on-photo">{comingText(coming)}{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
+          <Text variant="footnote" color="on-photo">{counts}{open && !plan.agreedWindow ? ` · ${answered} of ${members.length} answered the time` : ""}</Text>
         </div>
       </div>
       <ol className="plw-steps" aria-label="Plan progress">

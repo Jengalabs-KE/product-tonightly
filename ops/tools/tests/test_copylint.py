@@ -585,6 +585,77 @@ class SwahiliEverydayCountdown(unittest.TestCase):
                 self.assertEqual(cl.lint_text(s, WORDS), [], s)
 
 
+# pvwords, open minor 1: "only one hour" written "saa", which can also be a clock time. All strings are made up.
+# "ban" = refused; "ask" = the words cannot tell, so a person decides; "pass" = allowed.
+def verdict(s):
+    levels = {h.word.level for h in cl.lint_text(s, WORDS)}
+    return next((level for level in ("ban", "ask", "held") if level in levels), "pass")
+
+
+HOUR_PUSHING = {
+    "Mna saa mbili tu kuorder": "ban",
+    "Una saa mbili tu za kuamua": "ban",
+    "Uko na saa moja tu kabla ya ofa kuisha": "ban",
+    "Tuko na saa mbili pekee za kupiga kura": "ban",
+    "Una only saa moja kubuy ticket": "ban",
+    "Mko na saa 1 tu kulipa": "ban",
+    "You have only one hour": "ban",
+    "You only have one hour to book": "ban",
+    "You just have 30 minutes to decide": "ban",
+    "Uko na saa moja tu": "ask",
+    "Una saa 1 tu": "ask",
+    "Una only saa moja": "ask",
+    "Mna saa moja tu": "ask",
+    "Tuko na saa mbili pekee": "ask",
+    "Msee uko na saa moja tu, sawa?": "ask",
+}
+HOUR_HONEST = [
+    "Mna saa tatu tu usiku huu",
+    "Tuna saa mbili pekee asubuhi",
+    "Una saa moja na nusu tu jioni",
+    "Tuna saa mbili tu, saa zingine zimejaa",
+    "Kwa leo tuna saa nne tu, saa zingine zimechukuliwa",
+    "Una saa moja pekee, saa mbili imejaa",
+    "Una meza saa mbili tu",
+    "Tutakuwa na saa moja ya karaoke",
+    "The tasting lasts only one hour",
+    "You have one hour of free parking",
+    "You only have 2 hours of parking with this ticket",
+    "If you only have one hour, try the rooftop first",
+    "We only have the 8pm table",
+]
+
+
+class OneHourWrittenSaa(unittest.TestCase):
+    def test_pushing_lines_are_refused_or_sent_to_a_person(self):
+        for s, want in HOUR_PUSHING.items():
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), want, cl.lint_text(s, WORDS))
+
+    def test_honest_lines_pass(self):
+        for s in HOUR_HONEST:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+    def test_a_line_for_a_person_fails_the_scan_until_waived(self):
+        code, out = run("text", "Uko na saa moja tu")
+        self.assertEqual(code, 1, out)
+        root = tree({"apps/web/src/a.ts": 'export const a = "Uko na saa moja tu";\n'})
+        try:
+            code, out = run("scan", str(root), "--root", str(root))
+            self.assertEqual(code, 1, out)
+            self.assertIn("ASK A PERSON", out)
+            self.assertIn("apps/web/src/a.ts:1:", out)
+            self.assertIn("0 banned", out)
+            self.assertIn("1 to ask", out)
+            (root / "apps/web/src/a.ts").write_text(
+                'export const a = "Uko na saa moja tu"; // copylint-ok: it is the one o\'clock slot\n', encoding="utf-8")
+            code, out = run("scan", str(root), "--root", str(root))
+            self.assertEqual(code, 0, out)
+        finally:
+            shutil.rmtree(root, ignore_errors=True)
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

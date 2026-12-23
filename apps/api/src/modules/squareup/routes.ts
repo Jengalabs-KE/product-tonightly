@@ -193,7 +193,8 @@ export const squareUpHandlers: Handlers = {
       if (new Set(members).size !== members.length) throw bad("Someone is in the split twice.");
       if (members[0] !== user.userId) throw bad("The person who paid the bill comes first in the split.");
       // The same order as an account deletion (accounts, then the Plan, then its members) and as leaving (the
-      // Plan, then its members), so none of them waits for another in a circle. Accounts in one order too.
+      // Plan, then its members), so none of them waits for another in a circle. Accounts by ID, as the
+      // nightly run that deletes several does (pxsplit2_01).
       await tx`select 1 from public.users where id = any (${members}::uuid[]) order by id for key share`;
       await tx`select 1 from public.plans where id = ${params.planId} for key share`;
       const inPlan = await tx<{ userId: string }[]>`
@@ -241,6 +242,8 @@ export const squareUpHandlers: Handlers = {
   squareUpShare: handler("squareUpShare", ({ deps, user, params, body }) =>
     deps.db.service(user.userId, async (tx) => {
       await requireMember(tx, params.planId, user.userId);
+      // A reminder is saved against the person's account. That lock comes before the bill's, as in an account deletion.
+      if (body.action === "remind") await tx`select 1 from public.users where id = ${params.userId} for key share`;
       const r = await current(tx, params.planId, true);
       if (!r || r.status !== "open") throw notFound("This Plan has no open Square up.");
       const [s] = await shares(tx, r.id, params.userId, true);

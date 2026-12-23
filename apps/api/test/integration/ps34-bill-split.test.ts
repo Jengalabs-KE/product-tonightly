@@ -220,6 +220,18 @@ describe("pf37a the person who paid is gone", () => {
     }
   });
 
+  it("the organiser who paid deletes their account: member and guest both read that there is no organiser (pxsplit2)", async () => {
+    const t = await table();
+    const plan = async () => (await t.b.client.call("getPlan", { params: { planId: t.planId } })).plan;
+    const card = () => t.guest.call("getGuestPlan", { params: { linkCode: t.linkCode } });
+    expect((await card()).organiser).toBe("Wanjiru");
+    await t.org.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.org.userId, t.b.userId, t.guestId], totalCents: 300_000 }) });
+    await env.admin.sql`select private.delete_account(${t.org.userId})`;
+    expect((await plan()).members.map((m) => m.role)).toEqual(["member", "member"]);
+    expect((await card()).organiser).toBeNull();
+    expect((await read(t)).squareUp).toMatchObject({ payerGone: true, payTo: null });
+  });
+
   it("a guest with no part in it, and one the payer dropped by hand, show nothing", async () => {
     const t = await table();
     await t.b.client.call("createSquareUp", { params: { planId: t.planId }, body: body({ mode: "even", members: [t.b.userId, t.guestId], totalCents: 200_000 }) });

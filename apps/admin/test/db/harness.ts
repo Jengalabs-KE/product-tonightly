@@ -39,6 +39,14 @@ export function ps30Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** pu2 (Data quality by source): two views and a helper function, on top of ps2011's area rows. It redefines idecide-phone's report decision, so it is applied last. */
+export function pu2Migrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_pu2_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 /**
  * The things-to-do migration (pex20) redefines three of B21's and B08's functions so they take an
  * activities target. Re-applying B21 above puts the old definitions back, so the same three are
@@ -142,6 +150,7 @@ export class Db {
     if ((await this.client.query(`select to_regprocedure('private.optout_url_key(text)') as f`)).rows[0].f) {
       for (const sql of optoutP1Migrations()) await this.client.query(sql);
     }
+    for (const sql of pu2Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')
                              on conflict (scope, key) do update set value = 'false'`);

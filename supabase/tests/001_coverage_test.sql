@@ -123,7 +123,7 @@ select set_eq(
   $$ select p.proname::text from pg_proc p join pg_namespace n on n.oid = p.pronamespace
      where n.nspname in ('public', 'private') and has_function_privilege('authenticated', p.oid, 'EXECUTE') $$,
   array['places_pins', 'place_category_counts', 'actor', 'is_staff', 'is_blocked_between', 'flag_on',
-        'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live',
+        'flag_on_country', 'place_is_live', 'source_readable', 'is_venue_staff', 'review_text_on', 'event_is_live', 'event_source_live', 'plan_kept_place',
         'is_crew_member', 'is_plan_member', 'is_plan_host', 'plan_setting', 'has_accepted_rsvp',
         'audience_allows', 'take_visible', 'booking_plan', 'caller_role', 'shares_group', 'is_plan_organiser',
         -- B09: Realtime asks it whether the signed-in caller may listen to a Plan's topic.
@@ -137,6 +137,8 @@ select set_eq(
         'own_row_market_on', 'source_review_text_on',
         -- pt39: the votes policy asks whether a plan's votes are hidden until the vote closes.
         'plan_votes_hidden',
+        -- pu2: the source-quality view calls it as the reader; it answers zero to anyone not staff.
+        'source_quality_extra',
         -- pf18: the Takes policy asks whether a Take's place or event is listed (or merged into one that is).
         'take_listed'],
   'the app roles can call only the map reads and the yes/no policy helpers');

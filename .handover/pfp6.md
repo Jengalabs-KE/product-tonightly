@@ -63,7 +63,7 @@ Only `src/features/night` and `src/features/party`, after the last merge of main
 - Home safe: the "Did you get home?" card that a friend's ask brings up arrives with the server's answer, so it can still push the page down.
 - The tapped party row is kept in memory only. A party opened from a link shows "Party" until it loads.
 - `STATUS.md` is not changed: the brief keeps this session to its own files. A line for whoever lands it: "pfp6 (phone night and party: press, loading shapes, We're here ticks at once, home safe says Sending, party title move). Needs a phone check."
-- The assigned branch name starts with the AI vendor's name, which `CLAUDE.md` forbids for branch names. I used it because the brief says to push only there. No commit message or committed text names one; the orchestrator may want to land it under another name.
+- The assigned branch name starts with the AI vendor's name, which the repo rules forbid for branch names. I used it because the brief says to push only there. No commit message or committed text names one; the orchestrator may want to land it under another name.
 
 ## Left to do
 

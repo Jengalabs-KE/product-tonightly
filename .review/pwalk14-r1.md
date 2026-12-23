@@ -26,8 +26,9 @@ Set-up took under 10 minutes on a clean cloud machine. In order:
      `ADMIN_AUTH_URL` and `ADMIN_AUTH_ANON_KEY` (without these two, staff actions are closed).
    - Console (5186, `next dev`): `NEXT_PUBLIC_SUPABASE_URL`, `SUPABASE_ANON_KEY`, `ADMIN_LOCAL_DB_URL`, `ADMIN_REQUIRE_MFA=false`.
      **Leave `ADMIN_API_URL` empty for almost every page** (corrected: the first push said to set it). With it set, the API answers
-     "Unknown action." to every staff action except collections, tester codes and trending. Without it, the console's local stand-in does the
-     work. Restart the console with `ADMIN_API_URL=http://127.0.0.1:5185` only for `/weekly`, `/testers` and the "Run now" button on `/trending`.
+     "Unknown action." to every staff action except collections and tester codes. Without it, the console's local stand-in does the
+     work. Restart the console with `ADMIN_API_URL=http://127.0.0.1:5185` only for `/weekly` and `/testers` (both
+     open that way). `/trending` works only with it empty, and its "Run now" works neither way (see the faults).
    - Web (5180): run `node scripts/copy-maplibre-worker.mjs` first, then `next dev`, with `NEXT_PUBLIC_API_URL` and `NEXT_PUBLIC_SITE_URL`.
 6. **Packages to build first:** `pnpm --filter '@tonightly/api^...' --filter '@tonightly/web^...' --filter '@tonightly/admin^...' run build`.
 7. **The sign-in email's own link does not open the console** (it goes to the auth server, then to port 5180). Take the `token` from it and open

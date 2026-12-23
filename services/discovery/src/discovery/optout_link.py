@@ -8,7 +8,8 @@ from the link we hold. Both sides are put in one spelling (`url_key`) before the
 - lower case (the staff console stores opt-outs in lower case), one form for each accented letter,
   escapes such as `%C3%A9` and `%20` read;
 - `\\` as `/`, no doubled or closing slash, no closing `*`, `..` and `.` worked out;
-- no tracking parameters, and the others in one order. A parameter that names the page (`?id=7`) is kept.
+- no tracking parameters, and the others in one order. A parameter that names the page (`?id=7`) is kept;
+- on a social site, only the parameters known to name a page there: those sites add new ones all the time.
 
 When two spellings could be one page they are treated as one: this may block a little more, never less.
 
@@ -37,6 +38,8 @@ _HIDDEN = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064
 # A name counts whole (`si` is not `site`), but for the two that end in `_`. One that is missing makes an opt-out too narrow.
 _TRACKING = re.compile(r"^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid"
                        r"|mc_cid|mc_eid|si|aff|ref)(?:=|$)")
+# On a social site (NO_ACCOUNT below) it is the other way round: only these name a page, post, photo or search.
+_NAMES_IT = re.compile(r"^(?:id|fbid|story_fbid|gid|set|v|q|u)=")
 # `m.` is the mobile copy of the same host, but m.me and m.co.ke are hosts of their own.
 _MOBILE = re.compile(r"^m\.(?=[^.]+\.[^.]+)(?!(?:co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}$)")
 _WIKI_MOBILE = re.compile(r"^([a-z-]+)\.m\.(wikipedia|wikimedia)\.org$")
@@ -104,7 +107,7 @@ def _path(text: str) -> str:
     return "/".join(parts).rstrip(_END).replace("?", "%3f").replace("#", "%23")
 
 
-def _params(query: str) -> str:
+def _params(query: str, page: str) -> str:
     out: set[str] = set()
     for param in query.split("&"):
         p = _plain(param.replace("+", " "))
@@ -113,6 +116,13 @@ def _params(query: str) -> str:
         p = p.rstrip(_END).replace("&", "%26").replace("#", "%23").replace("+", "%2b")
         if p and not _TRACKING.match(p):
             out.add(p)
+    host, _, path = page.partition("/")
+    if any(_in_domain(host, s) for s in NO_ACCOUNT):
+        named = {p for p in out if _NAMES_IT.match(p)}
+        # /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter gone the
+        # opt-out would stop them all, so there the parameters stay when none of them names a page.
+        if named or ("/" in path and not path.endswith(".php")):
+            out = named
     return "&".join(sorted(out))
 
 
@@ -127,7 +137,7 @@ def url_key(url: str | None) -> str:
         return ""
     key = host + (f"/{path}" if path else "")
     # On a social site the path names the account, so no parameter (`?hl=en`) makes it another page.
-    params = "" if not query or (path and _account(key, any_host=False)) else _params(query)
+    params = "" if not query or (path and _account(key, any_host=False)) else _params(query, key)
     return key + (f"?{params}" if params else "")
 
 

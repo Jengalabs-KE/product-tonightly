@@ -6,6 +6,7 @@
 -- spaces against their escapes (%C3%A9, %20), a host in letters against its xn-- code, and tracking parameters
 -- (utm_*, gad_*, igsh, igshid, fbclid, mibextid, _rdc, _rdr, gclid, gbraid, wbraid, srsltid, msclkid, ttclid, mc_cid,
 -- mc_eid, si, aff, ref). A leading `*.` means the subdomains too. A parameter that names the page (?id=7) is kept: an opt-out with one stops only that page; one without stops the page with any parameter.
+-- On a social site only the parameters known to name a page there are kept: those sites add new ones all the time.
 -- private.admin_add_optout stores patterns in lower case, so a key is always in lower case.
 --
 -- The same rule in Python is services/discovery/src/discovery/optout_link.py, and in TypeScript
@@ -175,6 +176,8 @@ declare
   k text := private.optout_host(split_part(page, '/', 1));
   parts text[] := '{}';
   part text;
+  social boolean;
+  by_itself boolean;
 begin
   if k = '' then
     return '';
@@ -201,7 +204,14 @@ begin
   end if;
   -- `id=*` is "any id". `ref` says where a visitor came from, as the tracking parameters do. A name counts whole
   -- (`si` is not `site`), but for the two that end in `_`. One that is missing makes an opt-out too narrow.
-  q := (select string_agg(distinct y.p, '&' order by y.p)
+  -- On a social site it is the other way round: only id, fbid, story_fbid, gid, set, v, q and u name a page, post,
+  -- photo or search. /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter
+  -- gone the opt-out would stop them all, so there the parameters stay when none of them names a page.
+  social := split_part(k, '/', 1) ~ '(^|\.)(instagram\.com|facebook\.com|tiktok\.com|x\.com|twitter\.com|threads\.net)$';
+  by_itself := k like '%/%/%' and right(k, 4) <> '.php';
+  q := (select case when social and (by_itself or bool_or(y.p ~ '^(id|fbid|story_fbid|gid|set|v|q|u)='))
+                    then string_agg(distinct y.p, '&' order by y.p) filter (where y.p ~ '^(id|fbid|story_fbid|gid|set|v|q|u)=')
+                    else string_agg(distinct y.p, '&' order by y.p) end
           from (select replace(replace(replace(rtrim(x.p, E'/* \t\r\n\x0b\x0c\u00a0'), '&', '%26'), '#', '%23'), '+', '%2b') collate "C" as p
                   from (select private.optout_plain(replace(r, '+', ' ')) as p from unnest(string_to_array(q, '&')) r) x
                  where x.p !~ '=\*+$') y

@@ -3,7 +3,8 @@
  * comes in the standard web form. Both sides go through `urlKey` here, so they are compared in one
  * spelling: no scheme, "www.", "m.", port or fragment; the host in letters; the path with its escapes
  * read, in lower case, "\" as "/", ".." worked out, and no doubled or closing slash; no tracking
- * parameters. A parameter that names the page ("?id=7") is kept. When two spellings could be one page,
+ * parameters. A parameter that names the page ("?id=7") is kept; on a social site, only those known to
+ * name a page there, because those sites add new ones all the time. When two spellings could be one page,
  * they are treated as one: this may block a little more, never less.
  *
  * The same rule in Python is services/discovery/src/discovery/optout_link.py, and in SQL
@@ -24,6 +25,8 @@ const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066
 /** `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing.
  *  A name counts whole (`si` is not `site`), but for the two that end in `_`. One that is missing makes an opt-out too narrow. */
 const TRACKING = /^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid|mc_cid|mc_eid|si|aff|ref)(?:=|$)/;
+/** On a social site (NO_ACCOUNT below) it is the other way round: only these name a page, post, photo or search. */
+const NAMES_IT = /^(?:id|fbid|story_fbid|gid|set|v|q|u)=/;
 /** "m." is the mobile copy of the same host, but m.me and m.co.ke are hosts of their own. */
 const MOBILE = /^m\.(?=[^.]+\.[^.]+)(?!(?:co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}$)/;
 const WIKI_MOBILE = /^([a-z-]+)\.m\.(wikipedia|wikimedia)\.org$/;
@@ -48,7 +51,7 @@ export function urlKey(value: string): string {
   if (!host) return '';
   const path = plainPath(rawPath);
   // On a social site the path names the account, so no parameter ("?hl=en") makes it another page.
-  const params = query && !namesAccount(host, path) ? plainParams(query) : '';
+  const params = query && !namesAccount(host, path) ? plainParams(query, host, path) : '';
   return host + (path && `/${path}`) + (params && `?${params}`);
 }
 
@@ -131,13 +134,19 @@ function plainPath(raw: string): string {
   return trimEnd(parts.join('/'), END).replace(/\?/g, '%3f').replace(/#/g, '%23');
 }
 
-function plainParams(query: string): string {
-  const out = new Set<string>();
+function plainParams(query: string, host: string, path: string): string {
+  let out = new Set<string>();
   for (const raw of query.split('&')) {
     const read = plain(raw.replace(/\+/g, ' '));
     if (/=\*+$/.test(read)) continue; // "id=*" is "any id"
     const p = trimEnd(read, END).replace(/&/g, '%26').replace(/#/g, '%23').replace(/\+/g, '%2b');
     if (p && !TRACKING.test(p)) out.add(p);
+  }
+  if (Object.keys(NO_ACCOUNT).some((s) => under(host, s))) {
+    const named = new Set([...out].filter((p) => NAMES_IT.test(p)));
+    // /people/abc/7 names its page by itself. /events or /profile.php does not: with every parameter gone the
+    // opt-out would stop them all, so there the parameters stay when none of them names a page.
+    if (named.size > 0 || (path.includes('/') && !path.endsWith('.php'))) out = named;
   }
   return [...out].sort().join('&');
 }

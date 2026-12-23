@@ -586,6 +586,16 @@ def test_a_robots_txt_redirect_that_ends_at_a_web_page_is_unreadable_and_the_pag
     assert report.sites[0].reason_kind == "robots-unreadable" and "https://v.example/" not in calls
 
 
+def test_a_web_address_with_an_encoded_ending_is_read(tmp_path):
+    text = tmp_path / "list.txt"
+    text.write_text("https://site.xn--p1ai/\nvenue.xn--p1ai\nshop.xn--mgbaam7a8h:8443/a\n"
+                    "https://site.xn--/\nhttps://site.12/\nhttps://site.a1/\n")
+    left_out: list[str] = []
+    assert [s.url for s in load_sites([text], left_out)] == [
+        "https://site.xn--p1ai/", "https://venue.xn--p1ai", "https://shop.xn--mgbaam7a8h:8443/a"]
+    assert len(left_out) == 3
+
+
 def test_a_robots_txt_redirect_is_not_remembered_against_a_later_page_request():
     table = {"https://old.example/robots.txt": {"status": 301, "location": "https://new.example/"},
              "https://new.example/": FEED}

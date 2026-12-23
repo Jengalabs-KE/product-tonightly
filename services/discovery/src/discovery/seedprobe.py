@@ -697,7 +697,9 @@ def write_proposal(report: ProbeReport, out: Path) -> Path:
 URL_COLUMNS = ("site_url", "website", "url", "url_or_handle")
 
 
-WEB_ADDRESS = re.compile(r"(?:https?://)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.[A-Za-z]{2,}(?::\d+)?(?:[/?#]\S*)?$", re.I)
+# The last part of the host name is letters, or an encoded (punycode) ending: "xn--p1ai".
+WEB_ADDRESS = re.compile(r"(?:https?://)?[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?\.(?:[A-Za-z]{2,}|xn--[A-Za-z0-9-]*[A-Za-z0-9])"
+                         r"(?::\d+)?(?:[/?#]\S*)?$", re.I)
 
 
 def _address(text: str) -> str | None:

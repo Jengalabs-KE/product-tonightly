@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: screen claims U25 to U67 fixed (pf20m), lands only after pf20
+
+Screens now show a source or date, say "not known", or drop the claim. A few are partly fixed or wait on a choice. Each claim, its test, and five questions for Nilay: `.handover/pf20m.md`.
+
+Open: one small merge conflict with main (`ask/stream.ts` imports). pf20 alone puts the plan page over its 300 KB limit; this branch brings it to 299.2 KB.
+
 ## 23 Dec 2026: web Ask knows who is signed in (pxasksignin), checked and ready to land
 
 Second check (`.review/pxasksignin-c2.md`): no blockers, no majors. A signed-in question now counts on the account and uses saved allergies and diet; an ended sign-in gets a visitor's answer that says they were not used.

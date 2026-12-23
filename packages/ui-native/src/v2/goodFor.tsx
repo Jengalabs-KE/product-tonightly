@@ -31,7 +31,8 @@ export const GOOD_FOR: readonly GoodForOption[] = [
 export const GROUP_SIZE = { min: 2, max: 20, start: 4 } as const;
 
 const clampSize = (n: number) => Math.min(GROUP_SIZE.max, Math.max(GROUP_SIZE.min, Math.round(n)));
-const sizeOrNull = (n: number | null | undefined) => (typeof n === "number" && Number.isFinite(n) ? clampSize(n) : null);
+// The screen holds the number. One the stepper could not have given is not shown as another number.
+const sizeOrNull = (n: number | null | undefined) => (typeof n === "number" && Number.isInteger(n) && n >= GROUP_SIZE.min && n <= GROUP_SIZE.max ? n : null);
 
 /** The smallest tap target (44 by 44), from the tokens. */
 const HIT = tokens.space["cell-min"];
@@ -41,7 +42,7 @@ export type GoodForChipsProps = {
   value: readonly GoodForId[];
   /** Called with the new list after a tap (the tapped id added at the end, or taken out). */
   onChange: (ids: GoodForId[]) => void;
-  /** How many people "Groups" is set to, if any. The chip then reads "Groups of 6". */
+  /** How many people "Groups" is set to, a whole number from 2 to 20. The chip then reads "Groups of 6"; with anything else, "Groups". */
   groupSize?: number | null;
   /** Called with the number when the person taps Done in the "How many of you?" sheet. */
   onGroupSize?: (n: number) => void;
@@ -63,7 +64,8 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   const tap = (id: GoodForId) => {
     const on = value.includes(id);
     if (id === "groups" && !on) {
-      // Groups asks how many first; the chip turns on only with Done.
+      // Groups asks how many first; the chip turns on only with Done. Already asking: keep the number.
+      if (open) return;
       setN(size ?? GROUP_SIZE.start);
       setOpen(true);
       return;
@@ -97,7 +99,8 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
       </ScrollView>
       <Sheet open={open} title="How many of you?" onClose={() => setOpen(false)} inline={inline}>
         <View style={{ alignItems: "center", gap: 20, paddingHorizontal: tokens.space.gutter, paddingTop: 16 }}>
-          <View role="group" aria-label="Group size" style={{ height: 36, padding: 2, borderRadius: tokens.radius.pill, backgroundColor: c.fill, flexDirection: "row", alignItems: "center" }}>
+          <View role="group" aria-label="Group size" style={{ height: HIT, flexDirection: "row", alignItems: "center" }}>
+            <View aria-hidden pointerEvents="none" style={{ position: "absolute", left: 4, right: 4, top: (HIT - 36) / 2, height: 36, borderRadius: tokens.radius.pill, backgroundColor: c.fill }} />
             <StepButton label="One fewer" icon="minus" off={n <= GROUP_SIZE.min} onPress={() => setN((v) => clampSize(v - 1))} />
             <View accessible aria-label={`${n} people`} aria-live="polite" style={{ minWidth: 28, alignItems: "center" }}>
               <Roll value={n}><Text variant="headline" style={{ fontVariant: ["tabular-nums"], textAlign: "center" }}>{String(n)}</Text></Roll>
@@ -111,12 +114,12 @@ export function GoodForChips({ value, onChange, groupSize, onGroupSize, label = 
   );
 }
 
-/** A stepper button: it looks 32 wide inside the 36 pill, and takes taps on 44 by 44. Off at the limit. */
+/** A stepper button: 44 by 44, inside its row, over the 36 pill drawn behind it. Off at the limit. */
 function StepButton({ label, icon, off, onPress }: { label: string; icon: IconName; off: boolean; onPress: () => void }) {
   const theme = useTheme();
   return (
     <Pressable role="button" aria-label={label} aria-disabled={off} disabled={off} onPress={onPress}
-      style={{ width: HIT, height: HIT, margin: -6, alignItems: "center", justifyContent: "center" }}>
+      style={{ width: HIT, height: HIT, alignItems: "center", justifyContent: "center" }}>
       <Icon name={icon} size={16} color={off ? theme.colors["text-muted"] : theme.colors.text} />
     </Pressable>
   );

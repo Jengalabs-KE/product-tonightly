@@ -13,7 +13,7 @@ const YES = { ...PILL, background: "var(--primary)", color: "var(--on-primary)" 
 /** Accounts that tapped "Not now": quiet in this browser for 30 days, or until the page is loaded again if it keeps nothing. */
 const notNow = new Set<string>();
 const QUIET_MS = 30 * 86_400_000;
-const laterKey = (userId: string) => `tonightly.age-later.${userId}`;
+const laterKey = (userId: string) => `plansy.age-later.${userId}`;
 function quiet(userId: string): boolean {
   if (notNow.has(userId)) return true;
   try {

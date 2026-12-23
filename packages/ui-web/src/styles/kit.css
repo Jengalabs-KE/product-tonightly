@@ -18,7 +18,15 @@
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: reduce) {
-  .tn-root *, .tn-root *::before, .tn-root *::after { animation: none !important; transition: none !important; }
+  .tn-root *, .tn-root *::before, .tn-root *::after {
+    /* Nothing moves, but a fade stays (design/MOTION.md): only opacity and fill change over 150 ms, the rest at once. */
+    transition-property: opacity, background-color !important;
+    transition-duration: var(--motion-duration-reduced, 150ms) !important;
+    transition-timing-function: var(--motion-easing-standard, ease) !important;
+    transition-delay: 0s !important;
+    /* A keyframe animation may move, so all are off. One that must still fade says so by name, with !important. */
+    animation: none !important;
+  }
   /* The button spinner still appears after 300 ms, as a still ring (no spin). Three classes beat .tn-root * above. */
   .tn-root .tn-btn .tn-spinner { animation: tn-show 0s linear 300ms forwards !important; }
 }

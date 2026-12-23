@@ -1,12 +1,100 @@
 # Status
 
+## 23 Dec 2026: staff can take a phone number out of a guest suggestion (idecide-phone), checked and ready to land
+
+Check (`.review/idecide-phone-r1.md`): no blockers, no majors. Database step 20261224020200.
+
+## 23 Dec 2026: called-off and postponed events, and places checked recently (pf20), checked and ready to land
+
+Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a day with no time) is fixed in this commit. The two database steps are now 20261224020000 and 20261224020100.
+
+## 23 Dec 2026: notifications ask only for what the plan allows (pf35e2), checked and ready to land
+
+Review (`.review/pf35e2-r1.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
+
+Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.
+
+## 23 Dec 2026: phone app bugs (pfp4), checked and ready to land
+
+Review (`.review/pfp4-r1.md`): no blockers, no majors, four minors.
+
+## 23 Dec 2026: notifications about a plan only ask for what the plan allows (pf35e2), built, not yet checked
+
+The join, reopen and "no place yet" messages match Simply decide, one-place and "I decide" plans. No "pitch" reminder goes to a friend who cannot add a place. Another branch exists for this task: land one. Details in `.handover/pf35e2.md`.
+
+## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
+
+Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
+
+## 23 Dec 2026: motion and animation (pvmot), checked and ready to land
+
+Review (`.review/pvmot-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: hours and ratings page (pf44), checked and ready to land
+
+Last check (`.review/pf44-lastchk.md`): clean.
+
+## 23 Dec 2026: the model that reads a venue's booking reply (pf30), checked and ready to land
+
+Last check (`.review/pf30-lastchk.md`): clean.
+
+## 23 Dec 2026: Luma and Google Trends sources (pfsrc), checked and ready to land
+
+Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. Settings are on per DECISIONS #53; nothing is fetched until the jobs are installed on the server.
+
+## 23 Dec 2026: a plan where every place was turned down still decides (pxstale3), checked and ready to land
+
+Review (`.review/pxstale3-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
+
+Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
+
+## 23 Dec 2026: the honest-words check (pvwords), checked and ready to land
+
+Last check (`.review/pvwords-lastchk.md`): no blockers, no majors, seven minors.
+
 ## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
 
 Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: confirming an earlier time no longer leaves a plan open (pxstale2), checked and ready to land
+
+Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main and has its own task (pxstale3), so this adds none.
+
+## 23 Dec 2026: the decided card never says nobody voted when people did (pf35fm), checked and ready to land
+
+Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
+
+## 23 Dec 2026: a phone number in a reported guest suggestion no longer stays with the desk (idecide-phone), built, waiting for its check
+
+Closing such a report takes the words out of the desk's copy, and staff can do it on a closed report too. The feature stays off in production. Before it is switched on, the API must serve the console's report actions (`.handover/idecide-phone.md`).
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
+
+## 23 Dec 2026: guests can suggest a place on an I-decide plan (idecide-suggest), checked and ready to land
+
+Second check (`.review/idecide-suggest-c2.md`): no blockers, no majors, eleven minors. The feature stays off in production.
+
+## 23 Dec 2026: nothing of one person stays for the next after sign-out (pxforget), checked and ready to land
+
+Second check (`.review/pxforget-c2.md`): no blockers, no majors, ten minors.
+
+## 23 Dec 2026: checks that failed on main pass again (pxmainred), checked and ready to land
+
+Review (`.review/pxmainred-r1.md`): no blockers, no majors, four minors. One lint check in services/ingest still fails on main.
+
+## 23 Dec 2026: guests who join by link and are also members (pxguestself), checked and ready to land
+
+Fourth check (`.review/pxguestself-c4.md`): no blockers, no majors, six minors.
+
+## 23 Dec 2026: signed-out visitors and sign-up leftovers (pxsignedout), checked and ready to land
+
+Second check (`.review/pxsignedout-c2.md`): no blockers, no majors, one minor.
 
 ## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
 
@@ -222,6 +310,10 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
 
+## 22 Dec 2026: sources switched on where the rules allow (pfsrc, rows PF15, PF16, PF41)
+
+On: the Luma city feed (read by the nightly events job) and Google Trends counts (`searchtrends` job). Both under DECISIONS #53. Everything else that needs a decision stays off, each with its reason: `docs/research/SOURCE-SWITCHES-2026-12-22.md`, which ends with what only Nilay can clear. Nothing is installed on the server yet, so no data has been fetched. Fix round (pfsrc-fix1) after review `.review/pfsrc-r1.md`: its three majors are fixed (a failed `searchtrends` run now alerts, Luma pages cannot be reached through another site's robots.txt, no Luma host name is kept) and were re-checked in `.review/pfsrc-c1.md` (2 majors left). Second fix (pfsrc-fix2): the page memory keeps no Luma feed text, and an organiser's opt-out or takedown works for Luma again. Re-checked in `.review/pfsrc-c2.md` (1 major, 2 minors). Third fix (pfsrc-fix3): words after a host's name in a Luma title (cancelled, 18+, invite only, free) count again, a takedown keeps the note that a page refused us, and `lu.ma` and `luma.com` links are one event. Re-checked in `.review/pfsrc-c3.md` (1 major, 3 minors). Last fix (pfsrc-last): a Luma title that starts with "Hosted by" keeps words only after a colon or its own closing bracket. Its three minors are open. Needs the last check. Open minors: every Luma business event waits for a person; 7 (a person's name made of place names can pass the trends filter), half of 8 (`source-health` does not fail on a source with no register row), half of 10 (no public source id for Luma or Google Trends); `services/ingest/bin/run.sh` does not pass `INGEST_CONTACT` into its container.
+
 ## 22 Dec 2026: "I decide" second fix round (idecide-fix2; done, waiting for a check)
 
 The guest now sees their bill on the first screen after the plan is over. Votes, time answers and offered seats close at the end time, and a vote from an old page can be refused. An Arabic or Amharic name no longer spoils the link's picture. origin/main (pfw5, pfp1) is merged in. Left for the phone app: it does not yet send the version of the question with a vote. Hand-over: `.handover/idecide-fix2.md`.
@@ -233,6 +325,12 @@ All eight review findings are fixed and origin/main is merged in. The bill stays
 ## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
 
 Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).
+
+## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
+
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261224020000`, `20261224020100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
+
+Fourth fix (pf20-fix4, 23 Dec; done, waiting for the last check): WhatsApp no longer answers "It's on" for a cancelled or postponed event, and moving a plan off a postponed event tells the group the time changed. Main is merged in with one count, `coming`. Before landing: give the two migrations new numbers after main's latest. Hand-over: `.handover/pf20-fix4.md`.
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

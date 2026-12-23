@@ -17,6 +17,7 @@ from urllib.parse import unquote_to_bytes, urlsplit
 from .models import RawItem
 
 KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles", "terms")  # terms: search-trend takedowns
+ORGANISER_OPTED_OUT = "organiser_opted_out"  # set by an adapter that checks the name and then forgets it (Luma)
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
 
 
@@ -57,13 +58,17 @@ def handle_of(url: str | None) -> str:
     return norm_handle(url)
 
 
+def _one_luma(host: str) -> str:
+    return "luma.com" if host == "lu.ma" else host
+
+
 def norm_url(url: str | None) -> str:
-    """URL without scheme, www, query string, fragment or trailing slash."""
+    """URL without scheme, www, query string, fragment or trailing slash. lu.ma/x is luma.com/x: one event."""
     if not url:
         return ""
     parts = urlsplit(url if "://" in url else f"https://{url}")
     host = (parts.hostname or "").lower().removeprefix("www.")
-    return f"{host}{parts.path.rstrip('/')}"
+    return f"{_one_luma(host)}{parts.path.rstrip('/')}"
 
 
 _SCHEME = re.compile(r"^(?:[a-z][a-z0-9+.-]*:(?=[\\/]))?[\\/]+", re.I)
@@ -135,7 +140,7 @@ def _in_domain(host: str, domain: str) -> bool:
 def _covers(entry: str, host: str, path: str) -> bool:
     """A stored URL opt-out ("host/path", or "*.host/path" for its subdomains too) covers this page."""
     ehost, slash, rest = entry.partition("/")
-    same = _in_domain(host, ehost[2:]) if ehost.startswith("*.") else host == ehost
+    same = _in_domain(host, ehost[2:]) if ehost.startswith("*.") else _one_luma(host) == _one_luma(ehost)
     return same and (path == slash + rest or path.startswith(slash + rest + "/"))
 
 
@@ -219,7 +224,7 @@ class OptOutList:
         for key in ("venue_name", "name"):
             if self.venue_blocked(f.get(key)):
                 return "opted-out venue"
-        if self.organiser_blocked(f.get("organiser")):
+        if ORGANISER_OPTED_OUT in raw.flags or self.organiser_blocked(f.get("organiser")):
             return "opted-out organiser"
         if f.get("google_place_id") and f["google_place_id"] in self.place_ids:
             return "opted-out place"

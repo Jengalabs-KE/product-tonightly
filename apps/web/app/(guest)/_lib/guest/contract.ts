@@ -17,6 +17,8 @@
  *   GET  /guest/plans/:linkCode/spots?q=        listed places by name            -> { spots }
  *   POST /guest/plans/:linkCode/pitches         { placeId } or { eventId }       -> GuestCard
  *   POST /guest/plans/:linkCode/suggest         { when } or { placeId }          -> GuestCard ("I decide")
+ *   POST /guest/plans/:linkCode/words           { text }                         -> GuestCard ("I decide", own words)
+ *   DELETE /guest/plans/:linkCode/words                                          -> GuestCard
  *   POST /guest/plans/:linkCode/ask             { question }                     -> AskAnswer
  *
  * Every call after join carries `x-guest-token`. Errors are `{ error: { code, message } }`:
@@ -74,7 +76,7 @@ export type GuestCard = {
   inCount: number;
   options: GuestOption[];
   /** Set once the plan is locked. */
-  winner: { pitchId: string; name: string; meta: string | null; photoUrl: string | null; why: string | null } | null;
+  winner: { pitchId: string; name: string; meta: string | null; photoUrl: string | null; why: string | null; eventStatus?: string | null } | null;
   /** Null until this browser has joined (no token, or the link alone). */
   you: { firstName: string; state: GuestState } | null;
   /** First names of who is in. Null until this guest is in: a stranger never gets names. */
@@ -167,7 +169,9 @@ const isIso = (v: unknown): boolean => isStr(v) && !Number.isNaN(Date.parse(v));
 function iDecideOk(d: unknown): d is GuestIDecide {
   if (!isObj(d) || !isObj(d.place)) return false;
   const s = d.mySuggestion;
+  const w = d.words;
   return (
+    (w === undefined || (isObj(w) && typeof w.open === "boolean" && isCount(w.left) && strOrNull(w.mine))) &&
     ["asking", "on", "off", "over"].includes(d.phase as string) && isCount(d.rev) &&
     strOrNull(d.place.name) && strOrNull(d.place.area) && (d.place.kind === "place" || d.place.kind === "event") &&
     isIso(d.start) && isIso(d.end) && isStr(d.timeZone) && isStr(d.wallpaper) && /^[a-z-]{1,40}$/.test(d.wallpaper) &&

@@ -158,7 +158,7 @@ export async function nairobi(env: TestEnv): Promise<string> {
   return c!.id;
 }
 
-const OPEN_LATE = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]]));
+export const OPEN_LATE = Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [String(d), ["10:00-02:00"]]));
 
 /** Made-up live places (no real venue). Each call makes new ones. */
 export async function seedPlaces(env: TestEnv, n = 4, over: { priceMinor?: number; tags?: string[] } = {}): Promise<string[]> {

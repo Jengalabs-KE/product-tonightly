@@ -521,8 +521,8 @@ revoke execute on function private.pu2_decided(text, uuid) from public, anon, au
 grant execute on function private.pu2_decided(text, uuid) to tonightly_discovery;
 
 -- Two console decisions on a listing, copied whole (admin_listing_status from b21, admin_report_decide from
--- pxrep_01, with its version check); only the lines marked "pu2" change. If pxrep_01 is run again, run this
--- file again after it.
+-- idecide_phone_01, with its version check and its lines on a guest's words); only the lines marked "pu2" change.
+-- If pxrep_01 or idecide_phone_01 is run again, run this file again after it.
 create or replace function private.admin_listing_status(p_actor uuid, p_table text, p_id uuid, p_status text, p_reason text)
 returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
@@ -578,6 +578,7 @@ declare
   reason text := private.admin_need_reason(p_reason);
   r public.reports;
   new_status text;
+  words_out boolean := false;
 begin
   select * into r from public.reports where id = p_report for update;
   if not found then
@@ -591,7 +592,11 @@ begin
     raise exception 'This report has changed since you opened it. Reload the page and read it again before you decide.'
       using errcode = '55000';
   end if;
-  if p_action = 'dismiss' or p_action = 'warn' then
+  if r.target_table = 'plan_guest_words' then
+    perform private.admin_words_not_in_reason(p_report, reason);
+    words_out := r.reason = 'personal_data' or p_action = 'remove';
+  end if;
+  if p_action = 'dismiss' or p_action = 'warn' or (r.target_table = 'plan_guest_words' and p_action = 'remove') then
     null;
   elsif r.target_table in ('takes', 'take_comments') and p_action in ('hide', 'remove', 'restore') then
     new_status := case p_action when 'hide' then 'hidden_pending' when 'remove' then 'removed' else 'live' end;
@@ -624,10 +629,15 @@ begin
   update public.reports set status = case when p_action = 'dismiss' then 'dismissed' else 'actioned' end,
          decided_by = p_actor, decision = p_action
    where id = p_report;
+  if words_out then
+    update public.plan_guest_word_reports set text = null, text_removed_at = now() where report_id = p_report and text is not null;
+    words_out := found;
+  end if;
   insert into public.moderation_actions (target_table, target_id, action, reason, staff_id, notice_sent)
   values (r.target_table, r.target_id, p_action, reason, p_actor, false);
   perform private.admin_log('report.decide', 'reports', p_report::text, v_role,
-    jsonb_build_object('action', p_action, 'target_table', r.target_table, 'target_id', r.target_id, 'reason', reason));
+    jsonb_build_object('action', p_action, 'target_table', r.target_table, 'target_id', r.target_id, 'reason', reason)
+    || case when words_out then '{"words_removed": true}'::jsonb else '{}'::jsonb end);
   return jsonb_build_object('id', p_report, 'action', p_action);
 end $$;
 
@@ -639,14 +649,16 @@ end $$;
 -- re-pick clears) or through a booking that is still live. Before there is a winner, members see it is no
 -- longer listed and cannot vote for it. The reader must be an approved member who has not said "out". Nobody
 -- else new can read it. A place staff hid, a takedown holds, or a merge removed is not covered: it must still
--- be in the switched-off list and hidden.
+-- be in the switched-off list and hidden. Nor is a place a purge left without a map point: the plan page gives
+-- directions to the point it reads, and that would be the middle of the city.
 create or replace function private.plan_kept_place(p uuid) returns boolean
 language sql stable security definer set search_path = '' as $$
   select exists (select 1 from private.source_switched_off_places h
                   join public.places pl on pl.id = h.place_id
                  where h.place_id = p and pl.listing_status = 'hidden'
                    and private.admin_takedown_hold('places', p) is null
-                   and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null))
+                   and not exists (select 1 from public.merges m where m.merged_id = p and m.undone_at is null)
+                   and not private.pu2_spot_lost(p))
      and exists (
        select 1 from public.plans pn
         where pn.status not in ('happened', 'cancelled', 'expired')

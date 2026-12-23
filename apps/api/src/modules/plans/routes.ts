@@ -17,6 +17,7 @@ import { afterMemberLeaves, forkHandlers, leaveFirstGate, setThenNote } from "./
 import { MAX_WINDOW_HOURS, requireSameTime, timeFromEvent } from "./from-item";
 import { flowHandlers, setPitchUntil } from "./flow";
 import { flattenRequest, keptCard, keptRequest, loadCards, saveRequest } from "./from-request";
+import { GUEST_TOKENS_HEADER, moveGuestPlace, ownGuestPlace, tellAddedNameJoined, whosePlace } from "./guest-place";
 import { guestAdminHandlers } from "./guests-admin";
 import { alertChange, keepMatchingStillComing, nightFlowHandlers, offerResizeAfterOut } from "./night";
 import { askLimitChecks } from "./list";
@@ -30,10 +31,12 @@ import { membership, readPlanView, requireMember, requireOpen, requireOrganiser,
 import { applyPreset, applyRepeat, buildRepeatDraft } from "./repeat";
 import { answerSlots, clearSlotAnswers, hasSlots, noSlots, slotIdsOf, syncSlots } from "./slots";
 import { addConciergePitch, tillyPickHandlers, type ConciergeClaim } from "./tilly-pick";
-import { joinLine, leaveLine, setSeatLimit, settleSeats, takeOfferedSeat, takeSeatOr } from "./seats";
+import { joinLine, leaveLine, positionOf, setSeatLimit, settleSeats, takeOfferedSeat, takeSeatOr } from "./seats";
 
 /** A decided Plan that is still going: invites are still taken. */
 const DECIDED_LIVE = ["locked", "booking", "booked"];
+/** A plan someone can still join: an open one, and on the group loop a decided one too. */
+const takesJoins = (row: PlanRow) => isOpen(row.status) || (isLoop(row) && DECIDED_LIVE.includes(row.status));
 const OCCASION_WORDS: Record<string, string> = {
   breakfast: "Breakfast", brunch: "Brunch", lunch: "Lunch", dinner: "Dinner", munchies: "Munchies", drinks: "Drinks",
   coffee: "Coffee", night_out: "A night out", event: "An event", party: "A party", date: "A date", birthday: "A birthday",
@@ -62,6 +65,15 @@ async function dbNow(tx: Tx): Promise<number> {
 /** After a change that can complete the vote (an answer, a "can't make it", a vote), check the lock. */
 export async function queueLockCheck(tx: Tx, planId: string): Promise<void> {
   await enqueue(tx, "plan.check_lock", { planId }, { dedupeKey: `plan.check_lock:${planId}`, priority: 1 });
+}
+
+/**
+ * After a vote or a new place on a group-loop Plan whose vote has closed: a place may be able to win now
+ * (`closeAgain`). Before that nothing is queued, because the Plan's own timers look at it.
+ */
+export async function queueLateCheck(tx: Tx, planId: string): Promise<void> {
+  const [closed] = await tx`select 1 from public.plans where id = ${planId} and settings ->> 'loop' = 'v2' and deadline <= now()`;
+  if (closed) await queueLockCheck(tx, planId);
 }
 
 /** Sets the deadline the engine's rule gives, unless the organiser chose one. Then the timers. */
@@ -119,6 +131,11 @@ async function nairobiId(tx: Tx): Promise<string | null> {
   const [c] = await tx<{ id: string }[]>`select id from public.cities where slug = 'nairobi'`;
   return c?.id ?? null;
 }
+
+/** A member's No, where the time answers are kept. */
+const sayCant = (tx: Tx, planId: string, userId: string) => tx`
+  insert into public.plan_availability (plan_id, user_id, answer) values (${planId}, ${userId}, 'cant')
+  on conflict (plan_id, user_id) do update set answer = 'cant', ranges = '{}', updated_at = now()`;
 
 export const planHandlers: Handlers = {
   // T14: start my own plan from this one (plans/fork.ts)
@@ -381,7 +398,7 @@ export const planHandlers: Handlers = {
     };
   })),
 
-  joinPlan: handler("joinPlan", async ({ deps, user, body }) => {
+  joinPlan: handler("joinPlan", async ({ deps, user, body, c }) => {
     // A keycode has 6 letters, so guesses are limited on their own.
     if ("keycode" in body) await deps.limiter.hit([{ name: "join.keycode.hour", windowSeconds: 3600, max: 20 }], `user:${user.userId}`);
     return deps.db.service(user.userId, async (tx) => {
@@ -392,12 +409,49 @@ export const planHandlers: Handlers = {
       if (!found) throw notFound("That code doesn't match an open Plan.");
       const row = await lockPlanRow(tx, found.id, true);
       const existing = await membership(tx, row.id, user.userId);
-      if (existing) return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+      const tokens = c.req.header(GUEST_TOKENS_HEADER);
+      if (existing) {
+        // Someone the organiser added who also said "I'm in" from the link: their guest place becomes this one.
+        const own = existing.joinApproved && takesJoins(row) ? await ownGuestPlace(tx, row.id, tokens) : null;
+        if (own && !body.guestPlace)
+          return { planId: row.id, joinApproved: true, state: existing.state, guestPlaceQuestion: whosePlace(own) };
+        // A No from someone who waits to be let in: the request goes, or letting them in would count them as coming.
+        if (!existing.joinApproved && body.answer === "out") {
+          await tx`delete from public.plan_members where plan_id = ${row.id} and user_id = ${user.userId} and not join_approved`;
+          return { planId: row.id, joinApproved: false, state: "out" as const, notOnPlan: "request_withdrawn" as const };
+        }
+        if (!own || body.guestPlace !== "mine") return { planId: row.id, joinApproved: existing.joinApproved, state: existing.state };
+        if (own.addedByOrganiser) {
+          await tellAddedNameJoined(tx, row, user.userId, own);
+          return { planId: row.id, joinApproved: true, state: existing.state, addedName: { firstName: own.firstName } };
+        }
+        // Their own "can't" as a member stands when they only move the place; a No now is saved by the page next.
+        // With no answer as a member yet, the "can't" they gave as a guest is theirs. Someone waiting in line for a
+        // seat reads as "invited" too, but has said yes: that stands.
+        const guestCant = body.answer === "keep" && existing.state === "invited" && own.state === "out"
+          && (await positionOf(tx, row.id, { userId: user.userId })) === null;
+        const cant = body.answer === "out" || guestCant || (body.answer === "keep" && existing.state === "out");
+        if (cant) await offerResizeAfterOut(tx, row, own.id);
+        const { foodNeedsMoved } = await moveGuestPlace(tx, row.id, user.userId, own, existing.state === "in" || cant);
+        if (own.state === "in" && existing.state !== "in" && !cant)
+          await tx`update public.plan_members set state = 'in', updated_at = now(),
+                          answered_at = coalesce(answered_at, ${body.answer === "keep" ? own.answeredAt : tx`now()`})
+                    where plan_id = ${row.id} and user_id = ${user.userId}`;
+        if (guestCant) {
+          await tx`update public.plan_members set state = 'out', answered_at = ${own.answeredAt}, updated_at = now()
+                    where plan_id = ${row.id} and user_id = ${user.userId}`;
+          await sayCant(tx, row.id, user.userId);
+        }
+        await settleSeats(tx, row.id);
+        const now = (await membership(tx, row.id, user.userId))!;
+        const line = await positionOf(tx, row.id, { userId: user.userId });
+        return { planId: row.id, joinApproved: true, state: now.state, ...(line ? { waitingPosition: line.position } : {}),
+          guestPlace: { sentAt: own.sentAt, foodNeedsMoved } };
+      }
       requireTime(row, row.aEnd ?? row.wEnd);
       // Group loop: a late joiner lands on the decided card with one tap in, and an RSVP plan is
       // locked from the start (04 step 8, plan/12 1.1). The vote stays closed.
-      const joinable = isOpen(row.status) || (isLoop(row) && ["locked", "booking", "booked"].includes(row.status));
-      if (!joinable) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
+      if (!takesJoins(row)) throw new ApiError(409, "plan_closed", "This Plan is already decided. Ask the organiser.");
       if (row.settings.anyone_with_link === false) throw forbidden("This Plan's link is switched off. Ask the organiser to add you.");
       const [removed] = await tx`select 1 from public.plan_removals where plan_id = ${row.id} and user_id = ${user.userId}`;
       if (removed) throw forbidden("The organiser took you off this Plan. Ask them to add you again.");
@@ -406,29 +460,74 @@ export const planHandlers: Handlers = {
         if (b?.blocked) throw notFound("This link has expired.");
       }
       const [n] = await tx<{ n: number }[]>`select count(*)::int as n from public.plan_members where plan_id = ${row.id}`;
-      if (n!.n >= row.maxMembers) throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
-      const approved = row.settings.approval_needed !== true;
+      // plan/25: a No needs no room.
+      if (n!.n >= row.maxMembers && !(body.answer === "out" && isIDecide(row)))
+        throw new ApiError(409, "plan_full", `This Plan is full (${row.maxMembers} people).`);
+      // The guest place this browser holds on this plan (guest-place.ts). Whose it is, only the person can say:
+      // asked before anything changes, and theirs only on a yes.
+      const held = await ownGuestPlace(tx, row.id, tokens);
+      if (held && !body.guestPlace)
+        return { planId: row.id, joinApproved: false, state: "invited" as const, guestPlaceQuestion: whosePlace(held) };
+      const mine = body.guestPlace === "mine" ? held : null;
+      // A name the organiser added stays theirs: the person joins as anyone new does.
+      const own = mine?.addedByOrganiser ? null : mine;
+      const added = mine?.addedByOrganiser ? mine : null;
+      const addedName = added ? { addedName: { firstName: added.firstName } } : {};
+      const notOn = (why: "nothing_to_cancel" | "no_guest_place") => ({ planId: row.id, joinApproved: false, state: "out" as const, notOnPlan: why, ...addedName });
+      if (body.answer === "keep" && !own) return notOn("no_guest_place");
+      // A guest who is on the plan already does not wait to be let in again.
+      const approved = row.settings.approval_needed !== true || own !== null;
+      // A No is never a request to join: approving it would count them as coming.
+      if (body.answer === "out" && !approved) return notOn("nothing_to_cancel");
+      const state = body.answer === "out" ? "out" : body.answer === "keep" ? own!.state : "in";
       // T14: a fork of a Plan this person is in asks "Leave the first plan?" before anything changes.
       // It comes after every refusal above, so a refused join never costs them their place in the first Plan.
-      const gate = await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
+      const gate = state === "out" ? {} : await leaveFirstGate(tx, row, user.userId, body.leaveFirst, !approved);
       if (gate.ask) return { planId: row.id, joinApproved: false, state: "invited" as const, leaveFirstQuestion: gate.ask };
+      if (added) await tellAddedNameJoined(tx, row, user.userId, added);
       const via = "keycode" in body ? "keycode" : "link";
+      const add = (t: Tx, state: "in" | "invited" | "out") => t`
+        insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
+        values (${row.id}, ${user.userId}, 'member', ${state}, ${via}, ${approved})`;
+      let moved: { guestPlace?: { sentAt: number; foodNeedsMoved: boolean }; addedName?: { firstName: string } } = addedName;
+      let seated: boolean;
+      if (own) {
+        // On a decided plan their No is somebody dropping out: the organiser is offered the smaller table.
+        if (state === "out") await offerResizeAfterOut(tx, row, own.id);
+        // The member first, then what the guest said, then the seat: a guest who was going keeps theirs.
+        await add(tx, state === "out" ? "out" : "invited");
+        moved = { guestPlace: { sentAt: own.sentAt, ...(await moveGuestPlace(tx, row.id, user.userId, own, state === "out")) } };
+      }
+      if (state !== "in") {
+        // A No, or a guest place moved as it stood: nobody becomes going here.
+        if (!own) await add(tx, state);
+        if (state === "out") await sayCant(tx, row.id, user.userId);
+        await tx`update public.plan_members set answered_at = ${body.answer === "keep" ? own!.answeredAt : tx`now()`}
+                  where plan_id = ${row.id} and user_id = ${user.userId}`;
+        await settleSeats(tx, row.id);
+        await privateVotingForBigGroups(tx, row.id);
+        if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
+        const line = await positionOf(tx, row.id, { userId: user.userId });
+        return { planId: row.id, joinApproved: true, state, ...(line ? { waitingPosition: line.position } : {}), ...moved };
+      }
+      if (own) {
+        seated = await takeSeatOr(tx, (sp) => sp`update public.plan_members set state = 'in', updated_at = now(),
+                                                          answered_at = ${body.answer === "keep" ? own.answeredAt : sp`now()`}
+                                                  where plan_id = ${row.id} and user_id = ${user.userId}`);
+      } else seated = await takeSeatOr(tx, (sp) => add(sp, "in"));
       // T36: with its most people going, the joiner is added and waits in line for a seat.
-      const seated = await takeSeatOr(tx, (sp) => sp`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
-               values (${row.id}, ${user.userId}, 'member', 'in', ${via}, ${approved})`);
       if (!seated) {
-        await tx`insert into public.plan_members (plan_id, user_id, role, state, joined_via, join_approved)
-                 values (${row.id}, ${user.userId}, 'member', 'invited', ${via}, ${approved})`;
+        if (!own) await add(tx, "invited");
         const waitingPosition = await joinLine(tx, row.id, { userId: user.userId });
         await privateVotingForBigGroups(tx, row.id);
         if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
-        return { planId: row.id, joinApproved: approved, state: "invited" as const, waitingPosition };
+        return { planId: row.id, joinApproved: approved, state: "invited" as const, waitingPosition, ...moved };
       }
       if (!approved && row.organiserId)
         await tx`insert into public.notifications (user_id, type, payload) values (${row.organiserId}, 'plan_join_request', ${tx.json({ planId: row.id, userId: user.userId })})`;
       if (approved) await privateVotingForBigGroups(tx, row.id);
       if (user.kind === "guest") await extendGuestSessions(tx, deps, user.userId);
-      return { planId: row.id, joinApproved: approved, state: "in" as const };
+      return { planId: row.id, joinApproved: approved, state: "in" as const, ...moved };
     });
   }),
 

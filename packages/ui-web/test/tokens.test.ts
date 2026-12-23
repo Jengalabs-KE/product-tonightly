@@ -40,6 +40,23 @@ describe("tokens come from brand/tokens.json, colours bridged to brand/v2", () =
     expect(reduced).toContain("--motion-spring-snappy: var(--motion-easing-standard);");
     expect(reduced).toContain("--motion-spring-pop-duration: var(--motion-duration-reduced);");
   });
+  it.each([
+    ["src/styles/tokens.css", ":root"],
+    ["src/v2/tokens.css", ".p2"],
+    ["../tokens/src/tokens.css", ":root"],
+    ["../tokens/src/v2/tokens.css", ":root"],
+  ])("%s gives a browser without linear() a plain curve for every spring, so the line is not lost", (file, root) => {
+    const css = readFileSync(resolve(pkg, file), "utf8");
+    const at = css.indexOf("@supports not (transition-timing-function: linear(0, 1)) {");
+    expect(at).toBeGreaterThan(css.lastIndexOf("--motion-spring-pop: linear("));
+    // Before the Reduce Motion block, so that block still wins.
+    expect(at).toBeLessThan(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+    const block = css.slice(at, css.indexOf("\n}", at));
+    expect(block).toContain(`\n  ${root} {`);
+    for (const k of Object.keys(tokens.motion.spring)) {
+      expect(block).toContain(`--motion-spring-${k}: var(--motion-easing-${k === "pop" ? "pop" : "standard"});`);
+    }
+  });
   it("the v2 kit's copy keeps the Reduce Motion block on its own root, not :root", () => {
     const css = readFileSync(resolve(pkg, "src/v2/tokens.css"), "utf8");
     expect(css).toMatch(/@media \(prefers-reduced-motion: reduce\) \{\s*\.p2 \{\s*--motion-spring-/);

@@ -3,6 +3,9 @@ import { EXPLORE_KINDS } from "@tonightly/ui-web";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+// The made-up screens show only where the server says it is local, a test or staging (madeUpAllowed).
+process.env.TONIGHTLY_ENV = "test";
+
 // The map itself is MapLibre in the browser; here its pins are checked as data.
 const mapPins = vi.hoisted(() => ({ last: [] as Array<{ id: string; href: string }> }));
 vi.mock("@/src/consumer/components/ExploreMapLoader", () => ({

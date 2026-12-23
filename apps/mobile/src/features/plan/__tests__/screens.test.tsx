@@ -234,6 +234,8 @@ describe("F-4: group plan with three members", () => {
     await seedPlan(h);
     render(h.wrap(<PlansScreen />));
     fireEvent.click(await find("join-code"));
+    // Someone who answered in a browser is told how not to be counted twice; the app cannot see that place.
+    expect(id("join-code-link-note").textContent).toContain("sign in to Plansy in that browser, open the link again and tap \"That's me\"");
     fireEvent.change(id("join-code-input"), { target: { value: "kptrwz" } });
     fireEvent.click(id("join-code-go"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plan\/.+\?joined=1$/)));
@@ -649,6 +651,61 @@ describe("every option is no longer listed", () => {
     render(h.wrap(<PlanVoteScreen />));
     await find("cant-make-it");
     expect(screen.queryByTestId("all-gone")).toBeNull();
+  });
+});
+
+describe("the plan screens say only what they know (screen claims U2, U17, U19)", () => {
+  /** The same app, with one call changed. */
+  function patch(h: Awaited<ReturnType<typeof planHarness>>, name: string, fn: (real: () => Promise<unknown>) => Promise<unknown>) {
+    const real = h.deps.api;
+    h.deps.api = { ...real, call: ((n: string, req: unknown) => (n === name ? fn(() => real.call(n as never, req as never)) : real.call(n as never, req as never))) as typeof real.call };
+  }
+
+  it("a vote count that could not be read is not 0 (U19)", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    patch(h, "planTotals", async () => { throw new Error("made-up failure"); });
+    env.params = { planId };
+    render(h.wrap(<PlanVoteScreen />));
+    expect((await find("voters")).textContent).toBe("Couldn't load the votes");
+    expect(document.body.textContent).not.toMatch(/0 of \d voted|0 voted/);
+  });
+
+  it("guests who are in count towards the table (pf20-fix2)", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "getPlan", async (real) => {
+      const r = (await real()) as { plan: object };
+      return { ...r, plan: { ...r.plan, coming: { count: 7, maybe: 0, setByHand: false, names: [] } } };
+    });
+    env.params = { planId };
+    render(h.wrap(<PlanResultScreen />));
+    await find("winner");
+    expect(document.body.textContent).toMatch(/table for 7/);
+  });
+
+  it("a decided event that is cancelled says so, and only In counts as going", async () => {
+    const h = await planHarness();
+    const planId = await seedPlan(h);
+    await h.client.call("createPitch", { params: { planId }, body: { placeId: PLACES[0]!.id, source: "search" } });
+    h.api.lock(planId);
+    patch(h, "listPitches", async (real) => {
+      const r = (await real()) as { pitches: { target: object | null }[] };
+      return { pitches: r.pitches.map((p) => ({ ...p, target: { ...p.target, eventStatus: "cancelled" } })) };
+    });
+    patch(h, "getPlan", async (real) => {
+      const r = (await real()) as { plan: { members: { userId: string }[] } };
+      return { ...r, plan: { ...r.plan, members: r.plan.members.map((m) => (m.userId === OTIENO ? { ...m, state: "maybe" } : m)) } };
+    });
+    env.params = { planId };
+    render(h.wrap(<PlanResultScreen />));
+    expect((await find("event-changed")).textContent).toContain("Cancelled. The event page says so now.");
+    expect(document.body.textContent).toMatch(/table for 2/);
+    expect(document.body.textContent).not.toMatch(/table for 3/);
+    expect((await find("headline")).textContent).toBe("This event was cancelled");
   });
 });
 

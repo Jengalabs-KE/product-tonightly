@@ -634,22 +634,11 @@ class Store:
                 ids.add(r["id"])
         sources_hidden = 0
         for iid in ids:
-            self.db.execute(
-                "update discovery_items set visibility='taken_down', hidden_reason=?, updated_at=? where id=?",
-                (f"takedown: {reason}", _iso(now), iid),
-            )
-            cur = self.db.execute(
-                "update discovery_item_sources set hidden=true, hidden_at=? where item_id=? and hidden=false", (_iso(now), iid)
-            )
-            sources_hidden += cur.rowcount
-            self.db.execute(
-                "update discovery_queue set resolved_at=?, resolution='rejected', reviewer='takedown' where item_id=? and resolved_at is null",
-                (_iso(now), iid),
-            )
-            self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
-            if not self.db.is_pg:  # Instagram hashtag counts of this item (pdmeta). On Postgres the next `ig-hashtags` run does it.
-                self.db.execute("delete from discovery_buzz_observations where item_id=?", (iid,))
+            sources_hidden += self._hide_item(iid, now, reason, kind, target, requested_by)
         self._forget_pages(rows, ids, kind, target)
+        if kind == "organiser":  # Luma stores no organiser: read its feed afresh, names and all, next run
+            self._forget_page_rows("""source_id like 'luma:%'
+                                 or source_id in (select id from discovery_sources where adapter = 'luma')""")
         self.drop_mention_counts(item_ids=ids)  # pdrdt: a taken-down item keeps no Reddit counts
         # Future runs: never read or show it again.
         if kind == "item":
@@ -675,6 +664,38 @@ class Store:
         self._commit()
         return TakedownResult(kind, target, len(ids), sources_hidden, requested_at or now, now)
 
+    def _hide_item(self, iid: str, now: datetime, reason: str, kind: str, target: str, requested_by: str) -> int:
+        """Take one item down with its sources and close its queue row. Returns the source links hidden."""
+        self.db.execute(
+            "update discovery_items set visibility='taken_down', hidden_reason=?, updated_at=? where id=?",
+            (f"takedown: {reason}", _iso(now), iid),
+        )
+        hidden = self.db.execute(
+            "update discovery_item_sources set hidden=true, hidden_at=? where item_id=? and hidden=false", (_iso(now), iid)
+        ).rowcount
+        self.db.execute(
+            "update discovery_queue set resolved_at=?, resolution='rejected', reviewer='takedown' where item_id=? and resolved_at is null",
+            (_iso(now), iid),
+        )
+        self.history(iid, now, "taken_down", {"target_kind": kind, "target": target, "reason": reason, "requested_by": requested_by})
+        if not self.db.is_pg:  # Instagram hashtag counts of this item (pdmeta). On Postgres the next `ig-hashtags` run does it.
+            self.db.execute("delete from discovery_buzz_observations where item_id=?", (iid,))
+        return hidden
+
+    def take_down_opted_out(self, member_ids: Iterable[str], now: datetime) -> int:
+        """Take down stored events whose organiser is on the opt-out list, given the ids their source gives them.
+        For a source whose organiser is never stored (Luma), where only a fresh read can tell."""
+        ids: set[str] = set()
+        for mid in member_ids:
+            ids.update(r[0] for r in self.db.execute(
+                """select id from discovery_items where visibility != 'taken_down' and
+                     (id = ? or id in (select item_id from discovery_item_sources where member_id = ?))""", (mid, mid)).fetchall())
+        for iid in ids:
+            self._hide_item(iid, now, "organiser opted out", "organiser", "on the opt-out list", "opt-out list")
+        self.drop_mention_counts(item_ids=ids)
+        self._commit()
+        return len(ids)
+
     def _forget_pages(self, rows, ids: set[str], kind: str, target: str) -> None:
         """A takedown also drops what we remember about the pages behind it and any model reading of them."""
         from .pages import url_key
@@ -693,9 +714,16 @@ class Store:
         from .pages import links_key, recheck_key
 
         for u in urls:
-            self.db.execute("delete from discovery_page_state where url_hash in (?, ?, ?)",
-                            (url_key(u), url_key(recheck_key(u)), url_key(links_key(u))))
+            self._forget_page_rows("url_hash in (?, ?, ?)", (url_key(u), url_key(recheck_key(u)), url_key(links_key(u))))
             self.db.execute("delete from discovery_extractions where url = ?", (u,))
+
+    def _forget_page_rows(self, where: str, args: tuple = ()) -> None:
+        """Forget what was read from these pages. A page that refused us keeps its row, emptied: we still do not
+        ask it again for its 30 days."""
+        self.db.execute(f"""update discovery_page_state set body = null, items = '[]', etag = null, last_modified = null,
+                              sitemap_lastmod = null, content_hash = null where parser_version = 'refused' and ({where})""", args)
+        self.db.execute(f"""delete from discovery_page_state where coalesce(parser_version, '') <> 'refused'
+                              and ({where})""", args)
 
     def _optout(self, optout: OptOutList, kind: str, value: str, reason: str, now: datetime) -> None:
         optout.add(kind, value)
@@ -732,6 +760,12 @@ class Store:
             rebuilt.id = iid
             self.update_item(rebuilt, now, title=rebuilt.display_name)
             self.history(iid, now, "purged", {"source": source_id, "reason": reason, "item_hidden": False})
+        # A source that has not run yet has no row. Make it, then update: Postgres forgets on the update.
+        self.db.execute(
+            """insert into discovery_sources (id, adapter, source_type, licence, created_at, updated_at)
+               values (?, '', '', '', ?, ?) on conflict(id) do nothing""",
+            (source_id, _iso(now), _iso(now)),
+        )
         self.db.execute("update discovery_sources set opted_out=true, updated_at=? where id=?", (_iso(now), source_id))
         self.drop_mention_counts(source_key=source_id)  # pdrdt: the kill switch removes its counts too
         if not self.db.is_pg:  # Postgres does this in a trigger (b26_01)

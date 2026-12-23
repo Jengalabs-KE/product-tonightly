@@ -1,12 +1,12 @@
 // The night page (docs/product/11 screen 33), the same as the phone's: where, when, who, directions,
 // ride links, "We're here", the home-safe tap, share my plan, and the way into Square up.
 // Pure: it draws what it is given. NightPage.tsx loads the data and passes it in.
-import type { NightView as Marks } from "@tonightly/contracts";
+import { eventStatusWord, type NightView as Marks } from "@tonightly/contracts";
 import type { ReactNode } from "react";
 import { Button, Chip, ChipRow, Notice, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { clock, dayLabel } from "@/src/consumer/lib/format";
-import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
+import { DEFAULT_TRAVEL_MIN, TRAVEL_CHOICES, eventIsOff, phaseLine, whoLine, type NightCard, type NightPhase } from "./card";
 import { directionsUrl, googleCalendarUrl, rideLinks, sharePlanMessage, shareTripMessage, smsUrl, telUrl, whatsappShareUrl, whatsappToUrl } from "./links";
 import { askOffer } from "./load";
 import { Section } from "./parts";
@@ -44,6 +44,7 @@ export function NightView(p: NightViewProps) {
   const v = card.venue;
   const line = phaseLine(card, phase, p.now, p.travelMin);
   const calledOff = phase === "called_off";
+  const changed = calledOff ? null : eventStatusWord(card.eventStatus);
   const decided = phase !== "not_decided";
   const afterNight = phase === "after" || phase === "morning" || phase === "past";
   const onTheNight = !calledOff && (phase === "soon" || phase === "on" || afterNight);
@@ -85,6 +86,7 @@ export function NightView(p: NightViewProps) {
                   {[card.startMs !== null ? `${card.timeFrom === "window" ? "From " : ""}${clock(card.startMs, card.tz)}` : null, whoLine(card)].filter(Boolean).join(" · ")}
                 </Text>
               </div>
+              {changed ? <div data-testid="event-changed"><Notice tone="warning">{changed}. The event page says so now. Check before you go.</Notice></div> : null}
               {line ? (
                 <div className="nt-phase" data-testid="phase-line">
                   <Text variant="label" as="p">{line.text}</Text>
@@ -142,7 +144,7 @@ export function NightView(p: NightViewProps) {
               </Section>
             ) : null}
 
-            {card.startMs !== null && !afterNight && phase !== "on" && !calledOff ? (
+            {card.startMs !== null && !afterNight && phase !== "on" && !calledOff && !eventIsOff(card.eventStatus) ? (
               <Section id="travel" title="How long to get there?" note={`We use it for "leave now". Until you say, we use ${DEFAULT_TRAVEL_MIN} minutes.`}>
                 <ChipRow label="Trip time">
                   {TRAVEL_CHOICES.map((m) => (

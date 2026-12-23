@@ -21,7 +21,7 @@ import {
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
 import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
-import { endsAtStart, evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+import { endsAtStart, evaluateLoop, loadLoop, sayStarted, scheduleLoopTimers } from "./loop";
 import { remindLoop } from "./night";
 
 export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
@@ -161,7 +161,10 @@ export async function evaluatePlan(
     const r = await evaluateLoop(tx, planId, opts);
     return r.locked ? { locked: true, how: "deadline" } : { locked: false, action: r.action === "prompt" ? "open" : r.action };
   }
-  if (opts.trigger !== "organiser" && hasStarted(state)) return { locked: false, action: "started" };
+  if (opts.trigger !== "organiser" && hasStarted(state)) {
+    if (opts.trigger === "deadline") await sayStarted(tx, planId, activeWindow(autoConfirmWindow(state.plan, state.now)).start);
+    return { locked: false, action: "started" };
+  }
 
   if (opts.trigger === "organiser") {
     if (opts.by !== state.row.organiserId) throw new ApiError(403, "forbidden", "Only the organiser can lock the Plan early.");

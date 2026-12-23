@@ -5,7 +5,7 @@ import type { ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ApiCallError } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
-import type { IDecideView } from "@tonightly/contracts";
+import type { IDecideView, IDecideWords } from "@tonightly/contracts";
 import { AskGroup } from "../AskGroup";
 import { NewPlan } from "../NewPlan";
 import { PlanHome, preloadPlanParts, type PlanHomeInitial } from "../PlanHome";
@@ -37,6 +37,10 @@ export const makeAsk = (over: Partial<IDecideView> = {}): IDecideView => ({
 const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({
   data: makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } }), ask: initial,
 });
+export const TYPED: IDecideWords[] = [
+  "Could we eat first? 8:30 suits me", "<script>alert(1)</script><b>bold</b>", "https://evil.example/pay or +254 700 000 000 or a@evil.example", "[tap](javascript:alert(1))",
+].map((text, i) => ({ id: `99999999-9999-4999-8999-99999999988${i}`, by: i === 1 ? "<i>Guest</i>" : i ? "Guest" : "Neema", text, hidden: false }))
+  .concat({ id: "99999999-9999-4999-8999-999999999889", by: "Baraka", text: "Hidden words", hidden: true });
 const hidden = { people: null, suggestions: null };
 
 export const VIEWS: Record<string, View> = {
@@ -54,6 +58,15 @@ export const VIEWS: Record<string, View> = {
   "ask-over-on": { el: () => asked({ phase: "over" }, locked) },
   "ask-gone": { el: () => asked({ place: { name: null, area: null, kind: "place" } }) },
   "ask-member": { as: WANJIRU, el: () => asked(hidden, {}, {}, WANJIRU) },
+  // Made-up words from guests, some hostile: they are drawn as the letters typed.
+  "ask-words": { el: () => asked({}, {}, { words: { words: TYPED } }) },
+  "ask-words-on": { el: () => asked({ phase: "on" }, locked, { place: makePlace(), words: { words: TYPED } }) },
+  "ask-words-over": { el: () => asked({ phase: "over" }, locked, { words: { words: TYPED } }) },
+  "ask-words-event": { el: () => asked({ timeFixed: true }, {}, { words: { words: TYPED.slice(0, 1) } }) },
+  "ask-words-report": { el: () => asked({}, {}, { words: { words: TYPED, ask: "report" } }) },
+  "ask-words-remove": { el: () => asked({}, {}, { words: { words: TYPED, ask: "remove" } }) },
+  "ask-words-member": { as: WANJIRU, el: () => asked(hidden, {}, { words: { words: TYPED } }, WANJIRU) },
+  "ask-change-place": { el: () => asked({}, {}, { editPlace: makeHits() }) },
   "ask-confirm-cancel": { el: () => asked({}, {}, { confirm: "cancel" }) },
   "plans-list": { el: () => <PlansList initial={{ plans: makeSummaries() }} /> },
   "plans-empty": { el: () => <PlansList initial={{ plans: [] }} /> },
@@ -109,6 +122,10 @@ export const VIEWS: Record<string, View> = {
   "plan-unanswered": { el: () => home({ data: makeData({ planOver: { members: [member(ME), member(NJERI, { answered: false, state: "invited" })] } }) }) },
   "plan-unanswered-no-pitches": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { status: "gathering", members: [member(ME), member(NJERI, { answered: false, state: "invited" })], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
   "plan-time-up": { el: () => home({ data: makeData({ planOver: { extended: true, deadline: "2026-01-01T00:00:00.000Z" } }) }) },
+  // pf35e: Simply decide, the web's default. Only the organiser adds places, so a friend's limit is 0.
+  "plan-simple-made": { search: "invite=1", el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
+  "plan-simple-member-no-places": { as: WANJIRU, el: () => home({ data: makeData({ as: WANJIRU, pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", pitchAllowance: { limit: 0, used: 0, left: 0 } } }) }) },
+  "plan-simple-alone-time-up": { el: () => home({ data: makeData({ pitches: [], votes: new Map(), totals: null, planOver: { ...noted(null), status: "gathering", members: [member(ME)], extended: true, deadline: "2026-01-01T00:00:00.000Z", pitchAllowance: { limit: 3, used: 0, left: 3 } } }) }) },
 };
 
 export type ViewName = keyof typeof VIEWS;

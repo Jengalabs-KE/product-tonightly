@@ -37,7 +37,7 @@ def plain(text: str) -> str:
 def honest(text: str, pack: dict) -> list[str]:
     """Reasons these words may not be used. Empty means clean."""
     text = plain(text)
-    out = [f'"{h.matched}" ({h.word.kind})' for h in copylint.lint_text(text, WORDS)]
+    out = [f'"{h.matched}" ({h.word.kind}{", ask a person" if h.word.level == "ask" else ""})' for h in copylint.lint_text(text, WORDS)]
     for kind, words in pack["banned_words"].items():
         if kind == "how":
             continue

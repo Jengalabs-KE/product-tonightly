@@ -145,6 +145,8 @@ export function checkPlace(place: Place, ctx: FilterContext): FilterResult {
     unknowns.push({ kind: "hours", status: "unknown", memberIds: [], publicText: "opening hours not confirmed" });
   } else if (!openFor(place.opening, ctx.window)) {
     failures.push({ kind: "hours", status: "fail", memberIds: [], publicText: "closed for part of the time" });
+  } else if (place.openingStale) {
+    unknowns.push({ kind: "hours", status: "unknown", memberIds: [], publicText: "opening hours not confirmed" });
   }
 
   // Limit-only people (for example guests) count for every limit but not for group size or age.

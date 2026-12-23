@@ -297,6 +297,21 @@ async function openReports(c: ReturnType<typeof db>): Promise<{ open: Row[]; ope
   };
 }
 
+/** How many closed reports that still hold a guest's words show on one page. */
+export const CLOSED_WORDS_PAGE = 25;
+
+/** Closed reports whose copy still holds what the guest typed, newest first, so staff can take the words out. */
+export async function closedWords(staff: Staff, page: number): Promise<{ rows: Row[]; total: number }> {
+  const from = (page - 1) * CLOSED_WORDS_PAGE;
+  const r = await db(staff).from("plan_guest_word_reports")
+    .select(`${COLUMNS.plan_guest_word_reports}, reports!inner(reason, decision, status, decided_at)`, { count: "exact" })
+    .in("reports.status", ["actioned", "dismissed"]).not("text", "is", null)
+    .order("created_at", { ascending: false }).order("report_id", { ascending: false }).range(from, from + CLOSED_WORDS_PAGE - 1);
+  // A page past the end is an empty page, not an error.
+  if (r.error?.code === "PGRST103") return { rows: [], total: from };
+  return { rows: rows(r, "closed reports"), total: r.count ?? 0 };
+}
+
 export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal: number; appeals: Row[]; targets: Record<string, Row> }> {
   const c = db(staff);
   const [{ open, openTotal }, appeals] = await Promise.all([
@@ -313,7 +328,18 @@ export async function reportList(staff: Staff): Promise<{ open: Row[]; openTotal
       targets[`${t}:${String(row.id ?? row.plan_id)}`] = row;
     }
   };
+  // A reported guest suggestion has left its plan: what is shown is the report's own copy.
+  const loadWords = async () => {
+    const mine = all.filter((r) => r.target_table === "plan_guest_words");
+    if (mine.length === 0) return;
+    const copies = rows(await c.from("plan_guest_word_reports").select(COLUMNS.plan_guest_word_reports).in("report_id", mine.map((r) => r.id as string)), "reported words");
+    for (const r of mine) {
+      const copy = copies.find((x) => x.report_id === r.id);
+      if (copy) targets[`plan_guest_words:${String(r.target_id)}`] = copy;
+    }
+  };
   await Promise.all([
+    loadWords(),
     load("takes", "id, body, overall, status, place_id, event_id, author_id, is_safety_report, created_at"),
     load("take_comments", "id, body, status, take_id, author_id, created_at"),
     load("users", COLUMNS.users),

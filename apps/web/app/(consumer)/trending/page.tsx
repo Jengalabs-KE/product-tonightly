@@ -2,6 +2,7 @@
 // with their sources and run time. Web Explore keeps its own "Trending now" section (pltrend).
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { ExampleData } from "@/src/consumer/components/ExampleData";
 import { u1Source } from "@/src/consumer/lib/config";
 import { U1_AREAS } from "../_lib/u1/fixture";
 import { loadU1, scenarioOf } from "../_lib/u1/load";
@@ -20,5 +21,5 @@ export default async function TrendingPage({ searchParams }: { searchParams: Pro
   const sp = await searchParams;
   const area = typeof sp.area === "string" && (U1_AREAS as readonly string[]).includes(sp.area) ? sp.area : null;
   const now = new Date();
-  return <TrendingView data={await loadU1(scenarioOf(sp.state), now)} area={area} now={now} />;
+  return <><ExampleData /><TrendingView data={await loadU1(scenarioOf(sp.state), now)} area={area} now={now} /></>;
 }

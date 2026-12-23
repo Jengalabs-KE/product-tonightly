@@ -6,9 +6,10 @@ import { checkPlace, inMemberIds, v2 } from "@tonightly/huddle-engine";
 import type { GuestSuggest } from "@tonightly/contracts";
 import type { Tx } from "../../lib/db";
 import { ApiError, conflict, forbidden } from "../../lib/errors";
-import { flagsOf, loadPlanState, lockPlanRow, pitchGone, type PlanRow } from "../plans/engine";
+import { flagsOf, loadPlanState, lockPlanRow, organiserOnly, pitchGone, type PlanRow } from "../plans/engine";
 import { loadCards } from "../plans/from-request";
 import { askLimitChecks } from "../plans/list";
+import { queueLateCheck } from "../plans/routes";
 import { suggestionsCloseAt } from "../plans/timers";
 import { canMakeRoom, makeRoomOnList } from "./room";
 
@@ -24,7 +25,6 @@ const maxPlaces = (row: PlanRow) =>
   oneShape(row) ? 1 : row.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
 /** Only the open vote swaps a place out when its list is full (plan/12 1.5). */
 const swaps = (row: PlanRow) => row.mode === "open" && maxPlaces(row) === v2.LIMITS.openListMax;
-const organiserOnly = (row: PlanRow) => oneShape(row) || (row.mode === "simple" && row.settings.suggest_another !== true);
 const suggestionsClosed = (row: PlanRow, now: number) => {
   const at = suggestionsCloseAt(row);
   return at !== undefined && now >= at;
@@ -97,5 +97,6 @@ export async function addGuestPitch(
     returning id`;
   if (row.status === "gathering") await tx`update public.plans set status = 'voting', updated_at = now() where id = ${planId}`;
   if (row.mode === "open") await askLimitChecks(tx, planId);
+  await queueLateCheck(tx, planId);
   return { id: created!.id };
 }

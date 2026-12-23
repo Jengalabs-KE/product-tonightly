@@ -113,13 +113,15 @@ adb install -r android/app/build/outputs/apk/release/app-release.apk
 
 `build:android:apk` runs `expo prebuild --platform android --clean` (writes `apps/mobile/android/`, a
 generated folder: never commit it) and then `./gradlew assembleRelease`. The APK is signed with the
-debug key: fine for testers, not for the Play Store. `pnpm build:android:aab` makes an AAB
+debug key: fine for testers, not for the Play Store. Made-up content switches work in such a build only with
+`EXPO_PUBLIC_PREVIEW_BUILD=1` set for the command (never for a build that goes to a store). `pnpm build:android:aab` makes an AAB
 (`android/app/build/outputs/bundle/release/app-release.aab`) the same way; a Play upload needs a real
 upload key and is a later step on the Mac.
 
 ### Path B: EAS free plan (needs a free Expo account: Nilay's decision)
 
-`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. It holds no
+`eas.json` has a `preview` profile (installable APK, internal sharing) and `preview-aab`. Both carry
+`EXPO_PUBLIC_PREVIEW_BUILD=1`, so made-up content switches work in them. The file holds no
 addresses or keys: they live in the EAS `preview` environment.
 
 ```bash
@@ -154,7 +156,7 @@ link scheme on every test run.
 | --- | --- | --- |
 | Router | `app/` | Every route file is one line that re-exports a screen from `src/shell` or `src/features/<flow>`. Later workstreams fill their `src/features/<flow>/` folder and never touch `app/`. |
 | Tabs | `src/shell/tabs.ts`, `TabsLayout.tsx` | Tonight, Explore, Plan, Activity, Me (plan/04, docs/product/11), drawn by the UI kit's `TabBar`. |
-| Session | `src/shell/session.ts` | Phone code through B09 (`otpStart`, `otpVerify`). Only the refresh token is kept, in the keychain (`expo-secure-store`). Refreshes one at a time, before the access token runs out; a generation counter drops a refresh that crosses a sign-in or sign-out; a 409 (the API's grace window) keeps the session; a refused token ends it on the phone. Sign-out always reaches the API and wipes what the phone kept for that account. |
+| Session | `src/shell/session.ts` | Phone code through B09 (`otpStart`, `otpVerify`). Only the refresh token is kept, in the keychain (`expo-secure-store`). Refreshes one at a time, before the access token runs out; a generation counter drops a refresh that crosses a sign-in or sign-out; a 409 (the API's grace window) keeps the session; a refused token ends it on the phone. Only the API's own refusal ends a session. However it ends, what the phone kept for that account goes (`src/shell/phoneKeys.ts` lists every key; a new key must be added there), and a clearing cut short is finished at the next start (`src/shell/leaving.ts`). Push alerts follow the person signed in: a sign-out takes the phone off their list and stops pushes, and a sign-in or app start puts it on again when they said yes before (`src/shell/push.ts`). |
 | API client | `src/shell/api.ts` | `createClient` from `packages/contracts`, `x-device-id` on every call, answers checked against the contract in dev builds, one retry after a 401. |
 | Analytics | `src/shell/analytics.ts` | `track()` from `packages/analytics`; the screen is a name from the tracking plan, never a path. Events sent: `app_opened`, `signup_started`, `allergy_set` (yes/no only), `taste_picked` (count), `consent_given`/`consent_declined` (type), `onboarding_completed`. |
 | Links | `src/shell/links.ts`, `app/+native-intent.tsx` | Allow-list of the links B24's notifications send (`plan/<id>` and its 9 sections, `crew/<id>/new-plan`, `place/<id>`, `event/<id>`, `explore`, `tonight`, `sign-in`). Anything else opens Tonight. |

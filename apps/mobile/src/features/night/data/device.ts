@@ -20,6 +20,7 @@ export interface NightDevice {
   calendarFile(name: string, ics: string): Promise<boolean>;
   /** Local alerts for the home-safe check. Returns false when the phone won't show them. */
   scheduleAlerts(planId: string, times: readonly number[], words: { title: string; body: string; url: string }): Promise<boolean>;
+  /** Throws when the phone would not cancel one. */
   cancelAlerts(planId: string): Promise<void>;
   /** Copies text where the phone allows it (the web preview, or a phone with `expo-clipboard`); false otherwise. */
   copy(text: string): Promise<boolean>;
@@ -113,7 +114,7 @@ export const phoneDevice: NightDevice = {
     try {
       const p = await Notifications.getPermissionsAsync();
       if (!p.granted) return false;
-      await phoneDevice.cancelAlerts(planId);
+      await phoneDevice.cancelAlerts(planId).catch(() => undefined);
       let i = 0;
       for (const at of times.slice(0, MAX_ALERTS)) {
         if (at <= Date.now()) continue;
@@ -130,7 +131,7 @@ export const phoneDevice: NightDevice = {
   },
   async cancelAlerts(planId) {
     if (Platform.OS === "web") return;
-    await Promise.all(Array.from({ length: MAX_ALERTS }, (_, i) => Notifications.cancelScheduledNotificationAsync(alertId(planId, i)).catch(() => undefined)));
+    await Promise.all(Array.from({ length: MAX_ALERTS }, (_, i) => Notifications.cancelScheduledNotificationAsync(alertId(planId, i))));
   },
   async copy(text) {
     try {

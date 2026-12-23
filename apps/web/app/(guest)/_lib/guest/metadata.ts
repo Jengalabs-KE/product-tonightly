@@ -7,6 +7,9 @@ import { isEndedStatus } from "./contract";
 import { heroTitle } from "./present";
 import { loadCard } from "./session";
 
+/** A phone browser makes links of numbers, dates and addresses it finds in text. What a guest types stays plain text. */
+const PLAIN_TEXT = { telephone: false, date: false, address: false, email: false, url: false } as const;
+
 /** The WhatsApp link card: "A friend invited you", what, when. No first name, nothing private, and nothing at all for a wrong token. */
 export async function guestPlanMetadata(code: string, path: string): Promise<Metadata> {
   const base = siteUrl();
@@ -15,7 +18,7 @@ export async function guestPlanMetadata(code: string, path: string): Promise<Met
     // plan/25: the question itself. The organiser's name is on the picture only, and only if they agreed.
     const { title, description } = shareText(r.value.iDecide);
     return {
-      metadataBase: base, title: { absolute: title }, description,
+      metadataBase: base, title: { absolute: title }, description, formatDetection: PLAIN_TEXT,
       openGraph: { type: "website", siteName: "Plansy", title, description, url: path, locale: "en_KE" },
       twitter: { card: "summary_large_image", title, description },
     };

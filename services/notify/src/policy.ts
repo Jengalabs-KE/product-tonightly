@@ -54,6 +54,8 @@ export interface PlanFacts {
    * that does not count), and the message is not held back by it.
    */
   remind?: { rank: number | null; limit: number } | null;
+  /** The winning event was cancelled or postponed. */
+  eventOff?: boolean;
 }
 
 export interface Counts {
@@ -147,6 +149,9 @@ export function classOf(f: Facts, cfg: NotifyConfig): NotifyClass {
  */
 const NEVER_HELD_BY_DAY: ReadonlySet<string> = new Set(["plan_table_lost", "plan_helper_request", "plan_repick_answer", "plan_checkin"]);
 
+/** Never sent, by push or WhatsApp, once the winning event is cancelled or postponed: each says the night is on, or asks how it was. */
+const HELD_WHEN_EVENT_OFF: ReadonlySet<string> = new Set(["plan_locked", "plan_place_changed", "plan_reminder", "party_reminder", "review_nudge"]);
+
 const pushOn = (p: Pref | null) => p?.push ?? true;
 const whatsappOn = (p: Pref | null) => p?.whatsapp ?? true;
 
@@ -188,6 +193,7 @@ export function decide(f: Facts, cfg: NotifyConfig): Decision {
     if (!f.plan) return suppress("stale", "the plan is gone");
     if (def.liveStates && !def.liveStates.includes(f.plan.status)) return suppress("stale", `the plan is now ${f.plan.status}`);
     if (f.plan.startMoved) return suppress("stale", "the plan time changed");
+    if (f.plan.eventOff && HELD_WHEN_EVENT_OFF.has(def.type)) return suppress("stale", "the event is off");
     const m = f.plan.member;
     const asOrganiser = def.type === "plan_join_request" && f.plan.isOrganiser;
     if (!asOrganiser) {

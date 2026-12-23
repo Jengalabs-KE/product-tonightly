@@ -101,7 +101,7 @@ export const appealLine = (a: ModNotice["appeal"]): string | null =>
 
 export const openNotices = (notices: ModNotice[]): ModNotice[] => notices.filter((n) => n.appeal.state !== "overturned");
 
-export function noticeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string | undefined, f: typeof fetch = fetch) {
+export function noticeCalls(base: string, getToken: (refused?: string) => Promise<string | null>, deviceId: string | undefined, f: typeof fetch = fetch) {
   async function call<R>(method: "GET" | "POST", path: string, body?: unknown): Promise<R> {
     const token = await getToken();
     if (!token) throw new ApiCallError(401, "unauthorised", "Sign in first.");
@@ -116,6 +116,7 @@ export function noticeCalls(base: string, getToken: () => Promise<string | null>
       throw new ApiCallError(0, "network", "network error");
     }
     const json = (await res.json().catch(() => null)) as (R & { error?: { code?: string; message?: string } }) | null;
+    if (json?.error?.code === "session_ended") void getToken(token); // the sign-in is over: the session clears it
     if (!res.ok || !json) throw new ApiCallError(res.status, (json?.error?.code ?? "internal") as never, json?.error?.message ?? "That didn't work on our side. Try again in a moment.");
     return json;
   }

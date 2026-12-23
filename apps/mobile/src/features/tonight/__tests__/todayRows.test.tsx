@@ -9,7 +9,7 @@ import { TodayRowsView } from "../today/TodayRowsView";
 afterEach(cleanup);
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 87, reason: "Open now", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: 1800, flags: [], match: { score: 0.87, reason: "Open now", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]) => ({
   at: "2026-12-10T15:00:00Z", chip: "tonight", rows, advisories: [], usedPosition: false, personal: false,
@@ -50,6 +50,15 @@ describe("Today rows (phone)", () => {
     show(<TodayRowsView state="error" onRetry={retry} />);
     fireEvent.click(screen.getByText("Try again"));
     expect(retry).toHaveBeenCalled();
+  });
+
+  it("says each card's warnings and its last check (U3)", () => {
+    const row = (c: Record<string, unknown>) => { cleanup(); show(<TodayRowsView state="ready" data={data([{ key: "picks", title: "Picks", cards: [card(c)], empty: null, failed: false }])} />); };
+    row({ flags: ["hours_unknown"], checkedAt: null });
+    expect(screen.getByText("Hours not checked yet · Not checked yet")).toBeTruthy();
+    row({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: ["sold_out"], checkedAt: "2026-12-10T13:00:00Z" });
+    expect(screen.getByText(/^Sold out · Checked /)).toBeTruthy();
+    expect(screen.getByText(/Thu 10 Dec, 8/)).toBeTruthy();
   });
 
   it("words the meta from real fields only", () => {

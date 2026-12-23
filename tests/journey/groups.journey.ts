@@ -11,7 +11,7 @@ import { FULL_TIE, PLACES, type PlaceKey } from "./support/env";
 import { expect, test, type Person } from "./support/people";
 import {
   guestAnswers, guestPicks, guestVotes, joinByCode, lockNow, memberVote, openLink, pickAndSignUp, pitch,
-  startPlan, startSimplePlan, ready, type Choice, type Plan,
+  startPlan, ready, type Choice, type Plan,
 } from "./support/steps";
 
 type Votes = Partial<Record<PlaceKey, Choice>>;
@@ -95,13 +95,9 @@ for (const group of GROUPS) {
 
     await test.step(`open the app, ${group.via === "ask" ? "ask for" : "pick"} a place and make the plan`, async () => {
       await pickAndSignUp(organiser, group.via, "acacia");
-      if (group.mode === "open") {
-        plan = await startPlan(organiser.page, title);
-        await pitch(organiser.page, "baobab");
-        await pitch(organiser.page, "corner");
-      } else {
-        plan = await startSimplePlan(organiser, title, ["acacia", "baobab", "corner"]);
-      }
+      plan = await startPlan(organiser.page, title, group.mode);
+      await pitch(organiser.page, "baobab");
+      await pitch(organiser.page, "corner");
     });
 
     await test.step("friends join from the shared link or code", async () => {
@@ -199,16 +195,12 @@ for (const group of GROUPS) {
       const popup = await whatsapp;
       await popup.waitForURL(/wa\.me/);
       expect(popup.url()).toContain("wa.me/25400091000");
-      // Before typing over it: the message and the form count the account holders who are in. Browser
-      // guests are left out today (known fault F3). When they are counted too, this becomes `going`.
-      const { accounts } = goingCount(plan.id);
-      expect(decodeURIComponent(popup.url())).toContain(`could we book a table for ${accounts},`);
+      // Before typing over it: the message and the form count everyone who is in, browser guests too.
+      expect(decodeURIComponent(popup.url())).toContain(`could we book a table for ${going},`);
       await popup.close();
       await page.getByRole("link", { name: "Booked it? Save it here" }).click();
       await expect(page).toHaveURL(new RegExp(`/plans/${plan.id}/booking$`));
-      await expect(page.getByLabel("How many")).toHaveValue(String(accounts));
-      // known fault F3: the head count leaves out browser guests, so the organiser types it.
-      await page.getByLabel("How many").fill(String(going));
+      await expect(page.getByLabel("How many")).toHaveValue(String(going));
       // known fault F4: this records the booking but opens no message.
       await page.getByRole("button", { name: "Message the venue" }).click();
       await page.getByRole("button", { name: "Yes", exact: true }).click();

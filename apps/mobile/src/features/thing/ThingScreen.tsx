@@ -8,8 +8,8 @@ import { useState } from "react";
 import { ScrollView, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useApi, useSession } from "@/src/shell/Shell";
-import { Button, IconButton, Notice, Surface, Text, space, useTheme } from "@/src/ui";
-import { LoadError, Loading } from "../explore/components/Parts";
+import { Appear, Button, IconButton, Notice, Skeleton, Surface, Text, radius, space, useTheme } from "@/src/ui";
+import { LoadError } from "../explore/components/Parts";
 import { useSaves } from "../explore/hub/saves";
 import { useAsync } from "../explore/hub/useHub";
 import { safeTicketUrl } from "../event/EventScreen";
@@ -24,12 +24,26 @@ export function ThingScreen() {
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
   const data = useAsync(`thing:${activityId}`, () => api.call("getActivity", { params: { activityId } }));
-  if (data.data && data.status !== "error") return <ThingBody thing={data.data.activity} />;
+  if (data.data && data.status !== "error") return <Appear rise={0} style={{ flex: 1 }}><ThingBody thing={data.data.activity} /></Appear>;
   const gone = data.status === "error" && data.error instanceof ApiCallError && data.error.status === 404;
   return (
     <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[2], paddingHorizontal: space.gutter, gap: space[4] }}>
       <IconButton icon="caret-left" label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
-      {data.status !== "error" ? <Loading label="Loading" /> : gone ? <Notice tone="plain" icon="info">That thing to do isn't listed.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
+      {data.status !== "error" ? <ThingSkeleton /> : gone ? <Notice tone="plain" icon="info">That thing to do isn't listed.</Notice> : <LoadError error={data.error} onRetry={data.reload} />}
+    </View>
+  );
+}
+
+/** The page's shape while it loads, under the Back button: kind, name, where, Save and the facts card. */
+function ThingSkeleton() {
+  return (
+    <View role="progressbar" aria-label="Loading" aria-busy style={{ gap: space[3] }}>
+      <Skeleton width={96} height={14} radius={4} />
+      <Skeleton width="70%" height={28} radius={8} />
+      <Skeleton width="50%" height={16} radius={4} />
+      <Skeleton width={96} height={36} radius={radius.pill} />
+      <Skeleton height={112} radius={radius.lg} />
+      <Skeleton width="65%" height={14} radius={4} />
     </View>
   );
 }

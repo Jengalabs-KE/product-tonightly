@@ -46,20 +46,18 @@ test("KNOWN FAULT F1: after sign-up the chosen place is lost (apps/web/src/consu
   await expect(person.page).toHaveURL(/\/plans\/new\?placeId=/, SOON);
 });
 
-test("KNOWN FAULT F3: the decided plan does not count browser guests (apps/web/src/consumer/plan/Decided.tsx:144)", async ({ crowd }) => {
+test("F3, fixed: the decided plan counts browser guests", async ({ crowd }) => {
   const { organiser } = await decidedPlan(crowd);
   const decided = organiser.page.locator(".plw-itson");
   await expect(decided).toContainText("coming");
-  test.fail(true, "F3: two guests are coming and the plan says \"1 coming\" and \"a table for 1\"");
   await expect(decided).toContainText("3 coming", SOON);
 });
 
-test("KNOWN FAULT F3: the table size offered leaves out browser guests (apps/web/src/consumer/plan/SelfBooking.tsx:67)", async ({ crowd }) => {
+test("F3, fixed: the table size offered counts browser guests", async ({ crowd }) => {
   const { organiser, plan } = await decidedPlan(crowd);
   await organiser.page.goto(`/plans/${plan.id}/booking`);
   const howMany = organiser.page.getByLabel("How many");
   await expect(howMany).not.toHaveValue("");
-  test.fail(true, "F3: the venue would be asked for a table for 1 when 3 are coming");
   await expect(howMany).toHaveValue("3", SOON);
 });
 
@@ -127,11 +125,10 @@ test("F7, fixed: a full tie the organiser locks does not still say they pick", a
   await expect(decided).not.toContainText("Wanjiru picks.", SOON);
 });
 
-test("KNOWN FAULT F8: the web's New plan has no \"Simply decide\" (apps/web/src/consumer/plan/NewPlan.tsx:103)", async ({ crowd }) => {
+test("F8, fixed: the web's New plan is \"Simply decide\", with the full vote under \"More options\"", async ({ crowd }) => {
   const organiser = await signedIn(await crowd.account("Wanjiru"));
   await organiser.page.goto("/plans/new");
   await expect(organiser.page.getByRole("button", { name: "Start the plan" })).toBeVisible();
-  test.fail(true, "F8: decision 36 makes Simple mode the default; the web always sends mode \"open\"");
   await expect(organiser.page.getByText(/Simply decide|More options/).first()).toBeVisible(SOON);
 });
 

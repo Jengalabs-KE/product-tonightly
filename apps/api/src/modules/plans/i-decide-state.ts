@@ -2,7 +2,8 @@
  * "I decide" (plan/25): what the plan is now, and what each reader sees of it. A group-loop Plan in
  * Simple mode with one place is one of these when its settings carry `i_decide`. No new table: the
  * marker keeps the organiser's yes to showing their name, the last change, and one suggestion per
- * guest (a time or a listed place, never their words).
+ * guest (a time or a listed place). What a guest types is not in the marker, because others on the plan
+ * can read its settings: it has its own table and its own file, i-decide-words.ts.
  *
  * Everything here runs with the service key and only reads. The changes are in i-decide.ts.
  */
@@ -114,7 +115,8 @@ export async function readIDecide(tx: Tx, planId: string): Promise<IDecideRow | 
   const kind = p.eventId ? "event" as const : "place" as const;
   const start = p.start.toISOString();
 
-  const byGuest = new Map(rows.filter((r) => r.guest).map((r) => [r.id, r.name ?? "Guest"]));
+  // By person, not only by guest: a guest who has since joined as themself keeps their suggestion (guest-place.ts).
+  const byGuest = new Map(rows.map((r) => [r.id, r.name ?? "Guest"]));
   const kept = mark.suggestions.filter((s) => byGuest.has(s.guest_id));
   const placeIds = kept.flatMap((s) => (s.place_id ? [s.place_id] : []));
   const placeNames = new Map(placeIds.length === 0 ? [] : (await tx<{ id: string; name: string }[]>`

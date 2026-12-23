@@ -1,3 +1,4 @@
+import { Context } from "hono";
 import { routes, type ResponseOf, type RouteName } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
 import { bad } from "../../lib/errors";
@@ -17,6 +18,9 @@ export interface Caller {
  * Calls a B09 route handler in process, as this person, with its input checked against the
  * contract first. No HTTP, no rate-limit class (the WhatsApp number has its own limits); the
  * handler's own rules and checks all apply.
+ *
+ * There is no web request, so the handler gets an empty one: any header it reads is simply not there. For a
+ * join that means no guest token, so it adds or finds the member and never moves a guest place (plans/guest-place.ts).
  */
 export async function callAs<N extends RouteName>(
   deps: Deps,
@@ -40,7 +44,7 @@ export async function callAs<N extends RouteName>(
     user: auth,
     ip: "whatsapp",
     deviceId: null,
-    c: undefined,
+    c: new Context(new Request("http://whatsapp.invalid/")),
     params: parse(def.params, input.params ?? {}, "params"),
     query: {},
     body: parse(def.body, input.body, "body"),

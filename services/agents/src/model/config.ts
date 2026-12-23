@@ -32,7 +32,9 @@ import { DEFAULT_PRICES, ModelError, type ModelProvider, type ModelTier, type Ti
  * The free-host chain (plan/19 row 1.11), used when TILLY_MODEL_PROVIDER=openai-compat and
  * TILLY_MODEL_CHAIN is set. See `chainFromEnv`.
  */
-export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProvider {
+export function providerFromEnv(env: NodeJS.ProcessEnv = process.env, opts: ProviderOptions = {}): ModelProvider {
+  // A single host never reads booking replies: only the free-host chain has a list of hosts that passed.
+  const bookingReplies = opts.evaluation === true;
   const kind = providerName(env.TILLY_MODEL_PROVIDER);
   const prices = parsePrices(env.TILLY_MODEL_PRICES);
 
@@ -55,6 +57,7 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProv
       apiKey: required(env, 'TILLY_MODEL_API_KEY'),
       models,
       prices,
+      bookingReplies,
     });
     return env.TILLY_RECORD === '1' ? new RecordingProvider(http) : http;
   }
@@ -66,11 +69,19 @@ export function providerFromEnv(env: NodeJS.ProcessEnv = process.env): ModelProv
       const p: ModelProvider = chain.provider ?? new FixtureProvider({}, prices);
       return env.TILLY_RECORD === '1' && chain.provider ? new RecordingProvider(p) : p;
     }
-    const p = compatFromEnv(env, prices);
+    const p = compatFromEnv(env, prices, { bookingReplies });
     return env.TILLY_RECORD === '1' ? new RecordingProvider(p) : p;
   }
 
   throw new ModelError(`Unknown TILLY_MODEL_PROVIDER "${kind}"`, 'config');
+}
+
+export interface ProviderOptions {
+  /**
+   * The bake-off and the live eval only: made-up replies are sent to a single host to judge it.
+   * Never set where real venue replies are read.
+   */
+  evaluation?: boolean;
 }
 
 /**
@@ -116,7 +127,11 @@ export function parsePrices(raw: string | undefined): Record<ModelTier, TierPric
 const TIERS: ModelTier[] = ['small', 'medium', 'large'];
 
 /** Builds the OpenAI-compatible provider from TILLY_MODEL_* variables. Keys are read here and nowhere else. */
-export function compatFromEnv(env: NodeJS.ProcessEnv, prices: Record<ModelTier, TierPrice> = parsePrices(env.TILLY_MODEL_PRICES)): OpenAICompatProvider {
+export function compatFromEnv(
+  env: NodeJS.ProcessEnv,
+  prices: Record<ModelTier, TierPrice> = parsePrices(env.TILLY_MODEL_PRICES),
+  opts: { bookingReplies?: boolean } = {},
+): OpenAICompatProvider {
   const extraBody = env.TILLY_MODEL_EXTRA_BODY ? (JSON.parse(env.TILLY_MODEL_EXTRA_BODY) as Record<string, unknown>) : undefined;
   const modelFor: Record<ModelTier, string | undefined> = {
     small: env.TILLY_MODEL_SMALL,
@@ -154,7 +169,7 @@ export function compatFromEnv(env: NodeJS.ProcessEnv, prices: Record<ModelTier, 
       extraBody,
     };
   }
-  return new OpenAICompatProvider({ tiers, vision, name: env.TILLY_MODEL_NAME ?? 'openai-compat' });
+  return new OpenAICompatProvider({ tiers, vision, name: env.TILLY_MODEL_NAME ?? 'openai-compat', bookingReplies: opts.bookingReplies ?? false });
 }
 
 /**
@@ -173,8 +188,9 @@ export const FREE_PRICE: TierPrice = { inputPerM: 0, outputPerM: 0 };
 /** Per host, a short wait: three slow hosts must still leave time for the rules inside one Ask. */
 const CHAIN_TIMEOUT_MS = 8_000;
 
-export function chainNames(env: NodeJS.ProcessEnv): string[] {
-  return (env.TILLY_MODEL_CHAIN ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
+/** Takes any name/value set, so a caller can hand in one setting on its own. */
+export function chainNames(env: Record<string, string | undefined>): string[] {
+  return (env.TILLY_MODEL_CHAIN ?? '').split(',').map((h: string) => h.trim().toLowerCase()).filter(Boolean);
 }
 
 export interface ChainSetup {
@@ -184,6 +200,26 @@ export interface ChainSetup {
   used: string[];
   /** Hosts left out, and why (never a key). */
   skipped: { host: string; why: string }[];
+  /** Hosts in use that may read booking replies, in order. */
+  bookingHosts: string[];
+  /** Hosts in the booking list that may not, and why. */
+  bookingRefused: { host: string; why: string }[];
+}
+
+/**
+ * TILLY_BOOKING_HOSTS is `host:model` pairs, as the bake-off report writes them. A pass belongs to
+ * one model, so the model is compared as written (its case matters; the host's name does not).
+ */
+export function bookingList(raw: string | undefined): { host: string; model?: string }[] {
+  return (raw ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .map((part) => {
+      const at = part.indexOf(':');
+      if (at < 0) return { host: part.toLowerCase() };
+      return { host: part.slice(0, at).trim().toLowerCase(), model: part.slice(at + 1).trim() || undefined };
+    });
 }
 
 /**
@@ -194,7 +230,7 @@ export interface ChainSetup {
  * TILLY_GROQ_MODEL, TILLY_CEREBRAS_MODEL, TILLY_GEMINI_MODEL   model per host (no default)
  * TILLY_GROQ_BASE_URL, ...  optional base URL override
  * TILLY_GROQ_JSON_MODE, ... optional "json_object" (default) or "prompt"
- * TILLY_BOOKING_HOSTS      hosts allowed to read booking replies; default none (plan row 1.13)
+ * TILLY_BOOKING_HOSTS      `host:model` pairs allowed to read booking replies; default none (plan row 1.13)
  * TILLY_MODEL_TIMEOUT_MS   per host, default 8000
  *
  * A host with no key or no model is skipped. Each host gets only its own key, and no retries.
@@ -208,6 +244,7 @@ export function chainFromEnv(
   if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) throw new ModelError('TILLY_MODEL_TIMEOUT_MS must be a number above 0', 'config');
   const hosts: ChainHost[] = [];
   const skipped: ChainSetup['skipped'] = [];
+  const models = new Map<string, string>();
   for (const name of names) {
     const known = CHAIN_HOSTS[name];
     if (!known) throw new ModelError(`TILLY_MODEL_CHAIN names an unknown host "${name}" (known: ${Object.keys(CHAIN_HOSTS).join(', ')})`, 'config');
@@ -242,10 +279,23 @@ export function chainFromEnv(
       },
     });
     hosts.push({ name, provider, apiKey });
+    models.set(name, model);
   }
-  const bookingHosts = chainNames({ TILLY_MODEL_CHAIN: env.TILLY_BOOKING_HOSTS });
+  const listed = bookingList(env.TILLY_BOOKING_HOSTS);
+  const passed = (host: string) => listed.some((e) => e.host === host && e.model === models.get(host));
+  const bookingHosts = hosts.map((h) => h.name).filter(passed);
+  const bookingRefused = [...new Set(listed.map((e) => e.host))]
+    .filter((host) => !passed(host))
+    .map((host) => ({
+      host,
+      why: !models.has(host)
+        ? 'not a host in use'
+        : listed.some((e) => e.host === host && e.model)
+          ? 'listed for another model than the one set now'
+          : `listed without its model: write ${host}:<model>`,
+    }));
   const provider = hosts.length ? new FallbackProvider({ hosts, bookingHosts, now: opts.now, onEvent: opts.onEvent }) : undefined;
-  return { provider, used: hosts.map((h) => h.name), skipped };
+  return { provider, used: hosts.map((h) => h.name), skipped, bookingHosts, bookingRefused };
 }
 
 function jsonMode(raw: string | undefined): JsonMode | undefined {

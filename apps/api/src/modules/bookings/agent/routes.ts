@@ -14,6 +14,7 @@ import { ApiError, bad, notFound } from "../../../lib/errors";
 import { useApproval as spendApproval, type ApprovalAction } from "../../approvals/gate";
 import { lockPlanRow } from "../../plans/engine";
 import { requireMember, requireOrganiser } from "../../plans/read";
+import { headCountOf } from "../../plans/card";
 import { tillyBooking as TB } from "../../ask/agents";
 import { enforceMayBook } from "../self/trust";
 import { agentHandler, type AgentHandlers } from "./binder";
@@ -128,9 +129,8 @@ export const tillyBookingHandlers: AgentHandlers = {
       if (body.planId) {
         await requireMember(tx, body.planId, user.userId);
         const plan = await lockPlanRow(tx, body.planId, false);
-        const [p] = await tx<{ people: number }[]>`
-          select count(*)::int as people from public.plan_members m where m.plan_id = ${plan.id} and m.state = 'in'`;
-        defaults = { partySize: Math.min(Math.max(p?.people ?? 1, 1), 40), ...(plan.wStart ? { slot: plan.wStart.toISOString() } : {}) };
+        // Members and guests who are in, as on every booking screen.
+        defaults = { partySize: Math.min(Math.max((await headCountOf(tx, plan)).total, 1), 40), ...(plan.wStart ? { slot: plan.wStart.toISOString() } : {}) };
       }
       const venues = (await demoPlaces(tx)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
       const s = TB.suggestBooking({ text: body.text, venues, now: new Date(), defaults });

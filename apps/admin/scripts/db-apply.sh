@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Applies this branch's b21 migrations to the shared local database without a reset. They are
 # idempotent (create or replace), add functions and views only, and touch no one else's rows.
-# pf25 redefines B21's admin_booking_resolve (and adds its own table) and pxrep its admin_report_decide, so they go after it.
-# pu2 redefines pxrep's admin_report_decide again, so it goes last.
+# pf25 redefines B21's admin_booking_resolve (and adds its own table) and pxrep its admin_report_decide (idecide_phone again), so they go after it.
+# pu2 redefines idecide_phone's admin_report_decide again, so it goes last.
 # Not recorded in supabase_migrations, so other sessions' `supabase db reset` or `migration up`
 # are unaffected (a reset from another worktree simply drops them; run this again).
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
 CONTAINER="${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}"
-cat supabase/migrations/*_b21_*.sql supabase/migrations/*_ps2011_*.sql supabase/migrations/*_ps30_advisory.sql supabase/migrations/*_pf25_*.sql supabase/migrations/*_pxrep_*.sql supabase/migrations/*_pu2_*.sql | docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction
+cat supabase/migrations/*_b21_*.sql supabase/migrations/*_ps2011_*.sql supabase/migrations/*_ps30_advisory.sql supabase/migrations/*_pf25_*.sql supabase/migrations/*_pxrep_*.sql supabase/migrations/*_idecide_phone_*.sql supabase/migrations/*_pu2_*.sql | docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 --single-transaction
 # Local stacks only: TOTP is off in supabase/config.jsonc, so allow staff tokens without a second
 # factor. Staging and production never get this row, so the second factor is required there.
 docker exec -i "$CONTAINER" psql -U postgres -d postgres -X -q -v ON_ERROR_STOP=1 -c \

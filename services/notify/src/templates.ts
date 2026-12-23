@@ -29,7 +29,24 @@ export interface RenderPlan {
   inCount: number;
   votedCount: number;
   partySize: number | null;
+  /** What the plan lets a friend do about its places. */
+  ask: PlanAsk;
+  /** Whether this recipient may add a place. */
+  canAddPlaces: boolean;
 }
+
+/**
+ * `vote`: add a place and vote. `pick`: pick one of the organiser's places (Simply decide).
+ * `pick_or_add`: the same, and add one. `see_plan`: nothing to choose here (one place, "I decide", or no place to pick yet).
+ */
+export type PlanAsk = "vote" | "pick" | "pick_or_add" | "see_plan";
+
+const ASK: Record<PlanAsk, string> = {
+  vote: "Pitch and vote",
+  pick: "Pick the place that works for you",
+  pick_or_add: "Pitch a spot or pick one",
+  see_plan: "See the plan",
+};
 
 export interface RenderCtx {
   type: string;
@@ -120,11 +137,16 @@ const RENDER: Record<string, Renderer> = {
     const who = clean(c.personFirstName) || "Someone";
     return fit("Someone wants in", `${who} asked to join your ${occasion(c.plan)} plan. Let them in?`, planUrl(c.plan, "/members"));
   },
+  plan_added_name_joined: (c) => fit("Check who's coming", `Someone using a name you added to ${occasion(c.plan)} has answered as themself. The name still counts too.`, planUrl(c.plan, "/members")),
   plan_seat_offer: (c) => {
     const until = typeof c.payload.until === "string" ? ` Take it by ${clockLabel(new Date(c.payload.until), c.tz)}.` : "";
     return fit("A seat came free", `You're first in line for the ${occasion(c.plan)} plan.${until}`, planUrl(c.plan));
   },
-  plan_join_approved: (c) => fit("You're in", `You're in the ${occasion(c.plan)} plan. Pitch a spot or vote.`, planUrl(c.plan)),
+  plan_join_approved: (c) => {
+    const ask = c.plan?.ask ?? "vote";
+    const next = ask === "vote" ? "Pitch a spot or vote" : ASK[ask];
+    return fit("You're in", `You're in the ${occasion(c.plan)} plan. ${next}.`, planUrl(c.plan));
+  },
   plan_nudge: (c) => {
     const missing = Array.isArray(c.payload.missing) ? (c.payload.missing as unknown[]) : [];
     const close = c.plan?.deadline ? ` Polls close at ${clockLabel(c.plan.deadline, c.tz)}.` : "";
@@ -133,6 +155,10 @@ const RENDER: Record<string, Renderer> = {
     }
     if (missing.includes("answer_time")) {
       return fit("When works for you?", `Can you make ${occasion(c.plan)}? Tap to answer.${close}`, planUrl(c.plan));
+    }
+    // The API sends this to nobody who cannot add a place; a row queued before that rule still reads true.
+    if (c.plan && !c.plan.canAddPlaces) {
+      return fit("No places yet", `No places for ${occasion(c.plan)} yet. The organiser adds them.`, planUrl(c.plan));
     }
     return fit("Got a spot in mind?", `Pitch a place for ${occasion(c.plan)}.${close}`, planUrl(c.plan, "/pitch"));
   },
@@ -153,7 +179,11 @@ const RENDER: Record<string, Renderer> = {
   plan_reopened: (c) => {
     const who = clean(c.plan?.organiserFirstName) || "The organiser";
     const close = c.plan?.deadline ? ` before ${clockLabel(c.plan.deadline, c.tz)}` : "";
-    return fit("Back to the vote", `${who} opened the plan again. Pitch and vote${close}.`, planUrl(c.plan, "/vote"));
+    const ask = c.plan?.ask ?? "vote";
+    const title = ask === "vote" ? "Back to the vote" : "Open again";
+    // Nothing to choose on a one-place or "I decide" plan, so no time to choose by either.
+    const by = ask === "see_plan" ? "" : close;
+    return fit(title, `${who} opened the plan again. ${ASK[ask]}${by}.`, planUrl(c.plan, ask === "see_plan" ? "" : "/vote"));
   },
   plan_cancelled: (c) => {
     const day = c.plan?.start ? ` ${dayLabel(c.plan.start, c.now, c.tz)}` : "";
@@ -324,9 +354,9 @@ const RENDER: Record<string, Renderer> = {
     // The table's time in the place's own city (payload.tz, set by the database), not the reader's.
     const tz = typeof c.payload.tz === "string" && validZone(c.payload.tz) ? c.payload.tz : c.tz;
     const slot = at && Number.isFinite(at.getTime()) ? `${dayLabel(at, c.now, tz)} at ${clockLabel(at, tz)}` : "";
-    const name = clean(p?.name) || "A place you asked about";
-    const what = [n ? `a table for ${n}` : "a table", slot].filter(Boolean).join(", ");
-    return fit("A table freed up", `${name} has ${what}. It isn't held for you.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
+    const name = clean(p?.name) || "a place you asked about";
+    // What we know is that a booking was cancelled, not that the venue has the table free.
+    return fit("A booking was cancelled", `A booking${n ? ` for ${n}` : ""} at ${name} was cancelled${slot ? `, ${slot}` : ""}. Ask them if the table is free.`, p ? `tonightly://place/${p.id}` : "tonightly://explore");
   },
   sign_in_code: () => fit("Plansy", "Your sign-in code is on its way.", "tonightly://sign-in"),
 };
@@ -345,8 +375,9 @@ function reminder(c: RenderCtx, kind: "plan" | "party"): Content {
   switch (c.payload.when) {
     case "day_before":
       return fit("Tomorrow", `${name && time ? `${cap(name)}, tomorrow at ${time}.` : "Your plan is tomorrow."}${ask}`, planUrl(p));
+    // Sent 45 minutes before, whatever the trip: we do not know how long it takes, so it never says when to leave.
     case "leave_now":
-      return fit("Time to go", `${time ? `Leave now to make your ${time}${place ? ` at ${place}` : ""}.` : "Time to head out."}${ask}`, planUrl(p, "/directions"));
+      return fit("Nearly time", `${time ? `${place ? `${cap(place)} at ${time}` : `Your plan is at ${time}`}. ` : ""}Time to get ready.${ask}`, planUrl(p, "/directions"));
     default:
       return fit(
         kind === "party" ? "Party soon" : "See you soon",

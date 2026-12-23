@@ -6,7 +6,7 @@ import { buildTodayStates, failedRowTitle } from "@tonightly/contracts";
 import { Button, EmptyState, ExploreCard, SectionHeader, Tag, Text, tokens } from "@tonightly/ui-native/v2";
 import { ScrollView, View } from "react-native";
 import { Notice, Surface } from "@/src/ui";
-import { matchLine, metaOf, type TodayCard, type TodayData } from "./model";
+import { careLine, matchLine, metaOf, type TodayCard, type TodayData } from "./model";
 
 export const TODAY_CARD_WIDTH = 272;
 
@@ -96,6 +96,7 @@ export function TodayRowsView({ state, data, onOpen, onRetry, now = new Date(), 
                   <View key={`${c.kind}-${c.id}`} style={{ width: TODAY_CARD_WIDTH, gap: tokens.space[1] }}>
                     <ExploreCard kind={c.kind} title={c.name} meta={metaOf(c)} photo={null} warning={undefined} personalised={data.personal} locationOn={data.usedPosition}
                       onPress={onOpen ? () => onOpen(c) : undefined} />
+                    <Text variant="footnote" color="text-2">{careLine(c, new Date(data.at))}</Text>
                     {matchLine(c) ? <Text variant="footnote" color="text-2">{matchLine(c)}</Text> : null}
                     {c.facts.length ? <Text variant="footnote" color="text-muted">{c.facts.join(" · ")}</Text> : null}
                   </View>

@@ -167,8 +167,9 @@ describe("the Android test build", () => {
     expect(easJson.build["preview-aab"]).toMatchObject({ extends: "preview", android: { buildType: "app-bundle" } });
   });
 
-  it("keeps addresses and keys out of the repo: no env values in eas.json except the store-build marker", () => {
-    for (const [name, profile] of Object.entries(easJson.build)) expect(profile.env ?? {}, name).toEqual(name === "production" ? { EXPO_PUBLIC_STORE_BUILD: "1" } : {});
+  it("keeps addresses and keys out of the repo: no env values in eas.json except the two build markers", () => {
+    const markers: Record<string, object> = { production: { EXPO_PUBLIC_STORE_BUILD: "1" }, preview: { EXPO_PUBLIC_PREVIEW_BUILD: "1" } };
+    for (const [name, profile] of Object.entries(easJson.build)) expect(profile.env ?? {}, name).toEqual(markers[name] ?? {});
     expect(JSON.stringify(easJson)).not.toMatch(/https?:\/\/|key|secret|token|password/i);
   });
 
@@ -244,9 +245,9 @@ describe("the store build (EAS production profile and submit)", () => {
   });
 
   it("commits no secret, key path, account id or address: the founder supplies them at build time", () => {
-    // Exactly one committed variable: the store-build marker, which switches made-up reviews off (pn13).
+    // Two committed variables: the store marker (made-up content off) and the preview marker (on, if asked).
     expect(production?.env).toEqual({ EXPO_PUBLIC_STORE_BUILD: "1" });
-    expect(easJson.build.preview?.env).toBeUndefined();
+    expect(easJson.build.preview?.env).toEqual({ EXPO_PUBLIC_PREVIEW_BUILD: "1" });
     expect(easJson.build["preview-aab"]?.env).toBeUndefined();
     expect(JSON.stringify(submit)).not.toMatch(/ascAppId|appleId|appleTeamId|serviceAccount|ascApiKey|keyPath|issuerId|keyId|credentialsSource/i);
     expect(rawEas).not.toMatch(/https?:\/\/|@|\.json"|\.p8|\.p12|\.jks|\.pem|secret|token|password/i);

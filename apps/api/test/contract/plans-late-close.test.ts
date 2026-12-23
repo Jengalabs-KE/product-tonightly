@@ -1,11 +1,12 @@
 /**
  * A plan made for soon still decides itself before it starts, also when its vote closes 15 minutes or
- * less before the start, or would close after it. Needs the database. Every name and place is made up.
+ * less before the start, or would close after it, or an earlier time is confirmed. A plan is never left
+ * open with no timer and nobody told. Needs the database. Every name and place is made up.
  *
  * Time passes by moving the plan and its open timers back, so no test waits.
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
+import { caller, seedPlaces, signIn, testEnv, type TestEnv } from "../helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -47,19 +48,44 @@ async function groupPlan(starts: number, closes?: number) {
 async function pass(planId: string, minutes: number): Promise<void> {
   const by = env.admin.sql`make_interval(mins => ${minutes})`;
   await env.admin.sql`update public.plans set created_at = created_at - ${by}, deadline = deadline - ${by},
-                        proposed_window = tstzrange(lower(proposed_window) - ${by}, upper(proposed_window) - ${by}, '[)') where id = ${planId}`;
+                        proposed_window = tstzrange(lower(proposed_window) - ${by}, upper(proposed_window) - ${by}, '[)'),
+                        agreed_window = case when agreed_window is not null then tstzrange(lower(agreed_window) - ${by}, upper(agreed_window) - ${by}, '[)') end where id = ${planId}`;
   await env.admin.sql`update public.job_timers set due_at = due_at - ${by} where target_id = ${planId} and fired_at is null`;
 }
 
 async function row(planId: string) {
   const [r] = await env.admin.sql<{ status: string; pick: string | null; left: number; start: Date }[]>`
-    select status, decided_pitch_id as pick, (extract(epoch from lower(proposed_window) - now()) / 60)::float8 as left,
-           lower(proposed_window) as start from public.plans where id = ${planId}`;
+    select status, decided_pitch_id as pick, (extract(epoch from lower(coalesce(agreed_window, proposed_window)) - now()) / 60)::float8 as left,
+           lower(coalesce(agreed_window, proposed_window)) as start from public.plans where id = ${planId}`;
   return r!;
 }
 
 const notes = (planId: string, type: string) => env.admin.sql<{ userId: string; payload: { expiresAt?: string } }[]>`
   select user_id, payload from public.notifications where type = ${type} and payload ->> 'planId' = ${planId}`;
+
+type Plan = Awaited<ReturnType<typeof groupPlan>>;
+
+async function openTimers(planId: string): Promise<number> {
+  const [r] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.job_timers
+    where target_id = ${planId} and kind in ('plan_deadline', 'plan_lock_confirm') and fired_at is null`;
+  return r!.n;
+}
+
+/** How many times the plan itself says this. */
+async function lines(planId: string, kind: string): Promise<number> {
+  const [r] = await env.admin.sql<{ n: number }[]>`select count(*)::int as n from public.plan_messages where plan_id = ${planId} and kind = ${kind}`;
+  return r!.n;
+}
+
+/** Puts the plan in a made-up city where it is between 9 and 10 in the morning now. */
+async function nineInTheMorning(planId: string): Promise<void> {
+  const ahead = ((9 - new Date().getUTCHours() + 35) % 24) - 11;
+  const zone = `Etc/GMT${ahead > 0 ? "-" : "+"}${Math.abs(ahead)}`;
+  await env.admin.sql`with c as (
+      insert into public.cities (slug, name, country, time_zone, currency)
+      values (${`morning-${planId.slice(0, 8)}`}, 'Morningtown', 'KE', ${zone}, 'KES') returning id)
+    update public.plans set city_id = (select id from c) where id = ${planId}`;
+}
 
 /** Runs the worker minute by minute until the plan locks or starts. Says how long before the start it locked. */
 async function runToStart(planId: string): Promise<{ status: string; pick: string | null; left: number }> {
@@ -71,7 +97,7 @@ async function runToStart(planId: string): Promise<{ status: string; pick: strin
   }
 }
 
-async function locksInTime(p: Awaited<ReturnType<typeof groupPlan>>): Promise<number> {
+async function locksInTime(p: Plan): Promise<number> {
   const end = await runToStart(p.planId);
   expect(end).toMatchObject({ status: "locked", pick: p.pitchId });
   expect(end.left).toBeGreaterThan(0);
@@ -143,6 +169,212 @@ describe("a group plan for soon locks before it starts", () => {
       for (const { id } of pitches) await who.client.call("castVote", { params: { planId: p.planId, pitchId: id }, body: { value: "pass" } });
     expect((await runToStart(p.planId)).status).toBe("voting");
     expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(1);
+    expect(await notes(p.planId, "plan_locked")).toHaveLength(0);
+  });
+});
+
+describe("the organiser confirms an earlier time, with no closing time chosen", () => {
+  const confirm = (p: Plan, minutes: number) =>
+    p.org.client.call("confirmWindow", { params: { planId: p.planId }, body: soon(minutes).proposedWindow });
+
+  it.each([
+    ["made 4 hours before, one hour earlier after 75 minutes", 240, 75, 105],
+    ["made 8 hours before, 2 hours from now after 90 minutes", 480, 90, 120],
+    ["15 minutes from now, after the vote closed", 240, 121, 15],
+  ])("%s", async (_name, starts, gone, confirmed) => {
+    const p = await groupPlan(starts);
+    await pass(p.planId, gone);
+    await confirm(p, confirmed);
+    expect(await openTimers(p.planId)).toBeGreaterThan(0);
+    await locksInTime(p);
+  });
+
+  it("made yesterday for 19:00 today, 14:00 confirmed this morning", async () => {
+    const p = await groupPlan(10 * 60);
+    await nineInTheMorning(p.planId);
+    await env.admin.sql`update public.plans set created_at = created_at - interval '1 day' where id = ${p.planId}`;
+    await confirm(p, 5 * 60);
+    expect(await openTimers(p.planId)).toBeGreaterThan(0);
+    await locksInTime(p);
+  });
+
+  it("a time that has already started: the plan says so, once, and nothing is announced", async () => {
+    const p = await groupPlan(240);
+    await pass(p.planId, 75);
+    await confirm(p, -10);
+    await env.worker.tick();
+    await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { settings: { openVoting: false } } });
+    await env.worker.tick();
+    expect((await row(p.planId)).status).not.toBe("locked");
+    expect(await notes(p.planId, "plan_locked")).toHaveLength(0);
+    expect(await lines(p.planId, "started_undecided")).toBe(1);
+  });
+});
+
+describe("a plan that is still open after its vote closed", () => {
+  it("the organiser saves a setting before the worker's next look", async () => {
+    const p = await groupPlan(60, 60);
+    await pass(p.planId, 56);
+    await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { settings: { openVoting: false } } });
+    expect(await openTimers(p.planId)).toBeGreaterThan(0);
+    await locksInTime(p);
+  });
+
+  it("every option turned down, then opened to a vote with 9 minutes to go", async () => {
+    const p = await groupPlan(30);
+    const { pitches } = await p.org.client.call("listPitches", { params: { planId: p.planId } });
+    for (const { id } of pitches) await p.org.client.call("rejectOption", { params: { planId: p.planId, pitchId: id } });
+    await pass(p.planId, 21);
+    await env.worker.tick();
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(1);
+    await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { mode: "open" } });
+    for (const who of [p.org, p.friend]) await who.client.call("castVote", { params: { planId: p.planId, pitchId: p.pitchId }, body: { value: "in" } });
+    await locksInTime(p);
+  });
+
+  it("every option passed, then a vote changes and nothing else does", async () => {
+    const p = await groupPlan(30);
+    await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { mode: "open" } });
+    const { pitches } = await p.org.client.call("listPitches", { params: { planId: p.planId } });
+    for (const who of [p.org, p.friend])
+      for (const { id } of pitches) await who.client.call("castVote", { params: { planId: p.planId, pitchId: id }, body: { value: "pass" } });
+    await pass(p.planId, 21);
+    await env.worker.tick();
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(1);
+    for (const who of [p.org, p.friend]) await who.client.call("castVote", { params: { planId: p.planId, pitchId: p.pitchId }, body: { value: "in" } });
+    await locksInTime(p);
+  });
+
+  it("its time starts before the worker looks: the plan says so", async () => {
+    const p = await groupPlan(30);
+    await pass(p.planId, 31);
+    await env.worker.tick();
+    expect((await row(p.planId)).status).not.toBe("locked");
+    expect(await lines(p.planId, "started_undecided")).toBe(1);
+  });
+});
+
+describe("no place could win when the vote closed, with hours to spare", () => {
+  const tick = async (planId: string, minutes: number) => {
+    await pass(planId, minutes);
+    await env.worker.tick();
+  };
+  const say = (p: Plan, who: Plan["org"], pitchId: string, value: "in" | "pass") =>
+    who.client.call("castVote", { params: { planId: p.planId, pitchId }, body: { value } });
+  const add = async (p: Plan) =>
+    (await p.org.client.call("createPitch", { params: { planId: p.planId }, body: { placeId: (await alwaysOpen(1))[0]!, source: "search" } })).pitch.id;
+
+  /** Dinner in 8 hours. Every option is turned down, the vote closes, and the organiser is asked twice. */
+  async function nobodyWon(mode: "open" | "simple"): Promise<Plan> {
+    const p = await groupPlan(480);
+    if (mode === "open") await p.org.client.call("updatePlan", { params: { planId: p.planId }, body: { mode } });
+    const { pitches } = await p.org.client.call("listPitches", { params: { planId: p.planId } });
+    for (const { id } of pitches) {
+      if (mode === "open") for (const who of [p.org, p.friend]) await say(p, who, id, "pass");
+      else await p.org.client.call("rejectOption", { params: { planId: p.planId, pitchId: id } });
+    }
+    await tick(p.planId, 121);
+    await tick(p.planId, 15);
+    expect((await row(p.planId)).status).not.toBe("locked");
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(2);
+    return p;
+  }
+
+  /** Five minutes at a time until the plan locks or starts. It is never open with no timer before its start. */
+  async function runOn(planId: string) {
+    for (;;) {
+      await env.worker.tick();
+      const r = await row(planId);
+      if (r.status === "locked" || r.left <= 0) return r;
+      expect(await openTimers(planId), `timers ${Math.round(r.left)} minutes before the start`).toBeGreaterThan(0);
+      await pass(planId, 5);
+    }
+  }
+
+  /** The vote closes again within the hour, the organiser gets 15 minutes, and each person is told once. */
+  async function locksSoon(p: Plan, pick: string) {
+    const from = (await row(p.planId)).left;
+    const end = await runOn(p.planId);
+    expect(end).toMatchObject({ status: "locked", pick });
+    expect(from - end.left).toBeGreaterThan(60);
+    expect(from - end.left).toBeLessThan(90);
+    expect((await notes(p.planId, "plan_locked")).filter((n) => n.userId === p.friend.userId)).toHaveLength(1);
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(3);
+  }
+
+  it("the organiser adds a place and both say In", async () => {
+    const p = await nobodyWon("open");
+    const pick = await add(p);
+    for (const who of [p.org, p.friend]) await say(p, who, pick, "in");
+    await locksSoon(p, pick);
+  });
+
+  it("only the votes change to In", async () => {
+    const p = await nobodyWon("open");
+    for (const who of [p.org, p.friend]) await say(p, who, p.pitchId, "in");
+    await locksSoon(p, p.pitchId);
+  });
+
+  it("Simple mode: both options turned down, then both pick a new place", async () => {
+    const p = await nobodyWon("simple");
+    const pick = await add(p);
+    for (const who of [p.org, p.friend]) await say(p, who, pick, "in");
+    await locksSoon(p, pick);
+  });
+
+  it("the organiser adds a place and nobody votes on it: it is offered to the organiser, then locks", async () => {
+    const p = await nobodyWon("open");
+    await locksSoon(p, await add(p));
+  });
+
+  it("a guest with no account says In on the guest page", async () => {
+    const p = await nobodyWon("open");
+    const linkCode = (await p.org.client.call("getPlan", { params: { planId: p.planId } })).plan.linkCode!;
+    const { token } = await caller(env).client.call("joinGuestPlan", { params: { linkCode }, body: { firstName: "Test Guest" } });
+    const guest = caller(env, { headers: { "x-guest-token": token } });
+    await guest.client.call("voteGuestPlan", { params: { linkCode }, body: { pitchId: p.pitchId, value: "in" } });
+    await locksSoon(p, p.pitchId);
+  });
+
+  it("people take back their Pass", async () => {
+    const p = await nobodyWon("open");
+    for (const who of [p.org, p.friend]) await who.client.call("clearVote", { params: { planId: p.planId, pitchId: p.pitchId } });
+    await locksSoon(p, p.pitchId);
+  });
+
+  it("a second vote later does not put the lock off again", async () => {
+    const p = await nobodyWon("open");
+    await say(p, p.friend, p.pitchId, "in");
+    await say(p, p.org, p.pitchId, "in");
+    await tick(p.planId, 0);
+    await tick(p.planId, 61);
+    await say(p, p.org, p.pitchId, "in");
+    await tick(p.planId, 15);
+    expect((await row(p.planId)).status).toBe("locked");
+  });
+
+  it("a vote that lands before the worker's lock look does not put it off", async () => {
+    const p = await groupPlan(480);
+    await tick(p.planId, 121);
+    await pass(p.planId, 15);
+    await say(p, p.friend, p.pitchId, "in");
+    await env.worker.tick();
+    expect((await row(p.planId)).status).toBe("locked");
+  });
+
+  it("the plan changes in a way no tap reports: the last look before the start locks it", async () => {
+    const p = await nobodyWon("open");
+    await env.admin.sql`update public.votes set value = 'in' where plan_id = ${p.planId} and pitch_id = ${p.pitchId}`;
+    const end = await runOn(p.planId);
+    expect(end).toMatchObject({ status: "locked", pick: p.pitchId });
+  });
+
+  it("nothing changes: a timer waits until the start, then the plan says its time came, once", async () => {
+    const p = await nobodyWon("open");
+    expect((await runOn(p.planId)).status).not.toBe("locked");
+    await env.worker.tick();
+    expect(await lines(p.planId, "started_undecided")).toBe(1);
+    expect(await notes(p.planId, "plan_lock_prompt")).toHaveLength(2);
     expect(await notes(p.planId, "plan_locked")).toHaveLength(0);
   });
 });

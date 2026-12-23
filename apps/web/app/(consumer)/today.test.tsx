@@ -10,7 +10,7 @@ const CHIPS = [
 ] as TodayData["chips"];
 const card = (over: Record<string, unknown> = {}) => ({
   kind: "place", id: "00000000-0000-4000-8000-000000000001", name: "Test Rooftop", area: "Westlands", category: "bar",
-  startsAt: null, priceFromKes: null, flags: [], match: { score: 87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
+  startsAt: null, priceFromKes: null, flags: [], match: { score: 0.87, reason: "Open now · near you", signals: {} }, facts: [], ...over,
 });
 const data = (rows: unknown[]): TodayData => ({ at: NOW.toISOString(), chip: "tonight", chips: CHIPS, rows, advisories: [], usedPosition: false, personal: false }) as TodayData;
 
@@ -25,6 +25,14 @@ describe("Today rows", () => {
     expect(matchLine({ match: null })).toBeUndefined();
     const html = renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "trending_near", title: "Trending near you", cards: [card({ match: null })], empty: null, failed: false }])} />);
     expect(html).not.toContain("% match");
+  });
+
+  it("says each card's warnings and its last check (U3)", () => {
+    const rows = (c: Record<string, unknown>) => renderToStaticMarkup(<TodayRows now={NOW} data={data([{ key: "picks", title: "Picks", cards: [card(c)], empty: null, failed: false }])} />);
+    expect(rows({ flags: ["hours_unknown"], checkedAt: null })).toContain("Hours not checked yet · Not checked yet");
+    expect(rows({ checkedAt: "2026-12-01T09:00:00Z" })).toContain("Checked 1 Dec 2026");
+    for (const [flag, word] of [["sold_out", "Sold out"], ["moved", "Moved"], ["postponed", "Postponed"]])
+      expect(rows({ kind: "event", startsAt: "2026-12-10T17:00:00Z", flags: [flag], checkedAt: "2026-12-10T13:00:00Z" })).toContain(`${word} · Checked 2h ago`);
   });
 
   it("a row with no data shows its empty line", () => {

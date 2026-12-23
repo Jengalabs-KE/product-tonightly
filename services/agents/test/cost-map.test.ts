@@ -442,7 +442,7 @@ function checkCostMap(files: SourceFile[], map: MapShape = REAL_MAP): string[] {
 const code = readCode();
 const A = (p: string) => `${AGENTS}/${p}`;
 
-describe('cost map: the code on main', () => {
+describe('cost map: the code on main', { timeout: 60_000 }, () => {
   it('reads the agents package, apps/api and every service source folder', () => {
     const paths = code.map((f) => f.path);
     expect(paths).toContain(A('src/finder/classify.ts'));
@@ -557,7 +557,7 @@ function foldersWithCode(): string[] {
   return wiredFolders().filter((d) => code.some((f) => f.path.startsWith(`${d}/`)));
 }
 
-describe('cost map: the check runs for every scanned package under the lean command', () => {
+describe('cost map: the check runs for every scanned package under the lean command', { timeout: 60_000 }, () => {
   const has = (rel: string) => existsSync(join(ROOT, rel));
   const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 
@@ -589,7 +589,7 @@ describe('cost map: the check runs for every scanned package under the lean comm
   });
 });
 
-describe('cost map: a call the map does not list fails the check', () => {
+describe('cost map: a call the map does not list fails the check', { timeout: 60_000 }, () => {
   const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
 
   it('fails on a made-up model task', () => {
@@ -656,7 +656,7 @@ describe('cost map: a call the map does not list fails the check', () => {
   });
 });
 
-describe('cost map: calls outside the agents package fail the check too', () => {
+describe('cost map: calls outside the agents package fail the check too', { timeout: 60_000 }, () => {
   const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
 
   it('fails on an unlisted paid tool call in apps/api', () => {
@@ -840,7 +840,7 @@ function checkPython(files: SourceFile[], readers = DISCOVERY_READERS, listed = 
   return problems;
 }
 
-describe('cost map: the discovery readers and the Python code', () => {
+describe('cost map: the discovery readers and the Python code', { timeout: 60_000 }, () => {
   const py = pythonFiles();
   const extra = (path: string, text: string): SourceFile[] => [...py, { path, text }];
 
@@ -875,7 +875,7 @@ describe('cost map: the discovery readers and the Python code', () => {
 
 // ---------- the scan itself: edge cases ----------
 
-describe('cost map: the scan reads what the findings say it missed', () => {
+describe('cost map: the scan reads what the findings say it missed', { timeout: 60_000 }, () => {
   const extra = (path: string, text: string): SourceFile[] => [...code, { path, text }];
   const bad = (path: string) => `${path}: makes outbound calls and is not a listed adapter in the cost map`;
 

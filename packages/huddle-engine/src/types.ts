@@ -189,6 +189,8 @@ export interface Place {
   pricePerHead?: number;
   /** Known opening times. Missing means unknown. An empty array means closed. */
   opening?: TimeRange[];
+  /** The opening times are old: open by them is only likely, so it is listed as not confirmed. Closed by them still counts. */
+  openingStale?: boolean;
   /** Largest party the place can take. Missing means unknown. */
   capacity?: number;
   /** 18+ only. Missing means no age rule known. */
@@ -308,7 +310,8 @@ export interface PlaceScore {
   parts: ScoreParts;
   members: MemberScore[];
   votes: VoteCounts;
-  travel: { average: number; longest: number };
+  /** `known`: every member's own travel time was given. Otherwise a stand-in filled the gaps: never say it to people. */
+  travel: { average: number; longest: number; known: boolean };
   failures: Constraint[];
   unknowns: Constraint[];
   /** Who pitched it (for tie-break 5). */

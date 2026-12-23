@@ -799,6 +799,37 @@ describe("a place with no name left stays gone, for our own scrapers and vendors
     expect(await pinned(db.world.place)).toBe(true);
   });
 
+  // The plan page builds its Directions button from the point a member reads (review pl2-pu2-lastchk, finding 1).
+  for (const [order, first, second] of [
+    ["the page was paused first", "page", "vendor"],
+    ["the vendor was paused first", "vendor", "page"],
+  ] as const) it(`a plan that chose a purged place does not send its members to the middle of the city; a real map point brings it back: ${order}`, async () => {
+    const place = db.world.place;
+    await nameFrom(place, db.world.page);
+    const plan = (await db.one<{ id: string }>(`insert into public.plans (organiser_id, city_id, link_code, status) values ($1, $2, $3, 'voting') returning id`,
+      [db.world.users.member, db.world.nairobi, `fx${randomUUID().slice(0, 8)}`])).id;
+    await db.q(`insert into public.pitches (plan_id, place_id, pitched_by, status) values ($1, $2, $3, 'active')`, [plan, place, db.world.users.member]);
+    await db.q(`update public.plans set decided_pitch_id = (select id from public.pitches where plan_id = $1), status = 'locked' where id = $1`, [plan]);
+    const read = () => db.asUser<{ id: string }>("member", `select id from public.places where id = $1`, [place]);
+    const real = await spot(place);
+    await pause(db.world[first]);
+    await pause(db.world[second]);
+    expect(await status("places", place)).toBe("hidden");
+    // Only switched off, by the page's switch: the plan keeps the place. (B27's list for vendors never kept one.)
+    if (second === "page") expect(await read()).toHaveLength(1);
+    expect(await spot(place)).toEqual(real);
+    await purge(db.world.vendor);
+    expect(await spot(place)).not.toEqual(real);
+    expect(await read()).toHaveLength(0);
+    await resume(db.world.page);
+    expect(await status("places", place)).toBe("hidden");
+    expect(await read()).toHaveLength(0);
+    await spotFrom(place, db.world.page);
+    await db.q(`select private.recompute_place_fields($1, '{}', false)`, [place]);
+    expect(await read()).toHaveLength(1);
+    expect(await spot(place)).toEqual([36.81, -1.29]);
+  });
+
   it("a map point alone does not show a place that no source names any more", async () => {
     await pause(db.world.vendor);
     await lose(db.world.place, db.world.vendor);

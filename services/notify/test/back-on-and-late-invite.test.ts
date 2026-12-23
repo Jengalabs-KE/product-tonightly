@@ -44,7 +44,7 @@ describe("back on (plan_restored) is delivered", () => {
   });
 
   it("says it is back on, and that a cancelled booking stays cancelled", () => {
-    const plan = { id: "p1", kind: "plan" as const, title: null, occasion: "dinner", start: at("20:00", "2027-02-10"), deadline: null, placeName: null, organiserFirstName: "Amara", inCount: 2, votedCount: 0, partySize: null };
+    const plan = { id: "p1", kind: "plan" as const, title: null, occasion: "dinner", start: at("20:00", "2027-02-10"), deadline: null, placeName: null, organiserFirstName: "Amara", inCount: 2, votedCount: 0, partySize: null, ask: "vote" as const, canAddPlaces: true };
     const ctx = { type: "plan_restored", now: at("12:00"), tz: TZ, recipientIsOrganiser: false, plan, place: null, event: null, crew: null, personFirstName: null };
     const plain = render({ ...ctx, payload: {} });
     expect(plain.title).toBe("Back on");

@@ -4,6 +4,7 @@
  * and the delete with one more question before it. Nobody on the plan is told who deleted.
  */
 import { useEffect, useRef, useState } from "react";
+import { REPORT_KEEP_YEARS } from "@tonightly/contracts";
 import { formatDay, formatMoney, formatTime, humanise } from "../../_lib/format";
 import { BROKE, OFFLINE } from "../../_lib/guest/client";
 import type { Deleted, GuestMyData } from "../../_lib/guest/my-data";
@@ -40,6 +41,7 @@ export function rows(d: GuestMyData): { label: string; lines: string[] }[] {
     { label: "Can't do", lines: d.cant.map((c) => (c.reason ? `${place(c.place)}: “${c.reason}”` : place(c.place))) },
     { label: "Needs", lines: needs },
     { label: "Suggested", lines: d.suggestions.map((s) => (s.start ? when(s.start) : place(s.place))) },
+    { label: "Suggested in your own words", lines: d.typed ? [d.typed] : [] },
     { label: "Photos", lines: d.photos ? [count(d.photos, "photo in the album", "photos in the album")] : [] },
     { label: "Your part of the bill", lines: d.bills.map((b) => `${formatMoney(b.amountMinor, b.currency)}, ${BILL[b.state]}`) },
     { label: "Phone, email, notifications", lines: ["None. We never asked for them"] },
@@ -55,6 +57,7 @@ export function stays(d: GuestMyData): string[] {
     ...(chosen ? ["The place you suggested, because the group chose it. Your name comes off it."] : []),
     ...(d.nameFromOrganiser ? ["The name the organiser typed for you, on their list. Ask them to take it off."] : []),
     ...(bill && d.nameFromOrganiser ? ["Your part of the bill, and whether it is paid, under the name the organiser typed. The person who paid still needs it."] : []),
+    ...(d.iDecide ? [`If the organiser reported something you typed, our safety desk keeps its copy for ${REPORT_KEEP_YEARS} years from the report.`] : []),
     "A report you sent about a photo, if you sent one. It is not linked to you.",
     "Copies in our backups, until those expire.",
   ];

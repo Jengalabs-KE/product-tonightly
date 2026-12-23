@@ -2,10 +2,11 @@
  * Huddle helpers: the three votes the app shows (founder decision 17: In, Maybe, Pass; "love" is
  * stored for later and shown as In), the swipe queue and the card lines.
  */
-import { TABLE_STATUS_TEXT } from "@tonightly/contracts";
-import type { ArtKind, IconName } from "@tonightly/ui-native";
+import { TABLE_STATUS_TEXT, eventStatusWord } from "@tonightly/contracts";
+import { formatClock, type ArtKind, type IconName } from "@tonightly/ui-native";
 import { pitchedThingPrice } from "../../thing/words";
 import { money } from "./rules";
+import { DEFAULT_TZ, dayOf, dayText, minutesOf } from "./time";
 import type { MyVote, Pitch, VoteValue } from "./types";
 
 export type AppVote = "in" | "maybe" | "pass";
@@ -76,8 +77,8 @@ export function categoryLabel(c: string | undefined): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-/** "Food · KSh 2,200 a head" */
-export function pitchMeta(p: Pitch): string {
+/** "Food · KSh 2,200 a head"; an event starts with its day and time ("Fri 4 Dec, 8pm"), unless the screen already says it. */
+export function pitchMeta(p: Pitch, noTime = false): string {
   const t = p.target;
   if (!t) return "No longer listed";
   const price = money(t.pricePerHeadMinor, t.currency);
@@ -85,14 +86,22 @@ export function pitchMeta(p: Pitch): string {
   const words = t.priceMaxMinor !== undefined
     ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
     : price ? `${price} a head` : t.priceBand ? "$".repeat(t.priceBand) : null;
-  return [categoryLabel(t.category), words].filter(Boolean).join(" · ");
+  return [t.startsAt && !noTime ? eventWhen(t.startsAt) : null, categoryLabel(t.category), words].filter(Boolean).join(" · ");
 }
 
-/** Lines on a swipe card: why it is here, and any hard-limit flag (in words that name nobody). */
+/** An event's own start, in the city's time. */
+function eventWhen(startsAt: string): string {
+  const day = dayOf(new Date(startsAt), DEFAULT_TZ);
+  return `${dayText(day)}, ${formatClock(minutesOf(startsAt, day, DEFAULT_TZ))}`;
+}
+
+/** Lines on a swipe card: an event that is off first, why it is here, and any hard-limit flag (in words that name nobody). */
 export function pitchReasons(p: Pitch): Array<{ icon: IconName; text: string; tone: "success" | "primary" | "warning" }> {
   const out: Array<{ icon: IconName; text: string; tone: "success" | "primary" | "warning" }> = [];
+  const changed = eventStatusWord(p.target?.eventStatus);
+  if (changed) out.push({ icon: "warning", text: changed, tone: "warning" });
   if (p.reason) out.push({ icon: "sparkle", text: p.reason, tone: "primary" });
-  for (const f of p.flags) out.push({ icon: "warning", text: f, tone: "warning" });
+  for (const f of p.flags) if (f !== changed) out.push({ icon: "warning", text: f, tone: "warning" });
   if (p.target?.label === "unconfirmed") out.push({ icon: "warning", text: "Details not confirmed yet", tone: "warning" });
   if (p.note) out.push({ icon: "check-circle", text: p.note, tone: "success" });
   if (!out.length) out.push({ icon: "check-circle", text: "Pitched by your crew", tone: "success" });

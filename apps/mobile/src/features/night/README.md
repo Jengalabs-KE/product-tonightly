@@ -18,7 +18,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 
 | Screen | Route | File |
 | --- | --- | --- |
-| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "leave now" and "2 hours to go" links) | `screens/Night.tsx` |
+| 33 Plan card (the night) | `/plan/<id>/directions` (B24's "nearly time" link) | `screens/Night.tsx` |
 | 34 Square up | `/plan/<id>/square-up` (B24's `squareup_request` and `squareup_reminder`) | `screens/SquareUp.tsx` |
 | 35 Home safe | `/plan/<id>/home-safe` (B24's `home_safe`) | `screens/HomeSafe.tsx` |
 
@@ -109,7 +109,7 @@ Route files in `apps/mobile/app/` are B12's one-line re-exports; this folder fil
 | Part | File | Notes |
 | --- | --- | --- |
 | Card | `data/useNight.ts`, `logic/card.ts` | B14's `usePlan` and `useBooking`, plus `getPlace` / `getEvent`. The card holds what shared screens show; no private needs, no members' numbers. |
-| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; `bootShell` (`shell/Shell.tsx`) calls it when a session ends. |
+| On the phone | `data/store.ts` | Card, home-safe settings, trusted contact and Square ups per account. `forgetNightData(kv, userId)` removes them all; `shell/phoneKeys.ts` calls it when a session ends. |
 | An "I'm home" kept after the server ended the session | `data/notTold.ts` | Whose it is, the plan and the time of the tap. Shown on every screen by `shell/NotToldBanner.tsx`. |
 | Square up | `data/liveSquareUp.ts`, `data/squareUp.ts`, `data/ports.tsx` | The live port (the routes), the port's shape and rules, and `localSquareUps`, a stand-in that keeps a Square up on this phone for some tests only. The app uses the live port. |
 | Who is here | `data/useNightMarks.ts` | `getNight` and `nightHere`. |
@@ -147,7 +147,7 @@ pnpm --filter @tonightly/mobile typecheck
 
 ```bash
 cd apps/web && WEB_TEST_DB=tonightly_b16 npx tsx src/consumer/e2e/setup/build-db.ts
-pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
+pnpm --filter "@tonightly/api^..." build && EXPO_PUBLIC_PREVIEW_BUILD=1 EXPO_PUBLIC_BOOKING_TEST_MODE=1 pnpm --filter @tonightly/mobile build:web
 cd apps/mobile && PREVIEW_PORT=5182 PREVIEW_DB=tonightly_b16 pnpm preview &
 NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/features/night/e2e/walk.mjs <outDir>
 ```
@@ -160,7 +160,7 @@ NODE_PATH=../../node_modules/.pnpm/playwright-core@1.65.1/node_modules node src/
 
 ## Sign-out
 
-**Sign-out** calls `forgetNightData(kv, userId)` (from `bootShell`), however the session ends. It clears everything above and cancels the home-safe alerts. An "I'm home" that has not gone is tried once more first, and the
+**Sign-out** calls `forgetNightData(kv, userId)` (from `shell/phoneKeys.ts`), however the session ends. It clears everything above and cancels the home-safe alerts. An "I'm home" that has not gone is tried once more first, and the
 person is asked before it is lost (`settings/leaving.tsx`).
 
 **When the server ends the session**, the person did not choose it, so an "I'm home" that has not gone is kept

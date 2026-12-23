@@ -39,7 +39,7 @@ export function ps30Migrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
-/** pu2 (Data quality by source): two views and a helper function, on top of ps2011's area rows. It redefines pxrep's report decision, so it is applied last. */
+/** pu2 (Data quality by source): two views and a helper function, on top of ps2011's area rows. It redefines idecide-phone's report decision, so it is applied last. */
 export function pu2Migrations(): string[] {
   return readdirSync(MIGRATIONS)
     .filter((f) => /_pu2_.*\.sql$/.test(f))
@@ -96,6 +96,14 @@ export function pxrepMigrations(): string[] {
     .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
 }
 
+/** idecide-phone: closing a report can take a guest's words out of the desk's copy. Redefines pxrep's decide, so it goes after it. */
+export function idecidePhoneMigrations(): string[] {
+  return readdirSync(MIGRATIONS)
+    .filter((f) => /_idecide_phone_.*\.sql$/.test(f))
+    .sort()
+    .map((f) => readFileSync(join(MIGRATIONS, f), "utf8"));
+}
+
 export const fixtures = buildWorld();
 
 export type Who = "curator" | "moderator" | "ops" | "founder" | "curator2" | "moderator2" | "member" | "suspended";
@@ -130,6 +138,7 @@ export class Db {
     for (const sql of ps209Redefinitions()) await this.client.query(sql);
     for (const sql of pf25Migrations()) await this.client.query(sql);
     for (const sql of pxrepMigrations()) await this.client.query(sql);
+    for (const sql of idecidePhoneMigrations()) await this.client.query(sql);
     for (const sql of pu2Migrations()) await this.client.query(sql);
     // As on a local stack (scripts/db-apply.sh); tests that need the second factor set it to true.
     await this.client.query(`insert into public.app_config (scope, key, value) values ('global', 'admin.require_aal2', 'false')

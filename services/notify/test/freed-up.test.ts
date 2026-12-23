@@ -83,11 +83,11 @@ describe("the freed_up type", () => {
 });
 
 describe("the freed_up words", () => {
-  it("a table: the place, the person's own party size and the time, and that nothing is held", () => {
+  it("a table: only that a booking was cancelled, for how many and when; never that the table is free (U20)", () => {
     const c = render(ctx({ kind: "table", placeId: "00000000-0000-4000-8000-000000000002", when: zoned("2027-02-05", "20:00", TZ).toISOString(), partySize: 6 }));
     expect(c).toEqual({
-      title: "A table freed up",
-      body: "Hornbill Taproom has a table for 6, tonight at 8pm. It isn't held for you.",
+      title: "A booking was cancelled",
+      body: "A booking for 6 at Hornbill Taproom was cancelled, tonight at 8pm. Ask them if the table is free.",
       url: "tonightly://place/00000000-0000-4000-8000-000000000002",
     });
   });
@@ -109,7 +109,7 @@ describe("the freed_up words", () => {
   });
 
   it("still reads well when the place or event is not found", () => {
-    expect(render(ctx({ kind: "table" }, { place: null })).body).toBe("A place you asked about has a table. It isn't held for you.");
+    expect(render(ctx({ kind: "table" }, { place: null })).body).toBe("A booking at a place you asked about was cancelled. Ask them if the table is free.");
     expect(render(ctx({ kind: "ticket" }, { event: null })).url).toBe("tonightly://explore");
   });
 

@@ -29,6 +29,14 @@ describe("hard filters", () => {
     expect(r.unknowns.map((u) => u.kind)).toContain("hours");
   });
 
+  it("hours nobody has checked lately are 'not confirmed', but known-closed still fails (U8)", () => {
+    const at = { members: [member("a")], window };
+    const open = checkPlace(place("x", { opening: [{ start: T0, end: T0 + 9 * H }], openingStale: true }), at);
+    expect(open.eligible).toBe(true);
+    expect(open.unknowns.map((u) => u.publicText)).toContain("opening hours not confirmed");
+    expect(checkPlace(place("y", { opening: [{ start: T0, end: T0 + 2 * H }], openingStale: true }), at).eligible).toBe(false);
+  });
+
   it("checks halal, vegetarian, Jain and vegan, with sensible implications", () => {
     const p = place("x", { diets: { vegan: true, halal: false } });
     expect(dietSupport(p, "vegetarian")).toBe(true);

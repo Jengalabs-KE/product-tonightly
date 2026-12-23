@@ -24,7 +24,8 @@ describe.skipIf(!on)('weekly live evaluation', () => {
   it('passes every suite under the spend cap', async () => {
     const cap = Number(process.env.TILLY_EVAL_MAX_USD ?? '5');
     if (!(cap > 0) || cap > 5) throw new Error('TILLY_EVAL_MAX_USD must be above 0 and at most 5 (plan/03 section 6)');
-    const setup = liveFromEnv(process.env);
+    // Made-up replies only, to judge the host: the one place a single host may read them.
+    const setup = liveFromEnv(process.env, { evaluation: true });
     if (setup.modes.model !== 'live') throw new Error('Set TILLY_MODEL_PROVIDER to a live provider for the live run');
     // The cap counts tokens times these prices: they must be the host's real ones, not our planning defaults.
     const prices = JSON.parse(process.env.TILLY_MODEL_PRICES ?? '{}') as Record<string, unknown>;

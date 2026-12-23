@@ -14,6 +14,7 @@ import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
 import { createLazyClient } from "../lib/lazy-client";
 import { browserStore, clearBrowserSaves } from "./browserKept";
+import { clearBrowser } from "./browserKeys";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -34,13 +35,17 @@ const toStored = ({ sessionId: _id, isNewAccount: _new, ...s }: Session): Stored
 const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
 
 /** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
-function endSession() {
+function endSession(userId?: string) {
   write(null);
   // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
   for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
   clearKeptPlans(browserStore());
   clearBrowserSaves(browserStore());
   clearLinkPlans();
+  put("tonightly.web.answers", null); // the usual spend and areas given at sign-up (SignIn.tsx)
+  // Nor stay signed in on a plan link. Loaded only then: this file is on every page.
+  const link = clearBrowser(userId);
+  if (link) void import("../../../app/(guest)/_lib/api").then((m) => m.endLinkSession(link)).catch(() => {});
 }
 
 function read(): Stored | null {
@@ -51,7 +56,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     put(HAD_KEY, "1");
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
-      endSession();
+      endSession(s.user.id);
       return null;
     }
     return s;
@@ -104,7 +109,8 @@ async function withLock<T>(fn: () => Promise<T>): Promise<T> {
 
 export type SessionState =
   | { status: "loading"; me: null }
-  | { status: "signed-out"; me: null }
+  /** `over`: the API ended it, not the person. ./SignInOver.tsx then opens sign-in. */
+  | { status: "signed-out"; me: null; over?: boolean }
   | { status: "signed-in"; me: Me };
 
 type Ctx = {
@@ -128,9 +134,13 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const current = useRef<Stored | null>(null);
   const inflight = useRef<Promise<Stored | null> | null>(null);
 
+  const over = useRef(false); // the API said this sign-in has ended
+  const leaving = useRef(false); // the person chose to sign out: what the API refuses from then on does not count
+
   const adopt = useCallback((s: Stored | null) => {
     current.current = s;
-    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null });
+    if (s) over.current = false;
+    setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null, over: over.current && !leaving.current });
   }, []);
 
   const keep = useCallback((s: Stored) => {
@@ -149,7 +159,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     const run = withLock(async () => {
       // Another tab may have refreshed while we waited for the lock.
       const latest = read();
-      if (!latest) return null;
+      if (!latest) {
+        // A browser that blocks storage: the refused sign-in was only in this page.
+        over.current ||= !!refusedToken && current.current?.accessToken === refusedToken;
+        return null;
+      }
       if (latest.accessToken !== refusedToken && msLeft(latest) > 60_000) return latest;
       try {
         const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
@@ -169,10 +183,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
         const now = read();
         if (conflict || now?.refreshToken !== latest.refreshToken) return now;
-        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
-        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
-        endSession();
+        // Only our API's own refusal ends the session (the phone's rule, shell/session.ts): 401 session_ended, or 400
+        // bad_request for a malformed token. A proxy's 401, 403 or 404 keeps it, to try again later, whatever its body.
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request")))) return now;
+        endSession(latest.user.id);
+        over.current = true;
         return null;
       }
     }).finally(() => {
@@ -184,14 +199,28 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return s;
   }, [adopt, bare]);
 
-  const getToken = useCallback(async (refused?: string): Promise<string | null> => {
+  /** The API refused `token`: renew it, or end the sign-in. While an account waits to be deleted the API still renews
+   * its sign-in, but takes it on the privacy page only (Keep my account): anywhere else it is over. */
+  const refused = useCallback(async (token: string): Promise<Stored | null> => {
+    const s = await refresh(token);
+    if (!s?.user.deleteAt || s.accessToken === token || window.location.pathname === "/me/privacy") return s;
+    // Already ended by another refused call, or somebody signed in since.
+    if (current.current?.accessToken !== s.accessToken) return current.current;
+    endSession(s.user.id);
+    over.current = true;
+    adopt(null);
+    return null;
+  }, [adopt, refresh]);
+
+  const getToken = useCallback(async (refusedToken?: string): Promise<string | null> => {
     let s = current.current ?? read();
     if (!s) return null;
     const { id } = s.user;
-    if (refused || msLeft(s) < 60_000) s = await refresh(refused);
+    if (refusedToken) s = await refused(refusedToken);
+    else if (msLeft(s) < 60_000) s = await refresh();
     // Someone else may have signed in during the renewal: a call begun for one person is never sent as another.
     return s?.user.id === id ? s.accessToken : null;
-  }, [refresh]);
+  }, [refresh, refused]);
 
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
@@ -207,27 +236,22 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         call: (name, req) =>
           c.call(name, req).catch((e: unknown) => {
             // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
-            // too, so this browser signs out now and not when the token runs out.
+            // too, so this browser signs out now and not when the token runs out. A chosen sign-out clears it itself.
             const token = current.current?.accessToken;
-            if (e instanceof ApiCallError && e.code === "session_ended" && token) void refresh(token);
+            if (e instanceof ApiCallError && e.code === "session_ended" && token && name !== "signOut") void refused(token);
             throw e;
           }),
       };
     },
-    [getToken, refresh],
+    [getToken, refused],
   );
 
   useEffect(() => {
     // The session lives in localStorage, which only exists in the browser: read it after mount
     // so the server and first client render agree ("loading").
     const s = read();
-    if (!s) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      adopt(null);
-      return;
-    }
     adopt(s);
-    if (msLeft(s) < 60_000) void refresh();
+    if (s && msLeft(s) < 60_000) void refresh();
     // Other tabs signing in, refreshing or out.
     const onStorage = (e: StorageEvent) => {
       if (e.key === KEY) adopt(read());
@@ -254,15 +278,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   );
 
   const signOut = useCallback(async () => {
+    leaving.current = true;
     try {
       if (current.current) await api.call("signOut");
     } catch {
       // Signed out here either way; the API ends the session when the token expires.
     }
-    endSession();
+    endSession(current.current?.user.id);
     put(DEVICE_KEY, null);
     put(HAD_KEY, null);
+    over.current = false;
     adopt(null);
+    leaving.current = false;
   }, [adopt, api]);
 
   const setMe = useCallback(

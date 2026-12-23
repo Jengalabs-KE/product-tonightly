@@ -1,7 +1,8 @@
 import * as Crypto from "expo-crypto";
 import type { Kv } from "./kv";
 
-const KEY = "tonightly.device-id";
+export const DEVICE_ID_KEY = "tonightly.device-id";
+const KEY = DEVICE_ID_KEY;
 
 /**
  * A random ID for this install, sent as x-device-id and with sign-in so the API can apply its

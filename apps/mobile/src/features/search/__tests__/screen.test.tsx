@@ -193,7 +193,7 @@ describe("things to do in search, on GET /activities", () => {
     await typeWords("pottery");
     await waitFor(() => expect(thingIds()).toEqual([THINGS[0]!.id]));
     const things = screen.getByTestId("search-things");
-    expect(things.compareDocumentPosition(screen.getByTestId("results-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(things.compareDocumentPosition(screen.getAllByTestId(/^result-/)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByTestId("words-not-matched").textContent).toContain("didn't match any place or event");
     expect(screen.getAllByTestId("search-things")).toHaveLength(1);
   });
@@ -208,7 +208,7 @@ describe("things to do in search, on GET /activities", () => {
     expect(thingIds()).toHaveLength(0);
     const note = screen.getByTestId("words-not-matched");
     expect(note.textContent).toContain("didn't match any place or event");
-    expect(note.compareDocumentPosition(screen.getByTestId("results-list")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note.compareDocumentPosition(screen.getAllByTestId(/^result-/)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getAllByTestId("words-not-matched")).toHaveLength(1);
   });
 

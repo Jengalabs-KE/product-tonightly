@@ -149,4 +149,49 @@ describe("the line at the lock", () => {
     expect(r.why!.line).toContain(p.nameOf(r.winningPitchId));
     expect(r.lockReason).toBe("default_pick");
   });
+
+  // A full vote where nobody voted on a place: the timer locks, so the line may not say anyone confirmed.
+  const bestFit = "Nobody voted, so this is Plansy's best fit for the group.";
+
+  it("nobody voted, locked by the organiser: they did confirm it", async () => {
+    const p = await loopPlan(1);
+    await lock(p.org, p.planId);
+    await expectLine(p.org, p.planId, `${bestFit} Wanjiru confirmed it.`);
+  });
+
+  it("nobody voted, locked by the timer: nobody confirmed", async () => {
+    const p = await loopPlan(1);
+    await runLockTimer(p.planId);
+    const r = await expectLine(p.org, p.planId, bestFit);
+    expect(r.lockReason).toBe("default_pick");
+  });
+
+  it("the only voter dropped out, locked by the timer: nobody confirmed", async () => {
+    const p = await loopPlan(1);
+    await vote(p.friends[0]!, p.planId, p.b);
+    await p.friends[0]!.client.call("setMyState", { params: { planId: p.planId }, body: { state: "out" } });
+    await runLockTimer(p.planId);
+    const r = await expectLine(p.org, p.planId, bestFit);
+    expect(r.lockReason).toBe("deadline");
+  });
+
+  it("only the time was answered, locked by the timer: nobody confirmed the place", async () => {
+    const places = await seedPlaces(env, 2, { priceMinor: 150000 });
+    const org = await signIn(env);
+    await org.client.call("updateMe", { body: { firstName: "Wanjiru" } });
+    const t = tomorrowEvening();
+    const { plan } = await org.client.call("createPlan", {
+      body: { occasion: "dinner", ...t, mode: "open", shape: "pick_both", options: places, slots: [t.proposedWindow.start] },
+    });
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    await friend.client.call("putAvailability", {
+      params: { planId: plan.id },
+      body: { answer: "works", slotIds: [plan.loop!.slots[0]!.id] },
+    });
+    await runLockTimer(plan.id);
+    const { result } = await org.client.call("getResult", { params: { planId: plan.id } });
+    expect(result.lockReason).toBe("deadline");
+    expect(result.why!.line).toBe(bestFit);
+  });
 });

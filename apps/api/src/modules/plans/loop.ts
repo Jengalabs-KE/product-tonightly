@@ -563,7 +563,8 @@ export async function evaluateLoop(
     const organiserName = loop.input.people.find((p) => p.id === loop.row.organiserId)?.name ?? "The organiser";
     const c = v2.confirmLeader(place, organiserName, step.reason);
     if (c) {
-      await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, c, null), by: null }, place);
+      // The vote's own line, not `c.why`: confirmLeader adds "confirmed it", and at the timer nobody did.
+      await lockLoop(tx, loop, { pitchId: c.placeId, reason: c.lockReason, why: lockedWhy(loop, { placeId: c.placeId, why: place.why }, null), by: null }, place);
       return { locked: true, how: c.lockReason };
     }
   }

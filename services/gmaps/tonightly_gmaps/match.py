@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from ._reuse import clean, match, privacy
+from ._reuse import SHARED_HOSTS, clean, match, privacy
 from .parse import Found
 from .takedown import distance_m
 
@@ -42,6 +42,15 @@ class Choice:
     score: float = 0.0
 
 
+def own_site(website: str | None) -> str | None:
+    """The host of a venue's own website. None for a page on a host many venues share (Instagram,
+    Facebook, a booking site): two venues there share a host and nothing else."""
+    host = (clean.domain(website) or "").rstrip(".")
+    if not host or any(host == s or host.endswith("." + s) for s in SHARED_HOSTS):
+        return None
+    return host
+
+
 def _reach(name: str, category: str | None, other: Target) -> float:
     large = match.is_large(name, category) or match.is_large(other.name, other.category)
     return match.NEAR_LARGE_M if large else match.NEAR_M
@@ -70,21 +79,21 @@ def choose(target: Target, results: list[Found]) -> Choice:
         return Choice("unsure", same[0][0], "two or more results with the same name close by", same[0][1])
     best, name, _ = near[0]
     # A name that is only alike can be taken only with a shared phone or website as proof.
-    if (target.phone or target.website) and len(near) == 1:
+    if (target.phone or own_site(target.website)) and len(near) == 1:
         return Choice("open", best, "one like name close by; the phone or website may settle it", name)
     return Choice("unsure", best, "the name is only alike", name)
 
 
 def candidate(facts: dict, google_category: str, ours: Target) -> match.Candidate:
     phone = clean.phone_key(privacy.normalise_business_phone(facts.get("phone")))
-    site = clean.domain(facts.get("website"))
+    site = own_site(facts.get("website"))
     return match.Candidate(
         ours.place_id,
         ours.name,
         ours.category,
         ours.distance(facts["lat"], facts["lng"]),
         same_phone=phone is not None and phone == clean.phone_key(ours.phone),
-        same_website=site is not None and site == clean.domain(ours.website),
+        same_website=site is not None and site == own_site(ours.website),
     )
 
 

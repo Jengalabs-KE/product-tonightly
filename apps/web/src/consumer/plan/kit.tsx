@@ -38,7 +38,7 @@ export function Card({ title, id, children, note }: { title: string; id: string;
 }
 
 /** The card as it was before the re-skin, on the old kit. Me and Privacy (outside /plans, where
- * the v2 styles are not loaded) take their card from PlanSections; this keeps them as they were. */
+ * the v2 styles are not loaded) take it (Privacy through PlanSections); this keeps them as they were. */
 export function OldCard({ title, id, children, note }: { title: string; id: string; children: ReactNode; note?: string }) {
   return (
     <section className="c-panel-flat" aria-labelledby={`${id}-h`}>

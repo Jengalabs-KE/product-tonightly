@@ -71,6 +71,46 @@ describe("T34: reminders go once, only to those who owe an answer", () => {
     await expectApiError(c.sam.client.call("nudgeFriends", { params: { planId: c.planId } }), 403, "forbidden");
   });
 
+  it("a Simply decide plan with no place yet: no friend is asked to pitch one, by the timer or by hand", async () => {
+    const c = await crew(env, { places: [] });
+    const w = await ApiWalk.share(env, c);
+    const [due] = await pending(c.planId, "plan_nudge");
+    await w.advanceTo(due! + 1000);
+    await env.worker.tick();
+    expect(await told(env, c.planId, "plan_nudge")).toEqual([]);
+    expect((await c.org.client.call("getPlan", { params: { planId: c.planId } })).plan.loop!.nudgeable).toBe(0);
+    expect(await c.org.client.call("nudgeFriends", { params: { planId: c.planId } })).toEqual({ nudged: 0 });
+    expect(await told(env, c.planId, "plan_nudge")).toEqual([]);
+  });
+
+  it("places added after the skipped half-time reminder: one reminder each at the next, not two", async () => {
+    const c = await crew(env, { places: [] });
+    const w = await ApiWalk.share(env, c);
+    const [due] = await pending(c.planId, "plan_nudge");
+    await w.advanceTo(due! + 1000);
+    await env.worker.tick();
+    const [placeId] = await seedPlaces(env, 1);
+    await c.org.client.call("createPitch", { params: { planId: c.planId }, body: { placeId: placeId!, source: "search" } });
+    const [next] = await pending(c.planId, "plan_nudge");
+    await w.advanceTo((await w.now()) + (next! - Date.now()) + 1000);
+    await env.worker.tick();
+    expect(await told(env, c.planId, "plan_nudge")).toEqual(ids(c.friends));
+  });
+
+  it("with no place yet, friends who may add one are still asked", async () => {
+    const c = await crew(env, { places: [], mode: "open" });
+    expect(await c.org.client.call("nudgeFriends", { params: { planId: c.planId } })).toEqual({ nudged: 4 });
+    expect((await notes(c.planId, "plan_nudge")).map((n) => n.payload.missing)).toEqual(Array(4).fill(["pitch"]));
+  });
+
+  it("an older-flow plan with no place yet: friends are still asked", async () => {
+    const org = await signIn(env);
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening() } });
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    expect(await org.client.call("nudgeFriends", { params: { planId: plan.id } })).toEqual({ nudged: 1 });
+  });
+
   it("an older-flow plan: the hand nudge leaves out people who have voted", async () => {
     const [placeId] = await seedPlaces(env, 1);
     const org = await signIn(env);

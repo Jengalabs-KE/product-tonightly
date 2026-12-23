@@ -8,6 +8,10 @@ Check (`.review/idecide-phone-r1.md`): no blockers, no majors. Database step 202
 
 Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a day with no time) is fixed in this commit. The two database steps are now 20261224020000 and 20261224020100.
 
+## 23 Dec 2026: notifications ask only for what the plan allows (pf35e2), checked and ready to land
+
+Review (`.review/pf35e2-r1.md`): no blockers, no majors, six minors.
+
 ## 23 Dec 2026: joining a plan by WhatsApp works again (pxwajoin), checked and ready to land
 
 Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.
@@ -15,6 +19,10 @@ Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on mai
 ## 23 Dec 2026: phone app bugs (pfp4), checked and ready to land
 
 Review (`.review/pfp4-r1.md`): no blockers, no majors, four minors.
+
+## 23 Dec 2026: notifications about a plan only ask for what the plan allows (pf35e2), built, not yet checked
+
+The join, reopen and "no place yet" messages match Simply decide, one-place and "I decide" plans. No "pitch" reminder goes to a friend who cannot add a place. Another branch exists for this task: land one. Details in `.handover/pf35e2.md`.
 
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 

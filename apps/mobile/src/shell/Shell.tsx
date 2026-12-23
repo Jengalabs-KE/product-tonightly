@@ -6,6 +6,7 @@ import { ErrorScreen } from "./ErrorBoundary";
 import { makeClient, sessionClient } from "./api";
 import { PLATFORM } from "./config";
 import { deviceId as loadDeviceId } from "./device";
+import { forgetPreviousInstall } from "./freshInstall";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
 import { dropNotTold, keepNotTold, loadNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
@@ -31,6 +32,8 @@ const Ctx = createContext<ShellDeps | null>(null);
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
   // Every screen reads and writes through this, so nothing of an account that left is shown or kept again.
   const kv = LeavingKv.of(opts.kv ?? defaultKv, phoneData);
+  // Only on the phone's own store: a stand-in on memory has nothing left over from before.
+  if (!opts.kv) await forgetPreviousInstall(kv);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   await loadNotTold(kv);

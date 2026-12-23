@@ -8,6 +8,7 @@ import pytest
 from conftest import ROOFTOP_GID, WEB
 
 from tonightly_gmaps import parse
+from tonightly_gmaps._reuse import price
 from tonightly_gmaps.record import page_url, search_url
 
 ROOFTOP_URL = ("https://www.google.com/maps/place/Test+Rooftop+Lounge/data=!4m7!3m6!1s0xaaa1:0xbbb1"
@@ -101,6 +102,21 @@ def test_closed_status(body, status):
 def test_rating_and_count(body, rating, count):
     f = _facts(body)
     assert (f["rating"], f["rating_count"]) == (rating, count)
+
+
+@pytest.mark.parametrize("shown, band", [
+    ("$20–30", None), ("$10-20", None), ("$100+", None), ("€10–20", None),  # a range in other money: no guess
+    ("$ 20–30", None), ("US$20–30", None), ("20–30 €", None), ("$$$$$", None),
+    ("$", 1), ("$$", 2), ("$$$$", 4), ("€€", 2), ("$$ · Moderate", 2),
+    ("KES 1,000–2,000", 2), ("KSh 4,000+", 4),
+])
+@pytest.mark.parametrize("body", [
+    '<span role="img" aria-label="Price: {0}">{0}</span>',
+    '<span role="img" aria-label="Price: {0}"></span>',
+    '<span role="img" aria-label="Price range">{0}</span>',
+])
+def test_price_label_to_band(body, shown, band):
+    assert price.band(_facts(body.format(shown))["price"]) == band
 
 
 def test_a_page_without_a_place_name_is_not_a_place():

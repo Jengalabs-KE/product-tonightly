@@ -14,13 +14,19 @@ facts for a person (a rival marking a place closed is a known trick).
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from typing import Protocol
 
+from ._reuse import match as loader
 from ._reuse import pii
+from .match import Target
 from .record import GmapsPlace
 from .takedown import Block
+
+# The places a run reads: where people go out. The order breaks ties between places viewed as often.
+GOING_OUT = ["drinks", "nightlife", "food", "events", "culture"]
+VIEW_DAYS = 30
 
 
 @dataclass
@@ -39,7 +45,7 @@ def load_rows(rec: GmapsPlace, place_id: str, source_id: str) -> list[LoadRow]:
         }))
     rows.append(LoadRow("place_sources", {
         "place_id": place_id, "source": prov.source, "source_id": prov.external_id,
-        "licence": "Google Maps public page (terms not cleared)", "attribution": prov.credit,
+        "licence": "Google Maps public page (Google's terms forbid this; DECISIONS #46)", "attribution": prov.credit,
         "fetched_at": prov.fetched_at, "release": prov.extract_version,
         "raw_facts": {**rec.facts(), "phone": rec.phone, "url": prov.url, "licence_class": prov.licence_class,
                       "credit": prov.credit, "extract_version": prov.extract_version},
@@ -74,6 +80,10 @@ class Source:
 class Store(Protocol):
     def source(self) -> Source | None: ...
     def blocks(self) -> list[Block]: ...
+    def optouts(self) -> list[tuple[str, str]]: ...
+    def targets(self) -> list[Target]: ...
+    def with_handles(self, targets: list[Target]) -> list[Target]: ...
+    def nearby(self, target: Target) -> list[Target]: ...
     def find_place(self, google_place_id: str) -> str | None: ...
     def write(self, place_id: str, rows: list[LoadRow]) -> None: ...
     def close(self) -> None: ...
@@ -107,6 +117,75 @@ class PgStore:
         ).fetchall()
         self.conn.commit()
         return [Block(*r) for r in rows]
+
+    def optouts(self) -> list[tuple[str, str]]:
+        rows = self.conn.execute("select lower(pattern), scope from public.source_optouts").fetchall()
+        self.conn.commit()
+        return [(p, s) for p, s in rows]
+
+    def targets(self) -> list[Target]:
+        """Our live going-out places with no takedown hold, most viewed first."""
+        rows = self.conn.execute(
+            """with views as (
+                 select place_id, count(*) as n from public.events_raw
+                  where name = 'place_viewed' and place_id is not null
+                    and occurred_at > now() - make_interval(days => %(days)s)
+                  group by place_id)
+               select p.id::text, p.name, extensions.st_y(p.location::extensions.geometry),
+                      extensions.st_x(p.location::extensions.geometry), p.category, a.name, c.name, p.phone,
+                      p.website,
+                      (select s.raw_facts ->> 'url' from public.place_sources s
+                        where s.place_id = p.id and s.source = 'google_maps_web'
+                        order by s.fetched_at desc limit 1),
+                      coalesce(v.n, 0)::int
+                 from public.places p
+                 left join public.areas a on a.id = p.area_id
+                 left join public.cities c on c.id = p.city_id
+                 left join views v on v.place_id = p.id
+                where p.listing_status = 'live' and p.status <> 'closed_permanently'
+                  and p.category = any(%(categories)s)
+                  and private.admin_takedown_hold('places', p.id) is null
+                order by coalesce(v.n, 0) desc, array_position(%(categories)s, p.category),
+                         (p.phone is null and p.website is null), p.name, p.id""",
+            {"days": VIEW_DAYS, "categories": GOING_OUT},
+        ).fetchall()
+        self.conn.commit()
+        return [Target(i, n, lat, lng, cat, area, city, phone, web, url, views)
+                for i, n, lat, lng, cat, area, city, phone, web, url, views in rows]
+
+    def with_handles(self, targets: list[Target]) -> list[Target]:
+        """The same places with what an opt-out may name and a targets file does not carry: the
+        Instagram and outside IDs we hold, and our website when the file gives none."""
+        rows = self.conn.execute(
+            """select p.id::text, p.website, p.instagram,
+                      coalesce((select array_agg(e.external_id) from public.place_external_ids e
+                                 where e.place_id = p.id), '{}')
+                 from public.places p where p.id = any(%s::uuid[])""",
+            ([t.place_id for t in targets],),
+        ).fetchall()
+        self.conn.commit()
+        held = {i: (web, insta, tuple(ids)) for i, web, insta, ids in rows}
+        out = []
+        for t in targets:
+            web, insta, ids = held.get(t.place_id.lower(), (None, None, ()))
+            out.append(replace(t, website=t.website or web, instagram=insta or t.instagram,
+                               external_ids=ids or t.external_ids))
+        return out
+
+    def nearby(self, target: Target) -> list[Target]:
+        """Our other places close by, of any category: a page may fit one of them better."""
+        rows = self.conn.execute(
+            """select p.id::text, p.name, extensions.st_y(p.location::extensions.geometry),
+                      extensions.st_x(p.location::extensions.geometry), p.category, p.phone, p.website
+                 from public.places p
+                where p.listing_status in ('live', 'candidate') and p.id <> %(id)s::uuid
+                  and extensions.st_dwithin(p.location,
+                        extensions.st_setsrid(extensions.st_makepoint(%(lng)s, %(lat)s), 4326)::extensions.geography,
+                        %(radius)s)""",
+            {"id": target.place_id, "lat": target.lat, "lng": target.lng, "radius": loader.NEAR_LARGE_M},
+        ).fetchall()
+        self.conn.commit()
+        return [Target(i, n, lat, lng, cat, phone=phone, website=web) for i, n, lat, lng, cat, phone, web in rows]
 
     def find_place(self, google_place_id: str) -> str | None:
         row = self.conn.execute(

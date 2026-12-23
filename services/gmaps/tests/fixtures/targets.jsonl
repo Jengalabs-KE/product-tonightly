@@ -1,0 +1,5 @@
+# Made-up places for the dry run (saved pages in tests/fixtures/web).
+{"place_id": "00000000-0000-4000-8000-000000000001", "name": "Test Rooftop Lounge", "lat": -1.2921, "lng": 36.8219, "category": "drinks", "city": "Nairobi"}
+{"place_id": "00000000-0000-4000-8000-000000000002", "name": "Test Direct Grill", "lat": -1.29, "lng": 36.8, "category": "food", "city": "Nairobi"}
+{"place_id": "00000000-0000-4000-8000-000000000003", "name": "Test Twin Cafe", "lat": -1.28, "lng": 36.81, "category": "food", "city": "Nairobi"}
+{"place_id": "00000000-0000-4000-8000-000000000004", "name": "Test Nowhere Bar", "lat": -1.27, "lng": 36.81, "category": "drinks", "city": "Nairobi"}

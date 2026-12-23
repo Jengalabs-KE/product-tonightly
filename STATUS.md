@@ -4,6 +4,10 @@
 
 Review (`.review/pf35c-r1.md`): no blockers, no majors, two minors.
 
+## 23 Dec 2026: confirming an earlier time no longer leaves a plan open (pxstale2), checked and ready to land
+
+Review (`.review/pxstale2-r1.md`): no blockers; the one major is already on main and has its own task (pxstale3), so this adds none.
+
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.

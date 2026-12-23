@@ -1,12 +1,18 @@
 // pb7 web: rules behind the v3 Takes feed and "Your Take is up". Same rules as the phone (apps/mobile/src/features/
 // takes/Feed.tsx). Only our own members' Takes show: never a scraped reviewer's name or photo (decision 46).
+import { tapReaction } from "../../_lib/takes";
 import type { Take } from "./takes";
 
 /** Undo after posting stays open this long (v3 `take-posted`). */
 export const UNDO_MS = 10_000;
 export const undoOpen = (postedAt: number, now: number): boolean => now - postedAt < UNDO_MS;
 
-export type FeedRow = { take: Take; where?: string };
+export type FeedRow = {
+  take: Take;
+  where?: string;
+  /** The place or event name is still on its way: the card holds room for it. */
+  naming?: boolean;
+};
 export type Seg = "friends" | "near" | "yours";
 
 /** Friends' Takes from the Seen feed: its Take items only (visits stay on Seen), with the place or event name. */
@@ -110,9 +116,54 @@ export function idLock() {
 /** The key a Take's place or event name is looked up by. */
 export const targetKey = (t: Pick<Take, "target">): string => (t.target.kind === "place" ? `place:${t.target.placeId}` : `event:${t.target.eventId}`);
 
-/** A late place or event name fills in the cards still shown; a card that is gone stays gone. */
-export function withName<R extends { take: Take; where?: string }>(rows: readonly R[], key: string, name: string): R[] {
-  return rows.map((r) => (targetKey(r.take) === key ? { ...r, where: name } : r));
+/** A late place or event name fills in the cards still shown; a card that is gone stays gone. No name ends the wait. */
+export function withName<R extends FeedRow>(rows: readonly R[], key: string, name: string | null): R[] {
+  return rows.map((r) => (targetKey(r.take) === key ? { ...r, where: name ?? r.where, naming: false } : r));
+}
+
+/**
+ * Your tap shows on the card at once; the API's own count replaces it when it answers, and a failed call puts the card
+ * back as it was (M8-11, as QuickReactions does). False when it failed.
+ */
+export async function reactNow<R extends FeedRow>(
+  call: () => Promise<Take["reactions"]>, take: Take, kind: string, update: (f: (rows: readonly R[]) => R[]) => void,
+): Promise<boolean> {
+  const { counts, mine } = tapReaction(take.reactions.counts, take.reactions.mine, kind);
+  update((rows) => withReactions(rows, take.id, { counts, mine }));
+  try {
+    const answer = await call();
+    update((rows) => withReactions(rows, take.id, answer));
+    return true;
+  } catch {
+    update((rows) => withReactions(rows, take.id, take.reactions));
+    return false;
+  }
+}
+
+/** Shown over a list that came back from memory when reading it again failed. */
+export const STALE = "We couldn't refresh this. It's what was here before.";
+
+/**
+ * Reads the friends' Takes again from the top, as far as they had been read (`upTo` is the old next page, null when it
+ * had been read to the end), so a kept list comes back as long as it was.
+ */
+export async function readAgain(fetchPage: (page: number) => Promise<SeenPage>, upTo: number | null, max = 20): Promise<FriendsState> {
+  let state = await readFriendsPages(fetchPage, 0);
+  for (let n = 0; n < max && state.next !== null && (upTo === null || state.next < upTo); n++) state = await readFriendsPages(fetchPage, state.next, state.rows);
+  return state;
+}
+
+/**
+ * The fresh rows, over the ones on screen: a name already found stays, a reaction tapped since the read began stays,
+ * and a Take deleted since then does not come back.
+ */
+export function refreshed(shown: readonly FeedRow[], fresh: readonly FeedRow[], tapped: ReadonlySet<string>, deleted: ReadonlySet<string>): FeedRow[] {
+  const old = new Map(shown.map((r) => [r.take.id, r]));
+  return fresh.filter((r) => !deleted.has(r.take.id)).map((r) => {
+    const before = old.get(r.take.id);
+    const where = r.where ?? before?.where;
+    return { ...r, where, naming: where ? false : r.naming, take: before && tapped.has(r.take.id) ? { ...r.take, reactions: before.take.reactions } : r.take };
+  });
 }
 
 /** Deletes a Take, and only after the call answers drops its card (through `update`). If the call fails it throws and the cards stay. */

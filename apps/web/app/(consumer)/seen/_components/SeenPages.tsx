@@ -9,7 +9,10 @@ import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, errorText, useSession } from "@/src/consumer/session/SessionProvider";
 import { feedState, inviteState, listState } from "../_lib/states";
-import { makeSeenApi, mergePage, nameOf, sharedLine, targetHref, tokenFrom, visitLine, type InviteLink, type InvitePreview, type SeenApi, type SeenFeed, type SeenItem } from "../_lib/seen-api";
+import { makeSeenApi, mergePage, nameOf, readFeedAgain, sharedLine, targetHref, tokenFrom, visitLine, type InviteLink, type InvitePreview, type SeenApi, type SeenFeed, type SeenItem } from "../_lib/seen-api";
+import { STALE } from "../../takes/_lib/feed";
+import { forgetIfSignedOut, keep, kept } from "../../takes/_lib/kept";
+import { InviteSkeleton, PeopleSkeleton, TakeListSkeleton } from "../../takes/_components/Skeletons";
 
 const SESSION_KEY = "tn.session.v1";
 
@@ -49,10 +52,6 @@ function useSeenApi(): SeenApi {
       }),
     [api],
   );
-}
-
-function Spinner() {
-  return <div style={{ padding: "2rem 0", textAlign: "center" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" role="progressbar" aria-label="Loading" /></div>;
 }
 
 function Failed({ message, onRetry }: { message: string; onRetry: () => void }) {
@@ -95,16 +94,33 @@ function Item({ i }: { i: SeenItem }) {
 /** The Seen feed. */
 export function SeenFeedPage() {
   const seen = useSeenApi();
-  const [feed, setFeed] = useState<SeenFeed | null>(null);
+  // Coming back, the feed shows as it was left and is read again behind.
+  const [before] = useState(() => kept<SeenFeed>("seen") ?? null);
+  const [feed, setFeed] = useState<SeenFeed | null>(before);
+  const [reading, setReading] = useState(before !== null);
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [more, setMore] = useState(false);
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let gone = false;
-    seen.feed(0).then((f) => { if (!gone) { setFeed(f); setError(null); } }, (e) => !gone && setError(errorText(e)));
+    (before ? readFeedAgain((p) => seen.feed(p), before.nextPage) : seen.feed(0)).then(
+      (f) => { if (!gone) { setFeed(f); setError(null); setStale(false); setReading(false); } },
+      (e) => {
+        if (gone) return;
+        setReading(false);
+        if (before) setStale(true);
+        else setError(errorText(e));
+      },
+    );
     return () => { gone = true; };
-  }, [seen, attempt]);
+  }, [seen, attempt, before]);
+  useEffect(() => {
+    if (!feed) return;
+    keep("seen", feed);
+  }, [feed]);
+  useEffect(() => forgetIfSignedOut, []);
 
   const loadMore = useCallback(async () => {
     if (feed?.nextPage == null) return;
@@ -129,7 +145,8 @@ export function SeenFeedPage() {
         </div>
         <ButtonLink href="/seen/find" variant="secondary" size="sm" icon="users">Find friends</ButtonLink>
       </header>
-      {view.kind === "loading" ? <Spinner /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /> : view.kind === "cold" ? (
+      {stale ? <Notice tone="warning">{STALE}</Notice> : null}
+      {view.kind === "loading" ? <TakeListSkeleton label="Loading Seen" actions={false} /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setError(null); setAttempt((n) => n + 1); }} /> : view.kind === "cold" ? (
         <>
           <EmptyState kind="quiet-feed" title="Seen starts with your people." body="Follow friends from your crews, or send them your invite link. Plansy never reads your contacts." />
           <div><ButtonLink href="/seen/find">Find friends</ButtonLink></div>
@@ -139,7 +156,7 @@ export function SeenFeedPage() {
       ) : (
         <>
           {view.feed.items.map((i) => <Item key={i.id} i={i} />)}
-          {view.more ? <div><Button variant="secondary" loading={more} onClick={() => void loadMore()}>Show more</Button></div> : null}
+          {view.more ? <div><Button variant="secondary" loading={more} disabled={reading} onClick={() => void loadMore()}>Show more</Button></div> : null}
           {error ? <Notice tone="error">{error}</Notice> : null}
         </>
       )}
@@ -212,7 +229,7 @@ export function FindFriendsPage() {
       </div>
       <section className="c-panel-flat" aria-labelledby="ff-people">
         <Text variant="title-3" as="h2" id="ff-people">People you plan with</Text>
-        {list.kind === "loading" ? <Spinner /> : list.kind === "error" ? <Failed message={list.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : list.kind === "empty" ? (
+        {list.kind === "loading" ? <PeopleSkeleton /> : list.kind === "error" ? <Failed message={list.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : list.kind === "empty" ? (
           <EmptyState kind="quiet-feed" title="No crew-mates yet." body="Start a plan or a crew: the people in it show up here to follow." />
         ) : (
           <ul style={{ listStyle: "none", padding: 0, margin: "0.75rem 0 0" }}>
@@ -292,7 +309,7 @@ export function InvitePage({ token: raw }: { token: string }) {
   const here = `/seen/invite/${token}`;
   return (
     <div className="c-wrap c-narrow c-center c-stack" style={{ paddingTop: "2rem", alignItems: "center", maxWidth: 480, gap: "0.875rem" }}>
-      {view.kind === "loading" ? <Spinner /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : (
+      {view.kind === "loading" ? <InviteSkeleton /> : view.kind === "error" ? <Failed message={view.message} onRetry={() => { setLoadError(null); setAttempt((n) => n + 1); }} /> : (
         <>
           <Avatar name={name} size={64} decorative />
           <Text variant="title-2" as="h1">{view.kind === "mine" ? "This is your invite link" : `${name} invited you to Plansy`}</Text>

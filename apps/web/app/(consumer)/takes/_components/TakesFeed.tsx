@@ -7,15 +7,17 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Avatar, Stars, Text } from "@tonightly/ui-web";
+import { Avatar, Skeleton, Stars, Text } from "@tonightly/ui-web";
 import { ArtEmptyState, Button, Chip, ChipRow, NavBar, Notice, Segmented } from "@tonightly/ui-web/v2";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import { tokenGetter } from "../../seen/_components/SeenPages";
 import { nameOf, targetHref, makeSeenApi } from "../../seen/_lib/seen-api";
 import { composeCalls } from "../_lib/compose";
-import { byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, readFriendsPages, targetKey, vibeLabel, vibesIn, withName, withReactions, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
+import { STALE, byVibe, cardReactions, deleteThenDrop, idLock, moreFriends, reactNow, readAgain, readFriendsPages, refreshed, targetKey, vibeLabel, vibesIn, withName, type FeedRow, type FriendsState, type SeenPage, type Seg } from "../_lib/feed";
+import { changeKept, forgetIfSignedOut, keep, kept } from "../_lib/kept";
 import type { Take } from "../_lib/takes";
+import { TakeListSkeleton } from "./Skeletons";
 
 const SEGS: Array<{ value: Seg; label: string }> = [
   { value: "friends", label: "Friends" },
@@ -72,16 +74,19 @@ function YourTakeMenu({ take, where, onDelete }: { take: Take; where?: string; o
 }
 
 /** The feed, drawn from plain values (tests render it). */
-export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error }: {
+export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe, onLeave, onRetry, more, onReact, onDelete, error, stale }: {
   seg: Seg; rows: FeedRow[]; vibe: string | null; loading: boolean; failed: boolean; onSeg: (s: Seg) => void; onVibe: (v: string | null) => void; onLeave?: () => void; onRetry?: () => void;
   /** Older friends' Takes exist. */
-  more?: { busy: boolean; onMore: () => void };
+  more?: { busy: boolean; waiting?: boolean; onMore: () => void };
+  /** The rows are from before and could not be read again. */
+  stale?: boolean;
   onReact?: (take: Take, kind: string, on: boolean) => void;
   onDelete?: (take: Take) => Promise<void>;
   error?: string | null;
 }) {
   const vibes = vibesIn(rows.map((r) => r.take));
-  const shown = byVibe(rows, vibe);
+  // A kept vibe that no Take carries any more filters nothing: there would be no chip to switch it off.
+  const shown = byVibe(rows, vibe && vibes.includes(vibe) ? vibe : null);
   return (
     <div className="c-wrap c-narrow c-stack" style={{ paddingTop: "1rem", maxWidth: 640 }} data-testid="takes">
       <NavBar title="Takes" right={<Link href={LEAVE} className="tn-t-label" style={TAP}>Leave a Take</Link>} />
@@ -91,28 +96,29 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
           {vibes.map((v) => <Chip key={v} size="sm" selected={vibe === v} onPress={() => onVibe(vibe === v ? null : v)}>{vibeLabel(v)}</Chip>)}
         </ChipRow>
       ) : null}
+      {stale && seg !== "near" ? <Notice tone="info">{STALE}</Notice> : null}
       {seg === "near" ? (
         <Notice tone="info">Takes near you open soon. Friends' Takes and your own are here now.</Notice>
       ) : loading ? (
-        <div role="status"><Text variant="body" color="muted" as="p">Loading Takes…</Text></div>
+        <TakeListSkeleton label="Loading Takes" />
       ) : failed ? (
         <Notice tone="error" action="Try again" onAction={onRetry}>We couldn't load these Takes.</Notice>
       ) : rows.length === 0 ? (
         <div className="c-stack" style={{ gap: "0.75rem" }}>
           <ArtEmptyState art="empty-takes" title={seg === "yours" ? "No Takes yet" : "No Takes from friends yet"}
             body="After a night out, a Take takes 20 seconds and helps your crew pick next time." action="Leave a Take" onAction={() => onLeave?.()} />
-          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy} onClick={more.onMore}>More Takes</Button></div> : null}
+          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy || more.waiting} onClick={more.onMore}>More Takes</Button></div> : null}
         </div>
       ) : (
         <div className="c-stack" style={{ gap: "0.75rem" }}>
-          {shown.map(({ take, where }) => {
+          {shown.map(({ take, where, naming }) => {
             const who = take.mine ? "You" : nameOf(take.author);
             return (
               <article key={take.id} className="c-panel-flat" data-testid={`takes-card-${take.id}`}>
                 <div style={{ display: "flex", gap: "0.75rem", alignItems: "center" }}>
                   <Avatar name={who} size={36} decorative />
                   <div style={{ flex: 1 }}>
-                    <Text variant="body"><strong>{who}</strong>{where ? <>{" at "}<Link href={targetHref(take.target)}><strong>{where}</strong></Link></> : null}</Text>
+                    <Text variant="body"><strong>{who}</strong>{where ? <>{" at "}<Link href={targetHref(take.target)}><strong>{where}</strong></Link></> : naming ? <span aria-hidden data-testid="takes-naming">{" at "}<span style={{ display: "inline-block" }}><Skeleton width={96} height={12} radius={6} /></span></span> : null}</Text>
                     <Stars value={take.overall} />
                     {take.status !== "live" ? <Text variant="caption" color="muted" as="p">{take.status === "removed" ? "Removed" : "Hidden while we check it"}</Text> : null}
                   </div>
@@ -131,7 +137,7 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
               </article>
             );
           })}
-          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy} onClick={more.onMore}>More Takes</Button></div> : null}
+          {more ? <div><Button kind="tinted" size="sm" loading={more.busy} disabled={more.busy || more.waiting} onClick={more.onMore}>More Takes</Button></div> : null}
         </div>
       )}
       {error ? <Notice tone="error">{error}</Notice> : null}
@@ -140,53 +146,87 @@ export function TakesFeedView({ seg, rows, vibe, loading, failed, onSeg, onVibe,
 }
 
 type Loaded = FriendsState | "failed";
+type Data = Partial<Record<Seg, Loaded>>;
+/** What the way back needs: the tab, the vibe and the rows of each tab. A failed load is not kept. */
+type Kept = { seg: Seg; vibe: string | null; data: Data };
+const KEPT = "takes";
+const withRows = (data: Data, s: Seg, f: (rows: readonly FeedRow[]) => FeedRow[]): Data => {
+  const v = data[s];
+  return v && v !== "failed" ? { ...data, [s]: { ...v, rows: f(v.rows) } } : data;
+};
 
 export function TakesFeed() {
   const { api } = useSession();
   const router = useRouter();
-  const [seg, setSeg] = useState<Seg>("friends");
-  const [vibe, setVibe] = useState<string | null>(null);
-  const [data, setData] = useState<Partial<Record<Seg, Loaded>>>({ near: { rows: [], next: null } });
+  // Coming back, the page opens as it was left and reads again behind.
+  const [before] = useState(() => kept<Kept>(KEPT));
+  const [seg, setSeg] = useState<Seg>(before?.seg ?? "friends");
+  const [vibe, setVibe] = useState<string | null>(before?.vibe ?? null);
+  const [data, setData] = useState<Data>(before?.data ?? { near: { rows: [], next: null } });
+  const [read, setRead] = useState<ReadonlySet<Seg>>(new Set());
+  const [stale, setStale] = useState<ReadonlySet<Seg>>(new Set());
   const [moreBusy, setMoreBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const getToken = useMemo(() => tokenGetter(api), [api]);
   const seen = useMemo(() => makeSeenApi({ baseUrl: API_URL, deviceId: typeof window === "undefined" ? undefined : deviceId(), getToken }), [getToken]);
   const calls = useMemo(() => composeCalls(API_URL, getToken, deviceId()), [getToken]);
   const have = data[seg] !== undefined;
+  const shownData = useRef(data);
+  // What was tapped or deleted here since the list was last read.
+  const tapped = useRef(new Set<string>()).current;
+  const deleted = useRef(new Set<string>()).current;
 
   useEffect(() => {
-    if (have || seg === "near") return undefined;
+    shownData.current = data;
+    keep<Kept>(KEPT, { seg, vibe, data: Object.fromEntries(Object.entries(data).filter(([, v]) => v !== "failed")) });
+  }, [seg, vibe, data]);
+  useEffect(() => forgetIfSignedOut, []);
+
+  const update = (s: Seg, f: (rows: readonly FeedRow[]) => FeedRow[]) => {
+    setData((x) => withRows(x, s, f));
+    changeKept<Kept>(KEPT, (k) => ({ ...k, data: withRows(k.data, s, f) }));
+  };
+
+  useEffect(() => {
+    if (seg === "near" || read.has(seg)) return undefined;
     let gone = false;
-    const load: Promise<Loaded> = seg === "friends"
-      ? readFriendsPages((p) => seen.feed(p) as Promise<SeenPage>, 0)
-      : calls.myTakes().then((r) => ({ rows: r.takes.map((take) => ({ take })), next: null }));
+    const v = shownData.current[seg];
+    const old = v && v !== "failed" ? v : null;
+    const named = new Set(old?.rows.filter((r) => r.where).map((r) => r.take.id));
+    const page = (p: number) => seen.feed(p) as Promise<SeenPage>;
+    const load: Promise<FriendsState> = seg === "friends"
+      ? (old ? readAgain(page, old.next) : readFriendsPages(page, 0))
+      : calls.myTakes().then((r) => ({ rows: r.takes.map((take) => ({ take, naming: !named.has(take.id) })), next: null }));
     load.then(
       (r) => {
         if (gone) return;
-        setData((x) => ({ ...x, [seg]: r }));
-        if (seg !== "yours" || r === "failed") return;
+        setData((x) => {
+          const now = x[seg];
+          return { ...x, [seg]: now && now !== "failed" ? { ...r, rows: refreshed(now.rows, r.rows, tapped, deleted) } : r };
+        });
+        setRead((s) => new Set(s).add(seg));
+        setStale((s) => new Set([...s].filter((y) => y !== seg)));
+        if (seg !== "yours") return;
         // Your Takes carry no place name: they show at once, then each place or event name fills in as it arrives.
-        const targets = new Map(r.rows.map(({ take: t }) => [targetKey(t), t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId }]));
+        const targets = new Map(r.rows.filter((x) => !named.has(x.take.id)).map(({ take: t }) => [targetKey(t), t.target.kind === "place" ? { kind: "place" as const, id: t.target.placeId } : { kind: "event" as const, id: t.target.eventId }]));
         for (const [key, target] of targets) {
-          void calls.name(target).then((name) => {
-            // No "gone" check: this effect's cleanup runs as soon as the rows land. The update only touches Yours.
-            if (!name) return;
-            setData((x) => {
-              const v = x.yours;
-              return v && v !== "failed" ? { ...x, yours: { ...v, rows: withName(v.rows, key, name) } } : x;
-            });
-          }, () => undefined);
+          // No "gone" check: this effect's cleanup runs as soon as the rows land. The update only touches Yours.
+          void calls.name(target).then((name) => update("yours", (rows) => withName(rows, key, name)), () => update("yours", (rows) => withName(rows, key, null)));
         }
       },
-      () => { if (!gone) setData((x) => ({ ...x, [seg]: "failed" })); },
+      () => {
+        if (gone) return;
+        if (!old) return setData((x) => ({ ...x, [seg]: "failed" }));
+        // What was kept stays on screen; say it could not be read again.
+        setRead((s) => new Set(s).add(seg));
+        setStale((s) => new Set(s).add(seg));
+      },
     );
     return () => { gone = true; };
-  }, [have, seg, seen, calls]);
+  }, [have, read, seg, seen, calls]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cur = data[seg];
   const rows = cur && cur !== "failed" ? cur.rows : [];
-  const update = (s: Seg, f: (rows: FeedRow[]) => FeedRow[]) =>
-    setData((x) => { const v = x[s]; return v && v !== "failed" ? { ...x, [s]: { ...v, rows: f(v.rows) } } : x; });
 
   const loadMore = async () => {
     const v = data.friends;
@@ -199,26 +239,27 @@ export function TakesFeed() {
     setMoreBusy(false);
   };
 
-  // One reaction call per Take at a time: a second tap waits for the first answer, so answers never cross.
+  // One reaction call per Take at a time: a tap while one is out does nothing, so answers never cross.
   const lock = useRef(idLock()).current;
   const react = async (take: Take, kind: string, on: boolean) => {
+    if (lock.busy(take.id)) return;
     setError(null);
-    try {
+    tapped.add(take.id);
+    const call = async () => {
       const r = await lock.run(take.id, () => calls.react(take.id, kind, on));
-      if (r.ran) update("friends", (rows) => withReactions(rows, take.id, r.value));
-    } catch {
-      setError("That reaction didn't go through. Try again in a moment.");
-    }
+      return r.ran ? r.value : take.reactions;
+    };
+    if (!(await reactNow(call, take, kind, (f) => update("friends", f)))) setError("That reaction didn't go through. Try again in a moment.");
   };
 
-  const remove = (take: Take) => deleteThenDrop<FeedRow>(calls.deleteTake, take.id, (f) => update("yours", f));
+  const remove = (take: Take) => deleteThenDrop<FeedRow>(calls.deleteTake, take.id, (f) => { deleted.add(take.id); update("yours", (rows) => f([...rows])); });
 
   const friendsNext = seg === "friends" && cur && cur !== "failed" ? cur.next : null;
   return (
-    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error}
+    <TakesFeedView seg={seg} vibe={vibe} rows={rows} loading={cur === undefined} failed={cur === "failed"} error={error} stale={stale.has(seg)}
       onSeg={(s) => { setSeg(s); setVibe(null); setError(null); }} onVibe={setVibe} onLeave={() => router.push(LEAVE)}
       onRetry={() => setData((x) => { const next = { ...x }; delete next[seg]; return next; })}
-      more={friendsNext !== null ? { busy: moreBusy, onMore: () => void loadMore() } : undefined}
+      more={friendsNext !== null ? { busy: moreBusy, waiting: !read.has("friends"), onMore: () => void loadMore() } : undefined}
       onReact={(t, k, on) => void react(t, k, on)} onDelete={remove} />
   );
 }

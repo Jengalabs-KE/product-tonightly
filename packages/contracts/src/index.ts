@@ -33,6 +33,7 @@ export * from "./routes";
 export * from "./client";
 export * from "./invite";
 export * from "./phone";
+export * from "./test-venues"; // pt4: made-up venues and the friends' test
 export * from "./bookings";
 export * from "./shareLink";
 // pb5: Tilly books demo venues. Its own route table until the integrator spreads it into `routes`.

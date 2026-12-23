@@ -12,6 +12,7 @@
  *
  * It shares its state with the built full screen through `useBookingForm.ts`.
  */
+import { isMadeUpVenueName, MADE_UP_VENUE } from "@tonightly/contracts";
 import { Illustration, formatClock } from "@tonightly/ui-native";
 import { Button, Chip, ChipRow, Field, GroupedList, Icon, Notice, Sheet, Stepper, Text, useTheme } from "@tonightly/ui-native/v2";
 import { useRouter } from "expo-router";
@@ -93,6 +94,8 @@ function Body({ item, place, rules, onClose }: { item: BookingItem; place: Place
     onOwn: setDone,
   });
 
+  // pt4: a real place in the friends' test can be saved and planned, never booked.
+  if (place?.bookingNote) return <NotInTest item={item} note={place.bookingNote} onClose={onClose} />;
   if (!f.routeKnown) return <View style={{ padding: 16 }}><Text variant="body-lg" color="text-muted">{`Checking how ${item.venue} takes bookings…`}</Text></View>;
   if (done) return <Done outcome={done} venue={item.venue} item={item} onClose={onClose} />;
   // The venue's way of taking bookings could not be read, or there is none: say so and give the ways that work.
@@ -111,6 +114,7 @@ function VenueCard({ item }: { item: BookingItem }) {
       <Illustration kind={art.kind} variant={art.variant} style={{ width: 56, height: 56, borderRadius: 12 }} />
       <View style={{ flex: 1, gap: 2 }}>
         <Text variant="headline">{item.venue}</Text>
+        {isMadeUpVenueName(item.venue) ? <Text variant="footnote" color="text-2">{MADE_UP_VENUE}</Text> : null}
         {reasons.map((r) => (
           <View key={r} style={{ flexDirection: "row", gap: 6, alignItems: "center" }} testID="booking-reason">
             <Icon name="check-circle" size={14} fill color={c.success} />
@@ -288,6 +292,15 @@ function OtherWays({ place }: { place: Place }) {
 }
 
 /* ---------------- can't book through Plansy ---------------- */
+
+function NotInTest({ item, note, onClose }: { item: BookingItem; note: string; onClose: () => void }) {
+  return (
+    <View style={{ gap: 12, padding: 16 }} testID="not-in-test">
+      <Notice tone="plain" icon="info">{note}</Notice>
+      {item.onPlan ? <Button kind="tinted" icon="users-three" full onPress={() => { onClose(); item.onPlan?.(); }}>Plan this with friends</Button> : null}
+    </View>
+  );
+}
 
 function CantBook({ item, place, f, onClose }: { item: BookingItem; place: Place | null; f: BookingForm; onClose: () => void }) {
   const analytics = useAnalytics();

@@ -78,6 +78,13 @@ cfg() {
     STAGING_FIXED_BIND="$bind" STAGING_FIXED_HOST="$host" \
     docker compose -p plansy-staging --env-file "$HERE/staging.env.example" -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
 }
+# pt4: Docker replaces a container when this hash changes. The web keeps old copies of place pages, so the switch must replace it.
+web_hash() { TESTER_CODES="$1" cfg 127.0.0.1 "" config --hash web 2>/dev/null; }
+off_hash=$(web_hash ""); on_hash=$(web_hash on)
+if [ -n "$off_hash" ] && [ -n "$on_hash" ] && [ "$off_hash" != "$on_hash" ] && [ "$(web_hash on)" = "$on_hash" ]; then
+  echo "ok   [pt4] switching TESTER_CODES replaces the web container"
+else echo "FAIL [pt4] switching TESTER_CODES replaces the web container"; fail=1; fi
+check pt4 "runbook: open a real place after the switch" "$ROOT/docs/ops/TESTER-CODES.md" "Check the web kept no old pages."
 # block: only the fixed-link service out of a full config.
 block() { awk '/^  fixed-link:$/ {f=1; print; next} /^[^ ]/ || /^  [^ ]/ {f=0} f'; }
 cfg "" "" config --services > "$tmp/default.services"

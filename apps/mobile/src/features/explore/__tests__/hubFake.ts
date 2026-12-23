@@ -99,7 +99,7 @@ export function hubFake(o: { mount?: Mount; now?: Date; newAccount?: boolean; tr
     if ((m = path.match(/^\/places\/([^/]+)$/))) {
       const p = places.find((x) => x.id === m![1]);
       if (!p) return json(404, { error: { code: "not_found", message: "That place isn't listed." } });
-      return json(200, { place: { ...card(p), vibes: vibesOf(p.id), distanceM: null, address: p.address, cityId: null, phone: p.phone, whatsapp: p.whatsapp_number, website: p.website, instagram: p.instagram_handle, hours: p.hours as unknown as Record<string, unknown>, bookingMethod: p.booking_method, groupCapacity: p.group_capacity, ageLimit: p.age_limit, description: p.description, opensOn: p.opens_on, lastVerified: new Date(now.getTime() - 3 * 86_400_000).toISOString(), lastSeen: null, credits: [{ source: "fixture", licence: "made-up", attribution: "Made-up data (fixture)" }] } });
+      return json(200, { place: { ...card(p), vibes: vibesOf(p.id), distanceM: null, address: p.address, cityId: null, phone: p.phone, whatsapp: p.whatsapp_number, website: p.website, instagram: p.instagram_handle, hours: p.hours as unknown as Record<string, unknown>, bookingMethod: p.booking_method, groupCapacity: p.group_capacity, ageLimit: p.age_limit, description: p.description, opensOn: p.opens_on, bookingNote: (p as { bookingNote?: string }).bookingNote ?? null, lastVerified: new Date(now.getTime() - 3 * 86_400_000).toISOString(), lastSeen: null, credits: [{ source: "fixture", licence: "made-up", attribution: "Made-up data (fixture)" }] } });
     }
     if (path === "/events" && method === "GET") {
       const placeId = u.searchParams.get("placeId");

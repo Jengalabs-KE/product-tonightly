@@ -1,6 +1,7 @@
 // pfp4 on the place and event pages: presses (M3-13), Takes as list rows (M5-06), the photo tag and the tab fade
 // (M6-04), and page-shaped loading (M9-03). Made-up places, events and Takes (packages/fixtures).
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
+import { MADE_UP_VENUE, TEST_NO_BOOKING } from "@tonightly/contracts";
 import { MOTION } from "@tonightly/ui-native/v2";
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { ReactNode } from "react";
@@ -103,6 +104,28 @@ async function dims(el: HTMLElement) {
 }
 
 describe("place page", () => {
+  it("pt4: a made-up venue carries its label; a real one in the friends' test says booking isn't available, with no Book button", async () => {
+    const s = await setup();
+    const p = s.api.places[0]! as unknown as { id: string; name: string; bookingNote?: string };
+    params.value = { placeId: p.id };
+    const name = p.name;
+    p.name = `${name} (demo)`;
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByTestId("report-problem");
+    expect(screen.getByText(MADE_UP_VENUE)).toBeTruthy();
+    expect(screen.queryByText(TEST_NO_BOOKING)).toBeNull();
+    expect(screen.getByRole("button", { name: /^Book/ })).toBeTruthy();
+    cleanup();
+    p.name = name;
+    p.bookingNote = TEST_NO_BOOKING;
+    render(s.wrap(<PlaceScreen />));
+    await screen.findByTestId("report-problem");
+    expect(await screen.findByText(TEST_NO_BOOKING)).toBeTruthy();
+    expect(screen.queryByText(MADE_UP_VENUE)).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Book/ })).toBeNull();
+    delete p.bookingNote;
+  });
+
   it("M9-03, M6-04: loads as a page shape with the photo box already there under its tag", async () => {
     const s = await setup();
     const p = s.api.places[0]!;

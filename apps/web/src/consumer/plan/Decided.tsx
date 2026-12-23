@@ -4,7 +4,7 @@
 // this card only leads there, so a table asked for is always a table recorded.
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
+import { ALL_GONE_LINE, allGoneText, comingOf, eventOffHeadline, eventStatusWord, isMadeUpVenueName, MADE_UP_VENUE, tableSizeOf, type ResponseOf } from "@tonightly/contracts";
 import { Button, Text } from "@tonightly/ui-web/v2";
 import { eventHref, placeHref } from "../lib/format";
 import { errorText, useSession } from "../session/SessionProvider";
@@ -157,10 +157,12 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
   const off = eventOffHeadline(winner.target?.eventStatus);
   const runnersUp = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p);
   const when = windowText(plan);
+  // pt4: a real place in the friends' test is saved and planned, never booked.
+  const noBooking = organiser ? place?.bookingNote ?? null : null;
   const tonight = onTheNight(plan);
   // The booking page is the organiser's: ask for the table and save the answer, or open the one saved.
   const booked = plan.status === "booking" || plan.status === "booked";
-  const canBook = organiser && !!winner.placeId && (booked || plan.status === "locked");
+  const canBook = organiser && !!winner.placeId && (booked || (plan.status === "locked" && !noBooking));
   // A place we know is shut takes no table; one booked by hand can still be saved.
   const shut = isShut(place);
   const bookingLink = !canBook ? null : booked ? "See the booking" : shut ? "Booked it? Save it here" : "Book the table";
@@ -174,6 +176,7 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
           {off ? null : <span className="pl-pop pl-rise"><Disc icon="check" tone="success" size={64} /></span>}
           <p className="plw-itson-kicker t-overline">{off ?? "It's on"}</p>
           <Heading id="itson-h" variant="display">{href ? <Link href={href} className="plw-titlelink">{name}</Link> : name}</Heading>
+          {isMadeUpVenueName(place?.name ?? name) ? <Text variant="label" as="p">{MADE_UP_VENUE}</Text> : null}
           <Text variant="body" color="2" as="p">{when} · {going} coming{maybe ? ` · ${maybe} maybe` : ""}</Text>
         </div>
         {changed ? <Notice tone="warning"><b>{changed}.</b> The event page says so now. Check with the organiser before you go.</Notice> : null}
@@ -213,6 +216,7 @@ export function Decided({ data, onChange, initial, settle }: { data: PlanData; o
           {tonight ? <LinkButton href={`/night/${plan.id}`} kind={bookIsMain ? "tinted" : "filled"} size="sm">Open the night</LinkButton> : null}
           <LinkButton href={`/night/${plan.id}/square-up`} kind={bookIsMain || tonight ? "tinted" : "filled"} size="sm">Square up</LinkButton>
         </div>
+        {noBooking ? <Notice tone="dusk">{noBooking}</Notice> : null}
         {bookingLink ? (
           <div className="plw-stack plw-gap-top">
             {bookIsMain ? <Text variant="footnote" color="muted" as="p">Ask them for a table for {seats}, {when}. Plansy has not messaged them.</Text> : null}

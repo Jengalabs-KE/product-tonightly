@@ -89,3 +89,25 @@ it("a row whose caller passes no onBook, and an event's row, show no Book", asyn
   await draw([option("e", "Comedy Night", { kind: "event" })], { theme: "light", chat: true });
   expect(screen.queryByTestId("book-this")).toBeNull();
 });
+
+describe("a live find in the friends' test, its link taken out (pt4)", () => {
+  const live = (url: string) => option("live:x", "Web Find", { origin: "live", trust: "found", sources: [{ label: "Their site", url }] as AskOption["sources"], actions: [] });
+
+  it.each([false, true])("offers nothing to tap and says why (chat: %s)", async (chat) => {
+    const onOpenIn = vi.fn();
+    await draw([live("")], { theme: "light", chat, h: handlers({ onOpenIn }) });
+    expect(screen.getByText("The link is hidden in this test.")).toBeTruthy();
+    expect(screen.queryByText("Source")).toBeNull();
+    fireEvent.click(screen.getByTestId("option-live:x"));
+    expect(onOpenIn).not.toHaveBeenCalled();
+  });
+
+  it("with its link, it opens as before", async () => {
+    const onOpenIn = vi.fn();
+    await draw([live("https://find.example/x")], { theme: "light", h: handlers({ onOpenIn }) });
+    expect(screen.queryByText("The link is hidden in this test.")).toBeNull();
+    fireEvent.click(screen.getByText("Source"));
+    fireEvent.click(screen.getByTestId("option-live:x"));
+    expect(onOpenIn).toHaveBeenCalledTimes(2);
+  });
+});

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: made-up venues for testers carry their label (pt4), checked and ready to land
+
+Check of the fix (`.review/pt4-chk1.md`): no blockers, no majors, three minors. No server setting changed.
+
 ## 23 Dec 2026: plan deadlines, nudges and asks hold up (pvdead), checked and ready to land
 
 Check of the merge onto main (`.review/pvdead-main-chk.md`): no blockers, no majors, three minors.

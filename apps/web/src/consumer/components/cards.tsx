@@ -1,6 +1,6 @@
 // Place and event cards from the API's card shapes, drawn with the kit's cards.
 // Every card carries its trust label and a freshness line (docs/product/11 design notes).
-import { isPlaceStale, type ResponseOf } from "@tonightly/contracts";
+import { isMadeUpVenueName, isPlaceStale, MADE_UP_VENUE, type ResponseOf } from "@tonightly/contracts";
 import { Badge, EventCard, Freshness, PlaceCard, TrustLabel } from "@tonightly/ui-web";
 import { artFor, artVariant, distance, eventHref, freshness, joinMeta, kindLabel, money, placeHref, priceLine, whenLabel } from "../lib/format";
 
@@ -26,6 +26,7 @@ export function PlaceTile({ place, area, why, width = "auto", footerExtra }: { p
       badges={
         <span className="c-wrap-row" style={{ gap: 6 }}>
           {closed ? <Badge tone="warning" icon="warning">{closed}</Badge> : null}
+          {isMadeUpVenueName(place.name) ? <Badge tone="new">{MADE_UP_VENUE}</Badge> : null}
           {place.isClaimed ? <TrustLabel kind="claimed" /> : null}
           {place.status === "opening_soon" ? <Badge tone="new">Opening soon</Badge> : null}
         </span>

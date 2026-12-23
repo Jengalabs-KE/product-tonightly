@@ -62,3 +62,17 @@ create or replace view wh_export.users with (security_barrier = true) as
   left join public.taste_profiles t on t.user_id = u.id
 $view$, now());
 end $do$;
+
+-- 4. For the one-time clean-up of older withdrawals ---------------------------------------------------
+-- (apps/api/src/modules/consents/cleanup.ts). The service key cannot read or clear the taste lists
+-- itself. Counts only; `clear_taste` (pf20) removes one person's list and taste.
+create or replace function private.taste_lists_after_no() returns table (user_id uuid, places integer)
+language sql stable security definer set search_path = '' as $$
+  select n.user_id, count(*)::integer from ranking.taste_neighbours n
+   where (select c.granted from public.consents c where c.user_id = n.user_id and c.type = 'personalisation'
+          order by c.seq desc limit 1) = false
+   group by n.user_id
+$$;
+revoke execute on function private.taste_lists_after_no() from public, anon, authenticated;
+grant execute on function private.taste_lists_after_no() to service_role;
+grant execute on function private.clear_taste(uuid) to service_role;

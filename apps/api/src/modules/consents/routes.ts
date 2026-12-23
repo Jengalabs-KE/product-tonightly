@@ -5,6 +5,7 @@ import { ApiError } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { enqueueWhatsapp } from "../whatsapp/enqueue";
 import { clearAfterNo } from "./clear";
+import { retrying } from "./retry";
 import { latestConsent, lockConsent, personalisationCopy, readConsent, syncPersonalisationCopy, toConsent, type Row } from "./switch";
 
 export { latestConsent };
@@ -18,17 +19,6 @@ export { latestConsent };
 export async function requireConsent(tx: Tx, userId: string, type: z.infer<typeof ConsentType>, ask: string): Promise<void> {
   const c = await latestConsent(tx, userId, type);
   if (!c?.granted) throw new ApiError(403, "consent_needed", ask);
-}
-
-/** Again, a few times, when the database broke a deadlock: a withdrawal must not fail. Nothing was written. */
-async function retrying<T>(run: () => Promise<T>): Promise<T> {
-  for (let left = 5; ; left--) {
-    try {
-      return await run();
-    } catch (e) {
-      if (left <= 0 || (e as { code?: string }).code !== "40P01") throw e;
-    }
-  }
 }
 
 export const consentHandlers: Handlers = {

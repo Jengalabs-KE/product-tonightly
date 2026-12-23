@@ -39,6 +39,21 @@ export const OFF: Record<ConsentKind, { title: string; body: string; button: str
   },
 };
 
+/**
+ * Said after a yes that follows a no: what does not come back by itself, and where to set it again. Plain
+ * notes, not consent words. The phone says the same for its own (apps/mobile/src/features/settings/consents.ts).
+ */
+const ON_AGAIN: Partial<Record<string, string>> = {
+  personalisation: "Suggestions for you are on. Your old taste profile was deleted: in the Plansy app, open Settings, then Interests, and save what you like again. Until then you get no \"New near you\" alerts.",
+  notifications: "Notifications are on. Close the Plansy app on your phone and open it again to get them there.",
+  whatsapp_reminders: "WhatsApp reminders are on. If your number was linked before, it is linked again. If you sent STOP on WhatsApp, send START there too.",
+};
+
+/** The note after a yes: only when the answer before it was a no. */
+export function onAgainNote(type: string, before: boolean | undefined): string | null {
+  return before === false ? ON_AGAIN[type] ?? null : null;
+}
+
 /** The newest answer per type (rows are append-only). */
 export function latestConsents<R extends ConsentRow>(rows: readonly R[]): Map<string, R> {
   const out = new Map<string, R>();

@@ -20,6 +20,16 @@ export function savingAnswer(saving: readonly Choice[]): "in" | "out" | null {
   return saving.reduce<"in" | "out" | null>((state, c) => (c.kind === "answer" ? c.state : c.value === "in" ? null : state), null);
 }
 
+/**
+ * True when a later tap, still waiting, settles what this one asked: if this one fails, say nothing.
+ * One-tap plan: a pick and "can't" are one word, so any later tap. Open vote: an In on a place also
+ * answers "are you coming?". A later tap on the same thing is the queue's own `replaced`.
+ */
+export function overtaken(mode: GuestCard["mode"], choice: Choice, newer: readonly Choice[]): boolean {
+  if (mode === "simple") return newer.length > 0;
+  return choice.kind === "answer" && newer.some((c) => c.kind === "vote" && c.value === "in");
+}
+
 /** True when the card already holds this choice. */
 export function savedOn(card: Pick<GuestCard, "mode" | "options" | "you">, choice: Choice): boolean {
   if (choice.kind === "answer") return card.you?.state === choice.state;

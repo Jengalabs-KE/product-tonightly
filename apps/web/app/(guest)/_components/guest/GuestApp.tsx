@@ -3,7 +3,7 @@
 import { MADE_UP_VENUE, VOTE_TOTALS_NOTE, eventOffHeadline, eventStatusWord, isMadeUpVenueName } from "@tonightly/contracts";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
+import { choiceKey, markedOptions, overtaken, savedOn, savingAnswer, writeQueue, type Choice } from "../../_lib/guest/choices";
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
@@ -129,9 +129,9 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
         }
       } catch (e) {
         if (joinedCard) apply(joinedCard); // they did join: say so
-        // A newer tap on the same thing speaks for itself. An ended link or token is still acted on.
+        // A newer tap that settles the same thing speaks for itself. An ended link or token is still acted on.
         const ended = e instanceof GuestCallError && (e.code === "guest_token_invalid" || e.code === "link_gone");
-        if (replaced() && !ended) return;
+        if ((replaced() || overtaken(prev.mode, choice, newer())) && !ended) return;
         setAnswerFailed(choice.kind === "answer");
         const place = choice.kind === "vote" ? prev.options.find((o) => o.pitchId === choice.pitchId)?.name : undefined;
         await stop(e, place ? `Your vote for ${place} didn't save. ` : "");

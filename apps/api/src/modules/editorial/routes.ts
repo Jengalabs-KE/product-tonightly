@@ -47,7 +47,7 @@ export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date
       from public.editorial_picks e join public.places p on p.id = e.place_id
      where e.area_id = ${areaId} and e.month = ${month}::date and e.published
        and private.editorial_showable(e.place_id, e.area_id)
-       ${young ? tx`and coalesce(p.age_limit, 0) < 18` : tx``}
+       and (not ${young}::boolean or coalesce(p.age_limit, 0) < 18)
      order by e.position`;
   return {
     areaId,

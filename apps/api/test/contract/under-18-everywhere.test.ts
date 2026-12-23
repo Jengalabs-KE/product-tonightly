@@ -154,6 +154,20 @@ describe("lists and pages", () => {
     expect(seen.signedOut).toEqual(expect.arrayContaining([adult, atBar]));
   });
 
+  it("an opened collection leaves out an 18+ place and an event at an 18+ venue", async () => {
+    const { open, adult } = await pair();
+    const free = await seedEvent(env, open);
+    const atBar = await seedEvent(env, adult);
+    for (const [yes, no, key] of [[open, adult, "place_id"], [free, atBar, "event_id"]] as const) {
+      const id = randomUUID();
+      await env.admin.sql`insert into public.curated_collections (id, city_id, title, items, published)
+        values (${id}, ${await nairobi(env)}, ${`Fixture list ${id.slice(0, 6)}`}, ${env.admin.sql.json([{ [key]: yes }, { [key]: no }])}, true)`;
+      expect(await shown(async (w) => (await w.client.call("getFeed", { params: { feed: "collections" }, query: { collectionId: id, pageSize: 50 } })).items.map((i) => i.id), [yes, no]))
+        .toEqual(leavesOut([yes], [no]));
+      await env.admin.sql`delete from public.curated_collections where id = ${id}`;
+    }
+  });
+
   it("the editors' picks leave out an 18+ place", async () => {
     const { open, adult } = await pair();
     const slug = `test-u18-${randomUUID().slice(0, 8)}`;
@@ -292,12 +306,12 @@ describe("booking", () => {
   it("Tilly's list, suggestion, draft and send leave out an 18+ venue", async () => {
     const mark = word();
     const [bar] = await seedPlaces(env, 1);
-    await env.admin.sql`update public.places set name = ${`Test ${mark} Rooftop (demo)`}, category = 'drinks', age_limit = 18 where id = ${bar!}`;
+    await env.admin.sql`update public.places set name = ${`${mark} Terrace (demo)`}, category = 'drinks', age_limit = 18 where id = ${bar!}`;
     await env.admin.sql`insert into public.demo_venues (place_id, script, added_by) values (${bar!}, 'confirms', 'script')`;
     const list = async (w: Person) => (await ok(w, "GET", "/tilly/booking/places")).places.map((p: { placeId: string }) => p.placeId);
     expect(await list(young)).not.toContain(bar);
     expect(await list(quiet)).toContain(bar);
-    const suggest = async (w: Person) => JSON.stringify(await ok(w, "POST", "/tilly/booking/suggest", { text: `Book ${mark} Rooftop tomorrow at 7pm for 4` }));
+    const suggest = async (w: Person) => JSON.stringify(await ok(w, "POST", "/tilly/booking/suggest", { text: `Book ${mark} Terrace (demo) tomorrow at 7pm for 4` }));
     expect(await suggest(young)).not.toContain(bar);
     expect(await suggest(quiet)).toContain(bar);
 

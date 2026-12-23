@@ -16,7 +16,9 @@ vi.mock("../src/modules/consents/switch", async (orig) => ({
 
 const deps = {
   log: { warn: vi.fn() },
-  db: { asCaller: async () => [{ id: "city-1" }, { id: "1", ageLimit: 21 }, { id: "2", ageLimit: 18 }], asUser: (...a: unknown[]) => asUser(...a) },
+  db: { asCaller: async () => [{ id: "city-1" }, { id: "1", ageLimit: 21 }, { id: "2", ageLimit: 18 }], asUser: (...a: unknown[]) => asUser(...a),
+    // Said under 18? Nobody here did.
+    service: async () => false },
 };
 const place = (id: string, over: Record<string, unknown> = {}) => ({
   kind: "place", id, flags: [], match: { score: 80, reason: "Open now", signals: {} },

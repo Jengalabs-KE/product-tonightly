@@ -15,7 +15,7 @@ import { saveNameOf, useSaves } from "../hub/saves";
 import { loadTrending, type TrendingKind } from "../hub/trending";
 import { useAsync } from "../hub/useHub";
 import { ItemRow } from "./ItemCard";
-import { Empty, LoadError, Loading, SectionHead } from "./Parts";
+import { Empty, LoadError, RowsLoading, SectionHead } from "./Parts";
 
 export function TrendingNow({ compact = false, testID = "trending-now" }: { compact?: boolean; testID?: string }) {
   const api = useApi();
@@ -53,7 +53,7 @@ export function TrendingNow({ compact = false, testID = "trending-now" }: { comp
         {data.status === "error" && !data.data ? (
           <LoadError error={data.error} onRetry={data.reload} />
         ) : !data.data || waiting ? (
-          <Loading label="Loading Trending now" height={200} />
+          <RowsLoading label="Loading Trending now" rows={compact ? 3 : 5} picture={!lowData} />
         ) : rows.length === 0 && compact ? (
           <View testID={`${testID}-none`} style={{ paddingHorizontal: space.gutter }}>
             <Text variant="footnote" color="text-muted">

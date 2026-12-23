@@ -55,6 +55,11 @@ const report = {
   file: { name: "plansy-week-2027-01-18.md", text: "# Plansy test groups: 2027-01-18 to 2027-01-24\n" },
 };
 
+const withFeedback = {
+  ...report,
+  feedback: [{ screen: "Voting", items: [{ words: "It <froze>", mood: "Not good", app: "web 1.0.0", day: "2027-01-19", picture: "AAAA" }] }],
+};
+
 let calls: { url: string; auth: string | null }[] = [];
 let answer: () => Response;
 
@@ -112,6 +117,20 @@ describe("the page and the file", () => {
     expect(html).toContain('data-testid="feedback-by-screen"');
     expect(html).toContain('href="/weekly/file?week=2027-01-18"');
     expect(html).toContain("sent to nobody");
+  });
+
+  it("shows the testers' words by screen, as words, with any picture they added", async () => {
+    answer = () => Response.json({ ok: true, result: withFeedback });
+    const html = await page();
+    expect(html).toContain("Voting (1)");
+    expect(html).toContain("It &lt;froze&gt;");
+    expect(html).toContain("Not good · web 1.0.0 · 2027-01-19");
+    expect(html).toContain('src="data:image/jpeg;base64,AAAA"');
+    expect(html).not.toContain("No feedback this week.");
+  });
+
+  it("says there is none when the week had no feedback", async () => {
+    expect(await page()).toContain("No feedback this week.");
   });
 
   it("gives the file as a download that is not kept", async () => {

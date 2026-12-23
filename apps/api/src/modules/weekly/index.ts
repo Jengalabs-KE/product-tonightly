@@ -4,7 +4,8 @@
  */
 import type { Deps } from "../../deps";
 import { fileName, fileText, sections, NOTES, type Section } from "./file";
-import { readWeek } from "./read";
+import { byScreen, type ScreenFeedback } from "./feedback";
+import { readFeedback, readWeek } from "./read";
 import { summarise, type Week, type WeeklySummary } from "./summary";
 
 export { weekOf } from "./summary";
@@ -14,11 +15,14 @@ export interface WeeklyReport {
   /** The tables as words, so the console shows exactly what the file says. */
   sections: Section[];
   notes: string[];
+  /** pt5: the testers' own words by screen, with no names. */
+  feedback: ScreenFeedback[];
   file: { name: string; text: string };
 }
 
 export async function weeklyReport(deps: Deps, actorId: string, week: Week, now: Date = new Date()): Promise<WeeklyReport> {
-  const plans = await deps.db.service(actorId, (tx) => readWeek(tx, week));
+  const { plans, rows } = await deps.db.service(actorId, async (tx) => ({ plans: await readWeek(tx, week), rows: await readFeedback(tx, week) }));
   const summary = summarise(plans, week, now);
-  return { summary, sections: sections(summary), notes: NOTES, file: { name: fileName(summary), text: fileText(summary) } };
+  const feedback = byScreen(rows);
+  return { summary, sections: sections(summary), notes: NOTES, feedback, file: { name: fileName(summary), text: fileText(summary, feedback) } };
 }

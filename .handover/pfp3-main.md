@@ -36,7 +36,7 @@ The part's 10 commits (`96d3ffa4e..2704b580f`) were copied over one by one. 41 f
 | Web, the 10 test files that mention trending, Today or u1 | `Test Files  10 passed (10)` / `Tests  107 passed (107)` |
 | Type check | clean: contracts, API, web, phone |
 | Lint, changed files | clean: contracts, API, phone |
-| Web first-screen check | passed, nothing over 300 KB; plan page `/plans/[id]` 295.5 KB |
+| Web first-screen check | passed, nothing over 300 KB; plan page `/plans/[id]` 295.5 KB; the biggest is `/me` at 299.8 KB, so it has almost no room left |
 
 The API tests ran on the project's local database, each half on its own copy.
 
@@ -50,9 +50,9 @@ Two fail on `main` too, the same way, run alone on both:
 Two failed once, in the full run with all suites going at the same time:
 
 - Phone `src/shell/__tests__/afterSaveMount.test.tsx`: the toast was not found in time. Then passed 4 of 4 here and 4 of 4 on `main`.
-- API `test/auth/security-t9.test.ts`, "a forged forwarded address...": answered 429 one step early. That test then passed in all 9 later runs here. **I did not find the cause.** This part changes nothing in sign-in, limits or guest links.
+- API `test/auth/security-t9.test.ts`, "a forged forwarded address...": answered 429 one step early. I ran the file 9 more times here: that test passed in 8, and in the other I saw only the count (3 failed), not the names. **I did not find the cause.** This part changes nothing in sign-in, limits or guest links.
 
-In 2 of those 9 later runs, other tests in `security-t9` failed. I had reused one database many times, and the made-up phone numbers can repeat there. On a fresh database, the whole `test/auth` folder passed here and on `main`: `Tests  122 passed (122)` each.
+2 of those 9 runs had 3 failures each. In the one whose names I saw, they were session and sign-in tests, not this one. The likely cause, not proven: I reused the same databases many times, and the made-up phone numbers can repeat there. On a fresh database, the whole `test/auth` folder passed here and on `main`: `Tests  122 passed (122)` each.
 
 ## Done when
 

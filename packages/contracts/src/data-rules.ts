@@ -155,6 +155,23 @@ export function isTrendStale(lastRunAt: string | null, now: Date): boolean {
   return lastRunAt === null || now.getTime() - Date.parse(lastRunAt) > STALE_LIMITS.trendMs;
 }
 /**
+ * U38: the price on a plan's card. An event's figure is its lowest ticket, a place's is what people spend a
+ * head, and 0 is free. `money` is the amount as the screen writes it ("KSh 2,200"); null with no price.
+ */
+export function cardPrice(minor: number | null, money: string | null, isEvent: boolean): string | null {
+  if (minor === 0) return "Free";
+  if (!money) return null;
+  return isEvent ? `from ${money}` : `about ${money} a head`;
+}
+/** When the card's place or event was last checked. Nothing is said when the server sent no answer. */
+export function cardChecked(checkedAt: string | null | undefined, now: Date): string | null {
+  if (checkedAt === undefined) return null;
+  if (checkedAt === null) return "not checked yet";
+  const year = parts(toDate(checkedAt)).y;
+  return `checked ${dayMonth(checkedAt)}${year === parts(now).y ? "" : ` ${year}`}`;
+}
+
+/**
  * What a Trending list says about its counts: the hour they were counted and the 7 days each covers. Past the
  * 2-hour limit the list is not called "now". With no hour sent (nothing listed) no time is claimed.
  */

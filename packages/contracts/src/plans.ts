@@ -783,6 +783,8 @@ export const Pitch = z.object({
       priceMaxMinor: z.number().int().nullable().optional(),
       /** An event's own status now ("cancelled", "sold_out"…). Null for a place or a thing to do. */
       eventStatus: z.string().nullable().optional(),
+      /** When the place or event was last checked; null never. Missing for a thing to do. */
+      checkedAt: IsoTime.nullable().optional(),
     })
     .nullable(),
   /** Shown only when the Plan shows who pitched. */

@@ -1,3 +1,4 @@
+import { cardChecked, cardPrice } from "@tonightly/contracts";
 import type { ArtKind } from "@tonightly/ui-web";
 import { pitchedThingPrice } from "@/src/consumer/lib/things";
 import { formatDay, formatMoney, formatTime, humanise } from "./format";
@@ -45,7 +46,7 @@ export function artForPlace(category: string | null | undefined, key: string): {
 
 const BANDS = ["", "KSh", "KSh KSh", "KSh KSh KSh", "KSh KSh KSh KSh"];
 
-/** "Food · KSh 2,400 a head", or the price band when there is no price. */
+/** "Food · about KSh 2,400 a head", or the price band when there is no price. */
 export function placeMeta(p: {
   category: string;
   pricePerHeadMinor: number | null;
@@ -54,7 +55,7 @@ export function placeMeta(p: {
 }): string {
   const price = formatMoney(p.pricePerHeadMinor, p.currency);
   const band = p.priceBand ? BANDS[p.priceBand] : null;
-  return [humanise(p.category.split("/")[0]!), price ? `${price} a head` : band].filter(Boolean).join(" · ");
+  return [humanise(p.category.split("/")[0]!), cardPrice(p.pricePerHeadMinor, price, false) ?? band].filter(Boolean).join(" · ");
 }
 
 /** Directions in the phone's map app. Coordinates only: no name or address goes in the link. */
@@ -63,11 +64,12 @@ export function directionsUrl(lat: number, lng: number): string {
 }
 
 /** A pitch's meta line: the place line, or for an event its day and time first. */
-export function pitchMeta(t: { category: string; pricePerHeadMinor: number | null; priceMaxMinor?: number | null; currency: string | null; priceBand: number | null; startsAt: string | null }): string {
+export function pitchMeta(t: { category: string; pricePerHeadMinor: number | null; priceMaxMinor?: number | null; currency: string | null; priceBand: number | null; startsAt: string | null; checkedAt?: string | null }): string {
   // Only a thing to do sends the top of its price.
-  const base = t.priceMaxMinor === undefined
-    ? placeMeta(t)
-    : [humanise(t.category), pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)].filter(Boolean).join(" · ");
+  const price = t.priceMaxMinor !== undefined
+    ? pitchedThingPrice(t.pricePerHeadMinor, t.priceMaxMinor, t.currency)
+    : cardPrice(t.pricePerHeadMinor, formatMoney(t.pricePerHeadMinor, t.currency), !!t.startsAt) ?? (t.priceBand ? BANDS[t.priceBand] : null);
+  const base = [humanise(t.category.split("/")[0]!), price, t.priceMaxMinor === undefined ? cardChecked(t.checkedAt, new Date()) : null].filter(Boolean).join(" · ");
   return t.startsAt ? `${formatDay(t.startsAt)}, ${formatTime(t.startsAt)} · ${base}` : base;
 }
 

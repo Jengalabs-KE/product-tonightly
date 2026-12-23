@@ -39,6 +39,7 @@ interface PitchRow {
   tStartsAt: Date | null;
   tLabel: "verified" | "found" | "unconfirmed" | null;
   tEventStatus: string | null;
+  tCheckedAt: Date | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -63,6 +64,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
         startsAt: r.tStartsAt ? isoReq(r.tStartsAt) : null,
         label: r.tLabel,
         eventStatus: r.tEventStatus,
+        checkedAt: r.tCheckedAt ? isoReq(r.tCheckedAt) : null,
       }
     : null,
   pitchedBy: r.pitchedBy,
@@ -81,7 +83,8 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
            x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
-           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status
+           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status,
+           case when p.id is not null then p.last_verified else e.last_checked end as t_checked_at
       from public.plan_pitches x
       left join public.places p on p.id = x.place_id
       left join public.events e on e.id = x.event_id

@@ -43,7 +43,7 @@ In short: the fault is fixed. A plan now decides itself after "Most people", the
    - Why minor: the words are true, nothing locks, and the gap is seconds, or a few minutes while a job is retried. It does use one of the organiser's 5 messages for the plan.
    - Smallest fix: on the deadline job, do nothing while the plan's deadline is still ahead. Not tried.
 
-4. [minor, new here] `apps/api/test/contract/plans-version-deadline.test.ts:93`. **Two of the new tests do not prove a lock is stopped at every hour.** The two "time has started" group tests use places with opening hours. Run in the morning, those places are shut and could not win anyway. With the check taken out at that hour, the plan still did not lock, and only the job's reported word failed.
+4. [minor, new here] `apps/api/test/contract/plans-version-deadline.test.ts:100`. **Two of the new tests do not prove a lock is stopped at every hour.** The two "time has started" group tests use places with opening hours. Run in the morning, those places are shut and could not win anyway. With the check taken out at that hour, the plan still did not lock, and only the job's reported word failed.
    - Smallest fix: set the places' `hours` to null in those tests. My own checks needed the same change.
 
 ## Already on main, not counted

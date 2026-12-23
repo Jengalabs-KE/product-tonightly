@@ -1,8 +1,8 @@
 import { useCallback, type ReactElement, type ReactNode } from "react";
-import { FlatList, Platform, View, type ListRenderItemInfo } from "react-native";
+import { View } from "react-native";
 import { isNetworkError, messageFor } from "@/src/shell/api";
-import { Button, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
-import type { HubItem } from "../hub/cards";
+import { Button, CardRow, EmptyCopy, ErrorState, LoadingState, Notice, SectionHeader, Text, space, type EmptyKind } from "@/src/ui";
+import { itemKey, type HubItem } from "../hub/cards";
 import type { Mode } from "../hub/feeds";
 import { brandWords } from "../hub/words";
 import { ItemTile, TILE_WIDTH, type CardProps } from "./ItemCard";
@@ -15,8 +15,8 @@ export function SectionHead({ title, action, onAction, sub }: { title: string; a
 const GAP = space[3];
 
 /**
- * A horizontal row of cards. FlatList with a fixed item width, a small render window and clipped
- * views on Android, so it stays smooth on a low-end phone.
+ * A horizontal row of cards in the kit's recycling row (M5-04), with a fixed item width that it snaps to,
+ * so it stays smooth on a low-end phone.
  */
 export function Carousel({ items, render, width = TILE_WIDTH, label, testID }: {
   items: HubItem[];
@@ -25,22 +25,15 @@ export function Carousel({ items, render, width = TILE_WIDTH, label, testID }: {
   label: string;
   testID?: string;
 }) {
-  const renderItem = useCallback(({ item, index }: ListRenderItemInfo<HubItem>) => <View style={{ width }}>{render(item, index)}</View>, [render, width]);
+  const renderItem = useCallback((item: HubItem, index: number) => <View style={{ width }}>{render(item, index)}</View>, [render, width]);
   return (
-    <FlatList
-      horizontal
+    <CardRow
       testID={testID}
       aria-label={label}
       data={items}
-      keyExtractor={(i) => i.key}
+      keyOf={itemKey}
       renderItem={renderItem}
-      showsHorizontalScrollIndicator={false}
-      contentContainerStyle={{ paddingHorizontal: space.gutter, gap: GAP }}
-      initialNumToRender={3}
-      maxToRenderPerBatch={3}
-      windowSize={3}
-      removeClippedSubviews={Platform.OS === "android"}
-      getItemLayout={(_, index) => ({ length: width + GAP, offset: space.gutter + (width + GAP) * index, index })}
+      gap={GAP}
       snapToInterval={width + GAP}
       decelerationRate="fast"
     />

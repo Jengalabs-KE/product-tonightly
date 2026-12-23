@@ -17,13 +17,15 @@ type Props = Omit<ScrollViewProps, "children"> & {
   ref?: Ref<unknown>;
 };
 
-/** Every `scrollToIndex` a screen asked for, for a test to read. */
+/** Every `scrollToIndex` a screen asked for, and every list drawn, for a test to read. */
 export const scrolledTo: number[] = [];
+export const drawn: Array<{ testID?: string; horizontal: boolean; count: number }> = [];
 const part = (p: Part) => (typeof p === "function" ? createElement(p) : (p ?? null));
 
 export function FlashList({ data, renderItem, keyExtractor, ItemSeparatorComponent: Gap, ListHeaderComponent, ListFooterComponent, ListEmptyComponent, onEndReached, horizontal, ref, onScroll, ...rest }: Props) {
   useImperativeHandle(ref, () => ({ scrollToIndex: ({ index }: { index: number }) => { scrolledTo.push(index); } }), []);
   const rows = data ?? [];
+  drawn.push({ testID: rest.testID, horizontal: !!horizontal, count: rows.length });
   return (
     <ScrollView horizontal={horizontal} {...rest} onScroll={(e) => { onScroll?.(e); onEndReached?.(); }}>
       {part(ListHeaderComponent)}

@@ -56,4 +56,5 @@ Web first-screen check: **passes**. `First screens: 63 measured, 0 over 300.0 KB
 
 - Look at the failing late-close test.
 - The branch name breaks the repository's naming rule (decision 146). Rename it when it lands.
+- The merge commit kept git's default subject, which holds both branch names and so breaks the rule on naming in commits (decision 146). It was already pushed, and history is not rewritten here. Reword it when landing, if that is allowed.
 - `STATUS.md` was not touched, to avoid clashes with the sessions running beside this one.

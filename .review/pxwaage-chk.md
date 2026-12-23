@@ -1,15 +1,18 @@
 # Review pxwaage-chk, round 1
 
-Tests: fail (4 tests: 2 fail the same on `main`, 2 are timing failures that passed when run again; I found none that comes from this branch)
+Tests: fail (3 old tests: 2 fail the same on `main`, 1 is a timing race in the test's own set-up; none is from this branch)
 Round: 1
 Findings: 5
 Blockers: 0
 Majors: 0
 Minors: 5
 Outside this branch: 1 (already on `main`, suggested major, needs its own task)
-Verdict: the 18+ rule is not weaker. The code can land. Finding 1 needs Nilay's yes first, because it changes a rule two earlier checks enforced.
+Verdict: the 18+ rule is not weaker. The code can land after two things: Nilay's yes on finding 1, because it changes a rule two earlier checks enforced, and one small merge conflict (see "Before landing").
 
-Reviewed: `whatsapp-age-confirmation-n470te` at `b7438b81e`, merged locally with `origin/main` at `40d5c1d1a82c46126403e460932bde377ed7e7df`. No conflicts: `main` had not moved since the branch was cut. The merge was not pushed.
+Reviewed: `whatsapp-age-confirmation-n470te` at `b7438b81e`, merged locally with `origin/main`. Nothing was pushed. `main` moved twice during the check:
+- `40d5c1d1a82c46126403e460932bde377ed7e7df`: no conflicts. The API, WhatsApp, contracts and phone results are from this merge. Those files are the same on the newer `main`.
+- `909259897b0b1d202d52b325b6d4cbda6399f0d0`: one conflict, in the web plan page. All web results are from this merge.
+- `1a34c5bd438a3c882160a0659b633ad677c3f336`, the last one: only one web test file and a hand-over changed. That test was run again on it.
 Reviewer: a fresh session that did not write this code. Report only; no code was changed. Made-up data only.
 
 ## The question: is the 18+ rule weaker?
@@ -47,6 +50,17 @@ Reviewer: a fresh session that did not write this code. Report only; no code was
 
 5. [minor, a product question] `services/whatsapp/src/flows/user.ts:123`. **After "No, I'm under 18" the next message still offers the bar to vote on.** `docs/product/12` section 7 says under 18s cannot see or plan 18+ venues. Until now nobody could tell us "no", so this is the first screen where it shows. "No" is saved as "not confirmed", so the system cannot treat the two differently later. Fix: Nilay decides; the simple step is to leave 18+ places out of the WhatsApp vote list for someone who has not confirmed.
 
+## Before landing
+
+`apps/web/src/consumer/plan/PlanHome.tsx` conflicts with `main` since `909259897`. Both sides changed the line that shows the decided place. Keep both: `settle={sawOpen}` from `main`, and the age line from this branch as the other case:
+
+```tsx
+{decided ? <Decided data={data} onChange={() => void reload()} initial={initial?.decided} settle={sawOpen} />
+  : open && plan.loop?.ageLine ? <div data-testid="age-line"><Notice tone="plain">{plan.loop.ageLine}</Notice></div> : null}
+```
+
+This is how it was merged for the web tests, type check and page weight here, and all pass.
+
 ## Outside this branch
 
 - **[suggested major, needs its own task before launch]** `apps/api/src/modules/plans/engine.ts:514`. The 18+ rule reads only an event's own age limit. When the event has none, the limit of the venue it is held at is not used. `DECISIONS.md` row 7 and `docs/product/04` say the venue's limit wins. Run on the merge and on `main`: the same result, so it is old. The new WhatsApp question copies the same reading, so nobody is asked there either. Fix: use the stricter of the two limits in both places, as `ask/catalog.ts` already does.
@@ -68,7 +82,7 @@ These are in the builder's hand-over and are not counted above.
 
 ## Tests
 
-All on the local merge, on databases built from the 143 migrations. Run from 20:52 to 21:08 Nairobi time.
+All on the local merges named above, on databases built from the 143 migrations. Run from 20:52 to 21:15 Nairobi time.
 
 | What | Result |
 |---|---|
@@ -86,7 +100,7 @@ All on the local merge, on databases built from the 143 migrations. Run from 20:
 | API main suite, part 1 of 3 (has the age tests) | `Test Files  49 passed (49)`, `Tests  616 passed \| 1 expected fail (617)` |
 | API main suite, part 2 of 3 | `Test Files  1 failed \| 47 passed (48)`, `Tests  2 failed \| 612 passed \| 9 expected fail (623)` |
 | API main suite, part 3 of 3 | `Test Files  48 passed (48)`, `Tests  658 passed (658)` |
-| Web, all | `Test Files  1 failed \| 157 passed (158)`, `Tests  1 failed \| 2476 passed (2477)` |
+| Web, all | `Test Files  160 passed (160)`, `Tests  2497 passed (2497)` |
 | Web, first-screen weight | `First screens: 63 measured, 0 over 300.0 KB; biggest /me at 299.8 KB.` |
 | Phone, all | `Test Files  1 failed \| 132 passed (133)`, `Tests  1 failed \| 2095 passed \| 2 skipped (2098)` |
 
@@ -98,12 +112,11 @@ Type checks: API, WhatsApp service, contracts, web and phone, no errors. Lint: n
 |---|---|---|
 | API `plans-late-close.test.ts`, "a vote that lands before the worker's lock look" | Fails 4 of 4 | Fails 4 of 4 |
 | API `plans-late-close.test.ts`, "voting is asked to close at the start" | Failed 1 of 4 | Passed 4 of 4 |
-| Web `pf27fix.test.tsx`, "a refused refresh clears kept plans" | Failed in the full run, then 1 of 9 alone | Passed 9 of 9 alone |
 | Phone `screens.test.tsx`, "Ask (answer)" snapshot | Fails 2 of 2 | Fails 1 of 1 |
 
 - **Late close, first test:** depends on the time of day. The builder saw 10 of these fail earlier in the evening; at about 21:00 only this one does.
 - **Late close, second test:** the test asks for a closing time equal to the start, worked out a moment apart, and the API refused it. It is a race in the test's own set-up.
-- **Web test:** it reads the browser's storage right after the page mounts, without waiting for the refresh to end. It never failed on `main` here, so "timing" is my reading of the code, not proven. It covers sign-in, which this branch does not touch.
+- **A web test that is now fixed:** "a refused refresh clears kept plans" in `pf27fix.test.tsx` failed now and then on the older merges, and 1 time in 12 on plain `main` at `909259897` under load. `main` at `1a34c5bd4` fixes that test. On the merge with it, 6 of 6 runs pass under load.
 - **Phone snapshot:** a "Book" button shows that the saved picture does not have.
 
-These four want one small test-only job.
+These three want one small test-only job.

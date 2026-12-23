@@ -158,7 +158,7 @@ describe("a place that looks real", () => {
     const push = new MockPush();
     const [n] = await env.admin.sql<{ id: string }[]>`insert into public.notifications (user_id, type, payload)
       values (${me.userId}, 'plan_rsvp_prompt', ${env.admin.sql.json({ planId })}) returning id`;
-    await workerNotifier(env.deps, push).drain();
+    await workerNotifier(env.deps, push).drain(100, { userId: me.userId });
     const [row] = await env.admin.sql<{ state: string; reason: string }[]>`select state, suppression_reason as reason from public.notifications where id = ${n!.id}`;
     expect(row).toMatchObject({ state: "suppressed", reason: "stale" });
     const other = (await lockedOn(made)).planId;

@@ -2,7 +2,7 @@
 
 Status: finished
 
-Ran as: the model and effort set in the brief (opus, high). No helpers were started. Report only: nothing was fixed.
+Ran as: the model set in the brief, effort high. The name is left out because the repository rules keep it out of files. No helpers were started. Report only: nothing was fixed.
 
 - Report: `.review/pwalk5-r1.md`. Pictures: `.review/pwalk5/`.
 - Commit walked: `7debf0ce3f` (branch `oracle/stack-1224d`), as the change of 24 Dec says. All eight parts the brief names are in it.

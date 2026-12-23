@@ -60,7 +60,7 @@ pt4 is in this commit. pfw5m, pxcalledoff, pxanyage, pxidec and idecide-app are 
 2. The event is cancelled. (Set in the database, because no page can do it.)
 3. The guest and the organiser open the plan again.
 
-- **Sees:** the guest still sees "Who wants to go to Sunrise yoga in the garden at 6:30am?" with Yes and No. The organiser sees no warning, can tap "It's on", and gets the message "It's on: Sunrise yoga in the garden" to send. The link preview says "It's on" too. `/plans/ask` still makes a new question about the cancelled event.
+- **Sees:** the guest still sees "Who wants to go to Sunrise yoga in the garden at 6:30am?" with Yes and No. The organiser sees no warning, can tap "It's on", and gets the message "It's on: Sunrise yoga in the garden" to send. The link preview says "It's on" too. `/plans/ask` still offers the cancelled event with "Make the link" and no warning (I did not tap it).
 - **Should see:** "This event was called off", for the guest, the organiser and in the preview. No plain "It's on". A closed place on an "I decide" plan already gets a warning.
 - **Tried:** with two events. The API's own event answer says "cancelled".
 - **Where:** `apps/api/src/modules/plans/i-decide-state.ts:98-106` reads the place's status but not the event's.

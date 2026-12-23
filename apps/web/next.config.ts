@@ -45,6 +45,11 @@ const config: NextConfig = {
   distDir: process.env.PLANSY_DIST_DIR || ".next",
   // Do not write agent instruction files into the repo on `next dev`.
   agentRules: false,
+  // One Square up on the web. The plan's own calculator never read the shared split, so it could give a wrong
+  // sum and name the wrong person to pay; old links and bookmarks go to the one that does.
+  async redirects() {
+    return [{ source: "/plans/:planId/square-up", destination: "/night/:planId/square-up", permanent: false }];
+  },
   async headers() {
     return [
       {

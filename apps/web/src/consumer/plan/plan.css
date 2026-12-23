@@ -168,7 +168,6 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-ok { color: var(--success); }
 .p2 .plw-warn { color: var(--warning); }
 .p2 .plw-err { color: var(--error); }
-.p2 .plw-tnum { font-variant-numeric: tabular-nums; }
 
 /* ---------- cards (radius 16) ---------- */
 .p2 .plw-card { margin: 0 var(--gutter); padding: var(--space-4); border-radius: var(--radius-lg); background: var(--card); }
@@ -227,7 +226,6 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-formrow { display: flex; align-items: flex-start; gap: var(--space-2); }
 .p2 .plw-formrow > .btn { min-height: 52px; }
 .p2 .plw-formrow > :first-child { flex: 1; min-width: 0; }
-.p2 .plw-amount { width: 8rem; }
 
 /* ---------- switch ---------- */
 .p2 .plw-toggle { display: flex; align-items: center; gap: var(--space-3); cursor: pointer; }
@@ -386,11 +384,6 @@ html[data-theme="light"] .p2.plw-root {
 .p2 .plw-facts dd { flex: 1; min-width: 0; margin: 0; }
 .p2 .plw-facts a { color: var(--primary-text); }
 .p2 .plw-plain-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
-
-/* ---------- square up ---------- */
-.p2 .plw-share-line { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) 0; }
-.p2 .plw-share-line + .plw-share-line { border-top: 0.5px solid var(--hair); }
-.p2 .plw-payer { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: var(--space-2); }
 
 /* ---------- "I decide" (plan/25) ---------- */
 .p2 .plw-ask-hero { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; gap: var(--space-2); justify-content: flex-end; min-height: 16rem; background-size: cover; background-position: right center; }

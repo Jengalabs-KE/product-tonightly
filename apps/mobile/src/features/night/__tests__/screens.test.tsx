@@ -289,6 +289,29 @@ describe("Square up", () => {
     expect(id(`line-${OTIENO}`).textContent).toBe("KSh 3,000");
   });
 
+  it("custom: an amount that is too high says so and keeps every amount box, so it can be put right (pwalk4 M3)", async () => {
+    const { h, planId, start } = await decidedPlan();
+    const squareUps = localSquareUps({ kv: h.kv });
+    env.params = { planId };
+    render(withPorts(h, { device: fakeDevice(), squareUps, now: () => start + 4 * H })(<SquareUpScreen />));
+    fireEvent.change(await find("bill-total"), { target: { value: "1000" } });
+    fireEvent.click(screen.getByText("Custom"));
+    const box = (await find(`fixed-${WANJIRU}`)) as HTMLInputElement;
+    fireEvent.change(box, { target: { value: "1200" } });
+    expect((await find("split-problem")).textContent).toBe("The fixed amounts add up to more than the bill.");
+    // The very same box, still being typed in, and nobody's amount is shown while the sum is wrong.
+    expect(screen.queryByTestId(`fixed-${WANJIRU}`)).toBe(box);
+    expect(box.value).toBe("1200");
+    expect(screen.queryByTestId(`fixed-${OTIENO}`)).toBeTruthy();
+    expect(screen.queryByTestId(`line-${OTIENO}`)).toBeNull();
+
+    fireEvent.change(box, { target: { value: "120" } });
+    await waitFor(() => expect(screen.queryByTestId("split-problem")).toBeNull());
+    expect(id(`line-${WANJIRU}`).textContent).toBe("KSh 120");
+    expect(id(`line-${me}`).textContent).toBe("KSh 440");
+    expect(id(`line-${OTIENO}`).textContent).toBe("KSh 440");
+  });
+
   it("someone else paid: work out my share, nothing saved", async () => {
     const { h, planId, start } = await decidedPlan();
     const squareUps = localSquareUps({ kv: h.kv });

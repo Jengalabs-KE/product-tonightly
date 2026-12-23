@@ -155,7 +155,7 @@ test('it claims nothing the app does not do, and the page keeps the site rules',
 const STORE_PAGES: Array<[string, RegExp, RegExp[]]> = [
   ['delete-account', /<title>Delete your Plansy account<\/title>/, [/Plansy, by Nucleus Cloud Limited/, /tap Me\. Tap Settings\. Under Privacy, tap Delete my account/, /Without the app/, /support@nucleus\.business/, /within 14 days/, /7 days to change your mind/, /What we keep, and for how long/, /Proof of your consents \(what you agreed to, and when\): 7 years/, /Delete some data, keep your account/, /Former user/]],
   ['child-safety', /<title>Child safety standards: Plansy<\/title>/, [/18 and over/, /Zero tolerance/, /How to report/, /Directorate of Criminal Investigations/, /Child Helpline on 116/, /NCMEC/, /Children Act 2022/, /Computer Misuse and Cybercrimes Act 2018/, /Child safety contact Nucleus Cloud Limited/, /support@nucleus\.business/]],
-  ['terms', /<title>Plansy terms of use<\/title>/, [/Nucleus Cloud Limited/, /18 or over/, /Draft, waiting for a lawyer to read it/, /14\. Contact/]],
+  ['terms', /<title>Plansy terms of use<\/title>/, [/Nucleus Cloud Limited/, /18 or over/, /Version: \[TOU-1\]/, /14\. Contact/]],
   ['support', /<title>Plansy support<\/title>/, [/support@nucleus\.business/, /Who makes Plansy/, /Nucleus Cloud Limited/]],
 ];
 
@@ -175,4 +175,44 @@ test('the store pages render, are in the footer and the sitemap, and link to eac
   for (const href of ['/privacy/app/', '/terms/', '/delete-account/', '/child-safety/', '/takedown/']) {
     assert.match(support, new RegExp(`<a href="${href}"`), `support page does not link ${href}`);
   }
+});
+
+// The phone's "terms of use" link can land here, and the page carries the version mark people accept, so it must
+// say what docs/legal/02 says: every line, in order, bold included.
+const termsDoc = readFileSync(join(site, '../../docs/legal/02-terms-of-use.md'), 'utf8');
+// From the terms' own heading to the rule that starts the notes for the advocate.
+const terms = termsDoc.slice(termsDoc.indexOf('## Plansy terms of use')).split(/^---$/m)[0]!;
+const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
+
+test('the terms page says the words of docs/legal/02, line by line', () => {
+  const docLines = terms.split('\n').map((l) => squeeze(l.replace(/^(#+|-) /, '').replace(/`/g, ''))).filter(Boolean);
+  assert.ok(docLines.length > 50);
+  const html = read('terms/index.html');
+  // The source wraps long lines, so compare block by block.
+  const blocks = html.slice(html.indexOf('<h1'), html.indexOf('</main>'))
+    .replace(/<div[^>]*data-draft-notice[\s\S]*?<\/div>/, '')
+    .split(/<\/(?:h1|h2|p|li)>/)
+    .map((b) => squeeze(b.replace(/<\/?(b|strong)(\s[^>]*)?>/g, '**').replace(/<[^>]+>/g, '')
+      .replace(/&#39;|&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&')))
+    .filter(Boolean);
+  assert.deepEqual(blocks, docLines);
+});
+
+test('the terms page says Draft while the document has open marks, and does not list our open questions', () => {
+  const html = read('terms/index.html');
+  // The version mark sits in brackets too, but it is not a gap.
+  const gaps = /^> \*\*Draft/m.test(termsDoc) || /\[[^\]]+\]/.test(terms.replace(/\*\*Version:\*\* \[[^\]]+\]/, ''));
+  const notice = html.match(/<div[^>]*data-draft-notice[\s\S]*?<\/div>/)?.[0] ?? '';
+  assert.equal(/\bDraft\b/.test(notice), gaps);
+  assert.ok(!/They are:/.test(text(html)), 'the page lists what we have not decided');
+});
+
+test('every page the terms link to is on the site, and the contact email is the document\'s own', () => {
+  const html = read('terms/index.html');
+  const main = html.slice(html.indexOf('<h1'), html.indexOf('</main>'));
+  const hrefs = [...main.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!);
+  for (const want of ['/privacy/app/', '/child-safety/', '/delete-account/', '/takedown/']) assert.ok(hrefs.includes(want), `no link to ${want}`);
+  for (const h of hrefs.filter((h) => !h.startsWith('mailto:'))) assert.ok(existsSync(join(out, h, 'index.html')), `${h} is not on the site`);
+  // A build setting must not be able to change the words people accept.
+  assert.ok(!/CONTACT_EMAIL/.test(readFileSync(join(site, 'src/pages/terms/index.astro'), 'utf8')));
 });

@@ -92,6 +92,7 @@ services:
         # Baked into the browser bundle at build time: change STAGING_PUBLIC_URL, rebuild.
         PUBLIC_API_URL: ${STAGING_PUBLIC_URL:-http://127.0.0.1:5188}/_api
         PUBLIC_SITE_URL: ${STAGING_PUBLIC_URL:-http://127.0.0.1:5188}
+        PUBLIC_LANDING_URL: ${STAGING_LANDING_URL:-}
     environment:
       NODE_ENV: production
       TONIGHTLY_ENV: staging

@@ -25,7 +25,8 @@ Sign in with a fake number (`+254 000 xxx xxx`); the API's mock SMS prints the c
 
 Settings: `NEXT_PUBLIC_API_URL` or `NEXT_PUBLIC_TONIGHTLY_API_URL` (the API as browsers reach it; the guest
 pages read the first, consumer pages either), `API_URL` or `TONIGHTLY_API_URL` (as this server reaches it, optional), `NEXT_PUBLIC_SITE_URL` (canonical links and share cards; **set it in every deployed
-build**), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map styles, OpenFreeMap by default).
+build**), `NEXT_PUBLIC_LANDING_URL` (the landing site, for the full notices and the removal form; not set: the app's own
+`/privacy` and the support email), `NEXT_PUBLIC_MAP_STYLE_URL` and `NEXT_PUBLIC_MAP_STYLE_DARK_URL` (map styles, OpenFreeMap by default).
 
 ## How the consumer web works
 

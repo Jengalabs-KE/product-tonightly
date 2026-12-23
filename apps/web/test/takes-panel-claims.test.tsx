@@ -26,3 +26,12 @@ describe("event trust words (U32)", () => {
     expect(page).not.toMatch(/Confirmed by the organiser|organiser's public pages/);
   });
 });
+
+describe("Seen says only what can be shared (U62)", () => {
+  it("promises Takes, not nights out, which no screen can share", () => {
+    for (const path of ["app/(consumer)/seen/_components/SeenPages.tsx", "app/(consumer)/seen/page.tsx", "../mobile/src/features/seen/Invite.tsx", "../mobile/src/features/seen/Feed.tsx"]) {
+      const page = readFileSync(join(__dirname, "..", path), "utf8").replace(/^\s*\/\/.*$/gm, "");
+      expect(page).not.toMatch(/nights out show|share a night out|and nights out/);
+    }
+  });
+});

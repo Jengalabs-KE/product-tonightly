@@ -93,6 +93,8 @@ Set these in the shell (or in EAS) when you build. They are read at build time a
 | `EXPO_PUBLIC_API_URL` | The API: staging (`https://...`), or a tunnel to a laptop. | The local API, `http://127.0.0.1:5185`; a release build logs that it is missing. |
 | `EXPO_PUBLIC_PRIVACY_URL` | The privacy notice on the landing site. | `http://127.0.0.1:5184/privacy`; logged as missing. |
 | `EXPO_PUBLIC_WEB_URL` | The public site: the vote link in plan invites (`<site>/p/<code>`) and place and event sharing. | Invites carry `http://127.0.0.1:5180/p/...`, which only works on the sender's phone; logged as missing. Place and event sharing turn off. |
+| `EXPO_PUBLIC_I_DECIDE` | `on` shows "Ask the group" (plan/25). Set the API's and the site's `I_DECIDE` too. | Off in a release build. |
+| `EXPO_PUBLIC_APP_LINKS` | `on` makes a tapped plan link (`<site>/p/<code>`) open the app. Needs an https `EXPO_PUBLIC_WEB_URL`, and the site's two app-link files (plan/25). | Links open the web page. |
 | `EXPO_PUBLIC_TAKES_PHOTO_BASE` | Take photos. | That feature stays off. |
 
 A release APK only talks to `https://` addresses (Android blocks plain HTTP in release builds). For the

@@ -316,8 +316,8 @@ function GuestView({ card, d, me, held, busy, error, notice, waiting, onAnswer, 
             {d.full && said !== "in" ? <View testID="is-full"><Notice tone="plain">This plan is full, so it can&apos;t take another yes.</Notice></View> : null}
             {!you && !me ? <Field label="Your first name (you can leave it out)" value={name} onChangeText={setName} maxLength={40} autoCapitalize="words" autoComplete="given-name" testID="guest-name" /> : null}
             <View style={{ flexDirection: "row", gap: space[3] }}>
-              <View style={{ flex: 1 }}><Button full kind={said === "in" ? "tinted" : "filled"} selected={said === "in"} icon={said === "in" ? "check" : undefined} loading={busy === "in"} disabled={!!busy || (d.full && you?.state !== "in")} onPress={() => { if (said !== "in") onAnswer("in", given); }} testID="say-yes">Yes</Button></View>
-              <View style={{ flex: 1 }}><Button full kind="tinted" selected={said === "out"} icon={said === "out" ? "check" : undefined} loading={busy === "out"} disabled={!!busy} onPress={() => { if (said !== "out") onAnswer("out", given); }} testID="say-no">No</Button></View>
+              <View style={{ flex: 1 }}><Button full kind={said === "in" ? "tinted" : "filled"} selected={said === "in"} icon={said === "in" ? "check-circle" : undefined} loading={busy === "in"} disabled={!!busy || (d.full && you?.state !== "in")} onPress={() => { if (said !== "in") onAnswer("in", given); }} testID="say-yes">Yes</Button></View>
+              <View style={{ flex: 1 }}><Button full kind="tinted" selected={said === "out"} icon={said === "out" ? "check-circle" : undefined} loading={busy === "out"} disabled={!!busy} onPress={() => { if (said !== "out") onAnswer("out", given); }} testID="say-no">No</Button></View>
             </View>
             {waiting}
             {me && !you ? <Text variant="footnote" color="text-muted">{`You're signed in${me.firstName ? ` as ${me.firstName}` : ""}, so your answer counts as you.${d.phase === "asking" ? " To suggest something, do it before you answer: once you're on the plan with your account, you can't." : ""}`}</Text> : null}

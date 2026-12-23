@@ -26,16 +26,18 @@ function PlanRow({ p, onPress }: { p: PlanSummary; onPress: () => void }) {
   const asking = !!p.iDecide && isOpen(p.status);
   const b = asking ? { text: "Asking", tone: "dusk" as const } : statusBadge(p.status);
   const open = isOpen(p.status);
+  // Most people on an "I decide" plan answer from the link and are not in this count, so it would be wrong.
+  const people = p.iDecide ? null : `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`;
   return (
-    <Pressable role="button" aria-label={`${planTitle(p)}. ${b.text}. ${p.memberCount} people`} onPress={onPress} testID={`plan-row-${p.id}`}>
+    <Pressable role="button" aria-label={[planTitle(p), b.text, people].filter(Boolean).join(". ")} onPress={onPress} testID={`plan-row-${p.id}`}>
       <Card style={{ padding: 16 }}>
         <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
           <StatusBadge text={b.text} tone={b.tone} />
-          {open && p.deadline ? <Countdown to={new Date(p.deadline)} /> : null}
+          {open && p.deadline && !p.iDecide ? <Countdown to={new Date(p.deadline)} /> : null}
         </View>
         <Text variant="title-3" style={{ marginTop: 10 }}>{planTitle(p)}</Text>
         <Text variant="caption" color="muted">
-          {[p.planDate ? dayText(p.planDate) : null, `${p.memberCount} ${p.memberCount === 1 ? "person" : "people"}`, p.myRole === "organiser" ? "You organise" : null].filter(Boolean).join(" · ")}
+          {[p.planDate ? dayText(p.planDate) : null, people, p.myRole === "organiser" ? "You organise" : null].filter(Boolean).join(" · ")}
         </Text>
         {p.myState === "out" ? <Text variant="caption" color="muted" style={{ marginTop: 4 }}>You can't make this one</Text> : null}
         <View style={{ position: "absolute", right: 14, bottom: 16 }} aria-hidden>

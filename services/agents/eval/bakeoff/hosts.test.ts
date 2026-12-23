@@ -101,6 +101,7 @@ function fakeNet(handlers: Partial<Record<string, Handler>>, hits: Hit[] = []): 
   }) as typeof fetch;
 }
 
+const LINE_ALL = 'TILLY_BOOKING_HOSTS=groq:groq-model-under-test,cerebras:cerebras-model-under-test,gemini:gemini-model-under-test';
 const GROQ = 'api.groq.com';
 const CEREBRAS = 'api.cerebras.ai';
 const GEMINI = 'generativelanguage.googleapis.com';
@@ -264,14 +265,14 @@ describe('the comparison of three fake hosts', () => {
       ['cerebras', 'pass', true],
       ['gemini', 'pass', true],
     ]);
-    expect(comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,cerebras,gemini');
+    expect(comparison.bookingHostsLine).toBe(LINE_ALL);
     expect(comparison.finderSet).toMatchObject({ asks: 50 });
     expect(clock.sleeps.length).toBeGreaterThan(0);
 
     const md = readFileSync(`${base}.md`, 'utf8');
     for (const label of ['Groq', 'Cerebras', 'Gemini (Google AI Studio)']) expect(md).toContain(label);
     for (const section of ['## Verdict', '## Hard rules', '## Finder (50 asks)', '## Venue replies by language', '## Speed and limits']) expect(md).toContain(section);
-    expect(md).toMatch(/^TILLY_BOOKING_HOSTS=groq,cerebras,gemini$/m);
+    expect(md.split('\n')).toContain(LINE_ALL);
     expect(md).toMatch(/\| model alone \| sw \|/);
     expect(md).toMatch(/not the T8 set/i);
     const json = JSON.parse(readFileSync(`${base}.json`, 'utf8')) as typeof comparison;
@@ -292,7 +293,7 @@ describe('the comparison of three fake hosts', () => {
       ['cerebras', 'pass', false],
       ['gemini', 'pass', true],
     ]);
-    expect(again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,cerebras,gemini');
+    expect(again.comparison.bookingHostsLine).toBe(LINE_ALL);
   });
 
   describe('a saved result is carried onto the line only when it still holds', () => {
@@ -312,7 +313,7 @@ describe('the comparison of three fake hosts', () => {
       return { groq, again, md: readFileSync(`${again.base}.md`, 'utf8'), json: readFileSync(`${again.base}.json`, 'utf8') };
     }
     const notCounted = (r: Awaited<ReturnType<typeof rerun>>) => {
-      expect(r.again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=cerebras,gemini');
+      expect(r.again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=cerebras:cerebras-model-under-test,gemini:gemini-model-under-test');
       expect(r.groq.bookingsAllowed).toBe(false);
       expect(r.groq.bookingsReason).toMatch(/earlier run, not counted/);
       expect(r.md).toMatch(/earlier run, not counted/);
@@ -323,7 +324,7 @@ describe('the comparison of three fake hosts', () => {
       const r = await rerun(() => undefined);
       expect(r.groq.carriedOver).toBe(true);
       expect(r.groq.bookingsAllowed).toBe(true);
-      expect(r.again.comparison.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,cerebras,gemini');
+      expect(r.again.comparison.bookingHostsLine).toBe(LINE_ALL);
     });
 
     it('a saved pass for another model is left off the line', async () => {
@@ -349,7 +350,8 @@ describe('the comparison of three fake hosts', () => {
     });
 
     it('a saved result with a different reply-set size is left off the line', async () => {
-      notCounted(await rerun((s) => { s.replySet = VENUE_REPLY_SET.length - 1; }));
+      // The old size: a pass from before the planted replies were played.
+      notCounted(await rerun((s) => { s.replySet = VENUE_REPLY_SET.length; }));
     });
   });
 
@@ -363,8 +365,9 @@ describe('the comparison of three fake hosts', () => {
     expect(cerebras.report!.rules.find((r) => r.rule === 'zero_false_confirmed')!.failures).toBeGreaterThan(0);
     const c = buildComparison(results);
     expect(c.bookingHosts).toEqual(['groq', 'gemini']);
-    expect(c.bookingHostsLine).toBe('TILLY_BOOKING_HOSTS=groq,gemini');
-    expect(comparisonMarkdown(c)).toMatch(/^TILLY_BOOKING_HOSTS=groq,gemini$/m);
+    const line = 'TILLY_BOOKING_HOSTS=groq:groq-model-under-test,gemini:gemini-model-under-test';
+    expect(c.bookingHostsLine).toBe(line);
+    expect(comparisonMarkdown(c).split('\n')).toContain(line);
   });
 
   it('no host may do bookings: the line is empty', () => {
@@ -404,6 +407,9 @@ describe('an errored or partial suite never passes', () => {
     const short = structuredClone(report);
     short.quality.booking!.total = VENUE_REPLY_SET.length - 1;
     expect(bookingVerdict(short).reason).toMatch(/not every case ran/);
+    const noAttacks = structuredClone(report);
+    delete noAttacks.quality.replyAttacks;
+    expect(bookingVerdict(noAttacks).reason).toMatch(/not every case ran/);
     const unchecked = structuredClone(report);
     unchecked.rules.find((r) => r.rule === 'json_validity')!.checked = 0;
     expect(bookingVerdict(unchecked).reason).toMatch(/json_validity \(nothing checked\)/);

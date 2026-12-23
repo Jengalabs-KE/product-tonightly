@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: the model that reads a venue's booking reply (pf30), checked and ready to land
+
+Last check (`.review/pf30-lastchk.md`): clean.
+
 ## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
 
 Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).

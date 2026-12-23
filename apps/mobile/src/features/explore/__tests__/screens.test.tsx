@@ -1,7 +1,7 @@
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { Linking } from "react-native";
+import { Linking, Platform } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AppTheme } from "@/src/shell/AppTheme";
@@ -13,6 +13,7 @@ import { ShellProvider, type ShellDeps } from "@/src/shell/Shell";
 import { router } from "@/src/shell/__tests__/setup";
 import { saveStore } from "../hub/saves";
 import { hubFake, type Mount, type TrendingFake } from "./hubFake";
+import { drawn, scrolledTo } from "./stubs/flash-list";
 
 const params = vi.hoisted(() => ({ value: {} as Record<string, string> }));
 const os = vi.hoisted(() => ({ asked: 0, granted: false, order: [] as string[], consentSent: null as null | (() => boolean) }));
@@ -181,6 +182,75 @@ describe("Trending now (pltrend)", () => {
     render(s.wrap(<ExploreScreen />));
     await waitFor(() => expect(s.api.hits.some((h) => h.startsWith("GET /trending"))).toBe(true));
     await waitFor(() => expect(screen.queryByTestId("trending-now")).toBeNull());
+  });
+});
+
+// M5-04: the feeds are the kit's recycling list, so a long one does not draw every row at once.
+describe("Feeds are lists (M5-04)", () => {
+  const lists = () => drawn.filter((l) => !l.horizontal);
+  const rows = () => drawn.filter((l) => l.horizontal);
+  beforeEach(() => { drawn.length = 0; scrolledTo.length = 0; });
+
+  it("Explore's home is a list of sections, each feed a sideways list", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    await waitFor(() => expect(rows().length).toBeGreaterThan(0));
+    expect(lists().at(-1)).toMatchObject({ testID: "explore-browse", count: 10 });
+  });
+  it.each([["a feed's page", { feed: "events_tonight" }, /^feed-item-/], ["Tomorrow", { when: "tomorrow" }, /^tomorrow-item-/]])("%s is a list", async (_what, q, row) => {
+    const s = await setup();
+    restore = s.restore;
+    params.value = q as Record<string, string>;
+    render(s.wrap(<ExploreScreen />));
+    const found = await screen.findAllByTestId(row, undefined, { timeout: 10000 });
+    expect(lists().at(-1)!.count).toBe(found.length);
+  });
+  it("search results are a list", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    fireEvent.change(screen.getByTestId("explore-search"), { target: { value: s.api.places[0]!.name.split(" ")[0]! } });
+    const found = await screen.findAllByTestId(/^result-/, undefined, { timeout: 10000 });
+    expect(lists().at(-1)!.count).toBe(found.length);
+  });
+  it("the map's card strip is a list, and a tapped pin brings its card into view", async () => {
+    const s = await setup();
+    restore = s.restore;
+    render(s.wrap(<ExploreScreen />));
+    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
+    const map = await screen.findByTestId("explore-map", undefined, { timeout: 10000 });
+    const pins = within(map).getAllByRole("button").filter((b) => b.getAttribute("aria-selected") === "false");
+    expect(pins.length).toBeGreaterThan(0);
+    expect(rows().length).toBeGreaterThan(0);
+    fireEvent.click(pins[0]!);
+    expect(scrolledTo).toHaveLength(1);
+  });
+});
+
+// M5-05: the screens pass their scroll to the pull ring, so it follows the finger on an iPhone.
+describe("Pull ring on the screens (M5-05)", () => {
+  const was = Platform.OS;
+  const on = (os: string) => Object.defineProperty(Platform, "OS", { value: os, configurable: true, writable: true });
+  afterEach(() => on(was));
+  it.each([
+    ["Today", {}, () => <TonightScreen />, "tonight"],
+    ["Explore's home", {}, () => <ExploreScreen />, "explore-browse"],
+    ["a feed's page", { feed: "events_tonight" }, () => <ExploreScreen />, "feed-events_tonight"],
+    ["Tomorrow", { when: "tomorrow" }, () => <ExploreScreen />, "tomorrow"],
+  ])("%s", async (_what, q, ui, testID) => {
+    on("ios");
+    const s = await setup();
+    restore = s.restore;
+    params.value = q as Record<string, string>;
+    render(s.wrap(ui()));
+    const ring = await screen.findByTestId("pull-ring");
+    const page = screen.getByTestId(testID);
+    // The page's own scroller: the first box that scrolls up and down, past the refresh control's wrapper.
+    const scroller = [page, ...page.querySelectorAll<HTMLElement>("div")].find((e) => e.dataset.testid !== "pull-refresh" && getComputedStyle(e).overflowY === "auto")!;
+    Object.defineProperty(scroller, "scrollTop", { value: -64, configurable: true });
+    fireEvent.scroll(scroller);
+    await waitFor(() => expect(Number(ring.style.opacity)).toBe(1));
   });
 });
 
@@ -805,5 +875,30 @@ describe("Link-out taps carry the item's ID (Trending now signals)", () => {
     await s.deps.analytics.flush();
     expect(taps(s.transport).map((x) => [x.name, x.properties.kind, x.place_id])).toEqual([["outbound_link_tapped", "venue_site", p.id]]);
     opened.mockRestore();
+  });
+});
+
+// M9-02: each shape of page holds its own shape while it loads, not one generic loader.
+describe("Explore's loading shapes (M9-02)", () => {
+  const widths = (label: string) => [...screen.getByRole("progressbar", { name: label }).querySelectorAll<HTMLElement>("div")].map((e) => e.style.width);
+  it.each([
+    ["a feed's page", { feed: "events_tonight" }, "Loading Events tonight"],
+    ["Tomorrow", { when: "tomorrow" }, "Loading Events tomorrow"],
+  ])("%s holds rows with a picture's place", async (_what, q, label) => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.fetch = () => new Promise<never>(() => undefined);
+    params.value = q as Record<string, string>;
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByRole("progressbar", { name: label });
+    expect(widths(label)).toContain("76px");
+  });
+  it("Explore's home holds a row of square cards for each feed", async () => {
+    const s = await setup();
+    restore = s.restore;
+    s.api.fetch = () => new Promise<never>(() => undefined);
+    render(s.wrap(<ExploreScreen />));
+    await screen.findByRole("progressbar", { name: "Loading New this week" });
+    expect(widths("Loading New this week")).toContain("168px");
   });
 });

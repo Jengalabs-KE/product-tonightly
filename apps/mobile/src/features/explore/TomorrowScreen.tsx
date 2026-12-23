@@ -3,13 +3,13 @@
  * No distance and no reason line: the plain list says only what each listing says.
  */
 import { useRouter } from "expo-router";
-import { FlatList, View } from "react-native";
+import { View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useAnalytics } from "@/src/shell/Shell";
-import { IconButton, Notice, Text, space, useTheme } from "@/src/ui";
+import { IconButton, List, Notice, Text, space, useTheme } from "@/src/ui";
 import { ItemRow } from "./components/ItemCard";
-import { Empty, LoadError, Loading } from "./components/Parts";
-import { fromContractEvent } from "./hub/cards";
+import { Empty, LoadError, RowsLoading } from "./components/Parts";
+import { fromContractEvent, itemKey } from "./hub/cards";
 import { tomorrowWindow } from "./hub/feeds";
 import { useLowData } from "./hub/lowData";
 import { openItem } from "./hub/nav";
@@ -25,7 +25,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   const lowData = useLowData();
   const insets = useSafeAreaInsets();
   const c = useTheme().colors;
-  const pull = usePullRefresh();
+  const pull = usePullRefresh(insets.top + space[2]);
   const now = src.now?.() ?? new Date();
   const { from, to } = tomorrowWindow(now);
   const data = useAsync(`tomorrow:${from.toISOString()}`, async () => {
@@ -35,11 +35,15 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
   });
   return (
     <View style={{ flex: 1, backgroundColor: c.bg }} testID="tomorrow">
-      <FlatList
+      {pull.ring}
+      <List
         data={data.data ?? []}
-        keyExtractor={(i) => i.key}
+        keyOf={itemKey}
+        maintainVisibleContentPosition={{ disabled: true }}
         extraData={saves.version}
-        refreshControl={pull}
+        refreshControl={pull.control}
+        onScroll={pull.onScroll}
+        scrollEventThrottle={16}
         contentContainerStyle={{ paddingBottom: space[8] }}
         ListHeaderComponent={
           <View style={{ paddingTop: insets.top + space[2], paddingBottom: space[3], paddingHorizontal: space.gutter, gap: space[2] }}>
@@ -50,7 +54,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
             {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}
           </View>
         }
-        renderItem={({ item, index }) => (
+        renderItem={(item, index) => (
           <View style={{ marginBottom: space[3] }}>
             <ItemRow item={item} lowData={lowData} testID={`tomorrow-item-${index}`} onPress={() => openItem(router, analytics, item, null, index, "list")}
               saved={saves.isSaved({ eventId: item.id })}
@@ -59,7 +63,7 @@ export function TomorrowScreen({ onBack }: { onBack: () => void }) {
         )}
         ListEmptyComponent={
           data.status === "error" && !data.data ? <LoadError error={data.error} onRetry={data.reload} />
-          : !data.data ? <Loading label="Loading Events tomorrow" />
+          : !data.data ? <RowsLoading label="Loading Events tomorrow" picture={!lowData} />
           : <Empty title="Nothing listed for tomorrow yet." body="Check back later, or try Explore." action="Back" onAction={onBack} />
         }
       />

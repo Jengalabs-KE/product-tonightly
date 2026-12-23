@@ -113,9 +113,10 @@ function Moving({ open, title, onClose, size, reduced, dim, look, header, childr
 
   const put = (first: boolean) => {
     if (!panel.current) return;
-    if (held.value) { missed.current = true; return; }
     const to = live.current.tall && size !== "fit" ? H.current * TOP : H.current - panel.current;
+    // Noted even under a finger: a sheet that can grow picks between its two rests on release, so both must be right.
     if (!live.current.tall || size === "fit") short.set(to);
+    if (held.value) { missed.current = true; return; }
     if (!first && to === rest.value) return;
     rest.set(to);
     if (reduced) { y.set(to); if (first) shown.set(fade(1)); } else y.set(spring(to, "gentle"));

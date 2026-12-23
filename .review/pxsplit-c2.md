@@ -7,10 +7,10 @@ Tests: pass
 1. [minor] apps/web/app/(consumer)/night/_night/card.ts:243, apps/mobile/src/features/night/logic/card.ts:342. Round 1 finding 3, still open. The notice knows only the guests this member can see by name. Tried on the database, with Brian as the member who paid:
    - Brian said maybe, 2 or more guests are coming: no notice.
    - The only guest is a plus-one whose name is hidden, which is how every plus-one starts: no notice.
-   - Two named guests and one hidden: "Guests Akinyi and Known aren't in this split. Take their part off the bill first". Brian does that and the others still pay too much. On a bill of 6,000 for six, the three members pay 1,334 each, not 1,000.
+   - Two named guests and one hidden: "Guests Akinyi and Known aren't in this split. Take their part off the bill first". Brian does that and the others still pay too much. On a bill of 6,000 for six, the three members pay about 1,333 each, not 1,000 (worked out by hand).
    Fix: use the count that is already in the card, for example "and 1 more person".
 2. [minor] apps/web/src/consumer/plan/squareup-people.ts:34. Round 1 finding 2, still open. When the organiser set the head count by hand, a member's calculator leaves people out and does not say so.
-3. [minor] Same two functions as finding 1, the line for "the organiser paid". New in this round. It says to ask the organiser to share the split, but not that the amount on the page is too high. On a bill of 4,000 for three members and one guest, Brian's page says "You pay Wanjiru KSh 1,334". The right share is 1,000. Nothing is saved, but Brian could send it. The line for "another member paid" does say how to see the right share. Fix: add "Your share here is too high until then."
+3. [minor] Same two functions as finding 1, the line for "the organiser paid". New in this round. It says to ask the organiser to share the split, but not that the amount on the page is too high. On a bill of 4,000 for three members and one guest, the page tells Brian to pay Wanjiru about KSh 1,333. The right share is 1,000 (worked out by hand). Nothing is saved, but Brian could send it. The line for "another member paid" does say how to see the right share. Fix: add "Your share here is too high until then."
 Verdict: ready to land. The major is closed on web and phone. The minors can wait.
 
 ## What was checked

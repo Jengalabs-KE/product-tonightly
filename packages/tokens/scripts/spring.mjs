@@ -26,8 +26,11 @@ export function settleMs(spring) {
 /** `{ duration: "350ms", easing: "linear(0, 0.083, ..., 1)" }` with `steps` even steps. */
 export function springCurve(spring, steps = 24) {
   const ms = settleMs(spring);
+  // The spring is still up to 1% away when the time is up. That is shared over the whole way, mostly towards
+  // the end, so the last step does not snap (a 6 px jump on a sheet).
+  const left = 1 - springAt(spring, ms / 1000);
   const points = Array.from({ length: steps + 1 }, (_, i) =>
-    i === steps ? 1 : Number(springAt(spring, (ms / 1000) * (i / steps)).toFixed(3)),
+    i === steps ? 1 : Number((springAt(spring, (ms / 1000) * (i / steps)) + left * (i / steps) ** 2).toFixed(3)),
   );
   return { duration: `${ms}ms`, easing: `linear(${points.join(", ")})` };
 }

@@ -36,7 +36,7 @@ The curve is `MOTION.curve` (CSS `--motion-easing-standard`). `MOTION.popCurve` 
 | `gentle` | Firm, no bounce (about 0.3 s) | Sheets, page pushes, the booking pass. |
 | `pop` | One small overshoot, once | A vote, a reaction, a Stamp, "It's on." Never on money or booking screens. |
 
-- Phone: `MOTION.spring.snappy` is a spring config. Pass it to Reanimated's `withSpring` or to `Animated.spring`.
+- Phone: `MOTION.spring.snappy` is a spring config. Pass it to Reanimated's `withSpring` or to `Animated.spring`. It looks settled within 350 ms; its last fraction of a pixel runs longer.
 - Web CSS: each spring is a curve and a time: `--motion-spring-snappy` and `--motion-spring-snappy-duration`. Use both together.
 - Web TS: `MOTION.spring.snappy.easing` and `MOTION.spring.snappy.duration`.
 - The `--motion-*` variables come with the kits' CSS. In the newer kit they sit on its `.p2` root.
@@ -168,4 +168,4 @@ pnpm tokens
 for p in ui-web ui-native; do (cd packages/$p && node scripts/sync-tokens.mjs && node scripts/sync-v2-tokens.mjs); done
 ```
 
-The web spring curves and their times are worked out from the spring numbers. Do not write them by hand.
+The web spring curves and their times are worked out from the spring numbers. Do not write them by hand. Each curve ends on its target without a jump.

@@ -20,7 +20,7 @@ import type { Deps } from "../../deps";
 import { bad, forbidden, unauthorised } from "../../lib/errors";
 import { callerIp, type AuthInfo } from "../../lib/http";
 import { CLASS_LIMITS, ipKey } from "../../lib/limits";
-import { MAX_VOICE_SECONDS, audioSeconds, redactPII, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
+import { MAX_VOICE_SECONDS, audioSeconds, redactPII, sttCost, type FinderAnswer, type FinderOption, type FinderEvent, type StructuredQuery, type UserContext } from "./agents";
 import { callerAuth, jsonBody } from "./binder";
 import { AskBody, type AskQuota, type AskStreamEvent } from "./contract";
 import { askLevel1 } from "./level1";
@@ -230,8 +230,8 @@ export function mountAskStream(app: Hono, deps: Deps): void {
   });
 }
 
-/** US$ per minute of speech-to-text, for booking the worst case (the host's real price). */
-const sttPricePerMinute = (rt: AskRuntime) => rt.sttPricePerMin;
+/** US$ for one note at the host's real price, never less than the seconds the host bills at least. */
+const sttUsd = (rt: AskRuntime, seconds: number) => sttCost(seconds, rt.sttPricePerMin, rt.sttMinSeconds);
 
 /**
  * Voice note to text (tier STT). The note's real length is read from the file (services/agents
@@ -257,7 +257,7 @@ export async function transcribe(
     const seconds = audioSeconds(audio, info.contentType);
     if (seconds === undefined) return { ok: false, message: "That voice note's format isn't supported. Update the app and try again." };
     if (seconds > MAX_VOICE_SECONDS + 1) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
-    const estimate = [{ service: "stt" as const, usd: ((Math.ceil(seconds) + 1) / 60) * sttPricePerMinute(rt) }];
+    const estimate = [{ service: "stt" as const, usd: sttUsd(rt, Math.ceil(seconds) + 1) }];
     let r;
     try {
       r = await paidStep(rt, a.user.userId, "voice_seconds", estimate, async () => {
@@ -277,7 +277,7 @@ export async function transcribe(
     if (heard.seconds > MAX_VOICE_SECONDS + 15) return { ok: false, message: "That voice note is too long. Keep it under a minute." };
     const text = heard.text.trim();
     if (!text) return { ok: false, message: "I couldn't hear anything in that note. Try again, or type it." };
-    const costUsd = (Math.min(heard.seconds, seconds + 1) / 60) * sttPricePerMinute(rt);
+    const costUsd = sttUsd(rt, Math.min(heard.seconds, seconds + 1));
     return { ok: true, text: text.slice(0, 500), costUsd, seconds: heard.seconds, language: heard.language };
   } finally {
     // The register row stays: the upload link lives 2 hours and could be used again, so the sweep

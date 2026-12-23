@@ -61,6 +61,9 @@ export interface AskRuntime {
   est: StepEstimates;
   /** US$ a minute of speech to text, as configured (TILLY_STT_PRICE_PER_MIN). */
   sttPricePerMin: number;
+  /** The fewest seconds the host bills for one note (TILLY_STT_MIN_SECONDS). */
+  sttMinSeconds: number;
+  log: Deps["log"];
 }
 
 /** What tests (and a local run) may swap in. Production builds everything from the settings. */
@@ -111,7 +114,8 @@ class MixedUsage implements UsagePort {
 /**
  * Takedowns and opt-outs are never read (hard rule 1, plan/03 11.5): sources switched off, the
  * takedown flow's `source_optouts` (domain and url), and discovery's `discovery_optouts`. Hosts are
- * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains.
+ * compared without "www." and a trailing dot, and a domain opt-out covers its subdomains. Matching is
+ * plain text, never LIKE: a "_", "%" or "\" in an opted-out address stands for itself.
  */
 export async function isOptedOut(deps: Deps, host: string, url?: string): Promise<boolean> {
   const h = host.toLowerCase().replace(/\.+$/, "").replace(/^www\./, "");
@@ -137,8 +141,8 @@ export async function isOptedOut(deps: Deps, host: string, url?: string): Promis
     ), n as (
       select regexp_replace(regexp_replace(regexp_replace(${u}, '^[a-z][a-z0-9+.-]*://', ''), '^www\\.', ''), '[?#].*$|/+$', '', 'g') as v
     )
-    select ((select count(*) from d where d.v <> '' and (${h} = d.v or ${h} like '%.' || d.v))
-          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or n.v like p.v || '/%')))::int as n`);
+    select ((select count(*) from d where d.v <> '' and (${h} = d.v or right(${h}, length(d.v) + 1) = '.' || d.v))
+          + (select count(*) from p, n where p.v <> '' and n.v <> '' and (n.v = p.v or starts_with(n.v, p.v || '/'))))::int as n`);
   return (row?.n ?? 0) > 0;
 }
 
@@ -235,7 +239,9 @@ async function build(deps: Deps, o: AskRuntimeOptions): Promise<AskRuntime> {
   const voice = o.voice !== undefined ? o.voice : (voiceStoreFrom(deps) ?? (deps.config.env === "test" || deps.config.env === "local" ? new MemoryVoiceStore() : null));
   const sttPrice = Number(env.TILLY_STT_PRICE_PER_MIN ?? "0.0007");
   const sttPricePerMin = Number.isFinite(sttPrice) && sttPrice > 0 ? sttPrice : 0.0007;
-  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin };
+  const sttMin = Number(env.TILLY_STT_MIN_SECONDS ?? "0");
+  const sttMinSeconds = Number.isFinite(sttMin) && sttMin > 0 ? sttMin : 0;
+  return { tilly, usage, budget, catalog, voice, stt: tilly.stt, setup: { modes: live.modes, liveWeb }, limits: MEMBER_LIMITS, clock, est, sttPricePerMin, sttMinSeconds, log: deps.log };
 }
 
 const DIET_WORDS: Record<string, Diet> = {

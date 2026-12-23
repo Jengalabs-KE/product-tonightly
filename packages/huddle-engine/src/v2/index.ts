@@ -31,6 +31,7 @@ export {
   cutoffOf,
   rsvpByOf,
   isAtLockConfirm,
+  lockAtOf,
   headCount,
   lockStep,
   everyoneVoted,

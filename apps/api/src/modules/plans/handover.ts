@@ -84,7 +84,7 @@ export async function handOverOrganiser(tx: Tx, row: PlanRow, leaverId: string):
   await tx`update public.plans set organiser_id = ${next.userId}, updated_at = now() where id = ${row.id}`;
 
   // The version goes up so members' cards refresh. The Plan's own timers are for the same Plan as before,
-  // so they move to the new version instead of going stale (a stale deadline timer would never lock it).
+  // so they move to the new version instead of going stale (an older Plan drops a nudge from an old version).
   const version = await bumpVersion(tx, row.id);
   await tx`update public.job_timers set expected_version = ${version}, updated_at = now()
             where target_id = ${row.id} and fired_at is null and expected_version is not null

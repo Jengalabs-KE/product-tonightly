@@ -6,7 +6,7 @@ import { THING_KINDS, isPlaceStale, type ActivityCard, type RequestOf, type Resp
 import { areaByName } from "@/src/consumer/lib/areas";
 import { brandWords } from "@/src/consumer/lib/brandWords";
 import { DEFAULT_CITY } from "@/src/consumer/lib/config";
-import { checkedLine, thingPrice } from "@/src/consumer/lib/things";
+import { listedLine, thingPrice } from "@/src/consumer/lib/things";
 import { ago, categoryName, eventHref, joinMeta, money, placeHref, priceLine, sentence, whenLabel } from "@/src/consumer/lib/format";
 
 export type View = "list" | "map";
@@ -337,7 +337,7 @@ export function toThingCard(a: ActivityCard): Card {
     id: a.id, kind: "activity", title: a.title, href: `/activities/${a.id}`,
     meta: joinMeta([a.kindName, a.placeName, a.areaName, thingPrice(a)]),
     status: null,
-    proof: checkedLine(a.checkedAt) ?? "Not checked yet",
+    proof: listedLine(a.checkedAt) ?? "Not checked yet",
     flags: a.advisory ? [a.advisory.message] : [],
     lat: a.location?.lat ?? null, lng: a.location?.lng ?? null,
   };

@@ -54,7 +54,7 @@ describe("the form", () => {
 
   it("offers a picture on the public listing screens only", () => {
     const offered = (Object.keys(FEEDBACK_SCREENS) as FeedbackScreen[]).filter((s) => form(s).includes("Add a picture of the screen"));
-    expect(offered.sort()).toEqual(["event", "events", "thing", "trending"]);
+    expect(offered.sort()).toEqual(["events", "thing", "trending"]);
   });
 });
 
@@ -75,7 +75,7 @@ describe("the screen's name", () => {
 
   it("lets a picture be added on these pages and no other", () => {
     const may = pages(APP).map(address).filter((a) => FEEDBACK_PICTURE_SCREENS.includes(feedbackScreen(a)));
-    expect(may.sort()).toEqual(["/activities/abc123", "/events", "/events/abc123", "/trending", "/trending/abc123", "/u1/events", "/u1/events/abc123"]);
+    expect(may.sort()).toEqual(["/activities/abc123", "/events", "/trending", "/trending/abc123", "/u1/events"]);
   });
 
   it("names the main screens", () => {

@@ -147,20 +147,20 @@ describe("what is kept", () => {
 
   it("takes a picture only as a JPEG, with its camera and place data taken out", async () => {
     const t = await tester();
-    await send(t, { screen: "event", picture: jpeg });
+    await send(t, { screen: "thing", picture: jpeg });
     const kept = Buffer.from((await rowsOf(t.userId))[0]!.detail.picture!, "base64");
     expect([kept[0], kept[1]]).toEqual([0xff, 0xd8]);
     expect(kept.includes("Zzyzx-secret-place")).toBe(false);
 
     const png = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]).toString("base64");
-    expect((await raw(t, { screen: "event", picture: png })).status).toBe(400);
-    expect((await raw(t, { screen: "event", picture: "not base64 !" })).status).toBe(400);
-    expect((await raw(t, { screen: "event", picture: "A".repeat(FEEDBACK_PICTURE_MAX + 4) })).status).toBe(400);
+    expect((await raw(t, { screen: "thing", picture: png })).status).toBe(400);
+    expect((await raw(t, { screen: "thing", picture: "not base64 !" })).status).toBe(400);
+    expect((await raw(t, { screen: "thing", picture: "A".repeat(FEEDBACK_PICTURE_MAX + 4) })).status).toBe(400);
   });
 
   it("takes a picture from the public listing screens only, never the bill split, a party or any other", async () => {
     const t = await tester();
-    const may = ["trending", "events", "event", "thing"];
+    const may = ["trending", "events", "thing"];
     for (const screen of Object.keys(FEEDBACK_SCREENS).filter((s) => !may.includes(s))) expect((await raw(t, { screen, picture: jpeg })).status, screen).toBe(400);
     expect(await rowsOf(t.userId)).toHaveLength(0);
     for (const screen of may) expect((await raw(t, { screen, picture: jpeg })).status, screen).toBe(201);
@@ -205,7 +205,7 @@ describe("deleting the account", () => {
     const t = await tester();
     const other = await tester();
     const [place] = await seedPlaces(env, 1);
-    await send(t, { screen: "event", picture: jpeg });
+    await send(t, { screen: "thing", picture: jpeg });
     await send(other);
     await t.client.call("reportListing", { body: { kind: "place", id: place!, reason: "closed" } });
 

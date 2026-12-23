@@ -47,9 +47,10 @@ const SCREEN_KEYS = Object.keys(FEEDBACK_SCREENS) as [FeedbackScreen, ...Feedbac
  * The only screens a picture can be added on: public listings, with nobody's name, number, address,
  * money or whereabouts on them. Every other screen has none, a new one included, until someone has
  * checked it on web and phone and put it here. Left out on purpose, though they look public: Today, a
- * place and the phone's Explore name friends and where they went; Explore and Search have a map.
+ * place, an event (the phone's Takes tab) and the phone's Explore name friends and where they went;
+ * Explore and Search have a map.
  */
-export const FEEDBACK_PICTURE_SCREENS: readonly FeedbackScreen[] = ["trending", "events", "event", "thing"];
+export const FEEDBACK_PICTURE_SCREENS: readonly FeedbackScreen[] = ["trending", "events", "thing"];
 export const feedbackPictureAllowed = (screen: FeedbackScreen) => FEEDBACK_PICTURE_SCREENS.includes(screen);
 
 export const FEEDBACK_MOODS = [

@@ -82,7 +82,7 @@ describe("sending", () => {
   });
 
   it("adds a picture only when asked, shows it, and can take it off again", async () => {
-    at.path = "/event/abc";
+    at.path = "/thing/abc";
     const call = show({ id: "1", tester: true });
     await tap(screen.getByTestId("feedback-open"));
     await tap(screen.getByTestId("feedback-picture"));
@@ -94,7 +94,7 @@ describe("sending", () => {
   });
 
   it("sends the picture that was shown", async () => {
-    at.path = "/event/abc";
+    at.path = "/thing/abc";
     const call = show({ id: "1", tester: true });
     await tap(screen.getByTestId("feedback-open"));
     await tap(screen.getByTestId("feedback-picture"));
@@ -105,7 +105,7 @@ describe("sending", () => {
   });
 
   it("offers no picture where another person's number, address, debt, name or whereabouts can show", async () => {
-    for (const path of ["/plan/abc/square-up", "/party/abc", "/parties", "/plan/abc/home-safe", "/plan/abc", "/plan/abc/booking", "/tonight", "/explore", "/place/abc", "/activity", "/me", "/settings", "/a-new-screen"]) {
+    for (const path of ["/plan/abc/square-up", "/party/abc", "/parties", "/plan/abc/home-safe", "/plan/abc", "/plan/abc/booking", "/tonight", "/explore", "/place/abc", "/event/abc", "/u1/events/abc", "/activity", "/me", "/settings", "/a-new-screen"]) {
       at.path = path;
       show({ id: "1", tester: true });
       await tap(screen.getByTestId("feedback-open"));
@@ -134,6 +134,6 @@ describe("the screen's name", () => {
 
   it("lets a picture be added on these routes and no other", () => {
     const may = routes(APP).map(address).filter((a) => FEEDBACK_PICTURE_SCREENS.includes(feedbackScreen(a)));
-    expect(may.sort()).toEqual(["/event/abc123", "/thing/abc123", "/u1/events", "/u1/events/abc123", "/u1/trending", "/u1/trending/abc123"]);
+    expect(may.sort()).toEqual(["/thing/abc123", "/u1/events", "/u1/trending", "/u1/trending/abc123"]);
   });
 });

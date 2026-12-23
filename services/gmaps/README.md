@@ -103,7 +103,7 @@ services/gmaps/bin/run.sh check                                  # the gate's ve
 services/gmaps/bin/run.sh run                                    # the command a scheduler would call
 services/gmaps/bin/run.sh run --dry-run                          # reads and matches, writes nothing
 services/gmaps/bin/run.sh takedown --place <uuid> [--request <takedown_requests id>]
-services/gmaps/bin/run.sh takedown --google-id <Google place or feature ID>
+services/gmaps/bin/run.sh takedown --google-id <Google place or feature ID>   # only if we hold that ID
 services/gmaps/bin/run.sh purge                                  # remove this source everywhere
 ```
 
@@ -207,6 +207,11 @@ recomputes what is shown; other sources' values stay. After that, the place is n
 read, updated, re-linked or re-created from this source: the job skips it before asking (by our place
 id, or the same name within 150 m) and after reading (by Google ID too), and a database trigger
 refuses this source's rows for a listed place in every table. The job never creates places at all.
+
+**`--place` is the sure way.** `--google-id` works only when we hold that very ID. Google has two kinds
+for one place, `ChIJ…` and `0x…:0x…`, and the page the job reads often gives only the second. When no
+place of ours has the ID, the command says "no place of ours found, use --place" and exits with code 1:
+the ID is listed, but nothing was deleted. Find our place and run it again with `--place`.
 
 Whole source: `run.sh purge` runs B08's `private.purge_source()` for this source: it pauses the source,
 deletes every row from it everywhere, recomputes winners, and logs the run. Either step takes seconds,

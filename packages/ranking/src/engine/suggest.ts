@@ -11,7 +11,8 @@
  * is kept with a flag and loses a little score.
  *
  * Where and what: an asked area keeps its own places first and widens to its neighbours when it has
- * fewer than three (the whole city only when it and its neighbours have none). Asked words (tags)
+ * fewer than three (the whole city only when it and its neighbours have none, or when the caller
+ * already chose its items: `keepOtherAreas`). Asked words (tags)
  * pull the order; when anything matches one, only matches are picked.
  *
  * Surfaces share the order. The only surface rules (documented, tested):
@@ -132,10 +133,14 @@ function itemDates(item: EngineItem, c: { dates: Set<string>; tz: string }): Set
   return c.dates;
 }
 
+/**
+ * The advisories that touch an item on the dates it is used. An item with no area set cannot be said
+ * to be outside any area, so every area's notice touches it.
+ */
 function advisoryFor(item: EngineItem, advisories: Advisory[], c: { dates: Set<string>; tz: string }): Advisory[] {
   const area = lc(item.area);
   const dates = itemDates(item, c);
-  return advisories.filter((a) => dates.has(a.date) && a.areas.some((x) => x === "*" || (area !== "" && lc(x) === area)));
+  return advisories.filter((a) => dates.has(a.date) && a.areas.some((x) => x === "*" || area === "" || lc(x) === area));
 }
 
 interface Ctx {
@@ -161,6 +166,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   const a = c.ask;
   const status = lc(item.status);
   if (status === "cancelled" || status === "canceled" || status === "ended" || status.startsWith("closed")) return "closed";
+  // Not open yet: the listing says so until someone confirms the opening, whatever date it gave.
+  if (status === "opening_soon") return "not_open_yet";
   if (a.exclude?.includes(item.id)) return "already_pitched";
   if (a.kinds && a.kinds.length > 0 && !a.kinds.includes(item.kind)) return "kind";
   const cat = lc(item.category);
@@ -196,7 +203,8 @@ function hardRule(item: EngineItem, c: Ctx): string | undefined {
   if (typeof a.groupSize === "number" && typeof item.capacity === "number" && item.capacity < a.groupSize) return "capacity";
   if (a.setting && item.setting && item.setting !== "both" && item.setting !== a.setting) return "setting";
   if (item.kind === "place" && openForWindow(item, c.start, c.end, c.tz) === false) return "hours";
-  if (advisoryFor(item, c.advisories, c).some((x) => x.action === "hide")) return "advisory";
+  // A hide leaves out what is known to be in the area. With no area set, the item stays and carries the note.
+  if (advisoryFor(item, c.advisories, c).some((x) => x.action === "hide" && (lc(item.area) !== "" || x.areas.includes("*")))) return "advisory";
   return undefined;
 }
 
@@ -278,6 +286,8 @@ function scoreOf(s: EngineSignals, unconfirmed: number): number {
 function flagsOf(item: EngineItem, s: EngineSignals, c: Ctx): string[] {
   const out = new Set(item.flags ?? []);
   if (item.kind === "place" && s.open === null) out.add("hours_unknown");
+  // A budget cannot be checked against a price we do not hold.
+  if (typeof c.ask.budgetMax === "number" && item.free !== true && !Number.isFinite(item.pricePerHead)) out.add("price_unknown");
   for (const d of c.ask.diets ?? []) if (!item.dietsYes) out.add(`unconfirmed:diet:${d}`);
   for (const al of c.ask.allergies ?? []) if (!(item.allergenSafe ?? []).includes(al)) out.add(`unconfirmed:allergy:${al}`);
   if (typeof c.ask.groupSize === "number" && c.ask.groupSize > 1 && typeof item.capacity !== "number") out.add("capacity_unknown");
@@ -379,8 +389,9 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     }
     const s = signalsOf(item, c);
     const flags = flagsOf(item, s, c);
-    const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown").length;
-    const warn = advisoryFor(item, advisories, c).filter((x) => x.action === "warn");
+    const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown" || (f === "price_unknown" && typeof ask.budgetMax === "number")).length;
+    // What still touches a kept item is a warning: a warn, or a hide on an item with no area.
+    const warn = advisoryFor(item, advisories, c);
     if (warn.length > 0) flags.push(...warn.map((x) => `advisory:${lc(x.areas[0] ?? "*")}`));
     const pick: EnginePick = {
       id: item.id,
@@ -414,9 +425,9 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
       widened = true;
       ordered = [...ordered, ...nearby];
     }
-    if (ordered.length === 0 && kept.length > 0) {
+    if ((options.keepOtherAreas || ordered.length === 0) && kept.length > ordered.length) {
       widened = true;
-      ordered = kept;
+      ordered = [...ordered, ...kept.filter((p) => !ordered.includes(p))];
     }
     const dropped = kept.length - ordered.length;
     if (dropped > 0) leftOut.set("area", (leftOut.get("area") ?? 0) + dropped);

@@ -247,7 +247,7 @@ describe("round 1 review: money and data rules", () => {
     expect(env.voice.files.has(path)).toBe(false);
   });
 
-  it("places closed for now are never offered; opening soon is said on the card", async () => {
+  it("places closed for now or not open yet are never offered", async () => {
     const ids = await seedTagged(env, { area: "Karen", tag: "salsa-night", category: "nightlife", n: 3 });
     await env.admin.sql`update public.places set status = 'closed_temporarily' where id = ${ids[0]!}`;
     await env.admin.sql`update public.places set status = 'opening_soon' where id = ${ids[1]!}`;
@@ -258,8 +258,8 @@ describe("round 1 review: money and data rules", () => {
     const a = (r.lines.at(-1) as { answer: { options?: { refId: string; cautions: string[] }[]; closest?: unknown[] } }).answer;
     const opts = a.options ?? [];
     expect(opts.map((o) => o.refId)).not.toContain(ids[0]);
-    const soon = opts.find((o) => o.refId === ids[1]);
-    if (soon) expect(soon.cautions.join(" ")).toMatch(/Opening soon/);
+    expect(opts.map((o) => o.refId)).toContain(ids[2]);
+    expect([...opts, ...((a.closest ?? []) as { refId: string }[])].map((o) => o.refId)).not.toContain(ids[1]);
   });
 
   it("a place taken down after an answer was cached is not shown again", async () => {

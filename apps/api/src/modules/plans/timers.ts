@@ -53,6 +53,12 @@ export function movedAtOf(row: PlanRow): number {
   return Number.isFinite(at) ? at : 0;
 }
 
+/** When the organiser last opened the vote again (`settings.reopened_at`, close.ts and votes/routes.ts), or 0. */
+export function reopenedAtOf(row: PlanRow): number {
+  const at = typeof row.settings.reopened_at === "string" ? Date.parse(row.settings.reopened_at) : NaN;
+  return Number.isFinite(at) ? at : 0;
+}
+
 /** When the loop started: the later of "made" and "moved to another day". K1, K3 and K4 count from here. */
 export function loopStartOf(row: PlanRow): number {
   return Math.max(row.createdAt.getTime(), movedAtOf(row));

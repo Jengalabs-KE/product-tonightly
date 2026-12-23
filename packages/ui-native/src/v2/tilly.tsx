@@ -44,13 +44,27 @@ export function TillyButton({ onPress }: TillyButtonProps) {
 const SCHEME = /\bhttps?:\/\//i;
 const WEB_LINK = /\bhttps?:\/\/\S+/i;
 
+/** A closing bracket and what opens it. It belongs to the address only when it was opened inside it. */
+const OPENER: Record<string, string> = { ")": "(", "]": "[", "}": "{", ">": "<" };
+
+/** Takes off what a sentence puts after an address: punctuation, closing quotes, "…", "'s" and brackets opened outside it. */
+function trimAddress(raw: string): string {
+  let url = raw;
+  for (;;) {
+    const last = url.slice(-1);
+    const open = OPENER[last];
+    if (/['’]s$/i.test(url)) url = url.slice(0, -2);
+    else if (/[.,;:!?'"‘’“”«»…]/.test(last) || (open && url.split(last).length > url.split(open).length)) url = url.slice(0, -1);
+    else return url;
+  }
+}
+
 function matchWebLink(text: string): { url: string; closed: boolean } | null {
   const m = WEB_LINK.exec(text);
   if (!m) return null;
-  let url = m[0];
-  // Punctuation that ends a sentence is not part of the address ("see https://example.com/x.").
-  while (/[.,;:!?'"]$/.test(url) || (url.endsWith(")") && !url.includes("("))) url = url.slice(0, -1);
-  if (!/^https?:\/\/[^\s/?#.]/i.test(url)) return null;
+  const url = trimAddress(m[0]);
+  // A host starts with a letter, a digit or the bracket of an IPv6 address.
+  if (!/^https?:\/\/[\p{L}\p{N}[]/iu.test(url)) return null;
   return { url, closed: m.index + m[0].length < text.length };
 }
 

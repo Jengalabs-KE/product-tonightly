@@ -41,8 +41,9 @@ describe("kit-only imports", () => {
   });
 
   it("pages outside /plans that borrow from the plan folder get what they got before", () => {
-    // Me and Privacy import Card from PlanSections; Home imports MyPlansStrip. Neither has the v2
-    // styles, so both must stay on the old kit's parts.
+    // Me and Privacy take the old card (Privacy through PlanSections, Me straight from the kit, to keep
+    // its first screen small); Home imports MyPlansStrip. None has the v2 styles, so all stay on the old
+    // kit's parts.
     const sections = read("PlanSections.tsx");
     expect(sections).toContain('export { OldCard as Card } from "./kit";');
     const oldCard = /export function OldCard\([\s\S]*?\n\}/.exec(read("kit.tsx"))![0];
@@ -54,8 +55,9 @@ describe("kit-only imports", () => {
     expect(strip).not.toMatch(/plw-|ui-web\/v2/);
     // Every other import of the plan folder from outside it is one of the four /plans pages, the
     // plans layout, or logic (words, deadlineChoices), which did not change.
-    const outside = ["../../../app/(consumer)/me/privacy/_parts/PrivacyScreen.tsx", "../me/Me.tsx", "../me/Privacy.tsx"];
+    const outside = ["../../../app/(consumer)/me/privacy/_parts/PrivacyScreen.tsx", "../me/Privacy.tsx"];
     for (const f of outside) expect(readFileSync(resolve(dir, f), "utf8")).toMatch(/import \{ Card \} from "(?:@\/src\/consumer|\.\.)\/plan\/PlanSections";/);
+    expect(readFileSync(resolve(dir, "../me/Me.tsx"), "utf8")).toContain('import { OldCard as Card } from "../plan/kit";');
   });
 
   it("the plans layout loads v2.css and plan.css, and wraps the routes in the theme", () => {

@@ -10,8 +10,9 @@ import { Avatar, Button, Notice, Skeleton, Text, TextField, Toggle } from "@toni
 import { useLowData } from "../components/LowDataSwitch";
 import { applyLowData, readChoice, resolveLowData, saveDataSignal, writeChoice } from "../lib/lowData";
 import { ago } from "../lib/format";
-import { Card } from "../plan/PlanSections";
-import { PlanRow } from "../plus/Plus";
+// Straight from the kit: through PlanSections this page would load the whole plan screen's code.
+import { OldCard as Card } from "../plan/kit";
+import { PlanRow } from "../plus/PlanRow";
 import { errorText, useSession } from "../session/SessionProvider";
 
 type Sess = ResponseOf<"listSessions">["sessions"][number];

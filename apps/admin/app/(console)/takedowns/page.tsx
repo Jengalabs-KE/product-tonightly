@@ -15,8 +15,8 @@ export default async function Takedowns() {
     <>
       <h1>Takedowns</h1>
       <p className="muted">
-        Every request is done within 24 hours. Hide first when the requester is verified or it is a legal notice; otherwise read it within 4 hours. Alerts at {r.alerts_h.join(", ")} hours; the founder at{" "}
-        {r.founder_alert_h}. Legal notices and platform requests go to the founder the same day.
+        Every request is done within 24 hours. Hide first when the requester is verified or it is a legal notice; otherwise read it within 4 hours. The clock is marked from {Math.min(...r.alerts_h)} hours. The app sends no alert: at{" "}
+        {r.founder_alert_h} hours, tell the founder yourself. Tell them about legal notices and platform requests the same day.
       </p>
       <table data-testid="takedown-table">
         <thead>

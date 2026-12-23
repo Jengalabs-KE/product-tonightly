@@ -1,5 +1,11 @@
 # Status
 
+## 23 Dec 2026: WhatsApp service, order, retries and STOP (pvwa), checked and ready to land
+
+Second check (`.review/pvwa-c2.md`): no blockers, no majors. A STOP is now lifted only by a START sent at the same time or later, and a venue claim no longer lifts it.
+
+Open: the nine minors in the review.
+
 ## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
 
 Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.

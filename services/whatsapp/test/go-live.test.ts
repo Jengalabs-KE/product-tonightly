@@ -198,6 +198,55 @@ describe('venue claim by WhatsApp', () => {
     await send(A, 'CLAIM ZZZZZZ');
     expect(lastText(d, A)).toContain("didn't work");
   });
+
+  it('never lifts the STOP of the number it came from: the claim counts, booking requests wait for START', async () => {
+    const { d, gw, send } = claimWorld(true);
+    const h = gw.ctx.hasher.hash(V);
+    await send(V, `JOIN ${PLAN.code}`); // the owner is also a person in a plan
+    await send(V, 'STOP');
+    await send(V, 'CLAIM QX7P2M');
+    expect(lastText(d, V)).toContain('Your claim of Saffron Yard on Plansy is confirmed');
+    expect(lastText(d, V)).toContain('This number sent STOP');
+    expect(lastText(d, V)).not.toContain('will send booking requests');
+    expect(gw.ctx.optOut.has(h)).toBe(true);
+    expect(gw.ctx.consent.has(h, 'wa_plan_updates')).toBe(false);
+    expect(gw.ctx.consent.has(h, 'venue_booking_requests')).toBe(false);
+    expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
+    // Neither a plan message nor a booking request reaches it.
+    const before = d.graph.to(V).length;
+    d.huddle.lock(PLAN.planId);
+    await gw.notifyItsOn(PLAN.planId, PLAN.slot);
+    expect((await gw.requestBooking(booking(d))).route).toBe('deeplink');
+    expect(d.graph.to(V)).toHaveLength(before);
+    // The person asks for messages again: only now do booking requests start.
+    await send(V, 'START');
+    expect(gw.ctx.optOut.has(h)).toBe(false);
+    expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(true);
+    expect(gw.ctx.consent.has(h, 'venue_booking_requests')).toBe(true);
+  });
+
+  it('an opt-in code from a number that sent STOP does not lift it either, and says which number takes START', async () => {
+    const claims = new MockClaimClient();
+    const d = createDemo({ venuePhoneNumberId: VENUE_NUMBER, venueDisplayNumber: '15550100099' });
+    const gw = new Gateway(d.cfg, { clock: d.clock, transport: d.graph, claims, random: () => 0 });
+    const h = gw.ctx.hasher.hash(V);
+    claims.add({ code: 'OPT123', claimId: 'claim_9', placeId: VENUES.saffron.venueId, venueName: VENUES.saffron.name, listedPhoneHash: h, bookingOptIn: true, termsVersion: 'venue-terms-v1', purpose: 'optin' });
+    for (const text of ['STOP', 'CLAIM OPT123']) {
+      const m = d.inbound.text(V, text, d.clock.now()); // on the people number
+      await gw.handleWebhook(m.raw, m.signature);
+    }
+    expect(gw.ctx.optOut.has(h)).toBe(true);
+    expect(gw.ctx.venues.isOptedIn(VENUES.saffron.venueId)).toBe(false);
+    expect(lastText(d, V)).toContain('https://wa.me/15550100099?text=START');
+  });
+
+  it('only a START can record an opt-in for a number that sent STOP', async () => {
+    const d = createDemo();
+    optIn(d);
+    await d.say(V, 'STOP');
+    expect(() => optIn(d)).toThrow(/sent STOP/);
+    expect(d.gw.ctx.optOut.has(d.hash(V))).toBe(true);
+  });
 });
 
 describe('only templates Meta approved go out', () => {

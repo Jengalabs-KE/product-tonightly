@@ -3,7 +3,7 @@ import type { Tx } from "../../lib/db";
 import type { JobHandler } from "../../worker/handlers";
 import { enqueue, type Job } from "../../worker/queue";
 import { mayApprove, useApproval } from "../approvals/gate";
-import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId } from "./lib";
+import { classify, type Gateway, type InboundEvent, KES_PER_USD, type MemberNotice, type NotifyResult, isRetryableGraphCode, RefusedError, type SendResult, sentMessageId, sentNoEarlier } from "./lib";
 import { configFrom, recordWhatsAppOutcome, type WhatsAppOutbox, type WhatsAppResult } from "./notify-lib";
 import { open } from "./seal";
 import { LostLease } from "./lease";
@@ -172,9 +172,14 @@ export async function runCommand(deps: Deps, rt: WhatsappRuntime, cmd: WhatsappC
         const hash = o.phoneHash ?? gw.ctx.hasher.hash(o.number);
         if (gw.ctx.hasher.hash(o.number) !== hash) return { refused: "the row's number does not match its confirmed number" };
         // A number that sent STOP is never switched back on from a table row: only the venue's own
-        // START or a code from that number does that (both in the gateway).
+        // START does that (in the gateway). A claim or booking-number code does not.
         if (gw.ctx.optOut.has(hash)) {
-          if (known) await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
+          // The gateway still holds another number for this venue (or none): it moves to the one in the row,
+          // as stopped, so nothing more goes to a number the venue has left.
+          if (known?.phoneHash !== hash) {
+            gw.registerStoppedVenue({ venueId: cmd.placeId, name: o.name, phone: o.number, method: HOW_TO_GATEWAY[o.how], recordedBy: o.recordedBy ?? "venue", ...(o.evidenceRef !== "none" ? { evidenceRef: o.evidenceRef } : {}) });
+          }
+          await gw.setVenueStatus({ venueId: cmd.placeId, paused: o.paused });
           return { refused: "the venue sent STOP" };
         }
         const same = known && known.optedIn && !known.revokedAt && known.phoneHash === hash && known.evidenceRef === (o.evidenceRef === "none" ? undefined : o.evidenceRef);
@@ -394,6 +399,41 @@ function revive(raw: Record<string, unknown>): InboundEvent {
   return { ...raw, at: new Date(String(raw.at)) } as InboundEvent;
 }
 
+function unseal(rt: WhatsappRuntime, eventKey: string, sealed: Buffer): InboundEvent {
+  return revive(JSON.parse(open(rt.cfg.gateway.contactVaultKey, eventKey, sealed)) as Record<string, unknown>);
+}
+
+/** How long to wait for an earlier message whose job is marked running (its worker died; the queue frees it after 10 minutes). */
+const RUNNING_WAIT_MS = 30_000;
+
+/**
+ * Messages from the same number that came before this one and are still to be handled, with when their
+ * job is next due. A message whose job failed for good, or whose body the sweep cleared (2 days), does not count.
+ */
+async function earlierFromSender(deps: Deps, rt: WhatsappRuntime, gw: Gateway, id: number, ev: InboundEvent): Promise<{ id: number; ev: InboundEvent; dueAt: Date }[]> {
+  if (ev.kind !== "message") return []; // delivery statuses may come in any order (StatusTracker)
+  const rows = await deps.db.service(null, (tx) => tx<{ id: number; eventKey: string; sealed: Buffer; state: string; runAt: Date }[]>`
+    select i.id, i.event_key, i.sealed, j.state, j.run_at
+      from public.whatsapp_inbound i
+      join lateral (select state, run_at from public.jobs where kind = 'whatsapp.inbound' and state in ('queued', 'running')
+                       and payload ->> 'inboundId' = i.id::text order by id desc limit 1) j on true
+     where i.received_at > now() - interval '2 days' and i.id < ${id} and i.kind = 'message' and i.handled_at is null and i.sealed is not null
+     order by i.id`);
+  const sender = gw.ctx.hasher.hash(ev.from);
+  return rows.flatMap((r) => {
+    let x: InboundEvent;
+    try {
+      x = unseal(rt, r.eventKey, r.sealed);
+    } catch {
+      return []; // unreadable: its own job reports it, and it must not hold up anyone
+    }
+    if (x.kind !== "message" || gw.ctx.hasher.hash(x.from) !== sender) return [];
+    // One millisecond after the earlier job (its time has microseconds), so the queue takes that one first.
+    const dueAt = r.state === "running" ? new Date(Date.now() + RUNNING_WAIT_MS) : new Date(new Date(r.runAt).getTime() + 1);
+    return [{ id: r.id, ev: x, dueAt }];
+  });
+}
+
 /** The scope guard's intent, as the class B08's whatsapp_messages stores (plan/03 section 5). */
 function intentClass(ev: InboundEvent): string | null {
   if (ev.kind !== "message") return null;
@@ -408,6 +448,21 @@ function intentClass(ev: InboundEvent): string | null {
 }
 
 /**
+ * Puts a job this worker took back in the queue without spending one of its tries. The copy goes in
+ * and the original ends in one statement, so a crash leaves one of them, never both. If someone else
+ * took the job over meanwhile (this worker was too slow), nothing changes.
+ */
+async function putBack(deps: Deps, job: Job, runAt: Date | null = null): Promise<void> {
+  await deps.db.service(null, (tx) => tx`
+    with taken as (
+      update public.jobs set state = 'done', result = '{"handedBack":true}'::jsonb, finished_at = now(), locked_by = null, updated_at = now()
+       where id = ${job.id} and state = 'running' and attempts = ${job.attempts}
+      returning kind, payload, run_at, priority, max_attempts)
+    insert into public.jobs (kind, payload, run_at, priority, max_attempts)
+    select kind, payload, coalesce(${runAt}::timestamptz, run_at), priority, max_attempts from taken`);
+}
+
+/**
  * The lease moved while this job waited or ran (another worker holds the gateway now): put the
  * same job back at once, without spending one of its tries, so a STOP or a vote is never lost to
  * a hand-over. Nothing of the unit was saved (the save checks the lease).
@@ -419,9 +474,7 @@ function handBack(handler: JobHandler): JobHandler {
     } catch (e) {
       if (!(e instanceof NotLeader) && !(e instanceof LostLease)) throw e;
       // The copy keeps the job's place in the queue (priority and time), so one person's events stay in order.
-      await deps.db.service(null, (tx) => tx`
-        insert into public.jobs (kind, payload, run_at, priority, max_attempts)
-        select kind, payload, run_at, priority, max_attempts from public.jobs where id = ${job.id}`);
+      await putBack(deps, job);
       return { handedBack: true };
     }
   };
@@ -484,22 +537,40 @@ function rawHandlers(rt: WhatsappRuntime): Record<string, JobHandler> {
       const [row] = await deps.db.service(null, (tx) => tx<{ eventKey: string; sealed: Buffer | null; handledAt: Date | null }[]>`
         select event_key, sealed, handled_at from public.whatsapp_inbound where id = ${id}`);
       if (!row || row.handledAt || !row.sealed) return { skipped: true };
-      const ev = revive(JSON.parse(open(rt.cfg.gateway.contactVaultKey, row.eventKey, row.sealed)) as Record<string, unknown>);
-      const handled = await rt.run(
-          (gw: Gateway) => gw.handleEvent(ev),
-          async (tx, handled) => {
-            await tx`update public.whatsapp_inbound set handled_at = now(), outcome = ${handled ? "handled" : "ignored"}, sealed = null, updated_at = now()
-                      where id = ${id}`;
-            if (ev.kind === "message") {
-              const hash = rt.gateway!.ctx.hasher.hash(ev.from);
-              await tx`insert into public.whatsapp_messages (wa_message_id, direction, contact_id, intent_class, line)
-                       values (${ev.messageId}, 'inbound', (select id from public.whatsapp_contacts where phone_hash = ${hash}), ${intentClass(ev)},
-                               ${rt.gateway!.lineOf(ev.phoneNumberId)})
-                       on conflict (wa_message_id) do nothing`;
-            }
-          },
-        );
-      return { handled };
+      const ev = unseal(rt, row.eventKey, row.sealed);
+      const r = await rt.run<{ waitUntil: Date } | { handled: boolean; overtaken: number[] }>(
+        async (gw) => {
+          // One person's messages are handled in the order they came. An earlier one that waits for its
+          // retry holds up the later ones, except a STOP: that works at once, and an earlier START still
+          // waiting is dropped, so its retry cannot lift the STOP that came after it. A START the person sent
+          // after this STOP (delivered in the wrong order) is their last word: it keeps its turn.
+          const earlier = await earlierFromSender(deps, rt, gw, id, ev);
+          const stop = gw.asksToStop(ev);
+          if (earlier.length && !stop) return { waitUntil: new Date(Math.max(...earlier.map((x) => x.dueAt.getTime()))) };
+          return { handled: await gw.handleEvent(ev), overtaken: stop ? earlier.filter((x) => gw.asksToStart(x.ev) && sentNoEarlier(ev.at, x.ev.at)).map((x) => x.id) : [] };
+        },
+        async (tx, r) => {
+          if ("waitUntil" in r) return;
+          await tx`update public.whatsapp_inbound set handled_at = now(), outcome = ${r.handled ? "handled" : "ignored"}, sealed = null, updated_at = now()
+                    where id = ${id}`;
+          if (r.overtaken.length) {
+            await tx`update public.whatsapp_inbound set handled_at = now(), outcome = 'ignored', sealed = null, updated_at = now()
+                      where id = any(${r.overtaken}::bigint[]) and handled_at is null`;
+          }
+          if (ev.kind === "message") {
+            const hash = rt.gateway!.ctx.hasher.hash(ev.from);
+            await tx`insert into public.whatsapp_messages (wa_message_id, direction, contact_id, intent_class, line)
+                     values (${ev.messageId}, 'inbound', (select id from public.whatsapp_contacts where phone_hash = ${hash}), ${intentClass(ev)},
+                             ${rt.gateway!.lineOf(ev.phoneNumberId)})
+                     on conflict (wa_message_id) do nothing`;
+          }
+        },
+      );
+      if ("waitUntil" in r) {
+        await putBack(deps, job, r.waitUntil);
+        return { waiting: "an earlier message from the same person" };
+      }
+      return { handled: r.handled };
     },
     "whatsapp.command": async (deps: Deps, job: Job) => runCommand(deps, rt, job.payload as unknown as WhatsappCommand),
     "whatsapp.tick": async () => {

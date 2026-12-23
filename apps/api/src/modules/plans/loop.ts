@@ -442,10 +442,13 @@ function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
   const { row, input } = loop;
   if (input.options.length === 0) return new ApiError(409, "conflict", "There is no place on the list yet. Add one, then lock it.");
   const turnedDown = new Set(loop.rejects.map((r) => r.placeId));
+  // T39: while votes are hidden, only the organiser is told how a place did.
+  const hidden = row.settings.hide_votes === true && by !== row.organiserId;
   const said = new Map<string, string[]>();
   for (const o of input.options) {
     const words = loop.limitWords.get(o.placeId);
     const why = words?.length ? words.join(" and ")
+      : hidden ? "can't win yet"
       : !d.removed.some((x) => x.placeId === o.placeId) ? "got Passes and nobody in"
       : turnedDown.has(o.placeId) ? "was turned down" : "doesn't work for everyone";
     said.set(why, [...(said.get(why) ?? []), o.name]);
@@ -455,9 +458,12 @@ function nothingPasses(loop: Loop, d: v2.Decision, by: string): ApiError {
   const max = row.shape === "rsvp" || row.shape === "pick_time" ? 1 : row.mode === "simple" ? v2.LIMITS.simpleOptionsMax : v2.LIMITS.openListMax;
   const another = `dd ${anyClosed ? "a place that is open then" : "another place"} with "Pitch a spot"`;
   const mine = loop.state.poolRows.some((p) => p.pitchedBy === by);
+  // Only the member who added a place can take it back, so a list of Tilly's and guests' places stays full.
+  const theirs = loop.state.poolRows.some((p) => p.pitchedBy);
   const ways = [
     input.options.length < max ? `A${another}`
-      : `The list is full: ${mine ? "take your pitch back" : "ask someone to take their pitch back"}, then a${another}`,
+      : theirs ? `The list is full: ${mine ? "take your pitch back" : "ask someone to take their pitch back"}, then a${another}`
+      : "The list is full: start a new plan",
     // Another time only helps a closed place, and only the organiser can agree one, while none is agreed.
     ...(anyClosed && !row.aStart && by === row.organiserId && row.shape === "pick_place" && typeof row.settings.time_from_event !== "string"
       ? ["agree another time"] : []),
@@ -632,7 +638,7 @@ export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): bool
 export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
 
 /** What the card already says about the place: "That place is closed at the plan's time, so it can't be picked." */
-const cantPick = (words: string[]): string =>
+export const cantPick = (words: string[]): string =>
   `That place ${(words.length ? words : ["doesn't fit everyone's needs"]).map((w) => (w.startsWith("closed") ? `is ${w}` : w)).join(" and ")}, so it can't be picked.`;
 
 function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string): ApiError {

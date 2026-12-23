@@ -85,6 +85,37 @@ describe("the lock says why no place can win, and what to do", () => {
     expect(await s.locks()).toBe("locked");
   });
 
+  it("a full list that nobody can take a place off says to start a new plan", async () => {
+    const s = await plan([MORNINGS, MORNINGS, MORNINGS]);
+    await env.admin.sql`update public.pitches set pitched_by = null, by_tilly = true where plan_id = ${s.params.planId}`;
+    const said = await refused(s.org.client.call("lockPlan", { params: s.params }));
+    expect(said).toMatch(/ The list is full: start a new plan, or agree another time\.$/);
+    expect(said).not.toContain("pitch back");
+  });
+
+  it("with votes hidden, the co-organiser is not told how a place did", async () => {
+    const s = await plan([OPEN_LATE, MORNINGS], { mode: "open" });
+    const co = await signIn(env);
+    await co.client.call("joinPlan", { body: s.link });
+    await env.admin.sql`update public.plans set co_organiser_id = ${co.userId},
+                          settings = settings || '{"hide_votes": true}'::jsonb where id = ${s.params.planId}`;
+    await s.org.client.call("castVote", { params: { ...s.params, pitchId: s.pitch(0) }, body: { value: "pass" } });
+    const theirs = await refused(co.client.call("lockPlan", { params: s.params }));
+    expect(theirs).toContain("Place 1: can't win yet.");
+    expect(theirs).not.toContain("Passes");
+    expect(await refused(s.org.client.call("lockPlan", { params: s.params }))).toContain("Place 1: got Passes and nobody in.");
+  });
+
+  it("a \"just say you're in\" plan on a closed place says it is closed", async () => {
+    const a = await signIn(env);
+    const [placeId] = await seedPlaces(env, 1);
+    await setHours(placeId!, MORNINGS);
+    const said = await refused(a.client.call("createPlan", {
+      body: { occasion: "dinner", planDate: day(3), proposedWindow: EVENING, preset: "simple", shape: "rsvp", options: [placeId!] },
+    }));
+    expect(said).toBe("That place is closed at the plan's time, so it can't be picked.");
+  });
+
   it("everyone passed on an open place: says that, and not that it is closed", async () => {
     const s = await plan([OPEN_LATE, MORNINGS], { mode: "open" });
     await s.org.client.call("castVote", { params: { ...s.params, pitchId: s.pitch(0) }, body: { value: "pass" } });

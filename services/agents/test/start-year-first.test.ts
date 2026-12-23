@@ -17,8 +17,15 @@ describe('the start of an event found on a page', () => {
     expect(item.start).toBeUndefined();
     expect(item.startAsWritten).toBe(start);
   });
-  it.each(['2027-03-05T19:00:00+03:00', '2027-03-05'])('%s is read', async (start) => {
+  it('2027-03-05T19:00:00+03:00 is read', async () => {
+    const start = '2027-03-05T19:00:00+03:00';
     expect(await reading(start)).toMatchObject({ start });
     expect((await reading(start)).startAsWritten).toBeUndefined();
+  });
+  // A date alone would be read as midnight UTC, which is 3am in Nairobi.
+  it('a date with no time is not used as a time; the date is kept for the curator', async () => {
+    const item = await reading('2027-03-05');
+    expect(item.start).toBeUndefined();
+    expect(item.startAsWritten).toBe('2027-03-05');
   });
 });

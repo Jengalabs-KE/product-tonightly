@@ -35,5 +35,5 @@ Each one: pick a place, make the plan, share the link, join, vote, lock, "It's o
 ## Where a step is not what a person would do
 
 - "Simply decide" plans are made with the API call the phone uses, because the web cannot choose it (F8).
-- The table size is typed (F3), after checking that the form and the WhatsApp message offer the number of account holders who are in.
+- The table size is typed, after checking that the form and the WhatsApp message offer everyone who is coming, browser guests included.
 - To try "We're here", the night is moved to "now" in the test database (`makeItTonight`).

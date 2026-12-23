@@ -116,9 +116,8 @@ describe("Ask screen", () => {
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
     await screen.findByTestId("turn-done");
-    const book = screen.getAllByTestId("book-this");
-    expect(book).toHaveLength(1);
-    fireEvent.click(book[0]!);
+    // The pick card's Book comes first; the rows under it have their own.
+    fireEvent.click(screen.getAllByTestId("book-this")[0]!);
     expect(await screen.findByTestId("booking-venue")).toBeTruthy();
     // One host for the whole screen, so one sheet.
     expect(screen.getAllByTestId("booking-venue")).toHaveLength(1);

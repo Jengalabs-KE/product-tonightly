@@ -1,0 +1,246 @@
+#!/usr/bin/env bash
+# Backup and restore, end to end, with made-up people, on the local Supabase database container.
+#
+#   bash infra/monitoring/test-backup.sh
+#
+# It creates its own databases (all named <prefix>_..., default prefix tonightly_pt3a) from every migration,
+# runs a made-up photo store on two local ports (5180-5189), and drops and stops only what it started.
+# It never reads or writes the staging database or the local 'postgres' data (it copies the structure of
+# Supabase's own schemas from it, as the drill does). Exit 1 if any check fails.
+set -uo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+ROOT=$(cd "$HERE/../.." && pwd)
+CT=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
+PREFIX=${TEST_BACKUP_PREFIX:-tonightly_pt3a}
+[[ "$PREFIX" =~ ^tonightly_[a-z0-9_]{2,20}$ ]] || { echo "STOP: TEST_BACKUP_PREFIX must start with tonightly_" >&2; exit 2; }
+SRC=${PREFIX}_src
+docker inspect "$CT" >/dev/null 2>&1 || { echo "SKIP: no container $CT"; exit 0; }
+
+T=$(mktemp -d); PASS=0; FAIL=0; SERVERS=()
+pass() { PASS=$((PASS + 1)); printf '  ok    %s\n' "$1"; }
+fail() { FAIL=$((FAIL + 1)); printf '  FAIL  %s\n' "$1"; [ -z "${2:-}" ] || printf '%s\n' "$2" | tail -8 | sed 's/^/        /'; }
+check() { local name=$1; shift; if "$@"; then pass "$name"; else fail "$name" "${out:-}"; fi; }
+has() { grep -Fq -- "$2" <<<"$1"; }
+
+admin() { docker exec -i "$CT" psql -X -q -tA -v ON_ERROR_STOP=1 -U supabase_admin "$@"; }
+q() { local db=$1; shift; docker exec -i "$CT" psql -X -q -tA -v ON_ERROR_STOP=1 -U postgres -d "$db" "$@"; }
+dbs() { admin -d postgres -c "select datname from pg_database where datname like '${PREFIX//_/\\_}\_%' order by 1"; }
+drop_dbs() { local d; for d in $(dbs); do admin -d postgres -c "drop database if exists $d with (force)" >/dev/null 2>&1; done; }
+cleanup() {
+  local p; for p in "${SERVERS[@]}"; do kill "$p" 2>/dev/null || true; done
+  drop_dbs
+  rm -rf -- "${T:?}"
+}
+trap cleanup EXIT
+[ -z "$(dbs)" ] || { echo "STOP: databases named ${PREFIX}_* already exist. Look at them first." >&2; trap - EXIT; rm -rf -- "${T:?}"; exit 2; }
+
+export MONITORING_ENV_FILE=/nonexistent
+export STAGING_DB=$SRC STAGING_BACKUPS="$T/backups" BACKUP_KEY_FILE="$T/backup.key"
+export BACKUP_STORAGE_KEY=test-service-key
+BK="$T/backups"; N="$BK/nightly"
+( umask 077; openssl rand -base64 48 | tr -d '\n' >"$BACKUP_KEY_FILE"; echo >>"$BACKUP_KEY_FILE" )
+
+free_port() { local p; for p in 5182 5183 5184 5185 5186 5189; do ss -ltn | grep -q "127.0.0.1:$p " || [ "$p" = "${1:-}" ] || { echo "$p"; return; }; done; return 1; }
+start_store() { python3 -I "$HERE/fixtures/fake-storage.py" "$1" >"$T/store-$1.log" 2>&1 & SERVERS+=($!); sleep 1; }
+P1=$(free_port) && P2=$(free_port "$P1") || { echo "STOP: no free port in 5180-5189" >&2; exit 2; }
+start_store "$P1"; start_store "$P2"
+STORE="http://127.0.0.1:$P1"; EMPTY_STORE="http://127.0.0.1:$P2"
+export BACKUP_STORAGE_URL="$STORE"
+
+api() { curl -sS -H 'authorization: Bearer test-service-key' "$@"; }
+put() { api -X POST -H 'content-type: image/jpeg' --data-binary "$3" "$1/object/$2" >/dev/null; }
+get_code() { api -o /dev/null -w '%{http_code}' "$1/object/$2"; }
+
+id() { printf '00000000-0000-4000-8000-0000000000%s' "$1"; }
+ALICE=$(id a1); BOB=$(id b0); CAROL=$(id c0); DAVE=$(id d0); ERIN=$(id e0)
+
+echo "Set up: $SRC from every migration, five made-up people, their photos"
+TEST_DB_NAME=$SRC bash "$ROOT/apps/api/scripts/test-db.sh" >"$T/tdb.out" 2>&1 || { fail "could not build $SRC" "$(cat "$T/tdb.out")"; exit 1; }
+{
+  for p in "alice:$ALICE:1" "bob:$BOB:2" "carol:$CAROL:3" "dave:$DAVE:4" "erin:$ERIN:5"; do
+    IFS=: read -r name uid n <<<"$p"
+    echo "select private.create_auth_anchor('$uid');"
+    echo "insert into public.users (id, handle, first_name, city_id) select '$uid', 'made_up_$name', 'Made Up', id from public.cities where slug = 'nairobi';"
+    echo "select private.set_user_phone('$uid', '+25400000000$n');"
+    echo "update public.users set photo_path = '$uid/face.jpg' where id = '$uid';"
+  done
+  echo "insert into public.places (id, name, category, location, listing_status, source_ids) values ('$(id f1)', 'Made Up Cafe', 'food', extensions.st_setsrid(extensions.st_makepoint(36.8, -1.28), 4326)::extensions.geography, 'live', '{}');"
+  for p in "$BOB:11" "$DAVE:14" "$ALICE:12"; do
+    IFS=: read -r uid n <<<"$p"
+    echo "insert into public.takes (id, place_id, author_id, overall, body) values ('$(id "$n")', '$(id f1)', '$uid', 4, 'made-up take');"
+    echo "insert into public.take_media (take_id, storage_path) values ('$(id "$n")', '$uid/plate.jpg');"
+  done
+  # Erin asked to be deleted before the backup.
+  echo "update public.users set deleted_at = now() + interval '12 days' where id = '$ERIN';"
+  echo "insert into public.data_requests (user_id, type, detail) values ('$ERIN', 'delete', '{\"keep_takes\": false}');"
+} | q "$SRC" >/dev/null 2>"$T/seed.err" || { fail "could not seed $SRC" "$(cat "$T/seed.err")"; exit 1; }
+api -X POST -H 'content-type: application/json' -d '{"id":"avatars","name":"avatars","public":false}' "$STORE/bucket" >/dev/null
+api -X POST -H 'content-type: application/json' -d '{"id":"takes","name":"takes","public":false}' "$STORE/bucket" >/dev/null
+api -X POST -H 'content-type: application/json' -d '{"id":"voice-notes","name":"voice-notes","public":false}' "$STORE/bucket" >/dev/null
+for u in $ALICE $BOB $CAROL $DAVE $ERIN; do put "$STORE" "avatars/$u/face.jpg" "face-of-$u"; done
+for u in $ALICE $BOB $DAVE; do put "$STORE" "takes/$u/plate.jpg" "plate-of-$u"; done
+put "$STORE" "voice-notes/$BOB/unsent.m4a" "voice-of-bob"
+
+echo "The backup"
+out=$(bash "$HERE/nightly-backup.sh" 2>&1); rc=$?
+check "dry run touches nothing" test "$rc" = 0 -a ! -e "$BK"
+out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
+check "backup runs (exit $rc)" test "$rc" = 0
+B1=$(ls "$N"/*.backup.gpg 2>/dev/null | head -1)
+[[ "${B1##*/}" =~ ^plansy-$SRC-[0-9]{8}T[0-9]{6}Z\.backup\.gpg$ ]] && [ -f "$B1.sha256" ] && pass "backup is dated, with its checksum beside it" || fail "backup name" "$out"
+! grep -aq -e PGDMP -e made_up -e face-of "$B1" && [ "$(stat -c %a "$B1")" = 600 ] && pass "backup is encrypted (no readable names, photos or dump header) and owner-only" || fail "backup is readable"
+check "no plain work folder is left behind" test -z "$(find "$BK" -maxdepth 1 -name '.work-*')"
+out=$(bash "$HERE/verify-backup.sh" 2>&1); rc=$?
+check "verify: the new backup is whole" test "$rc" = 0
+has "$out" "9 photo file(s)" && pass "it holds all 9 files of the photo store" || fail "photo count" "$out"
+COUNT="select table_schema || '.' || table_name || '|' || (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I', table_schema, table_name), false, true, '')))[1]::text from information_schema.tables where table_type = 'BASE TABLE' and table_schema in ('public','private','pseudo','ranking','wh_export','staging_ops') order by 1"
+q "$SRC" -c "$COUNT" >"$T/counts.at-backup"
+export PHONE_ALICE; PHONE_ALICE=$(q "$SRC" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")
+
+echo "A restore straight after the backup: equal counts"
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r0" 2>&1); rc=$?
+check "restore dry run creates nothing" test "$rc" = 0 -a "$(dbs | grep -c r0)" = 0
+out=$(BACKUP_STORAGE_URL=$EMPTY_STORE bash "$HERE/restore.sh" --into "${PREFIX}_r0" --photos skip --apply 2>&1); rc=$?
+check "restore runs (exit $rc)" test "$rc" = 0
+q "${PREFIX}_r0" -c "$COUNT" >"$T/counts.restored"
+# The only rows a restore itself adds: the deletion list's own entries.
+grep -v '^private.deletion_list|' "$T/counts.at-backup" >"$T/a"; grep -v '^private.deletion_list|' "$T/counts.restored" >"$T/b"
+out=$(diff "$T/a" "$T/b"); check "every table has the same count as the source ($(wc -l <"$T/a") tables)" test -z "$out"
+check "the contact key came back: a sealed phone number reads the same" test "$(q "${PREFIX}_r0" -c "select private.decrypt_contact(phone_enc) from public.users where id = '$ALICE'")" = "$PHONE_ALICE" -a -n "$PHONE_ALICE"
+
+echo "After the backup: Bob deleted, Dave deleted keeping his Takes, Carol asks, Erin takes it back"
+{
+  echo "insert into public.data_requests (user_id, type, detail) values ('$DAVE', 'delete', '{\"keep_takes\": true}');"
+  echo "select private.delete_account('$BOB', false);"
+  echo "select private.delete_account('$DAVE', true);"
+  echo "begin; update public.users set deleted_at = now() + interval '12 days' where id = '$CAROL'; insert into public.data_requests (user_id, type, detail) values ('$CAROL', 'delete', '{\"keep_takes\": false}'); commit;"
+  echo "update public.users set deleted_at = null where id = '$ERIN';"
+} | q "$SRC" >/dev/null 2>"$T/del.err" || fail "could not delete the made-up people" "$(cat "$T/del.err")"
+out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1); rc=$?
+check "the deletion list is copied out (exit $rc)" test "$rc" = 0
+out=$(bash "$HERE/deletion-list.sh" show 2>&1)
+has "$out" "deleted 2, asked 1, taken back 1" && pass "it lists 2 deleted, 1 asked, 1 taken back" || fail "deletion list contents" "$out"
+check "the deletion list is encrypted" test "$(grep -ac "$BOB" "$BK/deletion-list.gpg")" = 0
+check "the list's table holds only the ID, state, dates and the Takes choice" test "$(q "$SRC" -c "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_schema = 'private' and table_name = 'deletion_list'")" = "person_id,state,changed_at,due_at,keep_takes"
+
+echo "A restore into anything that is not empty is refused"
+out=$(bash "$HERE/restore.sh" --into "$SRC" --apply 2>&1); rc=$?
+check "the running database is refused" test "$rc" = 1; has "$out" "is not empty" && pass "  and says why" || fail "refusal text" "$out"
+admin -d postgres -c "create database ${PREFIX}_one owner postgres" >/dev/null; q "${PREFIX}_one" -c "create table public.one(i int)" >/dev/null
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_one" --apply 2>&1); rc=$?
+check "a database with one empty table is refused" test "$rc" = 1 -a "$(q "${PREFIX}_one" -c "select count(*) from pg_tables where schemaname = 'public'")" = 1
+admin -d postgres -c "create database ${PREFIX}_usr owner postgres" >/dev/null
+docker exec "$CT" pg_dump -U supabase_admin -d "$SRC" --schema-only -n auth 2>/dev/null | admin -d "${PREFIX}_usr" >/dev/null 2>&1
+admin -d "${PREFIX}_usr" -c "insert into auth.users (id) values ('$(id 99)')" >/dev/null 2>&1
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_usr" --apply 2>&1); rc=$?
+check "a database with only one sign-in row is refused" test "$rc" = 1; has "$out" "rows in auth.users" && pass "  and names the sign-in row" || fail "refusal text (auth)" "$out"
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r1" --apply 2>&1); rc=$?
+check "a photo store that holds files is refused" test "$rc" = 1 -a "$(dbs | grep -c r1)" = 0
+has "$out" "photo store holds" && pass "  and says why" || fail "refusal text (photos)" "$out"
+
+echo "A restore after the deletions: deleted people stay gone"
+out=$(BACKUP_STORAGE_URL=$EMPTY_STORE bash "$HERE/restore.sh" --into "${PREFIX}_r2" --apply 2>&1); rc=$?
+check "restore runs (exit $rc)" test "$rc" = 0
+R="${PREFIX}_r2"
+check "Bob: no account, sign-in row, Take or photo row" test "$(q $R -c "select (select count(*) from public.users where id = '$BOB') + (select count(*) from auth.users where id = '$BOB') + (select count(*) from public.takes where author_id = '$BOB' or id = '$(id 11)') + (select count(*) from public.take_media where storage_path like '$BOB/%')")" = 0
+check "Bob: his ID is in no column of any table but the lists that name deletions" test "$(q $R -c "with c as materialized (select table_schema, table_name, column_name from information_schema.columns where table_schema in ('public','pseudo') and data_type = 'uuid' and table_name not in ('audit_log')) select count(*) from c where (xpath('/row/c/text()', query_to_xml(format('select count(*) as c from %I.%I where %I = %L', c.table_schema, c.table_name, c.column_name, '$BOB'), false, true, '')))[1]::text <> '0'")" = 0
+check "Bob: photos not put back (avatar, Take photo, unsent voice note)" test "$(get_code $EMPTY_STORE "avatars/$BOB/face.jpg")$(get_code $EMPTY_STORE "takes/$BOB/plate.jpg")$(get_code $EMPTY_STORE "voice-notes/$BOB/unsent.m4a")" = 400400400
+check "Dave: no account or sign-in row" test "$(q $R -c "select (select count(*) from public.users where id = '$DAVE') + (select count(*) from auth.users where id = '$DAVE')")" = 0
+check "Dave chose to keep his Takes: it stays as a former user's, with its photo" test "$(q $R -c "select count(*) from public.takes where id = '$(id 14)' and author_id is null and former_user")$(get_code $EMPTY_STORE "takes/$DAVE/plate.jpg")" = 1200
+check "Dave: his profile photo stays gone" test "$(get_code $EMPTY_STORE "avatars/$DAVE/face.jpg")" = 400
+check "Carol's waiting request is put back, with a date inside 14 days" test "$(q $R -c "select count(*) from public.users where id = '$CAROL' and deleted_at between now() and now() + interval '13 days'")" = 1
+check "Erin took hers back: she is not waiting to be deleted" test "$(q $R -c "select count(*) from public.users where id = '$ERIN' and deleted_at is null")" = 1
+check "Alice is whole: account, Take, both photos" test "$(q $R -c "select count(*) from public.users u join public.takes t on t.author_id = u.id where u.id = '$ALICE'")$(get_code $EMPTY_STORE "avatars/$ALICE/face.jpg")$(get_code $EMPTY_STORE "takes/$ALICE/plate.jpg")" = 1200200
+check "the put-back photo is byte for byte the same" test "$(api "$EMPTY_STORE/object/takes/$ALICE/plate.jpg")" = "plate-of-$ALICE"
+check "the restored database keeps the list" test "$(q $R -c "select count(*) from private.deletion_list")" = 4
+# A real restore is the next thing the list is copied from: nothing may be lost.
+out=$(bash "$HERE/deletion-list.sh" sync --apply --db "$R" 2>&1; bash "$HERE/deletion-list.sh" show 2>&1)
+has "$out" "deleted 2, asked 1, taken back 1" && pass "copying from the restored database keeps every entry" || fail "list after restore" "$out"
+
+echo "A damaged or cut-short backup is caught before it is needed"
+cp "$B1" "$T/good"; cp "$B1.sha256" "$T/good.sha256"; size=$(stat -c %s "$B1")
+damaged() { # damaged <what> (the file at $B1 has just been changed)
+  out=$(bash "$HERE/verify-backup.sh" "$B1" 2>&1); rc=$?
+  [ $rc = 1 ] && has "$out" "FAIL" && pass "verify catches $1" || fail "verify passed $1" "$out"
+  out=$(bash "$HERE/restore.sh" --into "${PREFIX}_bad" --photos skip --apply 2>&1); rc=$?
+  [ $rc = 1 ] && [ "$(dbs | grep -c _bad)" = 0 ] && pass "  restore refuses it and leaves no database" || fail "restore took $1" "$out"
+  cp "$T/good" "$B1"; cp "$T/good.sha256" "$B1.sha256"
+}
+head -c $((size * 85 / 100)) "$T/good" >"$B1"; damaged "a backup cut to 85%"
+printf 'XXXXXXXX' | dd of="$B1" bs=1 seek=$((size / 2)) conv=notrunc status=none; damaged "8 changed bytes"
+head -c $((size * 85 / 100)) "$T/good" >"$B1"; (cd "$N" && sha256sum "${B1##*/}" >"${B1##*/}.sha256"); damaged "a cut file whose checksum file matches (gpg's own check)"
+rm "$B1.sha256"; damaged "a missing checksum file"
+head -c $((size * 85 / 100)) "$T/good" >"$B1"; touch -d '1 hour ago' "$B1"
+out=$(PG_PREFIX=false bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +backup " || true)
+has "$out" "FAIL  backup" && pass "the 5-minute health check shows FAIL for a cut backup, with no key" || fail "health check" "$out"
+cp "$T/good" "$B1"
+out=$(PG_PREFIX=false bash "$HERE/healthcheck.sh" 2>&1 | grep -E "^ +[A-Z]+ +backup " || true)
+has "$out" "OK    backup" && pass "and OK for the whole one" || fail "health check on a good backup" "$out"
+( umask 077; echo "another-key-another-key-another-key-0" >"$T/other.key" )
+out=$(BACKUP_KEY_FILE="$T/other.key" bash "$HERE/verify-backup.sh" 2>&1); rc=$?
+check "a wrong key does not open it" test "$rc" = 1
+
+echo "The weekly drill restores the newest backup for real"
+out=$(DRILL_DB="${PREFIX}_drill" bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
+[ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && [ "$(dbs | grep -c _drill)" = 0 ] && pass "drill --from-latest passes and drops its database" || fail "drill --from-latest (exit $rc)" "$out"
+
+echo "The deletion list itself"
+cp "$BK/deletion-list.gpg" "$T/list.good"
+mv "$BK/deletion-list.gpg" "$T/list.away"
+out=$(STAGING_DB=${PREFIX}_nodb bash "$HERE/restore.sh" --into "${PREFIX}_nl" --photos skip --apply 2>&1); rc=$?
+check "no list, no restore" test "$rc" = 1 -a "$(dbs | grep -c _nl)" = 0; has "$out" "no deletion list" && pass "  and says why" || fail "refusal (no list)" "$out"
+head -c 40 "$T/list.good" >"$BK/deletion-list.gpg"
+out=$(STAGING_DB=${PREFIX}_nodb bash "$HERE/restore.sh" --into "${PREFIX}_nl" --photos skip --apply 2>&1); rc=$?
+check "a cut list, no restore" test "$rc" = 1 -a "$(dbs | grep -c _nl)" = 0
+out=$(bash "$HERE/deletion-list.sh" sync --apply 2>&1); rc=$?
+check "a cut list is never silently replaced" test "$rc" = 1 -a "$(stat -c %s "$BK/deletion-list.gpg")" = 40
+cp "$T/list.good" "$BK/deletion-list.gpg"
+old="$N/plansy-$SRC-$(date -u -d '46 days ago' +%Y%m%dT%H%M%SZ).backup.gpg"; mkdir "$T/aged"
+# The age rule reads the date inside the backup: pack a copy that says it is 46 days old.
+( umask 077; G="$T/aged/g"; mkdir "$G" "$T/aged/x"
+  gpg --homedir "$G" --batch --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --decrypt "$B1" | tar -xf - -C "$T/aged/x"
+  sed -i "s/^created_at\t.*/created_at\t$(date -u -d '46 days ago' +%Y-%m-%dT%H:%M:%SZ)/" "$T/aged/x/manifest.tsv"
+  cd "$T/aged/x" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >../sums && mv ../sums SHA256SUMS
+  tar -cf - . | gpg --homedir "$G" --batch --quiet --pinentry-mode loopback --passphrase-file "$BACKUP_KEY_FILE" --symmetric --cipher-algo AES256 --output "$old"
+  gpgconf --homedir "$G" --kill gpg-agent )
+(cd "$N" && sha256sum "${old##*/}" >"${old##*/}.sha256")
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_old" --from "$old" --photos skip --apply 2>&1); rc=$?
+check "a backup older than the list reaches back is refused" test "$rc" = 1 -a "$(dbs | grep -c _old)" = 0; has "$out" "45 days old or more" && pass "  and says why" || fail "refusal (old)" "$out"
+
+echo "A bug that removes accounts: the restore stops and asks"
+admin -d postgres -c "create database ${PREFIX}_bug owner postgres template $SRC" >/dev/null 2>&1 || { sleep 2; admin -d postgres -c "create database ${PREFIX}_bug owner postgres template $SRC" >/dev/null; }
+for i in $(seq 21 28); do q "${PREFIX}_bug" -c "select private.create_auth_anchor('$(id "$i")')" -c "insert into public.users (id, handle) values ('$(id "$i")', 'made_up_$i')" >/dev/null; done
+export STAGING_DB=${PREFIX}_bug
+bash "$HERE/nightly-backup.sh" --apply >"$T/bug.out" 2>&1 || fail "backup of the bug database" "$(cat "$T/bug.out")"
+mark=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+q "${PREFIX}_bug" -c "delete from public.users where handle like 'made_up_2%'" >/dev/null
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r3" --photos skip --apply 2>&1); rc=$?
+check "a restore that would delete most accounts stops, and leaves no database" test "$rc" = 1 -a "$(dbs | grep -c _r3)" = 0
+has "$out" "--confirm-deletions" && pass "  and says how to go on" || fail "guard text" "$out"
+out=$(bash "$HERE/deletion-list.sh" forget --after "$mark" --apply 2>&1); rc=$?
+check "forget takes the bug's entries off (exit $rc)" test "$rc" = 0
+out=$(bash "$HERE/restore.sh" --into "${PREFIX}_r3" --photos skip --apply 2>&1); rc=$?
+check "then the restore brings the 8 accounts back" test "$rc" = 0 -a "$(q "${PREFIX}_r3" -c "select count(*) from public.users where handle like 'made_up_2%'" 2>/dev/null)" = 8
+export STAGING_DB=$SRC
+
+echo "Old files go by the rule"
+rm -f "$N"/*
+fake() { local f="$N/plansy-$SRC-$(date -u -d "$1 days ago" +%Y%m%dT%H%M%SZ).backup.gpg"; echo old >"$f"; echo x >"$f.sha256"; }
+for d in 1 2 3 4 5 6 7 8 9 31 40; do fake "$d"; done
+echo legacy >"$N/old.dump"; echo mine >"$BK/$SRC-20200101T000000Z.dump"
+out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
+check "after a new backup: the newest 7 stay (exit $rc)" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 7 -a "$(ls "$N"/*.sha256 | wc -l)" = 7
+check "other files are not touched" test -f "$N/old.dump" -a -f "$BK/$SRC-20200101T000000Z.dump"
+rm -f "$N"/*; for d in 31 40; do fake "$d"; done
+out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
+check "none older than 30 days stays once there is a newer one" test "$rc" = 0 -a "$(ls "$N"/*.backup.gpg | wc -l)" = 1
+rm -f "$N"/*; fake 40
+out=$(BACKUP_STORAGE_URL=http://127.0.0.1:1 bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
+check "a failed backup removes nothing and leaves nothing behind" test "$rc" = 1 -a "$(ls -A "$N" | wc -l)" = 2 -a -z "$(find "$BK" -maxdepth 1 -name '.work-*')"
+out=$(BACKUP_STORAGE_URL= bash "$HERE/nightly-backup.sh" --apply 2>&1); rc=$?
+check "no photo store set, but rows name files: refused" test "$rc" = 1
+has "$out" "is not a backup" && pass "  and says why" || fail "refusal (photos off)" "$out"
+
+echo
+echo "Result: $PASS passed, $FAIL failed"
+[ "$FAIL" = 0 ]

@@ -184,14 +184,16 @@ create table public.jobs(id serial primary key, k text); insert into public.jobs
 create table public.places(id serial primary key, n text); insert into public.places(n) select 'p' from generate_series(1,50);
 create table ranking.scores(id serial primary key, v int); insert into ranking.scores(v) select g from generate_series(1,100) g;
 create table pseudo.pseudonym_keys(id serial primary key, k text); insert into pseudo.pseudonym_keys(k) select 'k' from generate_series(1,5);
+create schema private; create table private.deletion_list(person_id uuid primary key, state text, changed_at timestamptz, due_at timestamptz, keep_takes boolean);
 SQL
-    BK="$T/backups"; export STAGING_BACKUPS="$BK" STAGING_DB=tonightly_staging
+    BK="$T/backups"; export STAGING_BACKUPS="$BK" STAGING_DB=tonightly_staging BACKUP_KEY_FILE="$T/backup.key"
+    ( umask 077; echo "test-key-made-up-test-key-made-up-0000" >"$BACKUP_KEY_FILE" )
 
     # nightly backup: own folder, prunes only itself
     mkdir -p "$BK"; echo "pre-deploy dump" >"$BK/tonightly_staging-20200101T000000Z.dump"
     for i in 1 2 3 4; do KEEP_BACKUPS=3 bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; sleep 1; done
-    n=$(ls "$BK"/nightly/*.dump 2>/dev/null | wc -l)
-    [ "$n" = 3 ] && [ -f "$BK/tonightly_staging-20200101T000000Z.dump" ] && pass "nightly backup: 4 runs keep 3 in backups/nightly/, the deploy.sh dump is untouched" || fail "nightly backup: kept $n nightly dumps"
+    n=$(ls "$BK"/nightly/*.backup.gpg 2>/dev/null | wc -l)
+    [ "$n" = 3 ] && [ -f "$BK/tonightly_staging-20200101T000000Z.dump" ] && pass "nightly backup: 4 runs keep 3 in backups/nightly/, the deploy.sh dump is untouched" || fail "nightly backup: kept $n nightly backups"
     [ "$(ls "$BK"/*.dump | wc -l)" = 1 ] && pass "nightly backup: nothing written to the folder deploy.sh reads" || fail "nightly backup wrote into the deploy.sh folder"
     rm -f "${BK:?}/tonightly_staging-20200101T000000Z.dump"
 
@@ -204,7 +206,7 @@ SQL
     wrote_after=$($P -d tonightly_staging -tA -c "select count(*) from public.jobs where k = 'postgres'")
     last=$(tail -n 1 "$BK/drill-log.tsv" 2>/dev/null | cut -f2)
     [ "$wrote_after" = $((wrote_before + 1)) ] && [ $rc = 0 ] && [ "$last" = PASS ] && pass "drill: fresh drill PASSES although a row is written to staging after the snapshot (the write is certain, same snapshot)" || fail "drill: fresh drill with a certain concurrent write (exit $rc, log $last, wrote $wrote_before -> $wrote_after)" "$out"
-    has "$out" "tables: 5 in staging, 5 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (5 tables)" || fail "drill: schema coverage" "$out"
+    has "$out" "tables: 6 in staging, 6 in the restore" && pass "drill: the ranking and pseudo schemas are counted too (6 tables)" || fail "drill: schema coverage" "$out"
     [ -z "$(ls -A "$BK/drill" 2>/dev/null)" ] && [ -z "$($P -d postgres -tA -c "select 1 from pg_database where datname='tonightly_staging_drill'")" ] && pass "drill: drill dump deleted and scratch database dropped" || fail "drill: left something behind"
 
     # a pg_dump that fails: nothing left in backups/drill (the cleanup trap is set before the dump)
@@ -221,10 +223,13 @@ SQL
     has "$out" "auth.users (id) from public.users (id): 1 row" && ! has "$out" "example.invalid" && pass "drill: only the account id is copied into the scratch auth.users" || fail "drill: account ids not filled in" "$out"
 
     # --from-latest: a good newest backup passes (with the account in it), a cut-off one fails
-    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; good=$(ls -1t "$BK"/nightly/*.dump | head -1)
+    rm -f "${BK:?}"/nightly/*; bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest: a good nightly backup with one account PASSES" || fail "drill --from-latest good backup with one account (exit $rc)" "$(grep -E 'error|STOP|Drill' <<<"$out")"
-    n=$(stat -c %s "$good"); cp "$good" "$T/good.dump"; rm -f "${BK:?}"/nightly/*.dump
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && has "$out" "restore.sh" && pass "drill --from-latest: a good nightly backup with one account PASSES" || fail "drill --from-latest good backup with one account (exit $rc)" "$(grep -E 'error|STOP|Drill' <<<"$out")"
+    # A plain dump, as deploy.sh writes them.
+    rm -f "${BK:?}"/nightly/*
+    pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d tonightly_staging >"$T/good.dump"
+    n=$(stat -c %s "$T/good.dump")
     head -c $((n * 85 / 100)) "$T/good.dump" >"$BK/tonightly_staging-20300101T000000Z.dump"
     touch -d '1 hour ago' "$BK/tonightly_staging-20300101T000000Z.dump"   # older than BACKUP_FRESH_MINUTES: not "still being written"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
@@ -248,13 +253,6 @@ SQL
     [ $rc = 0 ] && [ "$(tail -n 1 "$BK/drill-log.tsv" | cut -f2)" = PASS ] && has "$out" "LOST" && has "$out" "public.added_after" && pass "drill --from-latest: a table with rows in staging that is missing in the restore PASSES and names the table" || fail "drill --from-latest missing table (exit $rc)" "$out"
     $P -d tonightly_staging -c "drop table public.added_after"
     rm -f "${BK:?}"/*.dump
-
-    # the runbook's "restore a chosen nightly dump" line (restore.md, Case 3's pg_restore line on a nightly file), tried on a throwaway database
-    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; nd=$(ls -1t "$BK"/nightly/*.dump | head -1)
-    $P -d tonightly_staging -c "delete from public.places"
-    pg_restore -U postgres --clean --if-exists --no-owner -d tonightly_staging <"$nd" >"$T/nr.out" 2>&1; nrc=$?
-    [ "$($P -d tonightly_staging -tA -c "select count(*) from public.places")" = 50 ] && [ "$($P -d tonightly_staging -tA -c "select count(*) from public.users")" = 1 ] && pass "runbook: pg_restore --clean --if-exists of a nightly dump brings the deleted rows back (exit $nrc)" || fail "runbook: restoring a nightly dump over staging did not work (exit $nrc)" "$(head -5 "$T/nr.out")"
-    rm -f "${BK:?}"/nightly/*.dump
 
     # a pg_restore error that is not on the allow-list (a column type from a schema that is neither dumped nor prepared)
     $P -d tonightly_staging -c "create schema other_owner; create type other_owner.mood as enum ('a'); create table public.uses_other(m other_owner.mood)"
@@ -301,9 +299,11 @@ else
     [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill on the Supabase image: a fresh drill with one account and the DEFAULT allow-list PASSES" || fail "drill on the Supabase image (exit $rc)" "$out"
     has "$out" "auth.users (id) from public.users (id): 1 row" && pass "drill on the Supabase image: the account id is filled into the scratch auth.users" || fail "drill on the Supabase image: account ids not filled in" "$out"
     has "$out" "tables: " && ! has "$out" "tables: 0" && pass "drill on the Supabase image: app-schema tables counted and restored identically" || fail "drill on the Supabase image: counts" "$out"
-    bash "$HERE/nightly-backup.sh" --apply >/dev/null 2>&1; ls "$BK3"/nightly/*.dump >/dev/null 2>&1 && pass "nightly backup on the Supabase image: app-schema dump written and readable" || fail "nightly backup on the Supabase image"
+    export BACKUP_KEY_FILE="$T/backup.key"
+    ( umask 077; echo "test-key-made-up-test-key-made-up-0000" >"$BACKUP_KEY_FILE" )
+    out=$(bash "$HERE/nightly-backup.sh" --apply 2>&1); ls "$BK3"/nightly/*.backup.gpg >/dev/null 2>&1 && pass "nightly backup on the Supabase image: encrypted backup written and checked" || fail "nightly backup on the Supabase image" "$out"
     out=$(bash "$HERE/backup-drill.sh" --apply --from-latest 2>&1); rc=$?
-    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest on the Supabase image: the nightly (app-schema) dump with one account PASSES" || fail "drill --from-latest on the Supabase image (exit $rc)" "$out"
+    [ $rc = 0 ] && [ "$(tail -n 1 "$BK3/drill-log.tsv" | cut -f2)" = PASS ] && pass "drill --from-latest on the Supabase image: the nightly backup with one account PASSES" || fail "drill --from-latest on the Supabase image (exit $rc)" "$out"
     [ -z "$(docker exec -i "$CT" psql -X -q -tA -U postgres -d postgres -c "select 1 from pg_database where datname='${TDB}_drill'")" ] && pass "drill on the Supabase image: scratch database dropped" || fail "scratch database left behind"
   else fail "could not build the throwaway database with test-db.sh" "$(tail -3 "$T/tdb.out")"; fi
   dropdb3 $TDB; dropdb3 ${TDB}_drill

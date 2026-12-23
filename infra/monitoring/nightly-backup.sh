@@ -1,54 +1,107 @@
 #!/usr/bin/env bash
-# Plansy staging nightly backup. Same dump format and same schema list (schemas.sh) as infra/staging/deploy.sh, but its own folder
-# (infra/staging/backups/nightly/) and file prefix, so it never counts as deploy.sh's pre-deploy backup
-# (`deploy.sh rollback --restore-db` reads only infra/staging/backups/*.dump) and never prunes those. DRY RUN IS THE DEFAULT.
+# Plansy staging nightly backup: the database and the photo store, encrypted, dated, checked. DRY RUN IS THE DEFAULT.
 #
 #   bash infra/monitoring/nightly-backup.sh [--apply]
 #
-# Dumps to a temporary file, checks it is a readable archive, and only then moves it into place, so a
-# half-written dump can never become "the newest backup". Keeps the newest KEEP_BACKUPS (default 7) nightly dumps and touches no other file.
-# Staging is only read. Backups hold test data only and stay in infra/staging/backups/nightly (git-ignored).
+# One file per run in infra/staging/backups/nightly/: plansy-<database>-<UTC time>.backup.gpg (and its .sha256).
+# Inside: the database dump (our schemas, schemas.sh), the row count of every table (same snapshot as the dump),
+# the database's own secrets (the contact key), and every file in the photo store. Encrypted with the key in
+# BACKUP_KEY_FILE. The file is read back and checked in full before it takes its place.
+# Old files: after a good new backup, the newest KEEP_BACKUPS (7) stay, none older than BACKUP_KEEP_DAYS (30)
+# except the newest. It touches no other file, and never deploy.sh's own dumps.
+# Staging is only read. Restore with restore.sh (docs/runbooks/restore.md).
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(cd "$HERE/../.." && pwd)
-ENV_FILE="${MONITORING_ENV_FILE:-$HERE/monitoring.env}"
-if [ -f "$ENV_FILE" ]; then set -a; . "$ENV_FILE"; set +a; fi
-# shellcheck source=schemas.sh
-. "$HERE/schemas.sh"
+# shellcheck source=backup-lib.sh
+. "$HERE/backup-lib.sh"
 
 APPLY=0
 for a in "$@"; do
   case "$a" in
     --apply) APPLY=1 ;;
-    -h|--help) sed -n 2,11p "$0"; exit 0 ;;
+    -h|--help) sed -n 2,13p "$0"; exit 0 ;;
     *) echo "Unknown argument: $a (see --help)" >&2; exit 2 ;;
   esac
 done
-DB=${STAGING_DB:-tonightly_staging}
-DB_CONTAINER=${SUPABASE_DB_CONTAINER:-supabase_db_tonightly}
-PG_PREFIX=${PG_PREFIX:-docker exec -i $DB_CONTAINER}
-BACKUP_ROOT=${STAGING_BACKUPS:-$ROOT/infra/staging/backups}
-BACKUPS="$BACKUP_ROOT/nightly"
-KEEP=${KEEP_BACKUPS:-7}
-[[ "$KEEP" =~ ^[0-9]+$ ]] && [ "$KEEP" -ge 3 ] || { echo "STOP: KEEP_BACKUPS must be a number, 3 or more." >&2; exit 2; }
-[[ "$DB" =~ ^[a-z_][a-z0-9_]{2,40}$ ]] && [ "$DB" != postgres ] || { echo "STOP: STAGING_DB must be a plain name and not 'postgres'." >&2; exit 2; }
+check_settings
 
-final="$BACKUPS/$DB-nightly-$(date -u +%Y%m%dT%H%M%SZ).dump"
-tmp="$BACKUPS/.partial-$$.dump"
-echo "Plansy staging nightly backup   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Database: $DB   Keep: $KEEP"
+final="$NIGHTLY/plansy-$DB-$(date -u +%Y%m%dT%H%M%SZ).backup.gpg"
+photos=$([ -n "$STORAGE_API" ] && echo on || echo off)
+echo "Plansy staging nightly backup   Mode: $([ "$APPLY" = 1 ] && echo APPLY || echo 'DRY RUN')   Database: $DB   Photos: $photos   Keep: $KEEP, $KEEP_DAYS days"
 run() { printf '    $ %s\n' "$*"; }
-echo "[1] Make the folder"; run mkdir -p "${BACKUPS#"$ROOT"/}"
-echo "[2] Dump to a temporary file"; run "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} -d $DB > ${tmp#"$ROOT"/}"
-echo "[3] Check the whole dump can be read (a cut-off dump fails here) and is not empty"; run "$PG_PREFIX pg_restore -f /dev/null < ${tmp#"$ROOT"/}"
-echo "[4] Move it into place"; run mv "${tmp#"$ROOT"/}" "${final#"$ROOT"/}"
-echo "[5] Keep only the newest $KEEP dumps"; run "ls -1t ${BACKUPS#"$ROOT"/}/*.dump | tail -n +$((KEEP + 1)) | xargs -r rm --"
-if [ "$APPLY" = 0 ]; then echo "Dry run finished: 5 steps listed, nothing touched. Add --apply to run them."; exit 0; fi
+echo "[1] Copy the deletion list out of the database"; run "deletion-list.sh sync --apply"
+echo "[2] Dump the database and count every table, both from one snapshot"; run "$PG_PREFIX pg_dump -U postgres -Fc ${SCHEMA_ARGS[*]} --snapshot=<id> -d $DB"
+echo "[3] Copy the photo store"; run "$([ "$photos" = on ] && echo "photos.py export" || echo "(not switched on: stops if the database names any file)")"
+echo "[4] Pack and encrypt into a temporary file"; run "tar | gpg --symmetric --cipher-algo AES256 > ${final#"$ROOT"/}.partial"
+echo "[5] Read it all back: it decrypts, every part matches, the dump reads to the end"
+echo "[6] Move it into place"; run mv ".partial" "${final#"$ROOT"/}"
+echo "[7] Old files: keep the newest $KEEP, drop any older than $KEEP_DAYS days (never the newest)"
+if [ "$APPLY" = 0 ]; then echo "Dry run finished: 7 steps listed, nothing touched. Add --apply to run them."; exit 0; fi
 
-mkdir -p "$BACKUPS"; trap 'rm -f -- "$tmp"' EXIT
-$PG_PREFIX pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" -d "$DB" >"$tmp" || { echo "STOP: pg_dump failed." >&2; exit 1; }
-[ -s "$tmp" ] || { echo "STOP: the dump is empty." >&2; exit 1; }
-$PG_PREFIX pg_restore -f /dev/null <"$tmp" >/dev/null 2>&1 || { echo "STOP: the dump is not a readable archive." >&2; exit 1; }
-mv -- "$tmp" "$final"
-ls -1t "$BACKUPS"/*.dump 2>/dev/null | tail -n +$((KEEP + 1)) | xargs -r rm --
-echo "Done: ${final#"$ROOT"/} ($(stat -c %s "$final") bytes); $(ls -1 "$BACKUPS"/*.dump | wc -l | tr -d ' ') kept."
+need_key
+command -v gpg >/dev/null || die "gpg is not installed."
+[ "$photos" = off ] || { [ -n "$STORAGE_KEY" ] && command -v python3 >/dev/null; } || die "photos are switched on: set the service key (BACKUP_STORAGE_KEY) and install python3."
+partial=""
+cleanup() { snap_close; [ -z "$partial" ] || rm -f -- "$partial" "$partial.sha256"; drop_workdir; }
+trap cleanup EXIT
+make_workdir
+mkdir -p "$NIGHTLY"
+
+bash "$HERE/deletion-list.sh" sync --apply || die "the deletion list could not be copied out; no backup taken."
+
+B="$WORKDIR/backup"; mkdir "$B"
+snap_open || die "could not open a snapshot on $DB."
+$PG_PREFIX pg_dump -U postgres -Fc "${SCHEMA_ARGS[@]}" --snapshot="$SNAPID" -d "$DB" >"$B/db.dump" || die "pg_dump failed."
+snap_query "$COUNT_SQL" >"$B/counts.tsv" || die "could not count the rows."
+echo >>"$B/counts.tsv"
+snap_query "$FK_SQL" >"$B/fk.tsv" || die "could not read the foreign keys."
+echo >>"$B/fk.tsv"
+# The database's own secrets (the key that seals phone numbers). Without it a restored database cannot read them.
+if [ -n "$(snap_query "select to_regclass('vault.decrypted_secrets')")" ]; then
+  snap_query "select translate(encode(convert_to(name, 'utf8'), 'base64'), e'\\n', '') || '|' || translate(encode(convert_to(decrypted_secret, 'utf8'), 'base64'), e'\\n', '') || '|' || translate(encode(convert_to(coalesce(description, ''), 'utf8'), 'base64'), e'\\n', '') from vault.decrypted_secrets where name is not null" >"$B/secrets.tsv" \
+    || die "could not read the database's secrets."
+  echo >>"$B/secrets.tsv"
+else : >"$B/secrets.tsv"; fi
+# Every file a row points at (to say when one is missing from the photo store).
+REF_COLS="('users','photo_path'),('take_media','storage_path'),('take_media','place_copy_path'),('take_drafts','audio_path'),('place_photos','storage_path'),('event_submissions','poster_path'),('plan_album_photos','path')"
+refsql=$(snap_query "select string_agg(format('select %I as p from public.%I where %I is not null', c, t, c), ' union ') from (values $REF_COLS) v(t, c) where exists (select 1 from information_schema.columns k where k.table_schema = 'public' and k.table_name = v.t and k.column_name = v.c)") || die "could not read the file columns."
+if [ -n "$refsql" ]; then snap_query "$refsql" >"$WORKDIR/referenced" || die "could not read the file paths."; echo >>"$WORKDIR/referenced"; else : >"$WORKDIR/referenced"; fi
+snap_close
+sed -i '/^$/d' "$B/counts.tsv" "$B/fk.tsv" "$B/secrets.tsv" "$WORKDIR/referenced"
+[ -s "$B/db.dump" ] && [ -s "$B/counts.tsv" ] || die "the dump or the counts are empty."
+
+refs=$(wc -l <"$WORKDIR/referenced"); nphotos=0; missing=0
+if [ "$photos" = on ]; then
+  STORAGE_API="$STORAGE_API" STORAGE_KEY="$STORAGE_KEY" python3 -I "$HERE/photos.py" export "$B/photos" || die "the photo store could not be copied."
+  nphotos=$(wc -l <"$B/photos/index.jsonl")
+  missing=$(python3 -I -c 'import json,sys
+have={json.loads(l)["path"] for l in open(sys.argv[1]) if l.strip()}
+print(sum(1 for l in open(sys.argv[2]) if l.strip() and l.rstrip("\n") not in have))' "$B/photos/index.jsonl" "$WORKDIR/referenced")
+  [ "$missing" = 0 ] || echo "WARNING: $missing file(s) named in the database are not in the photo store (an upload that never finished, or a lost file)." >&2
+elif [ "$refs" -gt 0 ]; then
+  die "the database names $refs file(s) but no photo store is set (BACKUP_STORAGE_URL or SUPABASE_URL): a backup without them is not a backup."
+fi
+
+{ printf 'format\t1\n'; printf 'created_at\t%s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)"; printf 'database\t%s\n' "$DB"
+  printf 'photos\t%s\n' "$photos"; printf 'photo_files\t%s\n' "$nphotos"; printf 'photo_files_missing\t%s\n' "$missing"; } >"$B/manifest.tsv"
+(cd "$B" && find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum >"$WORKDIR/sums") && mv "$WORKDIR/sums" "$B/SHA256SUMS"
+
+partial="$NIGHTLY/.partial-$$.backup.gpg"
+tar -cf - -C "$B" . | encrypt_to "$partial" || die "encryption failed."
+(cd "$NIGHTLY" && sha256sum "${partial##*/}") | sed "s/ .*/  ${final##*/}/" >"$partial.sha256"
+mkdir "$WORKDIR/check"
+check_backup "$partial" "$WORKDIR/check" || { rm -f -- "$partial.sha256"; die "the new backup failed its own check; the old ones are untouched."; }
+mv -- "$partial.sha256" "$final.sha256"; mv -- "$partial" "$final"; partial=""
+
+# Old files, only now that a good new one exists.
+i=0; now=$(date +%s)
+while IFS= read -r f; do
+  [ -n "$f" ] || continue
+  i=$((i + 1)); [ "$i" -gt 1 ] || continue
+  t=$(backup_time "$f") || continue
+  if [ "$i" -gt "$KEEP" ] || [ $((now - t)) -gt $((KEEP_DAYS * 86400)) ]; then rm -f -- "$f" "$f.sha256"; fi
+done <<<"$(backup_files)"
+echo "Done: ${final#"$ROOT"/} ($(stat -c %s "$final") bytes; $(wc -l <"$WORKDIR/check/counts.tsv") tables counted, $nphotos photo file(s)); $(backup_files | wc -l | tr -d ' ') kept."
+old=$(find "$NIGHTLY" -maxdepth 1 -name '*.dump' | wc -l | tr -d ' ')
+[ "$old" = 0 ] || echo "Note: $old older unencrypted .dump file(s) are still in ${NIGHTLY#"$ROOT"/}. Delete them by hand once this backup has passed a restore drill."

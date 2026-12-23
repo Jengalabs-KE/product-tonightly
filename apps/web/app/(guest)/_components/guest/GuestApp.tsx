@@ -15,6 +15,7 @@ import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
+import { OwnWords } from "./OwnWords";
 import { SignedInHere } from "./SignedInHere";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
@@ -389,6 +390,8 @@ export function ItsOn({ code, card, busy, saving = null, error, name, setName, o
         )}
         {error ? <p className="pg-error" role="alert">{error}</p> : null}
         {children}
+        {/* plan/25: a guest can take back what they typed after the night too. */}
+        {card.iDecide?.words?.mine ? <div style={{ marginTop: 12 }}><OwnWords code={code} text={card.iDecide.words.mine} who={card.organiser ?? "The organiser"} /></div> : null}
         {card.names ? <div style={{ marginTop: 12 }}><WhoIn card={card} /></div> : null}
         {open && card.you && card.you.firstName === DEFAULT_GUEST_NAME ? (
           <div style={{ marginTop: 12 }}>

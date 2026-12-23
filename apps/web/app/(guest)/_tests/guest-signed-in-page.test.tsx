@@ -247,4 +247,43 @@ describe("joining by code on Plans", () => {
       await click(button);
       await waitFor(() => expect(joinBodies()[1]).toEqual({ keycode: "ABCDEF", guestPlace: said }));
     });
+
+  const words = (mine: string | null) => ({ words: { open: true, left: 4, mine } });
+  const typeWords = (text: string) => act(async () => {
+    const el = box.querySelector("textarea, input#pg-words") as HTMLTextAreaElement;
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), "value")!.set!.call(el, text);
+    el.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+
+  it("signed in from another tab with typed words open: nothing is sent and nobody is added", async () => {
+    await mount(<IDecideGuest code={CODE} initial={ask({}, words(null))} />);
+    await click("Suggest something else");
+    await click("In your own words");
+    signIn();
+    await typeWords("Made-up words");
+    await click("Send my suggestion");
+    expect(guestCalls()).toEqual([]);
+    await see("You can't suggest from an account yet.");
+  });
+
+  it("not them: the other person's typed words are put away with their answers", async () => {
+    signIn();
+    page = ask(asAmani, words("Made-up words"));
+    await mount(<IDecideGuest code={CODE} initial={ask(asAmani, words("Made-up words"))} />);
+    expect(box.textContent).toContain("Made-up words");
+    await click("That's not me");
+    expect(box.textContent).not.toContain("Made-up words");
+    expect(byText("Delete")).toBeUndefined();
+  });
+
+  it("a sign-in noticed with a form open keeps Delete within reach", async () => {
+    page = ask({ you: { firstName: "Guest", state: "invited" } }, words("Made-up words"));
+    await mount(<IDecideGuest code={CODE} initial={ask({ you: { firstName: "Guest", state: "invited" } }, words("Made-up words"))} />);
+    await click("Edit");
+    await typeWords("Other made-up words");
+    signIn();
+    await click("Save the change");
+    await see("You can't suggest from an account yet.");
+    expect(byText("Delete")).toBeTruthy();
+  });
 });

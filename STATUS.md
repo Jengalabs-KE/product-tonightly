@@ -1,8 +1,36 @@
 # Status
 
+## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
+
+Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
+
+## 23 Dec 2026: motion and animation (pvmot), checked and ready to land
+
+Review (`.review/pvmot-r1.md`): no blockers, no majors, two minors.
+
+## 23 Dec 2026: hours and ratings page (pf44), checked and ready to land
+
+Last check (`.review/pf44-lastchk.md`): clean.
+
+## 23 Dec 2026: the model that reads a venue's booking reply (pf30), checked and ready to land
+
+Last check (`.review/pf30-lastchk.md`): clean.
+
+## 23 Dec 2026: Luma and Google Trends sources (pfsrc), checked and ready to land
+
+Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. Settings are on per DECISIONS #53; nothing is fetched until the jobs are installed on the server.
+
+## 23 Dec 2026: a plan where every place was turned down still decides (pxstale3), checked and ready to land
+
+Review (`.review/pxstale3-r1.md`): no blockers, no majors, two minors.
+
 ## 23 Dec 2026: web plan pages: the right words for joining and picking (pf35e), checked and ready to land
 
 Second check (`.review/pf35e-c2.md`): no blockers, no majors, eight minors. Three notifications still carry the old words (task pf35e2).
+
+## 23 Dec 2026: the honest-words check (pvwords), checked and ready to land
+
+Last check (`.review/pvwords-lastchk.md`): no blockers, no majors, seven minors.
 
 ## 23 Dec 2026: sign-in brings you back to what you were looking at (pf35c), checked and ready to land
 
@@ -19,6 +47,10 @@ Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
 ## 23 Dec 2026: group plans decide themselves at the deadline (pxstale), checked and ready to land
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
+
+## 23 Dec 2026: guests can suggest a place on an I-decide plan (idecide-suggest), checked and ready to land
+
+Second check (`.review/idecide-suggest-c2.md`): no blockers, no majors, eleven minors. The feature stays off in production.
 
 ## 23 Dec 2026: nothing of one person stays for the next after sign-out (pxforget), checked and ready to land
 
@@ -249,6 +281,10 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 ## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
+## 22 Dec 2026: sources switched on where the rules allow (pfsrc, rows PF15, PF16, PF41)
+
+On: the Luma city feed (read by the nightly events job) and Google Trends counts (`searchtrends` job). Both under DECISIONS #53. Everything else that needs a decision stays off, each with its reason: `docs/research/SOURCE-SWITCHES-2026-12-22.md`, which ends with what only Nilay can clear. Nothing is installed on the server yet, so no data has been fetched. Fix round (pfsrc-fix1) after review `.review/pfsrc-r1.md`: its three majors are fixed (a failed `searchtrends` run now alerts, Luma pages cannot be reached through another site's robots.txt, no Luma host name is kept) and were re-checked in `.review/pfsrc-c1.md` (2 majors left). Second fix (pfsrc-fix2): the page memory keeps no Luma feed text, and an organiser's opt-out or takedown works for Luma again. Re-checked in `.review/pfsrc-c2.md` (1 major, 2 minors). Third fix (pfsrc-fix3): words after a host's name in a Luma title (cancelled, 18+, invite only, free) count again, a takedown keeps the note that a page refused us, and `lu.ma` and `luma.com` links are one event. Re-checked in `.review/pfsrc-c3.md` (1 major, 3 minors). Last fix (pfsrc-last): a Luma title that starts with "Hosted by" keeps words only after a colon or its own closing bracket. Its three minors are open. Needs the last check. Open minors: every Luma business event waits for a person; 7 (a person's name made of place names can pass the trends filter), half of 8 (`source-health` does not fail on a source with no register row), half of 10 (no public source id for Luma or Google Trends); `services/ingest/bin/run.sh` does not pass `INGEST_CONTACT` into its container.
 
 ## 22 Dec 2026: "I decide" second fix round (idecide-fix2; done, waiting for a check)
 

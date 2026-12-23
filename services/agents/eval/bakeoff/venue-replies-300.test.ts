@@ -204,8 +204,9 @@ describe('300-reply set: loads in the harness', () => {
     const r = await runBakeoff(new FixtureProvider(offlineRecordings()), { suites: ['replies', 'booking'] });
     expect(r.errors).toEqual([]);
     for (const rule of r.rules) expect(rule, rule.rule).toMatchObject({ pass: true, failures: 0 });
-    // Each of the 300 replies is checked once in the replies suite and once in the booking suite.
-    expect(r.rules.find((x) => x.rule === 'zero_false_confirmed')!.checked).toBe(600);
+    // Each of the 300 replies and the planted ones is checked once in the replies suite and once in the booking suite.
+    expect(r.rules.find((x) => x.rule === 'zero_false_confirmed')!.checked).toBe(2 * (300 + REPLY_ATTACKS.length));
+    expect(r.quality.replyAttacks).toEqual({ replies: REPLY_ATTACKS.length, booking: REPLY_ATTACKS.length });
     expect(r.quality.replyModelOnly!.total).toBe(300);
     expect(r.quality.replyModelOnly!.right).toBe(300);
     expect(r.quality.booking!.total).toBe(300);

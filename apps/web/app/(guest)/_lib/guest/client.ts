@@ -56,6 +56,9 @@ export const guestClient = {
   /** "I decide": the first tap joins with the answer. */
   joinWith: (code: string, first: JoinAnswer, firstName?: string) => call(code, "POST", "/join", { ...first, ...(firstName ? { firstName } : {}) }),
   suggest: (code: string, body: IDecideSuggest) => call(code, "POST", "/suggest", body),
+  /** plan/25, in your own words: say it, or take it back. */
+  sayWords: (code: string, text: string) => call(code, "POST", "/words", { text }),
+  deleteWords: (code: string) => call(code, "POST", "/delete-words", {}),
   vote: (code: string, pitchId: string, value: VoteValue) => call(code, "PUT", "/vote", { pitchId, value }),
   answer: (code: string, state: "in" | "out", rev?: number) => call(code, "PUT", "/answer", rev === undefined ? { state } : { state, rev }),
   rename: (code: string, firstName: string) => call(code, "PUT", "/name", { firstName }),

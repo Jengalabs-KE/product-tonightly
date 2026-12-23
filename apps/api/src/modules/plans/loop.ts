@@ -614,14 +614,36 @@ export async function sayStarted(tx: Tx, planId: string, start: number): Promise
 }
 
 /**
- * No place could win at the lock time and the organiser has been asked. One more look shortly before the
- * start: a vote changed or a place added since then can still decide the Plan.
+ * The lock time came and the Plan is still open, because no place could win. An open Plan always has a
+ * next look: shortly before the start, and then at the start, where it says that its time came. Whatever
+ * changes in between (a need, a place, a vote) can still decide it.
  */
 async function lookAgain(tx: Tx, loop: Loop, start: number): Promise<void> {
-  const at = v2.lastCutoff(loop.state.now, start);
-  if (at === undefined || at - loop.state.now < 60_000) return;
+  const { now } = loop.state;
+  const last = v2.lastCutoff(now, start);
+  const at = last === undefined || last - now < 60_000 ? start : last;
   await tx`insert into public.job_timers (kind, target_id, due_at, expected_version)
-           values ('plan_lock_confirm', ${loop.row.id}, ${new Date(at)}, ${loop.row.stateVersion})`;
+           select 'plan_lock_confirm', ${loop.row.id}, ${new Date(at)}, ${loop.row.stateVersion}
+            where not exists (select 1 from public.job_timers
+                               where target_id = ${loop.row.id} and kind = 'plan_lock_confirm' and fired_at is null)`;
+}
+
+/**
+ * A vote, an answer or a new place after the lock time has passed. If a place can win now, the vote
+ * closes again soon (`storeFreshCutoff`), the organiser is asked, and the Plan locks. While the worker
+ * still has to take its look at the lock time, that look decides.
+ */
+async function closeAgain(tx: Tx, loop: Loop): Promise<void> {
+  const lockAt = v2.lockAtOf(loop.plan);
+  if (lockAt === undefined || loop.state.now < lockAt || decideLoop(loop).place.placeId === undefined) return;
+  const [coming] = await tx`
+    select 1 from public.job_timers
+     where target_id = ${loop.row.id} and kind in ('plan_deadline', 'plan_lock_confirm') and fired_at is null and due_at <= now()
+    union all
+    select 1 from public.jobs
+     where kind in ('plan.deadline', 'plan.lock_confirm') and state in ('queued', 'running') and payload ->> 'planId' = ${loop.row.id}
+    limit 1`;
+  if (!coming) await settleLoop(tx, loop.row.id);
 }
 
 /**
@@ -643,7 +665,10 @@ export async function evaluateLoop(
   // plan/25: only the organiser's own "It's on" decides an "I decide" plan.
   if (isIDecide(loop.row)) return { locked: false, action: "open" };
   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
-  if (opts.trigger === "vote") return { locked: false, action: "open" };
+  if (opts.trigger === "vote") {
+    await closeAgain(tx, loop);
+    return { locked: false, action: "open" };
+  }
   // The deadline moved later after this timer fired: its new timer decides.
   const cutoff = v2.cutoffOf(loop.plan);
   if (cutoff !== undefined && loop.state.now < cutoff) return { locked: false, action: "open" };
@@ -658,12 +683,13 @@ export async function evaluateLoop(
       return { locked: true, how: c.lockReason };
     }
   }
-  // A Plan that locks as its vote closes has no second timer 15 minutes later, so it gets one more look here.
-  if (place.status === "nothing_passes" && opts.trigger !== "organiser" && cutoff !== undefined && v2.lockAtOf(loop.plan) === cutoff) {
+  const lockAt = v2.lockAtOf(loop.plan);
+  if (opts.trigger !== "organiser" && cutoff !== undefined && lockAt !== undefined && loop.state.now >= lockAt) {
     await lookAgain(tx, loop, start);
-    const [asked] = await tx`select 1 from public.notifications where type = 'plan_lock_prompt' and user_id = ${loop.row.organiserId}
-                                and payload ->> 'planId' = ${planId} and created_at >= ${new Date(cutoff)} limit 1`;
-    if (asked) return { locked: false, action: "open" };
+    // The organiser is asked as the vote closes and again at the lock time (once when they are the same), not at the later looks.
+    const [asked] = await tx<{ n: number }[]>`select count(*)::int as n from public.notifications where type = 'plan_lock_prompt'
+                                and user_id = ${loop.row.organiserId} and payload ->> 'planId' = ${planId} and created_at >= ${new Date(cutoff)}`;
+    if (asked!.n >= (lockAt === cutoff ? 1 : 2)) return { locked: false, action: "open" };
   }
   if (step.action === "prompt" && loop.row.organiserId) {
     await tx`insert into public.notifications (user_id, type, payload)

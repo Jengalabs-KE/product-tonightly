@@ -3,7 +3,7 @@
 import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { reducedMotionCss, springCssLines } from "../../tokens/scripts/spring.mjs";
+import { noLinearCss, reducedMotionCss, springCssLines } from "../../tokens/scripts/spring.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const pkg = resolve(here, "..");
@@ -135,6 +135,7 @@ export function renderCss(t, x) {
   lines.push(theme("light"));
   lines.push("  color-scheme: light;");
   lines.push("}");
+  lines.push(...noLinearCss(t.motion));
   lines.push(...reducedMotionCss(t.motion));
   return lines.join("\n") + "\n";
 }

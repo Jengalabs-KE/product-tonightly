@@ -252,6 +252,7 @@
 }
 @media (prefers-reduced-motion: reduce) {
   .g-root .g-moon-rise { animation: g-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
+  .tn-root .g-arrive { animation: g-fade var(--motion-duration-reduced) var(--motion-easing-standard) both !important; }
 }
 @keyframes g-rise {
   from { transform: translateY(1.5rem); opacity: 0; }

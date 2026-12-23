@@ -38,7 +38,7 @@ from urllib.parse import urlsplit, urlunsplit
 from .config import CONFIG_DIR, CityConfig, load_city
 from .optout import OptOutList, host_of
 from .seedprobe import refused_host
-from .sites import no_parser_site
+from .sites import LUMA_HOSTS, no_parser_site
 
 BEGIN = "# seedapply:begin (generated, do not edit by hand)"
 END = "# seedapply:end"
@@ -168,11 +168,14 @@ def _host_in(host: str, hosts: set[str]) -> bool:
 
 
 def _held_set(held: CityConfig | Iterable[str] | None) -> set[str]:
+    # Luma is always held here: only the `luma` source's own feed is read, never a Luma page or another feed
+    # there, so no seed list may hold one, also while the luma source is switched on.
+    always = set(LUMA_HOSTS)
     if held is None:
-        return set()
+        return always
     if isinstance(held, CityConfig):
-        return set(held.held_hosts())
-    return {h.lower().removeprefix("www.") for h in held}
+        return always | set(held.held_hosts())
+    return always | {h.lower().removeprefix("www.") for h in held}
 
 
 def _judge(row: Any, origin: str, optout: OptOutList, held: set[str]) -> tuple[Source | None, str | None]:

@@ -3,6 +3,7 @@ import {
   ModelError,
   estimateTokens,
   priceCall,
+  refuseBookingReply,
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
@@ -19,6 +20,8 @@ export interface HttpChatConfig {
   timeoutMs?: number;
   /** Injected for tests. Defaults to global fetch. */
   fetchImpl?: typeof fetch;
+  /** False: this host has not passed the booking-reply rules, so it is never sent a booking reply. */
+  bookingReplies?: boolean;
 }
 
 /**
@@ -41,6 +44,7 @@ export class HttpChatProvider implements ModelProvider {
   }
 
   async complete(req: ModelRequest): Promise<ModelResponse> {
+    if (this.cfg.bookingReplies === false) refuseBookingReply(req);
     const model = this.cfg.models[req.tier];
     const body: Record<string, unknown> = {
       model,

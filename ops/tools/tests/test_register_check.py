@@ -34,7 +34,7 @@ EXPECTED = [
     "Our list of about 71 Nairobi things to do", "Weekly programmes list (quiz, salsa, karaoke, brunch, markets)",
     "Recurring big events (2027)", "Kenya holidays", "Partner feeds",
     # 2d ticketing and listing sites
-    "Ticketsasa", "Mookh", "Quicket Kenya", "Hustlesasa", "Luma Nairobi", "Meetup Nairobi",
+    "Ticketsasa", "Mookh", "Quicket Kenya", "Hustlesasa", "Luma Nairobi", "Meetup Nairobi", "Google Trends",
     "Eventbrite (public pages)", "10times and other aggregators",
     # 2e culture, museums, parks
     "National Museums of Kenya (Nairobi National Museum, Railway Museum, Nairobi Gallery, Uhuru Gardens)",
@@ -158,7 +158,7 @@ class RealFileTests(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             code = rc.main(["register_check.py"])
         self.assertEqual(code, 0, out.getvalue())
-        self.assertIn("OK: 125 sources checked", out.getvalue())
+        self.assertIn("OK: 126 sources checked", out.getvalue())
 
 
 class PlantedRowTests(unittest.TestCase):
@@ -285,7 +285,7 @@ class PlantedRowTests(unittest.TestCase):
 
     def test_another_sources_wait_does_not_stop_this_one(self):
         errs = rc.check_rows(self.header, copy.deepcopy(self.rows),
-                             {53: "Sources | On: Luma, Meetup. Meetup waits for an account."})
+                             {53: "Sources | On: Luma, Meetup, Google Trends. Meetup waits for an account."})
         self.assertEqual(errs, [])
 
     def test_a_waiting_source_that_is_off_passes(self):

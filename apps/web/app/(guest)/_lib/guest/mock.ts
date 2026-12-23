@@ -12,14 +12,14 @@
 import { createHash, randomBytes } from "node:crypto";
 import { cleanFirstName, DEFAULT_GUEST_NAME, isLinkCode, isOpenStatus, VOTE_VALUES, type GuestCard, type GuestOption, type GuestState, type PlanStatus, type JoinAnswer, type Suggest, type VoteValue } from "./contract";
 import { iDecideMockCard, iDecideMockInstant } from "./mock-i-decide";
-import type { IDecideSuggestion } from "@tonightly/contracts";
+import { GUEST_WORDS_MAX, GUEST_WORDS_PER_PLAN, tidyWords, wordCount, type IDecideSuggestion } from "@tonightly/contracts";
 import type { GuestBackend } from "./backend";
 import { fail, ok, type Outcome } from "./outcome";
 import { takesAnswers } from "./present";
 
 type Place = { id: string; name: string; meta: string };
 type Seed = { in: number; maybe: number; pass: number };
-type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null; pitched?: boolean; asks?: number; rev?: number; suggestion?: IDecideSuggestion };
+type Guest = { id: string; name: string; state: GuestState; votes: Map<string, VoteValue>; pick: string | null; pitched?: boolean; asks?: number; rev?: number; suggestion?: IDecideSuggestion; words?: string; typed?: number };
 
 /** Made-up places a guest can look for and suggest. */
 const MORE = [
@@ -234,6 +234,32 @@ export function mockBackend(): GuestBackend {
       const place = "placeId" in body ? MORE.find((p) => p.id === body.placeId) : undefined;
       if ("placeId" in body && !place) return fail("refused", "That place isn't listed.");
       guest.suggestion = { id: "00000000-0000-4000-8000-000000000001", by: guest.name, start: "when" in body ? iDecideMockInstant(body.when) : null, placeName: place?.name ?? null };
+      delete guest.words;
+      return ok(cardOf(plan, guest));
+    },
+    sayWords: async (code, token, raw) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      if (!plan.ask) return fail("refused", "On this plan you can't suggest something else.");
+      if (!isOpenStatus(plan.status)) return fail("closed", "It's on, so suggestions are closed.");
+      const text = tidyWords(raw);
+      if (text === "") return fail("bad_request", "Type something first.");
+      if (wordCount(text) > GUEST_WORDS_MAX) return fail("bad_request", `Keep it to ${GUEST_WORDS_MAX} characters.`);
+      if (text === guest.words) return ok(cardOf(plan, guest));
+      if ((guest.typed ?? 0) >= GUEST_WORDS_PER_PLAN) return fail("refused", `You have typed ${GUEST_WORDS_PER_PLAN} suggestions on this plan, and that is the most.`);
+      guest.typed = (guest.typed ?? 0) + 1;
+      guest.words = text;
+      delete guest.suggestion;
+      return ok(cardOf(plan, guest));
+    },
+    deleteWords: async (code, token) => {
+      const f = find(code, token);
+      if (!f.ok) return f;
+      const { plan, guest } = f.value;
+      if (!guest) return fail("bad_token");
+      delete guest.words;
       return ok(cardOf(plan, guest));
     },
     // The mock plans have no "most people", so nobody is ever in line.

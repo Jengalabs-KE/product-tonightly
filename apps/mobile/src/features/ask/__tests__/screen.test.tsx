@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { createAnalytics, memoryTransport } from "@tonightly/analytics";
 import type { ReactNode } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
@@ -68,6 +68,9 @@ async function setup(o: { signedIn?: boolean } = {}) {
   return { api, kv, analytics, transport, wrap };
 }
 
+/** A string as it stands inside a RegExp. */
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
 beforeEach(() => {
   for (const k of Object.keys(params)) delete params[k];
   Object.assign(fake, { available: true, permission: true, asked: 0, started: 0, cancelled: 0, startDelay: 0, startedAtLastCancel: 0 });
@@ -116,10 +119,18 @@ describe("Ask screen", () => {
     const { wrap } = await setup();
     render(wrap(<AskScreen />));
     await screen.findByTestId("turn-done");
-    const book = screen.getAllByTestId("book-this");
-    expect(book).toHaveLength(1);
-    fireEvent.click(book[0]!);
-    expect(await screen.findByTestId("booking-venue")).toBeTruthy();
+    // Only the pick card says "Details for …". Its press area names the answer and ends with its reason.
+    const title = screen.getByRole("button", { name: /^Details for / }).getAttribute("aria-label")!.replace("Details for ", "");
+    const pick = screen.getAllByTestId(/^option-/)[0]!;
+    // The pick card's Book comes first; the rows under it have their own.
+    fireEvent.click(screen.getAllByTestId("book-this")[0]!);
+    const sheet = within(await screen.findByTestId("booking-venue"));
+    expect(sheet.getByText(title)).toBeTruthy();
+    const reasons = screen.getAllByTestId("booking-reason").map((e) => e.textContent!);
+    expect(reasons).toHaveLength(1);
+    expect(pick.getAttribute("aria-label")).toMatch(new RegExp(`^${literal(title)}\\. .*\\. ${literal(reasons[0]!)}\\. Open$`));
+    // The whole line the card shows, not just the end of it.
+    expect(within(pick.parentElement!).getByText(reasons[0]!)).toBeTruthy();
     // One host for the whole screen, so one sheet.
     expect(screen.getAllByTestId("booking-venue")).toHaveLength(1);
   });

@@ -178,7 +178,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
-  const leftOut = guestsLeftOut(card, paidBy);
+  const leftOut = guestsLeftOut(card, paidBy, members);
   const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {

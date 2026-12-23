@@ -33,6 +33,8 @@ export interface GuestSquareUp {
   lines: GuestSquareUpLine[];
   /** The person who paid is no longer in the plan: read only, with no number (pf37a). */
   payerGone?: boolean;
+  /** Comes with `payerGone`: false when the plan has no organiser left to start a new bill. Their name may be kept off the link. */
+  hasOrganiser?: boolean;
 }
 export type GuestSquareUpAnswer = { squareUp: GuestSquareUp | null };
 
@@ -48,6 +50,7 @@ export function isGuestSquareUpAnswer(v: unknown): v is GuestSquareUpAnswer {
   if (!(s.payTo === null || (isObj(s.payTo) && typeof s.payTo.number === "string"))) return false;
   if (!(s.venueName === null || typeof s.venueName === "string") || !isAmount(s.totalShillings) || !isAmount(s.tipShillings) || !Array.isArray(s.lines)) return false;
   if (s.payerGone !== undefined && typeof s.payerGone !== "boolean") return false;
+  if (s.hasOrganiser !== undefined && typeof s.hasOrganiser !== "boolean") return false;
   return s.lines.every((l) => isObj(l) && typeof l.you === "boolean" && isAmount(l.due) && STATES.includes(l.state as string));
 }
 

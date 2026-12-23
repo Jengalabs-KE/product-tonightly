@@ -853,6 +853,26 @@ describe("Square up with guests who came by the plan link", () => {
     expect((await find("guests-left-out")).textContent).toBe(`${who} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`);
   });
 
+  it("a head count set by hand follows who is picked for the split (pxsplit2)", async () => {
+    const { h, start, night } = await withGuests();
+    nights.set(h, { ...night, routed: (base, as) => {
+      const api = night.routed(base, as);
+      return { call: async (name: never, req: never) => {
+        const out = (await api.call(name, req)) as { plan?: { members: Array<{ userId: string; role: string; state: string }> } };
+        return name !== "getPlan" ? out : { plan: { ...out.plan, organiserId: WANJIRU, myRole: "member", coming: { count: 3, maybe: 1, setByHand: true, names: [] },
+          members: out.plan!.members.map((m) => ({ ...m, role: m.userId === WANJIRU ? "organiser" : "member", state: m.userId === OTIENO ? "maybe" : "in" })) } };
+      } } as unknown as typeof api;
+    } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    expect((await find("guests-left-out")).textContent).toContain("1 more person isn't in this split. The head count was set to 3 by hand.");
+    // The name is under "Who paid the bill" too; the last one is in the split.
+    const otieno = () => fireEvent.click(screen.getAllByText("Otieno").at(-1)!);
+    otieno();
+    expect(screen.queryByTestId("guests-left-out")).toBeNull();
+    otieno();
+    expect(id("guests-left-out").textContent).toContain("1 more person isn't in this split.");
+  });
+
   it("a payer sees which line is a guest's", async () => {
     const { h, planId, start, night } = await withGuests();
     night.as(WANJIRU).call("createSquareUp", {

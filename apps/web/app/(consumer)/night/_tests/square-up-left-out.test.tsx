@@ -78,6 +78,27 @@ describe("guests a member can't add to the split", () => {
     await open(WANJIRU, [], counted(2, { setByHand: true }));
     expect(notice()).toBeNull();
   });
+  it("a head count set by hand follows who is picked for the split (pxsplit2)", async () => {
+    const maybe = (p: Plan) => ({ ...p, members: p.members.map((m) => (m.userId === OTIENO ? { ...m, state: "maybe" } : m)) }) as Plan;
+    const otieno = async () => {
+      const chip = [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Who\'s in the split"] button')].find((b) => b.textContent?.trim() === "Otieno")!;
+      await act(async () => chip.click());
+    };
+    const oneMissing = `1 more person isn't in this split. The head count was set to 3 by hand.${DEDUCT}`;
+    await open(WANJIRU, [], counted(3, { setByHand: true }, maybe));
+    expect(notice()).toBe(oneMissing);
+    await otieno();
+    expect(notice()).toBeNull();
+    await otieno();
+    expect(notice()).toBe(oneMissing);
+    await paidBy("Otieno"); // whoever paid is in the split too
+    expect(notice()).toBeNull();
+    await act(async () => root.unmount());
+    // The plan's own count has nobody who said maybe, so adding one of them hides nobody else.
+    await open(WANJIRU, [], counted(3, {}, maybe));
+    await otieno();
+    expect(notice()).toBe(`1 more person isn't in this split.${DEDUCT}`);
+  });
   it("keeps a long list short", async () => {
     await open(WANJIRU, ["Akinyi", "Baraka", "Chebet", "Dalila"]);
     expect(notice()).toMatch(/^Akinyi, Baraka and 2 more guests aren't in this split\. /);

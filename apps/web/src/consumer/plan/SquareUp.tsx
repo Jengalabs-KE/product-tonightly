@@ -55,7 +55,7 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
   const organiser = plan.members.find((m) => m.role === "organiser");
   const coming = comingOf(plan);
   // The organiser set that count and has the whole guest list; a member sees only the guests named to them.
-  const leftOut = coming.setByHand && plan.myRole !== "organiser" ? handCountLeftOut(coming.count, starters(people).length) : null;
+  const leftOut = coming.setByHand && plan.myRole !== "organiser" ? handCountLeftOut(coming.count, included.length) : null;
   const totalNum = Math.round(Number(total.replace(/[, ]/g, "")));
 
   const reloadGuests = async () => {

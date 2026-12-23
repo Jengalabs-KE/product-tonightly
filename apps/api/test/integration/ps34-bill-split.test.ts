@@ -229,7 +229,37 @@ describe("pf37a the person who paid is gone", () => {
     await env.admin.sql`select private.delete_account(${t.org.userId})`;
     expect((await plan()).members.map((m) => m.role)).toEqual(["member", "member"]);
     expect((await card()).organiser).toBeNull();
-    expect((await read(t)).squareUp).toMatchObject({ payerGone: true, payTo: null });
+    expect((await read(t)).squareUp).toMatchObject({ payerGone: true, payTo: null, hasOrganiser: false });
+  });
+
+  it("an \"I decide\" organiser who keeps their name off the link is still said to be there, and never named (pxsplit2)", async () => {
+    const org = await person(env, "Kipenzi");
+    const [placeId] = await places(env, [KITO]);
+    const day = new Intl.DateTimeFormat("en-CA", { timeZone: "Africa/Nairobi" }).format(new Date(Date.now() + 3 * 86_400_000));
+    const { plan } = await org.client.call("createIDecide", { body: { placeId: placeId!, when: { day, time: "19:00" }, showName: false } });
+    const link = { linkCode: plan.linkCode! };
+    const payer = await person(env, "Brian");
+    await payer.client.call("joinPlan", { body: link });
+    await (await person(env, "Akinyi")).client.call("joinPlan", { body: link }); // someone to keep the plan once the other two are gone
+    const j = await caller(env).client.call("joinGuestPlan", { params: link, body: { firstName: "Guest1", state: "in" } });
+    const guest = caller(env, { headers: { "x-guest-token": j.token } }).client;
+    const [g] = await env.admin.sql<{ id: string }[]>`select id from public.plan_guests where plan_id = ${plan.id}`;
+    await env.admin.sql`update public.plans set status = 'happened' where id = ${plan.id}`;
+    const seen = async () => (await guest.call("getGuestSquareUp", { params: link })).squareUp!;
+
+    await payer.client.call("createSquareUp", { params: { planId: plan.id }, body: body({ mode: "even", members: [payer.userId, org.userId, g!.id], totalCents: 300_000 }) });
+    expect(await seen()).not.toHaveProperty("hasOrganiser"); // said only when the page needs it
+    await env.admin.sql`select private.delete_account(${payer.userId})`;
+    expect(await seen()).toMatchObject({ payerGone: true, hasOrganiser: true });
+    expect((await guest.call("getGuestPlan", { params: link })).organiser).toBeNull();
+    const all = JSON.stringify([await seen(), await guest.call("getGuestPlan", { params: link })]);
+    for (const hidden of ["Kipenzi", org.userId]) expect(all).not.toContain(hidden);
+
+    // An organiser with no first name yet is there too.
+    await env.admin.sql`update public.users set first_name = null where id = ${org.userId}`;
+    expect((await seen()).hasOrganiser).toBe(true);
+    await env.admin.sql`select private.delete_account(${org.userId})`;
+    expect((await seen()).hasOrganiser).toBe(false);
   });
 
   it("a guest with no part in it, and one the payer dropped by hand, show nothing", async () => {

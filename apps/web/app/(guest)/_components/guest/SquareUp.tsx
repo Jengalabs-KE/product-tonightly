@@ -41,10 +41,8 @@ export function lineWords(l: Pick<GuestSquareUpLine, "state" | "paidIn" | "due">
   return l.due > 0 ? "Not paid yet" : "Nothing to pay";
 }
 
-export function GuestSquareUpPanel({ squareUp, hasOrganiser, sure, busy, error, onSure, onPaid }: {
+export function GuestSquareUpPanel({ squareUp, sure, busy, error, onSure, onPaid }: {
   squareUp: View;
-  /** False once the organiser has deleted their account: nobody can start a new bill with this guest in it. */
-  hasOrganiser: boolean;
   /** Which "paid" the guest is being asked to confirm, if any. */
   sure: PaidIn | null;
   busy: boolean;
@@ -72,7 +70,7 @@ export function GuestSquareUpPanel({ squareUp, hasOrganiser, sure, busy, error, 
         {squareUp.status === "settled" ? " Everyone is squared up." : ""}
       </p>
       <p className="pg-note" role="status" data-testid="my-part">{mineWords}</p>
-      {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. {hasOrganiser ? "If money is still owed, ask the organiser to start a new one." : noOrganiserOnBill(false)}</p> : null}
+      {gone ? <p className="pg-sub" data-testid="payer-gone">The person who paid this bill left the plan or deleted their account, so nobody can pay or confirm on it any more. {squareUp.hasOrganiser === false ? noOrganiserOnBill(false) : "If money is still owed, ask the organiser to start a new one."}</p> : null}
       {owes ? (
         <>
           {number ? <p className="pg-sub" data-testid="pay-to">Send {amount} on M-Pesa to {number}, the number of the person who paid the bill. Or hand them cash.</p> : null}
@@ -108,7 +106,7 @@ export function GuestSquareUpPanel({ squareUp, hasOrganiser, sure, busy, error, 
   );
 }
 
-export function GuestSquareUpSection({ code, hasOrganiser }: { code: string; hasOrganiser: boolean }) {
+export function GuestSquareUpSection({ code }: { code: string }) {
   const [squareUp, setSquareUp] = useState<View | null>(null);
   const [sure, setSure] = useState<PaidIn | null>(null);
   const [busy, setBusy] = useState(false);
@@ -166,5 +164,5 @@ export function GuestSquareUpSection({ code, hasOrganiser }: { code: string; has
       </section>
     ) : null;
   }
-  return <GuestSquareUpPanel squareUp={squareUp} hasOrganiser={hasOrganiser} sure={sure} busy={busy} error={error} onSure={(p) => { setSure(p); setError(null); }} onPaid={(p) => void paid(p)} />;
+  return <GuestSquareUpPanel squareUp={squareUp} sure={sure} busy={busy} error={error} onSure={(p) => { setSure(p); setError(null); }} onPaid={(p) => void paid(p)} />;
 }

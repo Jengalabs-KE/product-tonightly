@@ -5,8 +5,8 @@
 import { readFileSync } from "node:fs";
 import type { SquareUpSplit } from "@tonightly/contracts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { Tx } from "../../src/lib/db";
-import { expectApiError, type TestEnv } from "../helpers";
+import { connect, type Tx } from "../../src/lib/db";
+import { expectApiError, TEST_DB_URL, type TestEnv } from "../helpers";
 import { KITO, person, places, scenarioEnv, tableDay } from "../scenarios/driver";
 
 let env: TestEnv;
@@ -122,9 +122,11 @@ describe("the nightly deletion at the same moment", () => {
     }).then((n) => n, (e: { code?: string }) => e.code);
     expect(await night).toBe(1);
     expect(await gone).toMatchObject({ status: 404, message: "They're not in this Square up." });
-    // The others can still be reminded, once each time, and the bill is as it was for them.
+    // The others can still be reminded, once each time, and the bill is as it was: the deleted person's part stays, unnamed (pxleftshare).
     const left = (await remind(t.c.userId)).squareUp!;
-    expect(left.lines.map((l) => [l.userId, l.share, l.remindersSent])).toEqual([[t.org.userId, 1000, 0], [t.c.userId, 1000, 1]]);
+    expect(left.lines.map((l) => [l.userId, l.share, l.remindersSent])).toEqual([[t.org.userId, 1000, 0], [t.c.userId, 1000, 1], [expect.any(String), 1000, 0]]);
+    expect(left.lines[2]).toMatchObject({ left: true, name: null });
+    expect(left.lines[2]!.userId).not.toBe(t.b.userId);
   });
 
   it("the run, reminders and new bills all at once, many times: every account goes and nothing answers Busy", async () => {
@@ -149,6 +151,46 @@ describe("the nightly deletion at the same moment", () => {
       for (const r of rest) expect((r as { status?: number }).status, JSON.stringify(r)).not.toBe(503);
     }
   }, 120_000);
+
+  /** Holds one account, waits until the run waits for it, then asks for another one that the run already has. */
+  const crossing = (db: ReturnType<typeof connect>, holds: string, wants: string, takesBack = false) => {
+    let ready!: () => void;
+    const held = new Promise<void>((r) => { ready = r; });
+    const done = db.sql.begin(async (tx) => {
+      await tx`select 1 from public.users where id = ${holds} for update`;
+      ready();
+      await someoneWaits(tx);
+      await pause(200); // the run has waited longer, so the run is the one that finds the deadlock and gives way
+      await tx`select 1 from public.users where id = ${wants} for update`;
+      if (!takesBack) return;
+      await tx`update public.users set deleted_at = null where id = ${holds}`;
+      await pause(200); // the run has read who is due by now, and waits
+    }).then(() => "done", (e: { code?: string }) => e.code);
+    return { held, done };
+  };
+  const logged = async (ids: string[]) =>
+    (await env.admin.sql`select 1 from public.audit_log where action = 'account_deletion_failed' and target_id = any (${ids})`).length;
+
+  it.each([
+    ["once: the run tries again and everyone due goes", 1, false],
+    ["three times: the run goes on one account at a time and everyone due goes", 3, false],
+    ["three times, and the last one takes their request back: they stay, the rest go", 3, true],
+  ])("another writer takes the same accounts in the other order, %s", async (_how, times, takesBack) => {
+    const [t, u] = [await table(), await table()];
+    const ids = [t.b.userId, t.c.userId, u.b.userId, u.c.userId].sort();
+    for (const id of ids) await due(id, 1);
+    // Each writer meets the run one account further on, so each of the run's tries can end in a deadlock.
+    const others = connect(TEST_DB_URL, { max: 3 }); // their own connections: the shared ones are for the run and the watching
+    const writers = ids.slice(1, 1 + times).map((id) => crossing(others, id, ids[0]!, takesBack && id === ids[3]));
+    await Promise.all(writers.map((w) => w.held));
+    const [night] = await env.admin.sql<{ n: number }[]>`select private.delete_due_accounts() as n`;
+    expect(await Promise.all(writers.map((w) => w.done))).toEqual(writers.map(() => "done"));
+    await others.close();
+    expect(night!.n).toBe(takesBack ? 3 : 4);
+    expect(await still(ids)).toBe(takesBack ? 1 : 0);
+    if (takesBack) expect(await still([ids[3]!])).toBe(1);
+    expect(await logged(ids)).toBe(0);
+  }, 30_000);
 
   it("someone who takes the request back while the run waits for their account keeps it", async () => {
     const t = await table();

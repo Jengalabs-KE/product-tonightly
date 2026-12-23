@@ -108,6 +108,17 @@ describe("the bill calculator with guests who came by the link", () => {
     await open();
     expect(left()).toBeNull();
   });
+  it("the notice about a head count set by hand follows who is in the split now (pxsplit2)", async () => {
+    const left = () => document.querySelector('[data-testid="hand-count-left-out"]')?.textContent ?? null;
+    plan = locked({ members: [member(ME), member(WANJIRU), member(OTIENO, { state: "out" })], coming: coming({ count: 5, setByHand: true }) }, WANJIRU);
+    await open();
+    expect(left()).toMatch(/^1 more person isn't in this split\. /);
+    await tap("Otieno");
+    expect(left()).toBeNull();
+    await tap("Otieno");
+    await tap("Akinyi (guest)");
+    expect(left()).toMatch(/^2 more people aren't in this split\. /);
+  });
   it("with no organiser left, says that nobody can be named to settle with", async () => {
     plan = locked({ organiserId: null, members: [member(WANJIRU), member(OTIENO)] }, WANJIRU);
     await open();

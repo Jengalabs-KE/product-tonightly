@@ -23,13 +23,15 @@ function missing(names: readonly string[], hidden: number): string {
  * Only the organiser can add guests to a split, and whoever shares a split is the one who gets paid back.
  * So a member is told to ask the organiser only when the organiser paid. Otherwise the guests' part comes off the
  * bill, and the person who paid collects it from them.
+ * `picked` is everyone in the split now, the person who paid included.
  */
-export function guestsLeftOut(card: SplitCard, paidBy: string): string | null {
+export function guestsLeftOut(card: SplitCard, paidBy: string, picked: readonly string[]): string | null {
   const { coming, people } = card;
   if (!coming || people.some((p) => p.me && p.organiser)) return null;
   const names = coming.guests;
-  // Who the count already has in this split. A head count set by hand is the whole table, so this person is in it too.
-  const here = people.filter((p) => p.state === "in" || (coming.setByHand && p.me)).length;
+  // The plan's own count is the people who said yes. A head count set by hand is the whole table, whatever they
+  // answered, so whoever is picked for the split is in it.
+  const here = coming.setByHand ? picked.length : people.filter((p) => p.state === "in").length;
   const hidden = Math.max(0, coming.count - here - names.length);
   if (names.length + hidden === 0) return null;
   const who = `${missing(names, hidden)}${coming.setByHand && hidden ? byHand(coming.count) : ""}`;
@@ -39,9 +41,9 @@ export function guestsLeftOut(card: SplitCard, paidBy: string): string | null {
   return `${who} Take their part off the bill to see your right share. ${payer.name} needs to do the same, and ask them for it directly.`;
 }
 
-/** The calculator that lists `listed` people, on a plan whose organiser set the head count to `count` by hand. */
-export function handCountLeftOut(count: number, listed: number): string | null {
-  return count > listed ? `${missing([], count - listed)}${byHand(count)} The shares here may be too high until their part is off the bill.` : null;
+/** The calculator with `picked` people in the split, on a plan whose organiser set the head count to `count` by hand. */
+export function handCountLeftOut(count: number, picked: number): string | null {
+  return count > picked ? `${missing([], count - picked)}${byHand(count)} The shares here may be too high until their part is off the bill.` : null;
 }
 
 /** The organiser deleted their account and nobody took over, so there is no one to send people to. */

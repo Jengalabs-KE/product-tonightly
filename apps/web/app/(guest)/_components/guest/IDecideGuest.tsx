@@ -306,7 +306,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
       asYou={me ? <SignedInHere firstName={me.firstName} guest={card.you?.firstName ?? null} busy={busy} onMe={() => setSelf({ choice: { kind: "claim" } })} onNotMe={() => setNotMe(true)} /> : null}
     >
       {/* The bill outlasts the night: by the plan's status, not by the clock. */}
-      {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} hasOrganiser={card.organiser !== null} /> : null}
+      {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}
     </IDecideView>
   );
 }

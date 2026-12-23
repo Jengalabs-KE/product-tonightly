@@ -102,7 +102,7 @@ export function SetupView({ card, guests = [], guestsError = null, busy, error, 
   const answer = computeSplit(draft);
   const myLine = answer.ok ? answer.result.lines.find((l) => l.memberId === card.myId) : undefined;
   const payTo = normalisePhone(number);
-  const leftOut = guestsLeftOut(card, paidBy);
+  const leftOut = guestsLeftOut(card, paidBy, members);
   const removed = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {

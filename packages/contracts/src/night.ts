@@ -173,7 +173,14 @@ export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
 /** ps34 T40: what a guest by link sees. No member ids and no collector id: `you` marks their own line. */
 export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, left: true, name: true, share: true, due: true, state: true, paidIn: true })
   .extend({ you: z.boolean() });
-export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({ lines: z.array(GuestSquareUpLine) });
+export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({
+  lines: z.array(GuestSquareUpLine),
+  /**
+   * pxsplit2: with `payerGone` only: does the Plan still have an organiser, who could start a new one? Never who: on
+   * an "I decide" plan the organiser may keep their name off the link, so a missing name does not mean "no organiser".
+   */
+  hasOrganiser: z.boolean().optional(),
+});
 export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;
 export const GuestSquareUpResponse = z.object({ squareUp: GuestSquareUpView.nullable() });
 

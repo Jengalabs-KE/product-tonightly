@@ -34,7 +34,7 @@ const view = (mine: Partial<GuestSquareUpLine> = {}, over: Partial<GuestSquareUp
 
 const noop = () => undefined;
 const panel = (squareUp: GuestSquareUp, sure: "mpesa" | "cash" | null = null) =>
-  renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp, hasOrganiser: true, sure, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
+  renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp, sure, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
 
 describe("the panel", () => {
   it("shows this guest's part, the number to send it to, both ways of saying paid, and who has paid", () => {
@@ -93,9 +93,18 @@ describe("the person who paid is gone (pf37a)", () => {
     expect(html).not.toContain("no organiser");
   });
   it("with no organiser left either, says that nobody can be named to settle with (pxsplit2)", () => {
-    const html = renderToStaticMarkup(React.createElement(GuestSquareUpPanel, { squareUp: gone(), hasOrganiser: false, sure: null, busy: false, error: null, onSure: noop, onPaid: noop })).replace(/&#x27;/g, "'");
+    const { squareUp } = routes.getGuestSquareUp.response.parse({ squareUp: { ...gone(), hasOrganiser: false } });
+    expect(isGuestSquareUpAnswer({ squareUp })).toBe(true);
+    const html = panel(squareUp as GuestSquareUp);
     expect(html).toContain("This plan has no organiser any more, so we can't name who to settle with. Agree it with your group.");
     expect(html).not.toContain("ask the organiser");
+  });
+  it("with an organiser whose name is kept off the link, still sends the guest to the organiser, by no name (pxsplit2)", () => {
+    const { squareUp } = routes.getGuestSquareUp.response.parse({ squareUp: { ...gone(), hasOrganiser: true } });
+    const html = panel(squareUp as GuestSquareUp);
+    expect(html).toContain("If money is still owed, ask the organiser to start a new one.");
+    expect(html).not.toContain("no organiser");
+    expect(isGuestSquareUpAnswer({ squareUp: { ...gone(), hasOrganiser: "Kipenzi" } })).toBe(false);
   });
   it("the contract and the page's shape check both take it", () => {
     const real = routes.getGuestSquareUp.response.parse({ squareUp: gone() });

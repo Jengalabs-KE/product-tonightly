@@ -156,9 +156,12 @@ async function guestView(tx: Tx, r: Row | null, guestId: string): Promise<{ squa
   if (!full) return { squareUp: null };
   const { lines, ...rest } = full;
   delete (rest as Partial<typeof rest>).collectorId;
+  // Yes or no, never who: an "I decide" organiser may keep their name off the link.
+  const [p] = full.payerGone ? await tx<{ has: boolean }[]>`select organiser_id is not null as has from public.plans where id = ${full.planId}` : [];
   return {
     squareUp: {
       ...rest,
+      ...(p ? { hasOrganiser: p.has } : {}),
       lines: lines.map((l) => ({
         you: l.guest === true && l.userId === guestId, guest: l.guest, name: l.name, share: l.share, due: l.due, state: l.state, paidIn: l.paidIn,
         ...(l.left ? { left: true } : {}),

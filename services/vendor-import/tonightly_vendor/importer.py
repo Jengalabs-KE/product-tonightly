@@ -28,6 +28,7 @@ from psycopg import errors
 from psycopg.types.json import Jsonb
 
 from . import clean, db, formats, match, reader
+from ._optout_link import link_hits
 from .model import VendorPlace
 from .ratings import jump_reasons
 
@@ -254,19 +255,20 @@ def venue_key(name: str | None) -> str:
 
 def _opted_out(p: VendorPlace | None, place: dict | None, optouts: list[tuple[str, str]]) -> bool:
     """An opt-out names a domain, URL, handle or venue (by name or ID). Checked against the vendor's
-    record and against our own place it matched (its website, Instagram, name, ID and outside IDs)."""
-    texts = [(p.website or "").lower() if p else ""]
+    record and against our own place it matched (its website, Instagram, name, ID and outside IDs).
+    Links are compared by the one shared rule (discovery/optout_link.py)."""
+    texts = [p.website if p else None]
     ids = {p.vendor_id.lower()} if p else set()
     names = {venue_key(p.name)} if p else set()
     if place:
-        texts += [(place.get("website") or "").lower(), (place.get("instagram") or "").lower()]
+        texts += [place.get("website"), place.get("instagram")]
         ids |= {place["id"].lower(), *[x.lower() for x in place.get("external_ids") or []]}
         names.add(venue_key(place.get("name")))
     names.discard("")
     for pattern, scope in optouts:
         if not pattern:
             continue
-        if scope in ("domain", "url", "handle") and any(pattern in t for t in texts if t):
+        if any(link_hits(scope, pattern, t) for t in texts):
             return True
         if scope == "venue" and (pattern in ids or venue_key(pattern) in names):
             return True

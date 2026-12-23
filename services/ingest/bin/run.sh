@@ -44,7 +44,7 @@ export DATABASE_URL="$db_url"
 job_args=()
 if [ -n "${PLANSY_JOB_CONTAINER:-}" ]; then job_args=(--name "$PLANSY_JOB_CONTAINER" --init); fi
 run=(docker run --rm "${job_args[@]}" -u "$(id -u):$(id -g)" -e HOME=/tmp
-  -v "$here:/app" -w /app -e INGEST_DATA_DIR=/app/data
+  -v "$here:/app" -v "$here/../discovery/src:/discovery/src:ro" -w /app -e INGEST_DATA_DIR=/app/data
   -e DATABASE_URL -e INGEST_FSQ_PATH -e GOOGLE_PLACES_API_KEY -e INGEST_GOOGLE_IDS "${net_args[@]}")
 
 case "${1:-}" in

@@ -109,6 +109,15 @@ def test_takedown_by_domain_hides_all_and_stops_the_job(store, tmp_path, capsys)
         s.close()
 
 
+@pytest.mark.parametrize("pattern, stopped", [
+    ("https://www.allevents.in/", True), ("http://AllEvents.in", True), ("m.allevents.in", True), ("notallevents.in", False),
+])
+def test_a_domain_optout_typed_as_a_link_stops_the_job(store, pattern, stopped):
+    store.db.execute("insert into discovery_optouts (kind, value, reason, requested_at) values ('domains', ?, 'test', ?)",
+                     (pattern, NOW.isoformat()))
+    assert (DOMAIN_DOWN in run(CONFIG, store=store).reasons) is stopped
+
+
 def test_paused_source_stops_the_job():
     report = run(CONFIG, stopped={SOURCE_ID})
     assert PAUSED in report.reasons and report.requests == 0

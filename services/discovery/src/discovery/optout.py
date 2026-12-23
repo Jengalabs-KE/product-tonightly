@@ -3,6 +3,9 @@
 Every adapter honours it twice: the fetcher refuses to fetch an opted-out URL,
 and BaseAdapter.collect() drops any item that points at one. The takedown
 function (store.takedown) adds entries here so future runs stay clean.
+
+Links are compared by the one shared rule in optout_link.py. The staff console stores opt-outs in lower
+case, so paths are compared without case.
 """
 
 from __future__ import annotations
@@ -15,6 +18,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from .models import RawItem
+from .optout_link import domain_covers, link_covered, profile_covered
 
 KINDS = ("domains", "urls", "venues", "organisers", "place_ids", "handles", "terms")  # terms: search-trend takedowns
 SOCIAL_HOSTS = ("instagram.com", "facebook.com", "tiktok.com", "x.com", "twitter.com", "threads.net")
@@ -115,11 +119,11 @@ class OptOutList:
     def url_blocked(self, url: str | None) -> bool:
         if not url:
             return False
-        host = host_of(url)
-        if any(host == d or host.endswith("." + d) for d in self.domains):
+        if any(domain_covers(d, url) for d in self.domains):
             return True
+        # This list keeps no query, so an opt-out for /page?id=1 stops /page with any query.
         nu = norm_url(url)
-        if any(nu == u or nu.startswith(u + "/") for u in self.urls):
+        if any(link_covered(u, url) or link_covered(u, nu) for u in self.urls):
             return True
         h = handle_of(url)
         return bool(h) and h in self.handles
@@ -127,6 +131,10 @@ class OptOutList:
     def handle_blocked(self, handle: str | None) -> bool:
         h = norm_handle(handle)
         return bool(h) and h in self.handles
+
+    def profile_blocked(self, instagram: str | None) -> bool:
+        """An Instagram field (`@name`, `name` or a profile link), against handles and account links."""
+        return self.handle_blocked(instagram) or any(profile_covered(u, instagram) for u in self.urls)
 
     def venue_blocked(self, name: str | None) -> bool:
         return bool(name) and norm_name(name) in self.venues
@@ -149,7 +157,7 @@ class OptOutList:
             return "opted-out organiser"
         if f.get("google_place_id") and f["google_place_id"] in self.place_ids:
             return "opted-out place"
-        if self.handle_blocked(f.get("instagram")):
+        if self.profile_blocked(f.get("instagram")):
             return "opted-out social handle"
         return None
 
@@ -165,6 +173,6 @@ class OptOutList:
             return "opted-out organiser"
         if getattr(item, "google_place_id", None) and item.google_place_id in self.place_ids:
             return "opted-out place"
-        if self.handle_blocked(getattr(item, "instagram", None)):
+        if self.profile_blocked(getattr(item, "instagram", None)):
             return "opted-out social handle"
         return None

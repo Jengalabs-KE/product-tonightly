@@ -73,6 +73,7 @@ export interface RouteDef {
 const r = <const T extends RouteDef>(def: T): T => def;
 
 const PlanParams = z.strictObject({ planId: Uuid });
+const WordsParams = z.strictObject({ planId: Uuid, wordsId: Uuid });
 const PitchParams = z.strictObject({ planId: Uuid, pitchId: Uuid });
 const PlanUserParams = z.strictObject({ planId: Uuid, userId: Uuid });
 const CrewParams = z.strictObject({ crewId: Uuid });
@@ -199,6 +200,16 @@ export const routes = {
   takeIDecideSuggestion: r({ method: "POST", path: "/plans/:planId/i-decide/suggestions/:suggestionId/take", access: "user", limit: "write",
     params: z.strictObject({ planId: Uuid, suggestionId: Uuid }), body: Id.IDecideRevBody, response: Pn.PlanResponse, status: 200,
     summary: "Use a guest's suggestion: the plan takes its time or its place (organiser), before \"It's on\"." }),
+  changeIDecidePlace: r({ method: "POST", path: "/plans/:planId/i-decide/place", access: "user", limit: "write", params: PlanParams, body: Id.IDecidePlaceBody,
+    response: Pn.PlanResponse, status: 200, summary: "Ask about another listed place (organiser), before \"It's on\"." }),
+  listIDecideWords: r({ method: "GET", path: "/plans/:planId/i-decide/words", access: "user", limit: "read", params: PlanParams,
+    response: Id.IDecideWordsList, status: 200, summary: "What guests suggested in their own words (organiser only)." }),
+  hideIDecideWords: r({ method: "PUT", path: "/plans/:planId/i-decide/words/:wordsId", access: "user", limit: "write", params: WordsParams, body: Id.HideWordsBody,
+    response: Id.IDecideWordsList, status: 200, summary: "Hide a typed suggestion, or show it again (organiser)." }),
+  removeIDecideWords: r({ method: "DELETE", path: "/plans/:planId/i-decide/words/:wordsId", access: "user", limit: "write", params: WordsParams,
+    response: Id.IDecideWordsList, status: 200, summary: "Delete a typed suggestion for good (organiser)." }),
+  reportIDecideWords: r({ method: "POST", path: "/plans/:planId/i-decide/words/:wordsId/report", access: "user", limit: "write", params: WordsParams, body: Id.ReportWordsBody,
+    response: Id.IDecideWordsList, status: 200, summary: "Report a typed suggestion to the staff desk (organiser). It leaves the plan at once; the desk keeps a copy." }),
   listPlans: r({ method: "GET", path: "/plans", access: "user", limit: "read", query: Pn.PlanListQuery,
     response: Pn.PlanList, status: 200, summary: "Plans you are in." }),
   getPlan: r({ method: "GET", path: "/plans/:planId", access: "user", limit: "read", params: PlanParams,

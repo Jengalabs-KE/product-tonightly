@@ -3,7 +3,7 @@ import { IsoDate, IsoTime, Uuid } from "./common";
 
 /**
  * "I decide" (plan/25): one person asks the group about one place. Friends say yes or no, or suggest
- * another time or another listed place. The organiser decides; nobody votes. It is a group-loop Plan
+ * another time, another listed place, or something in their own words. The organiser decides; nobody votes. It is a group-loop Plan
  * in Simple mode with one place and a marker in its settings, not a second kind of plan.
  *
  * The words that leave Plansy (the message, the link preview) are here, so the web page, the picture
@@ -45,7 +45,7 @@ export const IDecideFacts = z.strictObject({
 });
 export type IDecideFacts = z.infer<typeof IDecideFacts>;
 
-/** A guest's suggestion: a time, or a listed place. Never their own words. */
+/** A guest's suggestion of a time or a listed place. What they type themselves is never here: see "In your own words". */
 export const IDecideSuggestion = z.strictObject({
   id: Uuid,
   /** The guest's first name, "Guest" when they gave none. */
@@ -73,6 +73,61 @@ export const IDecideView = IDecideFacts.extend({
 });
 export type IDecideView = z.infer<typeof IDecideView>;
 
+// In your own words -------------------------------------------------------------------------------
+
+/** The longest typed suggestion, in characters as `wordCount` counts them. The database checks the same. */
+export const GUEST_WORDS_MAX = 140;
+/** Typed suggestions per guest per plan, replaced and deleted ones included. The database checks the same. */
+export const GUEST_WORDS_PER_PLAN = 5;
+/** Days after the plan's date on which a typed suggestion is deleted (private.retention_sweep). */
+export const GUEST_WORDS_KEEP_DAYS = 30;
+/** Years a report is kept, with its copy of the words: the rule for every report (private.retention_sweep). */
+export const REPORT_KEEP_YEARS = 3;
+
+const LINE_BREAKS = /[\t\n\v\f\r\u0085\u2028\u2029]+/g;
+/** Control, format (direction marks, zero-width) and other characters that show nothing. The emoji selector U+FE0F stays. */
+const UNSEEN = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}]|\u034F|\u115F|\u1160|\u17B4|\u17B5|\u2800|\u3164|\uFFA0|[\uFE00-\uFE0E]|[\u{E0100}-\u{E01EF}]/gu;
+/** Marks piled on one letter, which would run over the lines around it. */
+const PILED = /(\p{M}{4})\p{M}+/gu;
+
+/** What is kept of typed words: one line of characters that can be seen. The page and the API both use this. */
+export function tidyWords(raw: string): string {
+  const s = raw.replace(LINE_BREAKS, " ").replace(UNSEEN, "").normalize("NFC").replace(PILED, "$1").replace(/\s+/g, " ").trim();
+  return /[\p{L}\p{N}\p{P}\p{S}]/u.test(s) ? s : "";
+}
+/** Characters, not UTF-16 units: an emoji is one, as in the database (char_length). */
+export const wordCount = (tidied: string): number => [...tidied].length;
+
+/** POST /guest/plans/:linkCode/words. The API tidies it, then checks the length, and says why in words. */
+export const GuestWordsBody = z.strictObject({ text: z.string().max(2000) });
+
+/** A guest's typed suggestion, as the organiser alone sees it. */
+export const IDecideWords = z.strictObject({
+  id: Uuid,
+  /** The guest's first name, "Guest" when they gave none. */
+  by: z.string(),
+  /** Plain text. Show it as text: no links, no formatting. */
+  text: z.string(),
+  /** The organiser put it out of sight. */
+  hidden: z.boolean(),
+});
+export type IDecideWords = z.infer<typeof IDecideWords>;
+export const IDecideWordsList = z.strictObject({ words: z.array(IDecideWords) });
+export const HideWordsBody = z.strictObject({ hidden: z.boolean() });
+
+/** The app's own report reasons (apps/api takes/contract `ReportReason`) that fit one typed line. */
+export const WORDS_REPORT_REASONS = [
+  { key: "hate", label: "Hate or bullying" },
+  { key: "threat", label: "Threats" },
+  { key: "sexual", label: "Sexual content" },
+  { key: "personal_data", label: "Shares a phone number or private details" },
+  { key: "safety", label: "Someone's safety" },
+  { key: "illegal", label: "Something illegal" },
+  { key: "spam", label: "Spam" },
+  { key: "other", label: "Something else" },
+] as const;
+export const ReportWordsBody = z.strictObject({ reason: z.enum(WORDS_REPORT_REASONS.map((r) => r.key)) });
+
 /** The block on the guest card. */
 export const GuestIDecide = IDecideFacts.extend({
   /** The guest answered before the last change: ask again. */
@@ -80,6 +135,16 @@ export const GuestIDecide = IDecideFacts.extend({
   /** No room for another yes. */
   full: z.boolean(),
   mySuggestion: IDecideSuggestion.nullable(),
+  /** "In your own words". Left out by an API without it. Only ever this guest's own text. */
+  words: z
+    .strictObject({
+      /** This plan takes a typed suggestion now. */
+      open: z.boolean(),
+      /** How many more this guest may type on this plan. */
+      left: z.number().int().min(0).max(GUEST_WORDS_PER_PLAN),
+      mine: z.string().nullable(),
+    })
+    .optional(),
 });
 export type GuestIDecide = z.infer<typeof GuestIDecide>;
 
@@ -104,6 +169,7 @@ export const CreateIDecideBody = z
 
 export const IDecideRevBody = z.strictObject({ rev: Count });
 export const IDecideTimeBody = z.strictObject({ rev: Count, when: IDecideWhen });
+export const IDecidePlaceBody = z.strictObject({ rev: Count, placeId: Uuid });
 /** POST /guest/plans/:linkCode/suggest: one or the other. A new one replaces the guest's last. */
 export const GuestSuggestBody = z
   .strictObject({ when: IDecideWhen.optional(), placeId: Uuid.optional() })
@@ -123,6 +189,16 @@ export function iDecideOn(env: Record<string, string | undefined>): boolean {
   if (v !== "") return v === "on";
   // A built site that was never told where it runs counts as production.
   return (env.TONIGHTLY_ENV || (env.NODE_ENV === "production" ? "production" : "local")) !== "production";
+}
+
+/**
+ * I_DECIDE_WORDS: "on" or "off", for typed suggestions alone. The same rule as I_DECIDE, and never on
+ * without it. Off: no new words. Words already sent can still be read, hidden, removed, reported and deleted.
+ */
+export function iDecideWordsOn(env: Record<string, string | undefined>): boolean {
+  if (!iDecideOn(env)) return false;
+  const v = (env.I_DECIDE_WORDS ?? "").trim();
+  return v !== "" ? v === "on" : iDecideOn({ ...env, I_DECIDE: "" });
 }
 
 // The wallpaper -----------------------------------------------------------------------------------

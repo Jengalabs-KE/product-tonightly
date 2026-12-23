@@ -1,7 +1,7 @@
 /**
  * "I decide" (plan/25): the changes. The organiser asks about one place, changes the time or takes a
- * suggestion, and says "It's on". Guests suggest a time or a listed place. Nobody votes, and nothing
- * happens by itself at a cutoff.
+ * suggestion, and says "It's on". Guests suggest a time or a listed place (or type something:
+ * i-decide-words.ts). Nobody votes, and nothing happens by itself at a cutoff.
  *
  * It is a group-loop Plan (createLoopPlan, Simple mode, one place): "It's on" is the same lock as
  * every other plan (lockLoop), so members get the same push, reminders and bookings after it.
@@ -19,6 +19,7 @@ import { liveBookings } from "./close";
 import { isOpen, lockPlanRow, type PlanRow } from "./engine";
 import { EVENT_DEFAULT_LENGTH_MS, loadCards } from "./from-request";
 import { iDecideOf, iDecideOver, occasionFor, readIDecide, type IDecideMark, type IDecideRow, type StoredSuggestion } from "./i-decide-state";
+import { deleteWords } from "./i-decide-words";
 import { loadLoop, lockLoop, requireHost, settleLoop } from "./loop";
 import { alertChange } from "./night";
 import { readPlanView, requireMember, requireOrganiser } from "./read";
@@ -202,22 +203,38 @@ async function takeSuggestion(tx: Tx, planId: string, by: string, suggestionId: 
     await changeStart(tx, row, { ...s, mark: rest }, by, new Date(pick.start));
     return;
   }
+  await changePlace(tx, row, { ...s, mark: rest }, by, pick.placeId!);
+}
+
+/** Another listed place, before "It's on". The time stays; answers are kept and shown as old, as with a new time. */
+async function changePlace(tx: Tx, row: PlanRow, s: IDecideRow, by: string, placeId: string): Promise<void> {
+  const planId = row.id;
   await tx`update public.pitches set status = 'withdrawn', updated_at = now() where plan_id = ${planId} and status = 'active'`;
   await tx`delete from public.votes where plan_id = ${planId}`;
-  await addLoopPitch(tx, planId, by, { placeId: pick.placeId!, source: "search" });
-  const [to] = await tx<{ category: string | null }[]>`select category from public.places where id = ${pick.placeId!}`;
+  await addLoopPitch(tx, planId, by, { placeId, source: "search" });
+  const [to] = await tx<{ category: string | null }[]>`select category from public.places where id = ${placeId}`;
   // The event is not the plan any more, so its time no longer holds the plan.
   await tx`update public.plans set settings = settings - 'time_from_event', state_version = state_version + 1,
              occasion = ${occasionFor("place", to?.category ?? null, hourIn(s.facts.start, s.facts.timeZone))}, updated_at = now() where id = ${planId}`;
-  await saveMark(tx, planId, { ...rest, changed: { what: "place", at: new Date(await clock(tx)).toISOString(), rev: row.stateVersion + 1 } });
+  await saveMark(tx, planId, { ...s.mark, changed: { what: "place", at: new Date(await clock(tx)).toISOString(), rev: row.stateVersion + 1 } });
   await tx`insert into public.plan_changes (plan_id, what, by_user, summary) values (${planId}, 'place', ${by}, 'The organiser changed the place.')`;
   await settleLoop(tx, planId);
   await alertChange(tx, planId, "place", by);
 }
 
+/** A place this plan can move to: another one, listed, in the plan's own city, and open then. */
+async function requirePlace(tx: Tx, s: IDecideRow, placeId: string): Promise<void> {
+  if (placeId === s.placeId) throw bad("That is the place already. Pick another.");
+  const [pl] = await tx<{ live: boolean; cityId: string | null }[]>`select private.place_is_live(id) as live, city_id from public.places where id = ${placeId}`;
+  if (!pl?.live) throw new ApiError(404, "not_listed", "That place isn't listed.");
+  // The plan's times are read in its own city.
+  if (s.cityId !== null && pl.cityId !== s.cityId) throw bad("That place is in another city. Pick one nearer.");
+  await loadCards(tx, [{ placeId }], await clock(tx), true);
+}
+
 /**
  * A guest's suggestion. The caller holds the plan and guest rows and has checked the token. One per
- * guest: a new one takes the place of the last.
+ * guest: a new one takes the place of the last, picked or typed.
  */
 export async function suggest(tx: Tx, planId: string, guestId: string, body: { when?: IDecideWhen; placeId?: string }): Promise<void> {
   const s = await readIDecide(tx, planId);
@@ -232,20 +249,15 @@ export async function suggest(tx: Tx, planId: string, guestId: string, body: { w
     if (start.getTime() === Date.parse(s.facts.start)) throw bad("That is the time already. Pick another.");
     next.start = start.toISOString();
   } else {
-    const placeId = body.placeId!;
-    if (placeId === s.placeId) throw bad("That is the place already. Pick another.");
-    const [pl] = await tx<{ live: boolean; cityId: string | null }[]>`select private.place_is_live(id) as live, city_id from public.places where id = ${placeId}`;
-    if (!pl?.live) throw new ApiError(404, "not_listed", "That place isn't listed.");
-    // The plan's times are read in its own city.
-    if (s.cityId !== null && pl.cityId !== s.cityId) throw bad("That place is in another city. Pick one nearer.");
-    await loadCards(tx, [{ placeId }], await clock(tx), true);
-    next.place_id = placeId;
+    await requirePlace(tx, s, body.placeId!);
+    next.place_id = body.placeId!;
   }
   // Suggestions of guests who were removed go here too.
   const on = new Set(s.people.map((p) => p.id));
   const others = s.mark.suggestions.filter((x) => x.guest_id !== guestId && on.has(x.guest_id));
   if (others.length >= MAX_SUGGESTIONS) throw new ApiError(409, "conflict", "This plan has all the suggestions it can take.");
   await saveMark(tx, planId, { ...s.mark, suggestions: [...others, next] });
+  await deleteWords(tx, guestId);
 }
 
 /** An answer to a question that has since changed is not an answer to this one (plan/25). */
@@ -272,6 +284,18 @@ export const iDecideHandlers: Handlers = {
       requireGoing(now);
       if (body.rev !== row.stateVersion) throw stale();
       await changeStart(tx, row, now, user.userId, instantOf(body.when, now.facts.timeZone));
+    });
+    return readPlanView(deps, params.planId, user.userId);
+  }),
+  changeIDecidePlace: handler("changeIDecidePlace", async ({ deps, user, params, body }) => {
+    await deps.db.service(user.userId, async (tx) => {
+      const { row, now } = await lockIDecide(tx, params.planId, user.userId);
+      await requireOrganiser(tx, row, user.userId);
+      requireGoing(now);
+      if (body.rev !== row.stateVersion) throw stale();
+      if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "It's on already. You can still change the time.");
+      await requirePlace(tx, now, body.placeId);
+      await changePlace(tx, row, now, user.userId, body.placeId);
     });
     return readPlanView(deps, params.planId, user.userId);
   }),

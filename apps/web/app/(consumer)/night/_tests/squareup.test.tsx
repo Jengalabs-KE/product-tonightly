@@ -7,11 +7,11 @@ import { loadLinkGuests, loadNight, loadSquareUp, createSquareUp, sendShareActio
 import { NoAccess, ProblemBlock } from "../_night/parts";
 import { squareUp as copySquareUp } from "../_night/b23/squareup";
 import { anyonePaid, canRemind, computeSplit, formatKsh, normalisePhone, outstanding, parseAmount, shareLine, splitMessage, type DraftItem, type SplitDraft } from "../_night/split";
-import { CollectorView, PayerView, SetupView, messageFromView } from "../_night/SquareUpView";
+import { CollectorView, PayerGoneView, PayerView, SetupView, messageFromView } from "../_night/SquareUpView";
 import { ACHIENG, ME, OTIENO, PLAN, STRANGER, WANJIRU, makeWorld } from "./world";
 import type { NightCard } from "../_night/card";
 import type { SquareUpView } from "@tonightly/contracts";
-import { ApiCallError } from "@tonightly/contracts";
+import { ApiCallError, SquareUpView as SquareUpViewShape } from "@tonightly/contracts";
 
 const html = (el: React.ReactElement) => renderToStaticMarkup(el);
 const text = (s: string) => s.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, "&").replace(/\s+/g, " ");
@@ -235,6 +235,46 @@ describe("an 'I paid' tick is saved and shown to the organiser", () => {
     expect(out).toContain("All squared up");
     expect(out).toContain("Everyone is squared up.");
     expect(out).not.toContain("Start over");
+  });
+
+  it("a settled Square up whose payer deleted their account still opens for the others (pf37a)", async () => {
+    const { world, card } = await setup({}, WANJIRU);
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error(made.message);
+    const su = SquareUpViewShape.parse({
+      ...made.squareUp, collectorId: null, status: "settled", payTo: null,
+      lines: made.squareUp.lines.filter((l) => l.userId !== ME).map((l) => ({ ...l, state: "confirmed" })),
+    });
+    const out = text(html(<PayerView card={card} su={su} names={NAMES} busy={false} error={null} onCopy={async () => true} onMarkPaid={() => undefined} onPaidCash={() => undefined} />));
+    expect(out).toContain("A former member confirmed your KSh 2,920");
+    expect(out).not.toContain("The organiser");
+    expect(outstanding(su)).toBe(0);
+    expect(messageFromView(su, NAMES)).toContain("A former member");
+  });
+
+  it("the payer is gone before everyone paid: the others read the bill, with no number and one thing to tap (pf37a)", async () => {
+    const { world, card } = await setup({}, WANJIRU);
+    const a = computeSplit(draft({ total: "11,680" }));
+    if (!a.ok) throw new Error("split");
+    const made = await createSquareUp(world.api(ME), PLAN, a.input, "+254700000001", "Saffron Yard");
+    if (!made.ok) throw new Error(made.message);
+    const su = SquareUpViewShape.parse({
+      ...made.squareUp, collectorId: null, payTo: null, payerGone: true,
+      lines: made.squareUp.lines.map((l) => (l.userId === OTIENO ? { ...l, state: "marked_paid", paidIn: "cash" } : l.userId === ACHIENG ? { ...l, state: "confirmed" } : l)),
+    });
+    const stay = { [WANJIRU]: "Wanjiru", [OTIENO]: "Otieno", [ACHIENG]: "Achieng" }; // the payer is not in the plan any more
+    const out = html(<PayerGoneView card={card} su={su} names={stay} onStartNew={() => undefined} />);
+    const t = text(out);
+    expect(t).toContain("The person who paid this bill is no longer in the plan");
+    expect(t).toContain("Your part: KSh 2,920. Not paid yet.");
+    expect(t).toContain("Says paid in cash, not confirmed");
+    expect(t).toContain("A former member");
+    expect(t).toContain("Bill KSh 11,680");
+    expect(out.match(/<button/g)).toHaveLength(1);
+    expect(t).toContain("Start a new one");
+    expect(t).not.toContain("+254");
   });
 
   it("reminders: at most two per person, noted on the route, and start over only while nobody has paid", async () => {

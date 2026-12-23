@@ -80,10 +80,12 @@ export const jobHandlers: Record<string, JobHandler> = {
   "system.retention_sweep": async (deps) => {
     const report = await deps.db.service(null, async (tx) => {
       const [r] = await tx<{ report: unknown }[]>`select private.retention_sweep() as report`;
+      // pf37a: Take photos uploaded but on no Take after two days (the composer uploads as you pick).
+      const [u] = await tx<{ n: number }[]>`select private.queue_unposted_uploads(null, interval '2 days')::int as n`;
       await enqueue(tx, "system.storage_deletions", {}, { dedupeKey: "system.storage_deletions" });
-      return r!.report;
+      return { report: r!.report, unpostedUploads: u!.n };
     });
-    return { report };
+    return report;
   },
 
   /** Daily: promises we must keep (deletions, data requests, takedowns). Should be empty. */

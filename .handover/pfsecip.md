@@ -43,6 +43,7 @@ All had the same fault, and the front door change fixes each one for visitors on
 | Plan and party previews (`preview.minute`) | 60 a minute |
 | Guest routes: read / write / vote | 600 / 120 / 120 a minute |
 | Ask Tilly, signed out (`chat.minute`) | 30 a minute |
+| Ask Tilly, signed out, per day (`AnonUsage`, ask/store.ts) | 10 a day, or 200 for the address when the browser sends a device id |
 
 The link-out, WhatsApp webhook and staff routes also count by address and gain the same way.
 

@@ -498,7 +498,7 @@ describe("guest gateway secret at start", () => {
     expect(configWarnings(loadConfig({ ...REAL, TONIGHTLY_ENV: "staging", GUEST_GATEWAY_SECRET: "g".repeat(40) }))).toEqual([]);
   });
   it("staging and production say so at start when TRUST_PROXY is missing or not 1; a local run does not", () => {
-    const { TRUST_PROXY: _, ...noProxy } = { ...REAL, GUEST_GATEWAY_SECRET: "g".repeat(40) };
+    const noProxy = { ...REAL, GUEST_GATEWAY_SECRET: "g".repeat(40), TRUST_PROXY: undefined };
     for (const TONIGHTLY_ENV of ["staging", "production"]) {
       for (const over of [{}, { TRUST_PROXY: "" }, { TRUST_PROXY: "0" }, { TRUST_PROXY: "true" }]) {
         const said: string[] = [];

@@ -104,7 +104,7 @@ export const GUEST_LINK_MISSES: Limit = { name: "guest.link_miss.hour", windowSe
 
 /**
  * For an address many visitors stand behind. One person's wrong codes must not shut everyone out, so it
- * is far above what a busy night of mistyped and expired links makes, and still nothing against 58 bits.
+ * is far above what a busy night of mistyped and forgotten links makes, and still nothing against 58 bits.
  */
 export const GUEST_LINK_MISSES_SHARED: Limit = { name: "guest.link_miss.shared.hour", windowSeconds: 3600, max: 6000 };
 

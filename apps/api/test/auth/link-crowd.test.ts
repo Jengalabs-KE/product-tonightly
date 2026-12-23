@@ -88,6 +88,59 @@ describe("many good calls at the same moment from one address", () => {
   });
 });
 
+describe("a link that has ended, opened by a crowd on one network", () => {
+  const endings = {
+    "a plan that was called off": `update public.plans set status = 'cancelled' where id = $1`,
+    "a plan that expired": `update public.plans set status = 'expired' where id = $1`,
+    "a link that was switched off": `update public.plans set settings = settings || '{"anyone_with_link": false}'::jsonb where id = $1`,
+  };
+  for (const [what, end] of Object.entries(endings)) {
+    it(`${what}: uses up no tries on any route, and answers the same as a wrong code`, async () => {
+      const { id, code } = await livePlan();
+      await env.admin.sql.unsafe(end, [id]);
+      const ip = visitorIp();
+      const statuses = await together(MAX + 20, () => open(ip, code));
+      expect(times(statuses, 404)).toBe(MAX + 20);
+      const c = caller(env, { ip });
+      for (const path of ["/guest/plans/CODE", "/guest/plans/CODE/album", "/guest/plans/CODE/my-data", "/guest/plans/CODE/square-up", "/plans/link/CODE"]) {
+        const ended = await c.raw("GET", path.replace("CODE", code));
+        const before = await counted(ip);
+        const wrong = await c.raw("GET", path.replace("CODE", bogus()));
+        expect([path, ended.status, await ended.text()]).toEqual([path, wrong.status, await wrong.text()]);
+        expect([path, await counted(ip)]).toEqual([path, before + 1]);
+      }
+      // Only the five wrong codes above are counted, and wrong codes still run out.
+      expect(await counted(ip)).toBe(5);
+      await missed(ip, MAX - 5);
+      expect(await open(ip, bogus())).toBe(429);
+      expect(await open(ip, code)).toBe(429);
+    });
+  }
+
+  it("a party that was called off, or whose link is off: the same", async () => {
+    const host = await signIn(env);
+    const d = new Date(Date.now() + 5 * 86_400_000).toISOString().slice(0, 10);
+    const party = async () => (await host.client.call("createParty", {
+      body: {
+        title: "Test party", type: "birthday", planDate: d, window: { start: `${d}T17:00:00.000Z`, end: `${d}T22:00:00.000Z` },
+        address: "Test Garden House, Made-up Avenue", cover: "balloons", plusOnesAllowed: 1, maxGuests: 20, questions: [], adultsOnly: false, approvalNeeded: false,
+      },
+    })).host!.linkCode;
+    const [off, shut] = [await party(), await party()];
+    await env.admin.sql`update public.plans set status = 'cancelled' where link_code = ${off}`;
+    await env.admin.sql`update public.plans set settings = settings || '{"anyone_with_link": false}'::jsonb where link_code = ${shut}`;
+    const ip = visitorIp();
+    const c = caller(env, { ip });
+    const wrong = await c.raw("GET", `/parties/link/${bogus()}`);
+    const answer = [wrong.status, await wrong.text()];
+    for (const code of [off, shut, off, shut]) {
+      const r = await c.raw("GET", `/parties/link/${code}`);
+      expect([r.status, await r.text()]).toEqual(answer);
+    }
+    expect(await counted(ip)).toBe(1);
+  });
+});
+
 describe("waiting for a call that holds the last try", () => {
   /** A call whose link is looked up only when we say so. */
   function slow(limiter: RateLimiter, ip: string) {

@@ -39,6 +39,21 @@ export interface ModelRequest {
    * and the recording provider stores answers under it.
    */
   recordKey: string;
+  /**
+   * Judges a host's answer. Only the free-host chain calls it: a fault means this answer is not used
+   * and the next host is asked. It is never sent to a host.
+   */
+  check?: (text: string) => AnswerFault | undefined;
+}
+
+export interface AnswerFault {
+  why: string;
+  /**
+   * Set when the answer may have broken a booking-reply rule, not just its shape. It is asked about each
+   * later host's answer to the same call: true counts a strike against this host, false clears it,
+   * undefined means that answer cannot be read, so wait for the next one. With no later answer, no strike.
+   */
+  strikeIf?: (laterAnswer: string) => boolean | undefined;
 }
 
 export interface ModelImage {
@@ -101,6 +116,11 @@ export class ModelError extends Error {
   unreachable?: boolean;
   /** True when the host's error text says a quota or rate limit was hit, whatever the status. */
   limited?: boolean;
+  /**
+   * True when no host may read booking replies at all (none has passed, or each was struck off).
+   * Trying again will not help: the reply is read as unclear and the venue is asked for YES or NO.
+   */
+  noBookingHost?: boolean;
   constructor(
     message: string,
     readonly code: 'missing_fixture' | 'http' | 'bad_json' | 'config' | 'budget',
@@ -108,6 +128,17 @@ export class ModelError extends Error {
     super(message);
     this.name = 'ModelError';
   }
+}
+
+/**
+ * For a single host set up outside the free-host chain: the bake-off cannot pass it, so it is never
+ * sent a venue's booking reply (plan row 1.13).
+ */
+export function refuseBookingReply(req: Pick<ModelRequest, 'task'>): void {
+  if (req.task !== 'booking.read_reply') return;
+  const err = new ModelError('This model host has not passed the booking-reply rules', 'config');
+  err.noBookingHost = true;
+  throw err;
 }
 
 /** Parse a JSON object from a model reply, tolerating code fences around it. */

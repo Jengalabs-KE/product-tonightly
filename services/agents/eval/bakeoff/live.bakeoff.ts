@@ -25,7 +25,8 @@ it('live bake-off', async () => {
   const suites = env.TILLY_EVAL_SUITES ? (env.TILLY_EVAL_SUITES.split(',').map((s) => s.trim()) as Suite[]) : undefined;
   for (const s of suites ?? []) if (!ALL_SUITES.includes(s)) throw new Error(`Unknown suite "${s}"`);
 
-  const provider = providerFromEnv(env);
+  // Made-up replies only, to judge the host: the one place a single host may read them.
+  const provider = providerFromEnv(env, { evaluation: true });
   const report = await runBakeoff(provider, { suites, maxUsd, postersDir: env.TILLY_EVAL_POSTERS_DIR });
 
   const dir = join(import.meta.dirname, '..', 'reports');

@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: the model that reads a venue's booking reply (pf30), checked and ready to land
+
+Last check (`.review/pf30-lastchk.md`): clean.
+
 ## 23 Dec 2026: Luma and Google Trends sources (pfsrc), checked and ready to land
 
 Last check (`.review/pfsrc-lastchk.md`): no blockers, no majors, seven minors. Settings are on per DECISIONS #53; nothing is fetched until the jobs are installed on the server.

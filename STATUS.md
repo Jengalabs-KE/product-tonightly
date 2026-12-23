@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
 ## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
 
 Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.

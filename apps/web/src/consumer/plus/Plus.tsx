@@ -19,6 +19,7 @@ import {
 } from "@tonightly/contracts";
 import { Badge, Button, Notice, Text } from "@tonightly/ui-web";
 import { errorText, useSession } from "../session/SessionProvider";
+import "../me/press.css";
 
 export const plusHref = { compare: "/plus", upgrade: "/plus/upgrade", notOpen: "/plus/not-open", plan: "/me/plan" };
 
@@ -84,7 +85,7 @@ export function PlusUpgradeView({ t = TIERS, initial = "month" }: { t?: TierSett
       <fieldset className="c-stack" style={{ border: 0, padding: 0, margin: 0, gap: "0.5rem" }}>
         <legend className="tn-sr">How to pay</legend>
         {options.map((o) => (
-          <label key={o.id} className="c-soft c-row-between" style={{ padding: "0.75rem 1rem", minHeight: 44, cursor: "pointer" }} data-testid={`plus-${o.id}`}>
+          <label key={o.id} className="c-soft c-row-between c-press" style={{ padding: "0.75rem 1rem", minHeight: 44, cursor: "pointer" }} data-testid={`plus-${o.id}`}>
             <span>
               <Text variant="label" as="span" style={{ display: "block" }}>{o.label}</Text>
               <Text variant="caption" color="muted" as="span">{o.detail}</Text>

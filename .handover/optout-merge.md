@@ -2,7 +2,7 @@
 
 Status: finished
 Model: opus, effort as set by the session (the brief asked for medium)
-Branch: `claude/optout-merge-uiu21d`. It holds `origin/main` (40d5c1d1a) and `origin/oracle/optout-land` (b8bd393e7).
+Branch: `claude/optout-merge-uiu21d`. It holds `origin/main` (909259897) and `origin/oracle/optout-land` (b8bd393e7).
 
 The branch already stood at main, so `optout-land` was merged into it. The brief says the other way round; the content is the same, and no push was forced.
 
@@ -39,7 +39,7 @@ This also closes minors 1 to 4 of `.review/optout-lastchk.md`.
 
 ## Do the copies agree
 
-Yes. On 20,000 made-up pairs of links Python, SQL and TypeScript gave the same spelling and the same answer every time. Compared with `optout-land` on every pair of about 1,400 made-up links, nothing real is blocked less; the only differences were 23 pairs of `threads.com` addresses that do not exist there.
+Yes. On 20,000 made-up pairs of links Python, SQL and TypeScript gave the same spelling and the same answer every time. Compared with `optout-land` on every pair of 287 made-up links on each of five sites, nothing real is blocked less; the only differences were 23 pairs of `threads.com` addresses that do not exist there.
 
 ## Tests run
 
@@ -83,7 +83,7 @@ SQL, 20 files that name an opt-out:                 1730 ok, 0 not ok (opt-out l
 
 ## What is left
 
-- One check of this branch, then landing.
+- One check of this branch, then landing. Main moved while this ran; 909259897 (pfw3, web only) is merged in too, `STATUS.md` keeping both sides.
 - Minors 5 to 9 of `.review/optout-lastchk.md`.
 
 ## Founder said

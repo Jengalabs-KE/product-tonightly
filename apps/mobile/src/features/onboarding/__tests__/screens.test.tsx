@@ -23,6 +23,11 @@ import { TasteScreen } from "../screens/Taste";
 import { WelcomeScreen } from "../screens/Welcome";
 import { harness } from "./harness";
 
+// A build with its privacy address set; no-legal-address.test.tsx covers one without.
+vi.hoisted(() => {
+  process.env.EXPO_PUBLIC_PRIVACY_URL = "https://site.example.invalid/privacy/app/";
+});
+
 type H = Awaited<ReturnType<typeof harness>>;
 const TICKED = "2026-12-08T09:00:00.000Z";
 const PLACE = "0b8c6f6e-1111-4222-8333-444455556666";
@@ -164,7 +169,7 @@ describe("Create account (v3 `signup-phone`)", () => {
     render(h.wrap(<PhoneScreen />));
     fireEvent.click(byTestId("terms-link"));
     expect(open).toHaveBeenCalledWith(TERMS_URL);
-    expect(TERMS_URL).toBe(`${new URL(PRIVACY_URL).origin}/terms`);
+    expect(TERMS_URL).toBe(`${new URL(PRIVACY_URL!).origin}/terms`);
     expect(byTestId("privacy-line").textContent).toContain("18 and over");
     fireEvent.click(byTestId("to-sign-in"));
     expect(router.replace).toHaveBeenCalledWith("/sign-in");

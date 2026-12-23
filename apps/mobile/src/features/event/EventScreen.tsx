@@ -5,25 +5,30 @@
 import { ApiCallError, ticketAlertOffered, webLink, type ResponseOf } from "@tonightly/contracts";
 import { FreedAlertRow } from "../alerts/FreedAlert";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { useEffect, useState } from "react";
-import { Pressable, ScrollView, Share, View } from "react-native";
+import { useCallback, useEffect, useState } from "react";
+import { Share, View, useWindowDimensions } from "react-native";
+import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { contextFor, TillyHeaderButton } from "@/src/features/ask/anywhere";
 import { useAnalytics, useApi, useSession } from "@/src/shell/Shell";
-import { Button, IconButton, Notice, Photo, ProofLine, Segmented, Surface, TAP, Tag, Text, TrustMark, radius, space, useTheme } from "@/src/ui";
-import { LoadError, Loading } from "../explore/components/Parts";
+import { Appear, Button, IconButton, List, Notice, Photo, Pressable, ProofLine, Segmented, SharedPhoto, Skeleton, Surface, TAP, Tag, Text, TrustMark, radius, space, typeStyle, useTheme } from "@/src/ui";
+import { LoadError } from "../explore/components/Parts";
 import { useLowData } from "../explore/hub/lowData";
 import { LowDataBanner } from "../settings/LowDataParts";
 import type { ViewFrom } from "../explore/hub/nav";
+import type { Take } from "../explore/hub/routes";
 import { useSaves } from "../explore/hub/saves";
 import { notifyAfterSaveScroll } from "../suggest/afterSave";
 import { cityParts, DAY_SHORT, MONTH_SHORT, whenText } from "../explore/hub/time";
 import { useAsync } from "../explore/hub/useHub";
 import { brandWords, checked, eventPrice, humanise } from "../explore/hub/words";
-import { ReviewsTab } from "../place/ReviewsTab";
+import { useTakesTab } from "../place/ReviewsTab";
+import { useTabFade } from "../place/tabFade";
 import { openOut, pitchablePlans, PitchSheet, ReportSheet } from "../place/sheets";
 
 type Event = ResponseOf<"getEvent">["event"];
+
+const takeKey = (t: Take) => t.id;
 
 const FROM: readonly ViewFrom[] = ["feed", "search", "map", "ask", "plan", "link", "profile", "list", "notification", "whatsapp"];
 
@@ -78,8 +83,34 @@ export function EventScreen() {
       </View>
     );
   }
-  if (!data.data) return <View style={{ flex: 1, backgroundColor: c.bg, paddingTop: insets.top + space[10] }}><Loading label="Loading the event" /></View>;
+  if (!data.data) return <EventLoading eventId={eventId} />;
   return <EventBody event={data.data.event} from={from} />;
+}
+
+/** The event page's shape while it loads: the photo box is there at once, so a card's photo has something to grow into. */
+function EventLoading({ eventId }: { eventId: string }) {
+  const insets = useSafeAreaInsets();
+  const c = useTheme().colors;
+  const router = useRouter();
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }}>
+      <SharedPhoto kind="event" id={eventId}>
+        <Photo height={HERO_HEIGHT} radius={space[0]} alt="Poster" quiet />
+      </SharedPhoto>
+      <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter }}>
+        <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
+      </View>
+      <View role="progressbar" aria-label="Loading the event" aria-busy style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
+        {/* The date tile as the card it will be: a grey box would read as part of the poster above it. */}
+        <View style={{ width: DATE_TILE, height: DATE_TILE + space[3], borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair }} />
+        <Skeleton width="70%" height={28} radius={8} />
+        <Skeleton width="55%" height={16} radius={4} />
+        <Skeleton height={80} radius={radius.lg} />
+        <Skeleton height={14} radius={4} />
+        <Skeleton width="65%" height={14} radius={4} />
+      </View>
+    </View>
+  );
 }
 
 function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
@@ -95,6 +126,12 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const [tab, setTab] = useState<"about" | "takes">("about");
   const [notice, setNotice] = useState<string | null>(null);
   const signedIn = session.status === "signedIn";
+  const takes = useTakesTab({ target: { eventId: event.id }, where: event.title, on: tab === "takes" });
+  const fade = useTabFade(tab);
+  const theme = useTheme();
+  const { fontScale } = useWindowDimensions();
+  // Two lines of the venue's name and address, held before they are known, so nothing under them moves.
+  const venueHeight = 2 * (typeStyle(theme, "body").lineHeight ?? 22) * fontScale;
   const plans = useAsync(`plans:${signedIn}`, () => (signedIn ? api.call("listPlans") : Promise.resolve({ plans: [] })));
   const venue = useAsync(`venue:${event.placeId}`, () => (event.placeId ? api.call("getPlace", { params: { placeId: event.placeId } }).then((r) => r.place, () => null) : Promise.resolve(null)));
   const open = pitchablePlans(plans.data?.plans ?? []);
@@ -107,6 +144,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
   const target = { eventId: event.id };
   const saved = saves.isSaved(target);
   const where = [venue.data?.name ?? event.venueText, venue.data?.address].filter(Boolean).join(", ");
+  const when = whenText(event.startsAt, event.endsAt, now, event.timeZone);
   // Nothing to plan around an event that is off, moved or over.
   const plannable = !ended && !["cancelled", "postponed", "moved"].includes(event.status);
   // With no real ticket link there is no ticket button, and with nothing to plan either, no bar.
@@ -126,12 +164,15 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
       // closed
     }
   };
-  return (
-    <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
-      <ScrollView testID="event-scroll" contentContainerStyle={{ paddingBottom: space[6] + (hasBar ? 0 : insets.bottom) }} onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)} scrollEventThrottle={16}>
+  const renderRow = takes.renderRow;
+  const row = useCallback((t: Take) => <Animated.View style={[{ paddingHorizontal: space.gutter, paddingTop: space[3] }, fade]}>{renderRow(t)}</Animated.View>, [renderRow, fade]);
+  const header = (
+      <View>
         {/* No poster in the data yet: the kit's "No photo yet" fallback stands in, never a stock picture. */}
         {/* The drawn fallback is a small file, so it stays with low data on (U1 low-data). */}
-        <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
+        <SharedPhoto kind="event" id={event.id}>
+          <Photo height={HERO_HEIGHT} radius={space[0]} alt={`Poster of ${event.title}`} />
+        </SharedPhoto>
         <View style={{ position: "absolute", top: insets.top + space[2], left: space.gutter, right: space.gutter, flexDirection: "row", justifyContent: "space-between" }}>
           <IconButton icon="caret-left" onPhoto label="Back" onPress={() => (router.canGoBack() ? router.back() : router.replace("/explore"))} />
           <View style={{ flexDirection: "row", gap: space[2] }}>
@@ -141,7 +182,7 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
               onPress={() => (saves.canSave ? void saves.toggle(target, event.title) : router.push("/welcome"))} />
           </View>
         </View>
-        <View style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
+        <Appear rise={0} style={{ paddingHorizontal: space.gutter, marginTop: -space[10], gap: space[3] }}>
           <View style={{ flexDirection: "row", alignItems: "flex-end", gap: space[3] }}>
             <View accessible aria-label={`${DAY_SHORT[start.dow]} ${start.day} ${MONTH_SHORT[start.month - 1]}`}
               style={{ width: DATE_TILE, borderRadius: radius.lg, backgroundColor: c.card, borderWidth: 0.5, borderColor: c.hair, overflow: "hidden", alignItems: "center" }}>
@@ -160,7 +201,18 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           {/* Below the date tile, so it never sits over the hero (U1 low-data). */}
           {lowData ? <LowDataBanner onChange={() => router.push("/me")} /> : null}
           <Text variant="title-1" heading>{event.title}</Text>
-          <Text variant="body" color="text-2">{[where || "Venue to be confirmed", whenText(event.startsAt, event.endsAt, now, event.timeZone)].join(" · ")}</Text>
+          {event.placeId ? (
+            <View style={{ gap: space[1] }}>
+              <View testID="event-venue" style={{ minHeight: venueHeight }}>
+                {venue.status === "loading" && !event.venueText
+                  ? <Skeleton width="80%" height={16} radius={4} />
+                  : <Text variant="body" color="text-2" lines={2}>{where || "Venue to be confirmed"}</Text>}
+              </View>
+              <Text variant="body" color="text-2">{when}</Text>
+            </View>
+          ) : (
+            <Text variant="body" color="text-2">{[where || "Venue to be confirmed", when].join(" · ")}</Text>
+          )}
           <Surface flat style={{ padding: space[4], gap: space[1] }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
               <Text variant="headline">Tickets</Text>
@@ -181,31 +233,56 @@ function EventBody({ event, from }: { event: Event; from: ViewFrom }) {
           <View style={{ marginTop: space[3] }}>
             <Segmented label="Event sections" value={tab} onChange={setTab} options={[{ value: "about", label: "About" }, { value: "takes", label: "Takes" }]} />
           </View>
-          {tab === "about" ? (
-            <View style={{ gap: space[3], marginTop: space[1] }} testID="event-about">
-              {event.description ? <Text variant="body">{brandWords(event.description)}</Text> : null}
-              {event.performers.length ? (
-                <View style={{ gap: space[2] }}>
-                  <Text variant="headline" heading>Line-up</Text>
-                  {event.performers.map((p) => <Text key={p} variant="body" color="text-2">{`• ${p}`}</Text>)}
-                </View>
-              ) : null}
-              {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
-              {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
-              <Text variant="footnote" color="text-muted">{`Category: ${humanise(event.category)}`}</Text>
-              {/* No button to a page that is not there: null is a venue we could not read (removed, say). */}
-              {event.placeId && venue.data !== null ? (
-                <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
-              ) : null}
-            </View>
-          ) : (
-            <ReviewsTab target={{ eventId: event.id }} where={event.title} />
-          )}
-          <Pressable role="button" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
-            <Text variant="headline" color="primary-text">Report a problem</Text>
-          </Pressable>
-        </View>
-      </ScrollView>
+          <Animated.View style={fade}>
+            {tab === "about" ? (
+              <View style={{ gap: space[3], marginTop: space[1] }} testID="event-about">
+                {event.description ? <Text variant="body">{brandWords(event.description)}</Text> : null}
+                {event.performers.length ? (
+                  <View style={{ gap: space[2] }}>
+                    <Text variant="headline" heading>Line-up</Text>
+                    {event.performers.map((p) => <Text key={p} variant="body" color="text-2">{`• ${p}`}</Text>)}
+                  </View>
+                ) : null}
+                {event.dressCode ? <Text variant="body" color="text-2">{`Dress code: ${event.dressCode}`}</Text> : null}
+                {event.organiserName ? <Text variant="body" color="text-2">{`Organiser: ${brandWords(event.organiserName)}`}</Text> : null}
+                <Text variant="footnote" color="text-muted">{`Category: ${humanise(event.category)}`}</Text>
+                {/* No button to a page that is not there: null is a venue we could not read (removed, say). */}
+                {event.placeId && venue.data !== null ? (
+                  <Button kind="tinted" icon="storefront" onPress={() => router.push(`/place/${event.placeId}?from=link` as never)}>{`About the venue${venue.data ? `: ${venue.data.name}` : ""}`}</Button>
+                ) : null}
+              </View>
+            ) : <View style={{ marginTop: space[1] }}>{takes.head}</View>}
+          </Animated.View>
+        </Appear>
+      </View>
+  );
+  const footer = (
+    <View style={{ paddingHorizontal: space.gutter, marginTop: space[3] }}>
+      {tab === "takes" ? <Animated.View style={fade}>{takes.foot}</Animated.View> : null}
+      <Pressable role="button" feedback="dim" onPress={() => setSheet("report")} hitSlop={space[2]} style={{ marginTop: space[6], alignSelf: "center", minHeight: TAP, justifyContent: "center" }} testID="report-problem">
+        <Text variant="headline" color="primary-text">Report a problem</Text>
+      </Pressable>
+    </View>
+  );
+  return (
+    <View style={{ flex: 1, backgroundColor: c.bg }} testID="event">
+      {/* The page is one recycling list, so a long run of Takes stays quick: the page above, one row per Take, the rest below. */}
+      <View style={{ flex: 1 }}>
+        <List
+          testID="event-scroll"
+          data={tab === "takes" ? takes.rows : []}
+          keyOf={takeKey}
+          extraData={takes.rowState}
+          renderItem={row}
+          ListHeaderComponent={header}
+          ListFooterComponent={footer}
+          contentContainerStyle={{ paddingBottom: space[6] + (hasBar ? 0 : insets.bottom) }}
+          onScroll={(e) => notifyAfterSaveScroll(e.nativeEvent.contentOffset.y)}
+          scrollEventThrottle={16}
+          keyboardShouldPersistTaps="handled"
+          maintainVisibleContentPosition={{ disabled: true }}
+        />
+      </View>
       {hasBar ? (
         <View style={{ flexDirection: "row", gap: space[3], paddingHorizontal: space.gutter, paddingTop: space[3], paddingBottom: insets.bottom + space[3], backgroundColor: c.bg, borderTopWidth: 0.5, borderTopColor: c.hair }}>
           {plannable ? (

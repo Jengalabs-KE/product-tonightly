@@ -4,6 +4,10 @@
 
 Review (`.review/pxwajoin-r1.md`): no blockers; its one major was already on main and is a task of its own.
 
+## 23 Dec 2026: phone app bugs (pfp4), checked and ready to land
+
+Review (`.review/pfp4-r1.md`): no blockers, no majors, four minors.
+
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.

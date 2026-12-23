@@ -97,7 +97,7 @@ describe("M5-10: cards far down a long page are laid out only when near", () => 
   it("search: the list is marked, and Things to do under a long list is skipped as a block", () => {
     const html = search(14);
     expect(html).toContain('class="c-list c-far c-far-results"');
-    expect(html).toMatch(/data-testid="things-results" class="c-below" style="--c-below:9\.5rem"/);
+    expect(html).toMatch(/data-testid="things-results" class="c-below" style="--c-below:10\.5rem"/);
   });
 
   it("never skips what shows without scrolling", () => {

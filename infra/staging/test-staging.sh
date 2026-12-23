@@ -177,6 +177,24 @@ real public set deploy || true
 t17 "real deploy, quick link on, guest secret set: gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 real "" noguest deploy || true
 t17 "real deploy with no link and no guest secret: gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+# A space around a profile: docker still starts the link, so the checks must see it too.
+for p in ' public' 'public ' ' fixed-link' 'other, fixed-link' ' *' $'\tpublic'; do
+  for c in deploy rollback; do
+    t17 "real $c, link on ('$p', with a space), guest secret unset: refused" not real "$p" noguest "$c"
+    t17 "and it was for the guest secret" grep -qF 'STOP: set GUEST_GATEWAY_SECRET' "$tmp/real.out"
+    t17 "and docker was never called" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+  done
+done
+for p in ' fixed-link' 'public, fixed-link' ' *'; do
+  t17 "real deploy, link on ('$p', with a space), staff secret unset: refused" not real "$p" nosecret deploy
+  t17 "and it was for the fixed link" grep -qF 'fixed-link lines' "$tmp/real.out"
+  t17 "and docker was never called" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+done
+{ cat "$tmp/noguest.env"; echo 'COMPOSE_PROFILES=" public"'; } > "$tmp/spaced.env"
+t17 "real deploy, a profile with a space in the settings file, guest secret unset: refused" not real "" spaced deploy
+t17 "and docker was never called" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+real ' public' set deploy || true
+t17 "real deploy, ' public' with both secrets set: gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 t17 "dry down exits 0" dry "" unset down
 t17 "and removes the fixed link too" grep -qF -- '--profile fixed-link down' "$tmp/dry.out"
 check T17 "a real deploy stops when the link is half set" "$HERE/deploy.sh" 'die "fix the fixed-link lines'

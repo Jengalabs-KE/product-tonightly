@@ -16,8 +16,8 @@ const refused = { status: 401, body: { error: { code: "unauthorized", message: "
 const venues = { status: 200, body: { venues: [] } };
 
 let ctx: ReturnType<typeof useVenueSession>;
-function Probe() {
-  ctx = useVenueSession();
+function Probe({ on }: { on: (c: typeof ctx) => void }) {
+  on(useVenueSession());
   return null;
 }
 let page: Awaited<ReturnType<typeof mount>>;
@@ -26,7 +26,7 @@ async function start(stored: ReturnType<typeof session> | null) {
   await page.unmount();
   if (stored) localStorage.setItem(SESSION_KEY, JSON.stringify(stored));
   const { render } = await import("./dom");
-  page = await render(<VenueSessionProvider mockOn><Probe /></VenueSessionProvider>);
+  page = await render(<VenueSessionProvider mockOn><Probe on={(c) => { ctx = c; }} /></VenueSessionProvider>);
   await until(() => ctx.state.status !== "loading", "the session");
 }
 const kept = () => JSON.parse(localStorage.getItem(SESSION_KEY) ?? "null") as { accessToken: string } | null;

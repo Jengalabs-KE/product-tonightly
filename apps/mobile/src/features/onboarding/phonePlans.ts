@@ -7,10 +7,10 @@ import type { Kv } from "@/src/shell/kv";
  * only small values.
  */
 const slot = (i: number) => `plansy.phone.plan.${i}`;
-const SLOTS = Array.from({ length: KEPT_PLANS_MAX }, (_, i) => slot(i));
+export const PHONE_PLAN_KEYS: readonly string[] = Array.from({ length: KEPT_PLANS_MAX }, (_, i) => slot(i));
 
 async function entries(kv: Kv): Promise<Array<{ key: string; plan: KeptPlan | null }>> {
-  return Promise.all(SLOTS.map(async (key) => {
+  return Promise.all(PHONE_PLAN_KEYS.map(async (key) => {
     try {
       const raw = await kv.get(key);
       return { key, plan: raw ? parseKeptPlan(JSON.parse(raw)) : null };
@@ -74,11 +74,6 @@ export async function prunePhonePlans(api: Pick<Client, "call">, kv: Kv): Promis
     }
   }
   return readPhonePlans(kv);
-}
-
-/** At sign-out: the next account on this phone must not get them. */
-export async function clearPhonePlans(kv: Kv): Promise<void> {
-  await Promise.all(SLOTS.map((key) => kv.remove(key).catch(() => undefined)));
 }
 
 async function mark(kv: Kv, id: string, sentAt: string | undefined): Promise<void> {

@@ -4,7 +4,9 @@ import { makeClient, messageFor, sessionClient } from "../api";
 import { deviceId } from "../device";
 import { decideStart } from "../Gate";
 import { memoryKv } from "../kv.web";
-import { accountKeys, forgetAccount, makePrefs } from "../prefs";
+import { LeavingKv } from "../leaving";
+import { phoneData } from "../phoneKeys";
+import { accountKeys, makePrefs } from "../prefs";
 import { SessionStore } from "../session";
 import { fakeApi } from "./fakeApi";
 
@@ -14,10 +16,9 @@ function setup(o: { newAccount?: boolean; accessSeconds?: number; now?: () => nu
   const deps = { deviceId: "device-abc-123", fetch: api.fetch, baseUrl: "http://api.test", validate: true };
   const signedOut: string[] = [];
   const store = new SessionStore({
-    kv, deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
+    kv: LeavingKv.of(kv, phoneData), deviceId: deps.deviceId, platform: "ios", makeClient: (t) => makeClient(t, deps), now: o.now, removeExports: o.removeExports ?? (async () => undefined),
     onSignedOut: async (id) => {
       signedOut.push(id);
-      await forgetAccount(kv, id);
     },
     onSignedIn: async (s, isNew) => {
       if (isNew) await makePrefs(kv).setOnboardingPending(s.user.id);
@@ -117,6 +118,9 @@ describe("phone sign-in and the session", () => {
     [403, "unavailable", "signedIn"],
     [403, "internal", "signedIn"], // another service's JSON
     [404, "internal", "signedIn"],
+    [401, "internal", "signedIn"], // the same, or an empty body
+    [401, "unauthorised", "signedIn"], // not what our API says to a refresh
+    [403, "session_ended", "signedIn"],
     [401, "session_ended", "signedOut"],
     [400, "bad_request", "signedOut"],
   ])("a refresh answered %i %s leaves the phone %s", async (status, code, after) => {

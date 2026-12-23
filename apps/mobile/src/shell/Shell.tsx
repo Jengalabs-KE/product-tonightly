@@ -1,7 +1,6 @@
 import type { Analytics } from "@tonightly/analytics";
 import type { Client } from "@tonightly/contracts";
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
-import { accountKv } from "./accountKv";
 import { makeAnalytics } from "./analytics";
 import { ErrorScreen } from "./ErrorBoundary";
 import { makeClient, sessionClient } from "./api";
@@ -10,11 +9,11 @@ import { deviceId as loadDeviceId } from "./device";
 import { kv as defaultKv, memoryKv, type Kv } from "./kv";
 import { startHomeSafeRetries } from "@/src/features/night/data/homeSafeTell";
 import { dropNotTold, keepNotTold, loadNotTold, takeBackNotTold } from "@/src/features/night/data/notTold";
-import { forgetNightData } from "@/src/features/night/data/store";
-import { forgetPlanData } from "@/src/features/plan/data/outbox";
-import { writePhoneSaves } from "@/src/features/onboarding/phoneKept";
-import { clearPhonePlans } from "@/src/features/onboarding/phonePlans";
-import { forgetAccount, makePrefs, type Prefs } from "./prefs";
+import { LeavingKv } from "./leaving";
+import { clearAlerts } from "./notifications";
+import { phoneData } from "./phoneKeys";
+import { makePrefs, type Prefs } from "./prefs";
+import { dropPush, settlePush, stopPush } from "./push";
 import { SessionStore, signedInAs, type SessionState } from "./session";
 
 export interface ShellDeps {
@@ -30,7 +29,8 @@ const Ctx = createContext<ShellDeps | null>(null);
 
 /** Builds the app's services: device ID, session (restored from the keychain), API client, analytics. */
 export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?: string } = {}): Promise<ShellDeps> {
-  const kv = accountKv(opts.kv ?? defaultKv);
+  // Every screen reads and writes through this, so nothing of an account that left is shown or kept again.
+  const kv = LeavingKv.of(opts.kv ?? defaultKv, phoneData);
   const prefs = makePrefs(kv);
   const id = await loadDeviceId(kv);
   await loadNotTold(kv);
@@ -43,24 +43,23 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     makeClient: (t) => makeClient(t, clientDeps),
     // Marked before the app sees the sign-in, so a kill right after it still resumes onboarding.
     onSignedIn: async (s, isNew) => {
-      kv.open(s.user.id);
       await takeBackNotTold(kv, s.user.id);
       await prefs.markFirstOpenSeen();
       // No name: sign-up was left at the name step, so the rest of it is still to come.
       if (isNew || !s.user.firstName) await prefs.setOnboardingPending(s.user.id);
       analytics?.newSession();
     },
-    // Events of this account leave under its own session, before it ends.
-    beforeSignOut: async () => analytics?.flush(),
-    onSignedOut: async (userId, how) => {
-      await kv.close(userId);
-      // Not their choice: an "I'm home" still waiting is kept for them, and they are told.
-      await (how === "ended" ? keepNotTold(kv, userId) : dropNotTold(kv, userId)).catch(() => undefined);
-      // The night (cards, trusted contact, home-safe checks and their alerts), then votes not sent yet.
-      await Promise.all([forgetAccount(kv, userId), forgetNightData(kv, userId).catch(() => undefined), forgetPlanData(kv, userId).catch(() => undefined)]);
-      // Anything still kept from before the account must not move into the next one that signs in here.
-      await clearPhonePlans(kv);
-      await writePhoneSaves(kv, []);
+    // Under the account's own session, before it ends: its events leave, and the API forgets this phone's push address.
+    beforeSignOut: async () => {
+      const id = session.accountId();
+      await Promise.allSettled([analytics?.flush(), id ? dropPush(api, kv, id) : undefined]);
+    },
+    clearAlerts,
+    stopPush: () => stopPush(kv),
+    // Not their choice: an "I'm home" still waiting is kept for them, and they are told.
+    onLeaving: (userId, how, kept) => (how === "ended" ? keepNotTold(kept, userId) : dropNotTold(kept, userId)),
+    // What the phone kept for the account is cleared by the session store itself.
+    onSignedOut: async () => {
       analytics?.newSession();
     },
   });
@@ -71,8 +70,20 @@ export async function bootShell(opts: { kv?: Kv; fetch?: typeof fetch; baseUrl?:
     const st = session.getState();
     if (st.status === "signedIn") startHomeSafeRetries(api, kv, st.user.id, signedInAs(session, st.user.id));
   };
+  // Plan alerts come to this phone for whoever is signed in, and to nobody else: at app start, and after every sign-in.
+  let pushFor: string | null | undefined;
+  const settle = () => {
+    const st = session.getState();
+    const id = st.status === "signedIn" ? st.user.id : null;
+    if (id === pushFor) return;
+    // A sign-out stops the pushes itself.
+    if (id !== null || pushFor === undefined) void settlePush(api, kv, id);
+    pushFor = id;
+  };
   session.subscribe(sendWaiting);
+  session.subscribe(settle);
   sendWaiting();
+  settle();
   analytics = makeAnalytics(() => session.getAccessToken());
   analytics.newSession();
   return { api, session, analytics, prefs, kv, deviceId: id };

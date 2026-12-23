@@ -20,6 +20,10 @@ Second check (`.review/pf35fm-c2.md`): no blockers, no majors, nine minors.
 
 Second check (`.review/pxstale-c2.md`): no blockers; the one major is already on main and has its own task (pxstale2), so this adds none.
 
+## 23 Dec 2026: nothing of one person stays for the next after sign-out (pxforget), checked and ready to land
+
+Second check (`.review/pxforget-c2.md`): no blockers, no majors, ten minors.
+
 ## 23 Dec 2026: checks that failed on main pass again (pxmainred), checked and ready to land
 
 Review (`.review/pxmainred-r1.md`): no blockers, no majors, four minors. One lint check in services/ingest still fails on main.

@@ -2,6 +2,7 @@ import { ApiCallError, type Client, type Me, type ResponseOf, type Session } fro
 import type { AppPlatform } from "./config";
 import { removeExportFiles } from "../features/settings/rights";
 import type { Kv } from "./kv";
+import { LeavingKv } from "./leaving";
 
 export type SessionState =
   | { status: "loading" }
@@ -15,7 +16,8 @@ interface Stored {
   user: Me;
 }
 
-const KEY = "tonightly.session";
+export const SESSION_KEY = "tonightly.session";
+const KEY = SESSION_KEY;
 
 /** Why a session ended here: the person signed out, the server ended it, or someone else signed in over it. */
 export type SignedOutHow = "chosen" | "ended" | "replaced";
@@ -31,12 +33,20 @@ export interface SessionStoreOptions {
   refreshMarginMs?: number;
   /** Runs before a sign-in is visible to the app (e.g. mark a new account's onboarding as pending). */
   onSignedIn?: (s: Session, isNewAccount: boolean) => Promise<void>;
-  /** Runs when the session ends on this phone, for any reason, with the account that ended. */
+  /** Runs first when a session ends here, for any reason, while the account's data can still be read from `kept`. */
+  onLeaving?: (userId: string, how: SignedOutHow, kept: Kv) => Promise<void>;
+  /** Runs when the session has ended on this phone, for any reason, with the account that ended. */
   onSignedOut?: (userId: string, how: SignedOutHow) => Promise<void>;
   /** Runs first when the person signs out, while the session still works (e.g. send queued events). */
   beforeSignOut?: () => Promise<unknown>;
   /** Deletes downloaded data exports from the phone. Defaults to the settings feature's cleaner. */
   removeExports?: () => Promise<void>;
+  /** Cancels the alerts set on this phone (notifications.ts). */
+  clearAlerts?: () => Promise<void>;
+  /** Stops pushes to this phone (push.ts). */
+  stopPush?: () => Promise<void>;
+  /** The longest a sign-out, a sign-in or the app's start waits for the phone to clear the last session. */
+  clearLimitMs?: number;
 }
 
 /**
@@ -54,11 +64,15 @@ export class SessionStore {
   private generation = 0;
   /** Refresh tokens this store has already swapped: never offered again (reuse ends the session). */
   private spent = new Set<string>();
+  /** The clearing of a session that just ended, while it runs: a new sign-in waits for it. */
+  private ending: Promise<void> | null = null;
+  private readonly kv: LeavingKv;
   private readonly auth: Client;
   private readonly now: () => number;
   private readonly margin: number;
 
   constructor(private readonly opts: SessionStoreOptions) {
+    this.kv = LeavingKv.of(opts.kv);
     this.auth = opts.makeClient(() => null);
     this.now = opts.now ?? Date.now;
     this.margin = opts.refreshMarginMs ?? 60_000;
@@ -81,16 +95,26 @@ export class SessionStore {
     for (const fn of this.listeners) fn();
   }
 
-  /** Reads the saved session. Works offline: the person stays signed in until the API says otherwise. */
+  /**
+   * Reads the saved session. Works offline: the person stays signed in until the API says otherwise. First finishes a
+   * sign-out that an earlier run did not (the app was closed, or the phone would not remove something).
+   */
   async restore(): Promise<void> {
+    await this.kv.load();
+    if (this.kv.unfinished) {
+      const left = parseStored(await this.kv.get(KEY).catch(() => null));
+      if (left && this.kv.hasLeft(left.user.id)) void this.endOnApi(left.refreshToken);
+      // Someone else signed in since: their own alerts stay, and only what is noted goes.
+      await this.within(left && !this.kv.hasLeft(left.user.id) ? this.kv.finish() : this.wipe());
+    }
     let raw: string | null = null;
     try {
-      raw = await this.opts.kv.get(KEY);
+      raw = await this.kv.get(KEY);
     } catch {
       raw = null;
     }
     const saved = parseStored(raw);
-    if (!saved) {
+    if (!saved || this.kv.hasLeft(saved.user.id)) {
       this.set({ status: "signedOut" });
       return;
     }
@@ -125,9 +149,13 @@ export class SessionStore {
 
   /** A fresh sign-in replaces whatever was here, including a refresh still on its way. */
   private async signIn(s: Session) {
-    const previous = this.stored?.user.id ?? null;
+    await this.ending;
+    // The saved copy too: at app start the phone may have refused to read it.
+    const previous = this.stored?.user.id ?? parseStored(await this.kv.get(KEY).catch(() => null))?.user.id ?? null;
     this.generation++;
-    if (previous && previous !== s.user.id) await this.opts.onSignedOut?.(previous, "replaced").catch(() => undefined);
+    if (previous && previous !== s.user.id && !this.kv.hasLeft(previous)) await this.within(this.end(previous, "replaced"));
+    else if (this.kv.unfinished) await this.within(this.kv.finish());
+    await this.kv.back(s.user.id);
     await this.opts.onSignedIn?.(s, s.isNewAccount).catch(() => undefined);
     await this.accept(s, s.isNewAccount);
   }
@@ -136,7 +164,7 @@ export class SessionStore {
     this.access = { token: s.accessToken, expiresAt: Date.parse(s.expiresAt) };
     this.stored = { refreshToken: s.refreshToken, sessionId: s.sessionId, user: s.user };
     try {
-      await this.opts.kv.set(KEY, JSON.stringify(this.stored));
+      await this.kv.set(KEY, JSON.stringify(this.stored));
     } catch {
       // The keychain refused. This run works, but the next launch would offer the old (used) refresh
       // token, which the API treats as reuse and ends the session: the person signs in again.
@@ -166,7 +194,7 @@ export class SessionStore {
     if (!this.stored) return false;
     const gen = this.generation;
     // Another tab (web) may have rotated the token since: start from the newest stored copy.
-    const latest = parseStored(await this.opts.kv.get(KEY).catch(() => null));
+    const latest = parseStored(await this.kv.get(KEY).catch(() => null));
     if (gen !== this.generation || !this.stored) return false;
     if (latest && latest.user.id === this.stored.user.id && latest.refreshToken !== this.stored.refreshToken && !this.spent.has(latest.refreshToken)) this.stored = latest;
     const stored = this.stored;
@@ -183,16 +211,17 @@ export class SessionStore {
       // 409: the API's 10-second grace for a token another refresh just used (another web tab, or an
       // answer lost on the way). If storage holds a newer token, use it once; otherwise keep the session.
       if (e instanceof ApiCallError && e.status === 409 && !retried) {
-        const newer = parseStored(await this.opts.kv.get(KEY).catch(() => null));
+        const newer = parseStored(await this.kv.get(KEY).catch(() => null));
         if (gen !== this.generation) return false;
         if (newer && newer.user.id === stored.user.id && newer.refreshToken !== stored.refreshToken && !this.spent.has(newer.refreshToken)) {
           this.stored = newer;
           return this.doRefresh(true);
         }
       }
-      // Only our API refusing the token (used, ended, expired: 401; malformed: bad_request) ends the session on this
-      // phone. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
-      if (e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request")) {
+      // Only our API's own refusal (401 session_ended: used, ended or expired; 400 bad_request: malformed) ends the
+      // session on this phone. Anything else keeps it, to try again later: a proxy also answers 401, 403 and 404,
+      // with a page, an empty body or another service's JSON.
+      if (e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request"))) {
         await this.clear("ended");
       }
       return false;
@@ -208,7 +237,7 @@ export class SessionStore {
   async setUser(user: Me) {
     if (this.state.status !== "signedIn" || !this.stored) return;
     this.stored = { ...this.stored, user };
-    await this.opts.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
+    await this.kv.set(KEY, JSON.stringify(this.stored)).catch(() => undefined);
     this.set({ ...this.state, user });
   }
 
@@ -217,6 +246,8 @@ export class SessionStore {
    * first if needed, so the API always hears about it (best effort: offline, the phone still forgets).
    */
   async signOut(): Promise<void> {
+    // Noted before anything slow: closed from here on, the app opens signed out and finishes the clearing.
+    if (this.stored) await this.within(this.kv.begin(this.stored.user.id));
     if (this.refreshing) await this.refreshing.catch(() => false);
     await this.opts.beforeSignOut?.().catch(() => undefined);
     const token = await this.getAccessToken().catch(() => null);
@@ -229,16 +260,64 @@ export class SessionStore {
     await this.clear("chosen");
   }
 
-  private async clear(how: SignedOutHow) {
+  /** Every way a session ends on this phone comes here: a sign-out, a deletion, the API's refusal. */
+  private clear(how: SignedOutHow): Promise<void> {
     const userId = this.stored?.user.id ?? (this.state.status === "signedIn" ? this.state.user.id : null);
     this.generation++;
     this.access = null;
     this.stored = null;
-    await this.opts.kv.remove(KEY).catch(() => undefined);
-    // Every way the session ends comes here: no downloaded copy of the account stays on the phone.
-    await (this.opts.removeExports ?? removeExportFiles)().catch(() => undefined);
-    if (userId) await this.opts.onSignedOut?.(userId, how).catch(() => undefined);
-    this.set({ status: "signedOut" });
+    const run = (async () => {
+      await this.within(userId ? this.end(userId, how) : this.wipe());
+      this.set({ status: "signedOut" });
+    })();
+    this.ending = run;
+    return run;
+  }
+
+  /** Goes on after a while when the phone does not answer: what is left is hidden already, and tried again later. */
+  private within(work: Promise<void>): Promise<void> {
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<void>((go) => {
+      t = setTimeout(go, this.opts.clearLimitMs ?? 5_000);
+    });
+    return Promise.race([work.catch(() => undefined), late]).finally(() => clearTimeout(t));
+  }
+
+  /**
+   * The account leaves this phone: hidden at once, then `onLeaving`, then noted, then everything it kept here goes.
+   * Closed before the note, the app still has the session, and the API refuses it again: `onLeaving` is never skipped.
+   */
+  private async end(userId: string, how: SignedOutHow): Promise<void> {
+    // Any of these may answer after `within` gave up. Whoever signed in by then cleared the rest; theirs must stand.
+    const gen = this.generation;
+    const passed = () => gen !== this.generation;
+    this.kv.hide(userId);
+    if (how === "ended") await this.kv.saved(userId); // an "I'm home" just tapped counts too
+    await this.opts.onLeaving?.(userId, how, this.kv.base).catch(() => undefined);
+    if (passed()) return;
+    await this.kv.begin(userId);
+    if (passed()) return;
+    await this.kv.remove(KEY).catch(() => undefined);
+    await this.wipe();
+    await this.opts.onSignedOut?.(userId, how).catch(() => undefined);
+  }
+
+  /**
+   * No downloaded copy of the account, no alert and no kept answer stays, and pushes stop. Side by side, so one that
+   * hangs (pushes, with no connection) holds up none of the others. What fails is noted, and tried again later.
+   */
+  private async wipe(): Promise<void> {
+    await Promise.allSettled([(this.opts.removeExports ?? removeExportFiles)(), this.opts.clearAlerts?.(), this.opts.stopPush?.(), this.kv.finish()]);
+  }
+
+  /** A sign-out cut short before the API heard of it: tells it now (best effort). */
+  private async endOnApi(refreshToken: string): Promise<void> {
+    try {
+      const s = await this.auth.call("refresh", { body: { refreshToken } });
+      await this.opts.makeClient(() => s.accessToken).call("signOut");
+    } catch {
+      // Offline, or already ended.
+    }
   }
 }
 

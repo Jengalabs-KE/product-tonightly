@@ -428,6 +428,7 @@ def probe_site(seed: str | Seed, fetcher: PoliteFetcher, watch: _Watch | None = 
     try:
         return _probe(res, start, fetcher, watch)
     except Exception as e:  # noqa: BLE001 (the run goes on; this site proposes nothing)
+        log.exception("seed finder: unexpected error at %s", start)  # keep the traceback: it may be our bug
         blank = SiteResult(site=start, host=res.host, source_name=seed.name, kind=seed.kind)
         return _skip(blank, "error", f"could not be read ({type(e).__name__}: {str(e)[:200]})")
 

@@ -596,6 +596,14 @@ def test_a_web_address_with_an_encoded_ending_is_read(tmp_path):
     assert len(left_out) == 3
 
 
+def test_an_unexpected_error_leaves_a_traceback_in_the_log(caplog):
+    caplog.set_level(logging.WARNING, logger="discovery.seedprobe")
+    report, _ = run({"https://odd.example/": LookupError("unknown encoding: x-odd")}, ["https://odd.example/"])
+    assert report.sites[0].reason_kind == "error"
+    (rec,) = [r for r in caplog.records if r.exc_info]
+    assert rec.levelno == logging.ERROR and rec.exc_info[0] is LookupError and "https://odd.example/" in rec.getMessage()
+
+
 def test_a_robots_txt_redirect_is_not_remembered_against_a_later_page_request():
     table = {"https://old.example/robots.txt": {"status": 301, "location": "https://new.example/"},
              "https://new.example/": FEED}

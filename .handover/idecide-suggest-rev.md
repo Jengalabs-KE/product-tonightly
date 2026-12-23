@@ -30,7 +30,7 @@ Branch `5ad3990ea` merged locally with main `ce05c6e89`.
 - Contracts: `Tests 354 passed (354)`.
 - API with the database, 21 files in five runs: `58 passed (58)`, `121 passed (121)`, `37 passed (37)`, `48 passed (48)`, `17 passed (17)`.
 - Web: `336 passed (336)` and `564 passed (564)`. Admin unit: `119 passed (119)`.
-- Database tests: 11 files under the old number, 4 under a new one, none failed. The typed-words file: 43 ok.
+- Database tests: 10 files under the old number, 4 under a new one, none failed. The typed-words file: 43 ok.
 - Browser walks on the real API: `8 passed (1.3m)`, `4 passed (39.1s)`.
 
 ## Done when

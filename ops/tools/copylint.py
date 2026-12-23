@@ -27,7 +27,10 @@ What it does not catch. No word list is ever complete, above all for Swahili and
 has many verb forms, spellings and English mixes. Known to pass today: a short line with no verb
 ("Dakika tano tu!"), "Dakika 5 kabla ya kufungwa", "Zimebaki ma-saa mawili", "Zimebaki dakika kadhaa",
 "Siku zinahesabika", "Imebaki doh ya siku mbili", "Iko dakika 5 tu" (read as a distance), and a made-up end date ("Ofa inaisha kesho"). It can also
-refuse a true allowance ("Kuna siku mbili tu za kurudisha"): waive that with a reason. A clean scan is not proof. A person who speaks Swahili checks public
+refuse a true allowance ("Kuna siku mbili tu za kurudisha"): waive that with a reason. A closure reason excuses
+"inafungwa kwa <time>" only as a plain notice (a place, the time, the reason, then the end of the text); any other line
+with a reason goes to a person, honest ones included. A time of day does not excuse a "saa" countdown when an action,
+"kabla" or "sasa" comes after the hour; the same words before the hour are not seen. A clean scan is not proof. A person who speaks Swahili checks public
 copy before it goes out.
 """
 

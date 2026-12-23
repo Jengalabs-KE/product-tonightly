@@ -696,6 +696,114 @@ class HonestClosureNotice(unittest.TestCase):
                 self.assertEqual(verdict(s), want, cl.lint_text(s, WORDS))
 
 
+# pvwords review round 1 (.review/pvwords-r1.md). All strings are made up.
+# "Stopped" = refused or sent to a person. "Not refused" = allowed or sent to a person.
+def lines(block):
+    return [x.strip() for x in block.strip().splitlines()]
+
+
+REVIEW_CLOSURE_STOPPED = lines("""
+    Uchaguzi wa mgahawa unafungwa kwa dakika 10
+    Uchaguzi wa bar utafungwa kwa saa 1
+    Uchaguzi utafungwa kwa dakika 10
+    Uchaguzi wa mahali unafungwa kwa dakika 10
+    Uchaguzi wa mgahawa unafungwa kwa saa 1, chagua sasa
+    Usajili utafungwa kwa saa 2 kwa sababu ya uchaguzi wa viti
+    Likizo special itafungwa kwa siku 2
+    Plan ya likizo inafungwa kwa saa 3
+    Mauzo ya likizo yatafungwa kwa saa 4
+    Sikukuu special inafungwa kwa saa 5
+    Sikukuu packages zitafungwa kwa siku mbili
+    Party ya sikukuu: list inafungwa kwa saa 2
+    Private event slots zitafungwa kwa saa 3
+    RSVP ya private event inafungwa kwa saa 2
+    RSVP za hafla ya faragha zinafungwa kwa dakika 30
+    Baa itafungwa kwa siku mbili kwa ukarabati. Poll inafungwa kwa dakika 5
+    Jikoni iko kwa usafi. Guest list inafungwa kwa dakika 10
+    Guest list inafungwa kwa dakika 10. Baa ina usafi mzuri
+    Orodha ya wageni itafungwa kwa saa 2 kabla ya usafi
+    Sikukuu njema! Deal inafungwa kwa saa 2
+    Likizo imefika! Deal inafungwa kwa saa 2
+    Bar inafungwa kwa siku mbili kwa repairs, reserve sasa
+    Baa itafungwa kwa siku mbili kwa ukarabati, kuja leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, tembelea leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, chukua table leo
+    Baa itafungwa kwa siku mbili kwa ukarabati, come tonight
+    Baa itafungwa kwa siku mbili kwa ukarabati, hii ni chance yako
+    Club inafungwa kwa saa 2 kwa usafi, pata table sasa
+    Club inafungwa kwa saa 2 kwa usafi, hifadhi meza sasa
+    Club inafungwa kwa saa 2 kwa usafi, amua sasa
+    Poll inafungwa kwa dakika 5. Baa itafungwa kwa siku mbili kwa ukarabati
+    Uchaguzi wa mgahawa unafungwa kwa saa 1 kwa usafi
+    Amua sasa, baa itafungwa kwa siku mbili kwa ukarabati
+""")
+REVIEW_HOUR_STOPPED = lines("""
+    Una saa mbili tu usiku huu kuorder
+    Mna saa moja tu usiku huu kupiga kura
+    Una saa moja tu usiku wa leo, lipa sasa
+    Tuna saa mbili tu usiku kabla ya ofa kuisha
+    Unayo saa moja tu ya kulipa
+    Mnayo saa moja tu kuorder
+    Ofa ina saa mbili tu
+    Saa moja tu ya kuamua
+    Una tu saa moja kuamua
+    You only have two hours to choose
+    You only have four hours to book
+    You only have 1 hour, book now
+    You've only got one hour to book
+    You only have 1hr to book
+    You only have one week to book
+""")
+REVIEW_NOT_REFUSED = lines("""
+    Itafungwa kwa siku mbili kwa ukarabati
+    Mkahawa utafungwa kwa siku mbili
+    Ukumbi utafungwa kwa siku mbili
+    Pub itafungwa kwa siku mbili
+    Terrace itafungwa kwa siku mbili
+    Barabara itafungwa kwa siku mbili
+    Baa itafungwa kwa siku mbili kwa mazishi
+    Baa itafungwa kwa siku mbili kwa mvua
+    ${venue} itafungwa kwa siku ${n} kwa ${reason}
+    0 itafungwa kwa siku 0 kwa 0
+""")
+REVIEW_PASS = lines("""
+    Una saa nane tu mchana
+    Kuna saa tatu tu usiku, saa mbili imejaa
+    Kuna saa moja tu ya usiku
+    Tuna saa mbili tu leo usiku
+    Tuna saa mbili tu kesho asubuhi
+    Tuna saa mbili tu Ijumaa usiku
+    Tuna saa mbili tu, zingine zimejaa
+    Things to do when you only have an hour
+    You only have 10 minutes to get to the venue on foot
+    You only have one day to get a refund
+    Baa yetu itafungwa kwa siku mbili kwa ukarabati.
+    Mkahawa utafungwa kwa siku mbili kwa usafi
+""")
+
+
+class ReviewRoundOne(unittest.TestCase):
+    def test_closure_lines_are_stopped(self):
+        for s in REVIEW_CLOSURE_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), s)
+
+    def test_hour_lines_are_stopped(self):
+        for s in REVIEW_HOUR_STOPPED:
+            with self.subTest(s=s):
+                self.assertIn(verdict(s), ("ban", "ask"), s)
+
+    def test_honest_lines_are_not_refused(self):
+        for s in REVIEW_NOT_REFUSED:
+            with self.subTest(s=s):
+                self.assertNotEqual(verdict(s), "ban", cl.lint_text(s, WORDS))
+
+    def test_honest_lines_pass(self):
+        for s in REVIEW_PASS:
+            with self.subTest(s=s):
+                self.assertEqual(verdict(s), "pass", cl.lint_text(s, WORDS))
+
+
 class RealRepo(unittest.TestCase):
     """The real strings on this branch. Either clean, or every hit is listed with its file and line."""
 

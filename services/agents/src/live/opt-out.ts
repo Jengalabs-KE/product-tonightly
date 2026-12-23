@@ -21,8 +21,9 @@ const SCHEME = /^(?:[a-z][a-z0-9+-]*:(?=[\\/]))?[\\/]+/i;
 /** What may surround a pasted link: any blank, and the marks that show as nothing. */
 const EDGE = /^[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+|[ \v\f\u0085\u00a0\u2000-\u200b\u2028\u2029\u202f\u205f\u3000\ufeff]+$/g;
 const HIDDEN = /[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\ufeff]/g;
-/** `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing. */
-const TRACKING = /^(?:utm_[^=]*|igsh|igshid|fbclid|gclid|ref)(?:=|$)/;
+/** `ref` says where a visitor came from. It is on the list so that no opt-out typed with it does nothing.
+ *  A name counts whole (`si` is not `site`), but for the two that end in `_`. One that is missing makes an opt-out too narrow. */
+const TRACKING = /^(?:utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid|mc_cid|mc_eid|si|aff|ref)(?:=|$)/;
 /** "m." is the mobile copy of the same host, but m.me and m.co.ke are hosts of their own. */
 const MOBILE = /^m\.(?=[^.]+\.[^.]+)(?!(?:co|com|org|net|gov|edu|ac|or|ne|go|sc|me|mil|ltd|plc|sch|nic|info|biz)\.[a-z]{2}$)/;
 const WIKI_MOBILE = /^([a-z-]+)\.m\.(wikipedia|wikimedia)\.org$/;

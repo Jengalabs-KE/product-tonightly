@@ -4,8 +4,8 @@
 -- the link we hold. These now count as the same link everywhere: http or https, with or without `www.` or
 -- `m.`, a port, capitals, `\` for `/`, a doubled or last slash, a closing `*`, `..`, a `#...` part, accents and
 -- spaces against their escapes (%C3%A9, %20), a host in letters against its xn-- code, and tracking parameters
--- (utm_*, igsh, fbclid, gclid, ref). A leading `*.` means the subdomains too. A parameter that names the page
--- (?id=7) is kept: an opt-out with one stops only that page; one without stops the page with any parameter.
+-- (utm_*, gad_*, igsh, igshid, fbclid, mibextid, _rdc, _rdr, gclid, gbraid, wbraid, srsltid, msclkid, ttclid, mc_cid,
+-- mc_eid, si, aff, ref). A leading `*.` means the subdomains too. A parameter that names the page (?id=7) is kept: an opt-out with one stops only that page; one without stops the page with any parameter.
 -- private.admin_add_optout stores patterns in lower case, so a key is always in lower case.
 --
 -- The same rule in Python is services/discovery/src/discovery/optout_link.py, and in TypeScript
@@ -199,12 +199,14 @@ begin
   if q is null or (strpos(k, '/') > 0 and private.optout_key_handle(k, false) <> '') then
     return k;
   end if;
-  -- `id=*` is "any id". `ref` says where a visitor came from, as the tracking parameters do.
+  -- `id=*` is "any id". `ref` says where a visitor came from, as the tracking parameters do. A name counts whole
+  -- (`si` is not `site`), but for the two that end in `_`. One that is missing makes an opt-out too narrow.
   q := (select string_agg(distinct y.p, '&' order by y.p)
           from (select replace(replace(replace(rtrim(x.p, E'/* \t\r\n\x0b\x0c\u00a0'), '&', '%26'), '#', '%23'), '+', '%2b') collate "C" as p
                   from (select private.optout_plain(replace(r, '+', ' ')) as p from unnest(string_to_array(q, '&')) r) x
                  where x.p !~ '=\*+$') y
-         where y.p <> '' and y.p !~ '^(utm_[^=]*|igsh|igshid|fbclid|gclid|ref)(=|$)');
+         where y.p <> '' and y.p !~ ('^(utm_[^=]*|gad_[^=]*|igsh|igshid|fbclid|mibextid|_rdc|_rdr|gclid|gbraid|wbraid|srsltid|msclkid|ttclid'
+                                     || '|mc_cid|mc_eid|si|aff|ref)(=|$)'));
   return k || coalesce('?' || q, '');
 end $$;
 comment on function private.optout_url_key(text) is

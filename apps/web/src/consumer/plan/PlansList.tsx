@@ -7,18 +7,21 @@ import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
 import { StillInBrowser } from "./KeptPlans";
+import { joinPlan } from "./joinPlan";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
 import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
 /** `initial` starts the list without the API (tests and the screenshot script); pages never pass it. */
 export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; failed?: boolean; asked?: boolean } }) {
-  const { api } = useSession();
+  const { api, getToken } = useSession();
   const router = useRouter();
   const [plans, setPlans] = useState<PlanSummary[] | null>(initial?.plans ?? null);
   const [failed, setFailed] = useState(initial?.failed ?? false);
   const [keycode, setKeycode] = useState("");
   const [joinError, setJoinError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  /** Joined, but the food needs they gave as a guest did not come along: said before the plan opens. */
+  const [foodNeeds, setFoodNeeds] = useState<string | null>(null);
   const [asked, setAsked] = useState(initial?.asked ?? false);
 
   const [attempt, setAttempt] = useState(0);
@@ -33,8 +36,9 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
     setJoining(true);
     setJoinError(null);
     try {
-      const r = await api.call("joinPlan", { body: { keycode: keycode.trim().toUpperCase() } });
-      if (r.joinApproved) router.push(`/plans/${r.planId}`);
+      const r = await joinPlan(getToken, { keycode: keycode.trim().toUpperCase() });
+      if (r.joinApproved && r.guestPlace?.foodNeedsMoved === false) setFoodNeeds(r.planId);
+      else if (r.joinApproved) router.push(`/plans/${r.planId}`);
       else setAsked(true);
     } catch (e) {
       setJoinError(errorText(e));
@@ -96,7 +100,8 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           <TextField label="Plan code" hideLabel placeholder="ABCDEF" value={keycode} onChange={(e) => setKeycode(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())} maxLength={6} autoCapitalize="characters" error={joinError ?? undefined} />
           <ActionButton type="submit" kind="tinted" loading={joining} disabled={keycode.length !== 6}>Join</ActionButton>
         </form>
-        <div role="status">{asked ? <Text variant="body" as="p" className="plw-ok plw-gap-top">Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}</div>
+        <div role="status">{asked ? <Text variant="body" as="p" className="plw-ok plw-gap-top">Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}
+          {foodNeeds ? <Text variant="body" as="p" className="plw-gap-top">You&apos;re in. The food needs you gave from the link didn&apos;t move to your account, so add them again. <Link href={`/plans/${foodNeeds}`}>Open the plan</Link></Text> : null}</div>
       </section>
     </div>
   );

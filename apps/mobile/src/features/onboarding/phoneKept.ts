@@ -81,3 +81,26 @@ export async function movePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> 
   await writePhoneSaves(kv, left);
   return moved;
 }
+
+/**
+ * Drops the saves whose place, event or thing to do is no longer listed (a takedown, say), so its name does not stay
+ * on the phone. Stops at the first other failure (offline, too many calls); what was not checked stays.
+ */
+export async function prunePhoneSaves(api: Client, kv: Kv): Promise<PhoneSave[]> {
+  const gone = new Set<string>();
+  for (const s of await readPhoneSaves(kv)) {
+    try {
+      if ("placeId" in s.target) await api.call("getPlace", { params: { placeId: s.target.placeId } });
+      else if ("eventId" in s.target) await api.call("getEvent", { params: { eventId: s.target.eventId } });
+      else await api.call("getActivity", { params: { activityId: s.target.activityId } });
+    } catch (e) {
+      // Only our API's own "not found": a wrong address or a proxy also answers 404.
+      if (e instanceof ApiCallError && e.status === 404 && e.code === "not_found") gone.add(phoneKey(s.target));
+      else break;
+    }
+  }
+  // Read again: a heart may have been tapped while we were asking.
+  const list = (await readPhoneSaves(kv)).filter((s) => !gone.has(phoneKey(s.target)));
+  if (gone.size) await writePhoneSaves(kv, list);
+  return list;
+}

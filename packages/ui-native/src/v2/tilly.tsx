@@ -189,6 +189,8 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     if (value === undefined) setOwn(next);
     onChangeText?.(next);
     const links = webLinks(next);
+    // Also what the app took out of the field since the last change.
+    keepOnly(webLinks(text));
     keepOnly(links);
     // A paste brings the whole address in one change; typing builds it a letter at a time.
     const arrivedWhole = !SCHEME.test(text) || next.length - text.length > 1;
@@ -198,7 +200,9 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
   const send = () => {
     const trimmed = text.trim();
     if (!trimmed) return;
-    for (const link of webLinks(trimmed)) report(link.url);
+    const links = webLinks(trimmed);
+    keepOnly(links);
+    for (const link of links) report(link.url);
     reported.current = [];
     onSend?.(trimmed);
     if (value === undefined) setOwn("");

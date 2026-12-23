@@ -128,9 +128,14 @@ export const SquareUpLine = z.object({
   /**
    * ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id, or, once they are
    * removed from the Plan, the share's own id: the collector can still confirm it or let them off.
-   * With `payerGone`, the line of the person who paid holds an all-zero id.
+   * Once the person who paid is gone (`payerGone`, or `left` below), their line holds an all-zero id.
    */
   guest: z.boolean().optional(),
+  /**
+   * pxleftshare: this person has deleted their account. Their part stays in the bill with no name, and `userId`
+   * is the share's own id: the collector can still confirm it or let it off, not remind. Left out otherwise.
+   */
+  left: z.boolean().optional(),
   /** The guest's first name; null for members (the app has their profile). */
   name: z.string().nullable().optional(),
   /** How it was paid, once it was. */
@@ -166,7 +171,7 @@ export type SquareUpView = z.infer<typeof SquareUpView>;
 export const SquareUpResponse = z.object({ squareUp: SquareUpView.nullable() });
 
 /** ps34 T40: what a guest by link sees. No member ids and no collector id: `you` marks their own line. */
-export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, name: true, share: true, due: true, state: true, paidIn: true })
+export const GuestSquareUpLine = SquareUpLine.pick({ guest: true, left: true, name: true, share: true, due: true, state: true, paidIn: true })
   .extend({ you: z.boolean() });
 export const GuestSquareUpView = SquareUpView.omit({ collectorId: true, lines: true }).extend({ lines: z.array(GuestSquareUpLine) });
 export type GuestSquareUpView = z.infer<typeof GuestSquareUpView>;

@@ -14,7 +14,7 @@ import { guestsLeftOut, type NightCard } from "./card";
 import { whatsappShareUrl } from "./links";
 import { Section } from "./parts";
 import {
-  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, closedLine, computeSplit, formatKsh, formatPhone, modeLine, normalisePhone, orderMembers, outstanding, reminderMessage,
+  MAX_REMINDERS, TIP_CHOICES, anyonePaid, canRemind, closedLine, computeSplit, formatKsh, formatPhone, leftNote, modeLine, normalisePhone, orderMembers, outstanding, paidTheBill, reminderMessage,
   shareLine, splitMessage, withGuestNames, type DraftItem, type SplitDraft, type SplitMode, type SquareUpInput, type TipPercent,
 } from "./split";
 import type { LinkGuest, ShareAction } from "./load";
@@ -294,6 +294,7 @@ export function CollectorView(p: CollectorProps) {
   const payTo = su.payTo ? formatPhone(su.payTo.number) : "their M-Pesa";
   const selected = su.lines.find((l) => l.userId === row) ?? null;
   const settled = su.status === "settled";
+  const leftOpen = settled ? null : leftNote(su.lines.map((l) => ({ left: l.left === true, state: l.state, due: l.due })));
 
   return (
     <div className="c-wrap nt-page c-stack" data-testid="square-up-collector">
@@ -306,6 +307,7 @@ export function CollectorView(p: CollectorProps) {
             <Text variant="caption" color="muted" as="p">Bill {formatKsh(su.totalShillings)}{su.tipShillings ? `, with a ${formatKsh(su.tipShillings)} tip` : ""} · {su.mode === "even" ? `split evenly by ${su.lines.length}` : su.mode === "custom" ? "custom amounts" : "by item"}</Text>
           </section>
           <Section id="sq-shares" title="Who pays what" note={settled ? "Everyone is squared up." : `Pay to: ${payTo}. Tap a name when their money arrives.`}>
+            {leftOpen ? <div style={{ marginBottom: "0.75rem" }} data-testid="left-note"><Notice tone="warning">{leftOpen}</Notice></div> : null}
             <ul className="nt-list" data-testid="shares">
               {su.lines.map((l) => {
                 const isCollector = l.userId === su.collectorId;
@@ -349,7 +351,7 @@ export function CollectorView(p: CollectorProps) {
                 <Button full loading={p.busy === `${selected.userId}:confirm`} onClick={() => { p.onAct(selected.userId, "confirm"); setRow(null); }}>Got {formatKsh(selected.due)}</Button>
                 <Button full variant="secondary" loading={p.busy === `${selected.userId}:paid_cash`} onClick={() => { p.onAct(selected.userId, "paid_cash"); setRow(null); }}>Paid me in cash</Button>
                 {selected.state === "marked_paid" ? <Button full variant="secondary" onClick={() => { p.onAct(selected.userId, "not_received"); setRow(null); }}>It hasn&apos;t arrived</Button> : null}
-                {selected.state === "owed" && !selected.guest ? (
+                {selected.state === "owed" && !selected.guest && !selected.left ? (
                   canRemind(selected) ? (
                     // A plain link to the person's own WhatsApp (Plansy has no one's number). The tap also notes the reminder.
                     <a className="tn-btn tn-btn-secondary tn-btn-full" target="_blank" rel="noopener noreferrer"
@@ -519,7 +521,7 @@ export function PayerView(p: PayerProps) {
           <Section id="sq-shares" title="Who pays what">
             <ul className="nt-list" data-testid="shares">
               {su.lines.map((l) => {
-                const line = shareLine(l.state, { collector: l.userId === su.collectorId, me: false, collectorName: collector, paidIn: l.paidIn });
+                const line = shareLine(l.state, { collector: paidTheBill(l.userId, su.collectorId), me: false, collectorName: collector, paidIn: l.paidIn });
                 return (
                   <li key={l.userId} className="nt-row" data-testid={`share-${l.userId}`}>
                     <span><Text variant="label" as="p">{name(l.userId)}{l.guest ? " (guest)" : ""}</Text><Text variant="caption" color={toneClass(line.tone)} as="p">{line.text}</Text></span>

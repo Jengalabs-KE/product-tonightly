@@ -48,6 +48,14 @@ describe("the panel", () => {
     expect(html).toContain("Says paid in cash, not confirmed yet");
     expect(html).toContain("Nobody pays through Plansy");
   });
+  it("a member who deleted their account keeps a line with the amount (pxleftshare)", () => {
+    const v = view();
+    const { squareUp } = routes.getGuestSquareUp.response.parse({ squareUp: { ...v, lines: [...v.lines, { ...line({ left: true, due: 1234 }), share: 1234 }] } });
+    expect(isGuestSquareUpAnswer({ squareUp })).toBe(true);
+    const html = panel(squareUp as GuestSquareUp);
+    expect(html).toContain("Someone who left");
+    expect(html).toContain("KSh 1,234");
+  });
   it("asks once more before saving", () => {
     expect(panel(view(), "mpesa")).toContain("Yes, I've sent it");
     expect(panel(view(), "cash")).toContain("Yes, I paid in cash");

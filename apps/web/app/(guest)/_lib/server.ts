@@ -4,6 +4,7 @@
  */
 import { cache } from "react";
 import { ApiCallError, createClient, type ResponseOf } from "@tonightly/contracts";
+import { siteHeaders } from "./guest/backend";
 
 export type PlanPreview = ResponseOf<"planPreview">;
 export type PreviewResult =
@@ -25,12 +26,14 @@ export function siteUrl(): URL {
   return new URL(process.env.NEXT_PUBLIC_SITE_URL || "http://127.0.0.1:5180");
 }
 
-const noStore: typeof fetch = (input, init) =>
-  fetch(input, { ...init, cache: "no-store", signal: AbortSignal.timeout(5000) });
+/** With whose browser this is for, as on guest calls: the API counts wrong codes per address. */
+const noStore: typeof fetch = async (input, init) =>
+  fetch(input, { ...init, headers: { ...(init?.headers as Record<string, string>), ...(await siteHeaders()) }, cache: "no-store", signal: AbortSignal.timeout(5000) });
 
 /**
- * Answers kept for 30 s per link. All previews leave this server signed out, so the API counts them
- * against one address; WhatsApp's crawler and a busy Friday would otherwise use that allowance up.
+ * Answers kept for 30 s per link. With GUEST_GATEWAY_SECRET set, the API counts each preview against the
+ * visitor's own address (`siteHeaders`). Without it, all previews count against this server's one address,
+ * and WhatsApp's crawler and a busy Friday would use that allowance up.
  * Outages are not kept, so the next open tries again.
  */
 const TTL_MS = 30_000;

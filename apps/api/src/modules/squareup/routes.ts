@@ -38,6 +38,8 @@ import {
   waive,
 } from "../../../../../services/payments/src/shares";
 
+/** Stands in for the ID of someone who is gone, as `private.draft_without_person` does in the saved split. */
+const NO_ONE = "00000000-0000-0000-0000-000000000000";
 const DECIDED = ["locked", "booking", "booked", "happened"];
 
 interface Row {
@@ -110,17 +112,18 @@ async function current(tx: Tx, planId: string, forUpdate = false): Promise<Row |
 
 async function view(tx: Tx, r: Row | null): Promise<{ squareUp: SquareUpView | null }> {
   if (!r) return { squareUp: null };
-  const all = await shares(tx, r.id);
+  const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
+  // Gone from the Plan: the others cannot look them up, so their own line goes out without their ID.
+  const all = (await shares(tx, r.id)).map((s) => (closed && s.id === r.createdBy ? { ...s, id: NO_ONE } : s));
   const order = r.draft?.members ?? [];
   all.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999));
   const total = r.totalMinor / 100;
   const tip = r.tipMinor / 100;
-  const closed = r.status === "cancelled"; // `current` reads a cancelled one only when its payer is gone
   return {
     squareUp: {
       id: r.id,
       planId: r.planId,
-      // Gone from the Plan: the others cannot look them up, and they have no part in it if they come back.
+      // They have no part in it if they come back.
       collectorId: closed ? null : r.createdBy,
       mode: r.mode,
       status: r.status === "settled" ? "settled" : "open",
@@ -189,6 +192,10 @@ export const squareUpHandlers: Handlers = {
       const members = body.split.members;
       if (new Set(members).size !== members.length) throw bad("Someone is in the split twice.");
       if (members[0] !== user.userId) throw bad("The person who paid the bill comes first in the split.");
+      // The same order as an account deletion (accounts, then the Plan, then its members) and as leaving (the
+      // Plan, then its members), so none of them waits for another in a circle. Accounts in one order too.
+      await tx`select 1 from public.users where id = any (${members}::uuid[]) order by id for key share`;
+      await tx`select 1 from public.plans where id = ${params.planId} for key share`;
       const inPlan = await tx<{ userId: string }[]>`
         select user_id from public.plan_members where plan_id = ${params.planId} and join_approved and user_id = any (${members}::uuid[])
            for key share`; // nobody in the split can leave the Plan halfway through this

@@ -202,6 +202,52 @@ def test_takedown_hides_our_listing_and_never_revives_staff_hidden(live, tmp_pat
         assert one(db, "select listing_status from events where id = ?", (other["listing_id"],))[0] == "hidden"
 
 
+@pytest.mark.parametrize("rejected", [False, True])
+@pytest.mark.parametrize("map_point", [True, False])
+def test_an_event_at_a_venue_under_a_takedown_still_gets_the_new_time_and_price(live, rejected, map_point):
+    """pxdrill review 1, finding 2: tagging the event is not a staff edit, so the nightly job keeps it right."""
+    store, writer, ctx = live
+    report, _ = live_run(store, writer, ctx)
+    db = store.db
+    party = next(r for r in report.rows if r.title == "Amapiano Rooftop Party").id
+
+    def source_says(at, **facts):
+        payload = json.dumps({**json.loads(store.get(party)["payload"]), **facts})
+        db.execute("update discovery_items set payload = ? where id = ?", (payload, party))
+        sync = writer.sync(at)
+        assert not sync.errors, sync.errors
+
+    def as_owner(*statements):
+        db.execute("reset role")
+        for sql, params in statements:
+            db.execute(sql, params)
+        db.execute("set role tonightly_discovery")
+
+    if not map_point:
+        source_says(ctx.now + timedelta(minutes=30), lat=None, lng=None)
+    lid = store.get(party)["listing_id"]
+    ev = one(db, "select starts_at, place_id, venue_text, venue_location from events where id = ?", (lid,))
+    assert ev["place_id"] is not None and (ev["venue_location"] is not None) == map_point
+    place = str(ev["place_id"])
+
+    as_owner(("""insert into takedown_requests (id, channel, scope, state, targets)
+                 values ('00000000-0000-4000-8000-000000002291', 'email', 'venue', 'hidden',
+                         jsonb_build_array(jsonb_build_object('table', 'places', 'id', ?::text)))""", (place,)),
+             ("update places set listing_status = 'hidden' where id = ?", (place,)))
+    if rejected:
+        as_owner(("update takedown_requests set state = 'rejected', decision_reason = 'made-up reason' where id = '00000000-0000-4000-8000-000000002291'", ()),
+                 ("update places set listing_status = 'live' where id = ?", (place,)))
+
+    start = datetime.fromisoformat(ev["starts_at"]) + timedelta(hours=2)
+    source_says(ctx.now + timedelta(hours=1), start=start.isoformat(), price_min=2500, is_free=False)
+    now = one(db, "select starts_at, price_from_minor, venue_text, place_id, listing_status from events where id = ?", (lid,))
+    assert datetime.fromisoformat(now["starts_at"]) == start and now["price_from_minor"] == 250_000
+    assert now["venue_text"] == ev["venue_text"] and now["listing_status"] == "live"  # "Keep it on events"
+    db.execute("reset role")
+    tagged = one(db, "select count(*) from event_venue_tags where event_id = ? and place_id = ?", (lid, place))[0]
+    assert tagged == (0 if rejected else 1)  # the job drops the link to a closed venue: the tag stays
+
+
 def test_same_ticket_link_adds_a_sighting_to_the_existing_listing(live):
     store, writer, ctx = live
     party_id, ticket, start = _party_ticket(ctx)

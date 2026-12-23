@@ -5,7 +5,7 @@ import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { View } from "react-native";
 import { useShell } from "@/src/shell/Shell";
-import { readPhonePlans, removePhonePlan } from "../../onboarding/phonePlans";
+import { prunePhonePlans, readPhonePlans, removePhonePlan } from "../../onboarding/phonePlans";
 import { occasionLabel } from "../logic/rules";
 import { dayText, minutesOf, rangeText } from "../logic/time";
 import { SectionLabel } from "./parts";
@@ -18,14 +18,14 @@ export function keptWhen(p: KeptPlan, now: Date = new Date()): string {
   return keptPlanPassed(p, now) ? `${when} · This time has passed` : when;
 }
 
-/** The kept plans, read again each time the screen is looked at. Null until read. */
+/** The kept plans, read again each time the screen is looked at, then without the names of listings that are gone. Null until read. */
 export function usePhonePlans() {
-  const { kv } = useShell();
+  const { api, kv } = useShell();
   const [plans, setPlans] = useState<KeptPlan[] | null>(null);
   const reload = useCallback(() => readPhonePlans(kv).then(setPlans), [kv]);
   useFocusEffect(useCallback(() => {
-    void reload();
-  }, [reload]));
+    void reload().then(() => prunePhonePlans(api, kv)).then(setPlans);
+  }, [api, kv, reload]));
   return { plans, reload };
 }
 

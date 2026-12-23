@@ -74,6 +74,8 @@ test.describe("report, claim and tickets", () => {
       await sheet.getByRole("button", { name: "Send report" }).click();
       await expect(sheet.getByText(words)).toBeVisible();
       await sheet.getByRole("button", { name: "Close" }).last().click();
+      // The sheet slides away; opened again before it has gone, it turns round with the same words on it.
+      await expect(sheet).toHaveCount(0);
     }
   });
 

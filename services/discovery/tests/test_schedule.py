@@ -9,7 +9,7 @@ import pytest
 
 from discovery.budget import BudgetedFetcher, BudgetSpent, SourceBudget, load_company_budget, record_spend
 from discovery.db import connect_postgres
-from discovery.monitor import Notifier
+from discovery.monitor import Notifier, breaker_states
 from discovery.schedule import ScheduleConfig, Scheduler, nights_report, tick_lock
 from discovery.store import Store
 
@@ -225,6 +225,43 @@ def test_source_breaker_sends_everything_from_the_source_to_a_person(sched):
     assert "source_breaker:luma:nairobi" in out["alerts"]
     luma = next(x for x in out["sources"] if x.get("source") == "luma:nairobi")
     assert luma["published"] == 0
+
+
+@pg
+def test_one_person_reporting_often_counts_once_a_listing_towards_the_city_breaker(sched):
+    s, clock, _ = sched
+    s.tick()
+    db = s.db
+    listing, other = [db.execute(
+        """update discovery_items set listing_table = 'events', listing_id = gen_random_uuid()
+            where id = (select id from discovery_items where listing_id is null order by id limit 1) returning listing_id""").fetchone()[0]
+        for _ in range(2)]
+    before = breaker_states(db, s.writer.city_uuid, clock.t)[1]["corrections"]
+    db.execute("reset role")  # members file reports through the API, not as the writer
+    people = [db.execute("insert into auth.users (id) values (gen_random_uuid()) returning id").fetchone()[0] for _ in range(2)]
+    for person in people:
+        db.execute("insert into users (id, first_name) values (?, 'Test')", (person,))
+
+    def report(person, target, claim):
+        db.execute("""insert into field_reports (user_id, target_table, target_id, claim, created_at)
+                      values (?, 'events', ?, ?, ?)""", (person, target, claim, (clock.t - timedelta(hours=1)).isoformat()))
+
+    def added():
+        db.execute("set role tonightly_discovery")
+        n = breaker_states(db, s.writer.city_uuid, clock.t)[1]["corrections"] - before
+        db.execute("reset role")
+        return n
+
+    for claim in ("closed", "moved", "wrong_hours", "wrong_price", "cancelled"):
+        report(people[0], listing, claim)
+    assert added() == 1  # five facts from one person on one listing
+    report(people[1], listing, "closed")
+    assert added() == 2  # a second person
+    report(people[0], other, "closed")
+    assert added() == 3  # the first person, about another listing
+    report(None, listing, "closed"), report(None, listing, "moved")
+    assert added() == 4  # deleted accounts can't be told apart: one a listing
+    db.execute("set role tonightly_discovery")
 
 
 # ------------------------------------------------------------------ closing a failed night

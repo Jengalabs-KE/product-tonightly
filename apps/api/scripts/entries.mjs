@@ -3,4 +3,6 @@
 export const ENTRIES = {
   server: "src/server-main.ts",
   worker: "src/worker.ts",
+  // The command that makes, lists and cancels tester invite codes (docs/ops/TESTER-CODES.md).
+  "tester-codes": "src/tester-codes.ts",
 };

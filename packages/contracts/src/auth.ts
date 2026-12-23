@@ -47,6 +47,8 @@ export const OtpStartResponse = z.object({
   sent: z.literal(true),
   expiresInSeconds: z.number().int(),
   resendAfterSeconds: z.number().int(),
+  /** "invite": nothing was sent; ask for the person's own invite code (the test group). Missing: a texted 6-digit code. */
+  codeKind: z.enum(["sms", "invite"]).optional(),
 });
 
 export const GuestDetails = z.strictObject({
@@ -55,7 +57,8 @@ export const GuestDetails = z.strictObject({
 
 export const OtpVerifyBody = z.strictObject({
   phone: PhoneInput,
-  code: z.string().regex(/^\d{6}$/),
+  /** The texted 6 digits, or a tester's invite code: 10 letters and digits, with or without the dash. */
+  code: z.string().regex(/^(\d{6}|[A-Za-z0-9]{5}-?[A-Za-z0-9]{5})$/),
   deviceId: DeviceId.optional(),
   platform: Platform.optional(),
   /** Web guests joining a Plan by link: creates a guest account if the number is new. */

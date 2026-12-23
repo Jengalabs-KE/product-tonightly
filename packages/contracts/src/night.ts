@@ -128,6 +128,7 @@ export const SquareUpLine = z.object({
   /**
    * ps34 T40: a guest who came by link (no account). `userId` then holds the guest's id, or, once they are
    * removed from the Plan, the share's own id: the collector can still confirm it or let them off.
+   * With `payerGone`, the line of the person who paid holds an all-zero id.
    */
   guest: z.boolean().optional(),
   /** The guest's first name; null for members (the app has their profile). */

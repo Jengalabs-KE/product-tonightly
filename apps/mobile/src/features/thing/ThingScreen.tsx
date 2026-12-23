@@ -64,7 +64,7 @@ function ThingBody({ thing }: { thing: Activity }) {
         <Text variant="title-1" heading>{thing.title}</Text>
         {thing.placeName || thing.areaName ? <Text variant="body" color="text-2">{[thing.placeName, thing.areaName].filter(Boolean).join(" · ")}</Text> : null}
         <View style={{ flexDirection: "row" }}>
-          <Button size="sm" kind="tinted" icon="heart" testID="save-thing" aria-label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
+          <Button size="sm" kind="tinted" icon="heart" testID="save-thing" selected={saved} label={saved ? `Saved: ${thing.title}. Tap to unsave` : `Save ${thing.title}`}
             onPress={() => (saves.canSave ? void saves.toggle(target, thing.title) : router.push("/welcome"))}>{saved ? "Saved" : "Save"}</Button>
         </View>
         {saves.error ? <Notice tone="error" icon="warning-circle">{saves.error}</Notice> : null}

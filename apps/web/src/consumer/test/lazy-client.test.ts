@@ -1,6 +1,6 @@
 // A change sent as the page closes must still arrive (the swipe card's vote on pagehide).
 import { describe, expect, it, vi } from "vitest";
-import { createLazyClient } from "../lib/lazy-client";
+import { createLazyClient, SIGN_OUT_MS } from "../lib/lazy-client";
 
 const PLAN = "00000000-0000-4000-8000-000000000001";
 
@@ -26,5 +26,18 @@ describe("createLazyClient", () => {
     await api.call(name, { body } as never);
     const init = (f.mock.calls[0] as unknown as [string, RequestInit])[1];
     expect([init.method, "keepalive" in init]).toEqual(["POST", false]);
+  });
+});
+
+// What a renewal still on its way then does is tested with the session (pf27fix.test.tsx, "pxname fix 1").
+describe("sign-out on a hanging line", () => {
+  it("gives up after the limit", async () => {
+    vi.useFakeTimers();
+    const f = vi.fn(() => new Promise<Response>(() => undefined));
+    const api = createLazyClient({ baseUrl: "http://api.test", fetch: f as unknown as typeof fetch });
+    const out = api.call("signOut").then(() => null, (e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(SIGN_OUT_MS);
+    expect(await out).toMatchObject({ code: "network" });
+    vi.useRealTimers();
   });
 });

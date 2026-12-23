@@ -7,7 +7,7 @@ import { CostMeter, type DailyReport } from './cost/meter.js';
 import { ContactLinks, type FlowContext } from './flows/context.js';
 import * as notify from './flows/notify.js';
 import { handleUserMessage } from './flows/user.js';
-import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
+import { bookingDeliveryFailed, bookingTick, type BookingRequestInput, decideCounter, handleVenueMessage, registerStoppedVenue, registerVenueOptIn, requestBooking, type VenueOptInInput, venueOptOut } from './flows/venue.js';
 import { type ConsentKind, ConsentLog } from './privacy/consent.js';
 import { memberRefFor, type PhoneHash, PhoneHasher } from './privacy/hash.js';
 import { OptOutList } from './privacy/optout.js';
@@ -22,7 +22,7 @@ import { type Line, ServiceWindows } from './send/windows.js';
 import { classify, classifyText } from './flows/scope-guard.js';
 import { copy, NOTICE_VERSIONS } from './templates/copy.js';
 import type { TemplateName } from './templates/catalogue.js';
-import { cloneSnapshot, emptySnapshot, type Snapshot } from './store/snapshot.js';
+import { type Change, cloneSnapshot, diffSnapshots, emptySnapshot, type Snapshot } from './store/snapshot.js';
 import { DAY } from './util/clock.js';
 import { type MediaStore, MemoryMediaStore } from './store/media.js';
 import { BookingStore, PendingPosters, PlanThreads, VenueDirectory } from './store/state.js';
@@ -197,6 +197,22 @@ export class Gateway {
     return ev.kind === 'message' ? this.onMessage(ev) : this.onStatus(ev);
   }
 
+  /** Is this message a STOP, read as `handleEvent` reads it? The host never makes a STOP wait behind other messages. */
+  asksToStop(ev: InboundEvent): boolean {
+    if (ev.kind !== 'message') return false;
+    const line = this.lineOf(ev.phoneNumberId);
+    if (!line) return false;
+    const asVenue = (line === 'venue' || !this.cfg.venuePhoneNumberId) && this.ctx.venues.byPhone(this.ctx.hasher.hash(ev.from));
+    if (asVenue) return ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop';
+    const intent = classify(ev.content);
+    return intent.kind === 'stop' || (intent.kind === 'tap' && intent.payload.action === 'stop');
+  }
+
+  /** Would this message lift a STOP? Only START does. */
+  asksToStart(ev: InboundEvent): boolean {
+    return ev.kind === 'message' && classify(ev.content).kind === 'start';
+  }
+
   /** Which of our numbers an event came in on, or null if it is not ours. */
   lineOf(phoneNumberId: string): Line | null {
     if (phoneNumberId === this.cfg.phoneNumberId) return 'people';
@@ -232,7 +248,7 @@ export class Gateway {
       // A venue's number that sends STOP to the people number has said stop to us: its booking
       // requests stop too, its open requests close and Tilly is told.
       if (venue && intent.kind === 'stop' && ev.content.type === 'text' && classifyText(ev.content.text, { venue: true }).kind === 'stop') {
-        await venueOptOut(c, venue, 'whatsapp_stop');
+        await venueOptOut(c, venue, 'whatsapp_stop', ev.at);
       }
     }
     return true;
@@ -246,13 +262,13 @@ export class Gateway {
       c.sender.send(who, { type: 'text', body }, { purpose: 'venue_line_only', replyTo: ev.messageId, idempotencyKey: `reply:${ev.messageId}:venue_line_only`, line: 'venue', allowOptedOut });
     // STOP and START work on either number (an opt-out is per number, for both lines).
     if (intent.kind === 'stop') {
-      c.optOut.add(who, now);
+      c.optOut.add(who, ev.at);
       c.consent.withdrawAll(who, 'whatsapp_reply', NOTICE_VERSIONS.stop, now);
       await reply(copy.stopped, true);
       return;
     }
     if (intent.kind === 'start') {
-      c.optOut.remove(who);
+      if (!c.optOut.lift(who, ev.at)) return; // sent before the STOP, delivered after it: the STOP stands
       c.consent.record({ subject: who, kind: 'wa_plan_updates', granted: true, source: 'whatsapp_reply', noticeVersion: NOTICE_VERSIONS.join, at: now });
       await reply(copy.started);
       return;
@@ -268,13 +284,19 @@ export class Gateway {
     const r = await c.claims.verifyByWhatsapp({ code, phoneHash: who, at: now });
     let body: string;
     if (r.ok) {
-      let optedIn = false;
+      const stopped = c.optOut.has(who);
       if (r.bookingOptIn) {
         // The venue wrote to us from its own number and agreed on the venue page: that is its own opt-in.
-        registerVenueOptIn(c, { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` });
-        optedIn = true;
+        // A code is not a START, though: a number that sent STOP gets nothing until it asks for it.
+        const input: VenueOptInInput = { venueId: r.placeId, name: r.venueName, phone: normalisePhone(ev.from), method: 'venue_claim_flow', recordedBy: `claim:${r.claimId}`, evidenceRef: `venue_claims:${r.claimId}:terms:${r.termsVersion}` };
+        if (stopped) registerStoppedVenue(c, input);
+        else registerVenueOptIn(c, input);
       }
-      body = r.purpose === 'optin' ? copy.optInConfirmed(r.venueName) : copy.claimVerified(r.venueName, optedIn);
+      const optedIn = r.bookingOptIn && !stopped;
+      const confirmed = r.purpose === 'optin' && optedIn ? copy.optInConfirmed(r.venueName) : r.purpose === 'optin' ? copy.optInCodeRight(r.venueName) : copy.claimVerified(r.venueName, optedIn);
+      // Booking requests start with a START on the venue number, when there is one.
+      const elsewhere = line === 'people' && this.cfg.venuePhoneNumberId ? this.cfg.venueDisplayNumber : undefined;
+      body = r.bookingOptIn && stopped ? `${confirmed} ${copy.claimStillStopped(elsewhere ? `https://wa.me/${elsewhere}?text=START` : undefined)}` : confirmed;
     } else {
       body =
         r.reason === 'wrong_number' ? copy.claimWrongNumber(r.venueName ?? 'that venue') : r.reason === 'needs_review' ? copy.claimNeedsReview(r.venueName ?? 'that venue') : copy.claimUnknown;
@@ -295,6 +317,11 @@ export class Gateway {
 
   registerVenueOptIn(input: VenueOptInInput) {
     return registerVenueOptIn(this.ctx, input);
+  }
+
+  /** The booking number on record is one that sent STOP: the venue moves to it, with booking requests off until its START. */
+  registerStoppedVenue(input: VenueOptInInput) {
+    return registerStoppedVenue(this.ctx, input);
   }
 
   /** App users who turn on WhatsApp updates in Settings. Returns their WhatsApp member ref. */
@@ -394,6 +421,22 @@ export class Gateway {
     c.meter.exportRows(s);
     for (const [k, n] of c.posterCounts) s.posterCount.set(k, { n });
     return cloneSnapshot(s);
+  }
+
+  /**
+   * The delivery and cost rows of a message that just went out. The host saves them at once: the
+   * message cannot be unsent, so its rows must stay when the rest of the unit of work is lost.
+   */
+  sentRows(messageId: string): Change[] {
+    const s = emptySnapshot();
+    const sent = this.ctx.statuses.get(messageId);
+    if (sent) {
+      const one = new StatusTracker();
+      one.track(sent);
+      one.exportRows(s);
+    }
+    this.ctx.meter.exportMessage(messageId, s);
+    return diffSnapshots(emptySnapshot(), s);
   }
 
   /** Loads rows saved by `exportState`. Call it once, on a new gateway, before any event. */

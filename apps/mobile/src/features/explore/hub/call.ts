@@ -1,6 +1,7 @@
 import { ApiCallError, ErrorBody, fillPath } from "@tonightly/contracts";
 import { API_URL } from "@/src/shell/config";
 import type { SessionStore } from "@/src/shell/session";
+import { asOneAccount } from "@/src/shell/oneAccount";
 import { hubRoutes, type HubResponses, type HubRouteName } from "./routes";
 
 export type HubRequest = {
@@ -10,7 +11,7 @@ export type HubRequest = {
 };
 
 export interface HubCallDeps {
-  session: Pick<SessionStore, "getAccessToken" | "invalidateAccess" | "getState">;
+  session: Pick<SessionStore, "getAccessToken" | "invalidateAccess" | "getState" | "accountId">;
   deviceId: string;
   baseUrl?: string;
   fetch?: typeof fetch;
@@ -63,18 +64,7 @@ async function once(d: HubCallDeps, name: HubRouteName, req: HubRequest, token: 
  * client: the current access token, and one retry with a fresh token after a 401.
  */
 export function makeHubCaller(d: HubCallDeps): HubCaller {
-  return (async (name: HubRouteName, req: HubRequest = {}) => {
-    const token = await d.session.getAccessToken();
-    try {
-      return await once(d, name, req, token);
-    } catch (e) {
-      if (!(e instanceof ApiCallError) || e.status !== 401 || !token || d.session.getState().status !== "signedIn") throw e;
-      d.session.invalidateAccess(token);
-      const fresh = await d.session.getAccessToken();
-      if (!fresh || fresh === token) throw e;
-      return once(d, name, req, fresh);
-    }
-  }) as HubCaller;
+  return ((name: HubRouteName, req: HubRequest = {}) => asOneAccount(d.session, (token) => once(d, name, req, token))) as HubCaller;
 }
 
 /** The API has no such route yet (not mounted): fall back or show "not yet". */

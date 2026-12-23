@@ -10,11 +10,11 @@ import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL } from "@/src/consumer/lib/config";
 import { deviceId, useSession } from "@/src/consumer/session/SessionProvider";
 import {
-  blocker, cleanCustomTag, cleanDish, composeCalls, createBody, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
+  blocker, cleanCustomTag, cleanDish, composeCalls, createBody, markCleared, EMPTY, MAX_CUSTOM_TAGS, MAX_DISH_CHARS, MAX_DISHES, MAX_PHOTOS, MAX_TAGS, MAX_TEXT, overallLabel,
   photoProblem, PROMPTS, quickTagSlugs, starTap, tagLabelOf, targetFromQuery, toggle, toggleDish, withAddedPhoto,
   type Criteria, type CriterionKey, type Draft, type Photo, type PopularDishes, type TagGroups, type Target,
 } from "../_lib/compose";
-import { MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
+import { CallError, MAX_PHOTO_BYTES, UUID } from "../_lib/takes";
 import { UNDO_MS } from "../_lib/feed";
 
 // Module scope: the clock is read in event handlers, never while drawing.
@@ -144,11 +144,13 @@ function ComposerFor({ target, planId }: { target: Target; planId?: string }) {
     postingRef.current = true;
     setPosting(true);
     setError(null);
+    const body = createBody(d, target, planId);
     try {
-      const { take } = await calls.createTake(createBody(d, target, planId));
+      const { take } = await calls.createTake(body);
       setPosted({ id: take.id, at: nowMs() });
     } catch (e) {
       setError(e instanceof Error ? e.message : "That didn't work on our side. Try again in a moment.");
+      if (e instanceof CallError) setD((x) => markCleared(x, body.photos, e.issues));
     } finally {
       postingRef.current = false;
       setPosting(false);

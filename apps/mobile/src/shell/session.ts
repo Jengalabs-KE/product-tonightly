@@ -19,6 +19,9 @@ interface Stored {
 export const SESSION_KEY = "tonightly.session";
 const KEY = SESSION_KEY;
 
+/** Why a session ended here: the person signed out, the server ended it, or someone else signed in over it. */
+export type SignedOutHow = "chosen" | "ended" | "replaced";
+
 export interface SessionStoreOptions {
   kv: Kv;
   /** Builds a client for the given token source (the store uses one with no token for sign-in). */
@@ -30,14 +33,18 @@ export interface SessionStoreOptions {
   refreshMarginMs?: number;
   /** Runs before a sign-in is visible to the app (e.g. mark a new account's onboarding as pending). */
   onSignedIn?: (s: Session, isNewAccount: boolean) => Promise<void>;
-  /** Runs when the session ends on this phone, for any reason, with the account that ended. */
-  onSignedOut?: (userId: string) => Promise<void>;
+  /** Runs first when a session ends here, for any reason, while the account's data can still be read from `kept`. */
+  onLeaving?: (userId: string, how: SignedOutHow, kept: Kv) => Promise<void>;
+  /** Runs when the session has ended on this phone, for any reason, with the account that ended. */
+  onSignedOut?: (userId: string, how: SignedOutHow) => Promise<void>;
   /** Runs first when the person signs out, while the session still works (e.g. send queued events). */
   beforeSignOut?: () => Promise<unknown>;
   /** Deletes downloaded data exports from the phone. Defaults to the settings feature's cleaner. */
   removeExports?: () => Promise<void>;
   /** Cancels the alerts set on this phone (notifications.ts). */
   clearAlerts?: () => Promise<void>;
+  /** Stops pushes to this phone (push.ts). */
+  stopPush?: () => Promise<void>;
   /** The longest a sign-out, a sign-in or the app's start waits for the phone to clear the last session. */
   clearLimitMs?: number;
 }
@@ -77,6 +84,11 @@ export class SessionStore {
   };
 
   getState = (): SessionState => this.state;
+
+  /** Whose access token this is right now. Changes together with the token, a moment before the app sees a sign-in. */
+  accountId(): string | null {
+    return this.stored?.user.id ?? null;
+  }
 
   private set(next: SessionState) {
     this.state = next;
@@ -141,7 +153,7 @@ export class SessionStore {
     // The saved copy too: at app start the phone may have refused to read it.
     const previous = this.stored?.user.id ?? parseStored(await this.kv.get(KEY).catch(() => null))?.user.id ?? null;
     this.generation++;
-    if (previous && previous !== s.user.id && !this.kv.hasLeft(previous)) await this.within(this.end(previous));
+    if (previous && previous !== s.user.id && !this.kv.hasLeft(previous)) await this.within(this.end(previous, "replaced"));
     else if (this.kv.unfinished) await this.within(this.kv.finish());
     await this.kv.back(s.user.id);
     await this.opts.onSignedIn?.(s, s.isNewAccount).catch(() => undefined);
@@ -210,7 +222,7 @@ export class SessionStore {
       // session on this phone. Anything else keeps it, to try again later: a proxy also answers 401, 403 and 404,
       // with a page, an empty body or another service's JSON.
       if (e instanceof ApiCallError && ((e.status === 401 && e.code === "session_ended") || (e.status === 400 && e.code === "bad_request"))) {
-        await this.clear();
+        await this.clear("ended");
       }
       return false;
     }
@@ -235,7 +247,7 @@ export class SessionStore {
    */
   async signOut(): Promise<void> {
     // Noted before anything slow: closed from here on, the app opens signed out and finishes the clearing.
-    if (this.stored) await this.kv.begin(this.stored.user.id);
+    if (this.stored) await this.within(this.kv.begin(this.stored.user.id));
     if (this.refreshing) await this.refreshing.catch(() => false);
     await this.opts.beforeSignOut?.().catch(() => undefined);
     const token = await this.getAccessToken().catch(() => null);
@@ -245,17 +257,17 @@ export class SessionStore {
         .call("signOut")
         .catch(() => undefined);
     }
-    await this.clear();
+    await this.clear("chosen");
   }
 
   /** Every way a session ends on this phone comes here: a sign-out, a deletion, the API's refusal. */
-  private clear(): Promise<void> {
+  private clear(how: SignedOutHow): Promise<void> {
     const userId = this.stored?.user.id ?? (this.state.status === "signedIn" ? this.state.user.id : null);
     this.generation++;
     this.access = null;
     this.stored = null;
     const run = (async () => {
-      await this.within(userId ? this.end(userId) : this.wipe());
+      await this.within(userId ? this.end(userId, how) : this.wipe());
       this.set({ status: "signedOut" });
     })();
     this.ending = run;
@@ -271,19 +283,26 @@ export class SessionStore {
     return Promise.race([work.catch(() => undefined), late]).finally(() => clearTimeout(t));
   }
 
-  /** The account leaves this phone: noted first, then everything it kept here goes. */
-  private async end(userId: string): Promise<void> {
+  /**
+   * The account leaves this phone: hidden at once, then `onLeaving`, then noted, then everything it kept here goes.
+   * Closed before the note, the app still has the session, and the API refuses it again: `onLeaving` is never skipped.
+   */
+  private async end(userId: string, how: SignedOutHow): Promise<void> {
+    this.kv.hide(userId);
+    if (how === "ended") await this.kv.saved(userId); // an "I'm home" just tapped counts too
+    await this.opts.onLeaving?.(userId, how, this.kv.base).catch(() => undefined);
     await this.kv.begin(userId);
     await this.kv.remove(KEY).catch(() => undefined);
     await this.wipe();
-    await this.opts.onSignedOut?.(userId).catch(() => undefined);
+    await this.opts.onSignedOut?.(userId, how).catch(() => undefined);
   }
 
-  /** No downloaded copy of the account, no alert and no kept answer stays. What fails is tried again later. */
+  /**
+   * No downloaded copy of the account, no alert and no kept answer stays, and pushes stop. Side by side, so one that
+   * hangs (pushes, with no connection) holds up none of the others. What fails is noted, and tried again later.
+   */
   private async wipe(): Promise<void> {
-    await (this.opts.removeExports ?? removeExportFiles)().catch(() => undefined);
-    await this.opts.clearAlerts?.().catch(() => undefined);
-    await this.kv.finish();
+    await Promise.allSettled([(this.opts.removeExports ?? removeExportFiles)(), this.opts.clearAlerts?.(), this.opts.stopPush?.(), this.kv.finish()]);
   }
 
   /** A sign-out cut short before the API heard of it: tells it now (best effort). */
@@ -295,6 +314,14 @@ export class SessionStore {
       // Offline, or already ended.
     }
   }
+}
+
+/** "Is `userId` still the account signed in?" */
+export function signedInAs(session: { getState(): { status: string; user?: { id: string } } }, userId: string): () => boolean {
+  return () => {
+    const st = session.getState();
+    return st.status === "signedIn" && st.user?.id === userId;
+  };
 }
 
 function parseStored(raw: string | null): Stored | null {

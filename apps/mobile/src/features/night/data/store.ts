@@ -12,6 +12,7 @@
 import { removeKeys, type Kv } from "@/src/shell/kv";
 import { afterTurns, inTurn } from "@/src/shell/turns";
 import { phoneDevice, type NightDevice } from "./device";
+import { forgetNightSends } from "./nightSends";
 import { stopHomeSafeRetries } from "./homeSafeTell";
 import { readCard, stillUseful, type NightCard } from "../logic/card";
 import { HOME_SAFE_OFF, type HomeSafeSettings, type TrustedContact } from "../logic/homeSafe";
@@ -29,7 +30,7 @@ export const nightKeys = {
 };
 
 /** Throws when the phone will not read it: an index taken for empty would leave data nobody can find. */
-async function readIndex(kv: Kv, userId: string): Promise<string[]> {
+export async function readIndex(kv: Kv, userId: string): Promise<string[]> {
   const raw = await kv.get(nightKeys.index(userId));
   try {
     const v = JSON.parse(raw ?? "[]") as unknown;
@@ -175,12 +176,15 @@ export async function saveContact(kv: Kv, userId: string, c: TrustedContact | nu
 }
 
 /**
+/**
  * Everything the night kept for an account, and its home-safe alerts. The session store calls it whenever a session
- * ends (shell/phoneKeys.ts), so the next person on the phone sees none of it. Every part is tried; it throws when
- * something may be left, and the index then stays, so another try finds the rest.
+ * ends (shell/phoneKeys.ts), so the next person on the phone sees none of it. An "I'm home" that has not gone is kept
+ * first when the person did not choose to sign out (`notTold.ts`). Every part is tried; it throws when something may be
+ * left, and the index then stays, so another try finds the rest.
  */
 export async function forgetNightData(kv: Kv, userId: string, device: Pick<NightDevice, "cancelAlerts"> = phoneDevice): Promise<void> {
   stopHomeSafeRetries();
+  forgetNightSends();
   await kv.remove(nightKeys.contact(userId)).catch(() => undefined); // the most private one: not held up by the rest
   const ids = await readIndex(kv, userId);
   const done = await Promise.allSettled([

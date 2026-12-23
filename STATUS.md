@@ -1,5 +1,17 @@
 # Status
 
+## 23 Dec 2026: night safety: sign-out clears the night, messages are not lost or sent as someone else (pxnightm), checked and ready to land
+
+Second check (`.review/pxnightm-c2.md`): no blockers, no majors, four minors. Findings 1 to 3 are rare cases where an "I'm home" can still be lost without a word.
+
+## 23 Dec 2026: the line shown when a plan locks says what happened (pf35f), checked and ready to land
+
+Second check (`.review/pf35f-c2.md`): the branch's major is closed. Two other lock lines, older than the branch, are still untrue and have their own task (pf35fm).
+
+## 23 Dec 2026: splitting a bill when someone joined by link (pxsplit), checked and ready to land
+
+Second check (`.review/pxsplit-c2.md`): no blockers, no majors, three minors.
+
 ## 23 Dec 2026: takedowns and source purges (pxdrill), checked and ready to land
 
 Second check (`.review/pxdrill-c2.md`): no blockers, no majors, six minors. Database step renumbered to 20261224000100.

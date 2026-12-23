@@ -8,6 +8,7 @@ import { localSquareUps } from "@/src/features/night/data/squareUp";
 import { CARD_VERSION } from "@/src/features/night/logic/card";
 import { readPhoneSaves, togglePhoneSave } from "@/src/features/onboarding/phoneKept";
 import { recordTerms } from "@/src/features/onboarding/terms";
+import { getNotTold, notToldText } from "@/src/features/night/data/notTold";
 import { queueVote, readOutbox } from "@/src/features/plan/data/outbox";
 import { memoryKv, type Kv } from "../kv.web";
 import * as notifications from "../notifications";
@@ -242,6 +243,42 @@ describe("pxforget: clearing that fails or is cut short", () => {
     const next = await start(mem, api);
     await next.session.signOut();
     expect(left(mem.data)).toEqual([]);
+  });
+});
+
+describe("pxforget: a session that ends by itself in the middle of a night out", () => {
+  const says = () => notToldText(getNotTold(), null)?.text ?? "";
+  /** The answer to a refresh is lost, and the next try offers the used token. */
+  async function lost(kv: Kv) {
+    const { shell, api, id } = await signIn(kv);
+    await saveContact(shell.kv, id, { name: "Zawadi", phone: "+254000111222" });
+    await saveHomeSafe(shell.kv, id, PLAN, { on: true, at: Date.now() + 3600_000, homeAt: null, snoozedAt: null, told: false });
+    await api.fetch("http://api.test/auth/refresh", { method: "POST", body: JSON.stringify({ refreshToken: JSON.parse((await kv.get("tonightly.session"))!).refreshToken }) });
+    return { shell, api };
+  }
+
+  it("says they were signed out and that the home-safe check is off, until they have read it", async () => {
+    const mem = memoryKv();
+    const { shell, api } = await lost(mem);
+    expect(await shell.session.refresh()).toBe(false);
+    expect(shell.session.getState().status).toBe("signedOut");
+    for (const again of [false, true]) {
+      if (again) await start(mem, api);
+      expect(says()).toContain("You were signed out");
+      expect(says()).toContain('"Home safe?" check is off');
+    }
+  });
+
+  it("also when the app is closed in the same moment", async () => {
+    const mem = memoryKv();
+    let hang = false;
+    const { shell, api } = await lost(stubborn(mem, (k) => (hang && k === "tonightly.session" ? "hang" : "ok")));
+    hang = true;
+    void shell.session.refresh();
+    await new Promise((r) => setTimeout(r, 30));
+    await start(memoryKvOver(mem), api);
+    expect(says()).toContain('"Home safe?" check is off');
+    expect(JSON.stringify(mem.data)).not.toContain("+254000111222");
   });
 });
 

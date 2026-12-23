@@ -23,8 +23,10 @@ export class LeavingKv implements Kv {
   private readonly ids = new Set<string>();
   /** Keys with no account in their name, not removed yet. */
   private readonly hidden = new Set<string>();
+  /** Saves on their way, with their keys. */
+  private readonly saving = new Map<Promise<void>, string>();
 
-  private constructor(private readonly base: Kv, private readonly data: PhoneData) {}
+  private constructor(/** The store itself, with nothing hidden. */ readonly base: Kv, private readonly data: PhoneData) {}
 
   /** The app always passes `data` (Shell.tsx `bootShell`); without it only the sign-in itself is cleared. */
   static of(kv: Kv, data: PhoneData = NOTHING): LeavingKv {
@@ -39,7 +41,13 @@ export class LeavingKv implements Kv {
 
   async set(key: string, value: string): Promise<void> {
     if (this.closed(key)) return;
-    await this.base.set(key, value);
+    const save = this.base.set(key, value);
+    this.saving.set(save, key);
+    try {
+      await save;
+    } finally {
+      this.saving.delete(save);
+    }
     // The next person's own value now: it must not be cleared with the last one's.
     if (this.hidden.delete(key)) await this.note();
   }
@@ -73,9 +81,19 @@ export class LeavingKv implements Kv {
     }
   }
 
-  /** This account is leaving: from here on its data reads as gone. */
-  async begin(userId: string): Promise<void> {
+  /** From here on this account's data reads as gone, and nothing more of it is saved. */
+  hide(userId: string): void {
     this.gone.add(userId);
+  }
+
+  /** Waits for the account's saves already on their way: one that landed after the clearing would stay. */
+  async saved(userId: string): Promise<void> {
+    await Promise.allSettled([...this.saving].filter(([, key]) => key.split(".").includes(userId)).map(([p]) => p));
+  }
+
+  /** This account is leaving: hidden, and noted. */
+  async begin(userId: string): Promise<void> {
+    this.hide(userId);
     this.ids.add(userId);
     for (const key of this.data.sharedKeys()) this.hidden.add(key);
     await this.note();
@@ -85,7 +103,7 @@ export class LeavingKv implements Kv {
   async finish(): Promise<void> {
     await Promise.all([
       ...[...this.hidden].map((key) => this.base.remove(key).then(() => this.hidden.delete(key), () => false)),
-      ...[...this.ids].map((id) => this.data.forgetAccount(this.base, id).then(() => this.ids.delete(id), () => false)),
+      ...[...this.ids].map((id) => this.saved(id).then(() => this.data.forgetAccount(this.base, id)).then(() => this.ids.delete(id), () => false)),
     ]);
     await this.note();
   }

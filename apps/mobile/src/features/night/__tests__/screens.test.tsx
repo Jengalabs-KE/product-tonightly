@@ -4,7 +4,7 @@ import { HapticsProvider, MOTION, ReduceMotionProvider } from "@tonightly/ui-nat
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ShellProvider } from "@/src/shell/Shell";
 import { BookingPortProvider } from "../../plan/data/bookingPort";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { AccessibilityInfo, Platform } from "react-native";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -396,6 +396,30 @@ describe("home safe", () => {
     expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
   });
 
+  it("'I'm home' with no answer stops saying Sending after 30 seconds, and 'Try again now' sends a new one", async () => {
+    const { h, planId, start, night } = await decidedPlan();
+    env.params = { planId };
+    const open = holdRoute(night, "nightHomeSafe");
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 2 * H })(<HomeSafeScreen />));
+    fireEvent.click(await screen.findByRole("switch", { name: "Ask if I got home" }));
+    const btn = await find("im-home");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      fireEvent.click(btn);
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      expect(id("home-done-line").textContent).toBe("Sending to your crew…");
+      await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(id("home-done-line").textContent).toContain("hasn't been told yet");
+    fireEvent.click(id("tell-again"));
+    await waitFor(() => expect(id("home-done-line").textContent).toBe("Sending to your crew…"));
+    await open();
+    expect(night.callsTo("nightHomeSafe")).toHaveLength(2);
+    await waitFor(() => expect(id("home-done-line").textContent).toContain("Your crew can see it"));
+  });
+
   it("409 on 'I'm home' says the plan isn't on right now (never 'called off'), and sends nothing more by itself", async () => {
     const { h, planId, start, night } = await decidedPlan();
     env.params = { planId };
@@ -770,6 +794,31 @@ describe("Square up with guests who came by the plan link", () => {
     fireEvent.click(id("reload-guests"));
     await waitFor(() => expect(screen.getByText("Who's in the split · 4")).toBeTruthy());
     expect(screen.queryByTestId("guests-error")).toBeNull();
+  });
+
+  it("a member is told what to do about guests who aren't in the split, by who paid the bill", async () => {
+    const { h, start, night } = await withGuests();
+    // The same plan, organised by Wanjiru, with the server's count of who is coming.
+    const names = [{ firstName: "Amani", guest: false }, { firstName: "Testguest", guest: true }];
+    nights.set(h, { ...night, routed: (base, as) => {
+      const api = night.routed(base, as);
+      return { call: async (name: never, req: never) => {
+        const out = (await api.call(name, req)) as { plan?: { members: Array<{ userId: string; role: string }> } };
+        return name !== "getPlan" ? out : { plan: { ...out.plan, organiserId: WANJIRU, myRole: "member", coming: { count: 4, maybe: 0, setByHand: false, names },
+          members: out.plan!.members.map((m) => ({ ...m, role: m.userId === WANJIRU ? "organiser" : "member" })) } };
+      } } as unknown as typeof api;
+    } });
+    render(withPorts(h, { device: fakeDevice(), now: () => start + 4 * H })(<SquareUpScreen />));
+    const pay = (name: string) => fireEvent.click(within(screen.getByLabelText("Who paid the bill")).getByText(name));
+    const iPaid = "Guest Testguest isn't in this split. Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.";
+    expect((await find("guests-left-out")).textContent).toBe(iPaid);
+    pay("Wanjiru");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Only Wanjiru can add them: ask Wanjiru to share the split.");
+    pay("Otieno");
+    expect(id("guests-left-out").textContent).toBe("Guest Testguest isn't in this split. Take their part off the bill to see your right share. Otieno needs to do the same, and ask them for it directly.");
+    pay("I did");
+    expect(id("guests-left-out").textContent).toBe(iPaid);
+    expect(night.callsTo("listPlanGuests")).toHaveLength(0);
   });
 
   it("a payer sees which line is a guest's", async () => {

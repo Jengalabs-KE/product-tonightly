@@ -225,11 +225,28 @@ export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
   return parts.join(" · ");
 }
 
-function withGuests(names: readonly string[]): string {
-  if (names.length === 0) return "";
+const withGuests = (names: readonly string[]): string => (names.length ? `, with ${joinNames(names)}` : "");
+
+function joinNames(names: readonly string[]): string {
   const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more guests`] : [...names];
   const last = shown.pop()!;
-  return `, with ${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+  return `${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+}
+
+/**
+ * Only the organiser can add guests to a split, and whoever shares a split is the one who gets paid back.
+ * So a member is told to ask the organiser only when the organiser paid. Otherwise the guests' part comes off the
+ * bill, and the person who paid collects it from them.
+ */
+export function guestsLeftOut(card: Pick<NightCard, "people" | "coming">, paidBy: string): string | null {
+  const names = card.coming?.guests ?? [];
+  if (names.length === 0 || card.people.some((p) => p.me && p.organiser)) return null;
+  const who = names.length === 1 ? `Guest ${names[0]} isn't` : `${names.length > 3 ? "" : "Guests "}${joinNames(names)} aren't`;
+  const missing = `${who} in this split.`;
+  const payer = card.people.find((p) => p.id === paidBy);
+  if (!payer || payer.me) return `${missing} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`;
+  if (payer.organiser) return `${missing} Only ${payer.name} can add them: ask ${payer.name} to share the split.`;
+  return `${missing} Take their part off the bill to see your right share. ${payer.name} needs to do the same, and ask them for it directly.`;
 }
 
 /** "Fri 5 Dec · 7:30pm". */

@@ -20,6 +20,7 @@ import { EMERGENCY_NUMBERS, rideLinks, smsUrl, telUrl } from "../logic/links";
 import { whenText } from "../logic/reminders";
 import { useNightPorts } from "../data/ports";
 import { homeSafeRefusal, homeSafeWaiting, onHomeSafeTold, refusalOf, refusedText, signedInAs, tellCrewOutcome, type Refusal } from "../data/homeSafeTell";
+import { keepLateTap } from "../data/notTold";
 import { loadContact, loadHomeSafe, saveContact, saveHomeSafe } from "../data/store";
 import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
@@ -97,8 +98,15 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
     setS(next);
     await saveHomeSafe(kv, card.myId, card.planId, next).catch(() => undefined);
     const times = alertTimes(next);
-    if (times.length) setAlertsOn(await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url }));
-    else await device.cancelAlerts(card.planId).catch(() => undefined);
+    // Asked of the account, which is gone as soon as a sign-out starts.
+    const here = () => session.accountId() === card.myId;
+    const off = () => device.cancelAlerts(card.planId).catch(() => undefined);
+    if (times.length && here()) {
+      const on = await device.scheduleAlerts(card.planId, times, { title: "Home safe?", body: "Tap to let your crew know you got home.", url });
+      setAlertsOn(on);
+      // Signed out meanwhile: an alert must not come up for the next person.
+      if (!here()) await off();
+    } else await off();
   };
 
   const turnOn = async (offset: number) => {
@@ -119,6 +127,8 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
       analytics.track("home_safe_confirmed", {}, { planId: card.planId });
       const outcome = await tellCrewOutcome(api, kv, card.myId, card.planId, signedInAs(session, card.myId));
       setS(await loadHomeSafe(kv, card.myId, card.planId));
+      // The server ended the session around this tap, so it may not have been saved.
+      if (outcome === "waiting" && session.accountId() === null) await keepLateTap(kv, card.myId, card.planId, home.homeAt);
       // Only "couldn't reach Plansy" retries; a refusal (not on, left) would get the same answer again.
       if (outcome === "waiting") homeSafeWaiting(api, kv, card.myId, signedInAs(session, card.myId));
       // The success tap comes only once the server has it.

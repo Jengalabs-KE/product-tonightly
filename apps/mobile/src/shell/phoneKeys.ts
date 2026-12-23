@@ -10,6 +10,7 @@ import { askKeys } from "@/src/features/ask/model/caps";
 import { aiKey } from "@/src/features/ask/aiConsent";
 import { areaKey } from "@/src/features/explore/hub/location";
 import { forgetNightData, nightKeys } from "@/src/features/night/data/store";
+import { NOT_TOLD_KEY } from "@/src/features/night/data/notTold";
 import { PHONE_SAVES_KEY } from "@/src/features/onboarding/phoneKept";
 import { PHONE_PLAN_KEYS } from "@/src/features/onboarding/phonePlans";
 import { termsKey } from "@/src/features/onboarding/terms";
@@ -22,16 +23,19 @@ import { DEVICE_ID_KEY } from "./device";
 import { removeKeys, type Kv } from "./kv";
 import { LEAVING_KEY, type PhoneData } from "./leaving";
 import { accountKeys, FIRST_OPEN_KEY, PENDING_KEY } from "./prefs";
+import { PUSH_KEY, PUSH_STOP_KEY } from "./push";
 import { SESSION_KEY } from "./session";
 
 /**
  * - `account`: the account's ID is in the key. Goes.
  * - `plan`: the account's and a plan's ID are in the key. Goes, through the feature's index.
  * - `owner`: one key per phone whose value names its account. Goes when it is this account's.
+ * - `told`: one key per phone whose value names its account. Stays for that person when the session ended by itself;
+ *   goes when they chose to sign out, or anyone else signs in (night/data/notTold.ts).
  * - `shared`: no account in the key, but the last person left it (kept while signed out). Goes.
  * - `phone`: about the phone, not a person. Stays.
  */
-export type KeyScope = "account" | "plan" | "owner" | "shared" | "phone";
+export type KeyScope = "account" | "plan" | "owner" | "told" | "shared" | "phone";
 export interface PhoneKey {
   scope: KeyScope;
   key: (userId: string, planId: string) => string;
@@ -48,6 +52,8 @@ export function phoneKeys(): PhoneKey[] {
   return [
     k("owner", "the sign-in: refresh token and account", () => SESSION_KEY),
     k("owner", "whose sign-up is not finished", () => PENDING_KEY),
+    k("owner", "this phone's ID in the API's list of push addresses", () => PUSH_KEY),
+    k("told", "an \"I'm home\" the crew never had: the plan and the time", () => NOT_TOLD_KEY),
     k("account", "sign-up answers so far", (u) => accountKeys.onboardingDraft(u)),
     k("account", "answers kept on this phone", (u) => accountKeys.localAnswers(u)),
     k("account", "when they said Not now to the age question", (u) => accountKeys.ageLater(u)),
@@ -80,6 +86,7 @@ export function phoneKeys(): PhoneKey[] {
     k("phone", "smaller photos", () => LOW_DATA_KEY),
     k("phone", "light or dark", () => THEME_KEY),
     k("phone", "reduce motion", () => REDUCE_MOTION_KEY),
+    k("phone", "pushes still to be stopped; goes when that is done", () => PUSH_STOP_KEY),
     k("phone", "accounts still being cleared; goes when that is done", () => LEAVING_KEY),
   ];
 }

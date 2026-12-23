@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from "vitest";
 import { memoryKv } from "../kv.web";
 import { LeavingKv } from "../leaving";
 // The native file by its full name: in tests the .web.ts twin wins otherwise.
-import { clearAlerts } from "../notifications.ts";
+import { clearAlerts, unregisterPush } from "../notifications.ts";
 import { makeClient } from "../api";
 import { phoneData, phoneKeys } from "../phoneKeys";
 import { SessionStore } from "../session";
@@ -52,6 +52,7 @@ const WRITERS = [
   "src/features/ask/model/caps.ts: askKeys.caps(who)",
   "src/features/ask/voice/micConsent.ts: askKeys.mic(d.who)",
   "src/features/explore/hub/location.ts: areaKey(who)",
+  "src/features/night/data/notTold.ts: KEY",
   "src/features/night/data/squareUp.ts: nightKeys.squareUp(owner, su.planId)",
   "src/features/night/data/store.ts: nightKeys.card(card.myId, card.planId)",
   "src/features/night/data/store.ts: nightKeys.contact(userId)",
@@ -81,6 +82,8 @@ const WRITERS = [
   "src/shell/leaving.ts: key",
   "src/shell/prefs.ts: FIRST_OPEN_KEY",
   "src/shell/prefs.ts: PENDING_KEY",
+  "src/shell/push.ts: PUSH_KEY",
+  "src/shell/push.ts: PUSH_STOP_KEY",
   "src/shell/session.ts: KEY",
 ];
 
@@ -147,10 +150,11 @@ describe("each key does what the list says", () => {
     expect(alerts).toHaveBeenCalledTimes(1);
   });
 
-  it("on a phone: alerts set and showing go, and pushes stop, each tried even when one fails", async () => {
+  it("on a phone: alerts set and showing go, each tried even when one fails, and pushes stop", async () => {
     await clearAlerts();
     expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalled();
     expect(Notifications.dismissAllNotificationsAsync).toHaveBeenCalled();
+    await unregisterPush();
     expect(Notifications.unregisterForNotificationsAsync).toHaveBeenCalled();
   });
 

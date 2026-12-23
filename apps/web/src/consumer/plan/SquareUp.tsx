@@ -8,17 +8,21 @@ import { money } from "../lib/format";
 import { useSession } from "../session/SessionProvider";
 import { ActionButton, Card, Chip, ChipRow, ErrorState, Heading, Notice, SegmentedControl, TextField } from "./kit";
 import { calculateSquareUp, type SquareUpReply } from "./squareup-action";
+import { loadGuests, memberPayers, type GuestsLoad, type Payer } from "./squareup-people";
 import { planTitle, type Plan } from "./words";
 
 const TIPS = [0, 5, 10, 15];
 
-const payers = (plan: Plan) => plan.members.filter((m) => m.joinApproved && m.state !== "out").sort((a, b) => (a.role === "organiser" ? -1 : b.role === "organiser" ? 1 : 0)).map((m) => m.userId);
+/** Who starts in the split, the organiser first: rounding ties go to the earliest person. */
+const starters = (people: Payer[]) => people.filter((p) => p.paying).sort((a, b) => Number(b.organiser) - Number(a.organiser)).map((p) => p.id);
 
 /** `initial` starts the page without the API (tests and the screenshot script); pages never pass it. */
 export function SquareUp({ planId, initial }: { planId: string; initial?: { plan?: Plan; total?: string; mode?: "even" | "custom"; reply?: SquareUpReply; failed?: boolean } }) {
   const { api } = useSession();
   const [plan, setPlan] = useState<Plan | null>(initial?.plan ?? null);
-  const [included, setIncluded] = useState<string[]>(() => (initial?.plan ? payers(initial.plan) : []));
+  const [included, setIncluded] = useState<string[]>(() => (initial?.plan ? starters(memberPayers(initial.plan)) : []));
+  const [guests, setGuests] = useState<GuestsLoad>({ guests: [], failed: false });
+  const [reloading, setReloading] = useState(false);
   const [mode, setMode] = useState<"even" | "custom">(initial?.mode ?? "even");
   const [total, setTotal] = useState(initial?.total ?? "");
   const [tip, setTip] = useState(10);
@@ -29,19 +33,36 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
 
   useEffect(() => {
     let gone = false;
-    api.call("getPlan", { params: { planId } }).then((r) => {
+    const load = async () => {
+      const { plan: p } = await api.call("getPlan", { params: { planId } });
+      // The guests come before the page opens, so nobody works out a split without them.
+      const g = await loadGuests(api, p);
       if (gone) return;
-      setPlan(r.plan);
-      setIncluded(payers(r.plan));
-    }, () => !gone && setFailed(true));
+      setGuests(g);
+      setIncluded(starters([...memberPayers(p), ...g.guests]));
+      setPlan(p);
+    };
+    load().catch(() => !gone && setFailed(true));
     return () => { gone = true; };
   }, [api, planId]);
 
   if (failed && !plan) return <div className="plw-page plw-narrow"><ErrorState kind="broke" onAction={() => location.reload()} /></div>;
   if (!plan) return <div className="plw-page"><LoadingState label="Loading" /></div>;
-  const name = (id: string) => plan.members.find((m) => m.userId === id)?.firstName ?? "Guest";
+  const people = [...memberPayers(plan), ...guests.guests];
+  const name = (id: string) => people.find((p) => p.id === id)?.name ?? "Guest";
   const organiser = plan.members.find((m) => m.role === "organiser");
   const totalNum = Math.round(Number(total.replace(/[, ]/g, "")));
+
+  const reloadGuests = async () => {
+    setReloading(true);
+    const g = await loadGuests(api, plan);
+    setReloading(false);
+    if (g.failed) return;
+    setGuests(g);
+    setIncluded((xs) => [...xs, ...starters(g.guests).filter((id) => !xs.includes(id))]);
+    // Shares worked out without them are wrong now.
+    setReply(null);
+  };
 
   const calc = async () => {
     setBusy(true);
@@ -72,21 +93,27 @@ export function SquareUp({ planId, initial }: { planId: string; initial?: { plan
           </fieldset>
           <SegmentedControl label="How to split" value={mode} onChange={(v) => setMode(v as "even" | "custom")} options={[{ value: "even", label: "Split evenly" }, { value: "custom", label: "Some pay a set amount" }]} />
           <fieldset className="plw-fieldset">
-            <legend className="plw-label t-overline">Who&apos;s paying</legend>
+            <legend className="plw-label t-overline">Who&apos;s paying · {included.length}</legend>
             <div className="plw-stack">
-              {plan.members.filter((m) => m.joinApproved).map((m) => {
-                const on = included.includes(m.userId);
+              {people.map((p) => {
+                const on = included.includes(p.id);
                 return (
-                  <div key={m.userId} className="plw-payer">
-                    <Chip selected={on} onClick={() => setIncluded((xs) => (on ? xs.filter((x) => x !== m.userId) : [...xs, m.userId]))}>{m.firstName ?? "Guest"}{m.role === "organiser" ? " (organiser)" : ""}</Chip>
+                  <div key={p.id} className="plw-payer">
+                    <Chip selected={on} onClick={() => setIncluded((xs) => (on ? xs.filter((x) => x !== p.id) : [...xs, p.id]))}>{p.name}{p.organiser ? " (organiser)" : ""}</Chip>
                     {mode === "custom" && on ? (
-                      <TextField className="plw-amount" label={`Set amount for ${m.firstName ?? "Guest"} (optional)`} hideLabel placeholder="Set amount" inputMode="numeric" value={fixed[m.userId] ?? ""} onChange={(e) => setFixed((f) => ({ ...f, [m.userId]: e.target.value.replace(/[^0-9, ]/g, "") }))} maxLength={10} />
+                      <TextField className="plw-amount" label={`Set amount for ${p.name} (optional)`} hideLabel placeholder="Set amount" inputMode="numeric" value={fixed[p.id] ?? ""} onChange={(e) => setFixed((f) => ({ ...f, [p.id]: e.target.value.replace(/[^0-9, ]/g, "") }))} maxLength={10} />
                     ) : null}
                   </div>
                 );
               })}
             </div>
           </fieldset>
+          {guests.failed ? (
+            <div className="plw-stack">
+              <Notice tone="warning">Guests who joined by the link didn&apos;t load, so they aren&apos;t in the split.</Notice>
+              <ActionButton kind="tinted" size="sm" loading={reloading} onClick={() => void reloadGuests()}>Reload guests</ActionButton>
+            </div>
+          ) : null}
           <ActionButton type="submit" full loading={busy} disabled={!included.length || !(totalNum > 0)}>Work it out</ActionButton>
         </form>
       </Card>

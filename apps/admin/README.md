@@ -20,7 +20,7 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
 - Tests: 21 unit, 99 database (each file rolled back), 13 browser (F-11 and the 60-items check).
   B08's own suite shows no new failures with this migration (`scripts/b08-suite.sh`: 1,024 coverage
   checks with it, 1,008 without; every other file identical).
-- Reviews (Opus, three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
+- Reviews (three rounds, the cap for a large workstream): round 1 found 1 blocker and 8 majors,
   round 2 0 and 6, round 3 0 and 4 (one a regression from a round 2 fix). A last check of the round 3
   fixes found 2 gaps (raw facts reloaded onto a removed place; merge chains longer than one hop), now
   closed. Everything has a test in `test/db/review-fixes.test.ts`; most minors fixed (see "Open").
@@ -87,6 +87,39 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   `hand_check_items`, `private.admin_hand_check_draw` and `_record`). Hand-check answers never go in
   `spot_checks`, so they cannot move the source breaker. The draw rule is mirrored in
   `src/lib/handcheck.ts` (`allocate`); keep the two in step.
+
+## Data quality by source (pu2, plan/19 row U2)
+
+- `/quality/sources` (linked from `/quality`, the nav and `/sources`) has one row per source: state
+  (on, paused, opted out, human-only, or "not set up yet" for a plan/19 2.14 source with no row), last
+  data received, last run recorded, freshness, rows stored, and the kill switch. Below it, coverage by
+  the same ten area rows as `/quality`: live places for a places source, live events for an events
+  source, items with trend counts in the last 7 days for a trends source. "none" means zero.
+- The switch is the existing `source.update` form on `/sources` (same actions, same rights): anyone on
+  the hub may pause, only the founder turns a source back on, a reason is required. There is no second
+  switch. Opt-out changes stay on `/sources`.
+- Freshness: places sources are stale after 8 days, events after 36 hours, trend counts after 3 hours,
+  by the newest row the source stored. "never" when nothing was stored. A paused or opted-out source
+  says paused or opted out, not stale. Sources that are not one of the 2.14 jobs (open datasets, our
+  own checks) have no limit and are listed apart. The list of 2.14 sources and their keys is
+  `src/lib/sourcequality.ts` (`KNOWN_SOURCES`); a key with no row yet shows as not set up, and this page
+  never inserts or renames a source.
+- "Last data received" is the newest row the source stored in any table that records a source (field
+  values, source links, outside IDs, ratings, excerpts, photos, event sightings, buzz counts, venue
+  changes, candidates, and the trend tables of the Instagram and TikTok jobs where they exist). "Last
+  run recorded" is the newest `discovery_runs` row. The scraper jobs keep their own run record in a file
+  on the server, which the console cannot read; for a true last run a job must write a `discovery_runs`
+  row (`source_id`, `started_at`, and `finished_at` when it ends, plus its counts) for each run.
+- SQL: `supabase/migrations/20261224020500_pu2_01_source_quality.sql` (`admin_source_quality`,
+  `admin_source_quality_areas`, helper `private.source_quality_extra`). Same readers as the by-area
+  views: curator, ops and founder, with the second factor. The migration ends with a list of the read
+  paths that honour a paused source (events and places included). A place the switch hid stays readable
+  to the approved members of a plan that already chose it (the winning pitch or a live booking).
+  It stays off the map, search and other plans' bookings. Before a plan has a winner, its members see the
+  place as no longer listed. Nothing puts a listing live while its sources are all off, a decision to hide
+  it made meanwhile stands, and two switches made at once run one after the other. An event with no live source left is hidden too
+  (`listing_status`), and both are applied to sources already switched off when the migration runs.
+  Tests: `test/unit/sourcequality.test.tsx`, `test/db/sourcequality.test.ts`.
 
 ## Weekly summary of the test groups (pt5a)
 

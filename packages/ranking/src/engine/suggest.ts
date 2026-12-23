@@ -285,6 +285,8 @@ function scoreOf(s: EngineSignals, unconfirmed: number): number {
 function flagsOf(item: EngineItem, s: EngineSignals, c: Ctx): string[] {
   const out = new Set(item.flags ?? []);
   if (item.kind === "place" && s.open === null) out.add("hours_unknown");
+  // A budget cannot be checked against a price we do not hold.
+  if (typeof c.ask.budgetMax === "number" && item.free !== true && !Number.isFinite(item.pricePerHead)) out.add("price_unknown");
   for (const d of c.ask.diets ?? []) if (!item.dietsYes) out.add(`unconfirmed:diet:${d}`);
   for (const al of c.ask.allergies ?? []) if (!(item.allergenSafe ?? []).includes(al)) out.add(`unconfirmed:allergy:${al}`);
   if (typeof c.ask.groupSize === "number" && c.ask.groupSize > 1 && typeof item.capacity !== "number") out.add("capacity_unknown");
@@ -386,7 +388,7 @@ export function suggest(ask: EngineAsk, items: readonly EngineItem[], options: E
     }
     const s = signalsOf(item, c);
     const flags = flagsOf(item, s, c);
-    const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown").length;
+    const unconfirmed = flags.filter((f) => f.startsWith("unconfirmed:") || f === "hours_unknown" || f === "capacity_unknown" || (f === "price_unknown" && typeof ask.budgetMax === "number")).length;
     // What still touches a kept item is a warning: a warn, or a hide on an item with no area.
     const warn = advisoryFor(item, advisories, c);
     if (warn.length > 0) flags.push(...warn.map((x) => `advisory:${lc(x.areas[0] ?? "*")}`));

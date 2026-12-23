@@ -25,20 +25,36 @@ import { useNight } from "../data/useNight";
 import { useNightMarks } from "../data/useNightMarks";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
 import { HomeSafeSkeleton } from "../ui/skeletons";
+import { liveOnWeb, useSpoken } from "../ui/spoken";
 
 export function HomeSafeScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
   return (
-    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />}>
+    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Home safe?" testID="home-safe" skeleton={<HomeSafeSkeleton />} always={<Emergency />}>
       {(card) => <HomeSafe card={card} n={n} />}
     </NightFrame>
   );
 }
 
-function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
+/** The emergency numbers. They need no plan and nothing from the phone's storage, so they never wait. */
+function Emergency() {
   const c = useTheme().colors;
+  const { device } = useNightPorts();
+  return (
+    <View style={{ marginTop: 22, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
+      <Text variant="label">In danger? Call for help.</Text>
+      <View style={{ flexDirection: "row", gap: 8 }}>
+        {EMERGENCY_NUMBERS.map((num) => (
+          <Button key={num} style={{ flex: 1 }} size="sm" variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight> }) {
   const api = useApi();
   const analytics = useAnalytics();
   const play = useHaptics();
@@ -180,6 +196,16 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
   const crewAsked = crewAskedMe(marks.view);
   const asking = state === "due" || state === "second" || state === "missed" || (phase === "after" && state === "off") || (crewAsked && state !== "done");
 
+  const doneLine = s?.told
+    ? "Your crew can see it on the night card. Sleep well."
+    : busy
+      ? "Sending to your crew…"
+      : refusal
+        ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
+        : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself.";
+  // Spoken only once the person has tapped something here: opening the screen says nothing by itself.
+  useSpoken(state === "done" ? `You're home. ${doneLine}` : note?.text ?? null, busy || note !== null);
+
   // What the phone keeps is read before anything below the header is drawn, so nothing jumps (M9-05).
   const ready = s !== null && contact !== undefined;
 
@@ -193,13 +219,7 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
           <Card style={{ padding: 18 }}>
             <View style={{ gap: 6 }} testID="home-done">
               <Text variant="title-2" heading>You're home.</Text>
-              <Text variant="body" color="text-2" testID="home-done-line" aria-live="polite">{s?.told
-                ? "Your crew can see it on the night card. Sleep well."
-                : busy
-                  ? "Sending to your crew…"
-                : refusal
-                  ? `${refusedText(refusal)} Your crew wasn't told. You can message them yourself.`
-                  : "Your crew hasn't been told yet. We'll keep trying while Plansy is open, or message them yourself."}</Text>
+              <Text variant="body" color="text-2" testID="home-done-line" aria-live={liveOnWeb()}>{doneLine}</Text>
               {/* One button either way. After a refusal it asks once more: the plan may be on again, or the person back on it. */}
               {s?.told || busy ? null : refusal
                 ? <Button variant="secondary" size="sm" onPress={() => void tellAgain()} testID="check-again">Check again</Button>
@@ -276,17 +296,9 @@ function HomeSafe({ card, n }: { card: NightCard; n: ReturnType<typeof useNight>
           ))}
         </View>
         <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Use the ride app's own "share trip" so someone can follow the ride.</Text>
-
-        <View style={{ marginTop: 22, padding: 14, borderRadius: 14, backgroundColor: c["error-soft"], gap: 8 }} testID="emergency">
-          <Text variant="label">In danger? Call for help.</Text>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            {EMERGENCY_NUMBERS.map((num) => (
-              <Button key={num} style={{ flex: 1 }} size="sm" variant="danger" onPress={() => void device.open(telUrl(num))} testID={`call-${num}`}>{`Call ${num}`}</Button>
-            ))}
-          </View>
-        </View>
       </Appear>
       )}
+      <Emergency />
     </Screen>
   );
 }

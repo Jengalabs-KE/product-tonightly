@@ -26,5 +26,20 @@ Not done yet (waits for "go on"):
 - The smallest fixes for the report have not been tried.
 - The report `.review/pexmcc-r1.md` is not written, so there is no verdict yet.
 
+## Findings so far (not final)
+
+Seen in the first run of my cases:
+- "Same event" leaves the old time on show when both times were listed together in one read before the old one went.
+  This worked on the old code (399468e2c), so the fix for finding 1 broke it.
+- One approved event and one unanswered (or rejected) event, then a read with only a new time: approving the new time
+  replaces the approved event, not the nearest one.
+- Two approved events, one moves: the card can suggest the other one, and Merge then hides the moved event. It depends
+  on random ids, so it is to be repeated.
+- Smaller: a daily show whose feed lists only the next night is taken for a moved time; staff hide the old listing
+  first and the new one gets no ticket link; finding 5 of the last check is still there, as the job says.
+
+Main moved to c12aff4cd: none of its changes touch these files, and the branch still merges cleanly.
+Ready to run after "go on": my cases on the trial merge, the old code and a scratch copy with the smallest fixes.
+
 ## To clean up at the end
 Databases `tonightly_pexmcc_rev1`, `tonightly_pexmcc_rev1b`, `tonightly_pexmcc_rev1c`.

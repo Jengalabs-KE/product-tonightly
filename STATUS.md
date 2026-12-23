@@ -12,6 +12,10 @@ Third check (`.review/pf25-c2.md`): no blockers, no majors. The migration was re
 
 Open: the three one-line minors in the review. Own task before any real venue: the booking agent can still confirm a table the plan has moved away from (older than this work).
 
+## 23 Dec 2026: premium feel, phone night and party screens (pfp6), checked and ready to land
+
+Review `.review/pfp6-r1.md`: no blockers, no majors, six minors. Not yet tried on a real phone: see the list in the review.
+
 ## 23 Dec 2026: takedown drill and deletion in every store (pf18), checked and ready to land
 
 Fourth check (`.review/pf18-c3.md`): no blockers, no majors. Migration `20261222180000` is older than ones already on main: the deploy must allow it to be applied after them.

@@ -148,3 +148,27 @@ describe("the live album port", () => {
     expect(big.steps).toContain("discard file:///cache/clean.jpg");
   });
 });
+
+describe("P6 on the album: M3-15 and M9-05", () => {
+  it("holds the photos' place while the list loads, then fades each photo in", async () => {
+    let done!: (a: AlbumView) => void;
+    const port = { ...fakePort(album()), list: () => new Promise<AlbumView>((r) => (done = r)) };
+    render(wrap(<NightAlbum planId={PLAN} port={port} />));
+    expect(id("album-skeleton").getAttribute("aria-label")).toBe("Loading the photos");
+    done(album());
+    await waitFor(() => expect(id("album-photos")).toBeTruthy());
+    expect(screen.queryByTestId("album-skeleton")).toBeNull();
+    const photo = id(`album-photo-${P1}`).querySelector("img")!;
+    expect(photo.getAttribute("data-fade")).toBe("180");
+    expect(photo.getAttribute("alt")).toBe("Photo added by Testguest");
+  });
+
+  it("the consent tick answers a touch", async () => {
+    render(wrap(<NightAlbum planId={PLAN} port={fakePort(album())} />));
+    await waitFor(() => expect(id("album-consent")).toBeTruthy());
+    const el = id("album-consent");
+    fireEvent.mouseDown(el, { button: 0 });
+    await waitFor(() => expect(Number(el.style.opacity || "1")).toBeLessThan(1));
+    fireEvent.mouseUp(el, { button: 0 });
+  });
+});

@@ -164,6 +164,21 @@ export function useShellIfAny(): ShellDeps | null {
 export const useApi = (): Client => useShell().api;
 export const useAnalytics = (): Analytics => useShell().analytics;
 
+const noSession = () => () => undefined;
+
+/**
+ * Does the person signed in say they are under 18? Lists that can hold places and events load again when it changes,
+ * so an 18+ place already on screen goes at once. False with no shell (screens on fixtures).
+ */
+export function useSaidUnder18(): boolean {
+  const session = useContext(Ctx)?.session;
+  const read = () => {
+    const s = session?.getState();
+    return s?.status === "signedIn" && s.user.saidUnder18 === true;
+  };
+  return useSyncExternalStore(session?.subscribe ?? noSession, read, read);
+}
+
 export function useSession(): SessionState {
   const { session } = useShell();
   return useSyncExternalStore(session.subscribe, session.getState, session.getState);

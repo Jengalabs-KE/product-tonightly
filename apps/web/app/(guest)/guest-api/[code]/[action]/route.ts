@@ -3,6 +3,7 @@
  * (GET spots). The token comes from the cookie. `join` sets the cookie; nothing here sends the token
  * to the page.
  */
+import { viewerHeaders } from "@/src/consumer/lib/server-api";
 import { backend } from "../../../_lib/guest/backend";
 import { cleanFirstName, MAX_QUESTION, MAX_SPOT_QUERY, VOTE_VALUES, type GuestState, type IDecideSuggest, type JoinAnswer, type PitchTarget, type VoteValue } from "../../../_lib/guest/contract";
 import { cardResponse, crossSite, json, outcomeResponse, readBody } from "../../../_lib/guest/http";
@@ -40,7 +41,8 @@ export async function GET(req: Request, { params }: Ctx) {
   if (t.state !== "token") return cardResponse(fail("bad_token"));
   const q = (new URL(req.url).searchParams.get("q") ?? "").trim();
   if (q.length < 2 || q.length > MAX_SPOT_QUERY) return bad("Type at least 2 letters of the place's name.");
-  return outcomeResponse(await (await backend()).spots(code, t.token, q), (v) => v);
+  // Someone signed in here who says they are under 18 is not shown 18+ places in this search either.
+  return outcomeResponse(await (await backend()).spots(code, t.token, q, await viewerHeaders()), (v) => v);
 }
 
 export async function POST(req: Request, { params }: Ctx) {

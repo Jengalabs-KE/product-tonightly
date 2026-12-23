@@ -35,6 +35,11 @@ const COLS = `k.id, k.place_id, k.event_id, k.author_id, k.former_user, k.overal
  */
 const LISTED = "private.take_listed(k.place_id, k.event_id)";
 
+/** The Take is about an 18+ place, or an event that is 18+ or at an 18+ venue. */
+const ADULT = `exists (select 1 from public.places ap where ap.id = k.place_id and ap.age_limit >= 18)
+  or exists (select 1 from public.events ae left join public.places ap on ap.id = ae.place_id
+              where ae.id = k.event_id and greatest(ae.age_limit, ap.age_limit) >= 18)`;
+
 /** Which Takes a list asks for. Every list is read as the caller, under row-level security. */
 export type TakeFilter =
   | { placeId: string; network: boolean }
@@ -53,6 +58,8 @@ export async function listTakes(
   viewer: string | null,
   filter: TakeFilter,
   page: { before?: string; limit: number },
+  /** Leave out Takes on 18+ places and events (lib/age.ts). The person's own always stay. */
+  young = false,
 ): Promise<{ takes: Take[]; nextBefore: string | null }> {
   const rows = await deps.db.asCaller(viewer, async (tx) => {
     const where: string[] = ["k.deleted_at is null"];
@@ -72,6 +79,7 @@ export async function listTakes(
       if ("placeId" in filter) where.push(`k.place_id = ${arg(filter.placeId)} and private.place_is_live(k.place_id)`);
       if ("eventId" in filter) where.push(`k.event_id = ${arg(filter.eventId)} and private.event_is_live(k.event_id)`);
       if ("authorId" in filter) where.push(`k.author_id = ${arg(filter.authorId)} and ((${own}) or ${LISTED})`);
+      if (young) where.push(`((${own}) or not (${ADULT}))`);
       if ("network" in filter && filter.network) {
         where.push(`k.author_id in (select f.followed_id from public.follows f where f.follower_id = ${arg(viewer)}::uuid)`);
       }
@@ -91,10 +99,10 @@ export async function listTakes(
 }
 
 /** One Take as the caller sees it, or null when they may not see it. */
-export async function readTake(deps: Deps, viewer: string | null, takeId: string): Promise<Take | null> {
+export async function readTake(deps: Deps, viewer: string | null, takeId: string, young = false): Promise<Take | null> {
   const rows = await deps.db.asCaller(viewer, (tx) =>
     tx.unsafe(`select ${COLS} from public.takes k where k.id = $1 and k.deleted_at is null
-                and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes') and ${LISTED}) or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
+                and ((k.status = 'live' and private.audience_allows(k.author_id, 'takes') and ${LISTED}${young ? ` and not (${ADULT})` : ""}) or ($2::uuid is not null and k.author_id = $2::uuid))`, [takeId, viewer]) as unknown as Promise<TakeRow[]>,
   );
   if (!rows[0]) return null;
   return (await decorate(deps, viewer, rows))[0]!;

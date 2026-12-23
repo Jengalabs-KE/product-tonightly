@@ -2,6 +2,7 @@
 // GET /places/:placeId/takes and GET /places/:placeId/ratings. They are not in packages/contracts
 // yet, so the typed client cannot call them; this file reads them by hand and checks the shape.
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { viewerHeaders } from "@/src/consumer/lib/server-api";
 
 export type TakeCard = {
   id: string;
@@ -192,7 +193,7 @@ export function toRatings(v: unknown): RatingsCard | null {
 }
 
 async function getJson(path: string, revalidate: number): Promise<unknown> {
-  const res = await fetch(`${API_URL_SERVER}${path}`, { next: { revalidate } } as RequestInit);
+  const res = await fetch(`${API_URL_SERVER}${path}`, { headers: await viewerHeaders(), next: { revalidate } } as RequestInit);
   if (!res.ok) throw new Error(`API ${res.status} on ${path}`);
   return res.json();
 }

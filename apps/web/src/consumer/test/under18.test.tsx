@@ -62,6 +62,30 @@ describe("the web server's reads", () => {
   });
 });
 
+describe("reads that do not go through the shared client", () => {
+  const TAKE = "11111111-1111-4111-8111-111111111111";
+  const headers = async (read: () => Promise<unknown>) => {
+    const fetch = vi.fn(async (_url: string, _init?: RequestInit) => new Response("{}", { status: 200, headers: { "content-type": "application/json" } }));
+    vi.stubGlobal("fetch", fetch);
+    await read();
+    return fetch.mock.calls.map((c) => new Headers(c[1]?.headers).get("x-leave-out-18"));
+  };
+
+  it("a place's Takes, dishes and ratings, one Take's page and its photo say it too", async () => {
+    const { placeDishes, placeRatings, placeTakes } = await import("@/app/(consumer)/_lib/takes");
+    const page = await import("@/app/(consumer)/takes/[takeId]/page");
+    const photo = await import("@/app/(consumer)/takes/[takeId]/photos/[photoId]/route");
+    const reads = [
+      () => placeTakes("p1"), () => placeDishes("p1"), () => placeRatings("p1"),
+      () => page.default({ params: Promise.resolve({ takeId: TAKE }) }),
+      () => photo.GET(new Request("http://x.test"), { params: Promise.resolve({ takeId: TAKE, photoId: TAKE }) }),
+    ];
+    for (const read of reads) expect(await headers(read)).toEqual([null]);
+    h.jar.set("pl_u18", "1");
+    for (const read of reads) expect(await headers(read)).toEqual(["1"]);
+  });
+});
+
 describe("the cookie", () => {
   const show = (state: typeof h.state) => {
     h.state = state;

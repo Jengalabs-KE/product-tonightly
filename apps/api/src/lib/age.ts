@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import type { Deps } from "../deps";
 import type { Tx } from "./db";
-import { ApiError } from "./errors";
+import { ApiError, notFound } from "./errors";
 
 /**
  * Who 18+ and 21+ places are kept away from (docs/product/12 section 7, decision 58): only people who
@@ -60,6 +60,12 @@ export const OWN_UNDER_18 = "That place is 18+, and you told us you're under 18,
 /** Refuses an 18+ place, event or thing to do for someone who said they are under 18. */
 export async function refuseAdultTarget(tx: Tx, userId: string, t: Target): Promise<void> {
   if ((await saidUnder18(tx, userId)) && (await isAdultTarget(tx, t))) throw new ApiError(409, "conflict", OWN_UNDER_18);
+}
+
+/** The same for a page or a list about one of them: it answers as not listed, and says why. */
+export async function hideAdultTarget(deps: Pick<Deps, "db">, userId: string | null | undefined, t: Target, c?: Pick<Context, "req">): Promise<void> {
+  if ((await leaveOut18(deps, userId, c)) && (await deps.db.service(null, (tx) => isAdultTarget(tx, t))))
+    throw notFound(`That ${t.eventId ? "event" : t.activityId ? "thing to do" : "place"} is 18+, and you told us you're under 18.`);
 }
 
 /** The booking of a plan: neither the organiser nor anyone who is in may have said they are under 18. */

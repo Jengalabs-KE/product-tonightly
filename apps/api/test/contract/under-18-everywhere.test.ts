@@ -6,7 +6,9 @@
  */
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { MockPush, Notifier } from "../../src/modules/whatsapp/notify-lib";
 import { LEAVE_OUT_18_HEADER } from "../../src/lib/age";
+import { buildRepeatDraft } from "../../src/modules/plans/repeat";
 import { caller, expectApiError, nairobi, seedEvent, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
 import { call, lockedPlan, ok, record, type Crew, type Person } from "./bookings-self-helpers";
 
@@ -24,9 +26,10 @@ const OWN = /you told us you're under 18/;
 const GENERAL = /doesn't fit everyone's needs/;
 const WEB = { [LEAVE_OUT_18_HEADER]: "1" };
 
+const say = (p: Person, saidUnder18 = true) => p.client.call("updateMe", { body: { saidUnder18 } });
 async function under18(): Promise<Person> {
   const p = await signIn(env);
-  await p.client.call("updateMe", { body: { saidUnder18: true } });
+  await say(p);
   return p;
 }
 const word = () => `zq${randomUUID().replace(/-/g, "").slice(0, 10)}`;
@@ -235,10 +238,11 @@ describe("\"We decided in the chat\" and \"I decide\"", () => {
 
   it("an 18+ place decided in the chat is refused: the person is told why, the others are not", async () => {
     for (const [mine, theirs] of [[true, false], [false, true], [false, false]]) {
-      const org = mine ? await under18() : await signIn(env);
+      const org = await signIn(env);
       const friend = theirs ? await under18() : await signIn(env);
       const { open, adult } = await pair();
       const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [open, adult] } });
+      if (mine) await say(org);
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
       const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
       const lock = org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitches.find((p) => p.placeId === adult)!.id, how: "outside" } } });
@@ -352,5 +356,156 @@ describe("parties and older apps", () => {
     expect(await me.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
     expect(await me.client.call("updateMe", { body: { saidUnder18: false } })).toMatchObject({ saidUnder18: false });
     expect(await me.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: false, declared18Plus: true });
+  });
+});
+
+describe("alerts for a freed table or ticket", () => {
+  const HIDDEN = "A listing that is no longer shown";
+  const day = (n: number) => new Date(Date.now() + 3 * 3_600_000 + n * 86_400_000).toISOString().slice(0, 10);
+  const at = (n: number, hhmm: string) => new Date(`${day(n)}T${hhmm}:00+03:00`);
+  const table = (placeId: string) => ({ kind: "table" as const, placeId, day: day(2), from: "19:00", to: "21:00", partySize: 4 });
+
+  it("they cannot switch one on for an 18+ place, or for an event that is 18+ or at an 18+ place", async () => {
+    const { open, adult } = await pair();
+    const atVenue = await seedEvent(env, adult);
+    const own = await seedEvent(env, open);
+    await env.admin.sql`update public.events set age_limit = 18 where id = ${own}`;
+    await env.admin.sql`update public.events set status = 'sold_out' where id = any(${[atVenue, own]}::uuid[])`;
+    for (const body of [table(adult), { kind: "ticket" as const, eventId: atVenue }, { kind: "ticket" as const, eventId: own }]) {
+      expect((await expectApiError(young.client.call("createFreedAlert", { body }), 409, "conflict")).message).toMatch(OWN);
+    }
+    expect((await young.client.call("createFreedAlert", { body: table(open) })).alert.placeId).toBe(open);
+    const other = await signIn(env);
+    expect((await other.client.call("createFreedAlert", { body: table(adult) })).alert.placeId).toBe(adult);
+  });
+
+  it("one switched on before they said it is listed without its name, and named again when they take it back", async () => {
+    const me = await signIn(env);
+    const { mark, open, adult } = await pair();
+    const eventId = await seedEvent(env, adult);
+    await env.admin.sql`update public.events set status = 'sold_out', title = ${`Test ${mark} night`} where id = ${eventId}`;
+    await me.client.call("createFreedAlert", { body: table(open) });
+    await me.client.call("createFreedAlert", { body: table(adult) });
+    await me.client.call("createFreedAlert", { body: { kind: "ticket", eventId } });
+    const names = async () => (await me.client.call("listFreedAlerts")).alerts.map((a) => a.name).sort();
+    const all = [`Test ${mark} bar`, `Test ${mark} cafe`, `Test ${mark} night`];
+    expect(await names()).toEqual(all);
+    await say(me);
+    expect(await names()).toEqual([HIDDEN, HIDDEN, `Test ${mark} cafe`]);
+    await say(me, false);
+    expect(await names()).toEqual(all);
+  });
+
+  it.each(["before the booking is cancelled", "after the alert is queued", "never"])("said %s: the push goes only to someone who said nothing", async (when) => {
+    const me = await signIn(env);
+    await env.admin.sql`insert into public.consents (user_id, type, granted, wording_version, surface) values (${me.userId}, 'notifications', true, 'c-not-2', 'test')`;
+    await env.admin.sql`insert into public.devices (user_id, push_token, platform) values (${me.userId}, ${`ExponentPushToken[test-${me.userId.slice(0, 8)}]`}, 'ios')`;
+    const { adult } = await pair();
+    await me.client.call("createFreedAlert", { body: table(adult) });
+    if (when.startsWith("before")) await say(me);
+    const slot = at(2, "20:00");
+    const [b] = await env.admin.sql<{ id: string }[]>`
+      insert into public.bookings (place_id, attempt, route, state, confirmed_by, requested_slot, confirmed_slot, party_size, code)
+      values (${adult}, 1, 'call_self', 'confirmed', 'user_reported', ${slot}, ${slot}, 4, ${`TNL-${randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase()}`}) returning id`;
+    await env.admin.sql`update public.bookings set state = 'cancelled_by_user' where id = ${b!.id}`;
+    if (when.startsWith("after")) await say(me);
+    // Tomorrow noon by the notifier's clock, so quiet hours do not come into it (as in freed-alerts.test.ts).
+    await env.admin.sql`update public.notifications set payload = payload || ${env.admin.sql.json({ expiresAt: at(2, "18:00").toISOString() })} where user_id = ${me.userId} and type = 'freed_up'`;
+    await new Notifier({ db: env.deps.db, push: new MockPush(), clock: () => at(1, "12:00") }).drain(100, { userId: me.userId });
+    const states = (await env.admin.sql<{ state: string }[]>`select state from public.notifications where user_id = ${me.userId} and type = 'freed_up'`).map((r) => r.state);
+    expect(states).toEqual([when === "never" ? "sent" : "suppressed"]);
+    // One already sent leaves their Activity when they say it, and comes back when they take it back.
+    if (when !== "never") return;
+    const activity = async () => (await me.client.call("listActivity", {})).items.filter((i) => i.type === "freed_up").length;
+    expect(await activity()).toBe(1);
+    await say(me);
+    expect(await activity()).toBe(0);
+    await say(me, false);
+    expect(await activity()).toBe(1);
+  });
+});
+
+describe("saving, suggesting and asking for one", () => {
+  it("they cannot save an 18+ place or event; anyone else can", async () => {
+    const { open, adult } = await pair();
+    const eventId = await seedEvent(env, adult);
+    for (const body of [{ placeId: adult }, { eventId }]) {
+      expect((await expectApiError(young.client.call("createSave", { body }), 404, "not_found")).message).toMatch(OWN);
+      expect((await quiet.client.call("createSave", { body })).save).toMatchObject(body);
+    }
+    expect((await young.client.call("createSave", { body: { placeId: open } })).save.placeId).toBe(open);
+  });
+
+  it("they cannot put one on a plan, at the start or later; a friend who said nothing can", async () => {
+    const { open, adult } = await pair();
+    const [third] = await seedPlaces(env, 1);
+    const start = (who: Person, options: string[]) => who.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", mode: "open", options } });
+    expect((await expectApiError(start(young, [open, adult]), 409, "conflict")).message).toMatch(OWN);
+    const { plan } = await start(young, [open, third!]);
+    const friend = await signIn(env);
+    await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const pitch = (who: Person) => who.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: adult } });
+    expect((await expectApiError(pitch(young), 409, "conflict")).message).toMatch(OWN);
+    expect((await pitch(friend)).pitch.placeId).toBe(adult);
+  });
+
+  it("asking for another place on a decided plan, they cannot name an 18+ one", async () => {
+    const org = await signIn(env);
+    const me = await signIn(env);
+    const places = await seedPlaces(env, 2);
+    const { adult } = await pair();
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: places } });
+    await me.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+    const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+    const [A, B] = places.map((x) => pitches.find((p) => p.placeId === x)!.id);
+    await me.client.call("castVote", { params: { planId: plan.id, pitchId: B! }, body: { value: "in" } });
+    await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: A!, how: "pick" } } });
+    const ask = () => me.client.call("createRepickAsk", { params: { planId: plan.id }, body: { reason: "too_far", placeId: adult } });
+    await say(me);
+    expect((await expectApiError(ask(), 409, "conflict")).message).toMatch(OWN);
+    await say(me, false);
+    expect((await ask()).ask.placeId).toBe(adult);
+  });
+
+  it("repeating a plan leaves last time's 18+ place out of the suggestions", async () => {
+    const org = await signIn(env);
+    const { open, adult } = await pair();
+    const { plan } = await org.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: [open, adult] } });
+    await env.admin.sql`update public.plans set status = 'happened' where id = ${plan.id}`;
+    const offered = () => env.deps.db.service(null, async (tx) => (await buildRepeatDraft(tx, plan.id, org.userId)).suggestedOptions);
+    expect([...(await offered())].sort()).toEqual([open, adult].sort());
+    await say(org);
+    expect(await offered()).toEqual([open]);
+  });
+});
+
+describe("reviews and buzz", () => {
+  it("an 18+ place's reviews, ratings, dishes and buzz are not opened; everyone else sees them", async () => {
+    const { adult } = await pair();
+    const eventId = await seedEvent(env, adult);
+    for (const path of [`/places/${adult}/takes`, `/places/${adult}/dishes`, `/places/${adult}/ratings`, `/places/${adult}/buzz`, `/events/${eventId}/takes`, `/events/${eventId}/buzz`]) {
+      const status = async (who: ReturnType<typeof caller>) => (await who.raw("GET", path)).status;
+      expect([path, await status(young), await status(caller(env, { headers: WEB })), await status(quiet), await status(caller(env))]).toEqual([path, 404, 404, 200, 200]);
+    }
+  });
+
+  it("a Take on an 18+ place is left out of someone's Takes and not opened; their own stays", async () => {
+    const author = await signIn(env);
+    const { open, adult } = await pair();
+    const ids: string[] = [];
+    for (const place of [open, adult]) {
+      const [t] = await env.admin.sql<{ id: string }[]>`
+        insert into public.takes (author_id, place_id, overall, body, status) values (${author.userId}, ${place}, 4, 'Made-up words', 'live') returning id`;
+      ids.push(t!.id);
+    }
+    const list = async (who: ReturnType<typeof caller>) => ((await (await who.raw("GET", `/users/${author.userId}/takes`)).json()) as { takes: { id: string }[] }).takes.map((t) => t.id).sort();
+    const open18 = async (who: ReturnType<typeof caller>) => (await who.raw("GET", `/takes/${ids[1]}`)).status;
+    expect(await list(young)).toEqual([ids[0]]);
+    expect(await list(caller(env, { headers: WEB }))).toEqual([ids[0]]);
+    expect(await list(quiet)).toEqual([...ids].sort());
+    expect([await open18(young), await open18(caller(env, { headers: WEB })), await open18(quiet), await open18(caller(env))]).toEqual([404, 404, 200, 200]);
+    await say(author);
+    expect(await list(author)).toEqual([...ids].sort());
+    expect(await open18(author)).toBe(200);
   });
 });

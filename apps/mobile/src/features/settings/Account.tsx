@@ -31,7 +31,8 @@ export function AccountPage() {
     setForm({ firstName: me.firstName ?? "", handle: me.handle ?? "", bio: profile.data.bio ?? "", food: profile.data.favouriteCuisine ?? "" });
   }
   if (!me) return null;
-  if (profile.loading || !form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
+  // Once the form is up it stays up: the profile loads again after a save and when the switch below changes.
+  if (!form) return <Screen><PageHeader title="Name and profile" />{profile.error ? <LoadError message={profile.error} onRetry={() => void profile.reload()} /> : <Loading />}</Screen>;
 
   // A username can be changed but not removed (the API has no "none"); none yet is fine.
   const handleOk = form.handle ? HANDLE.test(form.handle) : !me.handle;

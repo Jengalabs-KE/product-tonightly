@@ -1,3 +1,4 @@
+import { hideAdultTarget, leaveOut18 } from "../../lib/age";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, conflict, notFound, rateLimited, unauthorised } from "../../lib/errors";
 import {
@@ -440,18 +441,20 @@ export const takeCoreHandlers: TakeHandlers = {
     return { ok: true as const };
   }),
 
-  getTake: takeHandler("getTake", async ({ deps, auth, params }) => {
-    const take = await readTake(deps, auth?.userId ?? null, params.takeId);
+  getTake: takeHandler("getTake", async ({ deps, auth, params, c }) => {
+    const take = await readTake(deps, auth?.userId ?? null, params.takeId, await leaveOut18(deps, auth?.userId, c));
     if (!take) throw notFound("No such Take.");
     return { take };
   }),
 
-  listPlaceTakes: takeHandler("listPlaceTakes", async ({ deps, auth, params, query }) => {
+  listPlaceTakes: takeHandler("listPlaceTakes", async ({ deps, auth, params, query, c }) => {
+    await hideAdultTarget(deps, auth?.userId, params, c);
     if (query.view === "network" && !auth) throw unauthorised("Sign in to see Takes from people you follow.");
     return listTakes(deps, auth?.userId ?? null, { placeId: params.placeId, network: query.view === "network" }, query);
   }),
 
-  getPopularDishes: takeHandler("getPopularDishes", async ({ deps, params, query }) => {
+  getPopularDishes: takeHandler("getPopularDishes", async ({ deps, auth, params, query, c }) => {
+    await hideAdultTarget(deps, auth?.userId, params, c);
     // The function applies every rule itself: a live place with no takedown, live public Takes only,
     // two different people per dish. It gives names and counts, never who.
     const rows = await deps.db.service(null, (tx) => tx<{ name: string; takes: number }[]>`
@@ -459,18 +462,20 @@ export const takeCoreHandlers: TakeHandlers = {
     return { placeId: params.placeId, dishes: rows.map((r) => ({ name: r.name, takes: Number(r.takes) })) };
   }),
 
-  listEventTakes: takeHandler("listEventTakes", async ({ deps, auth, params, query }) => {
+  listEventTakes: takeHandler("listEventTakes", async ({ deps, auth, params, query, c }) => {
+    await hideAdultTarget(deps, auth?.userId, params, c);
     if (query.view === "network" && !auth) throw unauthorised("Sign in to see Takes from people you follow.");
     return listTakes(deps, auth?.userId ?? null, { eventId: params.eventId, network: query.view === "network" }, query);
   }),
 
-  listUserTakes: takeHandler("listUserTakes", async ({ deps, auth, params, query }) =>
-    listTakes(deps, auth?.userId ?? null, { authorId: params.userId }, query),
+  listUserTakes: takeHandler("listUserTakes", async ({ deps, auth, params, query, c }) =>
+    listTakes(deps, auth?.userId ?? null, { authorId: params.userId }, query, await leaveOut18(deps, auth?.userId, c)),
   ),
 
   listMyTakes: takeHandler("listMyTakes", async ({ deps, user, query }) => listTakes(deps, user.userId, { mine: true }, query)),
 
-  getPlaceRatings: takeHandler("getPlaceRatings", async ({ deps, auth, params }) => {
+  getPlaceRatings: takeHandler("getPlaceRatings", async ({ deps, auth, params, c }) => {
+    await hideAdultTarget(deps, auth?.userId, params, c);
     const stats = await deps.db.service(null, async (tx) => {
       const [p] = await tx<{ live: boolean; minN: number | null }[]>`
         select private.place_is_live(id) as live, (private.config_value('ratings.min_takes_for_number', city_id) #>> '{}')::int as min_n

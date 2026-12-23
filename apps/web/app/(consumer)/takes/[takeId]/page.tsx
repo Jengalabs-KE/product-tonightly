@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ErrorState, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "@/src/consumer/components/links";
 import { API_URL_SERVER } from "@/src/consumer/lib/config";
+import { viewerHeaders } from "@/src/consumer/lib/server-api";
 import { composeHref } from "../_lib/compose";
 import { loadTake, takeView } from "../_lib/takes";
 
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "A Take on Plansy", robots: { index: 
 
 export default async function TakePage({ params }: { params: Promise<{ takeId: string }> }) {
   const { takeId } = await params;
-  const r = await loadTake(takeId, API_URL_SERVER);
+  const r = await loadTake(takeId, API_URL_SERVER, fetch, await viewerHeaders());
   if (r.kind === "not_found") notFound();
   if (r.kind === "error") {
     return (

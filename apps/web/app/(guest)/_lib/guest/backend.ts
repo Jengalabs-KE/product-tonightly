@@ -17,7 +17,8 @@ export interface GuestBackend {
   vote(code: string, token: string, pitchId: string, value: VoteValue): Promise<Outcome<GuestCard>>;
   answer(code: string, token: string, state: "in" | "out", rev?: number): Promise<Outcome<GuestCard>>;
   rename(code: string, token: string, firstName: string): Promise<Outcome<GuestCard>>;
-  spots(code: string, token: string, q: string): Promise<Outcome<{ spots: Spot[] }>>;
+  /** `viewer`: what this browser's person says about themselves (server-api.ts `viewerHeaders`). */
+  spots(code: string, token: string, q: string, viewer?: Record<string, string>): Promise<Outcome<{ spots: Spot[] }>>;
   pitch(code: string, token: string, target: PitchTarget): Promise<Outcome<GuestCard>>;
   ask(code: string, token: string, question: string): Promise<Outcome<AskAnswer>>;
   /** plan/25: another time or another listed place, for the organiser to take or leave. */
@@ -73,7 +74,7 @@ async function send(
   token: string | null,
   body?: unknown,
   /** Pitching and Ask: a refusal says why in the API's own words, and a limit stays a 429. */
-  opts: { ownWords?: boolean; limitWords?: boolean; timeoutMs?: number } = {},
+  opts: { ownWords?: boolean; limitWords?: boolean; timeoutMs?: number; headers?: Record<string, string> } = {},
 ): Promise<Outcome<unknown>> {
   if (!isLinkCode(code)) return fail("gone");
   const base = apiBase();
@@ -87,6 +88,7 @@ async function send(
       method,
       headers: {
         accept: "application/json",
+        ...opts.headers,
         ...(await siteHeaders()),
         ...(token ? { "x-guest-token": token } : {}),
         ...(body === undefined ? {} : { "content-type": "application/json" }),
@@ -145,8 +147,8 @@ export function apiBackend(f: Fetch = fetch): GuestBackend {
     answer: async (code, token, state, rev) =>
       asCard(await send(f, code, "/answer", "PUT", token, rev === undefined ? { state } : { state, rev }, rev === undefined ? {} : { ownWords: true })),
     rename: async (code, token, firstName) => asCard(await send(f, code, "/name", "PUT", token, { firstName })),
-    spots: async (code, token, q) => {
-      const o = await send(f, code, `/spots?q=${encodeURIComponent(q)}`, "GET", token, undefined, { ownWords: true });
+    spots: async (code, token, q, viewer) => {
+      const o = await send(f, code, `/spots?q=${encodeURIComponent(q)}`, "GET", token, undefined, { ownWords: true, headers: viewer });
       if (!o.ok) return o;
       return isSpotList(o.value) ? ok(o.value) : fail("unavailable");
     },

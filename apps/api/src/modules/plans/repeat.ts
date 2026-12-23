@@ -11,6 +11,7 @@
  */
 import type { CreatePlanBody, RepeatDraft } from "@tonightly/contracts";
 import type { z } from "zod";
+import { adultIds, saidUnder18 } from "../../lib/age";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { canInvite } from "../crews/routes";
@@ -193,7 +194,7 @@ export async function buildRepeatDraft(tx: Tx, planId: string, by: string, opts:
 
   const limit = source.mode === "simple" ? SIMPLE_MAX : OPEN_MAX;
   // Shape D has one place, the host's. Suggest it so a repeat needs no `options` (one tap), if it still lists.
-  const suggestedOptions = source.shape === "rsvp"
+  const offered = source.shape === "rsvp"
     ? lastWinnerPlaceId && (await tx<{ id: string }[]>`select id from public.places where id = ${lastWinnerPlaceId} and listing_status = 'live'`).length > 0
       ? [lastWinnerPlaceId]
       : []
@@ -206,6 +207,9 @@ export async function buildRepeatDraft(tx: Tx, planId: string, by: string, opts:
            order by p.place_id, p.created_at) x
          order by created_at, place_id limit ${limit}`)
         .map((r) => r.placeId);
+  // Someone who said they are under 18 is not offered last time's 18+ places again.
+  const adult = (await saidUnder18(tx, by)) ? await adultIds(tx, offered) : new Set<string>();
+  const suggestedOptions = offered.filter((id) => !adult.has(id));
 
   return {
     repeatOfPlanId: source.id,

@@ -1,6 +1,6 @@
 import { readLink } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
-import { adultIds, saidUnder18 } from "../../lib/age";
+import { adultIds, hideAdultTarget, saidUnder18 } from "../../lib/age";
 import { isoReq, type Tx } from "../../lib/db";
 import { bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -68,6 +68,7 @@ export const saveHandlers: Handlers = {
     if (body.activityId && !(await listedActivities(deps.db, [body.activityId])).size) {
       throw notFound("That thing to do isn't listed.");
     }
+    await hideAdultTarget(deps, user.userId, body);
     const row = await deps.db.asUser(user.userId, async (tx) => {
       if (!body.activityId && !(await liveTarget(tx, body.placeId, body.eventId))) throw notFound("That place or event isn't listed.");
       // The link is kept as a note only. It is cleaned here again and never fetched.

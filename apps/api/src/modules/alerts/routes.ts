@@ -8,6 +8,7 @@
  * frees up and sent by services/notify under the alert limits. Nothing is booked or held.
  */
 import { FREED_ALERTS_MAX, type FreedAlert } from "@tonightly/contracts";
+import { refuseAdultTarget } from "../../lib/age";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -50,17 +51,20 @@ const toAlert = (r: Row): FreedAlert => ({
 /**
  * The person's alerts that are on and not yet ended. One whose place or event was taken down is still
  * listed (it still counts toward the 3, so it must be switchable off) but without the listing's name.
+ * The same for an 18+ one while the person says they are under 18.
  */
 async function onAlerts(tx: Tx, userId: string, id?: string): Promise<Row[]> {
   return tx<Row[]>`
     select a.id, a.kind, a.place_id, a.event_id,
-           case when private.place_is_live(a.place_id) or private.event_is_live(a.event_id) then coalesce(pl.name, ev.title)
+           case when (private.place_is_live(a.place_id) or private.event_is_live(a.event_id))
+                 and not (greatest(pl.age_limit, ev.age_limit, vp.age_limit, 0) >= 18 and private.said_under_18(a.user_id)) then coalesce(pl.name, ev.title)
                 else 'A listing that is no longer shown' end as name,
            a.day::text as day,
            a.from_min, a.to_min, a.party_size, a.expires_at, a.created_at
       from public.freed_alerts a
       left join public.places pl on pl.id = a.place_id
       left join public.events ev on ev.id = a.event_id
+      left join public.places vp on vp.id = ev.place_id
      where a.user_id = ${userId} and a.off_at is null and a.expires_at > now()
        and (${id ?? null}::uuid is null or a.id = ${id ?? null}::uuid)
      order by a.created_at desc`;
@@ -91,6 +95,7 @@ export const freedAlertHandlers: Handlers = {
                    (now() at time zone coalesce(c.time_zone, 'Africa/Nairobi'))::date::text as today
               from public.places pl left join public.cities c on c.id = pl.city_id where pl.id = ${body.placeId}`;
           if (!p || !p.live) throw notFound("That place isn't listed.");
+          await refuseAdultTarget(tx, user.userId, { placeId: body.placeId });
           await requireMadeUp(deps, tx, body.placeId); // pt4: "Ask them if the table is free" sends people to the venue
           if (!p.takes) throw new ApiError(409, "conflict", "This place doesn't take Plansy bookings, so we can't tell when a table frees up.");
           const ahead = (Date.parse(body.day) - Date.parse(p.today)) / 86_400_000;
@@ -117,6 +122,7 @@ export const freedAlertHandlers: Handlers = {
           select e.listing_status = 'live' and (e.place_id is null or private.place_is_live(e.place_id)) as live
             from public.events e where e.id = ${body.eventId}`;
         if (!ev || !ev.live) throw notFound("That event isn't listed.");
+        await refuseAdultTarget(tx, user.userId, { eventId: body.eventId });
         await requireMadeUp(deps, tx, body.eventId); // pt4
         [existing] = await tx<{ id: string; same: boolean }[]>`
           select id, true as same from public.freed_alerts

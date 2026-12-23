@@ -10,7 +10,7 @@ import { useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View, useWindowDimensions } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
-import { useAnalytics } from "@/src/shell/Shell";
+import { useAnalytics, useSaidUnder18 } from "@/src/shell/Shell";
 import { List, ListRowSkeleton, MOTION, Pressable, Surface, space } from "@/src/ui";
 import { fadeTo } from "@/src/ui/motion";
 import { AreaMap, pinsFor, type Pin } from "../explore/components/AreaMap";
@@ -84,7 +84,8 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   }, [typed]);
 
   const blank = isBlank(state);
-  const key = blank ? null : keyOf(state, where);
+  const young = useSaidUnder18();
+  const key = blank ? null : `${keyOf(state, where)}${young ? ":u18" : ""}`;
   const toPage = useCallback((r: SearchResponse): Page => {
     const at = now?.() ?? new Date();
     return {
@@ -107,7 +108,13 @@ export function SearchView({ load, loadThings, initial, where = {}, view: startV
   const answered = useMemo(() => (ready ? [ready, ...(extra.key === key ? extra.pages : [])] : null), [ready, extra, key]);
   // The last answer stays on screen, faint, until the next one arrives, so typing does not clear the results.
   const [kept, setKept] = useState<Page[] | null>(null);
-  if (answered && answered !== kept) setKept(answered);
+  // Not across the "I'm under 18" switch: the last answer may hold 18+ places.
+  const [keptFor, setKeptFor] = useState(young);
+  if (keptFor !== young) {
+    setKeptFor(young);
+    setKept(null);
+  }
+  else if (answered && answered !== kept) setKept(answered);
   else if (kept && (blank || first.status === "error")) setKept(null);
   const stale = !blank && first.status === "loading" && hasResults(kept?.[0]);
   const pages = answered ?? (stale ? kept! : NO_PAGES);

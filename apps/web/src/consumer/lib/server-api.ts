@@ -6,7 +6,7 @@ import { API_URL_SERVER } from "./config";
 import { UNDER_18_COOKIE } from "./under18";
 
 /** Does this browser's signed-in person say they are under 18? Then the API leaves 18+ and 21+ places out. */
-async function leaveOut18(): Promise<boolean> {
+export async function leaveOut18(): Promise<boolean> {
   try {
     return (await cookies()).get(UNDER_18_COOKIE)?.value === "1";
   } catch (e) {
@@ -14,6 +14,11 @@ async function leaveOut18(): Promise<boolean> {
     if (e instanceof Error && /outside a request scope/.test(e.message)) return false;
     throw e;
   }
+}
+
+/** What a page's own `fetch` to the API must send, when it does not go through `serverApi`. */
+export async function viewerHeaders(): Promise<Record<string, string>> {
+  return (await leaveOut18()) ? { "x-leave-out-18": "1" } : {};
 }
 
 /**

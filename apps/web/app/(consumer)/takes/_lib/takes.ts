@@ -55,11 +55,11 @@ type Fetch = typeof fetch;
 export type TakeLoad = { kind: "ok"; take: Take } | { kind: "not_found" } | { kind: "error" };
 
 /** One Take for the page. A 404 is "not found"; anything else that fails is "error" (the page says try again). */
-export async function loadTake(takeId: string, base: string, f: Fetch = fetch): Promise<TakeLoad> {
+export async function loadTake(takeId: string, base: string, f: Fetch = fetch, viewer: Record<string, string> = {}): Promise<TakeLoad> {
   if (!UUID.test(takeId)) return { kind: "not_found" };
   let res: Response;
   try {
-    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json" }, cache: "no-store" });
+    res = await f(`${base.replace(/\/$/, "")}/takes/${takeId}`, { headers: { accept: "application/json", ...viewer }, cache: "no-store" });
   } catch {
     return { kind: "error" };
   }
@@ -142,9 +142,9 @@ export type PhotoLoad = { kind: "ok"; body: ArrayBuffer; contentType: string } |
  * One photo of a Take, fetched on the server from its short-lived signed link. Only a photo of a Take
  * the API shows to everyone, only an image type the bucket takes, and never more than the bucket's limit.
  */
-export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch): Promise<PhotoLoad> {
+export async function loadPhoto(takeId: string, photoId: string, base: string, f: Fetch = fetch, viewer: Record<string, string> = {}): Promise<PhotoLoad> {
   if (!UUID.test(photoId)) return { kind: "not_found" };
-  const t = await loadTake(takeId, base, f);
+  const t = await loadTake(takeId, base, f, viewer);
   if (t.kind !== "ok") return t;
   const p = t.take.photos.find((x) => x.id === photoId);
   if (!p?.url || !/^https?:\/\//.test(p.url)) return { kind: "not_found" };

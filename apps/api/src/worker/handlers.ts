@@ -1,4 +1,5 @@
 import type { Deps } from "../deps";
+import { endOpenDoorSessions } from "../modules/auth/testers";
 import { agentJobHandlers } from "../modules/bookings/agent/jobs";
 import { partyJobHandlers } from "../modules/parties/jobs";
 import { trendingJobHandlers } from "../modules/places/trending";
@@ -122,15 +123,20 @@ export const jobHandlers: Record<string, JobHandler> = {
     return { due: due.length, deleted, notFound: missing };
   },
 
-  /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days). */
-  "system.auth_cleanup": async (deps) =>
-    deps.db.service(null, async (tx) => {
+  /** Hourly: old sign-in codes (24 h), ended sessions (30 days), old rate-limit windows (2 days), tester codes (30 days after they stop).
+   * With tester codes on, also sign-ins no code opened, and push to testers whose code has ended. */
+  "system.auth_cleanup": async (deps) => {
+    await endOpenDoorSessions(deps);
+    return deps.db.service(null, async (tx) => {
       const codes = await tx`delete from public.auth_codes where created_at < now() - interval '24 hours' returning id`;
       const sessions = await tx`delete from public.api_sessions
         where (revoked_at is not null and revoked_at < now() - interval '30 days') or expires_at < now() - interval '30 days' returning id`;
       const windows = await tx`delete from public.rate_limits where window_start < now() - interval '2 days' returning bucket`;
-      return { codes: codes.length, sessions: sessions.length, rateWindows: windows.length };
-    }),
+      const testers = await tx`delete from public.tester_codes
+        where cancelled_at < now() - interval '30 days' or ends_at < now() - interval '30 days' returning id`;
+      return { codes: codes.length, sessions: sessions.length, rateWindows: windows.length, testerCodes: testers.length };
+    });
+  },
 
   /** Daily: finished jobs (7 days), failed jobs (30 days), old heartbeats. */
   "system.queue_cleanup": async (deps) =>

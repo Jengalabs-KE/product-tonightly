@@ -14,6 +14,8 @@ async function idTokenSignIn(
   provider: IdProvider,
   b: { idToken: string; nonce?: string; firstName?: string; deviceId?: string; platform?: string },
 ) {
+  // While tester codes are on, only a live invite code signs anyone in (pt1).
+  if (deps.config.testerCodes) throw new ApiError(403, "forbidden", "Sign in with your phone number and your invite code.");
   if (!deps.idTokens.configured(provider))
     throw unavailable(`${provider === "google" ? "Google" : "Apple"} sign-in is not set up yet. Use your phone number.`);
   let id;

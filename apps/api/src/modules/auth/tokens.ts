@@ -7,6 +7,8 @@ export interface AccessClaims {
   sub: string;
   sid: string;
   kind: "member" | "guest";
+  /** The session came in with a tester's invite code (pt1). */
+  tester?: boolean;
 }
 
 /**
@@ -17,7 +19,7 @@ export interface AccessClaims {
  */
 export async function signAccessToken(cfg: Config, c: AccessClaims, now = Date.now()): Promise<{ token: string; expiresAt: Date }> {
   const exp = Math.floor(now / 1000) + cfg.accessTokenSeconds;
-  const token = await new SignJWT({ role: "authenticated", sid: c.sid, user_kind: c.kind, is_anonymous: false })
+  const token = await new SignJWT({ role: "authenticated", sid: c.sid, user_kind: c.kind, is_anonymous: false, ...(c.tester ? { tester: true } : {}) })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setSubject(c.sub)
     .setIssuer(ISSUER)
@@ -37,6 +39,9 @@ export async function verifyAccessToken(cfg: Config, token: string): Promise<Acc
     });
     if (typeof payload.sub !== "string" || typeof payload.sid !== "string") return null;
     if (payload.role !== "authenticated") return null;
+    // With tester codes on, a token from any other sign-in (the open test sign-in before the switch, say)
+    // is refused. Every route checks its token here, so no route can miss it.
+    if (cfg.testerCodes && payload.tester !== true) return null;
     const kind = payload.user_kind === "guest" ? "guest" : "member";
     return { sub: payload.sub, sid: payload.sid, kind };
   } catch {

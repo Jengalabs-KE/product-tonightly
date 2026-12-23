@@ -1,5 +1,21 @@
 # Status
 
+## 23 Dec 2026: invite codes for testers (pt1), checked and ready to land
+
+Second check (`.review/pt1-c2.md`): no blockers, no majors, six minors. Switched on only where `TESTER_CODES` is set; see docs/ops/TESTER-CODES.md before switching.
+
+## 23 Dec 2026: a venue's late yes no longer books a table the plan moved away from (pxagent), checked and ready to land
+
+Second check (`.review/pxagent-c2.md`): no blockers, no majors. Fix its minors 1, 2 and 4 before any real venue is switched on. Migration renumbered to 20261223180000. Deploy order: migration, then API, worker and notify.
+
+## 23 Dec 2026: safety reports keep what was added (pxrep), checked and ready to land
+
+Second check (`.review/pxrep-c2.md`): no blockers, no majors, six minors. Migrations renumbered to 20261223160000 and 20261223170000. After the new API is up, run 20261223160000_pxrep_01_reports.sql once more.
+
+## 23 Dec 2026: safer night screens (pxnight), checked and ready to land
+
+Review `.review/pxnight-r1.md`: the branch adds no blocker or major. Three majors in it are older than the branch (safety messages, and what stays on a shared phone) and have their own task.
+
 ## 23 Dec 2026: venue pages: claim by keyboard, and a session that survives a reload (pvven), checked and ready to land
 
 Review `.review/pvven-r1.md`: no blockers, no majors, seven minors (finding 1 is worth doing soon).
@@ -17,6 +33,12 @@ Second check (`.review/pxterms-c2.md`): no blockers, no majors, eight minors. Th
 ## 23 Dec 2026: a way out of the name step (pxname), checked and ready to land
 
 Second check (`.review/pxname-c2.md`): no blockers, no majors, eight minors.
+
+## 23 Dec 2026: safety reports are read before they are closed (pxrep, first fix), ready for its second review
+
+Staff cannot close a report that changed after they opened it, and party safety reports come first. A second report about a Take by the same person is now never dropped: a safety concern moves the report up however old it is, and every word is kept. Review: `.review/pxrep-r1.md`; hand-over: `.handover/pxrep-fix1.md`. Deploy: both migrations, then API and console, then discovery.
+
+Open: one minor (another person's report saved in the same few milliseconds as the queue is read).
 
 ## 23 Dec 2026: consent and saving in one step (pvcons), checked and ready to land
 

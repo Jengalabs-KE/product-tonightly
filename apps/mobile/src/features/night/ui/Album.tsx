@@ -25,6 +25,26 @@ function words(e: unknown): string {
 
 const who = (p: AlbumView["photos"][number]) => (p.mine ? "you" : p.addedBy.firstName ?? (p.addedBy.kind === "guest" ? "a guest" : "someone"));
 
+/** A read link lasts an hour (contracts, `AlbumPhoto.url`). After this long, take the new one. */
+const KEEP_LINK_MS = 50 * 60_000;
+
+/**
+ * The server signs new links on every answer, and a new link loads its photo again from nothing. So a
+ * photo already on screen keeps the link it has until that link is close to its end.
+ */
+function keepLinks(next: AlbumView, links: Map<string, { url: string; at: number }>): AlbumView {
+  const now = Date.now();
+  return {
+    ...next,
+    photos: next.photos.map((p) => {
+      const had = links.get(p.photoId);
+      if (had && now - had.at < KEEP_LINK_MS) return { ...p, url: had.url };
+      if (p.url) links.set(p.photoId, { url: p.url, at: now });
+      return p;
+    }),
+  };
+}
+
 /** The album through the app's own client and the phone's tools. */
 export function LiveNightAlbum({ planId }: { planId: string }) {
   const { api } = useShell();
@@ -41,11 +61,12 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
   const [consent, setConsent] = useState(false);
   const [reported, setReported] = useState<string[]>([]);
   const busyRef = useRef<string | null>(null);
+  const links = useRef(new Map<string, { url: string; at: number }>());
 
   useEffect(() => {
     let live = true;
     port.list(planId).then(
-      (a) => live && (setAlbum(a), setLoading(false)),
+      (a) => live && (setAlbum(keepLinks(a, links.current)), setLoading(false)),
       (e) => live && (setError(words(e)), setLoading(false)),
     );
     return () => { live = false; };
@@ -59,7 +80,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
     try {
       const next = await fn();
       if (next) {
-        setAlbum(next);
+        setAlbum(keepLinks(next, links.current));
         if (key === "add") setConsent(false);
       }
     } catch (e) {
@@ -113,7 +134,7 @@ export function NightAlbum({ planId, port }: { planId: string; port: AlbumPort }
             {a.canAdd ? (
               <View testID="album-add" style={{ gap: 8 }}>
                 <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: consent }} feedback="dim" haptic="selection" onPress={() => setConsent((v) => !v)} testID="album-consent"
-                  style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
+                  style={{ flexDirection: "row", gap: 8, alignItems: "flex-start", minHeight: 44 }}>
                   <Icon name="check-circle" weight={consent ? "fill" : "regular"} color={consent ? c.primary : c["text-muted"]} />
                   <View style={{ flex: 1 }}><Text variant="body">The people in this photo are happy for it to be shared.</Text></View>
                 </Pressable>

@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
 import { isStoreReviewPhone, seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
 import { ipKey, OTP, refusal } from "../../lib/limits";
 import { isFakePhone, toE164 } from "../../lib/phone";
 import { createAccount } from "./accounts";
 import { startSession } from "./sessions";
+import { verifyTesterCode } from "./testers";
 
 /**
  * In production the reserved +254 000 range never reaches a person: no SMS is sent to it and only the
@@ -32,6 +34,11 @@ export function smsText(code: string, minutes: number): string {
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = toE164(a.phone);
+  // Tester codes on: nothing is sent, and every number gets this same answer. The app asks for the invite code.
+  if (deps.config.testerCodes) {
+    await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0, codeKind: "invite" as const };
+  }
   // Staging seeded sign-in: no SMS and no code. Still counted per IP, so the open door can't be hammered.
   if (seedSignInActive(deps.config)) {
     await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
@@ -117,6 +124,8 @@ export async function verifyOtp(
 ): Promise<Session> {
   const e164 = toE164(a.phone);
   await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(a.ip)}`);
+  // First, so that no other way in below can answer while tester codes are on.
+  if (deps.config.testerCodes) return verifyTesterCode(deps, { ...a, e164 });
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
@@ -164,37 +173,51 @@ export async function verifyOtp(
   if (!check.ok) throw check.error;
 
   // Step 2: find or make the account, and start a session.
-  return deps.db.service(null, async (tx) => {
-    const [found] = await tx<{ id: string | null }[]>`select private.user_by_phone(${e164}) as id`;
-    let userId = found?.id ?? null;
-    let isNew = false;
-    if (userId) {
-      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
-        select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
-          from public.users where id = ${userId} for update`;
-      if (u!.status === "suspended") throw forbidden("This account is suspended.");
-      // Inside the grace days the person may sign in and keep the account; after them it is gone.
-      if (u!.deletionDue) throw forbidden("This account has been deleted.");
-      // A web guest who signs in from the app becomes a full account with the same number.
-      if (u!.kind === "guest" && !a.guestFirstName) {
-        await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;
-      }
-    } else {
-      userId = await createAccount(tx, { kind: a.guestFirstName ? "guest" : "member", firstName: a.guestFirstName });
-      await tx`select private.set_user_phone(${userId}, ${e164})`;
-      isNew = true;
+  return deps.db.service(null, (tx) => enterByPhone(tx, deps, { ...a, e164, mark: seeded ? "seeded" : reviewer ? "reviewer" : null }));
+}
+
+/** The number is proven (by a code, or a test switch): finds or makes its account and starts a session. */
+export async function enterByPhone(
+  tx: Tx,
+  deps: Deps,
+  a: {
+    e164: string;
+    deviceId: string | null;
+    platform: string | null;
+    guestFirstName: string | null;
+    mark?: "seeded" | "reviewer" | null;
+    testerCodeId?: string;
+  },
+): Promise<Session> {
+  const [found] = await tx<{ id: string | null }[]>`select private.user_by_phone(${a.e164}) as id`;
+  let userId = found?.id ?? null;
+  let isNew = false;
+  if (userId) {
+    const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
+      select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
+        from public.users where id = ${userId} for update`;
+    if (u!.status === "suspended") throw forbidden("This account is suspended.");
+    // Inside the grace days the person may sign in and keep the account; after them it is gone.
+    if (u!.deletionDue) throw forbidden("This account has been deleted.");
+    // A web guest who signs in from the app becomes a full account with the same number.
+    if (u!.kind === "guest" && !a.guestFirstName) {
+      await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;
     }
-    await tx`select set_config('tonightly.actor', ${userId}, true)`;
-    // Mark accounts the staging switch made, so they can be found and cleared before any real launch.
-    if (seeded && isNew) {
-      await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
-      deps.log.info("staging test account seeded", { userId });
-    }
-    // Mark the store reviewers' account, so it can be found and removed after review.
-    if (reviewer && isNew) {
-      await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
-      deps.log.info("store review account made", { userId });
-    }
-    return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew });
-  });
+  } else {
+    userId = await createAccount(tx, { kind: a.guestFirstName ? "guest" : "member", firstName: a.guestFirstName });
+    await tx`select private.set_user_phone(${userId}, ${a.e164})`;
+    isNew = true;
+  }
+  await tx`select set_config('tonightly.actor', ${userId}, true)`;
+  // Mark accounts the staging switch made, so they can be found and cleared before any real launch.
+  if (a.mark === "seeded" && isNew) {
+    await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
+    deps.log.info("staging test account seeded", { userId });
+  }
+  // Mark the store reviewers' account, so it can be found and removed after review.
+  if (a.mark === "reviewer" && isNew) {
+    await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
+    deps.log.info("store review account made", { userId });
+  }
+  return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew, testerCodeId: a.testerCodeId });
 }

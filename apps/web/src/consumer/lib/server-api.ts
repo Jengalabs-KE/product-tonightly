@@ -1,12 +1,33 @@
 // The contract client as the web server uses it, for public pages that search engines read.
 // Reads are cached for a few minutes so a busy place page does not hit the API on every view.
 import { ApiCallError, createClient, type Client } from "@tonightly/contracts";
+import { cookies } from "next/headers";
 import { API_URL_SERVER } from "./config";
+import { UNDER_18_COOKIE } from "./under18";
 
-export function serverApi(revalidate = 300): Client {
+/** Does this browser's signed-in person say they are under 18? Then the API leaves 18+ and 21+ places out. */
+async function leaveOut18(): Promise<boolean> {
+  try {
+    return (await cookies()).get(UNDER_18_COOKIE)?.value === "1";
+  } catch (e) {
+    // No visitor at all (a build, a test). Anything else is Next's own and must go through.
+    if (e instanceof Error && /outside a request scope/.test(e.message)) return false;
+    throw e;
+  }
+}
+
+/**
+ * `forViewer: false` is for answers that are the same for everyone (the sitemap, share pictures). Every page a
+ * person looks at leaves it on. The two answers are cached apart, because the header is part of the cache key.
+ */
+export function serverApi(revalidate = 300, { forViewer = true }: { forViewer?: boolean } = {}): Client {
   return createClient({
     baseUrl: API_URL_SERVER,
-    fetch: (input, init) => fetch(input, { ...init, next: { revalidate } } as RequestInit),
+    fetch: async (input, init) => {
+      const young = forViewer && (await leaveOut18());
+      const headers = young ? { ...(init?.headers as Record<string, string>), "x-leave-out-18": "1" } : init?.headers;
+      return fetch(input, { ...init, ...(headers ? { headers } : {}), next: { revalidate } } as RequestInit);
+    },
     validate: process.env.NODE_ENV !== "production",
   });
 }

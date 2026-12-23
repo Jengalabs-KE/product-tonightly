@@ -11,6 +11,7 @@
  * carries first names and votes; what is stored for the group (plan_results) is counts and one
  * line, never who voted what.
  */
+import { OWN_UNDER_18 } from "../../lib/age";
 import { scoreAll, v2, type Constraint } from "@tonightly/huddle-engine";
 import type { Tx } from "../../lib/db";
 import { ApiError } from "../../lib/errors";
@@ -427,6 +428,9 @@ export async function lockLoop(
   decision: v2.Decision,
 ): Promise<void> {
   const { row } = loop;
+  // Every lock comes here, also "It's on" and "We decided in the chat", which run no fit check: nobody who
+  // said they are under 18 is given an 18+ place.
+  if (loop.ageMissing.get(pick.pitchId)?.length) throw refusal("breaks_limit", loop, pick.pitchId, pick.by);
   const changed = pick.reason === "repick_swap" || pick.reason === "repick_vote";
   // Shapes B and C: the lock also settles the time. The slot most people in said works wins, a tie
   // goes to the earlier slot, and it becomes the agreed window. A re-pick moves the place only: the
@@ -757,19 +761,18 @@ export function requireLoopOpen(row: PlanRow): void {
 /** Whether this person having said they are under 18 is one of the things ruling the place out. */
 export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
-/** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
-export const OWN_UNDER_18 = "That place is 18+, and you told us you're under 18, so it can't be picked.";
+export { OWN_UNDER_18 };
 
 /** What the card already says about the place: "That place is closed at the plan's time, so it can't be picked." */
 export const cantPick = (words: string[]): string =>
   `That place ${(words.length ? words : ["doesn't fit everyone's needs"]).map((w) => (w.startsWith("closed") ? `is ${w}` : w)).join(" and ")}, so it can't be picked.`;
 
-function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string): ApiError {
+function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", loop: Loop, pitchId: string, by: string | null): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      if (ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_UNDER_18);
+      if (by && ageMissingFor(loop, pitchId, by)) return new ApiError(409, "conflict", OWN_UNDER_18);
       return new ApiError(409, "conflict", cantPick(loop.limitWords.get(pitchId) ?? []));
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");

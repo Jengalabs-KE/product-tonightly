@@ -1,5 +1,6 @@
 import type { TodayCard, TodayRow, TodayResponse } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
+import { flaggedAdult, leaveOut18 } from "../../lib/age";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { gateWhere, readConsent, viewerSwitches } from "../consents/switch";
@@ -142,8 +143,9 @@ const dedupe = (cards: TodayCard[]): TodayCard[] => {
 };
 
 export const todayHandlers: Handlers = {
-  getToday: handler("getToday", async ({ deps, auth, query: q }): Promise<TodayResponse> => {
+  getToday: handler("getToday", async ({ deps, auth, query: q, c }): Promise<TodayResponse> => {
     const viewer = auth?.userId ?? null;
+    const young = await leaveOut18(deps, viewer, c);
     const at = q.at ? new Date(q.at) : new Date();
     const plan = todayPlan(at, q.chip as TodayChip | undefined);
     const switches = await viewerSwitches(deps.db, viewer);
@@ -171,7 +173,7 @@ export const todayHandlers: Handlers = {
       }
     };
     const feed = (name: Parameters<typeof feedFor>[2], over: Record<string, unknown> = {}) =>
-      safe(async () => { const f = await feedFor(deps, viewer, name, { ...base, ...over } as never); note(f.advisories); return f.items as unknown as FeedItem[]; });
+      safe(async () => { const f = await feedFor(deps, viewer, name, { ...base, ...over } as never, young); note(f.advisories); return f.items as unknown as FeedItem[]; });
 
     // Read first: with the hourly run switched off, its old lists are not read as trends at all.
     const trendRun = await safe(() => trendState(deps, city.id));
@@ -183,8 +185,8 @@ export const todayHandlers: Handlers = {
       want.has("picks") ? feed("for_you") : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
       want.has("right_now") ? feed("right_now") : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
       want.has("whats_on") ? feed(eventsFeed, { at: eventsAt }) : Promise.resolve({ ok: true as const, v: [] as FeedItem[] }),
-      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "place", 12)),
-      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "event", 12)),
+      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "place", 12, young)),
+      paused ? noTrends : safe(() => trendingFeed(deps, viewer, city.id, "event", 12, young)),
       personal && viewer && want.has("visited") ? safe(() => mine(deps, viewer, "visited")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
       personal && viewer && want.has("want_to_go") ? safe(() => mine(deps, viewer, "want_to_go")) : Promise.resolve({ ok: true as const, v: [] as TodayCard[] }),
     ]);
@@ -255,7 +257,7 @@ export const todayHandlers: Handlers = {
 
     const rows: TodayRow[] = plan.rows.filter((k) => want.has(k)).map((key) => {
       const { cards: all, failed } = rowOf(key);
-      const cards = all.filter((c) => shown(c, at));
+      const cards = all.filter((c) => shown(c, at) && !(young && flaggedAdult(c.flags)));
       const mineRow = key === "visited" || key === "want_to_go";
       const offTrend = paused && (key === "trending_near" || key === "social" || key === "new_rising");
       const empty = cards.length > 0 ? null : offTrend ? TRENDS_PAUSED_EMPTY : mineRow && !viewer ? "Sign in to see this row." : mineRow && !personal ? "Turn on personalisation in Settings to see this row." : EMPTY[key];

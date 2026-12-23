@@ -1,5 +1,6 @@
 import { EDITORIAL_TIME_ZONE, editorialMonth } from "@tonightly/contracts";
 import type { Deps } from "../../deps";
+import { leaveOut18 } from "../../lib/age";
 import type { Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -34,7 +35,7 @@ interface PickRow {
   isClaimed: boolean;
 }
 
-export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date()) {
+export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date(), young = false) {
   const [area] = await tx<{ id: string; timeZone: string | null }[]>`
     select a.id, c.time_zone from public.areas a join public.cities c on c.id = a.city_id where a.id = ${areaId}`;
   if (!area) throw notFound("We don't know that area.");
@@ -46,6 +47,7 @@ export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date
       from public.editorial_picks e join public.places p on p.id = e.place_id
      where e.area_id = ${areaId} and e.month = ${month}::date and e.published
        and private.editorial_showable(e.place_id, e.area_id)
+       ${young ? tx`and coalesce(p.age_limit, 0) < 18` : tx``}
      order by e.position`;
   return {
     areaId,
@@ -63,10 +65,10 @@ export async function readEditorial(tx: Tx, areaId: string, now: Date = new Date
   };
 }
 
-export function editorialFor(deps: Pick<Deps, "db">, areaId: string, now: Date = new Date()) {
-  return deps.db.service(null, (tx) => readEditorial(tx, areaId, now));
+export function editorialFor(deps: Pick<Deps, "db">, areaId: string, now: Date = new Date(), young = false) {
+  return deps.db.service(null, (tx) => readEditorial(tx, areaId, now, young));
 }
 
 export const editorialHandlers: Handlers = {
-  getEditorial: handler("getEditorial", async ({ deps, query }) => editorialFor(deps, query.areaId)),
+  getEditorial: handler("getEditorial", async ({ deps, auth, query, c }) => editorialFor(deps, query.areaId, new Date(), await leaveOut18(deps, auth?.userId, c))),
 };

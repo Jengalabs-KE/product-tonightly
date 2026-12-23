@@ -8,6 +8,7 @@
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
 import { GUEST_JOINS_PER_HOUR, ageLabel, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
+import { leaveOut18 } from "../../lib/age";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict } from "../../lib/errors";
@@ -197,7 +198,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
   const opts = await tx<{ pitchId: string; targetId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null; ageLimit: number | null }[]>`
     select pi.id as pitch_id, coalesce(pi.place_id, pi.event_id, pi.activity_id) as target_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
-           ev.status as event_status, greatest(pl.age_limit, ev.age_limit, vp.age_limit, ac.age_limit)::int as age_limit
+           ev.status as event_status, greatest(pl.age_limit, ev.age_limit, vp.age_limit, ac.age_limit, (select ap.age_limit from public.places ap where ap.id = ac.place_id))::int as age_limit
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
       left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
@@ -705,16 +706,17 @@ const linkHandlers = {
     })),
 
   // Listed places by name, the plan's area first. For a guest who is on the plan, to suggest one.
-  findGuestSpots: handler("findGuestSpots", async ({ deps, params, query, c }) => {
+  findGuestSpots: handler("findGuestSpots", async ({ deps, auth, params, query, c }) => {
     const { p, g } = await deps.db.service(null, (tx) => reading(tx, params.linkCode, c.req.header("x-guest-token")));
     await allow(deps, GUEST.spotsPerGuest, `guest:${g.id}`, "That's a lot of searching. Wait a minute and try again.");
     const like = `%${query.q.replace(/[\\%_]/g, "\\$&")}%`;
+    const young = await leaveOut18(deps, auth?.userId, c);
     const rows = await deps.db.service(null, (tx) => tx<{ placeId: string; name: string; category: string | null; locality: string | null }[]>`
       select pl.id as place_id, pl.name, pl.category, pl.locality
         from public.places pl, public.plans p
        where p.id = ${p.id} and pl.name ilike ${like}
          and pl.listing_status = 'live' and pl.status not in ('closed_permanently', 'closed_temporarily')
-         and (p.city_id is null or pl.city_id = p.city_id)
+         and (p.city_id is null or pl.city_id = p.city_id) ${young ? tx`and coalesce(pl.age_limit, 0) < 18` : tx``}
        order by (pl.area_id is not distinct from p.area_id) desc, extensions.similarity(pl.name, ${query.q}) desc, pl.name, pl.id
        limit 8`);
     return {

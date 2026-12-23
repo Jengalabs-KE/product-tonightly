@@ -16,6 +16,7 @@
  */
 import { randomInt } from "node:crypto";
 import { alertChange } from "../../plans/night";
+import { refuseAdultBooking } from "../../../lib/age";
 import type { Tx } from "../../../lib/db";
 import { iso, isoReq } from "../../../lib/db";
 import { ApiError, bad, forbidden, notFound } from "../../../lib/errors";
@@ -239,6 +240,7 @@ export const selfBookingHandlers: SelfHandlers = {
       const [place] = await tx<{ id: string; pricePerHeadMinor: number | null; currency: string | null }[]>`
         select id, price_per_head_minor, currency from public.places where id = ${body.placeId} and listing_status <> 'removed' and private.place_open_to_plan(id, ${plan.id})`;
       if (!place) throw notFound("No such place.");
+      await refuseAdultBooking(tx, plan.id, user.userId, place.id);
 
       // ps34 T45 (B1, B2): the cap on tables held at once, and the no-show count.
       await enforceMayBook(tx, user.userId, plan.id, body.route === "walk_in");

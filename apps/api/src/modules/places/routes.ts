@@ -1,4 +1,5 @@
 import { VIBE_TAGS } from "@tonightly/contracts";
+import { isAdult, leaveOut18 } from "../../lib/age";
 import { iso, isoReq, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -75,7 +76,8 @@ export const placeHandlers: Handlers = {
   // ps204: venue staff add and remove their place's photos.
   ...placePhotoHandlers,
 
-  searchPlaces: handler("searchPlaces", async ({ deps, auth, query }) => {
+  searchPlaces: handler("searchPlaces", async ({ deps, auth, query, c }) => {
+    const young = await leaveOut18(deps, auth?.userId, c);
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => {
       const near = query.near ? point(tx, query.near) : null;
       return tx<CardRow[]>`
@@ -85,6 +87,7 @@ export const placeHandlers: Handlers = {
                ${near ? tx`extensions.st_distance(p.location, ${near})` : tx`null::float8`} as distance_m
           from public.places p
          where p.listing_status = 'live' -- a place the source switch hid is not searchable, even for a plan that keeps it
+           ${young ? tx`and coalesce(p.age_limit, 0) < 18` : tx``}
            ${
              // Going-out places unless Everyday is asked for; "all" is a venue owner finding their own.
              query.scope === "all"
@@ -104,7 +107,7 @@ export const placeHandlers: Handlers = {
     return { places: rows.map(card) };
   }),
 
-  getPlace: handler("getPlace", async ({ deps, auth, params }) => {
+  getPlace: handler("getPlace", async ({ deps, auth, params, c }) => {
     const [p] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(CardRow & {
       address: string | null; cityId: string | null; phone: string | null; whatsapp: string | null; website: string | null;
       instagram: string | null; hours: Record<string, unknown> | null; bookingMethod: string | null; groupCapacity: number | null;
@@ -117,6 +120,7 @@ export const placeHandlers: Handlers = {
              to_char(p.opens_on, 'YYYY-MM-DD') as opens_on, p.last_verified, p.last_seen
         from public.places p where p.id = ${params.placeId}`);
     if (!p) throw notFound("That place isn't listed.");
+    if (isAdult(p.ageLimit) && (await leaveOut18(deps, auth?.userId, c))) throw notFound("That place is 18+, and you told us you're under 18.");
     // Licence credits are facts about sources, not people (place_sources is service-only). A merged
     // place also credits the sources of the records merged into it (ps202), except a removed or held
     // record and a paused or opted-out source; a split takes them off again.
@@ -154,7 +158,8 @@ export const placeHandlers: Handlers = {
     };
   }),
 
-  listEvents: handler("listEvents", async ({ deps, auth, query }) => {
+  listEvents: handler("listEvents", async ({ deps, auth, query, c }) => {
+    const young = await leaveOut18(deps, auth?.userId, c);
     // ps25: no `from` = events that start from now on; an explicit range is the caller's.
     const w = eventWindow(query, new Date(), 14);
     const rows = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<EventRow[]>`
@@ -164,21 +169,25 @@ export const placeHandlers: Handlers = {
          ${query.cityId ? tx`and e.city_id = ${query.cityId}` : tx``}
          ${query.placeId ? tx`and e.place_id = ${query.placeId}` : tx``}
          ${query.areaId ? tx`and exists (select 1 from public.places ap where ap.id = e.place_id and ap.area_id = ${query.areaId})` : tx``}
+         ${young ? tx`and coalesce(greatest(e.age_limit, (select v.age_limit from public.places v where v.id = e.place_id)), 0) < 18` : tx``}
        order by e.starts_at, e.id limit ${query.limit}`);
     // ps30: each event on its own day; a hidden area's events are left out, a warned one's carry the note.
     const a = await adviseEvents(deps, "events", rows.map(eventCard), { from: new Date(w.from), to: new Date(w.to) }, query.cityId);
     return { events: a.events, advisories: a.advisories };
   }),
 
-  getEvent: handler("getEvent", async ({ deps, auth, params }) => {
+  getEvent: handler("getEvent", async ({ deps, auth, params, c }) => {
     const [e] = await deps.db.asCaller(auth?.userId ?? null, (tx) => tx<(EventRow & {
       description: string | null; ticketUrl: string | null; organiserName: string | null; performers: string[];
       ageLimit: number | null; dressCode: string | null; cityId: string | null; timeZone: string;
     })[]>`
-      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers, e.age_limit, e.dress_code,
+      select ${EVENT_CARD(tx)}, e.description, e.ticket_url, e.organiser_name, e.performers,
+             -- The stricter of the event's own limit and its venue's.
+             greatest(e.age_limit, (select v.age_limit from public.places v where v.id = e.place_id)) as age_limit, e.dress_code,
              e.city_id, e.time_zone
         from public.events e where e.id = ${params.eventId}`);
     if (!e) throw notFound("That event isn't listed.");
+    if (isAdult(e.ageLimit) && (await leaveOut18(deps, auth?.userId, c))) throw notFound("That event is 18+, and you told us you're under 18.");
     const buzz = await buzzForDetail(deps, "event", e.id, eventFlags(e, new Date())); // pui41: the same for everyone
     return { event: { ...eventCard(e), buzz } as never };
   }),

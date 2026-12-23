@@ -10,6 +10,7 @@
  * - A new tap (send, the other time, cancel) is checked by the booking machine and spent with
  *   `useApproval`, in the same transaction as the send it allowed.
  */
+import { refuseAdultBooking, saidUnder18 } from "../../../lib/age";
 import { ApiError, bad, notFound } from "../../../lib/errors";
 import { useApproval as spendApproval, type ApprovalAction } from "../../approvals/gate";
 import { lockPlanRow } from "../../plans/engine";
@@ -39,8 +40,9 @@ interface DemoPlace {
   tags: string[];
 }
 
-/** The places Tilly may book now: the demo venues still listed. */
-async function demoPlaces(tx: Tx): Promise<DemoPlace[]> {
+/** The places Tilly may book now: the demo venues still listed, without the 18+ ones for someone who said they are under 18. */
+async function demoPlaces(tx: Tx, userId: string): Promise<DemoPlace[]> {
+  const young = await saidUnder18(tx, userId);
   return tx<DemoPlace[]>`
     select p.id as place_id, p.name, coalesce(p.subcategory, p.category) as kind, a.name as area,
            p.price_per_head_minor, p.currency,
@@ -48,7 +50,7 @@ async function demoPlaces(tx: Tx): Promise<DemoPlace[]> {
                        join public.tags t on t.id = pt.tag_id where pt.place_id = p.id), '{}') as tags
       from public.demo_venues d join public.places p on p.id = d.place_id
       left join public.areas a on a.id = p.area_id
-     where p.listing_status <> 'removed'
+     where p.listing_status <> 'removed' ${young ? tx`and coalesce(p.age_limit, 0) < 18` : tx``}
      order by p.name`;
 }
 
@@ -119,7 +121,7 @@ function afterCommit(r: { booking: ReturnType<typeof bookingOut> } | { refused: 
 
 export const tillyBookingHandlers: AgentHandlers = {
   tillyBookablePlaces: agentHandler("tillyBookablePlaces", async ({ deps, user }) => {
-    const places = await deps.db.service(user.userId, demoPlaces);
+    const places = await deps.db.service(user.userId, (tx) => demoPlaces(tx, user.userId));
     return { places: places.map((p) => ({ placeId: p.placeId, name: p.name, kind: p.kind, area: p.area, pricePerHeadMinor: p.pricePerHeadMinor, currency: p.currency ?? "KES", demo: true as const })) };
   }),
 
@@ -132,7 +134,7 @@ export const tillyBookingHandlers: AgentHandlers = {
         // Members and guests who are in, as on every booking screen.
         defaults = { partySize: Math.min(Math.max((await headCountOf(tx, plan)).total, 1), 40), ...(plan.wStart ? { slot: plan.wStart.toISOString() } : {}) };
       }
-      const venues = (await demoPlaces(tx)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
+      const venues = (await demoPlaces(tx, user.userId)).map((v) => ({ ...v, currency: v.currency ?? "KES" }));
       const s = TB.suggestBooking({ text: body.text, venues, now: new Date(), defaults });
       return {
         reply: s.reply,
@@ -164,6 +166,7 @@ export const tillyBookingHandlers: AgentHandlers = {
       const [demo] = await tx<{ placeId: string }[]>`select d.place_id from public.demo_venues d join public.places p on p.id = d.place_id
         where d.place_id = ${body.placeId} and p.listing_status <> 'removed'`;
       if (!demo) throw notFound("Tilly can't book that place yet. Book it yourself.");
+      await refuseAdultBooking(tx, plan.id, user.userId, demo.placeId);
       const slot = new Date(body.slot);
       if (slot.getTime() < Date.now() + 2 * HOUR) throw bad("The table must be at least 2 hours away for Tilly to ask the venue.");
       if (slot.getTime() > Date.now() + 90 * 24 * HOUR) throw bad("The table must be within 90 days.");
@@ -208,6 +211,8 @@ export const tillyBookingHandlers: AgentHandlers = {
       organiserEvent(tx, params.planId, params.bookingId, user.userId, async (row, ctx) => {
         if (row.state !== "draft") throw new ApiError(409, "conflict", "This request was already sent.");
         const approval = await approvalRecord(tx, body.approvalId, user.userId, row.id);
+        // Someone may have said it since the draft was made.
+        await refuseAdultBooking(tx, params.planId, user.userId, row.placeId);
         if (!approval || approval.action !== "booking_send") throw new ApiError(409, "conflict", refusalMessage("no_approval"));
         return { event: { type: "approve", approval, ctx }, tap: { id: approval.id, action: "booking_send", details: approvalDetailsFor(row.agentMemory).booking_send! } };
       })));

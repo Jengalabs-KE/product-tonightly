@@ -1,6 +1,7 @@
 import type { Activity, ActivityListQuery } from "@tonightly/contracts";
 import type postgres from "postgres";
 import type { z } from "zod";
+import { isAdult, leaveOut18 } from "../../lib/age";
 import { iso, type Tx } from "../../lib/db";
 import { notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -67,8 +68,11 @@ const JOINS = (tx: Tx) => tx`
   left join public.areas ar on ar.id = a.area_id
   left join public.places pl on pl.id = a.place_id and pl.listing_status = 'live'`;
 
+/** The stricter of the thing's own age limit and its place's. */
+const AGE = (tx: Tx) => tx`greatest(a.age_limit, pl.age_limit)`;
+
 /** Each filter that is on narrows. A fact we do not hold never passes a filter on that fact. */
-function filters(tx: Tx, f: z.output<typeof ActivityListQuery>) {
+function filters(tx: Tx, f: z.output<typeof ActivityListQuery>, young: boolean) {
   const on = [
     f.q && tx`to_tsvector('english', concat_ws(' ', a.title, k.name, ar.name, pl.name)) @@ websearch_to_tsquery('english', ${f.q})`,
     f.categories && tx`a.kind = any(${f.categories}::text[])`,
@@ -79,7 +83,8 @@ function filters(tx: Tx, f: z.output<typeof ActivityListQuery>) {
     f.maxPriceMinor !== undefined && tx`coalesce(a.price_min_minor, a.price_max_minor) <= ${f.maxPriceMinor}`,
     f.groupSize !== undefined && tx`coalesce(a.group_min, 1) <= ${f.groupSize} and coalesce(a.group_max, ${f.groupSize}) >= ${f.groupSize}`,
     f.kids && tx`a.good_with_kids`,
-    f.minAge !== undefined && tx`coalesce(a.age_limit, 0) <= ${f.minAge}`,
+    f.minAge !== undefined && tx`coalesce(${AGE(tx)}, 0) <= ${f.minAge}`,
+    young && tx`coalesce(${AGE(tx)}, 0) < 18`,
     f.setting && tx`a.setting in (${f.setting}, 'both')`,
     f.bookable && tx`a.booking_method in ('link', 'call', 'partner')`,
   ];
@@ -88,7 +93,8 @@ function filters(tx: Tx, f: z.output<typeof ActivityListQuery>) {
 
 export const activityHandlers: Handlers = {
   // The list, and the search over it (words and filters). The same listed rule whatever is asked.
-  listActivities: handler("listActivities", async ({ deps, query }) => {
+  listActivities: handler("listActivities", async ({ deps, auth, query, c }) => {
+    const young = await leaveOut18(deps, auth?.userId, c);
     const rows = await deps.db.service(null, (tx) => tx<(CardRow & { areaId: string | null })[]>`
       select ${CARD(tx)}, a.area_id
       from public.activities a
@@ -97,19 +103,19 @@ export const activityHandlers: Handlers = {
       where c.slug = ${query.city} and private.activity_is_listed(a.id)
         -- Open map data with no hours and no day parts waits until someone fills them in.
         and (cardinality(a.day_parts) > 0 or a.open_rule is not null)
-        ${filters(tx, query)}
+        ${filters(tx, query, young)}
       order by a.last_checked desc nulls last, a.title, a.id
       limit ${query.limit}`);
     const kept = await adviseByArea(deps, "activities", rows);
     return { activities: kept.map(({ item, note }) => (note ? { ...card(item), advisory: note } : card(item))) };
   }),
 
-  getActivity: handler("getActivity", async ({ deps, params }) => {
+  getActivity: handler("getActivity", async ({ deps, auth, params, c }) => {
     const found = await deps.db.service(null, async (tx) => {
       const [row] = await tx<DetailRow[]>`
         select ${CARD(tx)}, pl.id as place_id,
           a.day_parts, a.duration_min_minutes, a.duration_max_minutes, a.best_at, a.booking_method, a.booking_url,
-          a.setting, a.group_min, a.group_max, a.age_limit, a.good_with_kids
+          a.setting, a.group_min, a.group_max, ${AGE(tx)} as age_limit, a.good_with_kids
         from public.activities a
         ${JOINS(tx)}
         where a.id = ${params.activityId} and private.activity_is_listed(a.id)`;
@@ -126,6 +132,7 @@ export const activityHandlers: Handlers = {
       return { row, sources };
     });
     if (!found) throw notFound("That thing to do isn't listed.");
+    if (isAdult(found.row.ageLimit) && (await leaveOut18(deps, auth?.userId, c))) throw notFound("That thing to do is 18+, and you told us you're under 18.");
     const { row, sources } = found;
     return {
       activity: {

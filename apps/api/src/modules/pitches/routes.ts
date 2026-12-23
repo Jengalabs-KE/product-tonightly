@@ -131,8 +131,8 @@ async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitc
   const bare = pitches.filter((p) => !p.placeId && !p.eventId).map((p) => p.id);
   if (bare.length === 0) return pitches;
   const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; priceMax: number | null; currency: string | null; ageLimit: number | null }[]>`
-    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency, a.age_limit
-      from public.pitches x join public.activities a on a.id = x.activity_id
+    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency, greatest(a.age_limit, pl.age_limit) as age_limit
+      from public.pitches x join public.activities a on a.id = x.activity_id left join public.places pl on pl.id = a.place_id
      where x.id = any(${bare}::uuid[])`;
   const listed = new Set((await readActivities(tx, rows.map((r) => r.activityId))).filter((a) => a.listed).map((a) => a.id));
   const byPitch = new Map(rows.map((r) => [r.id, r] as const));

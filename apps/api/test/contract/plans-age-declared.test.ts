@@ -83,12 +83,15 @@ describe("18+ places when nobody is asked their age", () => {
     expect((await expectApiError(w.pick(), 409, "conflict")).message).toMatch(OWN);
   });
 
-  it("an app from before still sends the old answer: its no is kept as under 18, its yes is not", async () => {
+  it("an app from before still sends the old answer: its no is kept as under 18, its yes changes nothing", async () => {
     const w = await barPlan("nothing", "nothing");
     expect(await w.friend.client.call("updateMe", { body: { declared18Plus: false } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
     expect((await expectApiError(w.pick(), 409, "conflict")).message).toBe(GENERAL);
+    expect(await w.friend.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
+    await expectApiError(w.pick(), 409, "conflict");
+    // Saying under 18 replaces an older yes, said while nothing else was.
+    await w.friend.client.call("updateMe", { body: { saidUnder18: false } });
     expect(await w.friend.client.call("updateMe", { body: { declared18Plus: true } })).toMatchObject({ saidUnder18: false, declared18Plus: true });
-    // Saying under 18 now replaces an older yes.
     expect(await w.friend.client.call("updateMe", { body: { saidUnder18: true } })).toMatchObject({ saidUnder18: true, declared18Plus: false });
     await expectApiError(w.pick(), 409, "conflict");
   });

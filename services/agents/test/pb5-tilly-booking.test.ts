@@ -283,6 +283,25 @@ describe('Tilly as a booking assistant', () => {
     expect(s.reply).toContain('I put 8pm');
   });
 
+  it('keeps the lowest budget said', () => {
+    const two = [{ ...venues[0]!, pricePerHeadMinor: 200_000 }, { ...venues[1]!, pricePerHeadMinor: 90_000 }];
+    const s = suggestBooking({ text: 'Ijumaa, niko na 5k, max 1k each, meza ya watu 4', venues: two, now: START });
+    expect(s.picks.map((p) => p.placeId)).toEqual(['p-choma']);
+    expect(s.draft!.placeId).toBe('p-choma');
+  });
+
+  it.each(['book for 4 on Friday, sio rooftop', 'book for 4 on Friday, not a rooftop please'])('%s never picks or drafts a rooftop', (text) => {
+    const s = suggestBooking({ text, venues, now: START });
+    expect(s.picks.map((p) => p.placeId)).not.toContain('p-roof');
+    expect(s.draft!.placeId).not.toBe('p-roof');
+    expect(suggestBooking({ text, venues: [venues[0]!], now: START })).toMatchObject({ picks: [], draft: null });
+  });
+
+  it('a venue named in the Ask is still picked, whatever else is refused', () => {
+    const s = suggestBooking({ text: 'book Demo Jazz Lounge for 4 on Friday, no jazz', venues, now: START });
+    expect(s.picks[0]).toMatchObject({ placeId: 'p-jazz' });
+  });
+
   it('asks for what is missing instead of guessing a head count', () => {
     const s = suggestBooking({ text: 'jazz tonight at 9pm', venues, now: START });
     expect(s.draft).toBeNull();

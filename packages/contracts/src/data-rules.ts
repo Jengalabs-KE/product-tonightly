@@ -154,6 +154,16 @@ function savedWords(savedAt: string, now: Date): string {
 export function isTrendStale(lastRunAt: string | null, now: Date): boolean {
   return lastRunAt === null || now.getTime() - Date.parse(lastRunAt) > STALE_LIMITS.trendMs;
 }
+/**
+ * What a Trending list says about its counts: the hour they were counted and the 7 days each covers. Past the
+ * 2-hour limit the list is not called "now". With no hour sent (nothing listed) no time is claimed.
+ */
+export function trendingHead(countedAt: string | null | undefined, now: Date): { title: string; line: string | null } {
+  if (!countedAt) return { title: "Trending now", line: null };
+  const at = atWords(countedAt, now);
+  if (isTrendStale(countedAt, now)) return { title: "Trending", line: `Old counts, from ${at}. Each covers the 7 days before.` };
+  return { title: "Trending now", line: `Counted ${at === clock(countedAt) ? "today at " : ""}${at}, from the last 7 days.` };
+}
 export function isEventsStale(runFinishedAt: string | null, now: Date): boolean {
   return runFinishedAt === null || nairobiDayKey(runFinishedAt) !== nairobiDayKey(now);
 }

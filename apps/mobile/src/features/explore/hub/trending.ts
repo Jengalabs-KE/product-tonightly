@@ -45,7 +45,10 @@ export function trendingRows(res: ResponseOf<"getTrending">, now: Date = new Dat
     });
 }
 
-export async function loadTrending(api: Client, kind: TrendingKind, now: Date = new Date()): Promise<TrendingRow[]> {
+/** The list and the hour it was counted (null with nothing listed). */
+export type Trending = { rows: TrendingRow[]; countedAt: string | null };
+
+export async function loadTrending(api: Client, kind: TrendingKind, now: Date = new Date()): Promise<Trending> {
   const res = await api.call("getTrending", { query: { city: TRENDING_CITY, kind, limit: 10 } });
-  return trendingRows(res, now);
+  return { rows: trendingRows(res, now), countedAt: res.countedAt ?? null };
 }

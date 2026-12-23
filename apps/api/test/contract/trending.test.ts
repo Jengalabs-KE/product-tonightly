@@ -99,6 +99,8 @@ describe("Trending now", () => {
     expect(done).toEqual({ id: entries[0]!.id, status: "published" });
     const feed = await caller(env).client.call("getTrending", { query: { cityId: c, kind: "place" } });
     expect(feed.items).toHaveLength(1);
+    // The list comes with the hour it was counted, so a screen can say how old it is.
+    expect(Date.now() - Date.parse(feed.countedAt!)).toBeLessThan(2 * 3_600_000);
     expect(feed.items[0]).toMatchObject({ kind: "place", rank: 1, isNew: false, event: null, place: { id: bar, category: "drinks" } });
     expect(feed.items[0]!.reasons).toEqual([{ signal: "link_out", count: 5 }, { signal: "save", count: 5 }]);
 

@@ -138,6 +138,14 @@ export async function trendState(deps: Deps, cityId: string): Promise<{ countedA
   return { countedAt: counted === null ? null : new Date(counted).toISOString(), paused: false };
 }
 
+/** The hour the published list of this kind was counted, or null with nothing listed. */
+async function countedHour(deps: Deps, cityId: string, kind: "place" | "event"): Promise<string | null> {
+  const { rows } = await rankingDb(deps).query<{ counted: Date | string | null }>(
+    "select max(hour) as counted from ranking.trending_feed($1::uuid, $2::text, 50)", [cityId, kind]);
+  const counted = rows[0]?.counted ?? null;
+  return counted === null ? null : new Date(counted).toISOString();
+}
+
 /** Where Plansy starts (the launch city): the city when a request names none. */
 const LAUNCH_CITY = "nairobi";
 
@@ -148,7 +156,8 @@ export const trendingHandlers = {
        where ${query.cityId ? tx`id = ${query.cityId}` : tx`slug = ${query.city ?? LAUNCH_CITY}`}`);
     if (!c) throw notFound("We don't know that city.");
     const items = await trendingFeed(deps, auth?.userId ?? null, c.id, query.kind, query.limit);
-    return { kind: query.kind, cityId: c.id, items };
+    const countedAt = items.length ? await countedHour(deps, c.id, query.kind) : null;
+    return { kind: query.kind, cityId: c.id, ...(countedAt ? { countedAt } : {}), items };
   }),
 
   staffTrendingQueue: handler("staffTrendingQueue", async ({ deps, query }) => {

@@ -2,7 +2,7 @@
  * Plan home (screen 23): status steps, the opening message and time answers (24), private needs (25),
  * who's coming (status only, never a private answer), and the Plan chat.
  */
-import { allGoneText } from "@tonightly/contracts";
+import { allGoneText, comingGuests, comingOf } from "@tonightly/contracts";
 import { AvatarStack, Button, Card, Chip, ChipRow, Countdown, Icon, MyBubble, Notice, Sheet, Text, TextField, TillyBubble, TimeRangeSlider, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -18,6 +18,7 @@ import { dayText, rangeText, windowMinutes, windowText, isoAt } from "../logic/t
 import type { Needs, PlanMessage } from "../logic/types";
 import { usePlan, type PlanBundle, type UsePlan } from "../data/usePlan";
 import { CantMakeIt, IconTile, PlanFrame, PlanHeader, QueueNotice, Row, SectionLabel, StatusSteps, nameOf, useBack } from "../ui/parts";
+import { AgeAsk } from "../ui/AgeAsk";
 import { NotifyAsk } from "../ui/NotifyAsk";
 import { PinnedNote } from "../ui/PinnedNote";
 import { planTitle } from "./Plans";
@@ -51,7 +52,8 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
   const [cancelOpen, setCancelOpen] = useState(false);
 
   const sub = [day ? dayText(day) : null, window && day ? windowText(window, day) : null].filter(Boolean).join(" · ");
-  const inCount = plan.members.filter((m) => m.state === "in").length;
+  const coming = comingOf(plan);
+  const comingLine = `${coming.count} in${coming.maybe ? ` · ${coming.maybe} maybe` : ""}`;
   const invited = plan.members.filter((m) => m.state === "invited").length;
 
   // Undo for a few seconds right after calling it off; then "Bring it back" (F17). Both use the same route.
@@ -144,6 +146,7 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       <PinnedNote q={q} d={d} organiserName={organiser ? nameOf(organiser) : null} />
       {allGone ? <View style={{ marginTop: 14 }} testID="all-gone"><Notice tone="plain">{allGone}</Notice></View> : null}
       {plan.status === "expired" ? <View style={{ marginTop: 14 }}><Notice tone="warning">This plan ended without a decision.</Notice></View> : null}
+      {open && plan.myState !== "out" ? <AgeAsk /> : null}
       {joined ? <NotifyAsk surface="plan_join" /> : null}
       <View style={{ marginTop: 14 }}><QueueNotice q={q} /></View>
 
@@ -155,11 +158,11 @@ function PlanHome({ q, d, joined }: { q: UsePlan; d: PlanBundle; joined: boolean
       ) : null}
 
       <SectionLabel>Who's coming</SectionLabel>
-      <Pressable role="button" aria-label={`Who's coming: ${inCount} in, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
+      <Pressable role="button" aria-label={`Who's coming: ${comingLine}, ${invited} invited. Invite more`} onPress={() => router.push(`/plan/${plan.id}/members` as never)} testID="who">
         <Card flat style={{ padding: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
-          <AvatarStack people={plan.members.map((m) => ({ name: nameOf(m) }))} size={30} max={5} />
+          <AvatarStack people={[...plan.members.map(nameOf), ...comingGuests(coming)].map((name) => ({ name }))} size={30} max={5} />
           <View style={{ flex: 1 }}>
-            <Text variant="label">{`${inCount} in${invited ? ` · ${invited} invited` : ""}`}</Text>
+            <Text variant="label">{`${comingLine}${invited ? ` · ${invited} invited` : ""}`}</Text>
             <Text variant="caption" color="muted">{open ? "Invite more or see answers" : "See who's coming"}</Text>
           </View>
           <Icon name="caret-right" size={18} color={c["text-muted"]} />

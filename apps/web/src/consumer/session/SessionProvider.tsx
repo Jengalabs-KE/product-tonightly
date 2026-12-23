@@ -8,16 +8,40 @@
 // Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
 import { ApiCallError, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { guestClient } from "../../../app/(guest)/_lib/guest/client";
+import { clearLinkPlans, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
+import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
 import { createLazyClient } from "../lib/lazy-client";
+import { browserStore, clearBrowserSaves } from "./browserKept";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
 
 const KEY = "tn.session.v1";
 const DEVICE_KEY = "tn.device.v1";
+// Kept from the first look at a sign-in until the person chooses to sign out. So with nobody signed in, it means
+// that the last sign-in ended by itself: ./ended.ts reads it. This file is on every page and the plan page has
+// almost no room left, so the reading is not in here.
+const HAD_KEY = "tn.had.v1";
+export let hadSession = false; // the same, for a browser that blocks storage
 
 type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
+
+/** What is kept of a new sign-in: all but the two fields only the sign-in page needs. */
+const toStored = ({ sessionId: _id, isNewAccount: _new, ...s }: Session): Stored => s;
+
+const msLeft = (s: Stored) => Date.parse(s.expiresAt) - Date.now();
+
+/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
+function endSession() {
+  write(null);
+  // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
+  for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
+  clearKeptPlans(browserStore());
+  clearBrowserSaves(browserStore());
+  clearLinkPlans();
+}
 
 function read(): Stored | null {
   try {
@@ -25,8 +49,9 @@ function read(): Stored | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as Stored;
     if (!s.refreshToken || !s.user?.id) return null;
+    put(HAD_KEY, "1");
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
-      localStorage.removeItem(KEY);
+      endSession();
       return null;
     }
     return s;
@@ -35,18 +60,24 @@ function read(): Stored | null {
   }
 }
 
-function write(s: Stored | null) {
+/** Keeps or removes one value in this browser. */
+function put(key: string, value: string | null) {
   try {
-    if (s) localStorage.setItem(KEY, JSON.stringify(s));
-    else localStorage.removeItem(KEY);
+    if (value) localStorage.setItem(key, value);
+    else localStorage.removeItem(key);
   } catch {
     // Private mode or storage off: the session lasts until its access token expires.
+    // A sign-in was to be kept (true), or a chosen sign-out was to remove it (false).
+    hadSession = !!value;
   }
 }
 
+const write = (s: Stored | null) => put(KEY, s && JSON.stringify(s));
+
 /** One id per browser, so the API can apply its per-device limits. A new one after each sign-out,
- * so two people who share a computer are not linked by it. */
-export function deviceId(): string {
+ * so two people who share a computer are not linked by it. None when the browser cannot keep one: send nothing
+ * then, never a stand-in, and the API counts the address. A shared stand-in would be one limit for all of them. */
+export function deviceId(): string | undefined {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id) {
@@ -55,9 +86,14 @@ export function deviceId(): string {
     }
     return id;
   } catch {
-    return "web-unknown-device";
+    return undefined;
   }
 }
+
+const deviceHeader = (): Record<string, string> => {
+  const id = typeof window === "undefined" ? undefined : deviceId();
+  return id ? { "x-device-id": id } : {};
+};
 
 /** Runs fn while holding a lock shared by every tab (falls back to no lock in old browsers). */
 async function withLock<T>(fn: () => Promise<T>): Promise<T> {
@@ -74,8 +110,10 @@ export type SessionState =
 type Ctx = {
   state: SessionState;
   api: Client;
-  /** The current access token (refreshed when near its end), for calls the shared client cannot make yet. */
-  getToken: () => Promise<string | null>;
+  /** The current access token (refreshed when near its end), for calls the shared client cannot make yet.
+   * Pass a token the API has just refused to renew it now. The same token back means the renewal failed for a
+   * passing reason and the sign-in is kept; null means it has ended, or is now someone else's. */
+  getToken: (refused?: string) => Promise<string | null>;
   /** After a successful otpVerify. */
   signedIn: (s: Session) => void;
   signOut: () => Promise<void>;
@@ -95,36 +133,46 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setState(s ? { status: "signed-in", me: s.user } : { status: "signed-out", me: null });
   }, []);
 
-  // A bare client for the refresh call itself (no token, no retry loop).
-  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() } }), []);
+  const keep = useCallback((s: Stored) => {
+    write(s);
+    adopt(s);
+  }, [adopt]);
 
-  const refresh = useCallback(async (): Promise<Stored | null> => {
-    if (inflight.current) return inflight.current;
+  // A bare client for the refresh call itself (no token, no retry loop).
+  const bare = useMemo(() => createLazyClient({ baseUrl: API_URL, headers: deviceHeader() }), []);
+
+  const refresh = useCallback(async (refusedToken?: string): Promise<Stored | null> => {
+    while (inflight.current) {
+      const s = await inflight.current;
+      if (s?.accessToken !== refusedToken) return s;
+    }
     const run = withLock(async () => {
       // Another tab may have refreshed while we waited for the lock.
       const latest = read();
       if (!latest) return null;
-      if (Date.parse(latest.expiresAt) - Date.now() > 60_000) return latest;
+      if (latest.accessToken !== refusedToken && msLeft(latest) > 60_000) return latest;
       try {
         const s = await bare.call("refresh", { body: { refreshToken: latest.refreshToken } });
-        const next: Stored = { accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user };
+        const now = read();
+        // Signed out in some tab while this was on its way: the answer is dropped, and what it renewed ends at the API.
+        if (!now) void createLazyClient({ baseUrl: API_URL, getToken: () => s.accessToken }).call("signOut").catch(() => {});
+        // Or somebody signed in since: theirs stands.
+        if (now?.refreshToken !== latest.refreshToken) return now;
+        const next = toStored(s);
         write(next);
         return next;
       } catch (e) {
-        // Offline or the API is down: keep the session and try again later.
-        if (e instanceof ApiCallError && (e.code === "network" || e.status >= 500 || e.code === "rate_limited")) return latest;
         // Another tab (or a lost answer) may have just rotated the token: the API answers "conflict"
         // inside its grace window. Wait a beat and take whatever is stored now.
-        if (e instanceof ApiCallError && e.code === "conflict") {
-          await new Promise((r) => setTimeout(r, 1200));
-          const now = read();
-          if (now && now.refreshToken !== latest.refreshToken) return now;
-          return latest;
-        }
-        // Only sign out if nobody has stored a newer session meanwhile.
+        const conflict = e instanceof ApiCallError && e.code === "conflict";
+        if (conflict) await new Promise((r) => setTimeout(r, 1200));
+        // Whatever is stored now stands: a sign-out or a newer sign-in meanwhile, and after a conflict any of it.
         const now = read();
-        if (now && now.refreshToken !== latest.refreshToken) return now;
-        write(null);
+        if (conflict || now?.refreshToken !== latest.refreshToken) return now;
+        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
+        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
+        if (!(e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request"))) return now;
+        endSession();
         return null;
       }
     }).finally(() => {
@@ -136,24 +184,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return s;
   }, [adopt, bare]);
 
-  const getToken = useCallback(async (): Promise<string | null> => {
+  const getToken = useCallback(async (refused?: string): Promise<string | null> => {
     let s = current.current ?? read();
     if (!s) return null;
-    if (Date.parse(s.expiresAt) - Date.now() < 60_000) s = await refresh();
-    return s?.accessToken ?? null;
+    const { id } = s.user;
+    if (refused || msLeft(s) < 60_000) s = await refresh(refused);
+    // Someone else may have signed in during the renewal: a call begun for one person is never sent as another.
+    return s?.user.id === id ? s.accessToken : null;
   }, [refresh]);
 
   // getToken reads refs when a call is made, never during render.
   const api = useMemo(
-    () =>
+    (): Client => {
       // eslint-disable-next-line react-hooks/refs
-      createLazyClient({
+      const c = createLazyClient({
         baseUrl: API_URL,
         getToken,
-        headers: typeof window === "undefined" ? {} : { "x-device-id": deviceId() },
+        headers: deviceHeader(),
         validate: process.env.NODE_ENV !== "production",
-      }),
-    [getToken],
+      });
+      return {
+        call: (name, req) =>
+          c.call(name, req).catch((e: unknown) => {
+            // The session was ended elsewhere (staff, another phone, a cancelled invite code): the refresh is refused
+            // too, so this browser signs out now and not when the token runs out.
+            const token = current.current?.accessToken;
+            if (e instanceof ApiCallError && e.code === "session_ended" && token) void refresh(token);
+            throw e;
+          }),
+      };
+    },
+    [getToken, refresh],
   );
 
   useEffect(() => {
@@ -166,7 +227,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       return;
     }
     adopt(s);
-    if (Date.parse(s.expiresAt) - Date.now() < 60_000) void refresh();
+    if (msLeft(s) < 60_000) void refresh();
     // Other tabs signing in, refreshing or out.
     const onStorage = (e: StorageEvent) => {
       if (e.key === KEY) adopt(read());
@@ -180,18 +241,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (state.status !== "signed-in") return;
     const t = setInterval(() => {
       const s = current.current;
-      if (s && Date.parse(s.expiresAt) - Date.now() < 90_000) void refresh();
+      if (s && msLeft(s) < 90_000) void refresh();
     }, 30_000);
     return () => clearInterval(t);
   }, [state.status, refresh]);
 
   const signedIn = useCallback(
     (s: Session) => {
-      const next: Stored = { accessToken: s.accessToken, refreshToken: s.refreshToken, expiresAt: s.expiresAt, sessionEndsAt: s.sessionEndsAt, user: s.user };
-      write(next);
-      adopt(next);
+      keep(toStored(s));
     },
-    [adopt],
+    [keep],
   );
 
   const signOut = useCallback(async () => {
@@ -200,24 +259,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // Signed out here either way; the API ends the session when the token expires.
     }
-    write(null);
-    try {
-      localStorage.removeItem(DEVICE_KEY);
-    } catch {
-      // storage off: nothing stored
-    }
+    endSession();
+    put(DEVICE_KEY, null);
+    put(HAD_KEY, null);
     adopt(null);
   }, [adopt, api]);
 
   const setMe = useCallback(
     (me: Me) => {
       const s = current.current;
-      if (!s) return;
-      const next = { ...s, user: me };
-      write(next);
-      adopt(next);
+      if (s) keep({ ...s, user: me });
     },
-    [adopt],
+    [keep],
   );
 
   const value = useMemo(() => ({ state, api, getToken, signedIn, signOut, setMe }), [state, api, getToken, signedIn, signOut, setMe]);
@@ -226,7 +279,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
 export function useSession(): Ctx {
   const c = useContext(SessionCtx);
-  if (!c) throw new Error("useSession outside SessionProvider");
+  if (!c) throw new Error("No SessionProvider");
   return c;
 }
 

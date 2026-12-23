@@ -12,10 +12,14 @@ import { z } from "zod";
 export type AdminErrorCode = "forbidden" | "not_found" | "conflict" | "invalid" | "unauthenticated" | "unavailable";
 export type AdminResponse = { ok: true; result: unknown } | { ok: false; error: { code: AdminErrorCode; message: string } };
 
-/** The one route. The app's route-table test reads this. */
+/** The console's routes: the actions, and the one read it has (pt5a). The app's route-table test reads this. */
 export const adminActionRoutes = {
   adminAction: { method: "POST", path: "/admin/actions/:name" },
+  adminWeeklySummary: { method: "GET", path: "/admin/weekly-summary" },
 } as const;
+
+/** Who may read the weekly summary of the test groups. */
+export const WEEKLY_SUMMARY_ROLES: readonly string[] = ["ops", "founder"];
 
 // The console accepts any 8-4-4-4-12 ID (zod 3), so this does too.
 const uuid = z.guid();
@@ -92,6 +96,21 @@ export const collectionActions = {
     sql: { fn: "admin_collection_unpublish", args: ["collectionId", "reason"] },
   },
 } as const satisfies Record<string, ActionSpec>;
+
+/**
+ * Tester invite codes (pt1), run by the API itself: the code is made and hashed here, with the API's own
+ * key, so the database never sees it. The console's copy: apps/admin/src/testers/contract.ts.
+ */
+export const testerActions = {
+  "tester.list": { roles: ["founder"], input: z.object({}) },
+  "tester.make": {
+    roles: ["founder"],
+    input: z.object({ label: z.string().trim().min(2, "Give the code a short label.").max(40), phone: z.string().trim().min(9, "Enter the tester's phone number.").max(20), endsOn: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Pick the last day.") }),
+  },
+  "tester.cancel": { roles: ["founder"], input: z.object({ id: uuid }) },
+} as const satisfies Record<string, Omit<ActionSpec, "sql">>;
+
+export type TesterActionName = keyof typeof testerActions;
 
 export type CollectionActionName = keyof typeof collectionActions;
 

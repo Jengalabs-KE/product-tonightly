@@ -58,7 +58,7 @@ class SaveStore {
     this.loadedFor = userId;
     this.saved.clear();
     try {
-      const r = await api.call("listSaves");
+      const r = await api.call("listSaves", { query: { things: "1" } });
       // Signed out (or someone else signed in) while this was loading: drop it.
       if (this.loadedFor !== userId) return;
       for (const s of r.saves) {
@@ -83,6 +83,13 @@ class SaveStore {
     this.phone = null;
     this.saved.clear();
     this.emit();
+  }
+
+  /** A save that was removed by its ID (in Me): its heart goes off on every screen. */
+  forget(t: Target) {
+    if (!this.saved.delete(keyOf(t))) return;
+    this.emit();
+    emitUnsaved(t);
   }
 
   /** Optimistic toggle; on failure the heart goes back and `error` says why. */

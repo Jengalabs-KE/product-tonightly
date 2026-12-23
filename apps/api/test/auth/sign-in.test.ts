@@ -77,12 +77,8 @@ describe("phone sign-in", () => {
     await c.client.call("otpStart", { body: { phone } });
     const right = env.sms.lastCode(phone)!;
     const wrong = right === "000000" ? "111111" : "000000";
-    for (let i = 4; i >= 1; i--) {
-      const e = await expectApiError(c.client.call("otpVerify", { body: { phone, code: wrong } }), 400, "code_wrong");
-      expect(e.message).toContain(`${i} ${i === 1 ? "try" : "tries"} left`);
-    }
-    await expectApiError(c.client.call("otpVerify", { body: { phone, code: wrong } }), 400, "code_used_up");
-    await expectApiError(c.client.call("otpVerify", { body: { phone, code: right } }), 400, "code_expired");
+    for (let i = 0; i < 5; i++) await expectApiError(c.client.call("otpVerify", { body: { phone, code: wrong } }), 400, "code_wrong");
+    await expectApiError(c.client.call("otpVerify", { body: { phone, code: right } }), 400, "code_wrong");
   });
 
   it("expires codes after 5 minutes", async () => {
@@ -91,7 +87,7 @@ describe("phone sign-in", () => {
     await c.client.call("otpStart", { body: { phone } });
     await env.admin.sql`update public.auth_codes set created_at = now() - interval '6 minutes', expires_at = now() - interval '1 minute'
                          where created_at > now() - interval '5 seconds'`;
-    await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 400, "code_expired");
+    await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 400, "code_wrong");
   });
 
   it("a new code replaces the old one, and the number waits 30 seconds between codes", async () => {
@@ -148,18 +144,20 @@ describe("phone sign-in", () => {
     await expectApiError(caller(env, { ip: `99.9.9.9, ${real}` }).client.call("otpStart", { body: { phone: fakePhone() } }), 429, "rate_limited");
   });
 
-  it("limits wrong guesses per number across codes (15 an hour)", async () => {
+  it("limits wrong guesses per number across codes (5 codes an hour, 5 tries each)", async () => {
     const phone = fakePhone();
     const c = caller(env);
-    for (let round = 0; round < 3; round++) {
+    for (let round = 0; round < 5; round++) {
       await skipResendWait(phone);
       await c.client.call("otpStart", { body: { phone } });
       const wrong = env.sms.lastCode(phone) === "999999" ? "888888" : "999999";
-      for (let i = 0; i < 5; i++) await expect(c.client.call("otpVerify", { body: { phone, code: wrong } })).rejects.toMatchObject({ status: 400 });
+      for (let i = 0; i < 5; i++) await expectApiError(c.client.call("otpVerify", { body: { phone, code: wrong } }), 400, "code_wrong");
+      // The code is dead now, even with the right digits.
+      await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 400, "code_wrong");
     }
+    // No more codes this hour, so nothing left to guess at.
     await skipResendWait(phone);
-    await c.client.call("otpStart", { body: { phone } });
-    await expectApiError(c.client.call("otpVerify", { body: { phone, code: env.sms.lastCode(phone)! } }), 429, "rate_limited");
+    await expectApiError(c.client.call("otpStart", { body: { phone } }), 429, "rate_limited");
   });
 
   it("an IPv4 address seen through an IPv6 socket counts as itself", async () => {

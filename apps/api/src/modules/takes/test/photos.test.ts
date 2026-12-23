@@ -80,6 +80,26 @@ describe("a Take with photos", () => {
     await expectError(me.api.call("createTake", quick(place, 4, { photos: [{ path: mine, dishTag: "Call 0712 345 678" }] })), 400);
   });
 
+  it("refuses a photo whose file was cleared before the Take was posted, and names it by its field, not by a number (pf37a, pxbill)", async () => {
+    const me = await env.person();
+    const place = await env.place();
+    const [kept, cleared, fresh] = await Promise.all([1, 2, 3].map(async () => (await uploadLink(me)).body.path)) as [string, string, string];
+    const queue = (path: string, outcome: string | null) => env.admin.sql`
+      insert into public.storage_deletions (path, from_table, reason, done_at, outcome)
+      values (${path}, 'take_media', 'never posted', ${outcome ? new Date() : null}, ${outcome})`;
+    await queue(cleared, "deleted");
+    await queue(fresh, null); // still in the queue: a photo posted now is kept
+    // The form may show photos that were not sent, so a number in the words could point at the wrong one.
+    const say = "A photo waited too long and was cleared. Remove it and add it again.";
+    const refused = { status: 400, message: say, issues: [{ path: "body.photos.1.path", message: "Add this photo again." }] };
+    await expect(me.api.call("createTake", quick(place, 4, { photos: [{ path: kept }, { path: cleared }] }))).rejects.toMatchObject(refused);
+    const { take } = await me.api.call("createTake", quick(place, 4, { photos: [{ path: kept }, { path: fresh }] }));
+    await expect(me.api.call("updateTake", { params: { takeId: take.id }, body: { photos: [{ path: kept }, { path: cleared }] } })).rejects.toMatchObject(refused);
+    // A photo already on the Take never blocks an edit.
+    await queue(kept, "deleted");
+    expect((await me.api.call("updateTake", { params: { takeId: take.id }, body: { photos: [{ path: kept }] } })).take.photos).toHaveLength(1);
+  });
+
   it("refuses an upload link for a file that is too big or not an image", async () => {
     const me = await env.person();
     expect((await uploadLink(me, "image/jpeg", 6 * 1024 * 1024)).status).toBe(400);

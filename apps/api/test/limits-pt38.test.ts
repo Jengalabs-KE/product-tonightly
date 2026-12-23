@@ -45,6 +45,12 @@ describe("a limit is never traced to a person or named", () => {
   it("flags and help use group words for the area limit too", () => {
     expect(flagsOf([{ kind: "area", publicText: "ar-secret-area is out" }], [{ kind: "area", publicText: "ar-secret-area?" }]))
       .toEqual(["doesn't fit everyone's needs", "needs not confirmed for everyone"]);
+    // The order says nothing either: a fact comes first, whichever personal limit is there.
+    for (const kind of ["diet", "allergy", "not_tonight", "age", "budget", "area"]) {
+      const f = { kind, publicText: "secret" };
+      const size = { kind: "capacity", publicText: "can't take a group of 5" };
+      for (const list of [[f, size], [size, f]]) expect(flagsOf(list), kind).toEqual(["can't take a group of 5", "doesn't fit everyone's needs"]);
+    }
     const help = groupHelp({ status: "no_eligible", blockers: ["area"] } as never);
     expect(help).toContain("everyone's needs");
     expect(help).toMatch(/Pitch other places|change the time/);

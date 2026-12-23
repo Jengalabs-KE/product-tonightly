@@ -11,7 +11,7 @@ export function plainError(e: unknown): string {
   if (e instanceof ApiCallError) {
     if (e.code === "network") return "We can't reach Plansy right now. Check your connection and try again.";
     if (e.code === "rate_limited") return e.retryAfterSeconds ? `Too many tries. Wait ${Math.max(1, Math.ceil(e.retryAfterSeconds / 60))} min and try again.` : "Too many tries. Wait a moment and try again.";
-    if (e.status >= 500 || e.code === "internal" || e.code === "unavailable") return "That didn't work on our side. Try again in a moment.";
+    if ((e.status >= 500 && e.code !== "gone") || e.code === "internal" || e.code === "unavailable") return "That didn't work on our side. Try again in a moment.";
     return e.message;
   }
   return "That didn't work on our side. Try again in a moment.";

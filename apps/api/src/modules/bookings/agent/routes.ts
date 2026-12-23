@@ -18,9 +18,10 @@ import { tillyBooking as TB } from "../../ask/agents";
 import { enforceMayBook } from "../self/trust";
 import { agentHandler, type AgentHandlers } from "./binder";
 import {
-  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, bookingOut, contextFor, insertDraft, latestAgentBooking, loadAgentBooking, runAgentEvent,
-  type AgentRow,
+  approvalDetailsFor, AGENT_FREE_FOR_DRAFT, contextFor, deskHasOne, insertDraft, latestAgentBooking, loadAgentBooking, presentBooking, runAgentEvent,
+  type AgentRow, type bookingOut,
 } from "./store";
+import { holdOf } from "../handoff";
 import type { Tx } from "../../../lib/db";
 
 const HOUR = 3600_000;
@@ -59,9 +60,16 @@ async function approvalRecord(tx: Tx, id: string, userId: string, bookingId: str
   return { ...a, expiresAt: a.expiresAt.toISOString(), usedAt: a.usedAt ? a.usedAt.toISOString() : null };
 }
 
+const DESK_HAS_ONE = "Our desk is still working on your last request for this plan. Withdraw it first, or wait for their answer.";
+
 /** Why the machine refused, in words the organiser can act on. */
 function refusalMessage(reason: string | undefined): string {
   const r = reason ?? "";
+  if (r === "desk_has_one") return DESK_HAS_ONE;
+  if (r === "plan_moved:over") return "This plan is called off or over, so there is no table to ask for.";
+  if (r === "plan_moved:booked") return "This plan already has a table. Cancel it first.";
+  if (r === "plan_moved:voting") return "The group is choosing again. Pick the place first, then ask for the table.";
+  if (r === "plan_moved:changed") return "Your plan's place or time changed since we asked this venue. Withdraw this request, then ask again.";
   if (/expired/.test(r)) return "That tap has expired. Check the details and tap again.";
   if (/used/.test(r)) return "That tap was already used. Tap again.";
   if (/details_mismatch|wrong_/.test(r) || /no_approval/.test(r)) return "The details changed since you tapped. Check them and tap again.";
@@ -77,10 +85,14 @@ function refusalMessage(reason: string | undefined): string {
 async function organiserEvent(
   tx: Tx, planId: string, bookingId: string, userId: string,
   build: (row: AgentRow, ctx: TB.SendContext) => Promise<{ event: TB.BookingEvent; tap?: { id: string; action: ApprovalAction; details: TB.ApprovalDetails } }>,
+  { withdrawing = false }: { withdrawing?: boolean } = {},
 ) {
   const plan = await lockPlanRow(tx, planId, true);
   await requireOrganiser(tx, plan, userId);
   const row = await loadAgentBooking(tx, planId, bookingId, true);
+  // pf25: two people never act on one booking. While the desk has it, the organiser can only call it off.
+  if ((await holdOf(tx, row.id)).withDesk && !withdrawing)
+    throw new ApiError(409, "conflict", "Our desk is handling this booking. We'll tell you what the venue says.");
   const ctx = await contextFor(tx, row);
   const { event, tap } = await build(row, ctx);
   const r = await runAgentEvent(tx, row, event, { cause: "user", by: userId, freshApprovalId: tap?.id });
@@ -95,7 +107,7 @@ async function organiserEvent(
       if (!gate.ok) throw new ApiError(409, "conflict", refusalMessage("details_mismatch"));
     }
   }
-  return { booking: bookingOut(r.row, true) };
+  return { booking: await presentBooking(tx, r.row, true) };
 }
 
 /** The route's answer once the transaction has committed: the booking, or the refusal as a 409. */
@@ -137,7 +149,7 @@ export const tillyBookingHandlers: AgentHandlers = {
       await requireMember(tx, params.planId, user.userId);
       const plan = await lockPlanRow(tx, params.planId, false);
       const row = await latestAgentBooking(tx, params.planId);
-      return { booking: row ? bookingOut(row, plan.organiserId === user.userId) : null };
+      return { booking: row ? await presentBooking(tx, row, plan.organiserId === user.userId) : null };
     });
   }),
 
@@ -161,6 +173,8 @@ export const tillyBookingHandlers: AgentHandlers = {
         throw bad("The window must hold the table time and be at most 4 hours long.");
 
       await enforceMayBook(tx, user.userId, plan.id, false);
+      // A failed request the desk has taken on is still being worked on: they may already have a yes by phone.
+      if (await deskHasOne(tx, plan.id)) throw new ApiError(409, "conflict", DESK_HAS_ONE);
       // One live attempt per plan: an open one must be withdrawn first (the machine's own rule, 8.1 row 5).
       const [live] = await tx<{ id: string; state: string; agent: boolean }[]>`select id, state, agent_memory is not null as agent from public.bookings
         where plan_id = ${plan.id} and state not in ${tx(AGENT_FREE_FOR_DRAFT as unknown as string[])} for update`;
@@ -185,7 +199,7 @@ export const tillyBookingHandlers: AgentHandlers = {
           partySize: body.partySize, tableName: body.tableName, notes: body.notes?.length ? body.notes : null,
         },
       });
-      return { booking: bookingOut(row, true) };
+      return { booking: await presentBooking(tx, row, true) };
     });
   }),
 
@@ -218,7 +232,8 @@ export const tillyBookingHandlers: AgentHandlers = {
 
   withdrawTillyBooking: agentHandler("withdrawTillyBooking", async ({ deps, user, params }) => {
     return afterCommit(await deps.db.service(user.userId, (tx) =>
-      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }))));
+      organiserEvent(tx, params.planId, params.bookingId, user.userId, async () => ({ event: { type: "withdraw", reason: "organiser" } }),
+        { withdrawing: true })));
   }),
 
   cancelTillyBooking: agentHandler("cancelTillyBooking", async ({ deps, user, params, body }) => {

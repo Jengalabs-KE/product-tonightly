@@ -483,6 +483,10 @@ const pagePlace = () => db.placeFrom(db.world.page, "Fix Test Bar (fixture)", "d
 const report = async (table: "places" | "events", id: string) =>
   (await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, $2, $3, 'spam') returning id`,
     [db.world.users.curator2, table, id])).id;
+const hideByReport = async (table: "places" | "events", id: string) => {
+  const reportId = await report(table, id);
+  return db.act("moderator", "report.decide", { reportId, seen: await db.seen(reportId), action: "hide", reason: "Fixture hide" });
+};
 const listing = (table: "places" | "events", id: string, to: string) =>
   db.act("curator", "listing.status", { table, id, status: to, reason: "Fixture decision" });
 /** One place and one event, each only from the page source, which is then paused. */
@@ -498,7 +502,7 @@ describe("fix 1: a decision to hide made during a pause is not undone by the swi
   for (const table of TABLES) {
     it(`${table}: a report decided "hide" stays hidden when the source comes back`, async () => {
       const ids = await switchedOff();
-      expectOk(await db.act("moderator", "report.decide", { reportId: await report(table, ids[table]), action: "hide", reason: "Fixture hide" }));
+      expectOk(await hideByReport(table, ids[table]));
       await resume(db.world.page);
       expect(await status(table, ids[table])).toBe("hidden");
     });
@@ -522,7 +526,7 @@ describe("fix 1: a decision to hide made during a pause is not undone by the swi
 
   it("a vendor place a moderator hid during the pause stays hidden too", async () => {
     await pause(db.world.vendor);
-    expectOk(await db.act("moderator", "report.decide", { reportId: await report("places", db.world.place), action: "hide", reason: "Fixture hide" }));
+    expectOk(await hideByReport("places", db.world.place));
     await resume(db.world.vendor);
     expect(await status("places", db.world.place)).toBe("hidden");
   });

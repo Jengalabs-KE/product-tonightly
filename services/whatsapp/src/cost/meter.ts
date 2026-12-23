@@ -183,6 +183,16 @@ export class CostMeter {
     return this.held.size;
   }
 
+  /** One message's cost row and, for a free-form one, its month's count, as `exportRows` writes them. */
+  exportMessage(messageId: string, s: Snapshot): void {
+    const c = this.charges.get(messageId);
+    if (!c) return;
+    s.charge.set(messageId, { ...c });
+    const month = c.day.slice(0, 7);
+    const n = this.serviceCount.get(month);
+    if (c.category === 'service' && n !== undefined) s.serviceMonth.set(month, { n });
+  }
+
   exportRows(s: Snapshot): void {
     for (const [id, c] of this.charges) s.charge.set(id, c.settled ? { day: c.day, category: c.category, estimateUsd: c.estimateUsd, settled: c.settled } : { day: c.day, category: c.category, estimateUsd: c.estimateUsd });
     for (const [m, n] of this.serviceCount) s.serviceMonth.set(m, { n });

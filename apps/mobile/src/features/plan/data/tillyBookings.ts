@@ -10,7 +10,7 @@
  * Switched on by EXPO_PUBLIC_TILLY_BOOKING=1 (see bookingPort.tsx). Off, the app is unchanged.
  */
 import {
-  ApiCallError, ErrorBody, fillPath, tillyBookingRoutes,
+  ApiCallError, ErrorBody, fillPath, selfBookingRoutes, tillyBookingRoutes,
   type Client, type TillyBookingRouteName, type TillyBookingT,
 } from "@tonightly/contracts";
 import { DEFAULT_TZ, isoAt, minutesOf } from "../logic/time";
@@ -18,14 +18,14 @@ import type { BookingDetails } from "../logic/invite";
 import type { Booking, BookingPort, BookingState } from "./booking";
 
 type Req = { params?: Record<string, string>; body?: unknown };
-/** Calls one route of `tillyBookingRoutes` and returns its parsed answer. */
-export type TillyCall = (name: TillyBookingRouteName, req?: Req) => Promise<unknown>;
+/** Calls one route of `tillyBookingRoutes` (or the name-change tap, which every booking shares) and returns its parsed answer. */
+export type TillyCall = (name: TillyBookingRouteName | "tellNameChange", req?: Req) => Promise<unknown>;
 
 /** A caller for the pb5 route table, with the same token, device header and errors as the app's client. */
 export function tillyCaller(opts: { baseUrl: string; getToken: () => string | null | Promise<string | null>; deviceId: string; fetch?: typeof fetch }): TillyCall {
   const f = opts.fetch ?? fetch;
   return async (name, req = {}) => {
-    const def = tillyBookingRoutes[name];
+    const def = name === "tellNameChange" ? selfBookingRoutes.tellNameChange : tillyBookingRoutes[name];
     const headers: Record<string, string> = { accept: "application/json", "x-device-id": opts.deviceId };
     const token = await opts.getToken();
     if (token) headers.authorization = `Bearer ${token}`;
@@ -115,7 +115,8 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       venue: b.placeName, planDate, time: minutesOf(b.slot, planDate), window: mine?.details.window ?? null,
       partySize: b.partySize, name: mine?.details.name ?? "", notes: mine?.details.notes ?? "",
     };
-    const state = screenState(b.state);
+    // With a person on the desk the request is still open, whatever the agent last saw: no buttons of its own.
+    const state = b.handoff?.withDesk ? "waiting" : screenState(b.state);
     const seen = b.status.steps.find((s) => s.id === "seen")?.done ?? false;
     const asked = b.status.steps.find((s) => s.id === "asked")?.done ?? false;
     const updatedAt = Date.parse(b.updatedAt);
@@ -130,6 +131,7 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       createdAt: mine?.createdAt ?? updatedAt,
       decision: mine?.decision ?? null,
       updatedAt,
+      handoff: b.handoff ?? null,
     };
   };
 
@@ -196,6 +198,11 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
       }
       return after(await d.call("withdrawTillyBooking", { params: params(b) }));
     },
+    async tellNameChange(planId) {
+      const b = await must(planId);
+      await d.call("tellNameChange", { params: params(b) });
+      return toBooking(await must(planId));
+    },
     subscribe(planId, cb) {
       // The status changes on the server (the venue answers, timers fire): fetch it again every few seconds.
       let last = "";
@@ -205,7 +212,7 @@ export function tillyBookings(d: TillyBookingsDeps): BookingPort {
           const b = await fetchRaw(planId);
           // None on the server: the plan's booking, if any, is a do-it-yourself one on the fallback.
           if (!b) return;
-          const sig = `${b.id}:${b.state}:${b.updatedAt}`;
+          const sig = `${b.id}:${b.state}:${b.updatedAt}:${b.handoff?.line ?? ""}`;
           if (!stopped && sig !== last) {
             last = sig;
             cb(toBooking(b));

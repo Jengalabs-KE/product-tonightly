@@ -69,6 +69,28 @@ describe("the panel", () => {
   });
 });
 
+describe("the person who paid is gone (pf37a)", () => {
+  const gone = (mine: Partial<GuestSquareUpLine> = {}) => view(mine, { payTo: null, payerGone: true });
+  it("still shows the bill and who has paid, with nothing to tap and who can start a new one", () => {
+    const html = panel(gone(), "mpesa");
+    expect(html).toContain("Your part is KSh 1,500.");
+    expect(html).toContain("left the plan or deleted their account");
+    expect(html).not.toContain("no longer in the plan");
+    // Only the organiser can put a guest by link in a new one (pxbill).
+    expect(html).toContain("ask the organiser to start a new one");
+    expect(html).toContain("Zawadi");
+    expect(html).not.toContain("<button");
+    expect(html).not.toContain("+254");
+    expect(panel(gone({ state: "marked_paid" }))).toContain("It was not confirmed.");
+  });
+  it("the contract and the page's shape check both take it", () => {
+    const real = routes.getGuestSquareUp.response.parse({ squareUp: gone() });
+    expect(real.squareUp!.payerGone).toBe(true);
+    expect(isGuestSquareUpAnswer(real)).toBe(true);
+    expect(isGuestSquareUpAnswer({ squareUp: { ...gone(), payerGone: "yes" } })).toBe(false);
+  });
+});
+
 describe("the calls", () => {
   const sent: Array<{ url: string; init: RequestInit }> = [];
   const answers = (status: number, body: unknown) =>

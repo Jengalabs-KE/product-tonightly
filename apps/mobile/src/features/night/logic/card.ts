@@ -6,6 +6,7 @@
  * only what the person already sees on the Plan screens: no one's private needs, no phone numbers
  * of members, no location history.
  */
+import { comingGuests, comingOf } from "@tonightly/contracts";
 import { addDays, dayOf, isoAt, minutesOf, DEFAULT_TZ } from "../../plan/logic/time";
 import { isDecided, occasionLabel } from "../../plan/logic/rules";
 import type { Booking } from "../../plan/data/booking";
@@ -74,6 +75,11 @@ export interface NightCard {
   venue: CardVenue | null;
   booking: CardBooking | null;
   people: CardPerson[];
+  /**
+   * The server's count of who is coming, and the first names of guests who joined from the link. They
+   * are kept out of `people`: they have no account, so no home-safe ask, and Square up adds them itself.
+   */
+  coming?: { count: number; maybe: number; guests: string[] };
   myId: string;
   myState: PersonState;
   organiserName: string | null;
@@ -145,6 +151,12 @@ function cardBooking(b: Booking | null | undefined): CardBooking | null {
     by: b.route === "whatsapp" ? "tilly" : "self",
     name: b.details.name,
   };
+}
+
+/** The plan's one count, and its guests by first name. */
+function comingCard(plan: Plan): NonNullable<NightCard["coming"]> {
+  const c = comingOf(plan);
+  return { count: c.count, maybe: c.maybe, guests: comingGuests(c) };
 }
 
 export function buildCard(input: {
@@ -240,6 +252,7 @@ export function buildCard(input: {
     venue,
     booking,
     people,
+    coming: comingCard(plan),
     myId,
     myState: plan.myState,
     organiserName: organiser ? nameOf(organiser) : null,
@@ -301,13 +314,38 @@ export function peopleCount(card: Pick<NightCard, "people">): { in: number; mayb
   return n;
 }
 
-/** "4 going · 1 maybe" for the card. Never more than names the group already sees. */
-export function whoLine(card: Pick<NightCard, "people">): string {
+/** "4 going, with Akinyi and Baraka · 1 maybe": never more than names the group already sees. The names are guests with no app, who are not in `people`. */
+export function whoLine(card: Pick<NightCard, "people" | "coming">): string {
   const n = peopleCount(card);
-  const parts = [`${n.in} going`];
-  if (n.maybe) parts.push(`${n.maybe} maybe`);
+  const { count, maybe, guests } = card.coming ?? { count: n.in, maybe: n.maybe, guests: [] };
+  const parts = [`${count} going${withGuests(guests)}`];
+  if (maybe) parts.push(`${maybe} maybe`);
   if (n.out) parts.push(`${n.out} can't make it`);
   return parts.join(" · ");
+}
+
+const withGuests = (names: readonly string[]): string => (names.length ? `, with ${joinNames(names)}` : "");
+
+function joinNames(names: readonly string[]): string {
+  const shown = names.length > 3 ? [...names.slice(0, 2), `${names.length - 2} more guests`] : [...names];
+  const last = shown.pop()!;
+  return `${shown.length ? `${shown.join(", ")} and ` : ""}${last}`;
+}
+
+/**
+ * Only the organiser can add guests to a split, and whoever shares a split is the one who gets paid back.
+ * So a member is told to ask the organiser only when the organiser paid. Otherwise the guests' part comes off the
+ * bill, and the person who paid collects it from them.
+ */
+export function guestsLeftOut(card: Pick<NightCard, "people" | "coming">, paidBy: string): string | null {
+  const names = card.coming?.guests ?? [];
+  if (names.length === 0 || card.people.some((p) => p.me && p.organiser)) return null;
+  const who = names.length === 1 ? `Guest ${names[0]} isn't` : `${names.length > 3 ? "" : "Guests "}${joinNames(names)} aren't`;
+  const missing = `${who} in this split.`;
+  const payer = card.people.find((p) => p.id === paidBy);
+  if (!payer || payer.me) return `${missing} Take their part off the bill first, or everyone else pays too much. Then ask them for it directly.`;
+  if (payer.organiser) return `${missing} Only ${payer.name} can add them: ask ${payer.name} to share the split.`;
+  return `${missing} Take their part off the bill to see your right share. ${payer.name} needs to do the same, and ask them for it directly.`;
 }
 
 /** Is a saved copy for an account and plan still useful? (Kept for a week after the night.) */

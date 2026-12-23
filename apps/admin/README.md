@@ -110,7 +110,7 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   run recorded" is the newest `discovery_runs` row. The scraper jobs keep their own run record in a file
   on the server, which the console cannot read; for a true last run a job must write a `discovery_runs`
   row (`source_id`, `started_at`, and `finished_at` when it ends, plus its counts) for each run.
-- SQL: `supabase/migrations/20261222170000_pu2_01_source_quality.sql` (`admin_source_quality`,
+- SQL: `supabase/migrations/20261224010000_pu2_01_source_quality.sql` (`admin_source_quality`,
   `admin_source_quality_areas`, helper `private.source_quality_extra`). Same readers as the by-area
   views: curator, ops and founder, with the second factor. The migration ends with a list of the read
   paths that honour a paused source (events and places included). A place the switch hid stays readable
@@ -120,6 +120,18 @@ queue and every screen X1–X11 in `docs/product/11`. Next.js 16, port 5186, nev
   it made meanwhile stands, and two switches made at once run one after the other. An event with no live source left is hidden too
   (`listing_status`), and both are applied to sources already switched off when the migration runs.
   Tests: `test/unit/sourcequality.test.tsx`, `test/db/sourcequality.test.ts`.
+
+## Weekly summary of the test groups (pt5a)
+
+- `/weekly` (ops and founder) shows one week, Monday to Sunday on Nairobi's clock, and gives it as a
+  Markdown file. It is sent to nobody.
+- The API counts it (`GET /admin/weekly-summary`, `apps/api/src/modules/weekly`), so it needs
+  `ADMIN_API_URL`, and on the API's side `ADMIN_AUTH_URL` and `ADMIN_AUTH_ANON_KEY`. There is no local
+  stand-in.
+- Counts only, from the plan, vote, guest and booking tables: no id, name, number, message or place
+  leaves the database. 1 to 4 reads "fewer than 5"; "held back" hides a second number so that a small
+  one cannot be worked out from a total.
+- Feedback by screen has a marked place on the page and in the file, for pt5.
 
 ## Open (minor, not fixed)
 
@@ -182,6 +194,7 @@ Queue keys: `a` approve, `e` edit (then Ctrl+Enter), `m` merge, `r` reject (`1`�
 | --- | --- | --- | --- | --- |
 | Queue, spot checks, places, merges, events, series, claims, takedowns, opt-outs, pause a source | ✓ | | ✓ | ✓ |
 | Reports and appeals (a second moderator judges an appeal) | | ✓ | | ✓ |
+| Weekly summary of the test groups | | | ✓ | ✓ |
 | Pause switches, bookings desk | | | ✓ | ✓ |
 | Lift the pause on everything, reject a legal notice, turn a source back on, market switches, kill switch, cost caps, staff roles, suspend a staff account | | | | ✓ |
 

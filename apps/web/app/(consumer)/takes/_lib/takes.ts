@@ -75,19 +75,20 @@ export async function loadTake(takeId: string, base: string, f: Fetch = fetch): 
 }
 
 export class CallError extends Error {
-  constructor(readonly status: number, message: string) {
+  /** `issues`: the fields the API names in a refusal, when it does. */
+  constructor(readonly status: number, message: string, readonly issues?: { path: string }[]) {
     super(message);
   }
 }
 
 /** The signed-in calls. `getToken` gives the current access token (the session keeps it fresh). */
-export function didYouGoCalls(base: string, getToken: () => Promise<string | null>, deviceId: string, f: Fetch = fetch) {
+export function didYouGoCalls(base: string, getToken: () => Promise<string | null>, deviceId: string | undefined, f: Fetch = fetch) {
   async function call<R>(method: "GET" | "POST", path: string): Promise<R> {
     const token = await getToken();
     if (!token) throw new CallError(401, "Sign in first.");
     let res: Response;
     try {
-      res = await f(`${base.replace(/\/$/, "")}${path}`, { method, headers: { accept: "application/json", authorization: `Bearer ${token}`, "x-device-id": deviceId } });
+      res = await f(`${base.replace(/\/$/, "")}${path}`, { method, headers: { accept: "application/json", authorization: `Bearer ${token}`, ...(deviceId ? { "x-device-id": deviceId } : {}) } });
     } catch {
       throw new CallError(0, "We can't reach Plansy right now.");
     }

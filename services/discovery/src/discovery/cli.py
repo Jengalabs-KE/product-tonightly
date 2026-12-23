@@ -380,6 +380,18 @@ def _scheduler(args, clock=None):
     return Scheduler(city, store, fetcher, optout, PACKAGE_ROOT, var, clock=clock, provider=provider), var
 
 
+TICK_FAILED = 3  # the exit code of a failed night or step; infra/jobs/run-job.sh alerts on it and does not retry
+
+
+def _tick_failed(sched, city: str) -> bool:
+    """True while a failed night or step is open for this city. The alert book is read, not only this tick's
+    answer: the tick after a failure may have nothing left to try, and that is not a good run. One source
+    that failed (source_failed, source_blocked) is not a failed night."""
+    exact = f"night_failed:{city}"
+    prefixes = (f"tick_step_failed:{city}:", f"night_unfinished:{city}:")
+    return any(a["key"] == exact or a["key"].startswith(prefixes) for a in sched.alerts.open_alerts())
+
+
 def cmd_tick(args) -> int:
     from .schedule import tick_lock
 
@@ -391,10 +403,12 @@ def cmd_tick(args) -> int:
                 print("The previous tick holds the lock and has not beaten for too long: it looks hung.")
                 return 2
             print("The previous tick is still running; this one does nothing.")
-            return 0
+            return TICK_FAILED if _tick_failed(sched, args.city) else 0
         out = sched.tick()
     print(json.dumps(out, indent=2, default=str))
-    return 0
+    # An alert raised by this tick counts even if it could not be saved (the database is what failed).
+    raised = any(k.split(":")[0] in ("night_failed", "tick_step_failed", "night_unfinished") for k in out["alerts"])
+    return TICK_FAILED if raised or _tick_failed(sched, args.city) else 0
 
 
 def cmd_night(args) -> int:

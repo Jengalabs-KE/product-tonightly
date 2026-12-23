@@ -2,12 +2,14 @@ import { randomUUID } from "node:crypto";
 import type { Session } from "@tonightly/contracts";
 import { isStoreReviewPhone, seedSignInActive } from "../../config";
 import type { Deps } from "../../deps";
+import type { Tx } from "../../lib/db";
 import { hmac, safeEqual, sixDigitCode } from "../../lib/crypto";
 import { ApiError, bad, forbidden, unavailable } from "../../lib/errors";
-import { ipKey, OTP } from "../../lib/limits";
+import { ipKey, OTP, refusal } from "../../lib/limits";
 import { isFakePhone, toE164 } from "../../lib/phone";
 import { createAccount } from "./accounts";
 import { startSession } from "./sessions";
+import { verifyTesterCode } from "./testers";
 
 /**
  * In production the reserved +254 000 range never reaches a person: no SMS is sent to it and only the
@@ -32,6 +34,11 @@ export function smsText(code: string, minutes: number): string {
  */
 export async function startOtp(deps: Deps, a: { phone: string; deviceId: string | null; ip: string }) {
   const e164 = toE164(a.phone);
+  // Tester codes on: nothing is sent, and every number gets this same answer. The app asks for the invite code.
+  if (deps.config.testerCodes) {
+    await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
+    return { sent: true as const, expiresInSeconds: OTP.codeSeconds, resendAfterSeconds: 0, codeKind: "invite" as const };
+  }
   // Staging seeded sign-in: no SMS and no code. Still counted per IP, so the open door can't be hammered.
   if (seedSignInActive(deps.config)) {
     await deps.limiter.hit(OTP.startPerIp, `ip:${ipKey(a.ip)}`);
@@ -53,26 +60,25 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
   });
-  await deps.limiter.hit(OTP.perPhone, `phone:${phoneHash}`);
-  if (a.deviceId) await deps.limiter.hit(OTP.perDevice, `device:${a.deviceId}`);
 
-  // Company-wide caps on codes to numbers with no account yet (SMS pumping goes to random numbers).
-  // People who already have an account are not held back by them, so filling the cap cannot lock
-  // members out. Checked last, so a request refused elsewhere does not use them up. Fails closed.
+  // Codes sent are limited per number, per device and, for numbers with no account yet, company-wide
+  // (SMS pumping goes to random numbers). People who already have an account are not held back by the
+  // company-wide caps, so filling them cannot lock members out. Counted together, and only when the
+  // code will be sent: a refused request uses up nobody's allowance. Fails closed.
   const [known] = await deps.db.service(null, (tx) => tx<{ id: string | null }[]>`select private.user_by_phone(${e164}) as id`);
-  if (!known?.id) {
-    try {
-      await deps.limiter.hit(
-        [
-          { name: "otp.global.hour", windowSeconds: 3600, max: deps.config.sms.maxPerHour },
-          { name: "otp.global.day", windowSeconds: 86400, max: deps.config.sms.maxPerDay },
-        ],
-        "global",
-      );
-    } catch (e) {
+  const companyWide = [
+    { name: "otp.global.hour", windowSeconds: 3600, max: deps.config.sms.maxPerHour },
+    { name: "otp.global.day", windowSeconds: 86400, max: deps.config.sms.maxPerDay },
+  ];
+  const refused = await deps.limiter.take([
+    { limits: OTP.perPhone, subject: `phone:${phoneHash}` },
+    ...(a.deviceId ? [{ limits: OTP.perDevice, subject: `device:${a.deviceId}` }] : []),
+    ...(known?.id ? [] : [{ limits: companyWide, subject: "global" }]),
+  ]);
+  if (refused.length) {
+    if (refused.some((r) => companyWide.some((l) => l.name === r.name)))
       deps.log.error("company-wide sign-in code cap reached; new sign-ups paused", {});
-      throw e;
-    }
+    throw refusal(refused);
   }
 
   const code = sixDigitCode();
@@ -104,17 +110,26 @@ export async function startOtp(deps: Deps, a: { phone: string; deviceId: string 
 
 type CheckOutcome = { ok: true } | { ok: false; error: ApiError };
 
+/**
+ * One answer for a wrong code, a used-up code, an expired code and no code at all, so the answer does
+ * not say whether the number has a code open.
+ */
+function codeRefused(): ApiError {
+  return new ApiError(400, "code_wrong", "That code isn't right or has run out. Check the SMS, or ask for a new one.");
+}
+
 export async function verifyOtp(
   deps: Deps,
   a: { phone: string; code: string; deviceId: string | null; platform: string | null; guestFirstName: string | null; ip: string },
 ): Promise<Session> {
   const e164 = toE164(a.phone);
   await deps.limiter.hit(OTP.verifyPerIp, `ip:${ipKey(a.ip)}`);
+  // First, so that no other way in below can answer while tester codes are on.
+  if (deps.config.testerCodes) return verifyTesterCode(deps, { ...a, e164 });
   const phoneHash = await deps.db.service(null, async (tx) => {
     const [r] = await tx<{ h: string }[]>`select private.phone_hash(${e164}) as h`;
     return r!.h;
   });
-  await deps.limiter.hit(OTP.verifyPerPhone, `phone:${phoneHash}`);
 
   // Staging seeded sign-in: any 6 digits are accepted and no code is looked up.
   const seeded = seedSignInActive(deps.config);
@@ -124,31 +139,33 @@ export async function verifyOtp(
   const reserved = !seeded && (reviewer || reservedInProduction(deps, e164));
   if (reserved) {
     await deps.limiter.hit(OTP.reservedPerIp, `ip:${ipKey(a.ip)}`);
-    await deps.limiter.hit(OTP.reservedPerPhone, `phone:${phoneHash}`);
+    // The hour first, then the day: a try the hour refuses must not use up the reviewer's day.
+    for (const l of OTP.reservedPerPhone) await deps.limiter.hit([l], `phone:${phoneHash}`);
   }
   const reviewerOk = reviewer && safeEqual(a.code, deps.config.storeReview!.code);
   if (reserved && !reviewerOk) {
     if (reviewer) deps.log.warn("wrong store review code", {});
-    throw new ApiError(400, "code_wrong", "That code isn't right.");
+    throw codeRefused();
   }
 
-  // Step 1: check the code. A wrong try is counted and committed even though the call fails.
+  // Step 1: check the code. The number's live code is locked first, so tries that arrive together are
+  // taken one at a time, and each is counted only if the code is still live when its turn comes.
+  // Refusals are returned, not thrown, so that what was counted is saved.
   const check: CheckOutcome = seeded || reviewerOk ? { ok: true } : await deps.db.service(null, async (tx): Promise<CheckOutcome> => {
-    const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number; expired: boolean }[]>`
-      select id, code_hash, attempts, max_attempts, expires_at <= now() as expired
+    const [c] = await tx<{ id: string; codeHash: string; attempts: number; maxAttempts: number }[]>`
+      select id, code_hash, attempts, max_attempts
         from public.auth_codes
-       where phone_hash = ${phoneHash} and consumed_at is null and dead_at is null
+       where phone_hash = ${phoneHash} and consumed_at is null and dead_at is null and expires_at > now()
        order by created_at desc limit 1
        for update`;
-    if (!c || c.expired) return { ok: false, error: new ApiError(400, "code_expired", "That code has expired. Ask for a new one.") };
+    if (!c) return { ok: false, error: codeRefused() };
+    const over = await deps.limiter.countIn(tx, OTP.verifyPerPhone, `phone:${phoneHash}`);
+    if (over.length) return { ok: false, error: refusal(over) };
     if (!safeEqual(c.codeHash, codeHash(deps, c.id, a.code))) {
       const used = c.attempts + 1;
-      const dead = used >= c.maxAttempts;
-      await tx`update public.auth_codes set attempts = ${used}, dead_at = ${dead ? tx`now()` : null}, updated_at = now()
+      await tx`update public.auth_codes set attempts = ${used}, dead_at = ${used >= c.maxAttempts ? tx`now()` : null}, updated_at = now()
                 where id = ${c.id}`;
-      if (dead) return { ok: false, error: new ApiError(400, "code_used_up", "Too many wrong tries. Ask for a new code.") };
-      const left = c.maxAttempts - used;
-      return { ok: false, error: new ApiError(400, "code_wrong", `That code isn't right. ${left} ${left === 1 ? "try" : "tries"} left.`) };
+      return { ok: false, error: codeRefused() };
     }
     await tx`update public.auth_codes set consumed_at = now(), updated_at = now() where id = ${c.id}`;
     return { ok: true };
@@ -156,37 +173,51 @@ export async function verifyOtp(
   if (!check.ok) throw check.error;
 
   // Step 2: find or make the account, and start a session.
-  return deps.db.service(null, async (tx) => {
-    const [found] = await tx<{ id: string | null }[]>`select private.user_by_phone(${e164}) as id`;
-    let userId = found?.id ?? null;
-    let isNew = false;
-    if (userId) {
-      const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
-        select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
-          from public.users where id = ${userId} for update`;
-      if (u!.status === "suspended") throw forbidden("This account is suspended.");
-      // Inside the grace days the person may sign in and keep the account; after them it is gone.
-      if (u!.deletionDue) throw forbidden("This account has been deleted.");
-      // A web guest who signs in from the app becomes a full account with the same number.
-      if (u!.kind === "guest" && !a.guestFirstName) {
-        await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;
-      }
-    } else {
-      userId = await createAccount(tx, { kind: a.guestFirstName ? "guest" : "member", firstName: a.guestFirstName });
-      await tx`select private.set_user_phone(${userId}, ${e164})`;
-      isNew = true;
+  return deps.db.service(null, (tx) => enterByPhone(tx, deps, { ...a, e164, mark: seeded ? "seeded" : reviewer ? "reviewer" : null }));
+}
+
+/** The number is proven (by a code, or a test switch): finds or makes its account and starts a session. */
+export async function enterByPhone(
+  tx: Tx,
+  deps: Deps,
+  a: {
+    e164: string;
+    deviceId: string | null;
+    platform: string | null;
+    guestFirstName: string | null;
+    mark?: "seeded" | "reviewer" | null;
+    testerCodeId?: string;
+  },
+): Promise<Session> {
+  const [found] = await tx<{ id: string | null }[]>`select private.user_by_phone(${a.e164}) as id`;
+  let userId = found?.id ?? null;
+  let isNew = false;
+  if (userId) {
+    const [u] = await tx<{ kind: string; status: string; deletedAt: Date | null; deletionDue: boolean }[]>`
+      select kind, status, deleted_at, deleted_at is not null and deleted_at <= now() as deletion_due
+        from public.users where id = ${userId} for update`;
+    if (u!.status === "suspended") throw forbidden("This account is suspended.");
+    // Inside the grace days the person may sign in and keep the account; after them it is gone.
+    if (u!.deletionDue) throw forbidden("This account has been deleted.");
+    // A web guest who signs in from the app becomes a full account with the same number.
+    if (u!.kind === "guest" && !a.guestFirstName) {
+      await tx`update public.users set kind = 'member', updated_at = now() where id = ${userId}`;
     }
-    await tx`select set_config('tonightly.actor', ${userId}, true)`;
-    // Mark accounts the staging switch made, so they can be found and cleared before any real launch.
-    if (seeded && isNew) {
-      await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
-      deps.log.info("staging test account seeded", { userId });
-    }
-    // Mark the store reviewers' account, so it can be found and removed after review.
-    if (reviewer && isNew) {
-      await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
-      deps.log.info("store review account made", { userId });
-    }
-    return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew });
-  });
+  } else {
+    userId = await createAccount(tx, { kind: a.guestFirstName ? "guest" : "member", firstName: a.guestFirstName });
+    await tx`select private.set_user_phone(${userId}, ${a.e164})`;
+    isNew = true;
+  }
+  await tx`select set_config('tonightly.actor', ${userId}, true)`;
+  // Mark accounts the staging switch made, so they can be found and cleared before any real launch.
+  if (a.mark === "seeded" && isNew) {
+    await tx`select private.log('auth.staging_seed_account', 'users', ${userId}, ${tx.json({ stagingTestAccount: true })})`;
+    deps.log.info("staging test account seeded", { userId });
+  }
+  // Mark the store reviewers' account, so it can be found and removed after review.
+  if (a.mark === "reviewer" && isNew) {
+    await tx`select private.log('auth.store_review_account', 'users', ${userId}, ${tx.json({ storeReviewAccount: true })})`;
+    deps.log.info("store review account made", { userId });
+  }
+  return startSession(tx, deps, { userId, method: "phone", deviceId: a.deviceId, platform: a.platform, isNew, testerCodeId: a.testerCodeId });
 }

@@ -77,7 +77,8 @@ Drop `tonightly_staging_broken` once you know the cause. **It may hold people wh
 
 Everything written after the backup is lost, except the deletion list. In particular, check by hand:
 
-- Takedowns, opt-outs ("STOP") and withdrawn consents received after the backup: do them again.
+- Takedowns: **before you restore**, save the list of what was removed since the backup, and re-run it afterwards ([takedown-drill.md](takedown-drill.md), "Backups and restore").
+- Opt-outs ("STOP") and withdrawn consents received after the backup: do them again.
 - Single things a person removed after the backup (a Take, a photo): they are back.
 - Sign-ins ended after the backup work again. To sign everyone out: `update public.api_sessions set revoked_at = now(), revoked_reason = 'account' where revoked_at is null;`
 - Guests and waitlist entries erased by hand after the backup: erase them again.

@@ -16,7 +16,7 @@ import { OPTIN } from "../../_lib/terms";
 import type { BookingMethod, Listing, VenueWhatsapp, WhatsappCode } from "../../_lib/types";
 import { useUnsaved } from "../../_lib/leave";
 import { useVenueArea } from "../VenueArea";
-import { ButtonLink, Section, SourceNote, Status } from "../ui";
+import { ButtonLink, Loading, Section, SourceNote, Status } from "../ui";
 import { useSave } from "./useSave";
 
 export function BookingMethodCard({ listing, canEdit }: { listing: Listing; canEdit: boolean }) {
@@ -128,7 +128,7 @@ export function WhatsappCard({ suggestedNumber }: { suggestedNumber: string | nu
   return (
     <Section id="whatsapp" title="Booking requests on WhatsApp" aside={head}
       intro="When a group picks you, Tilly, Plansy's booking assistant, sends the request to your WhatsApp. You reply yes, no or another time. Nothing to install.">
-      {wa.kind === "loading" ? <Text variant="caption" color="muted">Loading…</Text> : null}
+      {wa.kind === "loading" ? <Loading label="Loading your WhatsApp setting" /> : null}
       {wa.kind === "denied" ? <Notice tone="plain">Only the owner or a manager can see and change this.</Notice> : null}
       {wa.kind === "error" ? <Notice tone="error">{wa.text}</Notice> : null}
       {wa.kind === "ok" ? (

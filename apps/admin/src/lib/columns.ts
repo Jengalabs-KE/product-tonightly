@@ -22,9 +22,11 @@ export const COLUMNS = {
     "id, place_id, user_id, channel, method, status, verified_at, ended_at, terms_version, venue_name, area, claimant_name, role, contact_type, venue_link, whatsapp_bookings, created_at",
   takedown_requests:
     "id, channel, requester_verified, scope, targets, legal_notice, received_at, due_at, hidden_at, state, decided_by, decision_reason, reply_sent, subject, link, request_type, relation, details, contact_type, created_at",
-  reports: "id, reporter_id, target_table, target_id, target_field, reason, status, decided_by, decision, appeal_state, created_at",
+  reports: "id, reporter_id, target_table, target_id, target_field, reason, note, status, decided_by, decision, appeal_state, created_at, category, due_by, first_look_by",
   bookings:
-    "id, plan_id, place_id, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, notes, code, confirmed_slot, confirmed_by, deposit_asked_minor, currency, hard_stop_at, message_count, state_version, created_at, updated_at",
+    "id, plan_id, place_id, attempt, route, state, requested_slot, acceptable_window, party_size, table_name, notes, code, confirmed_slot, confirmed_by, deposit_asked_minor, currency, hard_stop_at, message_count, state_version, demo, created_at, updated_at",
+  booking_handoffs: "booking_id, asked_at, holder, taken_at, with_desk, question",
+  booking_messages: "id, booking_id, direction, body, parsed_answer, parse_confidence, created_at",
   sources: "id, key, type, name, url_or_handle, risk_tier, reliability, licence_class, schedule, opted_out, paused, human_only, market_switches, updated_at",
 } as const;
 

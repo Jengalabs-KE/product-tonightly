@@ -536,6 +536,12 @@ def _generic_url(u: str) -> bool:
     return first in _PROFILE_SEGMENTS or first.startswith("@")
 
 
+def generic_link(url: str | None) -> bool:
+    """A ticket link that does not name one event (see `_generic_url`), or no link."""
+    u = norm_url(url)
+    return not u or _generic_url(u)
+
+
 def _event_page(u: str) -> bool:
     """A known ticket-site event path: /e/<slug>, /events/<id>, /tickets/<slug>."""
     parts = u.split("/")[1:]

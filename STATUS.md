@@ -1,5 +1,103 @@
 # Status
 
+## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
+
+Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.
+
+## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
+
+Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.
+
+## 23 Dec 2026: premium feel, venue pages on the web (pfw6), checked and ready to land
+
+Review `.review/pfw6-r1.md`: no blockers, no majors, five minors. First to fix later: the WhatsApp card on the listing page is taller while loading than after, so the cards below jump up.
+
+## 23 Dec 2026: one count of who is coming (pf35a), checked and ready to land
+
+Review `.review/pf35a-r1.md`: no blockers, no majors, nine minors. Guests in the browser now count in the header, the night page and the phone's table size.
+
+Open until pf20 lands: the plan page's decided card and the booking sheet still count account holders only, so one page can show two numbers. The plan page is within 0.2 KB of its 300 KB limit: pf20 must save weight before it lands.
+
+## 23 Dec 2026: privacy check before the first outside testers (pt2), ready to land
+
+`docs/legal/19-tester-privacy-check.md`. Third check (`.review/pt2-c2.md`): no blockers, no majors, three small wording minors. Its advice: do not invite real people yet. Nothing in it says the test is legal or cleared.
+
+Open: the yes or no questions in the document are for the founder; the questions for an advocate are unanswered; a fluent Swahili speaker must read the notices.
+
+## 23 Dec 2026: booking hand-offs to the desk (pf25), checked and ready to land
+
+Third check (`.review/pf25-c2.md`): no blockers, no majors. The migration was renumbered to `20261223110000`. Deploy order: migration, then API, then console. Demo venues only.
+
+Open: the three one-line minors in the review. Own task before any real venue: the booking agent can still confirm a table the plan has moved away from (older than this work).
+
+## 23 Dec 2026: premium feel, phone night and party screens (pfp6), checked and ready to land
+
+Review `.review/pfp6-r1.md`: no blockers, no majors, six minors. Not yet tried on a real phone: see the list in the review.
+
+## 23 Dec 2026: takedown drill and deletion in every store (pf18), checked and ready to land
+
+Fourth check (`.review/pf18-c3.md`): no blockers, no majors. Migration `20261222180000` is older than ones already on main: the deploy must allow it to be applied after them.
+
+Open: five minors in the review, as one later row. Still to build: the tag on events at a removed venue. Whoever lands the source-switch table later must add it to `infra/jobs/drill/test_registry.py`.
+
+## 23 Dec 2026: plans kept without an account (pf27), checked and ready to land
+
+Fourth check (`.review/pf27-c3.md`): no blockers, no majors. `/plans/[id]` has 0.6 KB left of its 300 KB.
+
+Open: the four minors in the review. Next, as their own tasks: the phone's name step has no way out, and the "terms of use" link on the web leads nowhere (no `/terms` page).
+
+## 23 Dec 2026: account deletion completeness (pf37a), checked and ready to land
+
+Second check (`.review/pf37a-c1.md`): no blockers, no majors. Account deletion now also clears the pay-to number, open Square ups and unposted review photos. Apply migration `20261223100000` before the new API.
+
+Open minors: see the review, findings 1 to 6.
+
+## 23 Dec 2026: booking hand-offs (pf25), second fix, on its branch, not landed
+
+Both majors and minors 3 to 6 in `.review/pf25-c1.md` are fixed. Next: a check of these changes, then landing.
+
+Deploy order: apply migration `20261223110000` first, then the API, then the console. Do not use "Take over" until the new API is live.
+
+Open minors: a second request can start while the desk holds a failed one; a suspended member can become the new organiser; friends can read the desk's question. Waiting on Nilay: a yes or no answer to the desk's question.
+
+## 23 Dec 2026: sign-in attempt limits (pf37b), checked and ready to land
+
+Second check (`.review/pf37b-c1.md`): no blockers, no majors.
+
+Open minors: the store reviewer's test number should count its hour limit before its day limit (one line, before store review starts); the web sign-in page says the same advice twice after a wrong code.
+
+## 23 Dec 2026: whole-journey tests (pf35), checked and ready to land
+
+Second check (`.review/pf35-c1.md`): no blockers, no majors. Tests only, no product code.
+
+Open minors: stopping `run.sh` by its own id waits for the tests to end; on a plan with a "maybe" the message to the venue and the booking form count different people (product code, from before); some line numbers in the known-fault cases are out of date.
+
+## 23 Dec 2026: web motion (pfw1), checked and ready to land
+
+Third check (`.review/pfw1-c2.md`): no blockers, no majors. The ten later web groups can start from it. `/plans/[id]` has under 10 KB left of its 300 KB.
+
+Open minors: a press on a round vote button that never becomes a click drops the swipe's vote (the card comes back); the last step of the group-plan browser test is out of date (newer Square up screen).
+
+## 23 Dec 2026: report and claim links (pf22), checked and ready to land
+
+Checked again after the fix round (`.review/pf22-c1.md`): no blockers, no majors. It includes the account-deletion fix for people who reported the same thing. When releasing: start the new API first, then apply migration `20261222190000`; a rollback must put the old index back.
+
+Open minors: see the review. Fix findings 1 and 2 soon; finding 2 (party reports on the staff list) must be fixed before any "Report this party" button ships. Finding 4: count different people, not rows, in the freshness check.
+
+## 23 Dec 2026: report and claim links, fix round (pf22-fix1, on its branch, not landed)
+
+The four majors in `.review/pf22-r1.md` are fixed, with minors 5 to 12, 15 and 17. Two people who reported the same thing can both delete their accounts (new migration), a safety report is no longer dropped, staff see safety first, and the booking page is 267.7 KB of 300. Next: a fresh review, then landing. Open: minors 13, 14 and 16, in `.handover/pf22-fix1.md`.
+
+## 23 Dec 2026: "I decide" plans (idecide), checked and ready to land
+
+Third check (`.review/idecide-c2.md`): no blockers, no majors. In production it is off unless `I_DECIDE` is set; elsewhere it is on.
+
+Open minors: a member can still answer "Still coming?" after the end; a time answer from an old page counts for the new time (the phone app should send `rev` in its next build); a Hebrew name is drawn back to front in the preview picture.
+
+## 22 Dec 2026: the whole journey tested end to end, groups of 1, 3 and 12 (pf35, pf35-fix1)
+
+`pnpm --filter @tonightly/tests journey`: 16 tests green, under 2 minutes of tests, "It's on" in all six groups. No product code changed. Eight known faults are kept as expected-to-fail cases (`tests/journey/faults.journey.ts`, list in `.handover/pf35.md`). First to fix: browser guests are not counted, so the venue is asked for too small a table (F3). Fix round: `.handover/pf35-fix1.md`.
+
 ## 23 Dec 2026: guest web pages answer a tap at once (pfw5)
 
 A guest's tap shows straight away and saves in turn, with "Saving your answer…" while anything waits. Review `.review/pfw5-r1.md` (3 majors), fix checked in `.review/pfw5-c1.md`: none left. Open minors there: in a one-tap plan an old failure message can stay over a newer answer that saved; "can't", In, then Pass tapped fast can leave the guest out (the page says so); two quick taps on "I can't make it" can undo it.
@@ -11,6 +109,18 @@ The kit's sheet, swipe card, slider, swipe row, press menu and shared press foll
 ## 23 Dec 2026: Today's data states, full place data screens, "why it's trending" (pf21)
 
 Today says how old its counts are, names only the sources it has, and shows paused, failed and quiet states, on web and phone. The full-data screens still use made-up data behind their switch, which a store build ignores. Review `.review/pf21-r1.md` (2 majors), fix checked in `.review/pf21-c1.md`: no blockers or majors. Open minors there: "Try again" can still drop rows when only some rows failed; an area can be called quiet after a partly failed read; saved old counts can still say "Not trending this week".
+
+## 22 Dec 2026: "I decide" second fix round (idecide-fix2; done, waiting for a check)
+
+The guest now sees their bill on the first screen after the plan is over. Votes, time answers and offered seats close at the end time, and a vote from an old page can be refused. An Arabic or Amharic name no longer spoils the link's picture. origin/main (pfw5, pfp1) is merged in. Left for the phone app: it does not yet send the version of the question with a vote. Hand-over: `.handover/idecide-fix2.md`.
+
+## 22 Dec 2026: "I decide" fix round (idecide-fix1; done, waiting for a check)
+
+All eight review findings are fixed and origin/main is merged in. The bill stays on the link after the plan's time, and the booking page's first screen is down from 301.8 KB to 232.6 KB. One test already failing on main: the old-name check trips on `apps/web/scripts/first-screen-replies.json` line 71. Hand-over: `.handover/idecide-fix1.md`.
+
+## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
+
+Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).
 
 ## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
 

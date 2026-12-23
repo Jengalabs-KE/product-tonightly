@@ -1,5 +1,7 @@
 import { z } from "zod";
+import { PlanComing } from "./coming";
 import { CurrencyCode, IsoDate, IsoTime, LatLng, TimeRange, Uuid } from "./common";
+import { IDecideView } from "./i-decide";
 
 export const Occasion = z.enum([
   "breakfast",
@@ -175,6 +177,8 @@ export const PlanLoop = z.object({
    * before the table, or once the caller's plan reminder has gone out, DECISIONS #49). `answer`: theirs, or null.
    */
   stillComing: StillComingState.optional(),
+  /** Present on an "I decide" Plan only (plan/25): one place, no vote, the organiser decides. */
+  iDecide: IDecideView.optional(),
 });
 
 /** One person waiting for a seat, as the organiser sees the line (T36). */
@@ -322,8 +326,8 @@ export const Plan = z.object({
   myRole: MemberRole,
   myState: MemberState,
   members: z.array(PlanMember),
-  /** People going now, members and guests together: a count only. */
-  going: z.number().int().nonnegative().optional(),
+  /** Who is coming, link guests and plus-ones included. Left out by older servers: read it with `comingOf`. */
+  coming: PlanComing.optional(),
   pitchAllowance: PitchAllowance,
   version: z.number().int(),
   createdAt: IsoTime,
@@ -375,6 +379,8 @@ export const PlanSummary = z.object({
   myRole: MemberRole,
   myState: MemberState,
   memberCount: z.number().int(),
+  /** True on an "I decide" Plan (plan/25): nobody votes on it. */
+  iDecide: z.boolean().optional(),
 });
 export const PlanList = z.object({ plans: z.array(PlanSummary) });
 export const PlanListQuery = z.strictObject({ status: PlanStatus.optional() });
@@ -626,7 +632,11 @@ export const JoinPlanResponse = z.object({
 });
 
 export const AddPlanMembersBody = z.strictObject({ userIds: z.array(Uuid).min(1).max(39) });
-export const SetMyStateBody = z.strictObject({ state: z.enum(["in", "maybe", "out"]) });
+export const SetMyStateBody = z.strictObject({
+  state: z.enum(["in", "maybe", "out"]),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
+});
 export const MembershipResponse = z.object({
   member: PlanMember,
   /** T36: you said you're in, but the plan has its most people going: you wait in line (1 is first). */
@@ -811,6 +821,8 @@ export const VoteValue = z.enum(["love", "in", "maybe", "pass"]);
 export const CastVoteBody = z.strictObject({
   value: VoteValue,
   via: z.enum(["list", "swipe", "whatsapp"]).default("list"),
+  /** "I decide" plans: the `rev` the member was looking at. Older than the last change: 409 conflict. */
+  rev: z.number().int().min(0).optional(),
 });
 export const VoteKind = z.enum(["pick", "vote", "repick"]);
 export const MyVote = z.object({

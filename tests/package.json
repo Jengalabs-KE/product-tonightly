@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "journey": "bash journey/run.sh",
     "e2e:web": "playwright test -c e2e/web/playwright.config.ts",
     "e2e:web:list": "playwright test -c e2e/web/playwright.config.ts --list",
     "e2e:mobile": "maestro test e2e/mobile/flows --config e2e/mobile/config.yaml"

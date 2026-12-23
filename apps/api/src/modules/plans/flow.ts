@@ -14,6 +14,7 @@ import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
 import { lockPlanRow, type PlanRow } from "./engine";
+import { noVoteHere } from "./i-decide-state";
 import { loadLoop, pitchUntilOf, requireLoopOpen } from "./loop";
 import { readPlanView, requireMember } from "./read";
 
@@ -64,6 +65,7 @@ async function rejectAsMember(tx: Tx, planId: string, userId: string, pitchId: s
   await requireMember(tx, planId, userId);
   const row = await lockPlanRow(tx, planId, true);
   requireLoopOpen(row);
+  noVoteHere(row);
   const loop = await loadLoop(tx, planId, { forUpdate: true });
   const person = loop.input.people.find((p) => p.id === userId);
   const ok = v2.canReject(loop.plan, person, pitchId, loop.input.options);

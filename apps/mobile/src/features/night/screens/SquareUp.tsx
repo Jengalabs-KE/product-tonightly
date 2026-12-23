@@ -12,11 +12,12 @@ import { ApiCallError } from "@tonightly/contracts";
 import { Button, Card, Chip, ErrorState, Icon, Notice, SegmentedControl, Sheet, Text, TextField, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, View } from "react-native";
+import { View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
 import { useAnalytics, useApi } from "@/src/shell/Shell";
 import { formatPhone, normalisePhone } from "@/src/shell/phone";
+import { Appear, Pressable } from "@/src/ui";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import { isDecided } from "../../plan/logic/rules";
 import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
@@ -25,6 +26,7 @@ import {
   MAX_REMINDERS,
   TIP_CHOICES,
   canRemind,
+  closedLine,
   computeSplit,
   formatKsh,
   modeLine,
@@ -40,13 +42,14 @@ import { useNightPorts, useSquareUp } from "../data/ports";
 import { SquareUpRefused, anyonePaid, outstanding, type PayTo, type ShareAction, type SquareUp } from "../data/squareUp";
 import { useNight } from "../data/useNight";
 import { NightFrame, PlanHeader, SavedCopyNotice, SectionLabel, useBack } from "../ui/parts";
+import { SquareUpSkeleton } from "../ui/skeletons";
 
 export function SquareUpScreen() {
   const { planId } = useLocalSearchParams<{ planId: string }>();
   const { now } = useNightPorts();
   const n = useNight(planId, { now });
   return (
-    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Square up" testID="square-up">
+    <NightFrame n={n} back={`/plan/${planId}/directions`} title="Square up" testID="square-up" skeleton={<SquareUpSkeleton />}>
       {(card) => <SquareUpView card={card} n={n} />}
     </NightFrame>
   );
@@ -57,6 +60,8 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
   const { su, error, reload } = useSquareUp(card.planId, card.myId, names);
   const { now } = useNightPorts();
   const goBack = useBack(`/plan/${card.planId}/directions`);
+  // pf37a: the Square up without a payer that this person is replacing with a new one.
+  const [replacing, setReplacing] = useState<string | null>(null);
   const sub = [card.venue?.name, card.title].filter(Boolean).join(" · ");
   return (
     <>
@@ -68,11 +73,13 @@ function SquareUpView({ card, n }: { card: NightCard; n: ReturnType<typeof useNi
               <ErrorState kind={n.q.offline ? "network" : "broke"} onAction={reload} />
             </View>
           ) : (
-            <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
+            <SquareUpSkeleton />
           )}
         </Screen>
-      ) : su === null ? (
+      ) : su === null || (su.payerGone && su.id === replacing) ? (
         <SetupWithGuests card={card} n={n} sub={sub} onBack={goBack} now={now()} />
+      ) : su.payerGone ? (
+        <PayerGone card={card} n={n} su={su} sub={sub} onBack={goBack} onStartNew={() => setReplacing(su.id)} />
       ) : su.collectorId === card.myId ? (
         <Collector card={card} n={n} su={su} sub={sub} onBack={goBack} />
       ) : (
@@ -116,7 +123,7 @@ function SetupWithGuests(p: SetupProps) {
     return (
       <Screen testID="square-up">
         <PlanHeader title="Square up" sub={p.sub} onBack={p.onBack} />
-        <View style={{ paddingTop: 60, alignItems: "center" }} accessible aria-label="Loading"><ActivityIndicator /></View>
+        <SquareUpSkeleton />
       </Screen>
     );
   }
@@ -228,116 +235,117 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
     ) : undefined}>
       <PlanHeader title="Square up" sub={sub} onBack={onBack} />
       <SavedCopyNotice n={n} now={now} />
-
-      <SectionLabel first>Who paid the bill?</SectionLabel>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} aria-label="Who paid the bill">
-        {payers.map((p) => (
-          <Chip key={p.id} selected={paidBy === p.id} onPress={() => { setPaidBy(p.id); setChosen((cur) => (cur.includes(p.id) ? cur : [...cur, p.id])); }}>{p.me ? "I did" : p.name}</Chip>
-        ))}
-      </View>
-      {!iPaid ? (
-        <View style={{ marginTop: 10 }} testID="not-collector">
-          <Notice tone="plain">{`Work out your share here. ${names[paidBy]} shares the split and their M-Pesa number in the plan chat; nothing is saved from this screen.`}</Notice>
-        </View>
-      ) : null}
-
-      <SectionLabel>How to split</SectionLabel>
-      <SegmentedControl label="How to split" value={mode} onChange={(v) => setMode(v as SplitMode)}
-        options={[{ value: "even", label: "Even" }, { value: "by_item", label: "By item" }, { value: "custom", label: "Custom" }]} />
-
-      {mode !== "by_item" ? (
-        <View style={{ marginTop: 12 }}>
-          <TextField label="Bill total (KSh)" value={total} onChangeText={setTotal} keyboardType="decimal-pad" placeholder="11,680" outline testID="bill-total" />
-        </View>
-      ) : (
-        <View style={{ marginTop: 12, gap: 12 }} testID="items">
-          {items.map((it, i) => (
-            <View key={it.id} style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }}>
-              <View style={{ flexDirection: "row", gap: 8 }}>
-                <View style={{ flex: 1.4 }}><TextField label={`Item ${i + 1}`} value={it.label} placeholder="Nyama choma" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, label: t } : y)))} /></View>
-                <View style={{ flex: 1 }}><TextField label="Price (KSh)" value={it.price} keyboardType="decimal-pad" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, price: t } : y)))} testID={`item-price-${i}`} /></View>
-                <View style={{ flex: 0.8 }}><TextField label="How many" value={String(it.quantity)} keyboardType="number-pad" maxLength={3} selectTextOnFocus testID={`item-quantity-${i}`}
-                  onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, quantity: Math.min(100, Math.max(1, Math.floor(Number(t.replace(/\D/g, ""))) || 1)) } : y)))} /></View>
-              </View>
-              <Text variant="caption" color="muted">{it.sharedBy.length ? "Shared by" : "Shared by everyone. Tap names to pick."}</Text>
-              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                {members.map((m) => (
-                  <Chip key={m} size="sm" selected={it.sharedBy.includes(m)} onPress={() => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, sharedBy: y.sharedBy.includes(m) ? y.sharedBy.filter((z) => z !== m) : [...y.sharedBy, m] } : y)))}>{names[m] ?? "Friend"}</Chip>
-                ))}
-              </View>
-              {items.length > 1 ? <Button size="xs" variant="ghost" onPress={() => setItems((x) => x.filter((y) => y.id !== it.id))}>Remove</Button> : null}
-            </View>
+      <Appear>
+        <SectionLabel first>Who paid the bill?</SectionLabel>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }} aria-label="Who paid the bill">
+          {payers.map((p) => (
+            <Chip key={p.id} selected={paidBy === p.id} onPress={() => { setPaidBy(p.id); setChosen((cur) => (cur.includes(p.id) ? cur : [...cur, p.id])); }}>{p.me ? "I did" : p.name}</Chip>
           ))}
-          <Button size="sm" variant="secondary" icon="plus" onPress={() => setItems((x) => [...x, newItem()])} testID="add-item">Add an item</Button>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <View style={{ flex: 1 }}><TextField label="Service charge (KSh)" value={service} onChangeText={setService} keyboardType="decimal-pad" testID="service-charge" /></View>
-            <View style={{ flex: 1 }}><TextField label="VAT (KSh)" value={vat} onChangeText={setVat} keyboardType="decimal-pad" testID="vat" /></View>
+        </View>
+        {!iPaid ? (
+          <View style={{ marginTop: 10 }} testID="not-collector">
+            <Notice tone="plain">{`Work out your share here. ${names[paidBy]} shares the split and their M-Pesa number in the plan chat; nothing is saved from this screen.`}</Notice>
           </View>
-          <Text variant="caption" color="muted">Fill these in only if they are not already in the prices. Each person pays them in proportion to what they had.</Text>
-        </View>
-      )}
+        ) : null}
 
-      <SectionLabel>Tip</SectionLabel>
-      <View style={{ flexDirection: "row", gap: 8 }} aria-label="Tip">
-        {TIP_CHOICES.map((t) => <Chip key={t} selected={tip === t} onPress={() => setTip(t)}>{t === 0 ? "No tip" : `${t}%`}</Chip>)}
-      </View>
+        <SectionLabel>How to split</SectionLabel>
+        <SegmentedControl label="How to split" value={mode} onChange={(v) => setMode(v as SplitMode)}
+          options={[{ value: "even", label: "Even" }, { value: "by_item", label: "By item" }, { value: "custom", label: "Custom" }]} />
 
-      <SectionLabel>{`Who's in the split · ${members.length}`}</SectionLabel>
-      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onPress={() => toggle(p.id)}>{p.name}</Chip>)}
-      </View>
-      {loaded.kind === "error" ? (
-        <View style={{ marginTop: 8, gap: 8 }} testID="guests-error">
-          <Notice tone="warning">{`Guests who joined by the link didn't load, so they aren't listed. ${loaded.message} Reload this screen to add them.`}</Notice>
-          <Button size="sm" variant="secondary" onPress={() => void retryGuests()} testID="reload-guests">Reload</Button>
-        </View>
-      ) : null}
-      {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
-
-      <SectionLabel>Who pays what</SectionLabel>
-      {answer.ok ? (
-        <View testID="split-lines">
-          {answer.result.lines.map((l) => (
-            <View key={l.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line }}>
-              <Text variant="label" style={{ flex: 1 }}>{l.memberId === paidBy ? `${names[l.memberId]} (paid the bill)` : names[l.memberId] ?? "Friend"}</Text>
-              {mode === "custom" && l.memberId !== paidBy ? (
-                <View style={{ width: 120 }}>
-                  <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={String(l.share)} keyboardType="number-pad"
-                    onChangeText={(t) => setFixed((f) => ({ ...f, [l.memberId]: t }))} testID={`fixed-${l.memberId}`} />
+        {mode !== "by_item" ? (
+          <View style={{ marginTop: 12 }}>
+            <TextField label="Bill total (KSh)" value={total} onChangeText={setTotal} keyboardType="decimal-pad" placeholder="11,680" outline testID="bill-total" />
+          </View>
+        ) : (
+          <View style={{ marginTop: 12, gap: 12 }} testID="items">
+            {items.map((it, i) => (
+              <View key={it.id} style={{ gap: 8, padding: 12, borderRadius: 14, backgroundColor: c["surface-2"] }}>
+                <View style={{ flexDirection: "row", gap: 8 }}>
+                  <View style={{ flex: 1.4 }}><TextField label={`Item ${i + 1}`} value={it.label} placeholder="Nyama choma" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, label: t } : y)))} /></View>
+                  <View style={{ flex: 1 }}><TextField label="Price (KSh)" value={it.price} keyboardType="decimal-pad" onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, price: t } : y)))} testID={`item-price-${i}`} /></View>
+                  <View style={{ flex: 0.8 }}><TextField label="How many" value={String(it.quantity)} keyboardType="number-pad" maxLength={3} selectTextOnFocus testID={`item-quantity-${i}`}
+                    onChangeText={(t) => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, quantity: Math.min(100, Math.max(1, Math.floor(Number(t.replace(/\D/g, ""))) || 1)) } : y)))} /></View>
                 </View>
-              ) : null}
-              <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text>
-            </View>
-          ))}
-          <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
-            {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
-          </Text>
-          {mode === "custom" ? <Text variant="caption" color="muted">Leave an amount blank and that person shares what's left evenly.</Text> : null}
-          {!iPaid && myLine ? (
-            <Card style={{ padding: 16, marginTop: 14 }}>
-              <View style={{ alignItems: "center", gap: 4 }} testID="my-share">
-                <Text variant="caption" color="muted">{`You pay ${names[paidBy]}`}</Text>
-                <Text variant="title-1" heading>{formatKsh(myLine.due)}</Text>
+                <Text variant="caption" color="muted">{it.sharedBy.length ? "Shared by" : "Shared by everyone. Tap names to pick."}</Text>
+                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                  {members.map((m) => (
+                    <Chip key={m} size="sm" selected={it.sharedBy.includes(m)} onPress={() => setItems((x) => x.map((y) => (y.id === it.id ? { ...y, sharedBy: y.sharedBy.includes(m) ? y.sharedBy.filter((z) => z !== m) : [...y.sharedBy, m] } : y)))}>{names[m] ?? "Friend"}</Chip>
+                  ))}
+                </View>
+                {items.length > 1 ? <Button size="xs" variant="ghost" onPress={() => setItems((x) => x.filter((y) => y.id !== it.id))}>Remove</Button> : null}
               </View>
-            </Card>
-          ) : null}
-        </View>
-      ) : (
-        <Text variant="body" color={answer.empty ? "muted" : "error"} testID="split-problem">{answer.message}</Text>
-      )}
-
-      {iPaid ? (
-        <>
-          <SectionLabel>Where to send it</SectionLabel>
-          <TextField label="Your M-Pesa number" value={number} keyboardType="phone-pad" placeholder="0712 345 678" outline error={numberErr ?? undefined}
-            onChangeText={(t) => { setNumber(t); setNumberErr(null); }} testID="pay-number" />
-          <View style={{ marginTop: 8 }}>
-            <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat"
-              description={`Everyone in the plan can see it there, with each person's amount, so they can send it to you.${guestsIn ? " Guests in the split see it on the plan link." : ""}`} />
+            ))}
+            <Button size="sm" variant="secondary" icon="plus" onPress={() => setItems((x) => [...x, newItem()])} testID="add-item">Add an item</Button>
+            <View style={{ flexDirection: "row", gap: 8 }}>
+              <View style={{ flex: 1 }}><TextField label="Service charge (KSh)" value={service} onChangeText={setService} keyboardType="decimal-pad" testID="service-charge" /></View>
+              <View style={{ flex: 1 }}><TextField label="VAT (KSh)" value={vat} onChangeText={setVat} keyboardType="decimal-pad" testID="vat" /></View>
+            </View>
+            <Text variant="caption" color="muted">Fill these in only if they are not already in the prices. Each person pays them in proportion to what they had.</Text>
           </View>
-        </>
-      ) : null}
-      {err ? <View style={{ marginTop: 12 }} testID="setup-error"><Notice tone="error">{err}</Notice></View> : null}
+        )}
+
+        <SectionLabel>Tip</SectionLabel>
+        <View style={{ flexDirection: "row", gap: 8 }} aria-label="Tip">
+          {TIP_CHOICES.map((t) => <Chip key={t} selected={tip === t} onPress={() => setTip(t)}>{t === 0 ? "No tip" : `${t}%`}</Chip>)}
+        </View>
+
+        <SectionLabel>{`Who's in the split · ${members.length}`}</SectionLabel>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {candidates.map((p) => <Chip key={p.id} selected={members.includes(p.id)} onPress={() => toggle(p.id)}>{p.name}</Chip>)}
+        </View>
+        {loaded.kind === "error" ? (
+          <View style={{ marginTop: 8, gap: 8 }} testID="guests-error">
+            <Notice tone="warning">{`Guests who joined by the link didn't load, so they aren't listed. ${loaded.message} Reload this screen to add them.`}</Notice>
+            <Button size="sm" variant="secondary" onPress={() => void retryGuests()} testID="reload-guests">Reload</Button>
+          </View>
+        ) : null}
+        {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
+
+        <SectionLabel>Who pays what</SectionLabel>
+        {answer.ok ? (
+          <View testID="split-lines">
+            {answer.result.lines.map((l) => (
+              <View key={l.memberId} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 48, borderBottomWidth: 1, borderBottomColor: c.line }}>
+                <Text variant="label" style={{ flex: 1 }}>{l.memberId === paidBy ? `${names[l.memberId]} (paid the bill)` : names[l.memberId] ?? "Friend"}</Text>
+                {mode === "custom" && l.memberId !== paidBy ? (
+                  <View style={{ width: 120 }}>
+                    <TextField label={`Fixed amount for ${names[l.memberId]}`} hideLabel value={fixed[l.memberId] ?? ""} placeholder={String(l.share)} keyboardType="number-pad"
+                      onChangeText={(t) => setFixed((f) => ({ ...f, [l.memberId]: t }))} testID={`fixed-${l.memberId}`} />
+                  </View>
+                ) : null}
+                <Text variant="label" testID={`line-${l.memberId}`}>{formatKsh(l.share)}</Text>
+              </View>
+            ))}
+            <Text variant="caption" color="muted" style={{ marginTop: 8 }} testID="split-total">
+              {`Total ${formatKsh(answer.result.totalShillings)}${answer.result.tipShillings ? `, including a ${formatKsh(answer.result.tipShillings)} tip` : ""}. Rounded up to whole shillings, so the bill is never short.`}
+            </Text>
+            {mode === "custom" ? <Text variant="caption" color="muted">Leave an amount blank and that person shares what's left evenly.</Text> : null}
+            {!iPaid && myLine ? (
+              <Card style={{ padding: 16, marginTop: 14 }}>
+                <View style={{ alignItems: "center", gap: 4 }} testID="my-share">
+                  <Text variant="caption" color="muted">{`You pay ${names[paidBy]}`}</Text>
+                  <Text variant="title-1" heading>{formatKsh(myLine.due)}</Text>
+                </View>
+              </Card>
+            ) : null}
+          </View>
+        ) : (
+          <Text variant="body" color={answer.empty ? "muted" : "error"} testID="split-problem">{answer.message}</Text>
+        )}
+
+        {iPaid ? (
+          <>
+            <SectionLabel>Where to send it</SectionLabel>
+            <TextField label="Your M-Pesa number" value={number} keyboardType="phone-pad" placeholder="0712 345 678" outline error={numberErr ?? undefined}
+              onChangeText={(t) => { setNumber(t); setNumberErr(null); }} testID="pay-number" />
+            <View style={{ marginTop: 8 }}>
+              <Toggle checked={showNumber} onChange={setShowNumber} label="Post this number in the plan chat"
+                description={`Everyone in the plan can see it there, with each person's amount, so they can send it to you.${guestsIn ? " Guests in the split see it on the plan link." : ""}`} />
+            </View>
+          </>
+        ) : null}
+        {err ? <View style={{ marginTop: 12 }} testID="setup-error"><Notice tone="error">{err}</Notice></View> : null}
+      </Appear>
 
       <Sheet open={confirm} title="Before you share" onClose={() => setConfirm(false)}>
         {answer.ok && payTo ? (
@@ -442,58 +450,60 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
     <Screen testID="square-up">
       <PlanHeader title="Square up" sub={sub} onBack={onBack} />
       <SavedCopyNotice n={n} now={now()} />
-      <View style={{ alignItems: "center", gap: 4, marginTop: 8 }} testID="collector-head">
-        <Text variant="caption" color="muted">{owed > 0 ? "You're still owed" : "All squared up"}</Text>
-        <Text variant="display" heading testID="owed">{owed > 0 ? formatKsh(owed) : "Done"}</Text>
-        <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{modeLine(su.result, people).replace("Your share of", "Bill").replace("What you had of", "Bill")}</Text>
-      </View>
-
-      <SectionLabel>Who pays what</SectionLabel>
-      <View testID="shares">
-        {su.shares.map((s) => {
-          const isCollector = s.memberId === su.collectorId;
-          const line = shareLine(s, { collector: isCollector, me: s.memberId === card.myId, collectorName: "you", paidIn: su.paidIn?.[s.memberId] });
-          const tappable = !isCollector && s.state !== "confirmed" && s.state !== "waived" && !su.settled;
-          const body = (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
-              <View style={{ flex: 1 }}>
-                <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
-                <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>
-                  {`${line.text}${s.state === "owed" && s.remindersSent ? ` · reminded ${s.remindersSent} of ${MAX_REMINDERS}` : ""}`}
-                </Text>
-              </View>
-              <Text variant="label">{formatKsh(s.amount)}</Text>
-              {tappable ? <Icon name="caret-right" size={16} color={c["text-muted"]} /> : null}
-            </View>
-          );
-          return tappable ? (
-            <Pressable key={s.memberId} role="button" aria-label={`${name(s.memberId)}, ${formatKsh(s.amount)}, ${line.text}`} onPress={() => setRow(s.memberId)} testID={`share-${s.memberId}`}>{body}</Pressable>
-          ) : (
-            <View key={s.memberId} testID={`share-${s.memberId}`}>{body}</View>
-          );
-        })}
-      </View>
-      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{su.settled ? "Everyone is squared up." : `Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
-      {su.postedAt === null ? (
-        <View style={{ marginTop: 10, gap: 8 }} testID="not-posted">
-          <Notice tone="warning">Your crew hasn't seen the split yet: it didn't reach the plan chat. Post it again, or share it on WhatsApp.</Notice>
-          {postErr ? <Notice tone="error">{postErr}</Notice> : null}
-          <Button variant="secondary" size="sm" loading={posting} onPress={() => void postAgain()} testID="post-again">Post in the plan chat</Button>
+      <Appear>
+        <View style={{ alignItems: "center", gap: 4, marginTop: 8 }} testID="collector-head">
+          <Text variant="caption" color="muted">{owed > 0 ? "You're still owed" : "All squared up"}</Text>
+          <Text variant="display" heading testID="owed">{owed > 0 ? formatKsh(owed) : "Done"}</Text>
+          <Text variant="caption" color="muted" style={{ textAlign: "center" }}>{modeLine(su.result, people).replace("Your share of", "Bill").replace("What you had of", "Bill")}</Text>
         </View>
-      ) : !squareUps.live ? (
-        <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="this-phone">Kept on this phone. Your crew sees the split in the plan chat; mark each payment here as it arrives.</Text>
-      ) : (
-        <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="ticks-note">{"When someone taps \"I've paid\", it shows here. Tap their name once the money is in your M-Pesa."}</Text>
-      )}
-      {err ? <View style={{ marginTop: 10 }}><Notice tone="error">{err}</Notice></View> : null}
 
-      <View style={{ gap: 8, marginTop: 18 }}>
-        <Button variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappShareUrl(splitMessage({
-          venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings,
-          lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId })),
-        })))} testID="share-again">Share on WhatsApp</Button>
-        {!anyonePaid(su) && !su.settled ? <Button variant="ghost" onPress={() => setRestart(true)} testID="start-over">Start over</Button> : null}
-      </View>
+        <SectionLabel>Who pays what</SectionLabel>
+        <View testID="shares">
+          {su.shares.map((s) => {
+            const isCollector = s.memberId === su.collectorId;
+            const line = shareLine(s, { collector: isCollector, me: s.memberId === card.myId, collectorName: "you", paidIn: su.paidIn?.[s.memberId] });
+            const tappable = !isCollector && s.state !== "confirmed" && s.state !== "waived" && !su.settled;
+            const body = (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 56, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: c.line }}>
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
+                  <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>
+                    {`${line.text}${s.state === "owed" && s.remindersSent ? ` · reminded ${s.remindersSent} of ${MAX_REMINDERS}` : ""}`}
+                  </Text>
+                </View>
+                <Text variant="label">{formatKsh(s.amount)}</Text>
+                {tappable ? <Icon name="caret-right" size={16} color={c["text-muted"]} /> : null}
+              </View>
+            );
+            return tappable ? (
+              <Pressable key={s.memberId} feedback="row" role="button" aria-label={`${name(s.memberId)}, ${formatKsh(s.amount)}, ${line.text}`} onPress={() => setRow(s.memberId)} testID={`share-${s.memberId}`}>{body}</Pressable>
+            ) : (
+              <View key={s.memberId} testID={`share-${s.memberId}`}>{body}</View>
+            );
+          })}
+        </View>
+        <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{su.settled ? "Everyone is squared up." : `Pay to: ${payToText(su.payTo)}. Tap a name when their money arrives.`}</Text>
+        {su.postedAt === null ? (
+          <View style={{ marginTop: 10, gap: 8 }} testID="not-posted">
+            <Notice tone="warning">Your crew hasn't seen the split yet: it didn't reach the plan chat. Post it again, or share it on WhatsApp.</Notice>
+            {postErr ? <Notice tone="error">{postErr}</Notice> : null}
+            <Button variant="secondary" size="sm" loading={posting} onPress={() => void postAgain()} testID="post-again">Post in the plan chat</Button>
+          </View>
+        ) : !squareUps.live ? (
+          <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="this-phone">Kept on this phone. Your crew sees the split in the plan chat; mark each payment here as it arrives.</Text>
+        ) : (
+          <Text variant="caption" color="muted" style={{ marginTop: 4 }} testID="ticks-note">{"When someone taps \"I've paid\", it shows here. Tap their name once the money is in your M-Pesa."}</Text>
+        )}
+        {err ? <View style={{ marginTop: 10 }}><Notice tone="error">{err}</Notice></View> : null}
+
+        <View style={{ gap: 8, marginTop: 18 }}>
+          <Button variant="secondary" icon="whatsapp-logo" onPress={() => void device.open(whatsappShareUrl(splitMessage({
+            venue: su.venue, collector: su.collectorName, payTo: payToText(su.payTo), total: su.result.totalShillings,
+            lines: su.shares.map((s) => ({ name: su.names[s.memberId] ?? "Friend", amount: s.state === "owed" || s.state === "marked_paid" ? s.amount : 0, collector: s.memberId === su.collectorId })),
+          })))} testID="share-again">Share on WhatsApp</Button>
+          {!anyonePaid(su) && !su.settled ? <Button variant="ghost" onPress={() => setRestart(true)} testID="start-over">Start over</Button> : null}
+        </View>
+      </Appear>
 
       <Sheet open={!!selected} title={selected ? `${name(selected.memberId)} · ${formatKsh(selected.amount)}` : ""} onClose={() => { setRow(null); setWaiving(false); }}>
         {selected ? (
@@ -537,6 +547,44 @@ function Collector({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnTyp
   );
 }
 
+// The person who paid is gone --------------------------------------------------------------------
+
+/** pf37a: they left the plan or deleted their account before everyone had paid. Read only; anyone here can start a new one. */
+function PayerGone({ card, n, su, sub, onBack, onStartNew }: { card: NightCard; n: ReturnType<typeof useNight>; su: SquareUp; sub: string; onBack: () => void; onStartNew: () => void }) {
+  const c = useTheme().colors;
+  const { now } = useNightPorts();
+  const mine = su.shares.find((s) => s.memberId === card.myId);
+  return (
+    <Screen testID="square-up">
+      <PlanHeader title="Square up" sub={sub} onBack={onBack} />
+      <SavedCopyNotice n={n} now={now()} />
+      <Appear>
+        <View testID="payer-gone">
+          <Notice tone="warning">The person who paid this bill is no longer in the plan. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+        </View>
+        <SectionLabel>Who pays what</SectionLabel>
+        <View testID="shares">
+          {su.shares.map((s) => (
+            <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
+              <View style={{ flex: 1 }}>
+                <Text variant="label">{`${s.memberId === card.myId ? "You" : su.names[s.memberId] ?? "A former member"}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
+                <Text variant="caption" color="muted">{closedLine(s, su.paidIn?.[s.memberId])}</Text>
+              </View>
+              <Text variant="label">{formatKsh(s.amount)}</Text>
+            </View>
+          ))}
+        </View>
+        <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{`Bill ${formatKsh(su.result.totalShillings)}${su.result.tipShillings ? `, with a ${formatKsh(su.result.tipShillings)} tip` : ""}`}</Text>
+        <View style={{ gap: 8, marginTop: 18 }}>
+          {mine ? <Text variant="label" testID="my-part">{`Your part: ${formatKsh(mine.amount)}. ${closedLine(mine, su.paidIn?.[card.myId])}.`}</Text> : null}
+          <Text variant="body" color="text-2">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+          <Button full onPress={onStartNew} testID="start-new">Start a new one</Button>
+        </View>
+      </Appear>
+    </Screen>
+  );
+}
+
 // A payer's view ---------------------------------------------------------------------------------
 
 function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<typeof useNight>; su: SquareUp; sub: string; onBack: () => void }) {
@@ -548,23 +596,25 @@ function Payer({ card, n, su, sub, onBack }: { card: NightCard; n: ReturnType<ty
     <Screen testID="square-up">
       <PlanHeader title="Square up" sub={sub} onBack={onBack} />
       <SavedCopyNotice n={n} now={now()} />
-      {mine ? <PayBox card={card} su={su} /> : <Notice tone="plain">{`You're not in this split. ${su.collectorName} left you out, so there's nothing to pay.`}</Notice>}
-      <SectionLabel>Who pays what</SectionLabel>
-      <View testID="shares">
-        {su.shares.map((s) => {
-          const line = shareLine(s, { collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName, paidIn: su.paidIn?.[s.memberId] });
-          return (
-            <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
-              <View style={{ flex: 1 }}>
-                <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
-                <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>{line.text}</Text>
+      <Appear>
+        {mine ? <PayBox card={card} su={su} /> : <Notice tone="plain">{`You're not in this split. ${su.collectorName} left you out, so there's nothing to pay.`}</Notice>}
+        <SectionLabel>Who pays what</SectionLabel>
+        <View testID="shares">
+          {su.shares.map((s) => {
+            const line = shareLine(s, { collector: s.memberId === su.collectorId && su.payTo.kind === "mpesa", me: false, collectorName: su.collectorName, paidIn: su.paidIn?.[s.memberId] });
+            return (
+              <View key={s.memberId} testID={`share-${s.memberId}`} style={{ flexDirection: "row", alignItems: "center", gap: 10, minHeight: 52, borderBottomWidth: 1, borderBottomColor: c.line }}>
+                <View style={{ flex: 1 }}>
+                  <Text variant="label">{`${name(s.memberId)}${su.guestIds?.includes(s.memberId) ? " (guest)" : ""}`}</Text>
+                  <Text variant="caption" color={line.tone === "success" ? "success" : line.tone === "warning" ? "warning" : "muted"}>{line.text}</Text>
+                </View>
+                <Text variant="label">{formatKsh(s.amount)}</Text>
               </View>
-              <Text variant="label">{formatKsh(s.amount)}</Text>
-            </View>
-          );
-        })}
-      </View>
-      <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{modeLine(su.result, su.result.lines.length).replace("Your share of", "Bill").replace("What you had of", "Bill")}</Text>
+            );
+          })}
+        </View>
+        <Text variant="caption" color="muted" style={{ marginTop: 8 }}>{modeLine(su.result, su.result.lines.length).replace("Your share of", "Bill").replace("What you had of", "Bill")}</Text>
+      </Appear>
     </Screen>
   );
 }

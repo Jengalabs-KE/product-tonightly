@@ -14,7 +14,7 @@ const id = (n: number) => `aaaaaaaa-0000-4000-8000-${String(n).padStart(12, "0")
 const who = (n: number, firstName: string, state: string) => ({ userId: id(100 + n), firstName, role: n === 0 ? "organiser" : "member", state, joinApproved: true, answered: true });
 
 function draw(status: string, eventStatus: string | null = null, going?: number): string {
-  const plan = { id: id(1), status, going, myRole: "member", myState: "in", title: "Dinner", occasion: "dinner", loop: null, pitchAllowance: { limit: 3, used: 0, left: 3 },
+  const plan = { id: id(1), status, coming: going === undefined ? undefined : { count: going, maybe: 1, setByHand: false, names: [] }, myRole: "member", myState: "in", title: "Dinner", occasion: "dinner", loop: null, pitchAllowance: { limit: 3, used: 0, left: 3 },
     members: [who(0, "Amani", "in"), who(1, "Wanjiru", "in"), who(2, "Otieno", "maybe"), who(3, "Achieng", "invited")] };
   const target = { name: "Test Kitchen One", category: "music", startsAt: null, eventStatus };
   const data = { plan, pitches: [{ id: id(2), status: "active", mine: false, flags: [], target }], votes: {}, totals: null, needs: null, availability: null, resultFailed: false,

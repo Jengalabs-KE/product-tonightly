@@ -1,11 +1,16 @@
-/** New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. */
+/**
+ * New plan (screen 21): who, occasion, day, time window, when the Huddle closes, Tilly's picks. With no account
+ * the plan is kept on this phone instead (plan/24 row PF27): nothing is sent, so there is nobody to invite and no
+ * closing time yet.
+ */
 import { AvatarStack, Button, Card, Chip, ChipRow, Icon, Notice, Sheet, Text, TextField, TimeRangeSlider, Toggle, useTheme } from "@tonightly/ui-native";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useEffect, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { messageFor } from "@/src/shell/api";
 import { Screen } from "@/src/shell/Screen";
-import { useApi, useSession } from "@/src/shell/Shell";
+import { useApi, useSession, useShell } from "@/src/shell/Shell";
+import { keepPhonePlan } from "../../onboarding/phonePlans";
 import { defaultDeadline, OCCASIONS, sliderFor, type Occasion } from "../logic/rules";
 import { addDays, dayChoices, dayOf, dayText, deadlineText, isoAt, minutesOf, rangeText, relativeDay } from "../logic/time";
 import type { Crew, CrewSummary } from "../logic/types";
@@ -26,6 +31,9 @@ export function suggestWindow(o: Occasion, day: string, now: Date): [number, num
   const a = Math.min(Math.max(earliest, min), max - 60);
   return [a, Math.min(max, a + len)];
 }
+
+/** A name for one entry in this phone's list; it means nothing anywhere else. */
+const newKeptId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** What the plan starts from: a place, an event or a thing to do. */
 interface Item {
@@ -66,6 +74,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const api = useApi();
   const router = useRouter();
   const s = useSession();
+  const { kv } = useShell();
+  const keep = s.status !== "signedIn";
   const c = useTheme().colors;
   const back = useBack("/plans");
   const params = useLocalSearchParams<{ crewId?: string; activityId?: string; placeId?: string; eventId?: string; cards?: string }>();
@@ -81,7 +91,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
   const today = dayOf(now);
   const days = useMemo(() => dayChoices(today), [today]);
 
-  const [crewId, setCrewId] = useState<string | null>(params.crewId && UUID.test(params.crewId) ? params.crewId : null);
+  const [crewId, setCrewId] = useState<string | null>(!keep && params.crewId && UUID.test(params.crewId) ? params.crewId : null);
   const [loadedCrew, setCrew] = useState<Crew | null>(null);
   const [crews, setCrews] = useState<CrewSummary[] | null>(null);
   const [pickOpen, setPickOpen] = useState(false);
@@ -149,8 +159,9 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     void candidates(api, meId, new Set()).then((l) => setRecents(l.filter((x) => x.from === "A recent plan").slice(0, 8))).catch(() => setRecents([]));
   }, [api, meId]);
   useEffect(() => {
+    if (keep) return;
     api.call("listCrews").then((r) => setCrews(r.crews)).catch(() => setCrews([]));
-  }, [api]);
+  }, [api, keep]);
 
   const myId = s.status === "signedIn" ? s.user.id : null;
   const others = (crew?.members ?? []).filter((m) => m.userId !== myId);
@@ -198,6 +209,27 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
     setWin(item?.window ?? suggestWindow(occasion, d, now));
   };
 
+  const keepHere = async () => {
+    setBusy(true);
+    setErr(null);
+    const kept = await keepPhonePlan(kv, {
+      id: newKeptId(),
+      // Shown in the list only; the thing's name is never copied into the plan itself.
+      targetName: item?.title.slice(0, 80),
+      occasion,
+      mode: decide,
+      tillyPicks: tilly,
+      planDate: day,
+      window: { start: startIso, end: endIso },
+      cards,
+      savedAt: new Date().toISOString(),
+    });
+    // Stays busy once kept, so a second tap can't keep it twice.
+    if (kept === "kept") return router.replace("/plans" as never);
+    setBusy(false);
+    setErr(kept === "full" ? "This phone already keeps as many plans as it can. Remove one in Plans first." : "This phone couldn't keep it. Try again, or make an account.");
+  };
+
   const create = async () => {
     setBusy(true);
     setErr(null);
@@ -231,11 +263,16 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
 
   const shown = moreOccasions ? OCCASIONS : OCCASIONS.slice(0, 8);
   return (
-    <Screen testID="new-plan" bottom={<Button full disabled={startsTooSoon || deadlineBad || (!!eventId && !item)} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
+    <Screen testID="new-plan" bottom={keep ? (
+      <View style={{ gap: 4 }}>
+        <Button full disabled={startsTooSoon || (!!eventId && !item)} loading={busy} onPress={() => void keepHere()} testID="new-plan-keep">Keep on this phone</Button>
+        <Button full variant="ghost" onPress={() => router.push("/phone")} testID="new-plan-account">Create account</Button>
+      </View>
+    ) : <Button full disabled={startsTooSoon || deadlineBad || (!!eventId && !item)} loading={busy} onPress={() => void create()} testID="new-plan-next">Next: invite</Button>}>
       <PlanHeader title="New plan" onBack={back} close />
       {item ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${item.title} as the first pitch. Your crew can add more.`}</Notice></View> : null}
       {!one && cards.length ? <View style={{ marginBottom: 12 }}><Notice tone="plain" icon="info">{`Starting with ${cards.length} ${cards.length === 1 ? "pitch" : "pitches"} from your Ask. Your crew can add more.`}</Notice></View> : null}
-      <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
+      {keep ? <Notice tone="plain" icon="device-mobile">No account yet: this plan stays on this phone. Make an account to invite friends and vote.</Notice> : <Pressable role="button" aria-label={crew ? `Who: ${crew.name}. Change` : "Who: pick a crew"} onPress={() => setPickOpen(true)} testID="pick-crew">
         <Card flat style={{ padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
           {crew && others.length ? <AvatarStack people={others.map((m) => ({ name: m.firstName ?? "Friend" }))} size={30} max={4} /> : <IconTile icon="users-three" />}
           <View style={{ flex: 1 }}>
@@ -244,7 +281,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           </View>
           <Text variant="label" color="primary">Change</Text>
         </Card>
-      </Pressable>
+      </Pressable>}
 
       <SectionLabel>What's the occasion?</SectionLabel>
       <View role="radiogroup" aria-label="Occasion" style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
@@ -280,14 +317,14 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             <View>
               <TimeRangeSlider min={slider.min} max={slider.max} step={15} value={win} onChange={setWin} label="Time that works" />
             </View>
-            <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>
+            {keep ? null : <Text variant="caption" color="muted" style={{ marginTop: 6 }}>Everyone slides their own times next. We'll show where you overlap.</Text>}
           </Card>
         </>
       )}
       {startsTooSoon ? <View style={{ marginTop: 10 }}><Notice tone="warning">{fixed ? "This event starts too soon for the crew to answer." : "That starts too soon for the crew to answer. Pick a later time."}</Notice></View> : null}
 
       <Card flat style={{ paddingHorizontal: 16, paddingVertical: 4, marginTop: 12 }}>
-        <View style={{ justifyContent: "center", minHeight: 52, paddingVertical: 8 }}>
+        {keep ? null : <><View style={{ justifyContent: "center", minHeight: 52, paddingVertical: 8 }}>
           <Text variant="label">Pitches</Text>
           <Text variant="caption" color="muted" testID="pitch-rule">The list takes 6 spots. Everyone can suggest one; you can add more.</Text>
         </View>
@@ -304,8 +341,8 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             </ChipRow>
           </View>
           {deadlineBad ? <Text variant="caption" color="warning" style={{ marginTop: 6 }}>That's too soon for votes. Pick another closing time.</Text> : null}
-        </View>
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
+        </View></>}
+        <View style={{ borderTopWidth: keep ? 0 : 1, borderTopColor: c.line, paddingVertical: 10 }} testID="decide-how">
           <Text variant="label">How do we decide?</Text>
           <View style={{ marginTop: 8 }}>
             <ChipRow label="How do we decide?">
@@ -315,7 +352,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           </View>
           <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{decide === "simple" ? "You get a strong pick and a second best. You choose; people can say not this one." : "Everyone votes In, Maybe or Pass. It decides when all have voted or time is up."}</Text>
         </View>
-        {pitchOffered ? (
+        {pitchOffered && !keep ? (
           <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="join-pitch-until">
             <Text variant="label">Join and add places first</Text>
             <View style={{ marginTop: 8 }}>
@@ -328,7 +365,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
             {!pitchFits(1) ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>The vote closes too soon to add places first.</Text> : null}
           </View>
         ) : null}
-        <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="not-tonight">
+        {keep ? null : <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 10 }} testID="not-tonight">
           <Text variant="label">Not tonight</Text>
           <Text variant="caption" color="muted">Things you don't want. Only you see this.</Text>
           <View style={{ marginTop: 8 }}>
@@ -338,7 +375,7 @@ export function NewPlanScreen({ now: nowProp }: { now?: Date } = {}) {
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 8 }}>
             {notTonight.map((t) => <Chip key={t} size="sm" selected onPress={() => setNotTonight(notTonight.filter((x) => x !== t))}>{`${t}  x`}</Chip>)}
           </View>
-        </View>
+        </View>}
         <View style={{ borderTopWidth: 1, borderTopColor: c.line, paddingVertical: 4 }}>
           <Toggle checked={tilly} onChange={setTilly} label="Tilly adds picks" description="Up to 3, from your crew's taste" />
         </View>

@@ -10,6 +10,8 @@ import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
+import { LeaveBillNote } from "./LeaveBillNote";
+import { IDecideHome, type IDecideInitial } from "./IDecideHome";
 import { Pitches, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
@@ -36,6 +38,8 @@ export type PlanHomeInitial = {
   undo?: boolean;
   /** Just brought back: what the API said. */
   restored?: Restored;
+  /** An "I decide" plan (plan/25). */
+  ask?: IDecideInitial;
 };
 
 type Restored = ResponseOf<"restorePlan">["restored"];
@@ -85,6 +89,9 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   if (!data) return <div className="plw-page"><LoadingState label="Loading the plan" /></div>;
 
   const { plan } = data;
+  // plan/25: one place, yes or no, and the organiser decides. No pitches, votes or deadline to show.
+  // One that ran out unconfirmed reads as over.
+  if (plan.loop?.iDecide) return <IDecideHome data={data} view={plan.loop.iDecide} meId={meId} reload={reload} initial={initial?.ask} sendFirst={sp.get("send") === "ask"} />;
   const open = isOpen(plan.status);
   const organiser = plan.myRole === "organiser";
   const decided = !open && data.result;
@@ -184,6 +191,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
             ? "Everyone in the plan is told it's off. You can undo it for a few seconds, or bring it back later, before it starts. A booking you cancel stays cancelled."
             : organiser ? "The plan passes to the person who joined first. Your pitches and votes stop counting." : "Your pitches and votes stop counting. You can rejoin from the link while the plan is open."}
         </Text>
+        {confirmLeave === "leave" && !open ? <LeaveBillNote planId={plan.id} meId={meId} /> : null}
         {actionError ? <Notice tone="error">{actionError}</Notice> : null}
         <div className="plw-row">
           <ActionButton onClick={() => void leave()} loading={busy}>{confirmLeave === "cancel" ? "Call it off" : "Leave"}</ActionButton>

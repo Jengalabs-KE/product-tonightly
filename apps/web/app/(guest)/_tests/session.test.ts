@@ -127,6 +127,18 @@ describe("tokens", () => {
     expect((init.headers as Record<string, string>)["x-device-id"]).toMatch(/^web-/);
   });
 
+  it("a vote still arrives if the page closes; the renewal before it does not outlive the page", async () => {
+    saveSession(session(1, { expiresAt: new Date(Date.now() - 1000).toISOString() }));
+    const id = "33333333-3333-4333-8333-333333333333";
+    const sent: Array<[string, boolean]> = [];
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init: RequestInit) => {
+      sent.push([new URL(url).pathname, init.keepalive ?? false]);
+      return json(200, url.endsWith("/auth/refresh") ? session(2) : { pitchId: id, value: "in", downgradedPitchId: null });
+    }));
+    await call("castVote", { params: { planId: id, pitchId: id }, body: { value: "in", via: "swipe" } }).catch(() => undefined);
+    expect(sent).toEqual([["/auth/refresh", false], [expect.stringContaining(id), true]]);
+  });
+
   it("retries a refused call once after a refresh", async () => {
     saveSession(session(1));
     const fetchMock = vi

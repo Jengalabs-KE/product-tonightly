@@ -4,8 +4,9 @@
 // view instead (Me shows what is kept in this browser).
 import type { ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { CrewArt, Text } from "@tonightly/ui-web";
+import { CrewArt, PageSkeleton, Text } from "@tonightly/ui-web";
 import { ButtonLink } from "../components/links";
+import { NameGate } from "./NameGate";
 import { useSession } from "./SessionProvider";
 
 /** The sign-in links for an account ask, coming back to `here` afterwards. */
@@ -14,7 +15,8 @@ export function accountLinks(here: string): { create: string; signIn: string } {
   return { create: `/sign-in?mode=create&next=${n}`, signIn: `/sign-in?next=${n}` };
 }
 
-export function AccountAsk({ title, body, here }: { title: string; body: string; here: string }) {
+/** `extra` is a page's own way to go on without an account, between Create account and Sign in. */
+export function AccountAsk({ title, body, here, extra }: { title: string; body: string; here: string; extra?: ReactNode }) {
   const l = accountLinks(here);
   return (
     <div className="c-wrap c-narrow c-center c-stack" data-testid="account-ask" style={{ paddingTop: "2.5rem", alignItems: "center", maxWidth: 480 }}>
@@ -22,6 +24,7 @@ export function AccountAsk({ title, body, here }: { title: string; body: string;
       <Text variant="title-2" as="h1">{title}</Text>
       <Text variant="body" color="text-2" as="p">{body}</Text>
       <ButtonLink href={l.create}>Create account</ButtonLink>
+      {extra}
       <ButtonLink href={l.signIn} variant="secondary">Sign in</ButtonLink>
     </div>
   );
@@ -33,7 +36,7 @@ export function RequireSignIn({ children, title = "Plan this with friends?", bod
   // The prompt only shows in the browser (the session loads there), so the full address, with
   // ?placeId= and the like, is known: signing in comes back to exactly this page.
   const here = typeof window === "undefined" ? path : window.location.pathname + window.location.search;
-  if (state.status === "loading") return <div className="c-wrap" style={{ paddingTop: "3rem" }} aria-busy="true"><span className="tn-spinner tn-spinner-primary" aria-label="Loading" /></div>;
+  if (state.status === "loading") return <div className="c-wrap c-narrow" style={{ paddingTop: "1.5rem" }}><PageSkeleton /></div>;
   if (state.status === "signed-out") return signedOut ? <>{signedOut}</> : <AccountAsk title={title} body={body} here={here} />;
-  return <>{children}</>;
+  return <><NameGate />{children}</>;
 }

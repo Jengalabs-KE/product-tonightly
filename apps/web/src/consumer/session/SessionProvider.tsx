@@ -8,8 +8,12 @@
 // Follow-up (STATUS.md): move the refresh token into an httpOnly cookie once the API trusts our proxy.
 import { ApiCallError, type Client, type ResponseOf } from "@tonightly/contracts";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { guestClient } from "../../../app/(guest)/_lib/guest/client";
+import { clearLinkPlans, readLinkPlans } from "../../../app/(guest)/_lib/linkPlans";
+import { clearKeptPlans } from "../kept/keptList";
 import { API_URL } from "../lib/config";
 import { createLazyClient } from "../lib/lazy-client";
+import { browserStore, clearBrowserSaves } from "./browserKept";
 
 type Session = ResponseOf<"otpVerify">;
 export type Me = Session["user"];
@@ -19,6 +23,15 @@ const DEVICE_KEY = "tn.device.v1";
 
 type Stored = Pick<Session, "accessToken" | "refreshToken" | "expiresAt" | "sessionEndsAt" | "user">;
 
+/** A session ended, however it did: the next person at this browser must not get what this one opened, kept or saved. */
+function forgetBrowser() {
+  // And not be the same guest on those links. If one cannot be reached, its list entry still goes.
+  for (const p of readLinkPlans()) void guestClient.forget(p.code).catch(() => {});
+  clearKeptPlans(browserStore());
+  clearBrowserSaves(browserStore());
+  clearLinkPlans();
+}
+
 function read(): Stored | null {
   try {
     const raw = localStorage.getItem(KEY);
@@ -27,6 +40,7 @@ function read(): Stored | null {
     if (!s.refreshToken || !s.user?.id) return null;
     if (Date.parse(s.sessionEndsAt) < Date.now()) {
       localStorage.removeItem(KEY);
+      forgetBrowser();
       return null;
     }
     return s;
@@ -111,8 +125,6 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         write(next);
         return next;
       } catch (e) {
-        // Offline or the API is down: keep the session and try again later.
-        if (e instanceof ApiCallError && (e.code === "network" || e.status >= 500 || e.code === "rate_limited")) return latest;
         // Another tab (or a lost answer) may have just rotated the token: the API answers "conflict"
         // inside its grace window. Wait a beat and take whatever is stored now.
         if (e instanceof ApiCallError && e.code === "conflict") {
@@ -121,10 +133,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           if (now && now.refreshToken !== latest.refreshToken) return now;
           return latest;
         }
+        // Only our API refusing the token ends the session (the phone's rule, shell/session.ts): 401, or bad_request for
+        // a malformed one. Anything else, a proxy's page ("unavailable") included, keeps it, to try again later.
+        const refused = e instanceof ApiCallError && ((e.status === 401 && e.code !== "unavailable") || e.code === "bad_request");
+        if (!refused) return latest;
         // Only sign out if nobody has stored a newer session meanwhile.
         const now = read();
         if (now && now.refreshToken !== latest.refreshToken) return now;
         write(null);
+        forgetBrowser();
         return null;
       }
     }).finally(() => {
@@ -206,6 +223,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     } catch {
       // storage off: nothing stored
     }
+    forgetBrowser();
     adopt(null);
   }, [adopt, api]);
 

@@ -462,7 +462,7 @@ describe("pf20-fix2: an event that is off, and guests in the count", () => {
     const plan = (await api.call("getPlan", { params: { planId: PLAN } })).plan;
     const [pitch] = (await api.call("listPitches", { params: { planId: PLAN } })).pitches;
     const winner = { ...pitch!, eventId: "77777777-7777-4777-8777-777777777777", placeId: null, target: { ...pitch!.target!, eventStatus: "cancelled" } };
-    const c = buildCard({ plan: { ...plan, going: 9 }, winner, place: null, myId: ME });
+    const c = buildCard({ plan: { ...plan, coming: { count: 9, maybe: 0, setByHand: false, names: [] } }, winner, place: null, myId: ME });
     expect(c.eventStatus).toBe("cancelled");
     expect(whoLine(c)).toContain("9 going");
   });

@@ -6,7 +6,7 @@ Tests: pass (every test of this change; one other Ask test fails, and fails the 
 
 Reviewed: the pfrankm-fix1 branch (`...-82iadq`) at `cca5680fe`, only the commits after `2a0c9d074`, the code round 1 read. Tested as it is, without the current `main`.
 Reviewer: a fresh session that did not build this. Report only, nothing fixed.
-Verdict: the major is closed and nothing is loosened. It can land once pf20 is on `main`. Four of the new minors are gaps where a closed or unopened place still gets through; fix minor 1 first.
+Verdict: the major is closed and nothing is loosened. It can land once pf20 is on `main`. The five new minors are all gaps where a closed or unopened place can still get through. Fix minor 1 first.
 
 ## The three questions
 
@@ -49,7 +49,7 @@ Asked for by name, a place opening soon is still shown, with "Opening soon: chec
    - The builder's hand-over says this can happen. It does not say the notice is missing.
    - Fix: drop `opening_soon` there, unless the person named the place. Then add the notice.
 
-3. [minor] `apps/api/src/modules/ask/catalog.ts:297` (`findByName`) with `services/agents/src/finder/router.ts:893`. **With the live web on, Tilly offers a place we know is closed as a new find.**
+3. [minor] `apps/api/src/modules/ask/catalog.ts:297` (`findByName`) with `services/agents/src/finder/router.ts:894`. **With the live web on, Tilly offers a place we know is closed as a new find.**
    - The name look-up skips closed places. So a web page that still lists one looks like a new place: it is shown with no caution, and sent to staff as new.
    - Run with made-up web pages: closed for now and closed for good were both offered. Opening soon was not, because this fix covers it.
    - No harm today: the live web has no key and is off. **Fix it before the search key goes in** (the plan holds that for 3 January).

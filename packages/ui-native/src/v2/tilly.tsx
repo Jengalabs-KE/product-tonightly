@@ -100,6 +100,14 @@ function pasted(prev: string, link: Found, { from, to }: { from: number; to: num
   return !(STARTS_WITH_SCHEME.test(before) && link.url.startsWith(before));
 }
 
+/**
+ * True when this change typed a space right after the address, so it is finished. A space that was already there,
+ * in front of the words that follow, does not count: the address may still be half typed or half edited.
+ */
+function finished(next: string, link: Found, { from, to }: { from: number; to: number }): boolean {
+  return link.end < to && /\s/.test(next.slice(from, to)) && next.slice(link.end, Math.max(from, link.end)).trim() === "";
+}
+
 /* ---------------- the Tilly sheet ---------------- */
 
 /** available: the mic shows. listening: the mic is on. unavailable: this phone has no free speech module, so there is no mic at all. */
@@ -129,8 +137,8 @@ export type TillySheetProps = {
   onMic?: () => void;
   onPhoto?: () => void;
   /**
-   * A web address was pasted or typed into the field. A paste reports at once; a typed address reports
-   * when it is finished (a space after it, or send). The kit never opens or fetches it.
+   * A web address was pasted or typed into the field; every address is reported. A paste reports at once; a typed
+   * or edited address reports when it is finished (a space typed after it, or send). The kit never opens or fetches it.
    */
   onPasteLink?: (url: string) => void;
   /** Render in place instead of in a Modal (gallery, tests), as the kit's Sheet. */
@@ -213,7 +221,7 @@ function Composer({ value, onChangeText, onSend, voice, onMic, onPhoto, onPasteL
     keepOnly(webLinks(text));
     keepOnly(links);
     const edit = changed(text, next);
-    for (const link of links) if (pasted(text, link, edit) || link.end < next.length) report(link.url);
+    for (const link of links) if (pasted(text, link, edit) || finished(next, link, edit)) report(link.url);
   };
 
   const send = () => {

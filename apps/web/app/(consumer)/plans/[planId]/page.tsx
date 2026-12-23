@@ -10,7 +10,7 @@ export default async function PlanPage({ params }: { params: Promise<{ planId: s
   const { planId } = await params;
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(planId)) notFound();
   return (
-    <RequireSignIn title="Sign in to see this plan" body="Plans are private to the people in them.">
+    <RequireSignIn askAge title="Sign in to see this plan" body="Plans are private to the people in them.">
       <Suspense><PlanHome planId={planId} /></Suspense>
     </RequireSignIn>
   );

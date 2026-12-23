@@ -19,6 +19,7 @@ import type { Tx } from "../../../lib/db";
 import type { Job } from "../../../worker/queue";
 import { tillyBooking as TB } from "../../ask/agents";
 import { holdOf, tellOrganiser } from "../handoff";
+import { movedLine } from "./plan-moved";
 import { AGENT_ENDED_STATES, contextFor, replyModel, runAgentEvent, settleIfMovedElsewhere, type AgentRow } from "./store";
 
 const str = (v: unknown): string => {
@@ -60,19 +61,23 @@ export async function fireAgentTimer(tx: Tx, bookingId: string, timerRowId: stri
   const { withDesk } = await holdOf(tx, row.id);
   if (withDesk && held.kind !== "hard_stop") return { action: "with_desk" };
   const now = new Date(Math.max(Date.now(), new Date(held.dueAt).getTime()));
+  // At the hard stop: a yes that was kept (the plan had moved, or the desk had the booking) and never acted on.
+  const moved = held.kind === "hard_stop" ? await movedLine(tx, row) : null;
+  const keptYes = held.kind === "hard_stop" && (withDesk ? await repliedYes(tx, row.id) : Boolean(moved?.saidYes));
   let state: string;
   let action: string;
   if (withDesk && row.state === "send_failed") {
     await expireFailed(tx, row);
     [state, action] = ["expired", "moved"];
   } else {
-    const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row) }, { cause: "timer", by: null, now });
+    const r = await runAgentEvent(tx, row, { type: "timer_fired", timerId, ctx: await contextFor(tx, row), keptYes }, { cause: "timer", by: null, now });
     [state, action] = [r.row.state, r.first.outcome];
   }
   // The desk ran out of time: the organiser hears it, so they can call or walk in. A venue that replied
-  // yes is never reported as not confirming.
-  if (withDesk && state === "expired")
-    await tellOrganiser(tx, row.planId, row, (await repliedYes(tx, row.id)) ? "desk_expired_yes" : "desk_expired");
+  // yes is never reported as not confirming. The same when a kept yes waited for the desk and the plan wants that
+  // table again. If the plan went elsewhere, they were told of the yes when it came.
+  if (state === "expired" && (withDesk || (keptYes && !moved?.why)))
+    await tellOrganiser(tx, row.planId, row, keptYes ? "desk_expired_yes" : "desk_expired");
   return { action, state };
 }
 

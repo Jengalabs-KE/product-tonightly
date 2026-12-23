@@ -5,12 +5,19 @@
  * - `view` is `undefined` while loading, `null` when the plan isn't decided yet (the route says so with
  *   a conflict) or there is nothing to show, and the answer otherwise.
  * - `imHere()` sends the route call once per tap: a second tap while one is on its way does nothing.
- *   If the call fails, `hereError` says so and the same button tries again.
+ *   If the call fails, `hereError` says so and the same button tries again. A send in flight, or one
+ *   that failed, is remembered for the account and plan while the app runs, so a person who left the
+ *   screen reads it when they come back.
+ * - An answer to something the person sent is newer than a read that started before it: the late
+ *   read is dropped, so it never takes a mark away.
  */
 import { ApiCallError, type NightAskResult, type NightView } from "@tonightly/contracts";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { messageFor } from "@/src/shell/api";
-import { useApi } from "@/src/shell/Shell";
+import { useApi, useSession } from "@/src/shell/Shell";
+import { listen, note, sentFor, stillKept, type Sent } from "./nightSends";
+
+export { forgetNightSends } from "./nightSends";
 
 export interface UseNightMarks {
   view: NightView | null | undefined;
@@ -27,14 +34,35 @@ export interface UseNightMarks {
   reload(): void;
 }
 
+/** The client sets no time limit of its own. After this long, "Sending" gives way to plain words and the button. */
+export const HERE_WAIT_MS = 30_000;
+
+const answered = (key: string, view: NightView, change: Partial<Sent> = {}) => note(key, { ...change, latest: view, answers: sentFor(key).answers + 1 });
+
+function hereWords(e: unknown): string {
+  const lost = e instanceof ApiCallError && e.code === "network";
+  return `"We're here" ${lost ? "didn't reach Plansy" : "wasn't saved"}, so your crew can't see it. ${messageFor(e)}`;
+}
+
 export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
   const api = useApi();
   const [view, setView] = useState<NightView | null | undefined>(undefined);
   const [error, setError] = useState(false);
-  const [hereBusy, setHereBusy] = useState(false);
-  const [hereError, setHereError] = useState<string | null>(null);
   const [n, setN] = useState(0);
-  const sending = useRef(false);
+  const session = useSession();
+  const key = `${session.status === "signedIn" ? session.user.id : ""}:${planId}`;
+  const { hereBusy, hereError } = useSyncExternalStore(listen, () => sentFor(key), () => sentFor(key));
+  // Answers to sends that arrive while this screen is open are shown; older ones are read afresh.
+  useEffect(() => {
+    let seen = sentFor(key).answers;
+    return listen(() => {
+      const { answers, latest } = sentFor(key);
+      if (answers === seen || !latest) return;
+      seen = answers;
+      setView(latest);
+      setError(false);
+    });
+  }, [key]);
   const [askBusy, setAskBusy] = useState(false);
   const [askError, setAskError] = useState<string | null>(null);
   const asking = useRef(false);
@@ -42,15 +70,20 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
   useEffect(() => {
     if (!enabled) return;
     let live = true;
+    const before = sentFor(key).answers;
+    // True when a send was answered after this read started: its answer is the newer one.
+    const late = () => sentFor(key).answers !== before;
     api
       .call("getNight", { params: { planId } })
       .then((v) => {
-        if (!live) return;
+        if (!live || late()) return;
         setView(v);
         setError(false);
+        // The server has the mark after all (the answer to the send was lost, or another phone sent it).
+        if (v.me.hereAt && sentFor(key).hereError) note(key, { hereError: null });
       })
       .catch((e: unknown) => {
-        if (!live) return;
+        if (!live || late()) return;
         // "Not decided yet" is an answer, not a failure.
         if (e instanceof ApiCallError && e.status === 409) {
           setView(null);
@@ -60,24 +93,39 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
     return () => {
       live = false;
     };
-  }, [api, planId, enabled, n]);
+  }, [api, planId, enabled, n, key]);
 
   const imHere = useCallback(async () => {
-    if (sending.current) return null;
-    sending.current = true;
-    setHereBusy(true);
-    setHereError(null);
+    if (sentFor(key).hereBusy) return null;
+    const mine = sentFor(key).tries + 1;
+    note(key, { hereBusy: true, hereError: null, tries: mine });
+    const kept = stillKept();
+    const newest = () => kept() && sentFor(key).tries === mine;
+    const call = api.call("nightHere", { params: { planId } });
+    // A mark the server has counts whenever its answer comes.
+    const done = call.then(
+      (v) => {
+        if (kept()) answered(key, v, { hereBusy: false, hereError: null });
+        return true;
+      },
+      (e: unknown) => {
+        if (newest()) note(key, { hereBusy: false, hereError: hereWords(e) });
+        return false;
+      },
+    );
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const waited = new Promise<false>((resolve) => {
+      timer = setTimeout(() => {
+        if (newest()) note(key, { hereBusy: false, hereError: `"We're here" hasn't reached Plansy yet, so your crew can't see it. Check your connection and try again.` });
+        resolve(false);
+      }, HERE_WAIT_MS);
+    });
     try {
-      setView(await api.call("nightHere", { params: { planId } }));
-      return true;
-    } catch (e) {
-      setHereError(messageFor(e));
-      return false;
+      return await Promise.race([done, waited]);
     } finally {
-      sending.current = false;
-      setHereBusy(false);
+      clearTimeout(timer);
     }
-  }, [api, planId]);
+  }, [api, planId, key]);
 
   /** "Home safe?" to the crew (T42): one route call per tap; the server keeps the 30-minute limit. */
   const askCrew = useCallback(async (): Promise<NightAskResult | null> => {
@@ -85,9 +133,10 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
     asking.current = true;
     setAskBusy(true);
     setAskError(null);
+    const kept = stillKept();
     try {
       const r = await api.call("nightAskHomeSafe", { params: { planId } });
-      setView(r.night);
+      if (kept()) answered(key, r.night);
       return r;
     } catch (e) {
       setAskError(messageFor(e));
@@ -96,7 +145,7 @@ export function useNightMarks(planId: string, enabled: boolean): UseNightMarks {
       asking.current = false;
       setAskBusy(false);
     }
-  }, [api, planId]);
+  }, [api, planId, key]);
 
   return { view, error, hereBusy, hereError, imHere, askBusy, askError, askCrew, reload: () => setN((x) => x + 1) };
 }

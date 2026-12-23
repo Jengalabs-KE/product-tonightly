@@ -116,6 +116,34 @@ describe("the organiser leaves: the co-organiser first", () => {
   });
 });
 
+describe("pxagent: a suspended or blocked member is never made organiser", () => {
+  it("skips a suspended co-organiser and a suspended first member", async () => {
+    const { org, friends, plan } = await planWith(3);
+    await makeCoOrganiser(plan.id, friends[1]!.userId);
+    await env.admin.sql`update public.users set status = 'suspended' where id in (${friends[0]!.userId}, ${friends[1]!.userId})`;
+    await leave(org, plan.id);
+    expect((await planRow(plan.id)).organiserId).toBe(friends[2]!.userId);
+  });
+
+  it("skips someone the leaving organiser, or a member who stays, has blocked", async () => {
+    const { org, friends, plan } = await planWith(3);
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id)
+      values (${org.userId}, ${friends[0]!.userId}), (${friends[2]!.userId}, ${friends[1]!.userId})`;
+    await leave(org, plan.id);
+    expect((await planRow(plan.id)).organiserId).toBe(friends[2]!.userId);
+  });
+
+  it("nobody else can run it: the plan is called off and those left are told", async () => {
+    const { org, friends, plan } = await planWith(2);
+    await env.admin.sql`update public.users set status = 'suspended' where id = ${friends[0]!.userId}`;
+    await env.admin.sql`insert into public.blocks (blocker_id, blocked_id) values (${org.userId}, ${friends[1]!.userId})`;
+    await leave(org, plan.id);
+    expect(await planRow(plan.id)).toMatchObject({ organiserId: null, status: "cancelled" });
+    const told = await env.admin.sql`select 1 from public.notifications where user_id = ${friends[1]!.userId} and type = 'plan_cancelled'`;
+    expect(told).toHaveLength(1);
+  });
+});
+
 describe("the organiser leaves: no co-organiser, the first member who joined", () => {
   it("takes over; people who are out come last; unapproved joiners never", async () => {
     const { org, friends, plan } = await planWith(4);

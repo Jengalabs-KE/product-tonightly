@@ -115,6 +115,17 @@ describe("Host a party (createParty)", () => {
     expect(screen.getAllByText("Food?")).toHaveLength(1);
   });
 
+  it("the cross that removes a question is a 44 point target", async () => {
+    const h = await harness();
+    render(h.wrap(<NewPartyScreen now={NOW} />));
+    fireEvent.change(id("party-question"), { target: { value: "Food?" } });
+    fireEvent.click(id("party-question-add"));
+    const cross = screen.getByRole("button", { name: "Remove: Food?" });
+    const pad = parseFloat(getComputedStyle(cross).paddingLeft);
+    // The icon is 16 points wide.
+    expect(16 + 2 * pad).toBeGreaterThanOrEqual(44);
+  });
+
   it("stops a party with no name or one that starts too soon, in plain words, without calling the API", async () => {
     const h = await harness();
     render(h.wrap(<NewPartyScreen now={NOW} />));

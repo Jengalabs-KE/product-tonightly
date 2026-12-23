@@ -54,6 +54,21 @@ const termsKeys = (h: H) => Object.keys(h.kv.data).filter((k) => k.includes("ter
 const typeNumber = (h: H) => fireEvent.change(byTestId("phone-input"), { target: { value: h.api.phone.slice(4) } });
 const userIdOf = (h: H) => (h.deps.session.getState() as { user: { id: string } }).user.id;
 
+describe("signing in while deletion is pending", () => {
+  it("goes to Keep my account, not the start screen, and leaves the phone's saves where they are", async () => {
+    const h = await harness({ signedIn: false, newAccount: false, deleteAt: "2026-12-29T09:00:00.000Z" });
+    await togglePhoneSave(h.kv, { placeId: PLACE }, "Somewhere");
+    await h.deps.session.startPhone(h.api.phone);
+    const Seed = seedCode(h, { flow: "signin" });
+    render(h.wrap(<Seed />));
+    fireEvent.change(await screen.findByTestId("code-input"), { target: { value: "123456" } });
+    await waitFor(() => expect(router.replace).toHaveBeenCalledWith("/settings?page=delete"));
+    expect(router.replace).not.toHaveBeenCalledWith("/tonight");
+    expect(h.api.callsTo("/me/saves")).toHaveLength(0);
+    expect(await readPhoneSaves(h.kv)).toHaveLength(1);
+  });
+});
+
 describe("Welcome (v3 `welcome` and `account-ask`)", () => {
   it("first open: Create account, Sign in, and look around with no account", async () => {
     router.canGoBack.mockImplementation(() => false);
@@ -178,7 +193,7 @@ describe("Sign in (v3 `signin`)", () => {
   });
 
   it("a returning account goes straight to Tonight, never through sign-up", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await h.deps.session.startPhone(h.api.phone);
     const Seed = seedCode(h, { flow: "signin" });
     render(h.wrap(<Seed />));
@@ -252,7 +267,7 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
   });
 
   it("a storage failure while keeping the terms does not block sign-in", async () => {
-    const h = await harness({ signedIn: false, newAccount: false });
+    const h = await harness({ signedIn: false, newAccount: false, firstName: "Amani" });
     await h.deps.session.startPhone(h.api.phone);
     const set = h.kv.set.bind(h.kv);
     h.kv.set = async (k, v) => {
@@ -268,8 +283,8 @@ describe("the code (v3 `signup-code`, `code-error`)", () => {
 
 describe("your name (v3 `signup-name`)", () => {
   it("saves the first name and goes on to the taste pick", async () => {
-    const h = await harness({ newAccount: true });
-    // Create account: the box was ticked before the code, and the code screen kept that.
+    const h = await harness({ newAccount: true, declared18Plus: true });
+    // Create account: the box was ticked before the code, and the code screen kept that and saved the 18 or older answer.
     await recordTerms(h.kv, userIdOf(h), { version: TERMS_VERSION, acceptedAt: TICKED });
     render(h.wrap(<NameScreen />));
     expect(disabled(byTestId("next"))).toBe(true);

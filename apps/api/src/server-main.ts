@@ -19,6 +19,7 @@ import { buildApp } from "./app";
 import { loadConfig } from "./config";
 import { notifyJobHandlers } from "./modules/system/notify";
 import { loadWhatsappConfig, mountWhatsapp } from "./modules/whatsapp";
+import { endOpenDoorSessions } from "./modules/auth/testers";
 import { runtimeDeps } from "./runtime";
 import { Worker } from "./worker/worker";
 
@@ -26,6 +27,8 @@ const config = loadConfig();
 const deps = runtimeDeps(config, "api");
 const app = buildApp(deps);
 if (process.env.WA_WITH_API === "1") mountWhatsapp(app, deps, loadWhatsappConfig(config));
+// Tester codes on: older sign-ins end before the first call is answered. If this fails, the API does not start.
+await endOpenDoorSessions(deps);
 const server = serve({ fetch: app.fetch, hostname: config.host, port: config.port }, (info) => {
   deps.log.info("api listening", { host: info.address, port: info.port, env: config.env, pid: process.pid });
 });

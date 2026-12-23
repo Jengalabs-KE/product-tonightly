@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Notice, Text } from "@tonightly/ui-web";
 import { errorText, useSession } from "../session/SessionProvider";
-import { openAsGuest, readViewAs, ROLE_WORDS, signInAs, type DemoPlan, type ViewRole } from "./viewas";
+import { openAsGuest, readViewAs, ROLE_WORDS, signInAs, VIEW_AS_CLOSED, type DemoPlan, type ViewRole } from "./viewas";
 
 export function ViewAsPanel({ plans, loadError }: { plans: DemoPlan[]; loadError: string | null }) {
   const { api, signOut, signedIn, state } = useSession();
@@ -19,7 +19,7 @@ export function ViewAsPanel({ plans, loadError }: { plans: DemoPlan[]; loadError
     try {
       await fn();
     } catch (e) {
-      setError(errorText(e));
+      setError(e instanceof Error && e.message === VIEW_AS_CLOSED ? VIEW_AS_CLOSED : errorText(e));
     } finally {
       setBusy(null);
     }

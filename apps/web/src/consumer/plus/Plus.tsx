@@ -203,11 +203,11 @@ export function PlanRow() {
 }
 
 /**
- * tilly-limit on the web: shown when Tilly says today's asks are used. The web Ask is asked without an
- * account (lib/ask.ts), so the server's number is a visitor's, not the Free plan's: no number is shown
- * unless the caller passes the one the server keeps, and Plus is offered to members only.
+ * tilly-limit on the web: shown when Tilly says today's asks are used. No number is shown unless the
+ * caller passes the one the server keeps. Plus is offered to members only, a new account to visitors only;
+ * a signed-in web guest (`guest`) has the full daily asks already, so they are offered neither.
  */
-export function TillyLimitPanel({ t = TIERS, perDay, member = false }: { t?: TierSettings; perDay?: number | null; member?: boolean }) {
+export function TillyLimitPanel({ t = TIERS, perDay, member = false, guest = false }: { t?: TierSettings; perDay?: number | null; member?: boolean; guest?: boolean }) {
   const known = typeof perDay === "number" && Number.isFinite(perDay) && perDay > 0;
   return (
     <section className="c-panel-flat c-stack" aria-labelledby="tilly-limit-h" data-testid="tilly-limit">
@@ -219,7 +219,7 @@ export function TillyLimitPanel({ t = TIERS, perDay, member = false }: { t?: Tie
       <div className="c-wrap-row" style={{ gap: "1rem" }}>
         {member
           ? <Link href={plusHref.compare} className="tn-btn" style={LINK} data-testid="limit-get-plus">{`Get ${t.plus.asksPerDay} asks a day with Plus`}</Link>
-          : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
+          : guest ? null : <Link href="/sign-in?mode=create&next=%2Fask" className="tn-btn" style={LINK} data-testid="limit-sign-in">Create a free account for more asks</Link>}
         <Link href="/plans" className="tn-t-label" style={LINK}>Back to my plan</Link>
       </div>
     </section>

@@ -27,7 +27,7 @@ function dummy(name: AdminActionName): Record<string, unknown> {
     "event.edit": { eventId: id, changes: { status: "cancelled" } },
     "series.save": { seriesId: id, fields: { title: "x" } },
     "claim.decide": { claimId: id, decision: "verify" },
-    "report.decide": { reportId: id, action: "dismiss", reason: R },
+    "report.decide": { reportId: id, action: "dismiss", reason: R, seen: new Date().toISOString() },
     "report.appeal": { reportId: id, outcome: "upheld", reason: R },
     "takedown.targets": { requestId: id, targets: [] },
     "takedown.act": { requestId: id, action: "hide" },

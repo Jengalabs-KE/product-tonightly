@@ -9,15 +9,21 @@ import { Button, LoadingState, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
-import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
-import { LeaveBillNote } from "./LeaveBillNote";
-import { IDecideHome, type IDecideInitial } from "./IDecideHome";
-import { Pitches, type PitchesInitial } from "./Pitches";
+import { ActionButton, ErrorState, Heading, LinkButton, Notice } from "./kit";
+import { later } from "./later";
+import type { IDecideInitial } from "./IDecideHome";
+import { Pitches, preloadPitchParts, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
 import { canBringBack, isOpen } from "./words";
+
+const loading = <div className="plw-page"><LoadingState label="Loading the plan" /></div>;
+const LeaveSheet = later(() => import("./LeaveSheet").then((m) => m.LeaveSheet));
+const IDecideHome = later(() => import("./IDecideHome").then((m) => m.IDecideHome), loading);
+/** For tests that draw the page without effects: fetches the parts that load after the first screen. */
+export const preloadPlanParts = () => Promise.all([IDecideHome.preload(), LeaveSheet.preload(), preloadPitchParts()]);
 
 /** A state to start the page in, part by part. Tests and the screenshot script use it to draw a
  * state without the API. The pages never pass it. */
@@ -63,6 +69,8 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const meId = state.status === "signed-in" ? state.me.id : "";
+  // Fetched while the plan itself is being read, so an "I decide" plan does not wait twice.
+  useEffect(() => { IDecideHome.preload().catch(() => undefined); }, []);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(false), UNDO_CALL_OFF_MS);
@@ -86,7 +94,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
       </div>
     );
   }
-  if (!data) return <div className="plw-page"><LoadingState label="Loading the plan" /></div>;
+  if (!data) return loading;
 
   const { plan } = data;
   // plan/25: one place, yes or no, and the organiser decides. No pitches, votes or deadline to show.
@@ -185,19 +193,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
         </div>
       ) : null}
 
-      <Sheet open={!!confirmLeave} title={confirmLeave === "cancel" ? "Call the plan off?" : "Leave this plan?"} onClose={() => setConfirmLeave(null)}>
-        <Text variant="body" color="2" as="p">
-          {confirmLeave === "cancel"
-            ? "Everyone in the plan is told it's off. You can undo it for a few seconds, or bring it back later, before it starts. A booking you cancel stays cancelled."
-            : organiser ? "The plan passes to the person who joined first. Your pitches and votes stop counting." : "Your pitches and votes stop counting. You can rejoin from the link while the plan is open."}
-        </Text>
-        {confirmLeave === "leave" && !open ? <LeaveBillNote planId={plan.id} meId={meId} /> : null}
-        {actionError ? <Notice tone="error">{actionError}</Notice> : null}
-        <div className="plw-row">
-          <ActionButton onClick={() => void leave()} loading={busy}>{confirmLeave === "cancel" ? "Call it off" : "Leave"}</ActionButton>
-          <Button kind="plain" onClick={() => setConfirmLeave(null)}>Keep it</Button>
-        </div>
-      </Sheet>
+      <LeaveSheet what={confirmLeave} organiser={organiser} open={open} planId={plan.id} meId={meId} error={actionError} busy={busy} onConfirm={() => void leave()} onClose={() => setConfirmLeave(null)} />
     </div>
   );
 }

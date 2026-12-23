@@ -3,10 +3,14 @@
  * sends, and what a person sees when a route is not switched on yet.
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { ApiCallError } from "@tonightly/contracts";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { router } from "@/src/shell/__tests__/setup";
 import { ActivityScreen } from "../../activity";
+import { saveStore, useSaves } from "../../explore/hub/saves";
 import { SettingsPageView as SettingsScreen } from "../../settings";
+import { stopHomeSafeRetries } from "../../night/data/homeSafeTell";
+import { loadHomeSafe, saveHomeSafe } from "../../night/data/store";
 import { DataPage } from "../../settings/Data";
 import { removeExportFiles } from "../../settings/rights";
 import { resetLowData, setLowData } from "../../settings/lowData";
@@ -243,6 +247,29 @@ describe("Take composer", () => {
     expect(h.world.callsTo("POST", "/me/uploads")[0]!.body).toEqual({ purpose: "take_photo", contentType: "image/jpeg", bytes: 1234 });
   });
 
+  it("a photo that was cleared before posting is the one marked, also with a failed one before it (pxbill)", async () => {
+    const h = await b17Harness({ media: {
+      pickPhotos: vi.fn(async () => ["file:///photo-1.jpg", "file:///photo-2.jpg", "file:///photo-3.jpg"]),
+      upload: vi.fn(async (_link: unknown, uri: string) => { if (uri.includes("photo-1")) throw new Error("upload failed"); }),
+    } });
+    render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
+    await screen.findByText("How was Saffron Yard?");
+    press(tid("add-photos"));
+    await waitFor(() => expect(h.media.upload).toHaveBeenCalledTimes(3));
+    press(tid("star-5"));
+    await waitFor(() => expect(disabled(tid("post-take"))).toBe(false));
+    h.world.cleared.push(1);
+    press(tid("post-take"));
+    expect(await screen.findByText("A photo waited too long and was cleared. Remove it and add it again.")).toBeTruthy();
+    const sent = (n: number) => (h.world.callsTo("POST", "/takes")[n]!.body as { photos: { path: string }[] }).photos.map((p) => p.path);
+    expect(sent(0)).toHaveLength(2);
+    // Both that can't be posted are marked: the one that never uploaded and the cleared one.
+    expect(screen.getAllByLabelText("Photo, failed to upload")).toHaveLength(2);
+    press(tid("post-take"));
+    await waitFor(() => expect(h.world.callsTo("POST", "/takes")).toHaveLength(2));
+    expect(sent(1)).toEqual([sent(0)[0]]); // the right one was marked: the good photo still goes
+  });
+
   it("leaves no photo copies on the phone once the composer closes", async () => {
     const h = await b17Harness();
     const view = render(h.wrap(<Composer target={{ kind: "place", id: PLACE }} />));
@@ -368,6 +395,37 @@ describe("Seen, Me and people", () => {
     press(await screen.findByTestId("open-spots"));
     press(await screen.findByText("Test Forest Walk"));
     expect(router.push).toHaveBeenCalledWith(`/thing/${thing}`);
+    // Listed second, after the harness's one saved place.
+    const row = () => screen.getByText("Test Forest Walk").closest('[data-testid^="save-"]') as HTMLElement;
+    press(screen.getAllByLabelText("Move to a list")[1]!);
+    fireEvent.change(await screen.findByTestId("list-name"), { target: { value: "Weekend" } });
+    press(tid("list-save"));
+    await waitFor(() => expect(h.world.calls.filter((c) => c.method === "PUT" && c.path === "/me/saves").map((c) => c.body)).toEqual([{ activityId: thing, folder: "Weekend" }]));
+    await waitFor(() => expect(row().textContent).toContain("Weekend"));
+  });
+
+  it("a save removed in Me leaves no heart on elsewhere, for a place, an event and a thing", async () => {
+    saveStore.reset();
+    const h = await b17Harness();
+    const event = "00000000-0000-4000-8000-0000000000e1";
+    const thing = "00000000-0000-4000-8000-0000000000a1";
+    h.world.saveEvent(event);
+    h.world.saveThing(thing, "Test Forest Walk");
+    const targets = [{ placeId: PLACE }, { eventId: event }, { activityId: thing }];
+    // Stands for the hearts on other screens: they all read this one list.
+    const Hearts = () => {
+      const saves = useSaves();
+      return <span data-testid="hearts">{targets.map((t) => (saves.isSaved(t) ? "on" : "off")).join(" ")}</span>;
+    };
+    render(h.wrap(<><MeProfile /><Hearts /></>));
+    await waitFor(() => expect(tid("hearts").textContent).toBe("on on on"));
+    press(await screen.findByTestId("open-spots"));
+    await waitFor(() => expect(screen.getAllByLabelText("Remove from saved")).toHaveLength(3));
+    for (let left = 2; left >= 0; left--) {
+      press(screen.getAllByLabelText("Remove from saved")[0]!);
+      await waitFor(() => expect(screen.queryAllByLabelText("Remove from saved")).toHaveLength(left));
+    }
+    expect(tid("hearts").textContent).toBe("off off off");
   });
 
   it("Me is a large title, a profile row and grouped rows, with no tabs, and every place is still reachable", async () => {
@@ -485,6 +543,19 @@ describe("Settings and privacy", () => {
     expect(await screen.findByTestId("perm-location-on")).toBeTruthy();
   });
 
+  it("the 18 or older switch is off until the person turns it on, saves at once, and can be turned off", async () => {
+    const h = await b17Harness();
+    render(h.wrap(<SettingsScreen page="account" />));
+    const sw = () => screen.getByRole("switch", { name: "I'm 18 or older" });
+    await screen.findByText("First name");
+    expect(sw().getAttribute("aria-checked")).toBe("false");
+    press(sw());
+    await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("true"));
+    press(sw());
+    await waitFor(() => expect(sw().getAttribute("aria-checked")).toBe("false"));
+    expect(h.api.callsTo("/me").map((c) => c.body)).toEqual([{ declared18Plus: true }, { declared18Plus: false }]);
+  });
+
   it("turning a consent back on shows its full words first", async () => {
     const h = await b17Harness();
     render(h.wrap(<SettingsScreen page="permissions" />));
@@ -554,10 +625,16 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("delete-start"));
     fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
     press(tid("delete-confirm"));
+    await screen.findByTestId("deletion-keep");
+    // As after a fresh sign-in: the account on the phone says it is waiting to be deleted.
+    const before = h.deps.session.getState() as { user: Parameters<typeof h.deps.session.setUser>[0] };
+    await h.deps.session.setUser({ ...before.user, deleteAt: "2026-12-15T09:00:00.000Z" });
     press(await screen.findByTestId("deletion-keep"));
     expect(await screen.findByTestId("delete-start")).toBeTruthy();
     expect(h.world.deletion.scheduled).toBe(false);
     expect(h.deps.session.getState().status).toBe("signedIn");
+    // Kept: the phone must not send the person back to "Keep my account" on the next start.
+    expect((h.deps.session.getState() as { user: { deleteAt?: string | null } }).user.deleteAt ?? null).toBeNull();
   });
 
   it("the typed DELETE is cleared when the sheet is closed", async () => {
@@ -704,5 +781,68 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("sign-out"));
     await waitFor(() => expect(h.deps.session.getState().status).toBe("signedOut"));
     expect(router.replace).toHaveBeenCalledWith("/tonight");
+  });
+});
+
+describe("signing out with an \"I'm home\" the crew has not had", () => {
+  const PLAN_ID = "cccccccc-0000-4000-8000-000000000001";
+  /** The home-safe route: answers no until `online`. */
+  async function unsent() {
+    const h = await b17Harness();
+    const st = h.deps.session.getState();
+    const me = st.status === "signedIn" ? st.user.id : "";
+    const net = { online: false, tries: 0 };
+    const real = h.deps.api.call.bind(h.deps.api);
+    vi.spyOn(h.deps.api, "call").mockImplementation(((name: string, req: unknown) => {
+      if (name !== "nightHomeSafe") return real(name as never, req as never);
+      net.tries++;
+      return net.online ? Promise.resolve({}) : Promise.reject(new ApiCallError(0, "network", "offline"));
+    }) as never);
+    await saveHomeSafe(h.kv, me, PLAN_ID, { on: true, at: 1, homeAt: 2, snoozedAt: null, told: false });
+    const status = () => h.deps.session.getState().status;
+    return { h, me, net, status };
+  }
+  afterEach(() => stopHomeSafeRetries());
+
+  it("tries once more, then asks; staying keeps the message and the session", async () => {
+    const { h, me, net, status } = await unsent();
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    expect((await screen.findByTestId("crew-not-told")).textContent).toContain("Your crew hasn't been told you're home");
+    expect(net.tries).toBe(1);
+    press(tid("stay-signed-in"));
+    expect(await screen.findByTestId("sign-out")).toBeTruthy();
+    expect(status()).toBe("signedIn");
+    expect((await loadHomeSafe(h.kv, me, PLAN_ID)).homeAt).toBe(2);
+  });
+
+  it("signs out anyway when they say so", async () => {
+    const { h, status } = await unsent();
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    press(await screen.findByTestId("sign-out-anyway"));
+    await waitFor(() => expect(status()).toBe("signedOut"));
+  });
+
+  it("does not ask when the last try gets through", async () => {
+    const { h, net, status } = await unsent();
+    net.online = true;
+    render(h.wrap(<SettingsScreen />));
+    press(await screen.findByTestId("sign-out"));
+    await waitFor(() => expect(status()).toBe("signedOut"));
+    expect(net.tries).toBe(1);
+    expect(screen.queryByTestId("crew-not-told")).toBeNull();
+  });
+
+  it("Sign out everywhere asks first too, before any session is ended", async () => {
+    const { h, status } = await unsent();
+    render(h.wrap(<SettingsScreen page="sessions" />));
+    press(await screen.findByTestId("sign-out-everywhere"));
+    press(await screen.findByTestId("sign-out-everywhere-confirm"));
+    await screen.findByTestId("crew-not-told");
+    expect(h.world.signedOutEverywhere).toBe(0);
+    press(tid("sign-out-anyway"));
+    await waitFor(() => expect(h.world.signedOutEverywhere).toBe(1));
+    await waitFor(() => expect(status()).toBe("signedOut"));
   });
 });

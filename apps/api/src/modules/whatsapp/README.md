@@ -63,7 +63,7 @@ row, so the app must show and approve exactly those), `counter_decision`, `forge
 
 ```bash
 cd apps/api
-pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 47 tests
+pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # builds tonightly_b22 first (about 15 s), 66 tests
 TEST_DB_REUSE=1 pnpm exec vitest run --config src/modules/whatsapp/vitest.config.ts   # reuse it
 pnpm exec supabase test db --db-url postgresql://postgres:postgres@127.0.0.1:54422/tonightly_b22   # pgTAP incl. b22_whatsapp_test.sql
 pnpm exec tsx src/modules/whatsapp/server-main.ts      # API + these routes on API_PORT (5180-5189 locally)
@@ -84,6 +84,8 @@ database: two runs at once fail each other's tests.
 | `test/notify-outbox.test.ts` | services/notify's "It's on" reaches WhatsApp once: the same job twice plus the Plan-wide send, a worker restart, a refused send then B24's retry; a row the worker never answers for fails and is not sent later. |
 | `test/review-fixes.test.ts` | Round 3 fixes: a confirmed new booking number replaces the old one and a pause keeps it; STOP then a page "off" (or a change of owner): START does not switch requests back on; a venue's "Stop, we only have space at 9" is not a STOP. Round 2 fixes: a venue that changes hands stops getting requests until the new owner switches them on, and the old number proves nothing; a claim code twice changes rows once; B08's 12-month sweep keeps active people and opted-in venues; a late forget does not wipe someone who wrote again; a profile name with a link is not used; captions stored without numbers. Round 1 fixes: a venue's STOP is not undone by an ops pause; START keeps a pause; a claim on an already-claimed venue waits for staff and verifying it removes the old owner; keycode guesses limited; account deletion clears the gateway; a retried booking request is sent once and still confirms. |
 
+| `test/order-and-crash.test.ts` | One person's messages keep their order when a job is retried, others do not wait, a STOP never waits and an earlier START retried or delivered later does not lift it, one sent later does; a unit whose save failed tells the agents once and keeps the delivery and cost rows of what it sent; a job handed back runs once, also after a crash; a stalled worker never closes a job it no longer holds; a number changed on the page is not written back, also when the new number sent STOP; a venue claim never lifts a STOP. |
+
 ### The 1:1 plan flow's tests (`test-offline/`, no Docker)
 
 ```bash
@@ -100,7 +102,7 @@ itself, applies `people.migration.sql` twice, and drops the database. Needs `pnp
 
 | Test file | What it proves |
 | --- | --- |
-| `test-offline/people.test.ts` | Plans are written and read back equal; only the plan that changed is written; a worker rebuilt from the rows goes on (cutoff, then lock); the rows hold no number, no message text; an aged-out plan is deleted. Book is one outbox row with the place, time and head count, and nothing about a venue; a down outbox is a clean failure; a Book on WhatsApp sends nothing to anyone but the organiser. The `people_command` job: only the organiser's account acts (another account, a friend's account, a made-up id all get "unknown plan" and change nothing), cancel ends the plan, a second Book is refused. The switch: on locally, off with `WA_PEOPLE_FLOW=0` (a message that would start a plan gets the gateway's answer as before). |
+| `test-offline/people.test.ts` | Plans are written and read back equal; only the plan that changed is written; a worker rebuilt from the rows goes on (cutoff, then lock); the rows hold no number, no message text; an aged-out plan is deleted. Book is one outbox row with the place, time and head count, and nothing about a venue, written with the unit's save (a failed unit leaves none); a Book on WhatsApp sends nothing to anyone but the organiser. The `people_command` job: only the organiser's account acts (another account, a friend's account, a made-up id all get "unknown plan" and change nothing), cancel ends the plan, a second Book is refused. The switch: on locally, off with `WA_PEOPLE_FLOW=0` (a message that would start a plan gets the gateway's answer as before). |
 | `test-offline/huddle-parity.test.ts` | The engine's own `decideSimple` and `k1Cutoff`/`k2LockAt`/`k3SuggestionsClose` against the 1:1 flow's copy on 2,000 random plans each: same winner, same reason, same times. |
 | `test-offline/people-sql.test.ts` | With a real Postgres: the migration admits the new kind (twice) and still refuses an unknown one; plans written, read back equal, updated in place, deleted; a second worker loads and carries on; the hand-off row; the three routes (list shows counts and the join link but no hash, number or name; a friend's account, an account with no WhatsApp number and a stranger see nothing and get 404; one plan; a command is queued once with the right payload; a command for an ended plan is 409). |
 
@@ -123,7 +125,7 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 4. **Claims and booking numbers are proven by a message from the number**, never by a message to it
    (`CLAIM <code>` from the venue's WhatsApp): no template to a business that did not opt in, and a
    claimant who only knows the listed number cannot pass. Five wrong-number tries kill a code.
-5. **A venue's STOP is undone only by the venue** (START, or a code from that number); staff cannot,
+5. **A venue's STOP is undone only by the venue** (START from that number); a claim or booking-number code does not lift it, staff cannot,
    and replaying the opt-in row (a pause change) never does. An ops pause stays until ops lift it.
 6. **Routes live here in the contract's form** until B09 moves them into `packages/contracts`; the
    binder in `mount.ts` copies B09's rules.
@@ -162,4 +164,16 @@ builds is a `PeopleGateway` (which hands everything that is not a plan message t
 21. **The app finds an organiser's plans through their linked number** (`whatsapp_contacts.user_id` or
     `whatsapp_member_links`), so only an account that turned on WhatsApp in Settings has any. A plan that is not yours
     is "not found", never "forbidden".
+22. **One person's messages are handled in the order they came.** A message waits, without spending a try, while an
+    earlier one from the same number waits for its retry (until that one is handled or fails for good). A STOP never
+    waits; an earlier START still waiting is then dropped, so it cannot lift the later STOP (unless the person sent it after the STOP).
+23. **Agent events are saved with their unit of work** (`AgentOutbox`), so a retry never writes them twice.
+24. **A sent message's delivery and cost rows are saved with its send key**, not with the unit: a sent message cannot be
+    taken back, so its cost counts even when the unit's save fails.
+25. **A number changed in the table wins over the gateway's memory.** A save about the old number leaves the row alone;
+    the waiting `venue_optin` command brings the gateway to the new one, as stopped when that number sent STOP.
+26. **The person's last word is judged by when they sent it.** `whatsapp_optouts.since` is the time the latest STOP was sent.
+    A START lifts it only if it was sent in the same second or later (`OptOutList.lift`); an older one delivered late is
+    ignored without an answer. A STOP delivered late always stops, also behind a newer START: when in doubt we do not write.
+27. **A job is finished or requeued only by the worker that still holds it** (`worker.ts`: running, and on the same try).
 

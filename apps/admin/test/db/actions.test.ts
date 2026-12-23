@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { Db, codeOf, expectOk, fixtures } from "./harness.ts";
+import { Db, codeOf, expectOk, fixtures, pxrepMigrations } from "./harness.ts";
 
 const db = new Db();
 beforeAll(() => db.open());
@@ -109,11 +109,11 @@ describe("moderation (X5)", () => {
 
   it("hides a Take, records the moderation action, and a second moderator can overturn on appeal", async () => {
     const { take, report } = await takeReport();
-    expectOk(await db.act("moderator", "report.decide", { reportId: report, action: "hide", reason: "Checking the wording" }));
+    expectOk(await db.act("moderator", "report.decide", { reportId: report, seen: await db.seen(report), action: "hide", reason: "Checking the wording" }));
     expect((await db.one<{ status: string }>(`select status from public.takes where id = $1`, [take])).status).toBe("hidden_pending");
     expect(await db.q(`select action, staff_id from public.moderation_actions where target_id = $1`, [take]))
       .toEqual([{ action: "hide", staff_id: db.world.users.moderator }]);
-    expect(codeOf(await db.act("moderator", "report.decide", { reportId: report, action: "remove", reason: "Again" }))).toBe("conflict");
+    expect(codeOf(await db.act("moderator", "report.decide", { reportId: report, seen: await db.seen(report), action: "remove", reason: "Again" }))).toBe("conflict");
     await db.q(`update public.reports set appeal_state = 'requested' where id = $1`, [report]);
     expect(codeOf(await db.act("moderator", "report.appeal", { reportId: report, outcome: "overturned", reason: "Own case" }))).toBe("forbidden");
     expectOk(await db.act("moderator2", "report.appeal", { reportId: report, outcome: "overturned", reason: "Honest negative review" }));
@@ -123,12 +123,41 @@ describe("moderation (X5)", () => {
   it("suspends an account, but only the founder can suspend staff", async () => {
     const r1 = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, 'users', $2, 'spam') returning id`,
       [db.world.users.curator2, db.world.users.member]);
-    expectOk(await db.act("moderator", "report.decide", { reportId: r1.id, action: "suspend", reason: "Spam links" }));
+    expectOk(await db.act("moderator", "report.decide", { reportId: r1.id, seen: await db.seen(r1.id), action: "suspend", reason: "Spam links" }));
     expect((await db.one<{ status: string }>(`select status from public.users where id = $1`, [db.world.users.member])).status).toBe("suspended");
     const r2 = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, 'users', $2, 'spam') returning id`,
       [db.world.users.member, db.world.users.curator]);
-    expect(codeOf(await db.act("moderator", "report.decide", { reportId: r2.id, action: "suspend", reason: "Spam links" }))).toBe("forbidden");
-    expect(codeOf(await db.act("moderator", "report.decide", { reportId: r2.id, action: "remove", reason: "Wrong action" }))).toBe("invalid");
+    expect(codeOf(await db.act("moderator", "report.decide", { reportId: r2.id, seen: await db.seen(r2.id), action: "suspend", reason: "Spam links" }))).toBe("forbidden");
+    expect(codeOf(await db.act("moderator", "report.decide", { reportId: r2.id, seen: await db.seen(r2.id), action: "remove", reason: "Wrong action" }))).toBe("invalid");
+  });
+});
+
+describe("pxrep: reports about people's safety", () => {
+  it("refuses a decision on a version staff did not have, or without one, and changes nothing", async () => {
+    const r = await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason) values ($1, 'places', $2, 'wrong_hours') returning id`,
+      [db.world.users.member, db.world.place]);
+    const decide = (seen?: string) => db.act("moderator", "report.decide", { reportId: r.id, action: "hide", reason: "Checked", ...(seen ? { seen } : {}) });
+    const old = await decide("2026-12-01T10:00:00.123456+00:00");
+    expect(old).toMatchObject({ ok: false, error: { code: "conflict", message: expect.stringContaining("changed since you opened it") } });
+    expect(codeOf(await decide())).toBe("conflict");
+    expect(await db.one(`select r.status, p.listing_status from public.reports r join public.places p on p.id = r.target_id where r.id = $1`, [r.id]))
+      .toEqual({ status: "open", listing_status: "live" });
+    expectOk(await decide(await db.seen(r.id)));
+  });
+
+  it("gives open party reports saved before this a category and due times, and leaves decided ones", async () => {
+    const plans: string[] = [];
+    for (const [reason, status] of [["safety: Drinks are being spiked", "open"], ["harassment", "reviewing"], ["spam: x", "open"], ["other", "open"], ["safety", "dismissed"]]) {
+      plans.push((await db.one<{ id: string }>(`insert into public.reports (reporter_id, target_table, target_id, reason, status, created_at)
+        values ($1, 'party_details', gen_random_uuid(), $2, $3, now() - interval '3 days') returning id`, [db.world.users.member, reason, status])).id);
+    }
+    for (const sql of pxrepMigrations()) await db.q(sql);
+    const rows = await db.q(`select category, extract(epoch from due_by - created_at)::int / 3600 as due, extract(epoch from first_look_by - created_at)::int / 3600 as first
+      from public.reports where id = any($1::uuid[]) order by array_position($1::uuid[], id)`, [plans]);
+    expect(rows).toEqual([
+      { category: "safety", due: 24, first: null }, { category: "harm", due: 24, first: 1 }, { category: "spam", due: 48, first: null },
+      { category: "other", due: 48, first: null }, { category: null, due: null, first: null },
+    ]);
   });
 });
 

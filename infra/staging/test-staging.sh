@@ -34,6 +34,8 @@ check 5 "restore failure does not stop the restart" "$HERE/deploy.sh" '|| echo "
 absent 4 "runbook has no bare compose command without --env-file" "$ROOT/docs/ops/STAGING.md" '^(COMPOSE_PROFILES=public )?docker compose (-f|logs|up)'
 check 3 "runbook states how sign-in works" "$ROOT/docs/ops/STAGING.md" 'STAGING_SEED_SIGNIN=on'
 check 44 "compose passes the seeded sign-in switch to the API" "$HERE/compose.yaml" 'STAGING_SEED_SIGNIN'
+check pt1 "compose passes the tester code switch, off by default" "$HERE/compose.yaml" '  TESTER_CODES: ${TESTER_CODES:-}'
+check pt1 "settings template names the tester code switch" "$HERE/staging.env.example" 'TESTER_CODES='
 absent 3 "runbook no longer says to read the code in the API log" "$ROOT/docs/ops/STAGING.md" 'Read the code in the API log'
 n=$(grep -cF 'GUEST_GATEWAY_SECRET: ${GUEST_GATEWAY_SECRET:-}' "$HERE/compose.yaml")
 if [ "$n" = 2 ]; then echo "ok   [ps11] the guest secret reaches the API and the web app"; else echo "FAIL [ps11] guest secret passed $n time(s), want 2"; fail=1; fi
@@ -56,6 +58,14 @@ check ps14 "staff actions are off unless the anon key is given" "$HERE/compose.y
 check ps14 "runbook names the staff action settings" "$ROOT/docs/ops/STAGING.md" 'ADMIN_AUTH_ANON_KEY'
 bash "$HERE/deploy.sh" deploy >/dev/null 2>&1 && echo "ok   dry run deploy exits 0" || { echo "FAIL dry run deploy"; fail=1; }
 
+# The visitor's own address (test-front-door.sh checks what the front door really does, with Caddy).
+check ip "the address-believing port is limited to 8081" "$HERE/Caddyfile" 'servers :8081 {'
+if [ "$(grep -c 'trusted_proxies static' "$HERE/Caddyfile")" = 1 ]; then echo "ok   [ip] only one port believes an address"; else echo "FAIL [ip] only one port believes an address"; fail=1; fi
+absent ip "8081 is never published" "$HERE/compose.yaml" '^ *- .*:8081"'
+check ip "the public tunnel uses the inner port" "$HERE/compose.yaml" 'http://front:8081'
+check ip "the API takes the address from the front door" "$HERE/compose.yaml" 'TRUST_PROXY: "1"'
+check ip "a deploy replaces the front door, so a new Caddyfile is read" "$HERE/deploy.sh" '--force-recreate front'
+
 # ---- Fixed test link (T17). Only `docker compose config` and dry runs: nothing is started. ----
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 t17() { # t17 <description> <command...>: ok if the command succeeds
@@ -68,7 +78,7 @@ cfg() {
   local bind=$1 host=$2; shift 2
   env -u COMPOSE_PROFILES DATABASE_URL=x SUPABASE_JWT_SECRET=x API_HASH_KEY=x STAGING_PORT=5188 \
     STAGING_FIXED_BIND="$bind" STAGING_FIXED_HOST="$host" \
-    docker compose --env-file "$HERE/staging.env.example" -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
+    docker compose -p plansy-staging --env-file "$HERE/staging.env.example" -f "$HERE/compose.yaml" --project-directory "$HERE" "$@"
 }
 # block: only the fixed-link service out of a full config.
 block() { awk '/^  fixed-link:$/ {f=1; print; next} /^[^ ]/ || /^  [^ ]/ {f=0} f'; }
@@ -85,7 +95,7 @@ t17 "default config publishes one port" test "$(grep -c 'published:' "$tmp/defau
 t17 "profile on, no yes: both ports stay on 127.0.0.1" test "$(grep -c 'host_ip: 127.0.0.1' "$tmp/on.block")" = 2
 t17 "after yes: publishes on 0.0.0.0, two ports" test "$(grep -c 'host_ip: 0.0.0.0' "$tmp/yes.block")" = 2
 t17 "publishes ports 80 and 443 and no other" test "$(grep -E 'published:' "$tmp/yes.block" | tr -dc '0-9\n' | sort -n | tr '\n' ' ')" = "80 443 "
-t17 "forwards to the front door" grep -qF -- '--to front:8080' "$tmp/on.block"
+t17 "forwards to the front door" grep -qF -- '--to front:8081' "$tmp/on.block"
 t17 "forwards nowhere else" test "$(grep -oE -- '--to ' "$tmp/on.block" | wc -l)" = 1
 t17 "not on the database network" not grep -qF supabase "$tmp/on.block"
 t17 "certificate kept in a named volume" grep -qF 'source: fixed_link_data' "$tmp/on.block"
@@ -107,16 +117,19 @@ t17 "refuses to run with bind :: (all addresses, IPv6)" not start host.example.t
 t17 "refuses to run with a private address" not start host.example.test 10.0.0.5
 t17 "refuses to run with bind 0.0.0.0 plus a trailing space" not start host.example.test "0.0.0.0 "
 t17 "with both set, serves that name to the front door" \
-  test "$(start host.example.test 0.0.0.0)" = "caddy reverse-proxy --from host.example.test --to front:8080"
+  test "$(start host.example.test 0.0.0.0)" = "caddy reverse-proxy --from host.example.test --to front:8081"
 
 # deploy.sh, dry runs only (never --apply here), each with its own made-up settings file.
 printf 'STAGING_FIXED_HOST=\nSTAGING_FIXED_BIND=\n' > "$tmp/unset.env"
-printf 'STAGING_FIXED_HOST=host.example.test\nSTAGING_FIXED_BIND=0.0.0.0\nSTAGING_PUBLIC_URL=https://host.example.test\nSTAGING_SEED_SIGNIN=on\nSTAFF_GATEWAY_SECRET=made-up-value-made-up-value-made-up-value\n' > "$tmp/set.env"
+printf 'STAGING_FIXED_HOST=host.example.test\nSTAGING_FIXED_BIND=0.0.0.0\nSTAGING_PUBLIC_URL=https://host.example.test\nSTAGING_SEED_SIGNIN=on\nSTAFF_GATEWAY_SECRET=made-up-value-made-up-value-made-up-value\nGUEST_GATEWAY_SECRET=made-up-value-made-up-value-made-up-value\n' > "$tmp/set.env"
 # Same as set.env but with no staff secret, and with one that is too short (made-up values only).
 grep -v '^STAFF_GATEWAY_SECRET=' "$tmp/set.env" > "$tmp/nosecret.env"
 { cat "$tmp/nosecret.env"; echo 'STAFF_GATEWAY_SECRET=short'; } > "$tmp/shortsecret.env"
+# The same for the guest secret.
+grep -v '^GUEST_GATEWAY_SECRET=' "$tmp/set.env" > "$tmp/noguest.env"
+{ cat "$tmp/noguest.env"; echo 'GUEST_GATEWAY_SECRET=short'; } > "$tmp/shortguest.env"
 # Everything else a real run needs, so the only problems left are the fixed-link ones.
-for f in set nosecret shortsecret; do
+for f in set nosecret shortsecret noguest shortguest; do
   printf 'DATABASE_URL=postgresql://made-up@host.invalid/x\nSUPABASE_JWT_SECRET=made-up-value-made-up-value-made-up-value\nAPI_HASH_KEY=made-up-value-made-up-value-made-up-value\n' >> "$tmp/$f.env"
 done
 dry() { env COMPOSE_PROFILES="$1" STAGING_ENV_FILE="$tmp/$2.env" bash "$HERE/deploy.sh" "$3" > "$tmp/dry.out" 2>&1; }
@@ -150,6 +163,22 @@ t17 "real rollback with COMPOSE_PROFILES='*', staff secret unset: refused" not r
 real "" nosecret deploy || true   # no link profile: stops at the fake docker, never at the link check
 t17 "real run without the link profile gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 t17 "real run without the link profile is not stopped by the link check" not grep -qF 'fixed-link lines' "$tmp/real.out"
+# The guest secret: needed for either public link, not for the SSH tunnel alone.
+for p in public fixed-link '*'; do
+  t17 "dry deploy, link on ($p), guest secret unset: exits 0" dry "$p" noguest deploy
+  t17 "and says the guest secret is missing" grep -qF 'GUEST_GATEWAY_SECRET must be set' "$tmp/dry.out"
+  for c in deploy rollback; do
+    t17 "real $c, link on ($p), guest secret unset: refused" not real "$p" noguest "$c"
+    t17 "and it was for the guest secret" grep -qF 'STOP: set GUEST_GATEWAY_SECRET' "$tmp/real.out"
+    t17 "and docker was never called" not grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+  done
+done
+t17 "real deploy, quick link on, guest secret too short: refused" not real public shortguest deploy
+t17 "and it was for the guest secret" grep -qF 'STOP: set GUEST_GATEWAY_SECRET' "$tmp/real.out"
+real public set deploy || true
+t17 "real deploy, quick link on, guest secret set: gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
+real "" noguest deploy || true
+t17 "real deploy with no link and no guest secret: gets as far as docker" grep -qF DOCKER-WAS-CALLED "$tmp/real.out"
 t17 "dry down exits 0" dry "" unset down
 t17 "and removes the fixed link too" grep -qF -- '--profile fixed-link down' "$tmp/dry.out"
 check T17 "a real deploy stops when the link is half set" "$HERE/deploy.sh" 'die "fix the fixed-link lines'
@@ -159,11 +188,59 @@ check T17 "runbook says to check the certificate log before the yes" "$ROOT/docs
 check T17 "runbook says what to do if issuance fails" "$ROOT/docs/ops/STAGING.md" 'Caddy retries by itself'
 check T17 "runbook says nip.io is no safe fallback" "$ROOT/docs/ops/STAGING.md" 'no safe fallback'
 check T17 "runbook asks for the staff secret" "$ROOT/docs/ops/STAGING.md" 'STAFF_GATEWAY_SECRET=<32+ characters'
-check T17 "runbook states the shared per-address limit" "$ROOT/docs/ops/STAGING.md" 'All visitors share one address'
+check T17 "runbook states how visitors are counted" "$ROOT/docs/ops/STAGING.md" 'Each visitor is counted by their own address'
+check ip "runbook: a plain deploy does not move the link to the inner port" "$ROOT/docs/ops/STAGING.md" 'A plain deploy does not replace a running link'
 check T17 "runbook advises a network security group" "$ROOT/docs/ops/STAGING.md" 'network security group'
 check T17 "runbook says to check ports 80 and 443 are free" "$ROOT/docs/ops/STAGING.md" '`ss -ltn` and `docker ps`'
 check T17 "runbook has the HTTP/3 note" "$ROOT/docs/ops/STAGING.md" 'HTTP/3 (UDP 443)'
 absent T17 "runbook has no start-only command that skips deploy.sh" "$ROOT/docs/ops/STAGING.md" 'up -d fixed-link'
+
+# ---- Every compose call names the project itself, so no shell setting can change it (pfdep). ----
+# deploy.sh runs from a throw-away copy of the tree, so its backups, migrations and database build are
+# made up. The stand-in docker only writes down its arguments: nothing real is run.
+tree="$tmp/tree"; mkdir -p "$tree/infra/staging" "$tree/supabase/migrations" "$tree/apps/api/scripts" "$tmp/rec"
+cp "$HERE/deploy.sh" "$HERE/compose.yaml" "$tree/infra/staging/"
+: > "$tree/supabase/migrations/0001_made_up.sql"
+: > "$tree/apps/api/scripts/test-db.sh"
+cat > "$tmp/rec/docker" <<'EOF'
+#!/bin/sh
+printf '%s\n' "$*" >> "$DOCKER_LOG"
+case "$*" in
+  *pg_database*) echo "$FAKE_DB_EXISTS" ;;
+  "exec -i "*) cat >/dev/null ;;
+esac
+EOF
+chmod +x "$tmp/rec/docker"
+# rec <env name of an existing database, or empty> <deploy.sh args...>
+rec() {
+  local exists=$1; shift
+  env PATH="$tmp/rec:$PATH" DOCKER_HOST=unix:///nonexistent DOCKER_LOG="$tmp/docker.log" FAKE_DB_EXISTS="$exists" \
+    COMPOSE_PROJECT_NAME=other COMPOSE_PROFILES= STAGING_ENV_FILE="$tmp/set.env" \
+    bash "$tree/infra/staging/deploy.sh" "$@" </dev/null >"$tmp/rec.out" 2>&1
+}
+pfdep() { # pfdep <description> <command...>: ok if the command succeeds
+  local what=$1; shift
+  if "$@" >/dev/null 2>&1; then echo "ok   [pfdep] $what"; else echo "FAIL [pfdep] $what"; fail=1; fi
+}
+: > "$tmp/docker.log"
+pfdep "stand-in run: plan" rec 1 plan
+pfdep "stand-in run: init" rec "" init --apply
+pfdep "stand-in run: deploy" rec 1 deploy --apply
+pfdep "stand-in run: rollback with database restore" rec 1 rollback --restore-db --apply
+pfdep "stand-in run: status" rec 1 status
+pfdep "stand-in run: down" rec 1 down --apply
+grep '^compose ' "$tmp/docker.log" > "$tmp/compose.log"
+for sub in config build up ps stop down; do
+  pfdep "the stand-in saw 'compose $sub'" grep -qE " $sub( |\$)" "$tmp/compose.log"
+done
+unnamed=$(grep -vE '^compose -p plansy-staging ' "$tmp/compose.log")
+pfdep "with COMPOSE_PROJECT_NAME=other set, every compose call names plansy-staging" test -z "$unnamed"
+[ -z "$unnamed" ] || printf '%s\n' "$unnamed" | sed 's/^/       unnamed: /'
+# The calls written in the scripts and the runbooks (comments and prose aside).
+written=$(grep -nE '^[^#`]*docker compose (-|up|logs|ps|stop|down|build|config)' \
+  "$HERE"/*.sh "$ROOT/docs/ops/STAGING.md" "$ROOT/docs/runbooks/rotate-a-key.md" | grep -vF 'docker compose -p plansy-staging ' | grep -vF "written=")
+pfdep "every written compose command names plansy-staging" test -z "$written"
+[ -z "$written" ] || printf '%s\n' "$written" | sed 's/^/       unnamed: /'
 
 # Nothing real in git, and the runbook says how.
 t17 "example host name is empty" grep -qx 'STAGING_FIXED_HOST=' "$HERE/staging.env.example"

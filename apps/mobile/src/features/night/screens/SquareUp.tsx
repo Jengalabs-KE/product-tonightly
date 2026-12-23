@@ -21,7 +21,7 @@ import { Appear, Pressable } from "@/src/ui";
 import { whatsappShareUrl } from "../../plan/logic/invite";
 import { isDecided } from "../../plan/logic/rules";
 import { loadLinkGuests, type LinkGuestsLoad } from "../data/liveSquareUp";
-import type { NightCard } from "../logic/card";
+import { guestsLeftOut, type NightCard } from "../logic/card";
 import {
   MAX_REMINDERS,
   TIP_CHOICES,
@@ -176,6 +176,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
     const e = normalisePhone(number);
     return e ? { kind: "mpesa", number: e } : null;
   })();
+  const leftOut = guestsLeftOut(card, paidBy);
   const removedNames = candidates.filter((p) => !members.includes(p.id)).map((p) => p.name);
 
   const toggle = (id: string) => {
@@ -299,6 +300,7 @@ function Setup({ card, n, sub, onBack, now, guests: loaded, reloadGuests }: Setu
             <Button size="sm" variant="secondary" onPress={() => void retryGuests()} testID="reload-guests">Reload</Button>
           </View>
         ) : null}
+        {leftOut ? <View style={{ marginTop: 8 }} testID="guests-left-out"><Notice tone="warning">{leftOut}</Notice></View> : null}
         {removedNames.length ? <Text variant="caption" color="muted" style={{ marginTop: 6 }}>{`${removedNames.join(", ")} ${removedNames.length === 1 ? "isn't" : "aren't"} in the split.`}</Text> : null}
 
         <SectionLabel>Who pays what</SectionLabel>
@@ -560,7 +562,7 @@ function PayerGone({ card, n, su, sub, onBack, onStartNew }: { card: NightCard; 
       <SavedCopyNotice n={n} now={now()} />
       <Appear>
         <View testID="payer-gone">
-          <Notice tone="warning">The person who paid this bill is no longer in the plan. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
+          <Notice tone="warning">The person who paid this bill left the plan or deleted their account. You can still read it here, but nobody can pay or confirm on it any more.</Notice>
         </View>
         <SectionLabel>Who pays what</SectionLabel>
         <View testID="shares">
@@ -578,6 +580,7 @@ function PayerGone({ card, n, su, sub, onBack, onStartNew }: { card: NightCard; 
         <View style={{ gap: 8, marginTop: 18 }}>
           {mine ? <Text variant="label" testID="my-part">{`Your part: ${formatKsh(mine.amount)}. ${closedLine(mine, su.paidIn?.[card.myId])}.`}</Text> : null}
           <Text variant="body" color="text-2">If money is still owed, start a new one. It asks everyone in it to pay again, so check here who has already paid.</Text>
+          {su.guestIds?.length && !card.people.find((x) => x.me)?.organiser ? <Text variant="body" color="text-2" testID="guests-organiser-only">Only the organiser can include guests who came by the link. Ask them to start the new one.</Text> : null}
           <Button full onPress={onStartNew} testID="start-new">Start a new one</Button>
         </View>
       </Appear>

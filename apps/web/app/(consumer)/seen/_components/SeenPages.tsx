@@ -282,7 +282,9 @@ export function InvitePage({ token: raw }: { token: string }) {
     return () => { gone = true; };
   }, [seen, token, who, attempt]);
 
-  const view = inviteState(token, invite, loadError, state.status === "signed-in" ? { status: "signed-in", member: state.me.kind === "member" } : { status: state.status });
+  // No name yet (left half-way through sign-up, the terms perhaps not accepted): not offered Follow until it is finished.
+  const viewer = state.status !== "signed-in" ? { status: state.status } : !state.me.firstName ? { status: "signed-out" as const } : { status: state.status, member: state.me.kind === "member" };
+  const view = inviteState(token, invite, loadError, viewer);
   if (view.kind === "bad-link" || !token) {
     return (
       <div className="c-wrap c-narrow" style={{ paddingTop: "2rem" }}>

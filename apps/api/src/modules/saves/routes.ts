@@ -44,7 +44,7 @@ async function listedActivities(db: Deps["db"], ids: string[]): Promise<Set<stri
 
 /** Saves are the person's own rows; read and written as them, under their own policy. */
 export const saveHandlers: Handlers = {
-  listSaves: handler("listSaves", async ({ deps, user }) => {
+  listSaves: handler("listSaves", async ({ deps, user, query }) => {
     const rows = await deps.db.asUser(user.userId, (tx) =>
       // A hidden or removed place or event is left out; the row stays, so it returns if relisted.
       tx.unsafe(
@@ -54,9 +54,10 @@ export const saveHandlers: Handlers = {
         [user.userId],
       ) as unknown as Promise<Row[]>,
     );
-    // The same for a thing to do that is no longer listed.
-    const listed = await listedActivities(deps.db, rows.flatMap((r) => (r.activityId ? [r.activityId] : [])));
-    return { saves: rows.filter((r) => !r.activityId || listed.has(r.activityId)).map(toSave) };
+    // The same for a thing to do that is no longer listed. Only rows the app can open are sent: an app
+    // from before things to do would show one as an event with no ID, so it gets them only when it asks.
+    const listed = await listedActivities(deps.db, query.things ? rows.flatMap((r) => (r.activityId ? [r.activityId] : [])) : []);
+    return { saves: rows.filter((r) => r.placeId || r.eventId || (r.activityId && listed.has(r.activityId))).map(toSave) };
   }),
 
   createSave: handler("createSave", async ({ deps, user, body }) => {

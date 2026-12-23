@@ -2,7 +2,8 @@
  * Someone signed in joins a plan as themself: by its link (the guest page) or its 6-letter code (Plans).
  * It goes through this site because only this site can read the guest tokens this browser holds (httpOnly
  * cookies). They are sent with the join, so the API can turn the person's own guest place into them, and nobody
- * is on the plan twice. Never a guest's join: with no sign-in it is refused.
+ * is on the plan twice. A browser can be shared, so the API first asks whose the place is, and moves it only when
+ * the page sends the person's yes. Never a guest's join: with no sign-in it is refused.
  */
 import { cookies } from "next/headers";
 import { apiBase } from "../../_lib/guest/backend";
@@ -42,6 +43,8 @@ export async function POST(req: Request) {
       body: JSON.stringify({
         ...(link === null ? { keycode: body.keycode } : { linkCode: link }),
         ...(typeof body.leaveFirst === "boolean" ? { leaveFirst: body.leaveFirst } : {}),
+        ...(body.guestPlace === "mine" || body.guestPlace === "not_mine" ? { guestPlace: body.guestPlace } : {}),
+        ...(body.answer === "in" || body.answer === "out" || body.answer === "keep" ? { answer: body.answer } : {}),
       }),
       cache: "no-store",
       signal: AbortSignal.timeout(10_000),

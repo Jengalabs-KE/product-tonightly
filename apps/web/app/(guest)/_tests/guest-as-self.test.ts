@@ -11,7 +11,7 @@ vi.mock("next/headers", () => ({
 }));
 
 import { POST } from "../guest-api/join/route";
-import { answerAsSelf, FOOD_NEEDS_NOTE, type SelfDeps } from "../_lib/guest/asSelf";
+import { answerAsSelf, FOOD_NEEDS_NOTE, SAID_OUT_NOTE, type SelfDeps } from "../_lib/guest/asSelf";
 import { signedInAs } from "../_lib/guest/signedIn";
 
 const [A, B] = ["gst_" + "a".repeat(32), "gst_" + "b".repeat(32)];
@@ -52,6 +52,15 @@ describe("this site's join for someone signed in", () => {
     await POST(req({ linkCode: "BBBBBB", leaveFirst: true }));
     expect(sent()).toMatchObject({ body: { linkCode: "BBBBBB", leaveFirst: true }, headers: { "x-guest-tokens": B } });
     expect(h.jar.size).toBe(2); // nothing was taken, so nothing is forgotten
+  });
+  it("passes on what the person said about the place, and nothing it does not know", async () => {
+    h.jar.set("pgt_BBBBBB", B);
+    answers({ planId: PLAN, joinApproved: true, state: "in" });
+    await POST(req({ linkCode: "BBBBBB", guestPlace: "mine", answer: "keep" }));
+    expect(sent().body).toEqual({ linkCode: "BBBBBB", guestPlace: "mine", answer: "keep" });
+    api.mockClear();
+    await POST(req({ linkCode: "BBBBBB", guestPlace: true, answer: "yes" }));
+    expect(sent().body).toEqual({ linkCode: "BBBBBB" });
   });
   it("passes a refusal on and keeps the guest", async () => {
     h.jar.set("pgt_AAAAAA", A);
@@ -102,7 +111,30 @@ describe("a signed-in person's tap", () => {
   });
   it("asks before leaving a first plan, and says when the organiser must let them in", async () => {
     expect(await answerAsSelf(deps({ ...joined, joinApproved: false, leaveFirstQuestion: { firstOrganiserFirstName: "Nia" } }).d, "BBBBBB", { kind: "answer", state: "in" })).toEqual({ kind: "leave", organiser: "Nia" });
-    expect(await answerAsSelf(deps({ ...joined, joinApproved: false }).d, "BBBBBB", { kind: "answer", state: "in" })).toEqual({ kind: "asked" });
+    expect(await answerAsSelf(deps({ ...joined, joinApproved: false }).d, "BBBBBB", { kind: "answer", state: "in" })).toEqual({ kind: "asked", voted: false });
+    expect(await answerAsSelf(deps({ ...joined, joinApproved: false }).d, "BBBBBB", { kind: "vote", pitchId: "p1", value: "in" })).toEqual({ kind: "asked", voted: true });
+  });
+  it("whose place it is comes first, and nothing is saved before the answer", async () => {
+    const { d, call } = deps({ ...joined, joinApproved: true, guestPlaceQuestion: { firstName: "Amani" } });
+    expect(await answerAsSelf(d, "BBBBBB", { kind: "answer", state: "out" })).toEqual({ kind: "whose", name: "Amani" });
+    expect(call).not.toHaveBeenCalled();
+  });
+  it("a No on a plan they are not on is not a request", async () => {
+    const { d, call, join } = deps({ ...joined, joinApproved: false, state: "out", notOnPlan: "nothing_to_cancel" });
+    expect(await answerAsSelf(d, "BBBBBB", { kind: "answer", state: "out" })).toEqual({ kind: "not_on", why: "nothing_to_cancel" });
+    expect(join).toHaveBeenCalledWith({ linkCode: "BBBBBB", answer: "out" });
+    expect(call).not.toHaveBeenCalled();
+  });
+  it("someone who said they can't come is not brought back by Pass or Maybe, only by In", async () => {
+    for (const value of ["pass", "maybe"] as const) {
+      const { d, call, join } = deps({ ...joined, state: "out" });
+      expect(await answerAsSelf(d, "BBBBBB", { kind: "vote", pitchId: "p1", value }, undefined, { guestPlace: "mine" })).toEqual({ kind: "joined", planId: PLAN, note: SAID_OUT_NOTE });
+      expect(join).toHaveBeenCalledWith({ linkCode: "BBBBBB", guestPlace: "mine", answer: "keep" });
+      expect(call).not.toHaveBeenCalled();
+    }
+    const { d, call } = deps({ ...joined, state: "out" });
+    await answerAsSelf(d, "BBBBBB", { kind: "vote", pitchId: "p1", value: "in" });
+    expect((call.mock.calls as unknown[][]).map((c) => c[0])).toEqual(["setMyState", "castVote"]);
   });
   it("says so when the vote did not save, or food needs did not move", async () => {
     const { d } = deps({ ...joined, guestPlace: { sentAt: 0, foodNeedsMoved: false } }, { api: { call: async () => { throw new Error("x"); } } as unknown as SelfDeps["api"] });

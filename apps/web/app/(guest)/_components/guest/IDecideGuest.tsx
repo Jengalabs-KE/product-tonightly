@@ -13,13 +13,14 @@ import { BROKE, GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, MAX_SPOT_QUERY, type GuestCard, type IDecideSuggest, type Spot } from "../../_lib/guest/contract";
 import { namesLine } from "../../_lib/guest/present";
 import type { SelfChoice } from "../../_lib/guest/asSelf";
-import { signedInAs } from "../../_lib/guest/signedIn";
+import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { Frame } from "./Frame";
-import { ItsOn, signedInLine } from "./GuestApp";
+import { ItsOn } from "./GuestApp";
 import { CheckIcon } from "./Icons";
 import { Logo } from "./Logo";
 import { Message, type MessageKind } from "./Message";
 import { Avatar, NameField, Nudge } from "./Parts";
+import { SignedInHere } from "./SignedInHere";
 import { GuestSquareUpSection } from "./SquareUp";
 
 export type IDecideCardData = GuestCard & { iDecide: GuestIDecide };
@@ -49,8 +50,8 @@ export type ViewProps = {
   card: IDecideCardData; busy: boolean; error: string | null; notice: string | null; name: string; form: SuggestForm;
   onAnswer: (s: "in" | "out") => void; onForm: (f: SuggestForm) => void; onFind: () => void; onSuggest: (s: IDecideSuggest) => void;
   onName: (v: string) => void; onSaveName: () => void;
-  /** Said when someone is signed in here: their answer is theirs. */
-  asYou?: string | null;
+  /** Set when someone is signed in here: whose the answers are. Then nothing is suggested: a suggestion is a guest's. */
+  asYou?: ReactNode;
   /** This guest's part of the bill, on a plan that was on. */
   children?: ReactNode;
 };
@@ -100,7 +101,7 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
                   {said === "out" ? <CheckIcon size={18} /> : null} No
                 </button>
               </div>
-              {asYou ? <p className="pg-fn" data-testid="as-you">{asYou}</p> : null}
+              {asYou}
               {error ? <p className="pg-error" role="alert">{error}</p> : null}
             </div>
             {d.phase === "asking" ? (
@@ -108,7 +109,9 @@ export function IDecideView({ card, busy, error, notice, name, form, onAnswer, o
                 <h2 className="pg-label">{mine ? "Your suggestion" : "Got a better idea?"}</h2>
                 {mine ? <p className="pg-sub"><b className="pg-mine">{mine}</b>. {who} can see it and decides.</p> : null}
                 {notice ? <p className="pg-sub" role="status">{notice}</p> : null}
-                {form.open === "no" ? (
+                {asYou ? (
+                  <p className="pg-sub" data-testid="no-suggest">You can&apos;t suggest from an account yet. Say yes or no, and tell {card.organiser ?? "the organiser"} your idea.</p>
+                ) : form.open === "no" ? (
                   <div className="pg-center"><button type="button" className="pg-btn pg-btn--plain" disabled={busy || (d.full && !card.you)} onClick={() => onForm({ ...form, open: d.timeFixed ? "place" : "time" })}>{mine ? "Suggest something else instead" : "Suggest something else"}</button></div>
                 ) : (
                   <SuggestFields d={d} form={form} busy={busy} isEvent={isEvent} onForm={onForm} onFind={onFind} onSuggest={onSuggest} />
@@ -174,7 +177,7 @@ function SuggestFields({ d, form, busy, isEvent, onForm, onFind, onSuggest }: Pi
 }
 
 export function IDecideGuest({ code, initial }: { code: string; initial: IDecideCardData }) {
-  const [card, setCard] = useState<GuestCard>(initial);
+  const [held, setCard] = useState<GuestCard>(initial);
   const [blocked, setBlocked] = useState<MessageKind | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -213,7 +216,10 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   };
 
   const [me, setMe] = useState<ReturnType<typeof signedInAs>>(null);
-  const [self, setSelf] = useState<{ choice: SelfChoice; rev: number } | null>(null);
+  const [self, setSelf] = useState<{ choice: SelfChoice; rev?: number } | null>(null);
+  /** They said this browser's guest is someone else: nothing of that guest's is shown or used. */
+  const [notMe, setNotMe] = useState(false);
+  const card = me && notMe ? asStranger(held) : held;
   // eslint-disable-next-line react-hooks/set-state-in-effect -- the sign-in lives in browser storage, which the server cannot read
   useEffect(() => setMe(signedInAs()), [self]);
 
@@ -226,12 +232,14 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   const answer = (state: "in" | "out") => signedInAs() ? setSelf({ choice: { kind: "answer", state }, rev }) : void run(async () => {
     apply(cardRef.current.you ? await guestClient.answer(code, state, rev) : await guestClient.joinWith(code, { state, rev }, typed()));
   });
-  const find = () => void run(async () => {
+  /** Read at the tap: someone signed in is never added as a nameless guest. The page then says what they can do. */
+  const asGuest = (work: () => Promise<void>) => { const now = signedInAs(); if (now) setMe(now); else void run(work); };
+  const find = () => asGuest(async () => {
     await beHere();
     const spots = await guestClient.spots(code, form.query.trim());
     setForm((f) => ({ ...f, spots }));
   });
-  const suggest = (body: IDecideSuggest) => void run(async () => {
+  const suggest = (body: IDecideSuggest) => asGuest(async () => {
     await beHere();
     const next = await guestClient.suggest(code, body);
     apply(next);
@@ -253,7 +261,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
   }, [code, blocked, apply, ended]);
 
   if (blocked) return <Message kind={blocked} code={code} />;
-  if (self) return <AsSelf code={code} {...self} onBack={() => { setSelf(null); void guestClient.card(code).then(apply, ended); }} />;
+  if (self) return <AsSelf code={code} {...self} notMe={notMe} onBack={() => { setSelf(null); void guestClient.card(code).then(apply, ended); }} />;
   if (!card.iDecide || card.status === "expired") return <Message kind={isEndedStatus(card.status) ? "ended" : "unavailable"} code={code} />;
   // After the night the page is every other plan's: the album and the way to plan your own.
   if (card.status === "happened") return <ItsOn code={code} card={card} busy={null} error={error} name={name} setName={setName} onAnswer={answer} onSaveName={saveName} />;
@@ -261,7 +269,7 @@ export function IDecideGuest({ code, initial }: { code: string; initial: IDecide
     <IDecideView
       card={card as IDecideCardData} busy={busy} error={error} notice={notice} name={name} form={form}
       onAnswer={answer} onForm={setForm} onFind={find} onSuggest={suggest} onName={setName} onSaveName={saveName}
-      asYou={me ? signedInLine(me.firstName) : null}
+      asYou={me ? <SignedInHere firstName={me.firstName} guest={card.you?.firstName ?? null} busy={busy} onMe={() => setSelf({ choice: { kind: "claim" } })} onNotMe={() => setNotMe(true)} /> : null}
     >
       {/* The bill outlasts the night: by the plan's status, not by the clock. */}
       {isDecidedStatus(card.status) && card.you ? <GuestSquareUpSection code={code} /> : null}

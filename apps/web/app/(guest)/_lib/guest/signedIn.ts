@@ -3,6 +3,8 @@
  * Only a look at what the account's own code stored (src/consumer/session): the sign-in itself loads with the
  * first tap, so the guest page's first screen stays light.
  */
+import { DEFAULT_GUEST_NAME, type GuestCard } from "./contract";
+
 const KEY = "tn.session.v1";
 
 export function signedInAs(now = Date.now()): { firstName: string | null } | null {
@@ -13,4 +15,23 @@ export function signedInAs(now = Date.now()): { firstName: string | null } | nul
   } catch {
     return null;
   }
+}
+
+/** "This browser is already on the plan as Amani." Asked wherever a guest place could become an account's. */
+export const alreadyHere = (guestName: string) => `This browser is already on the plan as ${guestName === DEFAULT_GUEST_NAME ? "a guest with no name" : guestName}.`;
+export const IF_THATS_YOU = "If that's you, the votes and answers from this browser move to your account, and they can't be moved back. If not, that person stays on the plan and you answer for yourself.";
+
+/** The card as someone who is not this browser's guest may see it: none of that guest's answers. */
+export function asStranger(card: GuestCard): GuestCard {
+  return {
+    ...card,
+    you: null,
+    names: null,
+    options: card.options.map((o) => ({ ...o, counts: null, mine: null, picked: false })),
+    // "Used" and "say you're in first" are about that guest.
+    ...(card.suggest === "used" || card.suggest === "out" ? { suggest: "open" as const } : {}),
+    ...(card.stillComing ? { stillComing: { ...card.stillComing, answer: null } } : {}),
+    ...(card.seats ? { seats: { ...card.seats, you: null } } : {}),
+    ...(card.iDecide ? { iDecide: { ...card.iDecide, askAgain: false, mySuggestion: null } } : {}),
+  };
 }

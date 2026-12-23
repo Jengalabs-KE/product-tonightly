@@ -7,13 +7,15 @@ import { choiceKey, markedOptions, savedOn, savingAnswer, writeQueue, type Choic
 import { GuestCallError, guestClient } from "../../_lib/guest/client";
 import { DEFAULT_GUEST_NAME, isDecidedStatus, isEndedStatus, type GuestCard, type VoteValue } from "../../_lib/guest/contract";
 import { allGone, allGoneLine, closesLine, heroMeta, heroTitle, leadingPhoto, takesAnswers } from "../../_lib/guest/present";
-import { signedInAs } from "../../_lib/guest/signedIn";
+import type { SelfChoice } from "../../_lib/guest/asSelf";
+import { asStranger, signedInAs } from "../../_lib/guest/signedIn";
 import { rememberLinkPlan } from "../../_lib/linkPlans";
 import { formatPlanDate } from "../../_lib/format";
 import { GuestExtras, type ExtrasLink } from "./Extras";
 import { Frame } from "./Frame";
 import { CheckIcon } from "./Icons";
 import { Message, type MessageKind } from "./Message";
+import { SignedInHere } from "./SignedInHere";
 import { ComingPanel, Hero, NameField, Nudge, SimpleOptions, Thumb, VoteOptions, WhoIn } from "./Parts";
 import { GuestAlbumSection, PlanYourOwn } from "./Album";
 import { GuestSquareUpSection } from "./SquareUp";
@@ -27,7 +29,7 @@ const AsSelf = dynamic(() => import("./AsSelf").then((m) => m.AsSelf));
  * and every answer is marked and saved at once. The server sends the first card, so the page is ready on load.
  */
 export function GuestApp({ code, initial }: { code: string; initial: GuestCard }) {
-  const [card, setCard] = useState<GuestCard | null>(initial);
+  const [held, setCard] = useState<GuestCard | null>(initial);
   const [blocked, setBlocked] = useState<MessageKind | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,7 +41,11 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   const [answerFailed, setAnswerFailed] = useState(false);
   /** Signed in here: their taps are theirs, not a guest's. `self` is the tap being sent as them. */
   const [me, setMe] = useState<ReturnType<typeof signedInAs>>(null);
-  const [self, setSelf] = useState<Choice | null>(null);
+  const [self, setSelf] = useState<SelfChoice | null>(null);
+  /** They said this browser's guest is someone else: nothing of that guest's is shown or used. */
+  const [notMe, setNotMe] = useState(false);
+  const stranger = me !== null && notMe;
+  const card = held && stranger ? asStranger(held) : held;
   const [queue] = useState(() => writeQueue(setSaving));
   const busyRef = useRef<string | null>(null);
   const cardRef = useRef<GuestCard | null>(initial);
@@ -191,7 +197,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
   }, [code, blocked, stop, apply, queue]);
 
   if (blocked || !card) return <Message kind={blocked ?? "unavailable"} code={code} />;
-  if (self) return <AsSelf code={code} choice={self} onBack={() => { setSelf(null); void reread(); }} />;
+  if (self) return <AsSelf code={code} choice={self} notMe={notMe} onBack={() => { setSelf(null); void reread(); }} />;
   if (isEndedStatus(card.status)) return <Message kind={card.status === "cancelled" ? "called_off" : "ended"} code={code} />;
 
   const decided = isDecidedStatus(card.status);
@@ -207,7 +213,7 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
 
   // A tap that is marked but not yet saved must not look saved.
   const savingLine = <p className="pg-saving" role="status">{saving.length > 0 ? <span>Saving your answer…</span> : null}</p>;
-  const asYou = me && takesAnswers(card) ? <p className="pg-fn" style={{ marginBottom: 12 }} data-testid="as-you">{signedInLine(me.firstName)}</p> : null;
+  const asYou = me && takesAnswers(card) ? <SignedInHere firstName={me.firstName} guest={card.you?.firstName ?? null} busy={busy !== null || saving.length > 0} onMe={() => setSelf({ kind: "claim" })} onNotMe={() => setNotMe(true)} /> : null;
 
   // "You're in." (prototype: guest-done), once, right after the first tap in Simple mode.
   if (celebrate && isIn && !rsvpOnly) {
@@ -312,9 +318,6 @@ export function GuestApp({ code, initial }: { code: string; initial: GuestCard }
     </Frame>
   );
 }
-
-/** Said before the tap, so nobody joins under their own name by surprise. */
-export const signedInLine = (firstName: string | null) => `You're signed in${firstName ? ` as ${firstName}` : ""}, so your answer counts as you.`;
 
 const ORDINAL = ["First", "Second", "Third", "Fourth", "Fifth"];
 const clockOf = (iso: string) => new Date(iso).toLocaleTimeString("en-KE", { hour: "numeric", minute: "2-digit", timeZone: "Africa/Nairobi" });

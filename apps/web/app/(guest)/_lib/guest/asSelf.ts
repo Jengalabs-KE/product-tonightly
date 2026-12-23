@@ -1,18 +1,25 @@
 /** What a signed-in person's tap on a plan link does: they join as themself, then their answer is saved as theirs. */
-import type { Client, ResponseOf } from "@tonightly/contracts";
+import type { Client, RequestOf, ResponseOf } from "@tonightly/contracts";
 import type { VoteValue } from "./contract";
 
-export type SelfChoice = { kind: "vote"; pitchId: string; value: VoteValue } | { kind: "answer"; state: "in" | "out" };
+export type SelfChoice = { kind: "vote"; pitchId: string; value: VoteValue } | { kind: "answer"; state: "in" | "out" }
+  /** "That's me": only move this browser's guest place to the account, as it stands. */
+  | { kind: "claim" };
+/** What the person has said to the questions a join can ask. */
+export type SelfSaid = { leaveFirst?: boolean; guestPlace?: "mine" | "not_mine" };
 type Joined = ResponseOf<"joinPlan">;
 export type SelfResult =
   | { kind: "joined"; planId: string; /** Something the person should know before the plan opens. */ note: string | null }
-  | { kind: "asked" }
+  | { kind: "asked"; /** Their tap was a vote, and it is lost. */ voted: boolean }
+  /** This browser holds someone's place on the plan: theirs? Nothing was sent. */
+  | { kind: "whose"; name: string }
+  | { kind: "not_on"; why: NonNullable<Joined["notOnPlan"]> }
   | { kind: "leave"; organiser: string | null }
   /** The organiser changed the question since the page was drawn: nothing was sent. */
   | { kind: "changed" };
 
 export interface SelfDeps {
-  join: (body: { linkCode: string; leaveFirst?: boolean }) => Promise<Joined>;
+  join: (body: NonNullable<RequestOf<"joinPlan">["body"]>) => Promise<Joined>;
   api: Pick<Client, "call">;
   /** The "I decide" question as it stands now. */
   currentRev: () => Promise<number | undefined>;
@@ -20,13 +27,19 @@ export interface SelfDeps {
 }
 
 export const FOOD_NEEDS_NOTE = "Your food needs didn't move to your account. Add them again on the plan.";
+export const SAID_OUT_NOTE = "You said you can't make it, so this vote wasn't saved. Say you're in on the plan, then vote.";
 
-export async function answerAsSelf(d: SelfDeps, code: string, choice: SelfChoice, rev?: number, leaveFirst?: boolean): Promise<SelfResult> {
+export async function answerAsSelf(d: SelfDeps, code: string, choice: SelfChoice, rev?: number, said: SelfSaid = {}): Promise<SelfResult> {
   // Joining says "in", so an answer to an old question must stop before it.
   if (rev !== undefined && (await d.currentRev()) !== rev) return { kind: "changed" };
-  const r = await d.join({ linkCode: code, ...(leaveFirst === undefined ? {} : { leaveFirst }) });
+  const no = choice.kind === "answer" && choice.state === "out";
+  // Only In says "I'm coming". Maybe or Pass over their own guest place leaves what they said there.
+  const keep = choice.kind === "claim" || (choice.kind === "vote" && choice.value !== "in" && said.guestPlace === "mine");
+  const r = await d.join({ linkCode: code, ...said, ...(no ? { answer: "out" as const } : keep ? { answer: "keep" as const } : {}) });
+  if (r.guestPlaceQuestion) return { kind: "whose", name: r.guestPlaceQuestion.firstName };
   if (r.leaveFirstQuestion) return { kind: "leave", organiser: r.leaveFirstQuestion.firstOrganiserFirstName };
-  if (!r.joinApproved) return { kind: "asked" };
+  if (r.notOnPlan) return { kind: "not_on", why: r.notOnPlan };
+  if (!r.joinApproved) return { kind: "asked", voted: choice.kind === "vote" };
   const params = { planId: r.planId };
   const waiting = r.waitingPosition != null;
   const notes = r.guestPlace?.foodNeedsMoved === false ? [FOOD_NEEDS_NOTE] : [];
@@ -34,7 +47,8 @@ export async function answerAsSelf(d: SelfDeps, code: string, choice: SelfChoice
     if (choice.kind === "answer") {
       if (choice.state === "out" || rev !== undefined || (r.state !== "in" && !waiting))
         await d.api.call("setMyState", { params, body: { state: choice.state, ...(rev === undefined ? {} : { rev }) } });
-    } else {
+    } else if (choice.kind === "vote") {
+      if (r.state === "out" && choice.value !== "in") return { kind: "joined", planId: r.planId, note: [SAID_OUT_NOTE, ...notes].join(" ") };
       if (r.state === "out") await d.api.call("setMyState", { params, body: { state: "in" } });
       await d.api.call("castVote", { params: { ...params, pitchId: choice.pitchId }, body: { value: choice.value, via: "list" } });
     }

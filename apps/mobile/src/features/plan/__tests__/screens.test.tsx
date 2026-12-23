@@ -234,6 +234,8 @@ describe("F-4: group plan with three members", () => {
     await seedPlan(h);
     render(h.wrap(<PlansScreen />));
     fireEvent.click(await find("join-code"));
+    // Someone who answered in a browser is told how not to be counted twice; the app cannot see that place.
+    expect(id("join-code-link-note").textContent).toContain("sign in to Plansy in that browser, open the link again and tap \"That's me\"");
     fireEvent.change(id("join-code-input"), { target: { value: "kptrwz" } });
     fireEvent.click(id("join-code-go"));
     await waitFor(() => expect(router.push).toHaveBeenCalledWith(expect.stringMatching(/^\/plan\/.+\?joined=1$/)));

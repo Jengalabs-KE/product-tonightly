@@ -6,6 +6,7 @@ import { GroupedList, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
+import { alreadyHere, IF_THATS_YOU } from "../../../app/(guest)/_lib/guest/signedIn";
 import { StillInBrowser } from "./KeptPlans";
 import { joinPlan } from "./joinPlan";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
@@ -22,6 +23,8 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   const [joining, setJoining] = useState(false);
   /** Joined, but the food needs they gave as a guest did not come along: said before the plan opens. */
   const [foodNeeds, setFoodNeeds] = useState<string | null>(null);
+  /** This browser holds someone's place on that plan: their name, until the person says whether it is them. */
+  const [whose, setWhose] = useState<string | null>(null);
   const [asked, setAsked] = useState(initial?.asked ?? false);
 
   const [attempt, setAttempt] = useState(0);
@@ -32,11 +35,14 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   }, [api, attempt]);
   const load = () => setAttempt((n) => n + 1);
 
-  const join = async () => {
+  const join = async (guestPlace?: "mine" | "not_mine") => {
     setJoining(true);
     setJoinError(null);
+    setAsked(false);
     try {
-      const r = await joinPlan(getToken, { keycode: keycode.trim().toUpperCase() });
+      const r = await joinPlan(getToken, { keycode: keycode.trim().toUpperCase(), ...(guestPlace ? { guestPlace } : {}) });
+      setWhose(r.guestPlaceQuestion?.firstName ?? null);
+      if (r.guestPlaceQuestion) return;
       if (r.joinApproved && r.guestPlace?.foodNeedsMoved === false) setFoodNeeds(r.planId);
       else if (r.joinApproved) router.push(`/plans/${r.planId}`);
       else setAsked(true);
@@ -97,10 +103,20 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
         <Heading id="join-h">Got a code?</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">Friends can read out their plan&apos;s 6-letter code. Enter it to join.</Text>
         <form className="plw-formrow plw-card-body" onSubmit={(e) => { e.preventDefault(); void join(); }}>
-          <TextField label="Plan code" hideLabel placeholder="ABCDEF" value={keycode} onChange={(e) => setKeycode(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase())} maxLength={6} autoCapitalize="characters" error={joinError ?? undefined} />
+          <TextField label="Plan code" hideLabel placeholder="ABCDEF" value={keycode} onChange={(e) => { setWhose(null); setKeycode(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase()); }} maxLength={6} autoCapitalize="characters" error={joinError ?? undefined} />
           <ActionButton type="submit" kind="tinted" loading={joining} disabled={keycode.length !== 6}>Join</ActionButton>
         </form>
-        <div role="status">{asked ? <Text variant="body" as="p" className="plw-ok plw-gap-top">Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}
+        <div role="status">{whose !== null ? (
+          <div className="plw-gap-top" data-testid="whose-place">
+            <Text variant="body" as="p">{alreadyHere(whose)} Is that you?</Text>
+            <Text variant="body" color="2" as="p" className="plw-card-note">{IF_THATS_YOU}</Text>
+            <div className="plw-formrow plw-card-body">
+              <ActionButton kind="tinted" disabled={joining} onClick={() => void join("mine")}>Yes, that&apos;s me</ActionButton>
+              <ActionButton kind="tinted" disabled={joining} onClick={() => void join("not_mine")}>No, I&apos;m someone else</ActionButton>
+            </div>
+          </div>
+        ) : null}
+          {asked ? <Text variant="body" as="p" className="plw-ok plw-gap-top">Asked to join. The organiser lets people in one by one; the plan shows up here once they do.</Text> : null}
           {foodNeeds ? <Text variant="body" as="p" className="plw-gap-top">You&apos;re in. The food needs you gave from the link didn&apos;t move to your account, so add them again. <Link href={`/plans/${foodNeeds}`}>Open the plan</Link></Text> : null}</div>
       </section>
     </div>

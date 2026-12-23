@@ -179,9 +179,11 @@ export function isStoreReviewPhone(cfg: Config, e164: string, now: Date = new Da
   return cfg.storeReview !== null && cfg.storeReview.phone === e164 && now <= cfg.storeReview.until;
 }
 
-/** Things that are allowed but should be loud in the log at start (staging only). */
+/** Things that are allowed but should be loud in the log at start (staging and production). */
 export function configWarnings(cfg: Config): string[] {
   const out: string[] = [];
+  if ((cfg.env === "staging" || cfg.env === "production") && !cfg.trustProxy)
+    out.push("TRUST_PROXY is not set to 1: behind a front door every visitor is counted as one address and shares one set of rate limits");
   if (cfg.env === "staging" && !cfg.guestGatewaySecret)
     out.push("GUEST_GATEWAY_SECRET is not set: every guest on the guest site shares one set of rate limits");
   return out;

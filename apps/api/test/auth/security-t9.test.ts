@@ -5,6 +5,7 @@
  */
 import { randomInt } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { buildApp } from "../../src/app";
 import { configWarnings, loadConfig } from "../../src/config";
 import { jobHandlers } from "../../src/worker/handlers";
 import { hmac } from "../../src/lib/crypto";
@@ -486,7 +487,7 @@ describe("contacts consent (T10)", () => {
 });
 
 describe("guest gateway secret at start", () => {
-  const REAL = { SUPABASE_JWT_SECRET: "x".repeat(40), API_HASH_KEY: "y".repeat(40), SMS_PROVIDER: "none", STAFF_GATEWAY_SECRET: "gateway-secret" };
+  const REAL = { SUPABASE_JWT_SECRET: "x".repeat(40), API_HASH_KEY: "y".repeat(40), SMS_PROVIDER: "none", STAFF_GATEWAY_SECRET: "gateway-secret", TRUST_PROXY: "1" };
   it("production refuses to start without it, or with a short one", () => {
     expect(() => loadConfig({ ...REAL, TONIGHTLY_ENV: "production" })).toThrow("GUEST_GATEWAY_SECRET");
     expect(() => loadConfig({ ...REAL, TONIGHTLY_ENV: "production", GUEST_GATEWAY_SECRET: "short" })).toThrow("GUEST_GATEWAY_SECRET (32+ characters)");
@@ -495,5 +496,18 @@ describe("guest gateway secret at start", () => {
   it("staging starts without it but says so loudly; with it, no warning", () => {
     expect(configWarnings(loadConfig({ ...REAL, TONIGHTLY_ENV: "staging" }))).toEqual([expect.stringContaining("GUEST_GATEWAY_SECRET")]);
     expect(configWarnings(loadConfig({ ...REAL, TONIGHTLY_ENV: "staging", GUEST_GATEWAY_SECRET: "g".repeat(40) }))).toEqual([]);
+  });
+  it("staging and production say so at start when TRUST_PROXY is missing or not 1; a local run does not", () => {
+    const { TRUST_PROXY: _, ...noProxy } = { ...REAL, GUEST_GATEWAY_SECRET: "g".repeat(40) };
+    for (const TONIGHTLY_ENV of ["staging", "production"]) {
+      for (const over of [{}, { TRUST_PROXY: "" }, { TRUST_PROXY: "0" }, { TRUST_PROXY: "true" }]) {
+        const said: string[] = [];
+        const config = loadConfig({ ...noProxy, ...over, TONIGHTLY_ENV });
+        buildApp({ ...env.deps, config, log: { ...env.deps.log, warn: (m) => said.push(m) } });
+        expect(said).toEqual([expect.stringContaining("TRUST_PROXY")]);
+      }
+      expect(configWarnings(loadConfig({ ...noProxy, TRUST_PROXY: "1", TONIGHTLY_ENV }))).toEqual([]);
+    }
+    expect(configWarnings(loadConfig({ TONIGHTLY_ENV: "local" }))).toEqual([]);
   });
 });

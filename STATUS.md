@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: fix round on the Plus documents (pvplusdoc-fix1), ready to check
+
+Documents only. `docs/business/08-business-model.md` now says Free live searches are capped at 5 a day (DECISIONS #18). The other review points are marks and pointers. No price, limit or code changed. Reviews: `.review/pvplusdoc-r1.md` and `.review/pvplusdoc-r1b.md`. What Plus gives, and whether staff refunds use up the yearly refund, are still Nilay's to decide.
+
 ## 23 Dec 2026: premium feel, Takes and Seen on the web (pfw4), checked and ready to land
 
 Review `.review/pfw4-r1.md`: no blockers, no majors, six minors (first: a failed refresh has no "Try again"). Still open in this group: Privacy and `NoAccountMe.tsx` on the web have no press or loading work; pick up now that pf18 is on main.

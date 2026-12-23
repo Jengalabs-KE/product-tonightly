@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { AuditLog } from '../src/audit/log.js';
 import { ApprovalError, TapRegistry } from '../src/guardrails/approval.js';
 import { FixtureProvider } from '../src/model/fixture-provider.js';
+import { ModelError } from '../src/model/provider.js';
 import { ReviewHelper, lightClean, meaningIssues, type PostedTake } from '../src/review/helper.js';
 import { ManualClock } from '../src/util/clock.js';
 import { CounterIds } from '../src/util/ids.js';
@@ -116,6 +117,24 @@ describe('review helper', () => {
     expect(d.text).toBe('The chips were cold');
     expect(d.scores).toEqual([]);
     expect(d.checks[0]).toMatch(/unavailable/);
+  });
+
+  it('says when a failed call may have been billed, and only then', async () => {
+    const draft = async (complete: () => Promise<never>) => {
+      const h = new ReviewHelper({ model: { name: 'stand-in', complete }, taps, audit: new AuditLog(clock), clock, ids: new CounterIds(), sink: { publish: async () => undefined }, deleteVoiceNote: async () => undefined });
+      return h.draftFromVoiceNote({ authorId: 'u1', placeId: 'pl_009', transcript: T3 });
+    };
+    const fails = (code: ModelError['code'], cost?: number) => async () => {
+      const e = new ModelError('no', code);
+      if (cost !== undefined) e.response = { text: '', usage: { inputTokens: 1, outputTokens: 1 }, model: 'm', tier: 'small', costUsd: cost };
+      throw e;
+    };
+    expect(await draft(fails('http'))).toMatchObject({ maybeBilled: true, costUsd: 0 });
+    expect(await draft(fails('bad_json'))).toMatchObject({ maybeBilled: true });
+    expect((await draft(fails('config'))).maybeBilled).toBeUndefined();
+    const billed = await draft(fails('http', 0.002));
+    expect(billed.costUsd).toBe(0.002);
+    expect(billed.maybeBilled).toBeUndefined();
   });
 
   it('deletes voice notes of unposted drafts after 7 days', async () => {

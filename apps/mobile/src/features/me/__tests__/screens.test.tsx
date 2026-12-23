@@ -567,10 +567,16 @@ describe("Settings and privacy", () => {
     press(await screen.findByTestId("delete-start"));
     fireEvent.change(await screen.findByTestId("delete-word"), { target: { value: "DELETE" } });
     press(tid("delete-confirm"));
+    await screen.findByTestId("deletion-keep");
+    // As after a fresh sign-in: the account on the phone says it is waiting to be deleted.
+    const before = h.deps.session.getState() as { user: Parameters<typeof h.deps.session.setUser>[0] };
+    await h.deps.session.setUser({ ...before.user, deleteAt: "2026-12-15T09:00:00.000Z" });
     press(await screen.findByTestId("deletion-keep"));
     expect(await screen.findByTestId("delete-start")).toBeTruthy();
     expect(h.world.deletion.scheduled).toBe(false);
     expect(h.deps.session.getState().status).toBe("signedIn");
+    // Kept: the phone must not send the person back to "Keep my account" on the next start.
+    expect((h.deps.session.getState() as { user: { deleteAt?: string | null } }).user.deleteAt ?? null).toBeNull();
   });
 
   it("the typed DELETE is cleared when the sheet is closed", async () => {

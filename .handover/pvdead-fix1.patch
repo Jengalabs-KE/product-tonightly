@@ -1,0 +1,459 @@
+From e69cd29d182d5bb81ae7a514a71b484322a060d7 Mon Sep 17 00:00:00 2001
+From: Jenga Labs <jenga-cloud@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 05:41:56 +0000
+Subject: [PATCH 1/2] pvdead-fix1: a late try never locks a plan whose time has
+ started
+
+---
+ .review/pvdead-r1.md                 | 112 +++++++++++++++++++++++++++
+ apps/api/src/modules/plans/lock.ts   |  12 ++-
+ apps/api/src/modules/plans/loop.ts   |  11 ++-
+ apps/api/src/modules/plans/slots.ts  |   5 ++
+ apps/api/src/modules/plans/timers.ts |  13 ++++
+ apps/api/test/worker/worker.test.ts  | 110 ++++++++++++++++++++++++++
+ docs/runbooks/outage.md              |   2 +-
+ 7 files changed, 257 insertions(+), 8 deletions(-)
+ create mode 100644 .review/pvdead-r1.md
+
+diff --git a/.review/pvdead-r1.md b/.review/pvdead-r1.md
+new file mode 100644
+index 000000000..6e4ab2596
+--- /dev/null
++++ b/.review/pvdead-r1.md
+@@ -0,0 +1,112 @@
++# Review pvdead, round 1: plan deadlines, nudges, asks and the two-worker test
++
++Round: 1
++Blockers: 0
++Majors: 1
++Minors: 5
++Tests: pass
++
++Every test for this branch's own work passes on a real database. The suites are not all green, but every test that failed here also fails on `main` (see "Failing on main too").
++
++Reviewed: `claude/pvdead-etgzol` at `c329ada7`. The hand-over says it is built on pf20, so I reviewed only its own commits (`bcacd5fc` to `c329ada7`, the merge included) and did not merge main. A dry merge with main at `3892a151` has no conflict.
++Reviewer: a session that did not write this code. Model opus, effort high. Report only, nothing fixed. Made-up data only.
++
++In short: the four fixes work, and each new test fails when its fix is taken out. One new problem must be fixed first. If a deadline's fault clears only after the night is over, the plan still locks and everyone is told "It's on". I also found a worse bug that is on `main` today, with the same cause as finding 2. It is not counted here, but it should be fixed with this branch.
++
++## Findings
++
++1. [major, new here] `apps/api/src/worker/worker.ts:19` and `apps/api/src/worker/handlers.ts:51`. **A late try can lock a plan after its night is over, and tells everyone "It's on".** The job is tried for 7 days, and nothing checks whether the plan's time has passed.
++   - How to trigger: a plan's deadline job keeps failing, and the cause is fixed the next day. Proved on the test database with a night two days ago: the plan went to `locked` and 3 "It's on" messages were queued, one per person. With this fix taken out, the plan stays open and no message is queued.
++   - What people read, from the real message code the next morning: "It's on: Mon 21 Dec, 8pm at Made-up Grill." The notify rules do not hold it back: they check the message's age, not the plan's time (read in `services/notify/src/policy.ts:188-196`).
++   - Why major: it is a false message to the whole group, in the very case this fix is for. The group loop has no check either (by reading).
++   - Smallest fix: in `deadline()`, when the plan's time has started, do not lock. End the job and send nothing. Add a test. Not tried.
++
++2. [minor] `apps/api/src/worker/handlers.ts:54`. **A plan that changes during the first five tries is still lost, with no alarm.** The plan's old version is ignored only after the fifth try. Before that, any change that raises the version makes the next try end as "stale" and "done".
++   - How to trigger: the job fails twice, the organiser sets the "then:" line, the cause goes. Proved: job `done`, result `stale`, plan still `voting`, no deadline timer left, no alarm.
++   - Why minor: the first five tries take about two and a half minutes. But "Done when" line 1 is not true in this case.
++   - Smallest fix: always pass `expectedVersion: null` for the two deadline jobs. The rules read the plan's present deadline anyway. Tried: the plan locks, and 194 of 195 nearby tests pass. The other one, "a timer for an old version of the Plan does nothing", expects the word `stale`; it now gets `open`, and the plan stays open as it should.
++
++3. [minor] `apps/api/src/worker/worker.ts:171`. **After 7 days the alert says RECOVERED while the plan is still open.** The job becomes `cancelled`, which the health check does not count. The branch's own test shows the count going to 0. The runbook (`docs/runbooks/outage.md`, case F) says RECOVERED means the plan locked.
++   - Smallest fix: say in the runbook that the job also stops when it gives up. Decide this together with finding 1, which changes when it gives up.
++
++4. [minor] `apps/mobile/src/features/night/screens/Night.tsx.orig`. **A leftover merge file was committed** in `26e2a2b1`: 28 KB of old screen code that nothing uses. It is the only such file on the branch, and main has none.
++   - Smallest fix: delete it.
++
++5. [minor] `docs/runbooks/outage.md:58`. **The runbook's "failing jobs" query also lists jobs that worked.** It asks for `attempts >= max_attempts` in any state. Proved: a deadline job that worked on its seventh try is still listed, with its old error.
++   - Smallest fix: `where state = 'failed' or (state in ('queued', 'running') and attempts >= max_attempts)`.
++
++6. [minor] `apps/web/src/consumer/plan/Decided.tsx:154` and `SelfBooking.tsx:72`. **The web still has two head counts.** The merge keeps pf20's `going` beside main's `coming`. Only `coming` knows a head count the organiser set by hand. Proved: after setting 12, the API sends `coming` 12 and `going` 1. The web header would say 12, while the panel below it and the booking form would ask for a table for 1. The phone uses `coming` everywhere.
++   - Why minor: no screen sets the head count yet, only the API. Main's web page did not use it here either.
++   - Smallest fix: use `comingOf` and `tableSizeOf` on those two screens.
++
++## Already on main, not counted
++
++**[would be major] A group plan never decides itself after someone sets "Most people" or the "then:" line.** Both raise the plan's version and leave the deadline timers on the old one (`apps/api/src/modules/plans/routes.ts:252`, `fork.ts:202`). When the time comes, the timer is "stale" and the plan stays open for good, with no alarm.
++- Proved on `main` at `3892a151` and on this branch, with no fault at all: an open plan with a vote, "Most people" set to 8, deadline passed. Job `done`, result `stale`, plan `voting`. "Most people" is a button on web and phone.
++- Taking an offered seat (`routes.ts:537`) raises the version the same way. By reading.
++- The fix in finding 2 closes it. Tried for both: the plan locks.
++
++## Is removed code really unused?
++
++Yes. This task removes very little: no file, route, job, job kind, table or setting.
++- The merge drops pf20's `going` from the web and phone night cards, because main's `coming` replaces it. Nothing reads the old field. Typecheck is clean on web and phone.
++- `going` stays in the contract and the API, and is still used by three web screens, so it is not dead yet.
++- Two gmaps test files are gone against pf20 because main removed them.
++- No migration is added or changed.
++- The dead code I found was added, not removed: finding 4.
++
++## The four fixes
++
++| Fix | Checked by taking it out | Result |
++| --- | --- | --- |
++| Two workers | Removed `skip locked` from the claim | 1 test fails, the new one |
++| Deadline keeps trying | Put the old "drop after five" back | 3 tests fail, all new |
++| Nudges after a re-open | Made the re-open time always 0 | 3 tests fail |
++| Asks close | Left open asks alone | 3 tests fail |
++
++- One alarm per plan holds, also with two timers. The health check's count, the alert on a warning and the 5-minute retry are right.
++- Asks are closed on every path that ends or re-opens a group plan: re-open, cancel, expiry, happened, last member gone. Older plans and parties cannot have asks (by reading).
++- The 17 merge conflicts are settled as `.review/pf20-c2.md` says, with its finding 3 in the same commit. No conflict marker is left.
++- Commits have the right author and no AI credit.
++
++## Tests
++
++| What | Result |
++| --- | --- |
++| API: worker, asks, cancel and re-open, plan rules | `Test Files 4 passed (4)`, `Tests 95 passed (95)` |
++| API: restore, hand-over, happened, timers, move, screen claims, card | `Test Files 7 passed (7)`, `Tests 115 passed (115)` |
++| API: plans, lifecycle, I decide, coming, slots, seats | `Test Files 6 passed (6)`, `Tests 101 passed (101)` |
++| API: scenarios, alone, guests, vote keys, other jobs | `Test Files 12 passed (12)`, `Tests 82 passed, 10 expected fail (92)` |
++| API: the other 102 files, in two parts | `Tests 1 failed, 597 passed (598)` and `Tests 1 failed, 587 passed (588)` |
++| API Ask, database | `Tests 1 failed, 117 passed (118)` |
++| API WhatsApp, database | `Tests 1 failed, 72 passed (73)` |
++| Contracts | `Test Files 25 passed (25)`, `Tests 347 passed (347)` |
++| Web: plan views | `Test Files 16 passed (16)`, `Tests 513 passed (513)` |
++| Web: night, guest, consumer | `Test Files 100 passed (100)`, `Tests 1428 passed (1428)` |
++| Phone: night and plan | `Test Files 21 passed (21)`, `Tests 354 passed, 2 skipped (356)` |
++| notify, no database | `Tests 1 failed, 275 passed (276)` |
++| notify, database | `Test Files 7 passed (7)`, `Tests 105 passed (105)` |
++| WhatsApp service | `Tests 1 failed, 867 passed (868)` |
++| `infra/monitoring/test.sh` | `Result: 89 passed, 0 failed` |
++| Browser journeys, as they stand | 13 failed, 3 passed; the same 13 fail on main, all at the "Create account" step |
++| Browser journeys, with that one test step corrected in my copy | `16 passed (1.6m)` |
++| Typecheck | clean: api, web, mobile, contracts, notify, whatsapp |
++| Lint | clean: api, contracts, and the web and phone folders the branch touched |
++
++**Failing on main too**, run on a clean copy of main at `3892a151`:
++- Cost map, 4 tests: `apps/api/src/lib/limits.ts` is not a listed adapter. The API, notify and WhatsApp suites each fail once because of it.
++- Ask: "with every free host at its limit, the Ask is answered by the rules".
++- Standing approvals: "a table time outside the window asks the organiser". The hand-over does not list it.
++- WhatsApp webhook: "stores each event once, sealed". The hand-over reports this suite as passing; here it fails on both.
++- Browser journeys, 13 of 16: `tests/journey/support/steps.ts:11` looks for a box called `account-ask`, which the signed-out Plans page no longer has. The product is right and the test is old. Fix: `page.getByRole("main").getByRole("link", { name: "Create account" })`. The hand-over says the journeys were not run.
++- WhatsApp: "keeps the delivery and cost rows of what it sent" comes and goes. It failed once on this branch and once on main, and passed on this branch with a fresh database.
++
++Not run: pgTAP (this branch changes no database file), the full web and phone suites, the API's smaller module suites, a real phone, GitHub Actions.
++
++## For landing
++
++- pf20 first. Its own two majors are still open in its last check (`.review/pf20-c2.md` on `claude/pf20-c2-review-y8nc9c`) and are not fixed here.
++- pf20's two migrations (`20261222200000` and `20261222200100`) are older than main's latest, now `20261223170000`.
++- The new health check and the new worker must go live together, as the hand-over says.
++
++Verdict: not ready to land. Fix finding 1, and finding 2 with it, because that one line also closes the bug on main. Findings 3 to 6 are a few lines each. Then a short check of findings 1 and 2 is enough.
+diff --git a/apps/api/src/modules/plans/lock.ts b/apps/api/src/modules/plans/lock.ts
+index 78be28184..337898f71 100644
+--- a/apps/api/src/modules/plans/lock.ts
++++ b/apps/api/src/modules/plans/lock.ts
+@@ -7,6 +7,7 @@
+  * result only.
+  */
+ import {
++  activeWindow,
+   autoConfirmWindow,
+   canDecideNow,
+   decide,
+@@ -21,7 +22,7 @@ import { ApiError } from "../../lib/errors";
+ import { ENGINE_VERSION, isLoop, isOpen, loadPlanState, publicResult, WEIGHTS_VERSION, type PlanState } from "./engine";
+ import { evaluateLoop, loadLoop, scheduleLoopTimers } from "./loop";
+ import { remindLoop } from "./night";
+-import { reopenedAtOf } from "./timers";
++import { reopenedAtOf, tooLateToLock } from "./timers";
+ 
+ export type LockHow = "all_voted" | "deadline" | "organiser" | "extension";
+ 
+@@ -132,11 +133,12 @@ async function doLock(tx: Tx, planId: string, how: LockHow, withoutQuorum: boole
+ 
+ export type EvaluateOutcome =
+   | { locked: true; how: LockHow }
+-  | { locked: false; action: "open" | "extended" | "stale" | "closed" };
++  | { locked: false; action: "open" | "extended" | "stale" | "closed" | "too_late" };
+ 
+ /**
+  * Looks at the Plan now and does what the rules say: lock (everyone voted, or the deadline with
+- * quorum), extend once without quorum, or lock asking the organiser to confirm.
++ * quorum), extend once without quorum, or lock asking the organiser to confirm. A try that comes too
++ * late (`tooLateToLock`) does nothing and says nothing; only the organiser's own tap locks then.
+  */
+ export async function evaluatePlan(
+   tx: Tx,
+@@ -164,6 +166,10 @@ export async function evaluatePlan(
+     throw new ApiError(409, "quorum_not_met", "Not enough people have voted yet. Half the group needs to vote on 3 places.");
+   }
+ 
++  // The time the lock would settle on, as `doLock` does it: the agreed one, the most popular one, or the proposed one.
++  const start = activeWindow(autoConfirmWindow(state.plan, state.now)).start;
++  if (tooLateToLock(state.now, effectiveDeadline(state.plan), start)) return { locked: false, action: "too_late" };
++
+   const s = lockStatus(state.plan, state.pool, state.votes, state.now);
+   switch (s.action) {
+     case "open":
+diff --git a/apps/api/src/modules/plans/loop.ts b/apps/api/src/modules/plans/loop.ts
+index 47c1b7b51..9896abf62 100644
+--- a/apps/api/src/modules/plans/loop.ts
++++ b/apps/api/src/modules/plans/loop.ts
+@@ -18,9 +18,9 @@ import { planCard } from "./card";
+ import { isOpen, loadPlanState, pitcherOf, zoneOffset, type PlanRow, type PlanState } from "./engine";
+ import { organiserLimitLine } from "./list";
+ import { iDecideView, isIDecide, noVoteHere } from "./i-decide-state";
+-import { agreeSlot, worksBySlot } from "./slots";
++import { agreeSlot, lockStartOf, worksBySlot } from "./slots";
+ import { memberStillComing, nudgeCount, pinnedNoteOf, reminderDueTimes } from "./night";
+-import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers } from "./timers";
++import { LOOP_TIMER_KINDS, loopStartOf, scheduleNightTimers, tooLateToLock } from "./timers";
+ 
+ export const LOOP_ENGINE_VERSION = "huddle-engine@v2";
+ export const LOOP_WEIGHTS_VERSION = "v2-fit@0.1.0";
+@@ -522,13 +522,14 @@ export async function openVote(tx: Tx, planId: string, by: string): Promise<void
+ 
+ /**
+  * The timer (K1, K2) or a change: at K2 lock on the leader; at K1 ask the organiser
+- * ("Lock on X? Yes / Pick another"). Nothing passes: ask the organiser, never lock.
++ * ("Lock on X? Yes / Pick another"). Nothing passes: ask the organiser, never lock. After the Plan's
++ * time has started, a late K2 does neither (`tooLateToLock`).
+  */
+ export async function evaluateLoop(
+   tx: Tx,
+   planId: string,
+   opts: { trigger: "deadline" | "vote" | "organiser" | "lock_confirm"; expectedVersion?: number | null },
+-): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "stale" | "closed" | "prompt" }> {
++): Promise<{ locked: true; how: v2.LockReason } | { locked: false; action: "open" | "stale" | "closed" | "prompt" | "too_late" }> {
+   const loop = await loadLoop(tx, planId, { forUpdate: true });
+   if (!isOpen(loop.row.status)) return { locked: false, action: "closed" };
+   if (opts.expectedVersion != null && opts.expectedVersion !== loop.row.stateVersion) return { locked: false, action: "stale" };
+@@ -536,6 +537,8 @@ export async function evaluateLoop(
+   if (isIDecide(loop.row)) return { locked: false, action: "open" };
+   // A vote never locks a Plan (plan/12 T3: there is no automatic "everyone voted" lock).
+   if (opts.trigger === "vote") return { locked: false, action: "open" };
++  const { lockAt } = loopTimes(loop.plan);
++  if (lockAt !== undefined && tooLateToLock(loop.state.now, lockAt, lockStartOf(loop))) return { locked: false, action: "too_late" };
+   const { place } = decideLoop(loop);
+   const step = v2.lockStep(loop.input, place);
+   if (step.action === "lock" && step.placeId !== undefined) {
+diff --git a/apps/api/src/modules/plans/slots.ts b/apps/api/src/modules/plans/slots.ts
+index 13aea6792..0c9a1477a 100644
+--- a/apps/api/src/modules/plans/slots.ts
++++ b/apps/api/src/modules/plans/slots.ts
+@@ -111,6 +111,11 @@ export function worksBySlot(loop: Loop): Map<string, number> {
+   return new Map(decideSlotOf(loop).counts.map((c) => [c.slotId, c.works]));
+ }
+ 
++/** The table time a lock now would settle on: the winning slot of a "when?" plan, else the plan's own time. */
++export function lockStartOf(loop: Loop): number {
++  return (hasSlots(loop.row.shape) ? decideSlotOf(loop).start : undefined) ?? loop.plan.tableTime;
++}
++
+ /**
+  * The lock on a "when?" plan: stores the winning slot as the agreed window (it starts at the slot
+  * and runs as long as the proposed window, or 3 hours) and returns the one line that says why it
+diff --git a/apps/api/src/modules/plans/timers.ts b/apps/api/src/modules/plans/timers.ts
+index a3f77a4dd..a0eb9ec80 100644
+--- a/apps/api/src/modules/plans/timers.ts
++++ b/apps/api/src/modules/plans/timers.ts
+@@ -47,6 +47,19 @@ export function tableTimeOf(row: PlanRow): number {
+   return (row.aStart ?? row.wStart ?? row.createdAt).getTime();
+ }
+ 
++/** How long after its lock time a Plan may still lock on its own once it has started: a busy worker, or a few failed tries. */
++const LOCK_GRACE_MS = 5 * 60_000;
++
++/**
++ * Whether the worker is too late to lock this Plan on its own. "It's on" for a night that has started is
++ * false news to the whole group, so a Plan that missed its lock time and has started stays open and
++ * silent; the organiser can still lock it. A Plan made at short notice can have its lock time at or after
++ * its start: that one locks when its time comes, and is late once the grace has passed.
++ */
++export function tooLateToLock(now: number, lockAt: number, start: number): boolean {
++  return now >= start && now >= lockAt && (lockAt < start || now > lockAt + LOCK_GRACE_MS);
++}
++
+ /** When the organiser last moved the plan to another day (`settings.moved_at`, set by move.ts), or 0. */
+ export function movedAtOf(row: PlanRow): number {
+   const at = typeof row.settings.moved_at === "string" ? Date.parse(row.settings.moved_at) : NaN;
+diff --git a/apps/api/test/worker/worker.test.ts b/apps/api/test/worker/worker.test.ts
+index 3a4054626..439d7cfc5 100644
+--- a/apps/api/test/worker/worker.test.ts
++++ b/apps/api/test/worker/worker.test.ts
+@@ -274,6 +274,116 @@ describe("a deadline that keeps failing", () => {
+     expect(await s.status()).toBe("locked");
+   });
+ 
++  /** The Plan's time started an hour ago, with the deadline two hours before that. */
++  const nightStarted = (planId: string) => env.admin.sql`
++    update public.plans set proposed_window = tstzrange(now() - interval '1 hour', now() + interval '2 hours', '[)'),
++           deadline = now() - interval '3 hours', created_at = now() - interval '1 day' where id = ${planId}`;
++  const queue = (kind: string, planId: string) => env.deps.db.service(null, (tx) => enqueue(tx, kind, { planId }));
++  /** Places with no known hours, so a time made up around now never rules them out. */
++  const anyHourPlaces = async (n: number) => {
++    const places = await seedPlaces(env, n);
++    await env.admin.sql`update public.places set hours = null where id = any(${places})`;
++    return places;
++  };
++  const itsOn = (planId: string) => env.admin.sql`
++    select 1 from public.notifications where type = 'plan_locked' and payload ->> 'planId' = ${planId}`;
++  const resultOf = async (kind: string) => (await env.admin.sql<{ state: string; result: { action?: string } }[]>`
++    select state, result from public.jobs where kind = ${kind} order by id desc limit 1`)[0]!;
++
++  it("a late try does not lock a Plan whose time has started, and tells nobody", async () => {
++    const s = await stuckPlan();
++    await s.run(5);
++    await nightStarted(s.plan.id);
++    const said = await env.admin.sql`select 1 from public.plan_messages where plan_id = ${s.plan.id}`;
++    s.cause.on = false;
++    await s.run(1);
++    expect(await resultOf("plan.deadline")).toMatchObject({ state: "done", result: { locked: false, action: "too_late" } });
++    expect(await s.status()).not.toBe("locked");
++    expect(await itsOn(s.plan.id)).toHaveLength(0);
++    expect(await env.admin.sql`select 1 from public.plan_messages where plan_id = ${s.plan.id}`).toHaveLength(said.length);
++    expect(await healthCheckSees()).toEqual({ failed: 0, kinds: "" });
++    // A vote cast afterwards does not lock it either. The organiser still can.
++    await queue("plan.check_lock", s.plan.id);
++    await s.w.tick();
++    expect(await s.status()).not.toBe("locked");
++    expect(await itsOn(s.plan.id)).toHaveLength(0);
++    await s.a.client.call("lockPlan", { params: { planId: s.plan.id } });
++    expect(await s.status()).toBe("locked");
++  });
++
++  it("without enough votes, a late try does not ask for votes on a night that has started", async () => {
++    const s = await stuckPlan();
++    await env.admin.sql`delete from public.votes where plan_id = ${s.plan.id}`;
++    await nightStarted(s.plan.id);
++    s.cause.on = false;
++    await s.run(1);
++    expect(await resultOf("plan.deadline")).toMatchObject({ state: "done", result: { action: "too_late" } });
++    expect(await env.admin.sql`select 1 from public.notifications where type = 'plan_extended' and payload ->> 'planId' = ${s.plan.id}`).toHaveLength(0);
++  });
++
++  it("a short-notice Plan whose deadline falls after its start still locks on time, but not hours later", async () => {
++    for (const [ago, status] of [["10 seconds", "locked"], ["2 hours", "voting"]] as const) {
++      const s = await stuckPlan();
++      await env.admin.sql`update public.plans set proposed_window = tstzrange(now() - interval '3 hours', now() + interval '1 hour', '[)'),
++                                 deadline = now() - ${ago}::interval where id = ${s.plan.id}`;
++      s.cause.on = false;
++      await s.run(1);
++      expect(await s.status(), ago).toBe(status);
++      await env.admin.sql`delete from public.jobs`;
++    }
++  });
++
++  it("a group-loop Plan: the late lock at K2 does nothing once its time has started, and locks before it", async () => {
++    for (const started of [true, false]) {
++      const places = await anyHourPlaces(2);
++      const a = await signIn(env);
++      const b = await signIn(env);
++      const { plan } = await a.client.call("createPlan", { body: { occasion: "dinner", ...tomorrowEvening(), preset: "simple", options: places } });
++      await b.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
++      const { pitches } = await a.client.call("listPitches", { params: { planId: plan.id } });
++      await b.client.call("castVote", { params: { planId: plan.id, pitchId: pitches[0]!.id }, body: { value: "in" } });
++      await env.admin.sql`delete from public.jobs`;
++      await env.admin.sql`update public.plans set deadline = now() - interval '3 hours', created_at = now() - interval '1 day',
++                                 settings = settings || '{"custom_deadline": true}'::jsonb,
++                                 proposed_window = tstzrange(now() + ${started ? "-1 hour" : "1 hour"}::interval, now() + interval '3 hours', '[)')
++                           where id = ${plan.id}`;
++      const before = await env.admin.sql`select 1 from public.notifications where payload ->> 'planId' = ${plan.id}`;
++      await queue("plan.lock_confirm", plan.id);
++      await env.worker.tick();
++      const { plan: after } = await a.client.call("getPlan", { params: { planId: plan.id } });
++      if (started) {
++        expect(await resultOf("plan.lock_confirm")).toMatchObject({ state: "done", result: { action: "too_late" } });
++        expect(after.status).not.toBe("locked");
++        expect(await env.admin.sql`select 1 from public.notifications where payload ->> 'planId' = ${plan.id}`).toHaveLength(before.length);
++      } else {
++        expect(after.status).toBe("locked");
++        expect((await itsOn(plan.id)).length).toBeGreaterThan(0);
++      }
++    }
++  });
++
++  it("a \"when?\" Plan is late only when the slot that won has started", async () => {
++    for (const winner of [0, 1]) {
++      const [place] = await anyHourPlaces(1);
++      const a = await signIn(env);
++      const t = tomorrowEvening();
++      const at = (h: number) => new Date(Date.parse(t.proposedWindow.start) + h * 3_600_000).toISOString();
++      const { plan } = await a.client.call("createPlan", {
++        body: { occasion: "dinner", ...t, mode: "open", shape: "pick_time", options: [place!], slots: [at(0), at(1)] } });
++      const slots = plan.loop!.slots;
++      await env.admin.sql`insert into public.plan_slot_answers (plan_id, slot_id, user_id, works) values (${plan.id}, ${slots[winner]!.id}, ${a.userId}, true)`;
++      // The first slot was an hour ago; the second is tomorrow.
++      await env.admin.sql`update public.plan_slots set starts_at = now() - interval '1 hour' where id = ${slots[0]!.id}`;
++      await env.admin.sql`update public.plans set deadline = now() - interval '3 hours', created_at = now() - interval '1 day',
++                                 settings = settings || '{"custom_deadline": true}'::jsonb,
++                                 proposed_window = tstzrange(now() - interval '1 hour', now() + interval '2 hours', '[)') where id = ${plan.id}`;
++      await env.admin.sql`delete from public.jobs`;
++      await queue("plan.lock_confirm", plan.id);
++      await env.worker.tick();
++      expect((await resultOf("plan.lock_confirm")).result, `slot ${winner} won`).toMatchObject(winner === 0 ? { locked: false, action: "too_late" } : { locked: true });
++    }
++  });
++
+   it("a worker that dies on a late try does not end it", async () => {
+     const s = await stuckPlan();
+     await s.run(5);
+diff --git a/docs/runbooks/outage.md b/docs/runbooks/outage.md
+index 354183f58..554ae5953 100644
+--- a/docs/runbooks/outage.md
++++ b/docs/runbooks/outage.md
+@@ -57,7 +57,7 @@ Change nothing until you know the case. Save the logs first if you might want th
+ docker exec -i supabase_db_tonightly psql -U postgres -d tonightly_staging -c \
+   "select id, kind, attempts, left(last_error, 120) as error from public.jobs where state = 'failed' or attempts >= max_attempts order by updated_at desc limit 10"
+ ```
+-`plan.deadline` or `plan.lock_confirm` here means a plan is past its deadline and still open. The worker tries it again every 5 minutes, so fix the cause and the plan locks by itself; the alert then says RECOVERED.
++`plan.deadline` or `plan.lock_confirm` here means a plan is past its deadline and still open. The worker tries it again every 5 minutes, so fix the cause and the plan locks by itself; the alert then says RECOVERED. If the plan's own time has started by then, it does not lock and nobody is told "It's on": the job ends as `too_late`, the alert still says RECOVERED, and the plan stays open for its organiser.
+ 
+ One kind failing over and over is a code or provider fault: note the kind and error text in `STATUS.md` and tell the owner of that area. Many kinds failing is usually the database or the disk (cases A or [full-disk.md](full-disk.md)). A queue that is only slow and not failing usually means the worker is busy or small: check `worker` first.
+ 
+-- 
+2.43.0
+
+
+From 753987575f0180d55d99909c90ead69655e26ccd Mon Sep 17 00:00:00 2001
+From: Jenga Labs <jenga-cloud@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 05:41:56 +0000
+Subject: [PATCH 2/2] pvdead-fix1: a plan that changes between failed tries is
+ still decided
+
+---
+ apps/api/src/worker/handlers.ts     |  6 +++---
+ apps/api/test/worker/worker.test.ts | 10 ++++++++++
+ 2 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/apps/api/src/worker/handlers.ts b/apps/api/src/worker/handlers.ts
+index 117f03cac..39612a9c5 100644
+--- a/apps/api/src/worker/handlers.ts
++++ b/apps/api/src/worker/handlers.ts
+@@ -44,14 +44,14 @@ const num = (v: unknown): number | null => (typeof v === "number" ? v : null);
+ export const DEADLINE_JOBS: ReadonlySet<string> = new Set(["plan.deadline", "plan.lock_confirm"]);
+ 
+ /**
+- * A try after the alarm no longer asks for the Plan's old version: the Plan may have changed while the
++ * A try after a failed one no longer asks for the Plan's old version: the Plan may have changed while the
+  * job was failing, with no new timer. The rules read the deadline the Plan has now, so one that was
+- * moved ahead stays open.
++ * moved ahead stays open, and one whose time has started is not locked late (`tooLateToLock`).
+  */
+ const deadline: JobHandler = (deps, job) =>
+   deps.db.service(null, (tx) => evaluatePlan(tx, str(job.payload.planId), {
+     trigger: "deadline",
+-    expectedVersion: job.attempts > job.maxAttempts ? null : num(job.payload.expectedVersion),
++    expectedVersion: job.attempts > 1 ? null : num(job.payload.expectedVersion),
+   }));
+ 
+ export const jobHandlers: Record<string, JobHandler> = {
+diff --git a/apps/api/test/worker/worker.test.ts b/apps/api/test/worker/worker.test.ts
+index 439d7cfc5..dfe46bbfd 100644
+--- a/apps/api/test/worker/worker.test.ts
++++ b/apps/api/test/worker/worker.test.ts
+@@ -384,6 +384,16 @@ describe("a deadline that keeps failing", () => {
+     }
+   });
+ 
++  it("a Plan that changes during the first tries is still decided", async () => {
++    const s = await stuckPlan();
++    await s.run(2);
++    await env.admin.sql`update public.plans set state_version = state_version + 1 where id = ${s.plan.id}`;
++    s.cause.on = false;
++    await s.run(1);
++    expect(await s.job()).toMatchObject({ state: "done", attempts: 3 });
++    expect(await s.status()).toBe("locked");
++  });
++
+   it("a worker that dies on a late try does not end it", async () => {
+     const s = await stuckPlan();
+     await s.run(5);
+-- 
+2.43.0
+

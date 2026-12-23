@@ -767,9 +767,14 @@ describe("contrast", () => {
     it(`${theme}: every text pair is at least 4.5:1 and every control edge at least 3:1`, () => {
       const t = tokens.theme[theme];
       const n = tokens.color.neutral;
-      // The roles v2.css derives (same formulas): fill is text at 6%, photo glass is ink at 45%.
-      const fill = withAlpha(t.text, 0.06);
-      const glass = withAlpha(n["grey-950"], 0.45);
+      // The two see-through colours, as the stylesheets give them: --fill from tokens.css (light block first,
+      // then dark), and the photo glass strength from v2.css.
+      const fills = [...read("src/v2/tokens.css").matchAll(/--fill:\s*(#[0-9a-fA-F]{8})\s*;/g)].map((m) => m[1]!);
+      const strength = /--photo-glass:\s*color-mix\(in srgb, var\(--color-neutral-grey-950\) (\d+)%, transparent\)/.exec(read("src/v2/v2.css"));
+      expect(fills.length).toBeGreaterThanOrEqual(2);
+      expect(strength).not.toBeNull();
+      const fill = fills[theme === "light" ? 0 : 1]!;
+      const glass = withAlpha(n["grey-950"], Number(strength![1]) / 100);
       const sheetRow = theme === "dark" ? n["grey-800"] : t.surface;
       // The card sits on the page or on a white surface. The collapsed row and a pressed button add the fill.
       const page = [t.bg, t.surface];

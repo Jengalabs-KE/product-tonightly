@@ -59,7 +59,7 @@ const PartyFields = {
   rsvpDeadline: IsoTime.nullable(),
   /** Up to 5 questions for guests (dietary needs, song requests). */
   questions: Questions,
-  /** 18+: every guest who comes confirms they are 18 or over (J10). */
+  /** 18+: shown as "18+, bring ID". The host checks at the door (J10). */
   adultsOnly: z.boolean(),
   /** The host accepts each guest before they see the address. */
   approvalNeeded: z.boolean(),
@@ -187,7 +187,7 @@ export const RsvpBody = z.strictObject({
   /** Answers to the host's questions, keyed by the question as written. */
   answers: z.record(z.string().max(120), z.string().trim().max(300)).default({}),
   plusOnes: z.number().int().min(0).max(5).default(0),
-  /** Needed for an 18+ party when the answer is going or maybe. */
+  /** Never needed. Pages from before pxanyage still send it. */
   confirmed18Plus: z.boolean().default(false),
 });
 

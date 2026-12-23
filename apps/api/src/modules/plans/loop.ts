@@ -33,7 +33,7 @@ export interface Loop {
   row: PlanRow;
   plan: v2.Plan;
   input: v2.PlanInput;
-  /** Pitch id to the people whose missing 18 or older answer rules it out. Server only: each is told about themselves alone. */
+  /** Pitch id to the people who said they are under 18, which rules it out. Server only: each is told about themselves alone. */
   ageMissing: Map<string, string[]>;
   /** Pitch id to the name of the place or event it offers. */
   pitchName: Map<string, string>;
@@ -708,18 +708,18 @@ export function requireLoopOpen(row: PlanRow): void {
   if (!isOpen(row.status)) throw new ApiError(409, "plan_closed", "This Plan is decided or closed. Votes and changes are off.");
 }
 
-/** Whether this person's own missing 18 or older answer is one of the things ruling the place out. */
+/** Whether this person having said they are under 18 is one of the things ruling the place out. */
 export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
 /** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
-export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
+export const OWN_UNDER_18 = "That place is 18+, and you told us you're under 18, so it can't be picked.";
 
 function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", ownAge = false): ApiError {
   switch (reason) {
     case "not_allowed":
       return new ApiError(403, "forbidden", "Only the organiser or co-organiser can pick.");
     case "breaks_limit":
-      return new ApiError(409, "conflict", ownAge ? OWN_AGE_MISSING : "That place doesn't fit everyone's needs, so it can't be picked.");
+      return new ApiError(409, "conflict", ownAge ? OWN_UNDER_18 : "That place doesn't fit everyone's needs, so it can't be picked.");
     case "not_open":
       return new ApiError(409, "plan_closed", "This Plan is decided or closed.");
     case "unknown_place":

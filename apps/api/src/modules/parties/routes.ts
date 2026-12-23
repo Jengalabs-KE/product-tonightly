@@ -310,8 +310,9 @@ export const partyHandlers: Handlers = {
       if (plusOnes > p.plusOnesAllowed)
         throw bad(p.plusOnesAllowed ? `You can bring up to ${p.plusOnesAllowed}.` : "This party has no plus-ones.");
       for (const q of Object.keys(body.answers)) if (!p.questions.includes(q)) throw bad("That question isn't on this invite.");
-      if (p.adultsOnly && coming && !body.confirmed18Plus && !before?.confirmed18PlusAt)
-        throw bad("This party is 18+. Confirm you're 18 or over to say you're coming.");
+      // Nobody is asked their age. Someone who has said they are under 18 is not let in to an 18+ party.
+      if (p.adultsOnly && coming && (await tx<{ under: boolean }[]>`select private.said_under_18(${user.userId}) as under`)[0]!.under)
+        throw forbidden("This party is 18+, and you told us you're under 18.");
       const accepted = before?.accepted ?? !approvalNeeded(p);
       if (accepted && body.answer === "going" && p.maxGuests !== null && (await goingExcept(tx, p.id, user.userId)) + 1 + plusOnes > p.maxGuests)
         throw new ApiError(409, "plan_full", "This party is full.");

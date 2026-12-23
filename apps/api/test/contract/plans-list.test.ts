@@ -82,7 +82,7 @@ const place = (id: string, pricePerHead: number, over: Partial<Place> = {}): Pla
   id, name: id, tags: ["food"], bookability: "whatsapp_fast", travelMinutes: {}, pricePerHead, ...over,
 });
 const member = (id: string, over: Partial<Member> = {}): Member => ({
-  id, joinedAt: 1, diets: [], allergies: [], taste: {}, is18Plus: true, ...over,
+  id, joinedAt: 1, diets: [], allergies: [], taste: {}, ...over,
 });
 /** Six places at 1,500 to 2,000 a head. */
 const SIX = [1500, 1600, 1700, 1800, 1900, 2000].map((p, i) => place(`p${i}`, p));

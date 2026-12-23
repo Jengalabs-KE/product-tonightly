@@ -57,8 +57,8 @@ export interface Member {
   /** Start area id (area level, never an exact address). Travel minutes are looked up per place. */
   startArea?: string;
   taste: TasteVector;
-  /** True only if the member has declared they are 18 or over. */
-  is18Plus?: boolean;
+  /** True only if the member has said themselves that they are under 18. Missing is no answer, and rules nothing out. */
+  under18?: boolean;
   /** Place tags this member does not want tonight, for example "club" or "alcohol". */
   notTonight?: string[];
   /** Area ids this member cannot travel to. A hard limit: a place in one of them cannot win. */

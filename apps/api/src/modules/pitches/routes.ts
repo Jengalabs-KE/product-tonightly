@@ -39,6 +39,7 @@ interface PitchRow {
   tStartsAt: Date | null;
   tLabel: "verified" | "found" | "unconfirmed" | null;
   tEventStatus: string | null;
+  tAgeLimit: number | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -63,6 +64,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
         startsAt: r.tStartsAt ? isoReq(r.tStartsAt) : null,
         label: r.tLabel,
         eventStatus: r.tEventStatus,
+        ageLimit: r.tAgeLimit,
       }
     : null,
   pitchedBy: r.pitchedBy,
@@ -81,10 +83,12 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
            x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
-           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status
+           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status,
+           greatest(p.age_limit, e.age_limit, vp.age_limit)::int as t_age_limit
       from public.plan_pitches x
       left join public.places p on p.id = x.place_id
       left join public.events e on e.id = x.event_id
+      left join public.places vp on vp.id = e.place_id
      where x.plan_id = ${planId} ${ids ? tx`and x.id = any(${ids}::uuid[])` : tx`and x.status = 'active'`}
      order by x.created_at, x.id`;
 }
@@ -126,8 +130,8 @@ async function withFactsNow<P extends ReturnType<typeof toPitch>>(tx: Tx, planId
 async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitches: P[]): Promise<P[]> {
   const bare = pitches.filter((p) => !p.placeId && !p.eventId).map((p) => p.id);
   if (bare.length === 0) return pitches;
-  const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; priceMax: number | null; currency: string | null }[]>`
-    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency
+  const rows = await tx<{ id: string; activityId: string; title: string; category: string; areaId: string; priceMinor: number | null; priceMax: number | null; currency: string | null; ageLimit: number | null }[]>`
+    select x.id, x.activity_id, a.title, a.kind as category, a.area_id, a.price_min_minor as price_minor, a.price_max_minor as price_max, a.currency, a.age_limit
       from public.pitches x join public.activities a on a.id = x.activity_id
      where x.id = any(${bare}::uuid[])`;
   const listed = new Set((await readActivities(tx, rows.map((r) => r.activityId))).filter((a) => a.listed).map((a) => a.id));
@@ -136,7 +140,7 @@ async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitc
     const a = byPitch.get(p.id);
     if (!a) return p;
     const target = listed.has(a.activityId)
-      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, eventStatus: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
+      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, eventStatus: null, ageLimit: a.ageLimit, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
       : null;
     return { ...p, activityId: a.activityId, target };
   });

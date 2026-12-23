@@ -59,9 +59,8 @@ export function groupLimitsOf(members: Member[]): HardLimits {
     const c = m.budget?.cap;
     if (c !== undefined && Number.isFinite(c)) cap = cap === undefined ? c : Math.min(cap, c);
   }
-  // Age is left to the engine: it fails an 18+ place when anyone has not declared 18 or over, and the
-  // search's own "18+ likely" guess for drinks venues would be stricter than that for adults who have
-  // just not declared yet.
+  // Age is left to the engine: it fails an 18+ place when anyone has said they are under 18, and the
+  // search's own "18+ likely" guess for drinks venues would tell the group more than that.
   return {
     diet: [...diet].sort(),
     allergies: [...allergies].sort(),

@@ -6,7 +6,7 @@ import type { Member } from "@tonightly/huddle-engine";
 import { describe, expect, it } from "vitest";
 import { groupLimitsOf } from "../src/modules/pitches/candidates";
 
-const person = (id: string, over: Partial<Member> = {}): Member => ({ id, joinedAt: 0, diets: [], allergies: [], taste: {}, is18Plus: true, ...over });
+const person = (id: string, over: Partial<Member> = {}): Member => ({ id, joinedAt: 0, diets: [], allergies: [], taste: {}, ...over });
 
 describe("groupLimitsOf", () => {
   it("is empty for a group with no limits", () => {
@@ -25,9 +25,9 @@ describe("groupLimitsOf", () => {
   });
 
   it("takes the lowest budget cap, and leaves age to the engine", () => {
-    const l = groupLimitsOf([person("a", { budget: { cap: 3000 } }), person("b", { budget: { cap: 1800.4, usual: 900 } }), person("c", { is18Plus: false })]);
+    const l = groupLimitsOf([person("a", { budget: { cap: 3000 } }), person("b", { budget: { cap: 1800.4, usual: 900 } }), person("c", { under18: true })]);
     expect(l.budgetMaxKes).toBe(1800);
-    // Someone who has not declared 18+ must not turn the search's "18+ likely" guess on for the whole group.
+    // Someone's age must not turn the search's "18+ likely" guess on for the whole group.
     expect(l.ageYears).toBeUndefined();
     expect(groupLimitsOf([person("a", { budget: { usual: 900 } })]).budgetMaxKes).toBeUndefined();
   });

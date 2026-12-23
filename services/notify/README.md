@@ -196,8 +196,8 @@ Sunday 7 Feb
    marketing consent.
 7. **Ideas and new-near-you come from B25's feeds** (`ranking.feed`, `this_weekend` and
    `new_this_week`), so the person's hard limits always apply. Favourite-place events check age
-   limits here the way B25 does: a stated date of birth decides; without one, "18+" covers limits
-   up to 18; unknown age gets nothing with a limit. "Often visited" needs personalisation on.
+   limits here the way B25 does: nobody is asked their age, so only "I'm under 18" or a date of birth
+   the person gave leaves an 18+ or 21+ event out. "Often visited" needs personalisation on.
 8. **Only "device not registered" deletes a device.** A token we cannot read, or a web device, is
    left alone.
 9. **The wake trigger takes no lock.** It adds a drain job only if none is waiting; two at once is

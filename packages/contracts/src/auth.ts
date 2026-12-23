@@ -12,7 +12,10 @@ export const Me = z.object({
   photoPath: z.string().nullable(),
   cityId: Uuid.nullable(),
   language: z.string(),
+  /** From before pxanyage, when sign-up asked. False says nothing: it was both "no" and "never answered". Rules nothing in or out. */
   declared18Plus: z.boolean(),
+  /** They said themselves they are under 18, so 18+ and 21+ places are left out for them. False is no answer. */
+  saidUnder18: z.boolean().optional(),
   hasPhone: z.boolean(),
   staffRoles: z.array(StaffRole),
   createdAt: IsoTime,

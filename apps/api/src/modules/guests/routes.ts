@@ -7,7 +7,7 @@
  * Order of checks on every change: the link (404), then the token (401), then whether the plan
  * still takes it (409). The plan row is locked first, so a change cannot slip in beside a lock.
  */
-import { GUEST_JOINS_PER_HOUR, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
+import { GUEST_JOINS_PER_HOUR, ageLabel, eventStatusWord, voteTotalsVisible, type GuestCard, type RouteName } from "@tonightly/contracts";
 import { sha256, token } from "../../lib/crypto";
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, conflict } from "../../lib/errors";
@@ -181,9 +181,9 @@ const words = (s: string | null): string | null => (s ? s.replace(/_/g, " ").rep
 /** The card for this guest. Out guests (members or guests) are left out of every count. */
 export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | null): Promise<GuestCard> {
   // A hidden or taken-down place, event or thing to do joins to nothing: no name, so it is gone.
-  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null }[]>`
+  const opts = await tx<{ pitchId: string; name: string | null; category: string | null; locality: string | null; eventStatus: string | null; ageLimit: number | null }[]>`
     select pi.id as pitch_id, coalesce(pl.name, ev.title, ac.title) as name, pl.category, coalesce(pl.locality, vp.locality) as locality,
-           ev.status as event_status
+           ev.status as event_status, greatest(pl.age_limit, ev.age_limit, vp.age_limit, ac.age_limit)::int as age_limit
       from public.pitches pi
       left join public.places pl on pl.id = pi.place_id and private.place_is_live(pl.id)
       left join public.events ev on ev.id = pi.event_id and private.event_is_live(ev.id)
@@ -244,7 +244,7 @@ export async function buildCard(deps: Deps, tx: Tx, p: PlanRow, g: GuestRow | nu
       pitchId: o.pitchId,
       name: o.name ?? "No longer listed",
       // U2: "Cancelled", "Postponed" or "Sold out" comes first.
-      meta: [eventStatusWord(o.eventStatus), words(o.category)].filter(Boolean).join(" · ") || null,
+      meta: [eventStatusWord(o.eventStatus), words(o.category), ageLabel(o.ageLimit)].filter(Boolean).join(" · ") || null,
       photoUrl: null,
       counts: showTotals ? { in: c("in"), maybe: c("maybe"), pass: c("pass") } : null,
       mine: mine?.value ?? null,

@@ -120,7 +120,7 @@ export function budgetHiding(places: Place[], members: Member[], window: TimeRan
   for (const m of members) {
     const cap = m.budget?.cap;
     if (cap === undefined) continue;
-    const onlyCap: Member = { id: m.id, joinedAt: m.joinedAt, diets: [], allergies: [], taste: {}, is18Plus: true, notTonight: [], budget: { cap } };
+    const onlyCap: Member = { id: m.id, joinedAt: m.joinedAt, diets: [], allergies: [], taste: {}, notTonight: [], budget: { cap } };
     const hidden = places.filter((p) => checkPlace(p, { members: [onlyCap], window, config }).failures.some((f) => f.kind === "budget")).length;
     byMember.set(m.id, hidden);
   }

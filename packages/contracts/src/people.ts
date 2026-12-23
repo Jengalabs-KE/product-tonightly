@@ -9,7 +9,9 @@ export const UpdateMeBody = z
     handle: z.string().regex(/^[a-z0-9_.]{3,30}$/),
     cityId: Uuid.nullable(),
     language: z.string().regex(/^[a-z]{2}(-[A-Z]{2})?$/),
+    /** Apps from before pxanyage only: a "no" is kept as `saidUnder18`. */
     declared18Plus: z.boolean(),
+    saidUnder18: z.boolean(),
     /** An object in the user's own folder: "<user id>/<file>". */
     photoPath: z.string().max(300).nullable(),
   })

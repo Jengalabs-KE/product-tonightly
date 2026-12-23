@@ -257,6 +257,19 @@ describe("groups stepper", () => {
     expect(count()).toBe("6");
   });
 
+  it("value and groupSize changing while the sheet is open: Done keeps the person's number and adds groups to the newest list", () => {
+    const onChange = vi.fn(), onGroupSize = vi.fn();
+    const at = (value: GoodForId[], groupSize: number) => <GoodForChips value={value} groupSize={groupSize} onChange={onChange} onGroupSize={onGroupSize} inline />;
+    const { rerender } = render(at([], 4));
+    fireEvent.click(chip("Groups"));
+    fireEvent.click(chip("One more"));
+    rerender(at(["kids"], 9));
+    expect(count()).toBe("5");
+    fireEvent.click(chip("Done"));
+    expect(onGroupSize).toHaveBeenCalledWith(5);
+    expect(onChange).toHaveBeenCalledWith(["kids", "groups"]);
+  });
+
   it("the stepper is a named group and says its number to screen readers", () => {
     render(<GoodForChips value={[]} onChange={() => undefined} initialSheetOpen inline />);
     expect(screen.getByRole("group", { name: "Group size" })).toBeTruthy();

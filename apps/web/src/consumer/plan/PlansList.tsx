@@ -6,9 +6,9 @@ import { GroupedList, LoadingState, Tag, Text } from "@tonightly/ui-web/v2";
 import Link from "next/link";
 import { errorText, useSession } from "../session/SessionProvider";
 import { formatDeadline } from "./deadline";
-import { alreadyHere, IF_THATS_YOU } from "../../../app/(guest)/_lib/guest/signedIn";
+import { alreadyHere, IF_ADDED_NAME, IF_THATS_YOU } from "../../../app/(guest)/_lib/guest/signedIn";
 import { StillInBrowser } from "./KeptPlans";
-import { joinPlan } from "./joinPlan";
+import { joinPlan, type Joined } from "./joinPlan";
 import { ActionButton, Empty, ErrorState, Heading, Icon, LinkButton, TextField } from "./kit";
 import { isActive, planHref, planTitle, statusText, windowText, type PlanSummary } from "./words";
 
@@ -24,7 +24,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
   /** Joined, but the food needs they gave as a guest did not come along: said before the plan opens. */
   const [foodNeeds, setFoodNeeds] = useState<string | null>(null);
   /** This browser holds someone's place on that plan: their name, until the person says whether it is them. */
-  const [whose, setWhose] = useState<string | null>(null);
+  const [whose, setWhose] = useState<Joined["guestPlaceQuestion"] | null>(null);
   const [asked, setAsked] = useState(initial?.asked ?? false);
 
   const [attempt, setAttempt] = useState(0);
@@ -41,7 +41,7 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
     setAsked(false);
     try {
       const r = await joinPlan(getToken, { keycode: keycode.trim().toUpperCase(), ...(guestPlace ? { guestPlace } : {}) });
-      setWhose(r.guestPlaceQuestion?.firstName ?? null);
+      setWhose(r.guestPlaceQuestion ?? null);
       if (r.guestPlaceQuestion) return;
       if (r.joinApproved && r.guestPlace?.foodNeedsMoved === false) setFoodNeeds(r.planId);
       else if (r.joinApproved) router.push(`/plans/${r.planId}`);
@@ -106,10 +106,10 @@ export function PlansList({ initial }: { initial?: { plans?: PlanSummary[]; fail
           <TextField label="Plan code" hideLabel placeholder="ABCDEF" value={keycode} onChange={(e) => { setWhose(null); setKeycode(e.target.value.replace(/[^a-zA-Z]/g, "").toUpperCase()); }} maxLength={6} autoCapitalize="characters" error={joinError ?? undefined} />
           <ActionButton type="submit" kind="tinted" loading={joining} disabled={keycode.length !== 6}>Join</ActionButton>
         </form>
-        <div role="status">{whose !== null ? (
+        <div role="status">{whose ? (
           <div className="plw-gap-top" data-testid="whose-place">
-            <Text variant="body" as="p">{alreadyHere(whose)} Is that you?</Text>
-            <Text variant="body" color="2" as="p" className="plw-card-note">{IF_THATS_YOU}</Text>
+            <Text variant="body" as="p">{alreadyHere(whose.firstName)} Is that you?</Text>
+            <Text variant="body" color="2" as="p" className="plw-card-note">{whose.addedByOrganiser ? IF_ADDED_NAME : IF_THATS_YOU}</Text>
             <div className="plw-formrow plw-card-body">
               <ActionButton kind="tinted" disabled={joining} onClick={() => void join("mine")}>Yes, that&apos;s me</ActionButton>
               <ActionButton kind="tinted" disabled={joining} onClick={() => void join("not_mine")}>No, I&apos;m someone else</ActionButton>

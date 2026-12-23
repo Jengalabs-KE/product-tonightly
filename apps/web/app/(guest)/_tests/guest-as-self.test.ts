@@ -12,7 +12,7 @@ vi.mock("next/headers", () => ({
 
 import { POST } from "../guest-api/join/route";
 import { answerAsSelf, FOOD_NEEDS_NOTE, SAID_OUT_NOTE, type SelfDeps } from "../_lib/guest/asSelf";
-import { signedInAs } from "../_lib/guest/signedIn";
+import { addedNameStays, signedInAs } from "../_lib/guest/signedIn";
 
 const [A, B] = ["gst_" + "a".repeat(32), "gst_" + "b".repeat(32)];
 const PLAN = "11111111-1111-4111-8111-111111111111";
@@ -116,8 +116,16 @@ describe("a signed-in person's tap", () => {
   });
   it("whose place it is comes first, and nothing is saved before the answer", async () => {
     const { d, call } = deps({ ...joined, joinApproved: true, guestPlaceQuestion: { firstName: "Amani" } });
-    expect(await answerAsSelf(d, "BBBBBB", { kind: "answer", state: "out" })).toEqual({ kind: "whose", name: "Amani" });
+    expect(await answerAsSelf(d, "BBBBBB", { kind: "answer", state: "out" })).toEqual({ kind: "whose", name: "Amani", added: false });
     expect(call).not.toHaveBeenCalled();
+  });
+  it("a name the organiser added: they hear that it stays, and never that it moved", async () => {
+    const addedName = { firstName: "Baraka" };
+    const ask = deps({ ...joined, guestPlaceQuestion: { firstName: "Baraka", addedByOrganiser: true } });
+    expect(await answerAsSelf(ask.d, "BBBBBB", { kind: "answer", state: "in" })).toEqual({ kind: "whose", name: "Baraka", added: true });
+    expect(await answerAsSelf(deps({ ...joined, addedName }).d, "BBBBBB", { kind: "claim" })).toEqual({ kind: "joined", planId: PLAN, note: addedNameStays("Baraka") });
+    const off = deps({ ...joined, joinApproved: false, state: "out", notOnPlan: "no_guest_place", addedName });
+    expect(await answerAsSelf(off.d, "BBBBBB", { kind: "claim" })).toEqual({ kind: "not_on", why: "no_guest_place", note: addedNameStays("Baraka") });
   });
   it("a No on a plan they are not on is not a request", async () => {
     const { d, call, join } = deps({ ...joined, joinApproved: false, state: "out", notOnPlan: "nothing_to_cancel" });

@@ -131,6 +131,16 @@ describe("the guest page, signed in, on a browser that holds a guest's place", (
     await waitFor(() => expect(joinBodies()[1]).toEqual({ linkCode: CODE, guestPlace: "not_mine" }));
   });
 
+  it("a name the organiser added: the question says it stays, and does not promise a move", async () => {
+    joins = [{ ...QUESTION, guestPlaceQuestion: { firstName: "Baraka", addedByOrganiser: true } }, { planId: PLAN, joinApproved: false, state: "out", notOnPlan: "no_guest_place", addedName: { firstName: "Baraka" } }];
+    await mount(<GuestApp code={CODE} initial={amani()} />);
+    await click("I can't make it");
+    await see("it stays on the plan either way");
+    expect(box.textContent).not.toContain("move to your account");
+    await click("Yes, that's me");
+    await see("Only they can take it off the plan.");
+  });
+
   it("no answer: going back sends nothing more", async () => {
     joins = [QUESTION];
     page = amani();
@@ -199,6 +209,15 @@ describe("where the organiser lets people in", () => {
 });
 
 describe("joining by code on Plans", () => {
+  it("a name the organiser added: says that it stays", async () => {
+    signIn();
+    joins = [{ ...QUESTION, guestPlaceQuestion: { firstName: "Baraka", addedByOrganiser: true } }];
+    await mount(<SessionProvider><PlansList initial={{ plans: [] }} /></SessionProvider>);
+    await type("abcdef");
+    await click("Join");
+    await see("it stays on the plan either way");
+    expect(box.textContent).not.toContain("move to your account");
+  });
   const type = async (value: string) => act(async () => {
     const i = box.querySelector<HTMLInputElement>("input")!;
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(i, value);

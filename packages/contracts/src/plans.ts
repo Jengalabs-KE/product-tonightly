@@ -640,8 +640,14 @@ export const JoinPlanResponse = z.object({
   /**
    * Set instead of joining: this browser holds a guest place on the plan, and the person has not said whether
    * it is theirs (browsers are shared). Call again with `guestPlace`. Nothing has changed. Read this first.
+   * `addedByOrganiser`: it is a name the organiser added, so it stays on the plan whatever the answer.
    */
-  guestPlaceQuestion: z.object({ firstName: z.string() }).optional(),
+  guestPlaceQuestion: z.object({ firstName: z.string(), addedByOrganiser: z.literal(true).optional() }).optional(),
+  /**
+   * Set after "mine" for a name the organiser added: that name did not move. It stays on the plan, only the
+   * organiser takes it off, and the person's answer is about themself. The organiser is told when they are on the plan.
+   */
+  addedName: z.object({ firstName: z.string() }).optional(),
   /**
    * Set when the person is not on the plan after this call: a No with nothing to say no to, a No that took back
    * their request to join, or "keep" with no guest place that is theirs.

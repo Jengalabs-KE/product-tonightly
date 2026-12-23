@@ -5,7 +5,7 @@ import { joinPlan } from "../../../../src/consumer/plan/joinPlan";
 import { errorText, SessionProvider, useSession } from "../../../../src/consumer/session/SessionProvider";
 import { answerAsSelf, type SelfChoice, type SelfResult, type SelfSaid } from "../../_lib/guest/asSelf";
 import { guestClient } from "../../_lib/guest/client";
-import { alreadyHere, IF_THATS_YOU } from "../../_lib/guest/signedIn";
+import { alreadyHere, IF_ADDED_NAME, IF_THATS_YOU } from "../../_lib/guest/signedIn";
 import { removeLinkPlan } from "../../_lib/linkPlans";
 import { Frame } from "./Frame";
 
@@ -78,7 +78,7 @@ export function SelfScreen({ view, onGo, onBack }: { view: SelfView; onGo: (more
         ) : view.kind === "whose" ? (
           <div data-testid="whose-place">
             <h1 className="pg-h2">Is that you?</h1>
-            <p className="pg-sub">{alreadyHere(view.name)} {IF_THATS_YOU}</p>
+            <p className="pg-sub">{alreadyHere(view.name)} {view.added ? IF_ADDED_NAME : IF_THATS_YOU}</p>
             <div className="pg-center">
               <button type="button" className="pg-btn" onClick={() => onGo({ guestPlace: "mine" })}>Yes, that&apos;s me</button>
               <button type="button" className="pg-btn pg-btn--tinted" onClick={() => onGo({ guestPlace: "not_mine" })}>No, I&apos;m someone else</button>
@@ -87,7 +87,7 @@ export function SelfScreen({ view, onGo, onBack }: { view: SelfView; onGo: (more
           </div>
         ) : view.kind === "not_on" ? (
           <>
-            <p className="pg-note" role="status">{NOT_ON[view.why]}</p>
+            <p className="pg-note" role="status">{view.note ?? NOT_ON[view.why]}</p>
             <div className="pg-center">{back}</div>
           </>
         ) : view.kind === "leave" ? (

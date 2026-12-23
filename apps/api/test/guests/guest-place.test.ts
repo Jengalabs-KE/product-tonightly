@@ -4,6 +4,7 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { caller, expectApiError, seedPlaces, signIn, testEnv, tomorrowEvening, type TestEnv } from "../helpers";
+import { testCode } from "../contract/bookings-self-helpers";
 
 let env: TestEnv;
 beforeAll(async () => {
@@ -35,7 +36,7 @@ const join = async (who: { raw: ReturnType<typeof caller>["raw"] }, said: object
   const { guestPlace, ...rest } = { guestPlace: tokens ? "mine" : undefined, ...said } as { guestPlace?: string };
   const body = guestPlace ? { ...rest, guestPlace } : rest;
   const res = await who.raw("POST", "/plans/join", body, tokens ? { "x-guest-tokens": tokens.join(",") } : {});
-  return { status: res.status, body: (await res.json()) as { guestPlaceQuestion?: { firstName: string }; notOnPlan?: string; state?: string; joinApproved?: boolean; waitingPosition?: number; guestPlace?: { sentAt: number; foodNeedsMoved: boolean } } };
+  return { status: res.status, body: (await res.json()) as { guestPlaceQuestion?: { firstName: string; addedByOrganiser?: boolean }; addedName?: { firstName: string }; notOnPlan?: string; state?: string; joinApproved?: boolean; waitingPosition?: number; guestPlace?: { sentAt: number; foodNeedsMoved: boolean } } };
 };
 const guests = (p: P) => env.admin.sql<{ firstName: string; state: string }[]>`select first_name, state from public.plan_guests where plan_id = ${p.id} order by created_at`;
 const inCount = async (p: P) => (await caller(env).client.call("getGuestPlan", { params: { linkCode: p.code } })).inCount;
@@ -365,5 +366,121 @@ describe("a No is a No", () => {
     const line = await env.admin.sql<{ guestId: string | null; offeredAt: Date | null }[]>`select guest_id, offered_at from public.plan_seat_line where plan_id = ${p.id}`;
     expect(line).toEqual([{ guestId: expect.any(String), offeredAt: expect.any(Date) }]);
     expect(await inCount(p)).toBe(1);
+  });
+});
+
+describe("a name the organiser added stays the organiser's", () => {
+  /** The organiser adds Baraka, and somebody joins from the link with that name. */
+  async function named(p: P) {
+    const { guests: list } = await p.a.client.call("addNamedGuest", { params: { planId: p.id }, body: { firstName: "Baraka", theyKnow: true } });
+    const id = list.find((g) => g.kind === "named")!.guestId;
+    const { token } = await caller(env).client.call("claimGuestName", { params: { linkCode: p.code }, body: { chipId: id } });
+    const g = caller(env, { headers: { "x-guest-token": token } });
+    await g.client.call("voteGuestPlan", { params: { linkCode: p.code }, body: { pitchId: p.pitched[0]!, value: "in" } });
+    return { id, token };
+  }
+  const told = (p: P) => env.admin.sql<{ payload: object }[]>`
+    select payload from public.notifications where user_id = ${p.a.userId} and type = 'plan_added_name_joined'`;
+  const undo = (p: P, guestId: string) => p.a.client.call("undoGuestClaim", { params: { planId: p.id, guestId } });
+
+  it("the question says so, and asking changes nothing and tells nobody", async () => {
+    const p = await plan();
+    const g = await named(p);
+    const r = await join(await signIn(env), { linkCode: p.code, guestPlace: undefined }, [g.token]);
+    expect(r.body).toMatchObject({ joinApproved: false, guestPlaceQuestion: { firstName: "Baraka", addedByOrganiser: true } });
+    expect(await members(p)).toEqual([]);
+    expect(await told(p)).toHaveLength(0);
+  });
+
+  it.each([["in", "in", 3], ["out", "out", 2]] as const)("yes, and %s: they join as themself, the name still counts, the organiser is told and can undo", async (answer, state, count) => {
+    const p = await plan();
+    const g = await named(p);
+    const b = await signIn(env);
+    const r = await join(b, { linkCode: p.code, answer }, [g.token]);
+    expect(r.body).toMatchObject({ state, joinApproved: true, addedName: { firstName: "Baraka" } });
+    expect(r.body.guestPlace).toBeUndefined();
+    expect(await guests(p)).toEqual([{ firstName: "Baraka", state: "in" }]);
+    expect(await members(p)).toEqual([{ userId: b.userId, state, joinApproved: true }]);
+    expect(await inCount(p)).toBe(count);
+    expect((await votes(p))[0]).toMatchObject({ userId: null, guestId: g.id });
+    expect(await told(p)).toEqual([{ payload: { planId: p.id } }]);
+    expect((await undo(p, g.id)).guests).toMatchObject([{ guestId: g.id, claimed: false, state: "in" }]);
+    expect(await votes(p)).toEqual([]);
+    expect(await inCount(p)).toBe(count);
+  });
+
+  it.each(["in", "out", "keep"] as const)("a member already, who says %s: the name stays and the organiser is told once", async (answer) => {
+    const p = await plan();
+    const g = await named(p);
+    const b = await signIn(env);
+    await join(b, { linkCode: p.code });
+    for (let i = 0; i < 2; i++) {
+      const r = await join(b, { linkCode: p.code, answer }, [g.token]);
+      expect(r.body).toMatchObject({ state: "in", addedName: { firstName: "Baraka" } });
+      expect(r.body.guestPlace).toBeUndefined();
+    }
+    expect(await guests(p)).toEqual([{ firstName: "Baraka", state: "in" }]);
+    expect(await told(p)).toHaveLength(1);
+    expect((await undo(p, g.id)).guests).toMatchObject([{ claimed: false, state: "in" }]);
+  });
+
+  it("moving the place only, by someone not on the plan: nothing changes, and they hear why", async () => {
+    const p = await plan();
+    const g = await named(p);
+    const r = await join(await signIn(env), { linkCode: p.code, answer: "keep" }, [g.token]);
+    expect(r.body).toMatchObject({ notOnPlan: "no_guest_place", addedName: { firstName: "Baraka" } });
+    expect(await members(p)).toEqual([]);
+    expect(await guests(p)).toHaveLength(1);
+    expect(await told(p)).toHaveLength(0);
+  });
+
+  it("not theirs: they join as new and the organiser is told nothing", async () => {
+    const p = await plan();
+    const g = await named(p);
+    const r = await join(await signIn(env), { linkCode: p.code, guestPlace: "not_mine" }, [g.token]);
+    expect(r.body).toMatchObject({ state: "in", joinApproved: true });
+    expect(r.body.addedName).toBeUndefined();
+    expect(await told(p)).toHaveLength(0);
+  });
+
+  it("where the organiser lets people in, an added name lets nobody past that, and a No takes nothing off", async () => {
+    const p = await plan();
+    const g = await named(p);
+    await needApproval(p);
+    expect((await join(await signIn(env), { linkCode: p.code, answer: "out" }, [g.token])).body).toMatchObject({ notOnPlan: "nothing_to_cancel", addedName: { firstName: "Baraka" } });
+    expect((await join(await signIn(env), { linkCode: p.code }, [g.token])).body).toMatchObject({ joinApproved: false, addedName: { firstName: "Baraka" } });
+    expect(await guests(p)).toEqual([{ firstName: "Baraka", state: "in" }]);
+  });
+
+  it("with a place of their own as well, that one moves and the name stays", async () => {
+    const p = await plan();
+    const g = await named(p);
+    const own = await guest(p, "Amani");
+    expect((await join(await signIn(env), { linkCode: p.code }, [g.token, own.token])).body.guestPlace).toMatchObject({ sentAt: 1 });
+    expect(await guests(p)).toEqual([{ firstName: "Baraka", state: "in" }]);
+  });
+});
+
+describe("a No over their own guest place is heard", () => {
+  it("on a booked plan the organiser is offered the smaller table, once", async () => {
+    const p = await plan();
+    const g = await guest(p);
+    await guest(p, "Zuri");
+    await env.admin.sql`update public.plans set status = 'booking', decided_pitch_id = ${p.pitched[0]!} where id = ${p.id}`;
+    const offers = () => env.admin.sql`select 1 from public.notifications where user_id = ${p.a.userId} and type = 'plan_resize_offer'`;
+    await env.admin.sql`insert into public.bookings (plan_id, place_id, requested_by, attempt, route, state, requested_slot, party_size, code)
+      select ${p.id}, place_id, ${p.a.userId}, 1, 'call_self', 'handed_off', now() + interval '1 day', 3, ${testCode()} from public.pitches where id = ${p.pitched[0]!}`;
+    expect((await join(await signIn(env), { linkCode: p.code, answer: "out" }, [g.token])).body).toMatchObject({ state: "out", guestPlace: {} });
+    expect(await offers()).toHaveLength(1);
+  });
+
+  it("someone the organiser had also invited in the app: the can't they gave from the link stays a can't", async () => {
+    const p = await plan();
+    const b = await signIn(env);
+    await env.admin.sql`insert into public.plan_members (plan_id, user_id, role, state, joined_via) values (${p.id}, ${b.userId}, 'member', 'invited', 'app')`;
+    const g = await guest(p);
+    await g.client.call("answerGuestPlan", { params: { linkCode: p.code }, body: { state: "out" } });
+    expect((await join(b, { linkCode: p.code, answer: "keep" }, [g.token])).body).toMatchObject({ state: "out", guestPlace: {} });
+    expect(await members(p)).toEqual([{ userId: b.userId, state: "out", joinApproved: true }]);
   });
 });

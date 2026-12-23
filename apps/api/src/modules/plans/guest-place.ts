@@ -9,9 +9,13 @@
  *
  * The token proves which browser, not which person: a browser can be shared, and a guest has no sign-out. So the
  * caller moves a place only when the request says the person confirmed it is theirs (`guestPlace: "mine"`).
+ *
+ * A name the organiser added never moves (plan/12 1.4): only they take it off, and they can undo who joined
+ * with it. The person is on the plan as themself, the name stays as it was, and the organiser is told.
  */
 import type { Tx } from "../../lib/db";
 import { sha256 } from "../../lib/crypto";
+import { queueNotification } from "../whatsapp/notify-lib";
 
 export const GUEST_TOKENS_HEADER = "x-guest-tokens";
 /** More than a browser holds in practice; the rest is not read. */
@@ -21,6 +25,8 @@ const TOKEN = /^gst_[A-Za-z0-9_-]{20,64}$/;
 export interface GuestPlace {
   id: string;
   firstName: string;
+  /** A name the organiser added: it is theirs, and never moves. */
+  addedByOrganiser: boolean;
   state: "invited" | "in" | "out";
   /** When they said so: on an "I decide" plan an answer from before a change is an old one. */
   answeredAt: Date;
@@ -34,13 +40,14 @@ export async function ownGuestPlace(tx: Tx, planId: string, header: string | und
   const hashes = tokens.map((t) => (TOKEN.test(t) ? sha256(t) : ""));
   if (!hashes.some(Boolean)) return null;
   // One person has one place. A light guest from before the link was reset is refused, as on the guest page;
-  // so is a guest the organiser has not let in: joining must not get past that.
-  const [g] = await tx<{ id: string; firstName: string; state: GuestPlace["state"]; answeredAt: Date; tokenHash: string }[]>`
-    select g.id, g.first_name, g.state, coalesce(g.answered_at, g.created_at) as answered_at, g.token_hash from public.plan_guests g join public.plans p on p.id = g.plan_id
+  // so is a guest the organiser has not let in: joining must not get past that. A place they made themselves
+  // comes before a name the organiser added.
+  const [g] = await tx<{ id: string; firstName: string; state: GuestPlace["state"]; answeredAt: Date; tokenHash: string; addedByOrganiser: boolean }[]>`
+    select g.id, g.first_name, g.kind = 'named' as added_by_organiser, g.state, coalesce(g.answered_at, g.created_at) as answered_at, g.token_hash from public.plan_guests g join public.plans p on p.id = g.plan_id
      where g.plan_id = ${planId} and g.token_hash = any(${hashes.filter(Boolean)}::text[]) and g.join_approved
        and (g.kind = 'named' or p.link_reset_at is null or g.created_at >= p.link_reset_at)
-     order by g.created_at, g.id limit 1 for update of g`;
-  return g ? { id: g.id, firstName: g.firstName, state: g.state, answeredAt: g.answeredAt, sentAt: hashes.indexOf(g.tokenHash) } : null;
+     order by g.kind = 'named', g.created_at, g.id limit 1 for update of g`;
+  return g ? { id: g.id, firstName: g.firstName, addedByOrganiser: g.addedByOrganiser, state: g.state, answeredAt: g.answeredAt, sentAt: hashes.indexOf(g.tokenHash) } : null;
 }
 
 /**
@@ -55,6 +62,7 @@ export async function ownGuestPlace(tx: Tx, planId: string, header: string | und
  * guest write one.
  */
 export async function moveGuestPlace(tx: Tx, planId: string, userId: string, guest: GuestPlace, letSeatGo: boolean): Promise<{ foodNeedsMoved: boolean }> {
+  if (guest.addedByOrganiser) throw new Error("A name the organiser added does not move.");
   const g = guest.id;
   // One set of votes: a member who has voted keeps theirs, and the guest's go with the guest.
   await tx`update public.votes set user_id = ${userId}, guest_id = null, updated_at = now()
@@ -89,6 +97,16 @@ export async function moveGuestPlace(tx: Tx, planId: string, userId: string, gue
              do update set offered_at = excluded.offered_at, offer_expires_at = excluded.offer_expires_at, lapsed_at = null, updated_at = now()`;
   await tx`delete from public.plan_guests where plan_id = ${planId} and id = ${g}`;
   return { foodNeedsMoved };
+}
+
+/** The question a join asks before anything changes: this browser holds a place, is it yours? */
+export const whosePlace = (g: GuestPlace) => ({ firstName: g.firstName, ...(g.addedByOrganiser ? { addedByOrganiser: true as const } : {}) });
+
+/** Somebody who joined with a name the organiser added now answers as themself: the organiser hears it once per person. */
+export async function tellAddedNameJoined(tx: Tx, plan: { id: string; organiserId: string | null }, userId: string, guest: GuestPlace): Promise<void> {
+  if (!plan.organiserId || plan.organiserId === userId) return;
+  await queueNotification(tx, { userId: plan.organiserId, type: "plan_added_name_joined", payload: { planId: plan.id },
+    dedupeKey: `plan_added_name_joined:${plan.id}:${guest.id}:${userId}` });
 }
 
 /** Money stays in the bill: the guest's part becomes the member's, unless the member already has one there. */

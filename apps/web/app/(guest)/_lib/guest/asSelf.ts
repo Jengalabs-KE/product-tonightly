@@ -1,6 +1,7 @@
 /** What a signed-in person's tap on a plan link does: they join as themself, then their answer is saved as theirs. */
 import type { Client, RequestOf, ResponseOf } from "@tonightly/contracts";
 import type { VoteValue } from "./contract";
+import { addedNameStays } from "./signedIn";
 
 export type SelfChoice = { kind: "vote"; pitchId: string; value: VoteValue } | { kind: "answer"; state: "in" | "out" }
   /** "That's me": only move this browser's guest place to the account, as it stands. */
@@ -12,8 +13,8 @@ export type SelfResult =
   | { kind: "joined"; planId: string; /** Something the person should know before the plan opens. */ note: string | null }
   | { kind: "asked"; /** Their tap was a vote, and it is lost. */ voted: boolean }
   /** This browser holds someone's place on the plan: theirs? Nothing was sent. */
-  | { kind: "whose"; name: string }
-  | { kind: "not_on"; why: NonNullable<Joined["notOnPlan"]> }
+  | { kind: "whose"; name: string; /** A name the organiser added: it stays. */ added: boolean }
+  | { kind: "not_on"; why: NonNullable<Joined["notOnPlan"]>; /** Said instead of the reason. */ note?: string }
   | { kind: "leave"; organiser: string | null }
   /** The organiser changed the question since the page was drawn: nothing was sent. */
   | { kind: "changed" };
@@ -36,13 +37,15 @@ export async function answerAsSelf(d: SelfDeps, code: string, choice: SelfChoice
   // Only In says "I'm coming". Maybe or Pass over their own guest place leaves what they said there.
   const keep = choice.kind === "claim" || (choice.kind === "vote" && choice.value !== "in" && said.guestPlace === "mine");
   const r = await d.join({ linkCode: code, ...said, ...(no ? { answer: "out" as const } : keep ? { answer: "keep" as const } : {}) });
-  if (r.guestPlaceQuestion) return { kind: "whose", name: r.guestPlaceQuestion.firstName };
+  if (r.guestPlaceQuestion) return { kind: "whose", name: r.guestPlaceQuestion.firstName, added: r.guestPlaceQuestion.addedByOrganiser === true };
   if (r.leaveFirstQuestion) return { kind: "leave", organiser: r.leaveFirstQuestion.firstOrganiserFirstName };
-  if (r.notOnPlan) return { kind: "not_on", why: r.notOnPlan };
+  if (r.notOnPlan) return { kind: "not_on", why: r.notOnPlan, ...(r.addedName ? { note: addedNameStays(r.addedName.firstName) } : {}) };
   if (!r.joinApproved) return { kind: "asked", voted: choice.kind === "vote" };
   const params = { planId: r.planId };
   const waiting = r.waitingPosition != null;
   const notes = r.guestPlace?.foodNeedsMoved === false ? [FOOD_NEEDS_NOTE] : [];
+  // "That's me" on the page promised a move; every other tap was asked first and told the name stays.
+  if (r.addedName && choice.kind === "claim") notes.push(addedNameStays(r.addedName.firstName));
   try {
     if (choice.kind === "answer") {
       if (choice.state === "out" || rev !== undefined || (r.state !== "in" && !waiting))

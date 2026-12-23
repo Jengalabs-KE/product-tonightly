@@ -10,12 +10,11 @@
  *   Claims:  `venue_claims` (the admin console's Venue claims page).
  *
  * Repeats: one open report per person per listing, and no new one for 24 hours after it was filed
- * (a safety concern is filed anyway, unless it repeats an open or recent safety report). What is new
- * in a repeat is kept on the open report. Ten new reports a person a day. One waiting claim per person per place, three requests a day, and a
+ * (a safety concern is filed anyway, unless it repeats an open report or says nothing new after a
+ * recent safety report). What is new in a repeat is kept on the open report. Ten new reports a person a day. One waiting claim per person per place, three requests a day, and a
  * week's wait after we turn one down.
  */
 import {
-  LISTING_NOTE_MAX,
   LISTING_REPORTS_PER_DAY,
   LISTING_REPORT_REASONS,
   PAGE_CLAIMS_PER_DAY,
@@ -27,6 +26,7 @@ import {
 import type { Tx } from "../../lib/db";
 import { ApiError, bad, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
+import { hasLines, joinNotes } from "../../lib/report-note";
 import { dueTimes } from "../takes/shared";
 
 const TABLE: Record<ListingKind, "places" | "events"> = { place: "places", event: "events" };
@@ -45,25 +45,27 @@ type ReportBody = { kind: ListingKind; id: string; reason: ListingReportReason; 
 /**
  * The one report this person already has on this listing that stops a new one, if any: an open one,
  * or one filed in the last 24 hours. A safety concern is only a repeat of an open report or of a
- * recent safety report: a decision on something else must never swallow it.
+ * recent safety report that already holds its words: a decision on something else, or on older words,
+ * must never swallow it.
+ *
+ * The row stays locked, so staff can't decide it while words are added to it. When a decision got
+ * there first, this waits for it and then reads the report as decided.
  */
-async function ownReport(tx: Tx, userId: string, table: string, id: string, urgent: boolean) {
+async function ownReport(tx: Tx, userId: string, table: string, id: string, urgent: boolean, words: string) {
   const [r] = await tx<{ id: string; reason: ListingReportReason; note: string | null; open: boolean }[]>`
     select id, reason, note, status in ('open', 'reviewing') as open from public.reports
      where reporter_id = ${userId} and target_table = ${table} and target_id = ${id}
        and (status in ('open', 'reviewing')
-            or (created_at > now() - interval '24 hours' and (not ${urgent} or reason = 'safety')))
-     order by open desc, created_at desc limit 1`;
+            or (created_at > now() - interval '24 hours' and (not ${urgent} or (reason = 'safety' and position(${words} in coalesce(note, '')) > 0))))
+     order by open desc, created_at desc limit 1
+       for update`;
   return r ?? null;
 }
 
-/** Both notes within the database's limit. The one that matters more is kept whole. */
-function joinNotes(old: string | null, added: string, addedFirst: boolean): string {
-  if (!old) return added.slice(0, LISTING_NOTE_MAX);
-  if (!added || old.includes(added)) return old;
-  const room = (keep: string) => Math.max(0, LISTING_NOTE_MAX - keep.length - 1);
-  const joined = addedFirst ? `${old.slice(0, room(added))}\n${added}` : `${old}\n${added.slice(0, room(old))}`;
-  return joined.trim().slice(0, LISTING_NOTE_MAX);
+/** A reason in words, for a note. Empty for "something else", which is no fact of its own. */
+function alsoFact(kind: ListingKind, reason: ListingReportReason): string {
+  const label = isFieldClaim(reason) && LISTING_REPORT_REASONS[kind].find((x) => x.key === reason)?.label;
+  return label ? `Also: ${label}.` : "";
 }
 
 /** The freshness signal: the same fact from the same person counts once a month. */
@@ -84,21 +86,22 @@ async function signal(tx: Tx, userId: string, table: string, body: ReportBody) {
 async function settleRepeat(tx: Tx, userId: string, table: string, body: ReportBody) {
   await tx`select pg_advisory_xact_lock(hashtextextended(${`listing_report|${userId}|${table}|${body.id}`}, 0))`;
   const urgent = body.reason === "safety";
-  const mine = await ownReport(tx, userId, table, body.id, urgent);
+  const mine = await ownReport(tx, userId, table, body.id, urgent, body.note ?? "");
   if (!mine) return null;
   if (!mine.open) return { received: true as const, repeat: true, checked: true };
 
   const moveUp = urgent && mine.reason !== "safety";
   // A different fact from the one on the report is written in the note, where staff will see it.
-  const also = !urgent && body.reason !== mine.reason && isFieldClaim(body.reason)
-    ? `Also: ${LISTING_REPORT_REASONS[body.kind].find((x) => x.key === body.reason)!.label}.`
-    : "";
+  const also = !urgent && body.reason !== mine.reason ? alsoFact(body.kind, body.reason) : "";
   const added = [also, body.note ?? ""].filter(Boolean).join(" ");
-  const note = added ? joinNotes(mine.note, added, urgent || mine.reason !== "safety") : mine.note;
+  // Moving up replaces the reason, so the first fact goes into the note too, before the person's words.
+  const old = moveUp ? [alsoFact(body.kind, mine.reason), mine.note ?? ""].filter(Boolean).join(" ") || null : mine.note;
+  const note = added && !hasLines(old, added) ? joinNotes(old, added, { moveUp }) : old;
   if (moveUp) {
     const { dueBy, firstLookBy } = await dueTimes(tx, "safety");
+    // Never later than it was due before.
     await tx`update public.reports set reason = 'safety', category = 'safety', target_field = null,
-                    note = ${note}, due_by = ${dueBy}, first_look_by = ${firstLookBy}
+                    note = ${note}, due_by = least(due_by, ${dueBy}::timestamptz), first_look_by = ${firstLookBy}
               where id = ${mine.id}`;
   } else if (note !== mine.note) {
     await tx`update public.reports set note = ${note} where id = ${mine.id}`;
@@ -150,8 +153,13 @@ export const listingHandlers: Handlers = {
         on conflict (reporter_id, target_table, target_id) where status in ('open', 'reviewing') and reporter_id is not null
         do nothing
         returning id`;
-      // Only a report filed by another route can be in the way here: keep these details on it.
-      if (!r) return (await settleRepeat(tx, user.userId, table, body)) ?? { received: true as const, repeat: true };
+      if (!r) {
+        // Only a report filed by another route can be in the way here: keep these details on it. If it
+        // was decided meanwhile, nothing is stored: say so, never "we have it".
+        const other = await settleRepeat(tx, user.userId, table, body);
+        if (!other) throw new ApiError(409, "conflict", "That didn't go through. Please send it again.");
+        return other;
+      }
       await signal(tx, user.userId, table, body);
       return { received: true as const, repeat: false };
     });

@@ -2,7 +2,7 @@
 
 Status: finished
 Ran as: model opus, effort medium (as the brief sets).
-Branch: `claude/pxdrill-fix1-hs0irk`. It holds the pxdrill build merged onto main at d826d8c9c. One conflict, in `apps/web/app/(consumer)/plans/page.tsx`, settled the way the review says (both sides kept).
+Branch: `claude/pxdrill-fix1-hs0irk`. It holds the pxdrill build merged with main at e75d7fa89 (main moved during the work). Two small conflicts, both sides kept: `apps/web/app/(consumer)/plans/page.tsx`, as the review says, and the new tests at the end of `apps/web/src/consumer/test/pf27fix.test.tsx`.
 
 ## Read this first
 
@@ -21,7 +21,7 @@ This follows Nilay's recorded words of 22 Dec 2026: "Keep it on events" and "but
 | 3. Older rules lost the place link | The link stays, so video counts, ticket alerts, search, feeds and collections see the closed venue as on main |
 | 4. A purge left the source's words in the tag | The tag holds two IDs and a date, no text. It is deleted when the event is hidden, so also by a purge |
 
-- **Migration:** renamed to `20261223190000_pxdrill_01_takedown_followups.sql`. No other pushed branch uses that number. No migration on main is changed. A database that already ran the unlanded `20261223150000` must be rebuilt.
+- **Migration:** renamed to `20261223190000_pxdrill_01_takedown_followups.sql`. No other pushed branch uses that number (checked last thing; 160000 and 170000 went to pxrep while this was built). No other pushed branch uses that number. No migration on main is changed. A database that already ran the unlanded `20261223150000` must be rebuilt.
 - **Tag:** when the nightly job drops the link to a closed venue, the tag stays.
 - **Console:** the texts say the name stays. The takedown page lists an event once when it is both linked and tagged.
 - **Runbooks:** both takedown runbooks say what happens now.
@@ -36,21 +36,33 @@ Database tests ran on throwaway local databases: "before" is the build's migrati
 | --- | --- | --- |
 | `pxdrill_takedown_followups_test.sql` (majors 1, 3, 4) | `53 ok, 13 not ok` | `66 ok, 0 not ok` |
 | `pdytb_youtube_counts_test.sql` (major 3) | `43 ok, 1 not ok` | `44 ok, 0 not ok` |
-| Nightly job, new test, 4 cases (major 2) | 3 of 4 failed | passed, in the 68 below |
-| Console: listed once | `1 failed, 5 passed (6)` | passed, in the 113 below |
+| Nightly job, new test, 4 cases (major 2) | 3 of 4 failed | 4 of 4 passed |
+| Console: listed once | `1 failed, 5 passed (6)` | passed, in the 114 below |
 
-Other runs, all after the fix:
+On the final merge with main e75d7fa89, database built from zero (136 migrations):
+
+    database pxdrill_takedown_followups:             66 ok, 0 not ok
+    database pdytb_youtube_counts:                   44 ok, 0 not ok
+    database pf18_removed_listing_questions:         40 ok, 0 not ok
+    database ps2013_takedown_drill:                  175 ok, 0 not ok
+    database 001_coverage:                           1869 ok, 0 not ok
+    database 005_purge_drill, 010_purge_guard:       72 ok and 25 ok, 0 not ok
+    database ps212_discovery_takedown, pt28_freed_alerts:  8 ok and 34 ok, 0 not ok
+    discovery test_writer.py, on Postgres:           24 passed
+    console, database (queue, actions, rights, review-fixes):  Test Files 4 passed (4); Tests 118 passed (118)
+    console, unit:                                   Test Files 14 passed (14); Tests 114 passed (114)
+    web, pf27fix (run alone, 3 times):               Tests 49 passed (49)
+    phone, pf27:                                     Test Files 1 passed (1); Tests 14 passed (14)
+    typecheck console, web, phone; lint of the changed console and web files:  no errors
+
+With the same fix, just before main moved:
 
     database, 43 of 67 files (takedown, purge, removal, search, alerts):  4562 ok, 0 not ok, 0 errors
-    discovery test_writer.py, test_writer_live_match.py, on Postgres:      68 passed
-    takedown drill, infra/jobs/drill:                                      162 passed in 6.72s
-    console, database (queue, actions, rights, review-fixes):              Test Files 4 passed (4); Tests 116 passed (116)
-    console, unit:                                                         Test Files 14 passed (14); Tests 113 passed (113)
-    api, removed-match:                                                    Tests 6 passed (6)
-    api, takedown-everywhere:                                              Tests 2 passed (2)
-    web, pf27 and pf27fix:                                                 Test Files 2 passed (2); Tests 57 passed (57)
-    phone, pf27:                                                           MOBILE_LINE
-    typecheck console and web, lint of the changed console files:          no errors
+    discovery test_writer.py and test_writer_live_match.py:  68 passed
+    takedown drill, infra/jobs/drill:                162 passed in 6.72s
+    api, removed-match and takedown-everywhere:      Tests 6 passed (6) and 2 passed (2)
+
+One web run had a failure: `Tests 1 failed | 71 passed (72)`, "a refused refresh clears kept plans and opened links". That test is main's own and this work does not touch it. It failed once while three jobs ran at the same time, and passed 3 of 3 alone. It looks like a test that depends on timing.
 
 The drill's tests ran directly in Python 3.12 with the pinned packages, not in the ingest image.
 

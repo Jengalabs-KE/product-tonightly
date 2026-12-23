@@ -121,7 +121,7 @@ export default async function Moderation() {
                     {r.category === "safety" || r.category === "harm" || r.category === "legal" ? <strong>{show(r.category)}</strong> : null}
                   </td>
                   <td>
-                    <ActionForm action="report.decide" fixed={{ reportId: r.id }} submit="Decide" inline>
+                    <ActionForm action="report.decide" fixed={{ reportId: r.id, seen: r.updated_at }} submit="Decide" inline>
                       <div className="field">
                         <select name="action" aria-label="Action" defaultValue="dismiss">
                           {(ACTIONS[t] ?? ACTIONS.party_details!).map((a) => (

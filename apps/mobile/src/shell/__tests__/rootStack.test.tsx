@@ -6,8 +6,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import type { SessionState } from "../session";
+
 type Options = { animation?: string; animationDuration?: number };
-const seen = vi.hoisted(() => ({ options: undefined as unknown, screens: {} as Record<string, unknown>, haptics: null as unknown, switchOn: false }));
+const seen = vi.hoisted(() => ({ options: undefined as unknown, screens: {} as Record<string, unknown>, haptics: null as unknown, switchOn: false, path: "/" }));
 
 vi.mock("expo-router", async () => {
   const React = await import("react");
@@ -19,7 +21,7 @@ vi.mock("expo-router", async () => {
     React.useEffect(() => { seen.options = screenOptions; seen.haptics = play; seen.screens = screens; });
     return null;
   }
-  return { router, useRouter: () => router, useLocalSearchParams: () => ({}), usePathname: () => "/", useFocusEffect: () => undefined, Redirect: () => null, Stack: Object.assign(Stack, { Screen: () => null }) };
+  return { router, useRouter: () => router, useLocalSearchParams: () => ({}), usePathname: () => seen.path, useFocusEffect: () => undefined, Redirect: () => null, Stack: Object.assign(Stack, { Screen: () => null }) };
 });
 vi.mock("expo-font", () => ({ useFonts: () => [true, null] }));
 vi.mock("expo-status-bar", () => ({ StatusBar: () => null }));
@@ -31,12 +33,15 @@ vi.mock("../haptics", () => ({ playHaptic: engine }));
 vi.mock("@/src/features/settings/appearance", async (real) => ({ ...(await real<object>()), useReduceMotionSwitch: () => seen.switchOn }));
 
 const { RootLayout, PHOTO_PAGES, photoPageMove } = await import("../RootLayout");
+const { SessionStore } = await import("../session");
+const { router } = await import("./setup");
 const { SHARED_PHOTO } = await import("@/src/ui/sharedPhoto");
 const options = () => seen.options as Options | undefined;
 
 beforeEach(() => {
   seen.options = undefined;
   seen.switchOn = false;
+  seen.path = "/";
   engine.mockClear();
   vi.spyOn(AccessibilityInfo, "isReduceMotionEnabled").mockResolvedValue(false);
 });
@@ -91,6 +96,37 @@ describe("the pages a card's photo grows into (M6-02)", () => {
     } finally {
       flags.android = true;
       Object.defineProperty(Platform, "OS", { value: was, configurable: true, writable: true });
+    }
+  });
+});
+
+// A link or a tapped notification opens its page without passing the start screen (pxname review 1, finding 1).
+describe("an account with no name", () => {
+  const open = async (path: string, user: { firstName: string | null; deleteAt?: string } | null) => {
+    seen.path = path;
+    vi.spyOn(SessionStore.prototype, "restore").mockImplementation(async function (this: unknown) {
+      const state = user ? { status: "signedIn", isNewAccount: false, user: { id: "u-made-up", ...user } } : { status: "signedOut" };
+      (this as { set(s: SessionState): void }).set(state as SessionState);
+    });
+    router.replace.mockClear();
+    render(<RootLayout />);
+    await waitFor(() => expect(options()).toBeTruthy());
+    return router.replace.mock.calls;
+  };
+
+  it.each(["/plan/00000000-0000-4000-8000-000000000001", "/place/00000000-0000-4000-8000-000000000001", "/tonight", "/me", "/taste"])("%s goes to the name step", async (path) => {
+    expect(await open(path, { firstName: null })).toEqual([["/name"]]);
+  });
+
+  it.each(["/", "/code", "/name", "/settings"])("%s is left alone", async (path) => {
+    expect(await open(path, { firstName: null })).toEqual([]);
+  });
+
+  it("nobody else is moved: a named account, a signed-out visitor, an account waiting to be deleted", async () => {
+    for (const user of [{ firstName: "Amani" }, null, { firstName: null, deleteAt: "2026-12-29T09:00:00.000Z" }]) {
+      expect(await open("/tonight", user)).toEqual([]);
+      cleanup();
+      seen.options = undefined;
     }
   });
 });

@@ -50,6 +50,7 @@ import {
   ExploreRequestSchema,
   eventCard,
   exploreWindow,
+  hoursKnown,
   limitOf,
   openIn,
   placeCard,
@@ -132,15 +133,30 @@ export function waNumber(raw: string | null | undefined): string | null {
   }
 }
 
+const DAY_KEYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+
+/** "HH:MM-HH:MM" or ["HH:MM", "HH:MM"]. */
+function rangeOf(raw: unknown): { open: string; close: string } | null {
+  const [a, b] = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split("-") : [];
+  const ok = (x: unknown): x is string => typeof x === "string" && /^\d{2}:\d{2}$/.test(x);
+  return ok(a) && ok(b) ? { open: a, close: b } : null;
+}
+
 export function hoursFrom(raw: unknown): OpeningHours[] {
   if (!raw || typeof raw !== "object") return [];
+  const h = raw as Record<string, unknown>;
   const out: OpeningHours[] = [];
-  for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    if (!/^[0-6]$/.test(k) || !Array.isArray(v)) continue;
-    for (const range of v) {
-      const m = typeof range === "string" ? /^(\d{2}:\d{2})-(\d{2}:\d{2})$/.exec(range) : null;
-      if (m) out.push({ days: [(Number(k) + 1) % 7], open: m[1]!, close: m[2]! });
-    }
+  for (let d = 0; d < 7; d++) {
+    const list = h[String(d)] ?? h[DAY_KEYS[d]!];
+    if (!Array.isArray(list)) continue;
+    for (const r of list.map(rangeOf)) if (r) out.push({ days: [(d + 1) % 7], ...r });
+  }
+  // A special day (a holiday, a closure) replaces the weekly hours on its date.
+  for (const s of Array.isArray(h.special) ? (h.special as { date?: unknown; ranges?: unknown }[]) : []) {
+    if (typeof s?.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s.date)) continue;
+    const ranges = (Array.isArray(s.ranges) ? s.ranges : []).map(rangeOf).filter((r) => r !== null);
+    if (!ranges.length) out.push({ days: [], open: "00:00", close: "00:00", date: s.date, closed: true });
+    for (const r of ranges) out.push({ days: [], ...r, date: s.date });
   }
   return out;
 }
@@ -348,6 +364,7 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
       trust: verified ? "verified" : "found",
       confidence: r.confidence ?? 0.6,
       checkedAt,
+      verifiedAt: r.lastVerified ? new Date(r.lastVerified).toISOString() : null,
       sources: [{ url: r.website && /^https?:\/\//.test(r.website) ? r.website : `/places/${r.id}`, label, seenAt: checkedAt }],
     };
   }
@@ -579,14 +596,14 @@ export class DbCatalog implements PlacesSearch, ThingsSearch, VerificationQueue 
         }
         if (f.groupSize && f.groupSize >= 10 && (p.capacity === undefined || p.capacity < f.groupSize)) continue;
         // Unknown hours are not "closed": the place stays, and the finder adds the caution.
-        if (w.checkHours && p.hours.length && !openIn(p.hours, w.from, w.to, tz)) continue;
+        if (w.checkHours && hoursKnown(p.hours, w.from, w.to, tz) && !openIn(p.hours, w.from, w.to, tz)) continue;
         if (!priced(p.avgSpendKes) || (f.minAge !== undefined && p.ageMin !== undefined && f.minAge < p.ageMin)) continue;
         if (f.kids && (p.alcoholFocus || !(p.category === "family" || p.tags.some((t) => KID_TAGS.includes(t))))) continue;
         if (!set(p.tags.some((t) => OUTDOOR_TAGS.includes(t))) || (f.bookable && p.booking.kind === "walk_in")) continue;
-        const card = placeCard(p, w.from, w.to, tz);
+        const card = placeCard(p, w.from, w.to, tz, "KES", this.now());
         if (inParts(card) && sourced(card)) {
           places.push(card);
-          engineItems.push(thingPlaceItem(p, w.checkHours));
+          engineItems.push(thingPlaceItem(p, w.checkHours && hoursKnown(p.hours, w.from, w.to, tz)));
         }
       }
     }

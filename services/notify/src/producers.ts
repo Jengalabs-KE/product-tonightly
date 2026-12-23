@@ -66,6 +66,9 @@ export async function produceReminders(tx: Tx, env: ProducerEnv): Promise<number
      -- Plans remind once decided; parties do not vote, so they remind while they are on.
      where ((p.kind = 'plan' and p.status in ('locked', 'booking', 'booked'))
             or (p.kind = 'party' and p.status in ('gathering', 'voting', 'locked', 'booking', 'booked')))
+       -- U2: nobody is told to get ready for a winning event that is off (checked again at delivery).
+       and not exists (select 1 from public.pitches pi join public.events ev on ev.id = pi.event_id
+                        where pi.id = p.decided_pitch_id and ev.status in ('cancelled', 'postponed'))
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) between ${now} and ${new Date(now.getTime() + 40 * H)}
        and (${env.onlyUserId ?? null}::uuid is null
             or exists (select 1 from public.plan_members m where m.plan_id = p.id and m.user_id = ${env.onlyUserId ?? null}::uuid)
@@ -139,6 +142,9 @@ export async function produceReviewNudges(tx: Tx, env: ProducerEnv): Promise<num
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) >= ${from}
        and coalesce(b.confirmed_slot, lower(p.agreed_window), lower(p.proposed_window)) < ${to}
        and (${env.onlyUserId ?? null}::uuid is null or m.user_id = ${env.onlyUserId ?? null}::uuid)
+       -- Nobody is asked about a winning event that was called off (checked again at delivery).
+       and not exists (select 1 from public.pitches pi join public.events ev on ev.id = pi.event_id
+                        where pi.id = p.decided_pitch_id and ev.status in ('cancelled', 'postponed'))
        and not exists (select 1 from public.plan_night n where n.plan_id = p.id and n.user_id = m.user_id and n.went is not null)
        and not exists (select 1 from public.notifications x where x.user_id = m.user_id and x.dedupe_key = 'did_you_go:' || p.id::text)
        and not exists (select 1 from public.takes t where t.plan_id = p.id and t.author_id = m.user_id)`;

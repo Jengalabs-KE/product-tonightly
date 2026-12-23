@@ -8,7 +8,7 @@ import { icsFile } from "../../_lib/ics";
 import { directionsUrl, pitchMeta } from "../../_lib/places";
 import { art } from "./VoteCard";
 import { browserStore, markSeen, seen } from "../../_lib/prompt";
-import { webLink, type ResponseOf } from "@tonightly/contracts";
+import { comingOf, eventOffHeadline, eventStatusWord, webLink, type ResponseOf } from "@tonightly/contracts";
 import type { Place } from "../../_lib/types";
 
 type Event = ResponseOf<"getEvent">["event"];
@@ -52,7 +52,8 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
   const organiser = plan.members.find((m) => m.role === "organiser")?.firstName ?? "The organiser";
   // An event keeps its own time; a place takes the Plan's window.
   const win = event ? { start: event.startsAt, end: event.endsAt ?? event.startsAt } : plan.agreedWindow ?? plan.proposedWindow;
-  const going = plan.members.filter((m) => m.joinApproved && m.state !== "out");
+  const going = plan.members.filter((m) => m.joinApproved && m.state === "in");
+  const maybe = plan.members.filter((m) => m.joinApproved && m.state === "maybe").length;
 
   if (data.resultFailed) {
     return (
@@ -74,6 +75,9 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
   }
 
   const name = winner.target?.name ?? "The winning spot";
+  const changed = eventStatusWord(event?.status ?? winner.target?.eventStatus);
+  const off = eventOffHeadline(event?.status ?? winner.target?.eventStatus);
+  const goingCount = comingOf(plan).count;
   const runnerUps = result.runnerUpIds.map((id) => pitches.find((p) => p.id === id)?.target?.name).filter(Boolean) as string[];
   const loop = loopResultOf(plan);
   const loopReason = loop?.reason ?? null;
@@ -104,7 +108,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
     <>
       <section className="g-itson" aria-labelledby="g-itson-title">
         <div className={rise ? "g-moon g-moon-rise" : "g-moon"} aria-hidden><Mark size={88} dark label={null} /></div>
-        <Text variant="overline" color="inherit" as="p" className="g-hero-soft">{waitingConfirm ? "Nearly there" : "It's on"}</Text>
+        <Text variant="overline" color="inherit" as="p" className="g-hero-soft">{off ?? (waitingConfirm ? "Nearly there" : "It's on")}</Text>
         <Text variant="display" color="inherit" as="h2" id="g-itson-title">{name}</Text>
         {win ? <Text variant="body-lg" color="inherit" as="p" className="g-hero-soft">{formatWhen(plan.planDate, win)}</Text> : null}
         {waitingConfirm ? (
@@ -112,10 +116,11 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
         ) : null}
       </section>
 
+      {changed ? <Notice tone="warning" icon="warning">{changed}. The event page says so now. Check with {organiser} before you go.</Notice> : null}
       {plan.status === "booking" ? (
-        <Notice tone="dusk" icon="clock">Tilly is booking with {name}. You&apos;ll see it here when they answer.</Notice>
+        <Notice tone="dusk" icon="clock">The booking at {name} is being sorted. Ask {organiser} if you need to know more.</Notice>
       ) : plan.status === "booked" ? (
-        <Notice tone="success" icon="check-circle">Booked. {name} is confirmed.</Notice>
+        <Notice tone="success" icon="check-circle">This plan is marked as booked at {name}. Ask {organiser} for the booking details.</Notice>
       ) : null}
 
       <section className="g-card g-night" aria-labelledby="g-night-title">
@@ -136,7 +141,7 @@ export function ItsOn({ data, planId }: { data: PlanData; planId: string }) {
           <dl className="g-facts">
             <div><dt>When</dt><dd>{win ? (win.end === win.start ? formatTime(win.start) : formatRange(win.start, win.end)) : "To be agreed"}</dd></div>
             <div><dt>Where</dt><dd>{place?.address ?? event?.venueText ?? "Address on the way"}</dd></div>
-            <div><dt>Who</dt><dd className="g-row"><AvatarStack people={going.map((m) => ({ name: m.firstName ?? "Guest" }))} size={24} max={6} label={`${going.length} going`} /> {going.length} going</dd></div>
+            <div><dt>Who</dt><dd className="g-row"><AvatarStack people={going.map((m) => ({ name: m.firstName ?? "Guest" }))} size={24} max={6} label={`${goingCount} going`} /> {goingCount} going{maybe ? ` · ${maybe} maybe` : ""}</dd></div>
           </dl>
           <div className="g-actions">
             {place ? (

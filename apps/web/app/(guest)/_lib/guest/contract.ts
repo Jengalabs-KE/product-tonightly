@@ -76,7 +76,7 @@ export type GuestCard = {
   inCount: number;
   options: GuestOption[];
   /** Set once the plan is locked. */
-  winner: { pitchId: string; name: string; meta: string | null; photoUrl: string | null; why: string | null } | null;
+  winner: { pitchId: string; name: string; meta: string | null; photoUrl: string | null; why: string | null; eventStatus?: string | null } | null;
   /** Null until this browser has joined (no token, or the link alone). */
   you: { firstName: string; state: GuestState } | null;
   /** First names of who is in. Null until this guest is in: a stranger never gets names. */

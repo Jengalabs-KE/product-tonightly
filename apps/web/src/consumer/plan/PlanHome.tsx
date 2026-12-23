@@ -3,12 +3,12 @@
 // "It's on" and the night. Private answers (budget, no-gos, who voted what) never show to others.
 import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ApiCallError, type ResponseOf } from "@tonightly/contracts";
+import { eventOffHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
 import { UNDO_CALL_OFF_MS } from "../lib/optimistic";
 import { Button, LoadingState, Text } from "@tonightly/ui-web/v2";
 import { errorText, useSession } from "../session/SessionProvider";
 import { Chat } from "./Chat";
-import { Decided, LockPanel } from "./Decided";
+import type { Decided as DecidedPart, LockPanel as LockPart } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice } from "./kit";
 import { later } from "./later";
 import type { IDecideInitial } from "./IDecideHome";
@@ -22,8 +22,11 @@ import { canBringBack, isOpen } from "./words";
 const loading = <div className="plw-page"><LoadingState label="Loading the plan" /></div>;
 const LeaveSheet = later(() => import("./LeaveSheet").then((m) => m.LeaveSheet));
 const IDecideHome = later(() => import("./IDecideHome").then((m) => m.IDecideHome), loading);
+// The result and the lock panel need the plan first, so their code is fetched beside it, not with the page.
+const Decided = later(() => import("./Decided").then((m) => m.Decided), <LoadingState label="Loading the result" />);
+const LockPanel = later(() => import("./Decided").then((m) => m.LockPanel));
 /** For tests that draw the page without effects: fetches the parts that load after the first screen. */
-export const preloadPlanParts = () => Promise.all([IDecideHome.preload(), LeaveSheet.preload(), preloadPitchParts()]);
+export const preloadPlanParts = () => Promise.all([IDecideHome.preload(), LeaveSheet.preload(), Decided.preload(), LockPanel.preload(), preloadPitchParts()]);
 
 /** A state to start the page in, part by part. Tests and the screenshot script use it to draw a
  * state without the API. The pages never pass it. */
@@ -34,8 +37,8 @@ export type PlanHomeInitial = {
   time?: TimeAnswerInitial;
   needs?: PrivateNeedsInitial;
   pitches?: PitchesInitial;
-  lock?: ComponentProps<typeof LockPanel>["initial"];
-  decided?: ComponentProps<typeof Decided>["initial"];
+  lock?: ComponentProps<typeof LockPart>["initial"];
+  decided?: ComponentProps<typeof DecidedPart>["initial"];
   deadline?: ComponentProps<typeof DeadlineControl>["initial"];
   seats?: SeatsInitial;
   chat?: ComponentProps<typeof Chat>["initial"];
@@ -69,8 +72,8 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
   const [restoring, setRestoring] = useState(false);
   const [restoreError, setRestoreError] = useState<string | null>(null);
   const meId = state.status === "signed-in" ? state.me.id : "";
-  // Fetched while the plan itself is being read, so an "I decide" plan does not wait twice.
-  useEffect(() => { IDecideHome.preload().catch(() => undefined); }, []);
+  // Fetched while the plan itself is being read, so no plan waits twice.
+  useEffect(() => { for (const part of [IDecideHome, Decided, LockPanel]) part.preload().catch(() => undefined); }, []);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(false), UNDO_CALL_OFF_MS);
@@ -144,7 +147,7 @@ export function PlanHome({ planId, initial }: { planId: string; initial?: PlanHo
 
   return (
     <div className="plw-page plw-wide">
-      <PlanHeader plan={plan} pitchCount={data.pitches.length} onChange={() => void reload()} />
+      <PlanHeader plan={plan} pitchCount={data.pitches.length} offTag={eventOffHeadline(data.pitches.find((p) => p.id === data.result?.winningPitchId)?.target?.eventStatus)} onChange={() => void reload()} />
       {cancelled && undo && comeBack ? (
         <div className="plw-row">
           <div className="plw-grow"><Notice tone="warning">You called the plan off. Everyone in it was told.</Notice></div>

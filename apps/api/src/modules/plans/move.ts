@@ -220,10 +220,9 @@ export async function movePlan(tx: Tx, planId: string, by: string, body: Body): 
            values (${planId}, 'date', ${by}, ${`Moved to ${words}.`.slice(0, 200)})`;
   await tx`insert into public.plan_messages (plan_id, author_kind, kind, body)
            values (${planId}, 'system', 'moved', ${`The organiser moved this plan to ${words}. Please say In or Out again.`})`;
-  // TODO(plg3n2): a date-change notification type, with its own words. Until then the group hears it
-  // as `plan_place_changed` ("The plan changed. See the plan."), the one type for a change of place or time.
+  // "New time": it names no event, so it also goes when the event was postponed. `plan_place_changed` is held then.
   await tx`insert into public.notifications (user_id, type, payload)
-           select user_id, 'plan_place_changed', ${tx.json({ planId, change: "date", planDate: body.planDate })}
+           select user_id, 'plan_changed', ${tx.json({ planId, change: "time", planDate: body.planDate })}
              from public.plan_members where plan_id = ${planId} and join_approved and user_id <> ${by}`;
 
   // K1 and K2 (open plan), K4 (shape D), K13 and K22 (decided plan) for the new table time.

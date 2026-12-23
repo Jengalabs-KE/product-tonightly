@@ -1,4 +1,5 @@
 import { addPitch, checkPlace, inMemberIds, pitchesLeft, v2, type Pitch as EnginePitch } from "@tonightly/huddle-engine";
+import { eventStatusWord } from "@tonightly/contracts";
 import { isoReq, type Tx } from "../../lib/db";
 import { ApiError, notFound } from "../../lib/errors";
 import { handler, type Handlers } from "../../lib/http";
@@ -37,6 +38,7 @@ interface PitchRow {
   tCurrency: string | null;
   tStartsAt: Date | null;
   tLabel: "verified" | "found" | "unconfirmed" | null;
+  tEventStatus: string | null;
 }
 
 const toPitch = (r: PitchRow, mine: Set<string>) => ({
@@ -60,6 +62,7 @@ const toPitch = (r: PitchRow, mine: Set<string>) => ({
         currency: r.tCurrency,
         startsAt: r.tStartsAt ? isoReq(r.tStartsAt) : null,
         label: r.tLabel,
+        eventStatus: r.tEventStatus,
       }
     : null,
   pitchedBy: r.pitchedBy,
@@ -78,12 +81,41 @@ async function readPitches(tx: Tx, planId: string, ids?: string[]) {
            x.guest_first_name, x.created_at, coalesce(p.name, e.title) as t_name, coalesce(p.category, e.category) as t_category,
            p.area_id as t_area_id, p.price_band as t_price_band,
            coalesce(p.price_per_head_minor, e.price_from_minor) as t_price_minor, coalesce(p.currency, e.currency) as t_currency,
-           e.starts_at as t_starts_at, e.label as t_label
+           e.starts_at as t_starts_at, e.label as t_label, e.status as t_event_status
       from public.plan_pitches x
       left join public.places p on p.id = x.place_id
       left join public.events e on e.id = x.event_id
      where x.plan_id = ${planId} ${ids ? tx`and x.id = any(${ids}::uuid[])` : tx`and x.status = 'active'`}
      order by x.created_at, x.id`;
+}
+
+/** The flags that come from someone's own needs. They stay as they were when the place was pitched: worked
+ * out again, a change would show the group whose need changed. */
+const PERSONAL_FLAGS = new Set(["doesn't fit everyone's needs", "needs not confirmed for everyone"]);
+
+/**
+ * U8: hours and group size are worked out now, for the Plan's time and size now. The stored ones are from
+ * the day the place was pitched: the hours, the time or the group may have changed since.
+ */
+async function withFactsNow<P extends ReturnType<typeof toPitch>>(tx: Tx, planId: string, pitches: P[]): Promise<P[]> {
+  const said = pitches.map((p) => {
+    // U2: a cancelled, postponed or sold-out event says so first, on every screen that shows flags.
+    const word = eventStatusWord(p.target?.eventStatus);
+    return word ? { ...p, flags: [word, ...p.flags] } : p;
+  });
+  const targets = said.map((p) => p.placeId ?? p.eventId ?? p.activityId).filter((x): x is string => !!x);
+  if (targets.length === 0) return said;
+  const state = await loadPlanState(tx, planId, { placesFor: targets });
+  const window = state.plan.agreedWindow ?? state.plan.suggestedWindow;
+  const groupSize = inMemberIds(state.plan).length;
+  const byId = new Map(state.places!.map((p) => [p.id, p] as const));
+  return said.map((p) => {
+    const place = byId.get(p.placeId ?? p.eventId ?? p.activityId ?? "");
+    if (!place) return p;
+    // No members: only facts about the place come out, never anyone's need.
+    const f = checkPlace({ ...place, adultsOnly: false }, { members: [], groupSize, window });
+    return { ...p, flags: [...p.flags.filter((x) => PERSONAL_FLAGS.has(x) || x === eventStatusWord(p.target?.eventStatus)), ...flagsOf(f.failures, f.unknowns)] };
+  });
 }
 
 /**
@@ -104,7 +136,7 @@ async function withActivities<P extends ReturnType<typeof toPitch>>(tx: Tx, pitc
     const a = byPitch.get(p.id);
     if (!a) return p;
     const target = listed.has(a.activityId)
-      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
+      ? { name: a.title, category: a.category, areaId: a.areaId, priceBand: null, pricePerHeadMinor: a.priceMinor == null ? null : Number(a.priceMinor), currency: a.currency, startsAt: null, label: null, eventStatus: null, priceMaxMinor: a.priceMax == null ? null : Number(a.priceMax) }
       : null;
     return { ...p, activityId: a.activityId, target };
   });
@@ -221,7 +253,7 @@ export const pitchHandlers: Handlers = {
       }
       const added = await deps.db.service(user.userId, (tx) => addLoopPitch(tx, params.planId, user.userId, body));
       const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [added.id]));
-      const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([added.id]))])));
+      const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, [toPitch(p!, new Set([added.id]))]))));
       return { pitch: pitch!, warning: null, replacedPitchId: added.replacedPitchId, allowance: added.allowance };
     }
     const out = await deps.db.service(user.userId, async (tx) => {
@@ -266,7 +298,7 @@ export const pitchHandlers: Handlers = {
       return { id: row!.id, warning: r.warning ?? null, replacedPitchId: r.replaced?.id ?? null, allowance: pitchesLeft(after.pool, after.plan, user.userId) };
     });
     const [p] = await deps.db.asUser(user.userId, (tx) => readPitches(tx, params.planId, [out.id]));
-    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withActivities(tx, [toPitch(p!, new Set([out.id]))])));
+    const [pitch] = await deps.db.service(user.userId, async (tx) => withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, [toPitch(p!, new Set([out.id]))]))));
     return { pitch: pitch!, warning: out.warning, replacedPitchId: out.replacedPitchId, allowance: out.allowance };
   }),
 
@@ -280,7 +312,7 @@ export const pitchHandlers: Handlers = {
     // moment their state changes would tell the group who pitched it (and a winner must never vanish).
     const pitches = await deps.db.service(user.userId, async (tx) => {
       const mine = await myPitchIds(tx, params.planId, user.userId);
-      return withTableStatus(tx, params.planId, user.userId, await withActivities(tx, rows.map((r) => toPitch(r, mine))));
+      return withTableStatus(tx, params.planId, user.userId, await withFactsNow(tx, params.planId, await withActivities(tx, rows.map((r) => toPitch(r, mine)))));
     });
     return { pitches };
   }),

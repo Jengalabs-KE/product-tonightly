@@ -1,5 +1,9 @@
 # Status
 
+## 23 Dec 2026: called-off and postponed events, and places checked recently (pf20), checked and ready to land
+
+Last check (`.review/pf20-lastchk.md`): no blockers, no majors; its minor 1 (a day with no time) is fixed in this commit. The two database steps are now 20261224020000 and 20261224020100.
+
 ## 23 Dec 2026: plain dates and honest offline words (pxlooks), checked and ready to land
 
 Last check (`.review/pxlooks-lastchk.md`): no blockers, no majors, three minors.
@@ -297,6 +301,12 @@ All eight review findings are fixed and origin/main is merged in. The bill stays
 ## 22 Dec 2026: "I decide", ask the group about one place (web, API and link preview; built, waiting for review)
 
 Plan: `plan/25-i-decide-2026-12-22.md`. One person asks the WhatsApp group about one place, friends say yes, no or suggest, and that person says "It's on". Behind the switch `I_DECIDE`: on for staging, off for production. No database change. An organiser and three guests finished the whole flow in a browser on the real API, at phone and laptop size, light and dark. Preview pictures: `design/i-decide-2026-12-22/`. Hand-over: `.handover/idecide.md`. Next: review, then the phone app as a second task (it also needs the app-link files, so that the link opens the app).
+
+## 22 Dec 2026: the high-harm screen claims fixed (pf20, M1 to M4 and U1 to U24)
+
+Made-up places can no longer reach a real person, whatever the switches say. Cancelled, postponed and sold-out events say so on every plan screen. "Open now" needs a check in the last 7 days; older hours say "usually". "Personalised picks: off" now deletes the taste profile, and visit checks are deleted after 7 days by a new nightly job (`takes_nightly`). Two migrations: `20261224020000`, `20261224020100`. Tests, limits and six questions for Nilay: `.handover/pf20-fix1.md`.
+
+Fourth fix (pf20-fix4, 23 Dec; done, waiting for the last check): WhatsApp no longer answers "It's on" for a cancelled or postponed event, and moving a plan off a postponed event tells the group the time changed. Main is merged in with one count, `coming`. Before landing: give the two migrations new numbers after main's latest. Hand-over: `.handover/pf20-fix4.md`.
 
 ## 22 Dec 2026: premium feel, phone app shell (pfp2)
 

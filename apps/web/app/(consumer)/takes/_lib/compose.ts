@@ -161,12 +161,13 @@ type Fetch = typeof fetch;
 export type UploadLink = { bucket: string; path: string; uploadUrl: string; method: "PUT"; headers: Record<string, string>; expiresAt: string; maxBytes: number };
 
 /** The calls the composer makes. `getToken` gives the signed-in person's current access token. */
-export function composeCalls(base: string, getToken: () => Promise<string | null>, deviceId: string | undefined, f: Fetch = fetch) {
+export function composeCalls(base: string, getToken: (refused?: string) => Promise<string | null>, deviceId: string | undefined, f: Fetch = fetch) {
   const root = base.replace(/\/$/, "");
   async function call<R>(method: "GET" | "POST" | "PUT" | "DELETE", path: string, body?: unknown, signedIn = true): Promise<R> {
     const headers: Record<string, string> = { accept: "application/json", ...(deviceId ? { "x-device-id": deviceId } : {}) };
+    let token: string | null = null;
     if (signedIn) {
-      const token = await getToken();
+      token = await getToken();
       if (!token) throw new CallError(401, "Sign in first.");
       headers.authorization = `Bearer ${token}`;
     }
@@ -177,7 +178,8 @@ export function composeCalls(base: string, getToken: () => Promise<string | null
     } catch {
       throw new CallError(0, "We can't reach Plansy right now.");
     }
-    const json = (await res.json().catch(() => ({}))) as { error?: { message?: string; issues?: { path: string }[] } };
+    const json = (await res.json().catch(() => ({}))) as { error?: { code?: string; message?: string; issues?: { path: string }[] } };
+    if (token && json.error?.code === "session_ended") void getToken(token); // the sign-in is over: the session clears it
     if (!res.ok) throw new CallError(res.status, json.error?.message ?? `HTTP ${res.status}`, json.error?.issues);
     return json as R;
   }

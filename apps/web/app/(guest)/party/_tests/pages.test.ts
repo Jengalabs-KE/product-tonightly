@@ -13,6 +13,9 @@ import { PartyGone } from "../_components/PartyGone";
 import { GuestParty } from "../_components/GuestParty";
 import { _clearPartyPreviewCache } from "../_lib/server";
 
+// /party/new can open sign-in, so it asks for the app's router; nothing here moves.
+vi.mock("next/navigation", async (real) => ({ ...(await real<typeof import("next/navigation")>()), useRouter: () => ({ replace: vi.fn() }) }));
+
 const preview = {
   planId: "0b8f2b5e-3c1d-4a2b-9c8d-7e6f5a4b3c2d", title: "Amani's 30th", type: "birthday", hostFirstName: "Amani", planDate: "2030-01-05",
   window: { start: "2030-01-05T19:00:00+03:00", end: "2030-01-05T23:00:00+03:00" }, areaName: "Kilimani", cover: null, adultsOnly: true,

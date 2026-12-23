@@ -31,7 +31,7 @@ export function LockPanel({ data, onChange, initial }: { data: PlanData; onChang
       <section className="plw-card" aria-labelledby="lock-h">
         <Heading id="lock-h">{alone ? "It's just you so far" : unheard ? "Nobody has answered yet" : "No place yet"}</Heading>
         <Text variant="body" color="2" as="p" className="plw-card-note">
-          {alone ? "Add a place, then lock it. Or invite friends to pitch and vote." : "Add a place, then lock it."}
+          {alone ? `Add a place, then lock it. Or invite friends to ${plan.loop?.mode === "simple" ? "pick" : "pitch and vote"}.` : "Add a place, then lock it."}
         </Text>
       </section>
     );

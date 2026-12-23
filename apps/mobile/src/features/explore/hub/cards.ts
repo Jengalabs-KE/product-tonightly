@@ -341,3 +341,7 @@ export function fromContractEvent(e: ContractEvent, now: Date = new Date(), venu
 export function withDistance(item: PlaceItem, metres: number | null): PlaceItem {
   return { ...item, travel: distanceText(metres) };
 }
+
+/** A list's id and recycling kind for a card: a Take row is never reused as a place row. */
+export const itemKey = (i: HubItem) => i.key;
+export const itemKind = (i: HubItem) => i.kind;

@@ -3,6 +3,7 @@
 // "It's on" and the night. Private answers (budget, no-gos, who voted what) never show to others.
 import { useEffect, useState, type ComponentProps } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import dynamic from "next/dynamic";
 import { eventOffHeadline, ApiCallError, type ResponseOf } from "@tonightly/contracts";
 import { UNDO_CALL_OFF_MS } from "../lib/optimistic";
 import { Button, LoadingState, Text } from "@tonightly/ui-web/v2";
@@ -11,13 +12,16 @@ import { Chat } from "./Chat";
 import { Decided, LockPanel } from "./Decided";
 import { ActionButton, ErrorState, Heading, LinkButton, Notice, Sheet } from "./kit";
 import { LeaveBillNote } from "./LeaveBillNote";
-import { IDecideHome, type IDecideInitial } from "./IDecideHome";
+import type { IDecideInitial } from "./IDecideHome";
 import { Pitches, type PitchesInitial } from "./Pitches";
 import { PinnedNote, type PinnedNoteInitial } from "./PinnedNote";
 import { PlanHeader } from "./PlanHeader";
 import { DeadlineControl, HideVotes, Invite, PendingJoins, PrivateNeeds, Seats, TimeAnswer, type PrivateNeedsInitial, type SeatsInitial, type TimeAnswerInitial } from "./PlanSections";
 import { usePlan, type PlanData } from "./usePlan";
 import { canBringBack, isOpen } from "./words";
+
+// Only an "I decide" plan draws this, so it is fetched when one opens: the plan page's first screen stays under 300 KB.
+const IDecideHome = dynamic(() => import("./IDecideHome").then((m) => m.IDecideHome), { loading: () => <div className="plw-page"><LoadingState label="Loading the plan" /></div> });
 
 /** A state to start the page in, part by part. Tests and the screenshot script use it to draw a
  * state without the API. The pages never pass it. */

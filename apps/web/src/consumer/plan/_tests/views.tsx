@@ -6,7 +6,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { ApiCallError } from "@tonightly/contracts";
 import { PlanTheme } from "../kit";
 import type { IDecideView } from "@tonightly/contracts";
+import { useSearchParams } from "next/navigation";
 import { AskGroup } from "../AskGroup";
+import { IDecideHome } from "../IDecideHome";
 import { NewPlan } from "../NewPlan";
 import { PlanHome, type PlanHomeInitial } from "../PlanHome";
 import { PlansList } from "../PlansList";
@@ -31,9 +33,16 @@ export const makeAsk = (over: Partial<IDecideView> = {}): IDecideView => ({
     { name: "Neema", state: "out", you: false, beforeChange: false }, { name: "Guest", state: "invited", you: false, beforeChange: false }],
   suggestions: [{ id: "99999999-9999-4999-8999-999999999991", by: "Neema", start: "2026-12-05T17:00:00.000Z", placeName: null }, { id: "99999999-9999-4999-8999-999999999992", by: "Baraka", start: null, placeName: "Pepper Court" }], ...over,
 });
-const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) => home({
-  data: makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } }), ask: initial,
-});
+export const askedData = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, as?: string) =>
+  makeData({ as, pitches: makeData().pitches.slice(0, 1), votes: new Map(), totals: null, planOver: { deadline: null, title: null, loop: { ...noted(null).loop, iDecide: makeAsk(over) }, ...planOver } });
+// PlanHome fetches the "I decide" view on demand (i-decide-lazy.test.tsx), which a drawing on the server cannot
+// wait for: it is drawn here as PlanHome hands it over.
+function Asked({ data, initial }: { data: ReturnType<typeof makeData>; initial: PlanHomeInitial["ask"] }) {
+  const sp = useSearchParams();
+  return <IDecideHome data={data} view={data.plan.loop!.iDecide!} meId={world.me} reload={async () => undefined} initial={initial} sendFirst={sp.get("send") === "ask"} />;
+}
+const asked = (over: Partial<IDecideView> = {}, planOver: Partial<ReturnType<typeof makePlan>> = {}, initial: PlanHomeInitial["ask"] = {}, as?: string) =>
+  <Asked data={askedData(over, planOver, as)} initial={initial} />;
 const hidden = { people: null, suggestions: null };
 
 export const VIEWS: Record<string, View> = {

@@ -216,7 +216,7 @@ describe("sheet", () => {
         expect(links[i]!.getAttribute("href")).toBe(l.url);
         expect(links[i]!.getAttribute("target")).toBe("_blank");
         expect(links[i]!.getAttribute("rel")).toContain("noopener");
-        expect(links[i]!.textContent).toBe(`Open source: ${l.source} (opens in a new tab)`);
+        expect(links[i]!.textContent).toBe(`Open source: ${l.source}, ${l.when} (opens in a new tab)`);
       });
       expect(within(dialog).getByText(sheet.footer)).toBeTruthy();
       // The ticket line and its button only for Selling fast.
@@ -255,6 +255,17 @@ describe("sheet", () => {
     r.unmount();
     render(<BuzzSheet sheet={{ ...sheet, families: [], links: [] }} open inline onClose={() => undefined} />);
     expect(screen.getByRole("dialog").classList.contains("medium")).toBe(true);
+  });
+
+  it("two links from one source are told apart: by their time, and by a number when the time is the same too", () => {
+    const link = (url: string, when: string) => ({ family: "press", source: "City guide", url, when });
+    const sheet: BuzzSheetLike = { ...state("hot").sheet!, links: [link("https://g.example/a", "3 hours ago"), link("https://g.example/b", "today"), link("https://g.example/c", "today"), link("javascript:alert(1)", "3 hours ago")] };
+    const { container } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} />);
+    expect([...container.querySelectorAll("a.bz-link")].map((a) => a.textContent)).toEqual([
+      "Open source: City guide, 3 hours ago (opens in a new tab)",
+      "Open source: City guide, today, link 1 (opens in a new tab)",
+      "Open source: City guide, today, link 2 (opens in a new tab)",
+    ]);
   });
 
   it("the close button and Esc close it too; a link whose family has no line is still shown", () => {

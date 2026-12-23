@@ -74,15 +74,25 @@ export type BuzzSheetProps = {
 
 type SourceLink = BuzzSheetLike["links"][number];
 
+/** What a screen reader calls each link: its source and time, numbered when two would still sound the same. */
+function spokenNames(links: readonly SourceLink[]): Map<SourceLink, string> {
+  const shown = links.filter((l) => webUrl(l.url));
+  const base = (l: SourceLink) => `${l.source}, ${l.when}`;
+  return new Map(shown.map((l) => {
+    const same = shown.filter((o) => base(o) === base(l));
+    return [l, same.length > 1 ? `${base(l)}, link ${same.indexOf(l) + 1}` : base(l)];
+  }));
+}
+
 /** One counted source: its name and time, and a link out when the link is a web link. */
-function SourceLine({ link }: { link: SourceLink }) {
+function SourceLine({ link, name }: { link: SourceLink; name?: string }) {
   const url = webUrl(link.url);
   return (
     <div className="bz-src">
       <Text variant="footnote" color="muted">{link.source} · {link.when}</Text>
       {url ? (
         <a className="bz-link t-label" href={url} target="_blank" rel="noopener noreferrer nofollow">
-          Open source<span className="bz-sr">: {link.source} (opens in a new tab)</span>
+          Open source<span className="bz-sr">: {name} (opens in a new tab)</span>
         </a>
       ) : null}
     </div>
@@ -97,14 +107,16 @@ export function BuzzSheet({ sheet, open, onClose, ticketHref, inline }: BuzzShee
   const links = sheet.links ?? [];
   const known = new Set(families.map((f) => f.family));
   const loose = links.filter((l) => !known.has(l.family));
+  const names = spokenNames(links);
+  const line = (l: SourceLink, i: number) => <SourceLine key={`${i}|${l.url}`} link={l} name={names.get(l)} />;
   const rows = families.map((f) => (
     <div key={f.family} className="bz-fam" data-family={f.family}>
       <Text variant="body" as="p">{f.text}</Text>
-      {links.filter((l) => l.family === f.family).map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}
+      {links.filter((l) => l.family === f.family).map(line)}
     </div>
   ));
   if (loose.length) {
-    rows.push(<div key="|loose" className="bz-fam">{loose.map((l, i) => <SourceLine key={`${i}|${l.url}`} link={l} />)}</div>);
+    rows.push(<div key="|loose" className="bz-fam">{loose.map(line)}</div>);
   }
   return (
     // Source rows do not fit in half a screen: open tall, so the footer and Done are in view.

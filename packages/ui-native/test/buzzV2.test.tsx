@@ -199,7 +199,7 @@ describe("sheet", () => {
         const row = rows[sheet.families.findIndex((f) => f.family === l.family)]!;
         expect(row.contains(links[i]!)).toBe(true);
         expect(within(row).getByText(`${l.source} · ${l.when}`)).toBeTruthy();
-        expect(links[i]!.getAttribute("aria-label")).toBe(`Open source: ${l.source}`);
+        expect(links[i]!.getAttribute("aria-label")).toBe(`Open source: ${l.source}, ${l.when}`);
         expect(links[i]!.textContent).toBe("Open source");
         fireEvent.click(links[i]!);
         expect(openURL).toHaveBeenLastCalledWith(l.url);
@@ -244,11 +244,22 @@ describe("sheet", () => {
     expect(screen.getByRole("dialog").style.maxHeight).toBe("55%");
   });
 
+  it("two links from one source are told apart: by their time, and by a number when the time is the same too", () => {
+    const link = (url: string, when: string) => ({ family: "press", source: "City guide", url, when });
+    const sheet: BuzzSheetLike = { ...state("hot").sheet!, links: [link("https://g.example/a", "3 hours ago"), link("https://g.example/b", "today"), link("https://g.example/c", "today"), link("javascript:alert(1)", "3 hours ago")] };
+    render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} />);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual([
+      "Open source: City guide, 3 hours ago",
+      "Open source: City guide, today, link 1",
+      "Open source: City guide, today, link 2",
+    ]);
+  });
+
   it("the close button closes it too; a link whose family has no line is still shown", () => {
     const onClose = vi.fn();
     const sheet: BuzzSheetLike = { ...state("saved").sheet!, links: [{ family: "press", source: "City guide (test)", url: "https://cityguide.example/best", when: "3 hours ago" }] };
     render(<BuzzSheet sheet={sheet} open inline onClose={onClose} />);
-    expect(screen.getByRole("link", { name: "Open source: City guide (test)" })).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Open source: City guide (test), 3 hours ago" })).toBeTruthy();
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -278,7 +289,7 @@ describe("safe links", () => {
       ],
     };
     const { container } = render(<BuzzSheet sheet={sheet} open inline onClose={() => undefined} ticketHref="javascript:alert(1)" />);
-    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Open source: Good http", "Open source: Good https"]);
+    expect(screen.getAllByRole("link").map((l) => l.getAttribute("aria-label"))).toEqual(["Open source: Good http, today", "Open source: Good https, today"]);
     // The source is still credited by name, with no link.
     for (let i = 0; i < BAD.length; i++) expect(screen.getByText(`Bad ${i} · today`)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Get tickets" })).toBeNull();

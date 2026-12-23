@@ -64,6 +64,36 @@ describe("18+ places and the sign-up tick", () => {
     expect((await expectApiError(w.pick(), 409, "conflict")).message).toMatch(OWN);
   });
 
+  it("changing the place after the lock: only the person concerned is told", async () => {
+    for (const [mine, theirs] of [[false, true], [true, false]] as const) {
+      const org = await signUp("Zawadi", mine);
+      const friend = await signUp("Baraka", theirs);
+      const [dinner] = await seedPlaces(env, 1);
+      const barId = await bar();
+      const { plan } = await org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), preset: "simple", options: [dinner!, barId] } });
+      await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
+      const { pitches } = await org.client.call("listPitches", { params: { planId: plan.id } });
+      const pitchOf = (placeId: string) => pitches.find((p) => p.placeId === placeId)!.id;
+      await org.client.call("updatePlan", { params: { planId: plan.id }, body: { lock: { pitchId: pitchOf(dinner!), how: "pick" } } });
+      const e = await expectApiError(org.client.call("updatePlan", { params: { planId: plan.id }, body: { repick: { pitchId: pitchOf(barId) } } }), 409, "conflict");
+      if (mine) expect(e.message).toBe("That place doesn't fit everyone's needs, so it can't be picked.");
+      else expect(e.message).toMatch(OWN);
+    }
+  });
+
+  it("a plan with one fixed place: only the person concerned is told", async () => {
+    const make = async (ticked: boolean) => (await signUp("Zawadi", ticked)).client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "rsvp", options: [await bar()] } });
+    expect((await expectApiError(make(false), 409, "conflict")).message).toMatch(OWN);
+    expect((await make(true)).plan.status).toBe("locked");
+    // Someone else's missing answer: the general words only.
+    const org = await signUp("Zawadi", true);
+    const friend = await signUp("Baraka", false);
+    await org.client.call("follow", { params: { userId: friend.userId } });
+    await friend.client.call("follow", { params: { userId: org.userId } });
+    const e = await expectApiError(org.client.call("createPlan", { body: { occasion: "drinks", ...tomorrowEvening(), shape: "rsvp", options: [await bar()], memberIds: [friend.userId] } }), 409, "conflict");
+    expect(e.message).toBe("That place doesn't fit everyone's needs.");
+  });
+
   it("the private warning on a pitch names the age answer only to the person it is about", async () => {
     for (const [mine, theirs] of [[false, true], [true, false]] as const) {
       const org = await signUp("Zawadi", mine);
@@ -72,8 +102,13 @@ describe("18+ places and the sign-up tick", () => {
       await friend.client.call("joinPlan", { body: { linkCode: plan.linkCode! } });
       const { warning } = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: await bar(), source: "search" } });
       if (mine) {
-        expect(warning).not.toMatch(/18/);
-        expect(warning).toContain("doesn't fit everyone's needs");
+        // Word for word what another personal limit says: here the friend's budget, on a place for all ages.
+        const [pricey] = await seedPlaces(env, 1);
+        await friend.client.call("updateMe", { body: { declared18Plus: true } });
+        await friend.client.call("putNeeds", { params: { planId: plan.id }, body: { budgetCapMinor: 100, currency: "KES" } });
+        const other = await org.client.call("createPitch", { params: { planId: plan.id }, body: { placeId: pricey!, source: "search" } });
+        expect(warning).toContain("it doesn't fit everyone's needs");
+        expect(other.warning).toBe(warning);
       } else expect(warning).toMatch(OWN);
     }
   });

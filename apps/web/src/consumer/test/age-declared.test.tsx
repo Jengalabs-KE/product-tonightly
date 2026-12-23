@@ -165,7 +165,7 @@ describe("the 18 or older tick at sign-up", () => {
 });
 
 describe("the ask for people who signed up before", () => {
-  // Each test uses its own account: "Not now" is remembered per account until the page is loaded again.
+  // Each test uses its own account: "Not now" is remembered per account.
   const open = async (id: string, over: Record<string, unknown> = {}) => {
     account = user({ id, firstName: "Amani", ...over });
     localStorage.setItem(SESSION_KEY, JSON.stringify(session({ ...account, declared18Plus: false })));
@@ -177,6 +177,8 @@ describe("the ask for people who signed up before", () => {
     await open("u-1");
     await waitFor(() => expect(ask()?.textContent).toContain("Are you 18 or older?"));
     expect(ask()!.textContent).toContain("Only you see this.");
+    // True for someone who turned it off on purpose too, so it never says they have not answered.
+    expect(ask()!.textContent).toContain("Your account doesn't say you're 18 or older.");
     expect(sent).toEqual([]);
     await click(button("I'm 18 or older"));
     expect(sent).toEqual([{ declared18Plus: true }]);
@@ -192,6 +194,18 @@ describe("the ask for people who signed up before", () => {
     await act(async () => root!.unmount());
     await mount(<Plan />);
     expect(ask()).toBeNull();
+  });
+
+  it("Not now from an earlier visit keeps it quiet for 30 days, then it asks again", async () => {
+    const DAY = 86_400_000;
+    localStorage.setItem("tonightly.age-later.u-5", String(Date.now() - 29 * DAY));
+    await open("u-5");
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(ask()).toBeNull();
+    await act(async () => root!.unmount());
+    localStorage.setItem("tonightly.age-later.u-5", String(Date.now() - 31 * DAY));
+    await mount(<Plan />);
+    await waitFor(() => expect(ask()).toBeTruthy());
   });
 
   it("a failed save says so and keeps asking", async () => {

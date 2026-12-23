@@ -25,6 +25,10 @@ export interface FilterContext {
   config?: EngineConfig;
 }
 
+/** Limits that come from a person, not from the place. Others may only learn their effect, never which kind it is. */
+const PERSONAL: ReadonlySet<string> = new Set<ConstraintKind>(["diet", "allergy", "not_tonight", "age", "budget", "area"]);
+export const isPersonal = (kind: string): boolean => PERSONAL.has(kind);
+
 const DIET_WORDS: Record<Diet, string> = {
   vegan: "vegan",
   vegetarian: "vegetarian",

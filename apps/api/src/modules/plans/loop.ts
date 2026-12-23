@@ -567,7 +567,7 @@ export function requireLoopOpen(row: PlanRow): void {
 export const ageMissingFor = (loop: Loop, pitchId: string, userId: string): boolean => loop.ageMissing.get(pitchId)?.includes(userId) ?? false;
 
 /** Said only to the person it is about. For anyone else the place "doesn't fit everyone's needs", and no more. */
-export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so on the plan page or in Me, then try again.";
+export const OWN_AGE_MISSING = "That place is 18+, and you haven't told us you're 18 or older. Say so in Me, then try again.";
 
 function refusal(reason: "not_allowed" | "breaks_limit" | "not_open" | "unknown_place", ownAge = false): ApiError {
   switch (reason) {

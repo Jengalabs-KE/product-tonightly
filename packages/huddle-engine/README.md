@@ -327,7 +327,7 @@ const r = addPitch(pool, { id, placeId: "grill", by: "amani", source: "favourite
   check: (placeId) => checkPlace(placeById[placeId], { members: inMembers, window }),
 });
 if (r.ok && r.warning) {
-  // Show to Amani only: "This place may not work for someone in the group: no vegetarian options. Keep it or swap it?"
+  // Show to Amani only: "This place may not work for someone in the group: it doesn't fit everyone's needs. Keep it or swap it?"
 }
 ```
 

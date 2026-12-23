@@ -35,12 +35,12 @@ async function open(h: H) {
 }
 afterEach(() => cleanup());
 
-// "Not now" lasts until the app is opened again, so its test comes last.
 describe("the 18 or older question on a plan", () => {
   it("asks, says only they see it, and goes once they say yes", async () => {
     const h = await planHarness();
     await open(h);
-    expect((await screen.findByTestId("age-ask")).textContent).toContain("Only you see this.");
+    expect((await screen.findByTestId("age-ask")).textContent).toContain("Your account doesn't say you're 18 or older.");
+    expect(screen.getByTestId("age-ask").textContent).toContain("Only you see this.");
     expect(sent(h)).toEqual([]);
     fireEvent.click(screen.getByTestId("age-yes"));
     await waitFor(() => expect(screen.queryByTestId("age-ask")).toBeNull());
@@ -55,11 +55,23 @@ describe("the 18 or older question on a plan", () => {
     expect(screen.queryByTestId("age-ask")).toBeNull();
   });
 
-  it("Not now saves nothing and stays quiet", async () => {
+  it("Not now saves nothing and stays quiet for 30 days on this phone", async () => {
     const h = await planHarness();
     await open(h);
     fireEvent.click(await screen.findByTestId("age-later"));
     expect(screen.queryByTestId("age-ask")).toBeNull();
     expect(sent(h)).toEqual([]);
+    const [key] = Object.keys(h.kv.data).filter((k) => k.startsWith("tonightly.age-later."));
+    const again = async (daysAgo: number) => {
+      cleanup();
+      h.kv.data[key!] = String(Date.now() - daysAgo * 86_400_000);
+      render(h.wrap(<PlanScreen />));
+      await screen.findByTestId("who");
+    };
+    await again(29);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByTestId("age-ask")).toBeNull();
+    await again(31);
+    await screen.findByTestId("age-ask");
   });
 });

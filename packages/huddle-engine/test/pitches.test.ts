@@ -117,10 +117,50 @@ describe("adding pitches", () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.warning).toContain("no vegetarian options");
+      expect(r.warning).toContain("it doesn't fit everyone's needs");
+      expect(r.warning).not.toContain("vegetarian");
       expect(r.warning).not.toContain("veg1");
       expect(r.pool).toHaveLength(1);
     }
+  });
+
+  describe("the private warning never tells which personal limit it is", () => {
+    const p2 = plan(["a", "b"]);
+    const warn = (spot: Parameters<typeof place>[1], other: Parameters<typeof member>[1], mine: Parameters<typeof member>[1] = {}) => {
+      const r = addPitch([], pitch("spot", "a"), {
+        plan: p2,
+        check: () => checkPlace(place("spot", spot), { members: [member("a", { is18Plus: true, ...mine }), member("b", { is18Plus: true, ...other })], window: p2.suggestedWindow }),
+      });
+      if (!r.ok) throw new Error(r.reason);
+      return r.warning;
+    };
+    const kinds: [string, Parameters<typeof place>[1], Parameters<typeof member>[1]][] = [
+      ["age", { adultsOnly: true }, { is18Plus: false }],
+      ["budget", { pricePerHead: 5000 }, { budget: { cap: 1000 } }],
+      ["diet", { diets: { vegetarian: false } }, { diets: ["vegetarian"] }],
+      ["allergy", { allergenSafe: { peanut: false } }, { allergies: ["peanut"] }],
+      ["not tonight", { tags: ["loud"] }, { notTonight: ["loud"] }],
+      ["area", { areaId: "far" }, { cantTravelTo: ["far"] }],
+    ];
+    const same = "This place may not work for someone in the group: it doesn't fit everyone's needs. Keep it or swap it?";
+
+    it.each(kinds)("%s, about someone else: the same words", (_k, spot, other) => {
+      expect(warn(spot, other)).toBe(same);
+    });
+
+    it("two personal limits at once read as one", () => {
+      expect(warn({ adultsOnly: true, pricePerHead: 5000 }, { is18Plus: false, budget: { cap: 1000 } })).toBe(same);
+    });
+
+    it.each(kinds)("%s, with a fact about the place: the fact is said, in the same order", (_k, spot, other) => {
+      expect(warn({ ...spot, capacity: 1 }, other)).toBe("This place may not work for someone in the group: can't take a group of 2; it doesn't fit everyone's needs. Keep it or swap it?");
+    });
+
+    it("the suggester's own missing answer is named to them, and says nothing about anyone else's", () => {
+      const own = "This place may not work for someone in the group: it's 18+ and you haven't told us you're 18 or older. Keep it or swap it?";
+      expect(warn({ adultsOnly: true }, {}, { is18Plus: false })).toBe(own);
+      expect(warn({ adultsOnly: true }, { is18Plus: false }, { is18Plus: false })).toBe(own);
+    });
   });
 
   it("only the suggester can take a pitch back", () => {
